@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh Full.NET database certificate revocation list
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/fullnet/Refresh-MySqlCrl.sh
+UMask=0077

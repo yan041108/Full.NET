@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily Full.NET CRL renewal
+[Timer]
+OnCalendar=*-*-* 18:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

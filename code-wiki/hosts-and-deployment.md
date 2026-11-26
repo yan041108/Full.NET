@@ -1,5 +1,7 @@
 # 宿主与部署
 
+Ubuntu 两节点的实际基础设施、安装步骤、备份恢复及日常更新的数据保护要求，见 [Ubuntu 产品部署与数据保留](./ubuntu-production-deployment.md)。该环境的基础设施验收不代表业务应用已发布或容量/SLO 已认证。
+
 ## 1. 运行角色分离
 
 Full.NET 的业务运行角色是 API、Worker、Migrator。AppHost 只负责本地编排。日志投递另有独立消费进程，不并入业务 Worker。
@@ -226,7 +228,7 @@ LogConsumer 是平台日志进程，不是第四种业务角色。它不装配�
 **多阶段 + 多最终目标（`# syntax=docker/dockerfile:1.7`）**：
 
 ```dockerfile
-ARG DOTNET_VERSION=10.0
+ARG DOTNET_VERSION=11.0
 
 # ======== Build Stage：单一 SDK 同时还原并 publish 三个宿主 ========
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build

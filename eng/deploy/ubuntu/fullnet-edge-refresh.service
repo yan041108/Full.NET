@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Full.NET ready API endpoints
+After=k3s.service nginx.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/fullnet/Refresh-Edge.py
+TimeoutStartSec=30
+UMask=0077

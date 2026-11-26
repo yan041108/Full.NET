@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily Full.NET internal TLS certificate checks
+[Timer]
+OnCalendar=*-*-* 18:05:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

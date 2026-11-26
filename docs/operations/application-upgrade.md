@@ -85,7 +85,7 @@ python3 eng/deploy/ubuntu/Pack-OciImage.py --publish api-linux-x64.tar --role ap
   --cache /var/cache/fullnet/oci --output /srv/fullnet/releases/CANDIDATE/api.oci.tar
 ```
 
-role 支持 api/worker/migrator；对应宿主 DLL、deps.json、runtimeconfig.json 必须存在且非空。基础 OCI 必须为单一 linux/amd64 镜像，引用的 SHA-256、大小和 rootfs 层数必须一致；--base-digest 固定预期镜像 manifest，不是 OCI 外层 tar 摘要。需要先从受信交付取得该值，摘要校验不代替来源认证。不传 --base-oci 时仍仅从微软 MCR 的 ASP.NET 10.0 下载，解析 amd64 平台并验证描述符；建议显式固定 --base-digest，成功 JSON 会记录实际基础 manifest，下载使用 curl 的证书校验和有界期限。
+role 支持 api/worker/migrator；对应宿主 DLL、deps.json、runtimeconfig.json 必须存在且非空。基础 OCI 必须为单一 linux/amd64 镜像，引用的 SHA-256、大小和 rootfs 层数必须一致；--base-digest 固定预期镜像 manifest，不是 OCI 外层 tar 摘要。需要先从受信交付取得该值，摘要校验不代替来源认证。不传 --base-oci 时仍仅从微软 MCR 的 ASP.NET 11.0 下载，解析 amd64 平台并验证描述符；建议显式固定 --base-digest，成功 JSON 会记录实际基础 manifest，下载使用 curl 的证书校验和有界期限。
 
 离线输入可为干净运行时包，或旧 Full.NET 包；后者仅当最后应用历史标记、app/ 路径和未压缩 DiffID 均核对通过时才替换旧应用层，运行时层字节和摘要保持不变；Docker 基础层的 mediaType 会规范为 OCI tar+gzip，避免混合类型 manifest 被导入器拒绝。拒绝归档越界、重复规范路径、链接、设备、FIFO、whiteout 和文件/目录冲突。只接受 JIT 入口，不把 Native AOT 产物包当作 DLL 发布包。应用层排序、权限、时间戳和 gzip 头规范化，同样的受信基础与应用内容可复现；点文件保持原名，可执行位保留，容器使用 UID 1654。
 
@@ -95,7 +95,7 @@ role 支持 api/worker/migrator；对应宿主 DLL、deps.json、runtimeconfig.j
 
 定向验收 helm-runtime-focused / oci-packaging 使用合成基础层和 publish 内容，仅证明 OCI 结构、摘要和打包行为，不证明运行时来源、真实程序集启动、容器导入或 Kubernetes 发布。参考 [OCI 描述符](https://github.com/opencontainers/image-spec/blob/main/descriptor.md)与 [DiffID 规则](https://github.com/opencontainers/image-spec/blob/main/config.md)。
 
-需要验证真实导入与入口时，选择手动入口 helm-runtime-focused / oci-runtime：只发布 tests/deployment/fixtures/oci-runtime/ 的无业务依赖 .NET 10 探针，正式 Pack-OciImage.py 从 MCR 获取运行时并输出基础/候选/归档摘要，通过 Skopeo 导入本机 Docker。三个角色的入口分别以镜像自身 UID 1654 启动，运行时再核对工作目录、环境、点文件和应用代次；API 离线更新验证运行时层保留、旧应用文件消失，错误代次须真实退出失败。
+需要验证真实导入与入口时，选择手动入口 helm-runtime-focused / oci-runtime：只发布 tests/deployment/fixtures/oci-runtime/ 的无业务依赖 .NET 11 探针，正式 Pack-OciImage.py 从 MCR 获取运行时并输出基础/候选/归档摘要，通过 Skopeo 导入本机 Docker。三个角色的入口分别以镜像自身 UID 1654 启动，运行时再核对工作目录、环境、点文件和应用代次；API 离线更新验证运行时层保留、旧应用文件消失，错误代次须真实退出失败。
 
 该入口仅接受显式隔离 Linux 和本地 Unix socket Docker context，且要求 DOCKER_HOST 与该 context 一致。导入器使用执行机已有 sudo -n 权限处理归档内的 root 所有权，目标守护进程显式绑定，容器应用权限不提升。探针容器禁用网络、根文件系统只读、CPU 1/内存 128 MiB/进程 64，命令有硬期限；构建输出、下载缓存和 OCI 包均在系统临时目录，结束只删除本轮唯一标签/名称的镜像和容器，不执行 prune 或复制整仓。Skopeo 使用 [OCI archive 到 Docker daemon 传输](https://github.com/containers/image/blob/main/docs/containers-transports.5.md)，不向远端仓库推送。通过结果只认证镜像传输与 .NET 探针入口，不替代 Full.NET 三个完整业务宿主、数据库迁移、Native AOT 或生产 Kubernetes 的验收。
 
@@ -180,7 +180,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 [首个固定候选作业](https://github.com/yan041108/Full.NET/actions/runs/44903514174) 绑定 a5f1d34356dad20e3c114e2550aa5bda98689328，实际核对 6,581 个受管文件；从作业 Artifacts 下载后，按 candidate.json 核对源码归档 SHA-256，再解压到独立目录检查 framework-manifest.json。超过保留期重新运行得到新的显式源码提交，不能把之后 main 的提交号写成旧归档的来源。工作流仅用 GitHub 干净检出，不采纳本地未提交文件，正式分发白名单以构建器为准。
 
-需要已编译的 Linux x64 JIT 候选时，手动运行 linux-jit-candidate 工作流。它在干净 main 上顺序发布 Migrator、Worker、Api，采用框架依赖模式（需要目标 .NET 10 运行时），上传 fullnet-linux-jit-<完整提交>，保留三天。产物包含三个角色的 tar.gz 和 candidate.json；先核对 sourceCommit、runtimeIdentifier、各 archiveSha256，再按 files 清单核对解包后的文件摘要。归档根目录直接包含 Host DLL、deps.json 与 runtimeconfig.json，可作为前述 Pack-OciImage.py 的应用输入。
+需要已编译的 Linux x64 JIT 候选时，手动运行 linux-jit-candidate 工作流。它在干净 main 上顺序发布 Migrator、Worker、Api，采用框架依赖模式（需要目标 .NET 11 运行时），上传 fullnet-linux-jit-<完整提交>，保留三天。产物包含三个角色的 tar.gz 和 candidate.json；先核对 sourceCommit、runtimeIdentifier、各 archiveSha256，再按 files 清单核对解包后的文件摘要。归档根目录直接包含 Host DLL、deps.json 与 runtimeconfig.json，可作为前述 Pack-OciImage.py 的应用输入。
 
 [首个三角色 JIT 作业](https://github.com/yan041108/Full.NET/actions/runs/44903920154) 绑定 06caddffeb4f227f54acc38543a7d8f436c105a8，实际使用 SDK 10.0.404，分别验证 Migrator 291、Worker 296、Api 298 个文件及归档读回摘要。Development 配置已排除，链接、私钥及环境文件被拒绝。回执仅 jitPublishVerified=true；进程启动、Native AOT、OCI 镜像、数据库迁移、部署和容量仍未验证，下载包不能替代后续发布门禁。产物过期后重新运行，并使用新回执记录的源码提交。
 

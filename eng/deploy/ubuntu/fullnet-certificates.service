@@ -1,0 +1,7 @@
+[Unit]
+Description=Check and renew Full.NET internal TLS certificates
+After=nginx.service mysql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/fullnet/Renew-InternalCertificates.sh
+UMask=0077

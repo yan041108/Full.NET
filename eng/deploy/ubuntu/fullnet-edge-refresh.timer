@@ -1,0 +1,7 @@
+[Unit]
+Description=Follow Full.NET API rescheduling
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=15
+[Install]
+WantedBy=timers.target
