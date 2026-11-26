@@ -45,8 +45,8 @@ it('只使用当前发布版本；携带完整精确模型和预算策略', asyn
   const w = render(); await choose(w); await w.get('[data-testid="prompt-use"]').trigger('click');
   expect(w.emitted('select')!.at(-1)).toEqual([active]);
 });
-it('旧版本缺失可选执行元数据时仍可显示和选择正文', async () => {
-  const legacy = { ...active, definitionKey: null, allowedToolNames: null };
+it('未绑定执行定义时使用服务器兜底元数据并仍可选择正文', async () => {
+  const legacy = { ...active, definitionKey: 'fullnet-single-text-v1', allowedToolNames: [] };
   vi.mocked(api.getPromptVersions).mockResolvedValue({ items: [legacy], page: 1, pageSize: 100, total: 1 });
   const w = render(); await choose(w); expect(w.get('[data-testid="prompt-version"]').text()).toContain(active.body.template);
   await w.get('[data-testid="prompt-use"]').trigger('click'); expect(w.emitted('select')!.at(-1)).toEqual([legacy]);
