@@ -2,7 +2,7 @@
   "title": "Full.NET High Concurrency",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "tags": ["fullnet", "capacity-not-verified"],
   "templating": {
     "list": [
@@ -65,14 +65,61 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "targets": [
         {
-          "expr": "histogram_quantile(0.99, sum(rate(fullnet_cache_invalidation_duration_ms_bucket[5m])) by (le))"
+          "expr": "histogram_quantile(0.99, sum(rate(fullnet_cache_invalidation_duration_milliseconds_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "L1 cache hit ratio",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(dotnet_cache_requests_total{dotnet_cache_request_result=\"hit\"}[5m])) / clamp_min(sum(rate(dotnet_cache_requests_total{dotnet_cache_request_result=~\"hit|miss\"}[5m])), 1)",
+          "legendFormat": "hit ratio"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "L1 cache requests and evictions",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(dotnet_cache_requests_total[5m])) by (dotnet_cache_request_result)",
+          "legendFormat": "request {{dotnet_cache_request_result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(fullnet_cache_runtime_events_total{layer=\"l1\",operation=\"eviction\"}[5m])) by (result)",
+          "legendFormat": "eviction {{result}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "L1 cache entries / capacity weight",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dotnet_cache_entries",
+          "legendFormat": "entries {{job}} / {{instance}}"
+        },
+        {
+          "refId": "B",
+          "expr": "dotnet_cache_estimated_size",
+          "legendFormat": "capacity weight {{job}} / {{instance}}"
         }
       ]
     },
     {
       "type": "stat",
       "title": "Capacity status",
-      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 16 },
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 32 },
       "options": { "textMode": "value" },
       "targets": [
         {
@@ -84,7 +131,7 @@
     {
       "type": "timeseries",
       "title": "Kafka messaging consume/commit results",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 36 },
       "targets": [
         {
           "expr": "sum(rate(fullnet_messaging_kafka_consume_results_total[5m])) by (topic_code, consumer_code, result)"
@@ -97,7 +144,7 @@
     {
       "type": "timeseries",
       "title": "Worker database permits and queue",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 44 },
       "targets": [
         {
           "refId": "A",
@@ -114,7 +161,7 @@
     {
       "type": "timeseries",
       "title": "Worker database acquisition failures (5m)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 44 },
       "targets": [
         {
           "refId": "A",
@@ -126,7 +173,7 @@
     {
       "type": "timeseries",
       "title": "Worker database phase duration P95",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 36 },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 52 },
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
       "targets": [
         {

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:auth-refresh": "node scripts/run-auth-refresh-test.mjs",
     "test:oidc-center": "node ../../../scripts/testing/run-identity-oidc-runtime.mjs",
     "test:provisioner": "node --test scripts/provision-viewer.test.mjs scripts/spec-contracts.test.mjs scripts/organization-owned-codegen-schema.test.mjs scripts/totp-utils.test.mjs scripts/oidc-flow.test.mjs scripts/stop-logged-process.test.mjs scripts/stack-resource-scope.test.mjs scripts/stack-state.test.mjs",
     "test:production-totp": "node --test scripts/production-totp-grant.test.mjs",

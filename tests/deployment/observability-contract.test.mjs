@@ -22,6 +22,10 @@ async function exists(relativePath) {
   }
 }
 
+function collectDashboardExpressions(dashboard) {
+  return dashboard.panels.flatMap(panel => panel.targets ?? []).map(target => target.expr ?? '');
+}
+
 const requiredLogFields = [
   '@t',
   '@mt',
@@ -274,6 +278,22 @@ test('缓存失效延迟告警查询实际 Collector 导出的直方图族', asy
   const rules = await read('deploy/observability/prometheus-rules.yaml');
   const expression = /alert:\s*FullNetCacheInvalidationStaleWindow\s*\n\s*expr:\s*([^\n]+)/.exec(rules)?.[1];
   assert.ok(expression?.includes(`${family}_bucket`), '告警查询必须匹配真实出口名称；ms 会被单位映射为 milliseconds');
+});
+
+test('Grafana 缓存面板覆盖 Collector 出口名、L1 命中率、淘汰、条目数和容量权重', async () => {
+  const fixture = await read('tests/deployment/fixtures/cache-invalidation-duration.prom');
+  const family = /^# TYPE (\S+) histogram$/m.exec(fixture)?.[1];
+  assert.ok(family, '缺少真实 Collector 直方图族记录');
+  const dashboard = JSON.parse(await read('deploy/observability/grafana-dashboard.json'));
+  const expressions = collectDashboardExpressions(dashboard).join('\n');
+  assert.match(expressions, new RegExp(`${family}_bucket`));
+  assert.doesNotMatch(expressions, /fullnet_cache_invalidation_duration_ms_bucket/);
+  assert.match(expressions, /dotnet_cache_requests_total\{dotnet_cache_request_result="hit"\}/);
+  assert.match(expressions, /dotnet_cache_request_result=~"hit\|miss"/);
+  assert.match(expressions, /fullnet_cache_runtime_events_total\{layer="l1",operation="eviction"\}/);
+  assert.match(expressions, /dotnet_cache_entries/);
+  assert.match(expressions, /dotnet_cache_estimated_size/);
+  assert.match(expressions, /clamp_min/);
 });
 
 test('Runbooks cover SLO, DP keys, Redis split, audit fail-open/closed, Expand/Contract', async () => {
