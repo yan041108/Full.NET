@@ -11,13 +11,27 @@ export function createNotificationsSignalRConnection(
   options: NotificationsHubConnectionOptions
 ): NotificationsHubConnection {
   const httpClient = new NotificationsHttpClient();
+  let refreshing: Promise<boolean> | undefined;
   const connection = new HubConnectionBuilder()
     .withUrl(options.hubPath, {
       httpClient,
       headers: options.headers,
-      accessTokenFactory: async () => options.accessTokenFactory() ?? ''
+      accessTokenFactory: async () => {
+        const token = options.accessTokenFactory();
+        if (token && isExpiringToken(token) && options.refreshAccessToken) {
+          // SDK 的重试与轮询可能同时读令牌；共享本次会话续签，不并发轮换 Cookie。
+          refreshing ??= options.refreshAccessToken().finally(() => { refreshing = undefined; });
+          if (!await refreshing) throw new NotificationsHubHttpFailure(401);
+        }
+        return options.accessTokenFactory() ?? '';
+      }
     })
+    .withAuthenticationRefresh({ refreshBeforeExpirationInMilliseconds: 60_000 })
     .build();
+  connection.onAuthenticationRefreshFailed(() => {
+    // 续期失败后交由既有连接状态机退避或退出，不继续使用旧身份接收推送。
+    void connection.stop().catch(() => undefined);
+  });
   // 协商错误由 SDK 包装；在连接边界恢复结构化状态，交给同一个控制器处理首次连接和断线。
   return {
     async start() {
@@ -34,6 +48,18 @@ export function createNotificationsSignalRConnection(
     onreconnected: handler => connection.onreconnected(handler),
     onclose: handler => connection.onclose(handler)
   };
+}
+
+/** exp 仅用于安排续签；令牌是否合法始终由服务端认证决定。 */
+function isExpiringToken(token: string): boolean {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload || payload.length > 65_536) return false;
+    const value: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof value === 'object' && value !== null && 'exp' in value
+      && typeof value.exp === 'number' && Number.isFinite(value.exp)
+      && value.exp * 1_000 - Date.now() <= 90_000;
+  } catch { return false; }
 }
 
 class NotificationsHttpClient extends DefaultHttpClient {

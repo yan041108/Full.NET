@@ -85,10 +85,11 @@ export function renderGeneratedFiles(document, { httpModuleSpecifier = '../http.
   validateHttpModuleSpecifier(httpModuleSpecifier);
   const schemas = document.components?.schemas ?? {};
   const operations = collectOperations(document);
+  const streams = collectTypedServerSentEvents(document);
   const startupOperations = operations.filter(operation => startupOperationIds.has(operation.operationId));
   const startupSchemas = referencedSchemas(startupOperations, schemas);
   return {
-    'guards.generated.ts': renderGuards(schemas, operations),
+    'guards.generated.ts': renderGuards(schemas, operations, streams),
     'index.generated.ts': renderIndex(),
     'models.generated.ts': renderModels(schemas),
     'operations.generated.ts': renderOperations(operations, schemas, httpModuleSpecifier),
@@ -137,7 +138,7 @@ function renderModel(name, schema) {
   return `export type ${name} = ${schemaType(schema)};`;
 }
 
-function renderGuards(schemas, operations) {
+function renderGuards(schemas, operations, streams = []) {
   const schemaNames = Object.keys(schemas).sort(compareText);
   const normalizedSchemas = new Set(schemaNames.filter(name => hasIntegerJsonEncoding(schemas[name], schemas)));
   const imports = schemaNames.length > 0
@@ -165,9 +166,15 @@ function renderGuards(schemas, operations) {
       null,
       integerNormalizationExpression(operation.response.schema, 'value', normalizedSchemas)
     ));
+  const eventReaders = streams.map(stream => {
+    const typeName = `${toPascalCase(stream.operationId)}Event`;
+    return `export type ${typeName} = ${schemaType(stream.schema, true)};\n\n`
+      + renderReader(`read${typeName}`, typeName, stream.schema, toErrorKey(typeName), null,
+        integerNormalizationExpression(stream.schema, 'value', normalizedSchemas));
+  });
   return generatedHeader('OpenAPI 运行时响应守卫')
     + imports
-    + [...schemaGuards, ...inlineReaders, ...schemaNames.filter(name => normalizedSchemas.has(name)).map(name =>
+    + [...schemaGuards, ...inlineReaders, ...eventReaders, ...schemaNames.filter(name => normalizedSchemas.has(name)).map(name =>
       `function normalize${name}IntegerJson(value: unknown): unknown {\n`
       + `  return ${integerNormalizationExpression(schemas[name], 'value', normalizedSchemas)};\n}`)].join('\n\n')
     + '\n\n'
@@ -446,6 +453,19 @@ function renderIndex() {
     + "export * from './operations.generated.js';\n";
 }
 
+/** 只从显式的 OpenAPI 3.2 事件契约生成读取器，不猜测事件名称或载荷类型。 */
+function collectTypedServerSentEvents(document) {
+  const streams = [];
+  for (const pathItem of Object.values(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(pathItem)) {
+      if (!httpMethods.has(method) || !operation.operationId) continue;
+      const schema = operation.responses?.['200']?.content?.['text/event-stream']?.itemSchema;
+      if (schema) streams.push({ operationId: operation.operationId, schema });
+    }
+  }
+  return streams.sort((left, right) => compareText(left.operationId, right.operationId));
+}
+
 function collectOperations(document) {
   const operations = [];
   for (const [endpointPath, pathItem] of Object.entries(document.paths ?? {})) {
@@ -599,7 +619,7 @@ function operationParametersName(operation) {
   return `${toPascalCase(operation.operationId)}Parameters`;
 }
 
-function schemaType(schema) {
+function schemaType(schema, expandObjects = false) {
   if (isReference(schema)) {
     return referenceName(schema);
   }
@@ -607,17 +627,17 @@ function schemaType(schema) {
     return 'unknown';
   }
   if (Array.isArray(schema.oneOf)) {
-    return schema.oneOf.map(item => schemaType(item)).join(' | ');
+    return schema.oneOf.map(item => schemaType(item, expandObjects)).join(' | ');
   }
   if (Array.isArray(schema.anyOf)) {
-    return schema.anyOf.map(item => schemaType(item)).join(' | ');
+    return schema.anyOf.map(item => schemaType(item, expandObjects)).join(' | ');
   }
   if (Array.isArray(schema.allOf)) {
-    return schema.allOf.map(item => schemaType(item)).join(' & ');
+    return schema.allOf.map(item => schemaType(item, expandObjects)).join(' & ');
   }
   const types = effectiveTypes(schema);
   if (types.length > 1) {
-    return [...new Set(types.map(type => schemaType({ ...schema, type })))]
+    return [...new Set(types.map(type => schemaType({ ...schema, type }, expandObjects)))]
       .join(' | ');
   }
   const type = types[0];
@@ -640,9 +660,14 @@ function schemaType(schema) {
     return 'boolean';
   }
   if (type === 'array') {
-    return `Array<${schemaType(schema.items)}>`;
+    return `Array<${schemaType(schema.items, expandObjects)}>`;
   }
   if (type === 'object' || schema.properties || schema.additionalProperties) {
+    if (expandObjects && schema.properties) {
+      const required = new Set(schema.required ?? []);
+      return `{ ${Object.entries(schema.properties).sort(([a], [b]) => compareText(a, b))
+        .map(([name, property]) => `readonly ${typescriptProperty(name)}${required.has(name) ? '' : '?'}: ${schemaType(property, true)};`).join(' ')} }`;
+    }
     return 'Readonly<Record<string, unknown>>';
   }
   throw new Error(`客户端生成器不支持 Schema：${JSON.stringify(schema)}`);

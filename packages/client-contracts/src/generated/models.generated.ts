@@ -1447,21 +1447,21 @@ export interface AiPromptResponse {
 }
 
 export interface AiPromptVersionResponse {
-  readonly allowedToolNames?: null | Array<string>;
+  readonly allowedToolNames?: Array<string>;
   readonly body: AiPromptBody;
   readonly bodyHash: string;
   readonly createdAtUtc: string;
-  readonly definitionKey?: null | string;
+  readonly definitionKey?: string;
   readonly definitionVersion?: number;
   readonly id: string;
-  readonly inputSchemaKey?: null | string;
+  readonly inputSchemaKey?: string;
   readonly modelConfigVersion: number;
   readonly modelId: string;
-  readonly outputSchemaKey?: null | string;
+  readonly outputSchemaKey?: string;
   readonly policyVersion?: number;
   readonly promptId: string;
   readonly providerKey: string;
-  readonly retrievalStrategyKey?: null | string;
+  readonly retrievalStrategyKey?: string;
   readonly version: number;
   readonly wasPublished: boolean;
 }

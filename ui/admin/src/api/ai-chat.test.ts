@@ -6,6 +6,16 @@ import { configureAuthentication } from './http';
 afterEach(() => { vi.unstubAllGlobals(); configureAuthentication(); });
 
 describe('聊天 HTTP 与流错误契约', () => {
+  it('载荷违反生成契约时只报告协议错误，不写入聊天增量', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      'event: delta\ndata: {"delta":42}\n\n', { headers: { 'content-type': 'text/event-stream' } })));
+    const handlers = { onDelta: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+    await streamAiChatMessage('session', { content: 'hello' }, handlers);
+    expect(handlers.onDelta).not.toHaveBeenCalled();
+    expect(handlers.onDone).not.toHaveBeenCalled();
+    expect(handlers.onError).toHaveBeenCalledWith('client.invalid_ai_chat_stream_event');
+  });
+
   it.each([403, 404, 409, 422])('HTTP %s 保留 ProblemDetails，不交给 SSE 解析器', async status => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       status, code: 'ai.chat.rejected', title: '请求被拒绝', traceId: 'chat-trace'

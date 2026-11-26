@@ -169,6 +169,11 @@ export const useSessionStore = defineStore('identity-session', () => {
     return controller?.readAccessToken();
   }
 
+  /** 长连接续签复用会话控制器，保留跨标签锁及注销、租户切换的代次保护。 */
+  function refreshAccessToken(): Promise<boolean> {
+    return controller?.refreshAccessToken() ?? Promise.resolve(false);
+  }
+
   return {
     state,
     currentUser,
@@ -192,6 +197,7 @@ export const useSessionStore = defineStore('identity-session', () => {
     snapshot,
     subscribe,
     readAccessToken,
+    refreshAccessToken,
     readCsrfToken: readAdminBrowserCsrfToken
   };
 });

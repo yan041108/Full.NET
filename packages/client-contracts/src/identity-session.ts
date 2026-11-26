@@ -57,6 +57,8 @@ export interface IdentitySessionController {
   invalidateLocalSession(): void;
   can(permission: string): boolean;
   readAccessToken(): string | undefined;
+  /** 复用 HTTP 会话的续签与跨标签协调，供长连接在令牌到期前调用。 */
+  refreshAccessToken(): Promise<boolean>;
   snapshot(): IdentitySessionSnapshot;
   subscribe(listener: (snapshot: IdentitySessionSnapshot) => void): () => void;
   dispose(): void;
@@ -644,6 +646,8 @@ export function createIdentitySession(
     invalidateLocalSession,
     can,
     readAccessToken,
+    refreshAccessToken: () => state === 'authenticated' && !switching
+      ? refreshAccessToken() : Promise.resolve(false),
     snapshot,
     subscribe,
     dispose

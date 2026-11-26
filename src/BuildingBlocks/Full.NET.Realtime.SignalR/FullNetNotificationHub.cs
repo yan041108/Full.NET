@@ -135,7 +135,7 @@ public sealed class FullNetNotificationHub(ITenantActivityReadPort tenantActivit
         }
     }
 
-    private static bool TryResolveGroups(
+    internal static bool TryResolveGroups(
         ClaimsPrincipal? user,
         out Guid userId,
         out string broadcastGroup,

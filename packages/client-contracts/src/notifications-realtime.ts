@@ -28,6 +28,8 @@ export interface NotificationsHubConnection {
 export interface NotificationsHubConnectionOptions {
   hubPath: string;
   accessTokenFactory: () => string | undefined;
+  /** 令牌即将到期时通过既有会话边界续签，切换身份期间必须返回失败。 */
+  refreshAccessToken?: () => Promise<boolean>;
   reconnectDelays: readonly number[];
   headers?: Record<string, string>;
 }
@@ -36,6 +38,8 @@ export interface NotificationsRealtimeSession {
   snapshot(): IdentitySessionSnapshot;
   subscribe(listener: (snapshot: IdentitySessionSnapshot) => void): () => void;
   readAccessToken(): string | undefined;
+  /** 支持长连接主动续期；自定义只读会话可不提供此能力。 */
+  refreshAccessToken?: () => Promise<boolean>;
   readCsrfToken?(): string | undefined;
 }
 
@@ -119,6 +123,11 @@ export function createNotificationsRealtimeController(
       connection = await connectionFactory({
         hubPath: options.hubPath ?? '/hubs/notifications',
         accessTokenFactory: () => !disposed && ticket === generation ? options.session.readAccessToken() : undefined,
+        refreshAccessToken: async () => {
+          if (disposed || ticket !== generation || !options.session.refreshAccessToken) return false;
+          const refreshed = await options.session.refreshAccessToken();
+          return refreshed && !disposed && ticket === generation;
+        },
         headers: options.session.readCsrfToken?.() ? { 'X-CSRF-Token': options.session.readCsrfToken!()! } : undefined,
         reconnectDelays
       });

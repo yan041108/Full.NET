@@ -1,5 +1,6 @@
 import {
   isAskAiKnowledgeResponse,
+  readAiStreamChatMessageEvent,
   type AskAiKnowledgeRequest,
   type AskAiKnowledgeResponse,
   isAiChatSession,
@@ -10,9 +11,7 @@ import {
   type CreateAiChatSessionRequest,
   type StreamAiChatMessageRequest,
   type UpdateAiChatSessionRequest,
-  type AiChatStreamDeltaEvent,
-  type AiChatStreamDoneEvent,
-  type AiChatStreamErrorEvent
+  type AiChatStreamDoneEvent
 } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails, readProblemDetails } from '@fullnet/client-contracts';
 import { request, requestResponse } from './http';
@@ -177,19 +176,17 @@ function dispatchStreamEvent(
   handlers: AiChatStreamOptions
 ): void {
   try {
-    const data = JSON.parse(payload) as unknown;
-    if (eventName === 'delta') {
-      const delta = data as AiChatStreamDeltaEvent;
-      handlers.onDelta(delta.delta);
+    const event = readAiStreamChatMessageEvent({ event: eventName, data: JSON.parse(payload) as unknown });
+    if (event.event === 'delta') {
+      handlers.onDelta(event.data.delta);
       return;
     }
-    if (eventName === 'done') {
-      handlers.onDone(data as AiChatStreamDoneEvent);
+    if (event.event === 'done') {
+      handlers.onDone(event.data);
       return;
     }
-    if (eventName === 'error') {
-      const error = data as AiChatStreamErrorEvent;
-      handlers.onError(error.message);
+    if (event.event === 'error') {
+      handlers.onError(event.data.message);
     }
   } catch (error: unknown) {
     const message = isFullNetProblemDetails(error)

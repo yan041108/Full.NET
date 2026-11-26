@@ -5,10 +5,40 @@ import {
   isRealtimeMessage,
   type IdentitySessionSnapshot,
   type NotificationsHubConnection,
+  type NotificationsHubConnectionOptions,
   type NotificationsRealtimeOptions
 } from '../src/index';
 
 describe('Notifications 实时客户端', () => {
+  it.each(['logout', 'tenant', 'dispose'] as const)('续签期间发生 %s 时旧连接不能读取新身份', async action => {
+    let complete!: (value: boolean) => void;
+    const refresh = vi.fn(() => new Promise<boolean>(resolve => { complete = resolve; }));
+    const session = { ...createSession(), refreshAccessToken: refresh };
+    let captured!: NotificationsHubConnectionOptions;
+    const controller = createNotificationsRealtimeController({
+      session, onMessage: vi.fn(), connectionFactory: options => {
+        captured = options;
+        return createConnection();
+      }
+    });
+    session.publish(authenticatedSnapshot(null));
+    await controller.whenSettled();
+    const oldOptions = captured;
+    const pending = oldOptions.refreshAccessToken!();
+    expect(refresh).toHaveBeenCalledOnce();
+    if (action === 'dispose') await controller.dispose();
+    else {
+      session.publish(action === 'logout' ? anonymousSnapshot() : authenticatedSnapshot('tenant-id'));
+      await controller.whenSettled();
+    }
+    complete(true);
+    expect(await pending).toBe(false);
+    expect(oldOptions.accessTokenFactory()).toBeUndefined();
+    expect(await oldOptions.refreshAccessToken!()).toBe(false);
+    expect(refresh).toHaveBeenCalledOnce();
+    await controller.dispose();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

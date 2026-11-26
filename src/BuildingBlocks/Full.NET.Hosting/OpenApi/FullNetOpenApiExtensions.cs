@@ -41,6 +41,7 @@ public static class FullNetOpenApiExtensions
         {
             options.AddDocumentTransformer(ApplyDocumentMetadataAsync);
             options.AddOperationTransformer(ApplyOperationSecurityAsync);
+            options.AddOperationTransformer(ServerSentEventOpenApiExtensions.ApplyAsync);
             options.AddSchemaTransformer(ApplyJsonOmissionOptionalityAsync);
             options.AddSchemaTransformer(ApplyStableStringEnumAsync);
             options.AddSchemaTransformer(ApplyWireScalarContractAsync);

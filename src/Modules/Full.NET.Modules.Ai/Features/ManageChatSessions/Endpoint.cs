@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Results;
 using Full.NET.Hosting.Api;
+using Full.NET.Hosting.OpenApi;
 using Full.NET.Modules.Ai.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -167,7 +168,9 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
-        .Produces(StatusCodes.Status200OK, contentType: "text/event-stream")
+        .ProducesServerSentEvent<AiChatStreamDeltaEvent>("delta")
+        .ProducesServerSentEvent<AiChatStreamDoneEvent>("done")
+        .ProducesServerSentEvent<AiChatStreamErrorEvent>("error")
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(AiChatPermissions.Send));

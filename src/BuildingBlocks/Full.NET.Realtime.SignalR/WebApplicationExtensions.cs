@@ -24,7 +24,15 @@ public static class WebApplicationExtensions
             return app;
         }
 
-        app.MapHub<FullNetNotificationHub>(options.HubPath, connection => connection.CloseOnAuthenticationExpiration = true);
+        app.MapHub<FullNetNotificationHub>(options.HubPath, connection =>
+        {
+            connection.CloseOnAuthenticationExpiration = true;
+            connection.EnableAuthenticationRefresh = true;
+            // SDK 先验证新令牌，再由框架确认身份和权威租约；不允许借续期切换原有分组。
+            connection.OnAuthenticationRefresh = context => context.HttpContext.RequestServices
+                .GetRequiredService<IRealtimeConnectionLeases>().RefreshAsync(context.ConnectionId,
+                    context.PreviousUser, context.NewUser, context.HttpContext.RequestAborted);
+        });
         RealtimeProbeEndpoint.Map(app, app.Environment);
         return app;
     }
