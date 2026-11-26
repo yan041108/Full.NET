@@ -15,7 +15,7 @@ namespace Full.NET.UnitTests.Auditing;
 public sealed class AuditingRetentionTests
 {
     [TestMethod]
-    public void Background_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
+    public async Task Background_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
     {
         using var defaults = CreateProvider(
             new Dictionary<string, string?>());
@@ -42,14 +42,14 @@ public sealed class AuditingRetentionTests
                 ["Auditing:Retention:MaxBatchesPerRun"] = "0",
                 ["Auditing:Retention:PollSeconds"] = "59",
             });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         Assert.AreEqual(7, exception.Failures.Count());
     }
 
     [TestMethod]
-    public void Details_retention_options_remain_active_when_summary_retention_is_disabled()
+    public async Task Details_retention_options_remain_active_when_summary_retention_is_disabled()
     {
         var services = new ServiceCollection();
         new AuditingModule().AddBackgroundServices(
@@ -72,8 +72,8 @@ public sealed class AuditingRetentionTests
             ["Auditing:DetailsRetention:MaxBatchesPerRun"] = "101",
             ["Auditing:DetailsRetention:PollSeconds"] = "59",
         });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
         Assert.AreEqual(3, exception.Failures.Count());
     }
 

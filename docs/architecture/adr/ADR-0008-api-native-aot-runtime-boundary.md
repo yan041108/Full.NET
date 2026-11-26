@@ -4,7 +4,7 @@
 
 - 状态：已批准
 - 决策日期：2026-08-23
-- 适用范围：`Full.NET.Host.Api` 及其 net10.0 完整项目引用闭包（Composition、BuildingBlocks、Modules）；不覆盖 Worker、Migrator、AppHost、CLI 与 netstandard2.0 源码生成器
+- 适用范围：`Full.NET.Host.Api` 及其 net11.0 完整项目引用闭包（Composition、BuildingBlocks、Modules）；不覆盖 Worker、Migrator、AppHost、CLI 与 netstandard2.0 源码生成器
 - 关联文档：[`2026-08-23-api-native-aot.md`](../../superpowers/plans/2026-08-23-api-native-aot.md)、[`api-native-aot-readiness-2026-08-23.md`](../../verification/api-native-aot-readiness-2026-08-23.md)
 
 ## 1. 上下文
@@ -17,7 +17,7 @@ Native AOT 与 Trim 分析会暴露反射式配置绑定、匿名 Minimal API �
 
 1. **发布开关**：`Full.NET.Host.Api` 在 `FullNetPublishMode=NativeAot` 时设置 SDK `PublishAot=true`；仓库根目录与未获批准的宿主不得无条件启用。Worker 的后续独立发布边界由 [`ADR-0010`](ADR-0010-worker-native-aot-analysis-boundary.md) 管理。
 2. **分析开关**：`FullNetAotAnalysis=true` 与 `FullNetPublishMode=NativeAot` 共享同一套 AOT 编译条件，由 `Directory.Build.targets` 统一控制；不得使用 Windows 路径分隔符限定闭包范围。
-3. **闭包范围**：分析/发布必须覆盖 Host.Api 的完整 net10.0 引用闭包，包括 Composition 与全部 Modules；仅排除不适用的 netstandard2.0 Messaging Generator。
+3. **闭包范围**：分析/发布必须覆盖 Host.Api 的完整 net11.0 引用闭包，包括 Composition 与全部 Modules；仅排除不适用的 netstandard2.0 Messaging Generator。
 4. **生成器**：API 可达项目在 AOT 编译条件下启用 `EnableAotAnalyzer`、`EnableTrimAnalyzer`、`EnableConfigurationBindingGenerator` 与 `EnableRequestDelegateGenerator`。
 5. **配置绑定**：禁止回退到 `ConfigurationBinder.Bind` 或实例 `.Bind(section)`；使用 `BindConfiguration`、显式读取或源生成 `Get<T>()`。
 6. **JSON**：HTTP、审计、CDC、CodeGeneration 与模块持久化 JSON 必须使用 `JsonSerializerContext`/`JsonTypeInfo`；禁止以 `#if FULLNET_AOT_ANALYSIS` 隐藏 NativeAot 仍会编译的路径。

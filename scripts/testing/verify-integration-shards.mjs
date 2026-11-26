@@ -12,7 +12,7 @@ const assembly = path.join(
   'Full.NET.IntegrationTests',
   'bin',
   'Release',
-  'net10.0',
+  'net11.0',
   'Full.NET.IntegrationTests.dll'
 );
 const partitionNames = [

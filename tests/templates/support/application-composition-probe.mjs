@@ -59,7 +59,7 @@ export function verifyApplicationComposition(appRoot, {
     return result.stdout ?? '';
   };
   execute('build', ['build', join(probeRoot, 'CompositionProbe.csproj'), '-c', 'Release', '-v', 'quiet'], 300_000);
-  const stdout = execute('run', ['exec', join(probeRoot, 'bin/Release/net10.0/CompositionProbe.dll')], 60_000);
+  const stdout = execute('run', ['exec', join(probeRoot, 'bin/Release/net11.0/CompositionProbe.dll')], 60_000);
   const resultLines = stdout.split(/\r?\n/u).filter((line) => line.startsWith('FULLNET_APPLICATION_COMPOSITION '));
   assert.equal(resultLines.length, 1, 'incomplete runtime result: expected one report');
   const result = JSON.parse(resultLines[0].slice('FULLNET_APPLICATION_COMPOSITION '.length));

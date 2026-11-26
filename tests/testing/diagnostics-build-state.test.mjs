@@ -19,7 +19,7 @@ async function fixture(t) {
   await writeFile(path.join(root, 'Directory.Packages.props'), 'packages-v1');
   await writeFile(paths.dll, 'assembly-v1');
   await writeFile(path.join(path.dirname(paths.dll), 'driver.dll'), 'driver-v1');
-  const options = { paths, sdkVersion: '10.0.402' };
+  const options = { paths, sdkVersion: '11.0.102' };
   const before = await diagnosticsInputs(root, options);
   await recordDiagnosticsBuild(root, before, options);
   return { root, source, scripts, paths, options };
@@ -28,7 +28,7 @@ async function fixture(t) {
 test('有效记录可复用，源码、SDK 或中央依赖变化必须拒绝旧产物', async t => {
   const f = await fixture(t);
   assert.equal((await inspectDiagnosticsBuild(f.root, f.options)).ok, true);
-  assert.equal((await inspectDiagnosticsBuild(f.root, { ...f.options, sdkVersion: '10.0.403' })).ok, false);
+  assert.equal((await inspectDiagnosticsBuild(f.root, { ...f.options, sdkVersion: '11.0.103' })).ok, false);
   await writeFile(path.join(f.root, 'Directory.Packages.props'), 'packages-v2');
   assert.equal((await inspectDiagnosticsBuild(f.root, f.options)).reason, 'inputs_changed');
   await writeFile(path.join(f.root, 'Directory.Packages.props'), 'packages-v1');

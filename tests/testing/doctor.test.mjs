@@ -12,7 +12,7 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(path.join(root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.26.0' }));
   await writeFile(path.join(root, '.nvmrc'), process.versions.node.split('.')[0]);
-  await writeFile(path.join(root, 'global.json'), JSON.stringify({ sdk: { version: '10.0.100', rollForward: 'latestFeature' } }));
+  await writeFile(path.join(root, 'global.json'), JSON.stringify({ sdk: { version: '11.0.100', rollForward: 'latestFeature' } }));
   return root;
 }
 

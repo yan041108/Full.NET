@@ -68,7 +68,7 @@ export async function verifyCreatedEnterpriseApproval(provider, { signal } = {})
       signal?.throwIfAborted();
       runDotnet(['build', join(appRoot, `src/EnterpriseApproval.Host.${host}/EnterpriseApproval.Host.${host}.csproj`),
         '-c', 'Release', '--nologo', '-v', 'quiet'], appRoot, env, 300_000, join(root, host.toLowerCase() + '-build.log'));
-      projects[host] = join(appRoot, `src/EnterpriseApproval.Host.${host}/bin/Release/net10.0/EnterpriseApproval.Host.${host}.dll`);
+      projects[host] = join(appRoot, `src/EnterpriseApproval.Host.${host}/bin/Release/net11.0/EnterpriseApproval.Host.${host}.dll`);
     }
     runDotnet([projects.Migrator, '--seed', 'development'], appRoot, env, 600_000, join(root, 'migrator.log'));
     signal?.throwIfAborted();

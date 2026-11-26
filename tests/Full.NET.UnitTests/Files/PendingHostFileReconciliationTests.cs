@@ -18,7 +18,7 @@ namespace Full.NET.UnitTests.Files;
 public sealed class PendingHostFileReconciliationTests
 {
     [TestMethod]
-    public void Background_registration_validates_reconciliation_and_local_provider_options()
+    public async Task Background_registration_validates_reconciliation_and_local_provider_options()
     {
         using var defaults = CreateProvider(
             new Dictionary<string, string?>
@@ -35,7 +35,7 @@ public sealed class PendingHostFileReconciliationTests
         Assert.AreEqual(300, options.PollSeconds);
         Assert.IsTrue(defaults.GetServices<IHostedService>()
             .Any(service => service is PendingHostFileReconciliationHostedProcessor));
-        defaults.GetRequiredService<IStartupValidator>().Validate();
+        await defaults.GetRequiredService<IAsyncStartupValidator>().ValidateAsync();
 
         using var invalid = CreateProvider(
             new Dictionary<string, string?>
@@ -46,8 +46,8 @@ public sealed class PendingHostFileReconciliationTests
                 ["Files:UploadReconciliation:MinimumAgeSeconds"] = "29",
                 ["Files:UploadReconciliation:PollSeconds"] = "4",
             });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         Assert.HasCount(4, exception.Failures);
     }

@@ -49,7 +49,7 @@ await withTestRun({ cwd: repository, buildBudget: { cpu: 2, memoryGiB: 8 }, time
   }
   await run(['build', 'tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj', '-c', 'Release', '--no-restore', '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false', '--nologo', '-v:q'], 'driver');
   await enterHeavyTestPhase();
-  await run(['tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll', '--filter', contract.filter, '--minimum-expected-tests', String(contract.minimum), '--timeout', contract.timeout, '--no-ansi', '--progress', 'off', '--results-directory', root, '--report-trx', '--report-trx-filename', 'network.trx'], 'network');
+  await run(['tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll', '--filter', contract.filter, '--minimum-expected-tests', String(contract.minimum), '--timeout', contract.timeout, '--no-ansi', '--progress', 'off', '--results-directory', root, '--report-trx', '--report-trx-filename', 'network.trx'], 'network');
   const xml = await readFile(path.join(root, 'network.trx'), 'utf8');
   const result = summarizeTrxOutcomes(xml);
   console.log(JSON.stringify(result));

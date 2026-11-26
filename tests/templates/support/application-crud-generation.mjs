@@ -53,7 +53,7 @@ export function verifyApplicationCrudGeneration(appRoot, {
   };
   const cliRoot = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli');
   execute('build', ['build', join(cliRoot, 'Full.NET.CodeGeneration.Cli.csproj'), '-c', 'Release', '-v', 'quiet']);
-  const args = ['exec', join(cliRoot, 'bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll'),
+  const args = ['exec', join(cliRoot, 'bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll'),
     '--schema', schemaPath, '--workspace', appRoot];
   const expectActions = (stdout, kind) => {
     const lines = stdout.split(/\r?\n/u).filter(line => line && !line.startsWith('Applied Operation ')).sort();

@@ -17,7 +17,7 @@ const images = {
   sqlserver: 'mcr.microsoft.com/mssql/server@sha256:c1aa8afe9b06eab64c9774a4802dcd032205d1be785b1fd51e1c0151e7586b74',
   mysql: 'mysql@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b',
   qdrant: 'qdrant/qdrant@sha256:12364fe851b9f17356fc88189fc06d1b521262e04659ec7345975b00c9246a10',
-  sdk: 'fullnet-native-aot-publish-sdk@sha256:963c5de8c62d5c1cf3bf3c38ade4ef44fec541b7cbc735dbcec0ba9425ad0fc3'
+  sdk: 'fullnet-native-aot-publish-sdk:11.0.100'
 };
 const records = [];
 let completedManifest = null;

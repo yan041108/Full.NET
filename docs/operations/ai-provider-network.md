@@ -121,7 +121,7 @@ OpenAI 兼容协议不代表支持所有可选字段。默认不发送 `stream_o
 
 供应商未返回用量时，消息的 Token 字段保持未知；现有配额结算会保留保守预留额度，不按零用量释放。已验证支持用量返回的网关应显式声明本能力。即使未请求扩展，响应实际包含合法 usage 时仍会记录。请求被拒绝时不自动删除字段重试，避免重复调用和计费。
 
-连接回调机制参考 [.NET 10 ConnectCallback](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.connectcallback?view=net-10.0)。实施状态见 [AI 演进计划](../superpowers/plans/2026-09-08-ai-agentic-web-alignment.md)。
+连接回调机制参考 [.NET 11 ConnectCallback](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.connectcallback?view=net-11.0)。实施状态见 [AI 演进计划](../superpowers/plans/2026-09-08-ai-agentic-web-alignment.md)。
 
 
 ## 聊天错误与取消契约

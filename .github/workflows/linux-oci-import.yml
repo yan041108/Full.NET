@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         if: inputs.verify_keyring
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - name: Install the local OCI importer
         run: |
           sudo apt-get update -qq

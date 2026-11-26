@@ -107,7 +107,7 @@ export function verifyApplicationCrudVueRegeneration(appRoot, {
     'packages/client-contracts/src/index.ts', navigationCatalogPath, 'ui/admin/src/router/index.ts'];
   const capture = () => new Map(protectedPaths.map(path => [path, readFileSync(join(appRoot, path))]));
   const customized = capture();
-  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
   const args = ['exec', cli, '--schema', join(appRoot, 'verification/CrudGeneration/schema.json'),
     '--workspace', appRoot, '--apply'];
   const execute = (stage, expectedStatus) => {
@@ -167,7 +167,7 @@ export function verifyApplicationCrudVue(appRoot, {
     assert.equal(result.status, 0, stage + ' failed: ' + (result.stderr ?? result.stdout ?? ''));
     return result.stdout ?? '';
   };
-  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
   const routeArgs = ['exec', cli, 'apply-host-integration', '--schema',
     join(appRoot, 'verification/CrudGeneration/schema.json'), '--repository', appRoot, '--target', target];
   assertHostIntegrationReceipt(execute('route', 'dotnet', routeArgs), 'src/Demo.Modules.Catalog/Demo.Modules.Catalog.csproj');

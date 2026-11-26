@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- 先限定在数据执行程序集试点；显式开关用于同环境对比，不改变运行期配置或 SQL 语义。 -->
+    <FullNetDapperRuntimeAsync Condition="'$(FullNetDapperRuntimeAsync)' == ''">false</FullNetDapperRuntimeAsync>
+    <Features Condition="'$(FullNetDapperRuntimeAsync)' == 'true'">$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Full.NET.Abstractions\Full.NET.Abstractions.csproj" />
     <ProjectReference Include="..\Full.NET.Data.Abstractions\Full.NET.Data.Abstractions.csproj" />
@@ -13,8 +19,6 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
   </ItemGroup>

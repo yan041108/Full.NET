@@ -35,7 +35,7 @@ export function verifyApplicationCrudAuthorization(appRoot, {
   const capture = (paths) => new Map(paths.map((path) => [path, readFileSync(join(appRoot, path))]));
   const original = capture(protectedPaths);
   mkdirSync(reportDirectory, { recursive: true });
-  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
   const args = ['exec', cli, 'apply-host-integration', '--schema', join(appRoot, 'verification/CrudGeneration/schema.json'),
     '--repository', appRoot, '--target', join(appRoot, target)];
   const execute = (stage, expectedStatus = 0) => {

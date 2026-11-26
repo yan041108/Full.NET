@@ -1,5 +1,6 @@
 using System.Data.Common;
-using Dapper;
+using System.Data;
+using System.Globalization;
 using Full.NET.Data.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -42,15 +43,28 @@ internal sealed class DapperDatabaseSessionLock(
         }
     }
 
-    /// <summary>
-    /// 会话锁必须钉在同一连接上，不能走 <see cref="IQueryExecutor"/>；
-    /// 使用 <see cref="DynamicParameters"/> 避免匿名类型进入 Native AOT 执行路径。
-    /// </summary>
-    internal static DynamicParameters CreateResourceParameters(string resource)
+    /// <summary>锁命令固定在原物理会话执行，显式绑定参数以同时支持 JIT 与 Native AOT。</summary>
+    internal static DbCommand CreateResourceCommand(
+        DbConnection connection, string sql, string resource, DbTransaction? transaction = null, int timeoutSeconds = 30)
     {
-        var parameters = new DynamicParameters();
-        parameters.Add("Resource", resource);
-        return parameters;
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandType = CommandType.Text;
+        command.Transaction = transaction;
+        command.CommandTimeout = timeoutSeconds;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "Resource";
+        parameter.DbType = DbType.String;
+        parameter.Value = resource;
+        command.Parameters.Add(parameter);
+        return command;
+    }
+
+    /// <summary>两种数据库可能返回 Int32、Int64 或 NULL；NULL 必须表示未取得或已失去锁。</summary>
+    internal static async Task<int?> ReadLockResultAsync(DbCommand command, CancellationToken cancellationToken)
+    {
+        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return value is null or DBNull ? null : Convert.ToInt32(value, CultureInfo.InvariantCulture);
     }
 
     internal static async Task<bool> TryAcquireProviderLockAsync(
@@ -71,18 +85,14 @@ internal sealed class DapperDatabaseSessionLock(
                     @LockTimeout = 0;
                 SELECT @Result;
                 """;
-            var result = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-                sql,
-                CreateResourceParameters(resource),
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await using var command = CreateResourceCommand(connection, sql, resource);
+            var result = await ReadLockResultAsync(command, cancellationToken).ConfigureAwait(false);
             return result >= 0;
         }
 
         const string mySql = "SELECT GET_LOCK(@Resource, 0);";
-        var acquired = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
-            mySql,
-            CreateResourceParameters(resource),
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await using var mySqlCommand = CreateResourceCommand(connection, mySql, resource);
+        var acquired = await ReadLockResultAsync(mySqlCommand, cancellationToken).ConfigureAwait(false);
         return acquired == 1;
     }
 
@@ -101,8 +111,8 @@ internal sealed class DapperDatabaseSessionLock(
             var sql = provider == DatabaseProvider.SqlServer
                 ? "SELECT CASE WHEN APPLOCK_MODE('public', @Resource, 'Session') = 'Exclusive' THEN 1 ELSE 0 END;"
                 : "SELECT CASE WHEN IS_USED_LOCK(@Resource) = CONNECTION_ID() THEN 1 ELSE 0 END;";
-            if (await connection.ExecuteScalarAsync<int>(new CommandDefinition(sql,
-                    CreateResourceParameters(resource), commandTimeout: 5, cancellationToken: cancellationToken)).ConfigureAwait(false) != 1)
+            await using var command = CreateResourceCommand(connection, sql, resource, timeoutSeconds: 5);
+            if (await ReadLockResultAsync(command, cancellationToken).ConfigureAwait(false) != 1)
                 throw new InvalidOperationException("数据库控制会话不再持有原锁。");
         }
 
@@ -118,10 +128,8 @@ internal sealed class DapperDatabaseSessionLock(
                 var releaseSql = provider == DatabaseProvider.SqlServer
                     ? "EXEC sys.sp_releaseapplock @Resource = @Resource, @LockOwner = 'Session';"
                     : "SELECT RELEASE_LOCK(@Resource);";
-                await connection.ExecuteAsync(new CommandDefinition(
-                    releaseSql,
-                    CreateResourceParameters(resource),
-                    cancellationToken: CancellationToken.None)).ConfigureAwait(false);
+                await using var command = CreateResourceCommand(connection, releaseSql, resource);
+                await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
             }
             catch
             {

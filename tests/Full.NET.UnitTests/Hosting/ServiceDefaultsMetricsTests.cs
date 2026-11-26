@@ -26,6 +26,46 @@ namespace Full.NET.UnitTests.Hosting;
 public sealed class ServiceDefaultsMetricsTests
 {
     [TestMethod]
+    public async Task Native_server_tracing_preserves_parent_and_emits_one_semantic_span()
+    {
+        var spans = new ConcurrentQueue<Activity>();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = null;
+        builder.Configuration["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] = null;
+        builder.AddFullNetServiceDefaults();
+        builder.Services.ConfigureOpenTelemetryTracerProvider(traces => traces
+            .AddProcessor(new SimpleActivityExportProcessor(new ServerActivityExporter(spans))));
+        await using var app = builder.Build();
+        app.MapGet("/telemetry-probe", () => Microsoft.AspNetCore.Http.Results.NoContent());
+        await app.StartAsync();
+        // 模拟外部调用者，避免本机 HttpClient tracing 覆盖固定的入站追踪头。
+        using var client = new HttpClient(new SocketsHttpHandler { ActivityHeadersPropagator = null });
+        using var request = new HttpRequestMessage(HttpMethod.Get, app.Urls.Single() + "/telemetry-probe?access_token=private-fixture");
+        request.Headers.Add("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
+        using var response = await client.SendAsync(request);
+        Assert.AreEqual(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        Assert.IsTrue(app.Services.GetRequiredService<TracerProvider>().ForceFlush(5_000));
+        var span = spans.Single(item => item.Kind == ActivityKind.Server);
+        Assert.AreEqual("Microsoft.AspNetCore", span.Source.Name);
+        Assert.AreEqual("0123456789abcdef0123456789abcdef", span.TraceId.ToString());
+        Assert.AreEqual("0123456789abcdef", span.ParentSpanId.ToString());
+        Assert.AreEqual("GET", span.GetTagItem("http.request.method"));
+        Assert.AreEqual(204, Convert.ToInt32(span.GetTagItem("http.response.status_code"), CultureInfo.InvariantCulture));
+        Assert.IsFalse(span.TagObjects.Any(tag => tag.Value?.ToString()?.Contains("private-fixture", StringComparison.Ordinal) == true));
+    }
+
+    private sealed class ServerActivityExporter(ConcurrentQueue<Activity> spans) : BaseExporter<Activity>
+    {
+        public override ExportResult Export(in Batch<Activity> batch)
+        {
+            foreach (var activity in batch) spans.Enqueue(activity);
+            return ExportResult.Success;
+        }
+    }
+
+    [TestMethod]
     [DataRow("metrics")]
     [DataRow("traces")]
     [DataRow("both")]

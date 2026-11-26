@@ -1,6 +1,6 @@
 /** 原生发布先核对实际 SDK；浮动标签或宿主运行时更新不能证明编译器已经修补。 */
 export function verifyNativeAotSdkProbe(result, minimumVersion) {
-  const stable = value => typeof value === 'string' && /^10\.\d{1,6}\.\d{1,6}$/.test(value);
+  const stable = value => typeof value === 'string' && /^11\.\d{1,6}\.\d{1,6}$/.test(value);
   const version = typeof result?.stdout === 'string' ? result.stdout.trim() : '';
   if (result?.error || result?.status !== 0 || !stable(version) || !stable(minimumVersion)) {
     throw new Error('Native AOT SDK 探测失败或版本不受支持；保留原发布证据。');

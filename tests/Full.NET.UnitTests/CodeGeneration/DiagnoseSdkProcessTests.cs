@@ -43,10 +43,10 @@ public sealed class DiagnoseSdkProcessTests
     [TestMethod]
     public async Task Successful_probe_preserves_trimmed_version()
     {
-        using var process = StartProbe("echo 10.0.100", "printf '10.0.100\\n'");
+        using var process = StartProbe("echo 11.0.100", "printf '11.0.100\\n'");
         var result = await DiagnoseCommand.ReadSdkProbeAsync(process, CancellationToken.None);
         Assert.AreEqual(0, result.ExitCode);
-        Assert.AreEqual("10.0.100", result.Version);
+        Assert.AreEqual("11.0.100", result.Version);
         Assert.IsTrue(process.HasExited);
     }
 
@@ -67,8 +67,8 @@ public sealed class DiagnoseSdkProcessTests
     {
         // 有限延迟确保旧实现能退出并产生断言失败，不让 RED 本身依赖无限等待。
         using var process = StartProbe(writesVersion
-            ? "echo 10.0.100 & ping 127.0.0.1 -n 3 >nul" : "ping 127.0.0.1 -n 3 >nul",
-            writesVersion ? "printf '10.0.100\\n'; sleep 2" : "sleep 2");
+            ? "echo 11.0.100 & ping 127.0.0.1 -n 3 >nul" : "ping 127.0.0.1 -n 3 >nul",
+            writesVersion ? "printf '11.0.100\\n'; sleep 2" : "sleep 2");
         try
         {
             await Assert.ThrowsAsync<TimeoutException>(() => DiagnoseCommand.ReadSdkProbeAsync(
@@ -88,10 +88,10 @@ public sealed class DiagnoseSdkProcessTests
     [TestMethod]
     public async Task Probe_finishes_normally_within_deadline()
     {
-        using var process = StartProbe("echo 10.0.100", "printf '10.0.100\\n'");
+        using var process = StartProbe("echo 11.0.100", "printf '11.0.100\\n'");
         var result = await DiagnoseCommand.ReadSdkProbeAsync(process, CancellationToken.None, TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, result.ExitCode);
-        Assert.AreEqual("10.0.100", result.Version);
+        Assert.AreEqual("11.0.100", result.Version);
         Assert.IsTrue(process.HasExited);
     }
 

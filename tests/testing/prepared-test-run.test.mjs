@@ -17,7 +17,7 @@ function fixture(){
  const lockRoot=path.join(cwd,'locks');fs.mkdirSync(lockRoot);
  let builds=0;const modes=[];let afterPreparation=()=>{},preparedResolve;
  const prepared=new Promise(resolve=>{preparedResolve=resolve;});
- const prepare=async (mode,buildEnvironment)=>{modes.push(mode);const result=await prepareTestBuild({cwd,project:'sample.csproj',assembly:'bin/sample.dll',args:['build','sample.csproj'],mode,buildEnvironment,sdkVersion:'10.0.401',build:async()=>{builds++;fs.mkdirSync(path.join(cwd,'bin'));fs.writeFileSync(path.join(cwd,'bin/sample.dll'),'compiled');}});if(mode==='reuse'){afterPreparation();preparedResolve(true);}return result;};
+ const prepare=async (mode,buildEnvironment)=>{modes.push(mode);const result=await prepareTestBuild({cwd,project:'sample.csproj',assembly:'bin/sample.dll',args:['build','sample.csproj'],mode,buildEnvironment,sdkVersion:'11.0.101',build:async()=>{builds++;fs.mkdirSync(path.join(cwd,'bin'));fs.writeFileSync(path.join(cwd,'bin/sample.dll'),'compiled');}});if(mode==='reuse'){afterPreparation();preparedResolve(true);}return result;};
  const heavy=path.join(lockRoot,'heavy.lock');
  const hold=()=>fs.writeFileSync(heavy,JSON.stringify({pid:process.pid,token}));
  const release=()=>{if(fs.existsSync(heavy)){assert.equal(JSON.parse(fs.readFileSync(heavy)).token,token);fs.unlinkSync(heavy);}};

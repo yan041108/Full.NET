@@ -1014,13 +1014,13 @@ public sealed class DiagnoseCommandTests
     }
 
     [TestMethod]
-    [DataRow("10.0.100")]
-    [DataRow("10.0.401")]
-    [DataRow("10.0.999")]
-    [DataRow("10.0.100-preview.7.25380.108")]
-    [DataRow("10.0.100-rc.2.25502.107")]
-    [DataRow("10.0.401+build.123")]
-    [DataRow("10.0.100-credential-probe")]
+    [DataRow("11.0.100")]
+    [DataRow("11.0.101")]
+    [DataRow("11.0.999")]
+    [DataRow("11.0.100-preview.7.25380.108")]
+    [DataRow("11.0.100-rc.2.25502.107")]
+    [DataRow("11.0.101+build.123")]
+    [DataRow("11.0.100-credential-probe")]
     public void Supported_sdk_feature_bands_and_prereleases_are_recognized(string version)
     {
         var finding = DiagnoseCommand.DiagnoseSdkVersion(version);
@@ -1033,9 +1033,9 @@ public sealed class DiagnoseCommandTests
     [TestMethod]
     [DataRow("8.0.408")]
     [DataRow("9.0.307")]
-    [DataRow("11.0.100")]
-    [DataRow("10.1.100")]
-    [DataRow("10.0.99")]
+    [DataRow("10.0.100")]
+    [DataRow("11.1.100")]
+    [DataRow("11.0.99")]
     public void Sdk_outside_current_framework_baseline_is_not_reported_as_compatible(string version)
     {
         var finding = DiagnoseCommand.DiagnoseSdkVersion(version);
@@ -1048,14 +1048,14 @@ public sealed class DiagnoseCommandTests
     [TestMethod]
     [DataRow("")]
     [DataRow("credential-probe")]
-    [DataRow("10")]
-    [DataRow("10.0")]
-    [DataRow("10.0.401.1")]
-    [DataRow("10.0.401-credential-probe;Password=credential-probe")]
-    [DataRow("10.0.401\ncredential-probe")]
+    [DataRow("11")]
+    [DataRow("11.0")]
+    [DataRow("11.0.101.1")]
+    [DataRow("11.0.101-credential-probe;Password=credential-probe")]
+    [DataRow("11.0.101\ncredential-probe")]
     [DataRow("999999999999999999999.0.100")]
-    [DataRow("10.0.401-")]
-    [DataRow("10.0.401-preview..1")]
+    [DataRow("11.0.101-")]
+    [DataRow("11.0.101-preview..1")]
     public void Invalid_sdk_probe_output_fails_without_echoing_process_output(string version)
     {
         var finding = DiagnoseCommand.DiagnoseSdkVersion(version);
@@ -2192,7 +2192,7 @@ public sealed class DiagnoseCommandTests
             File.WriteAllText(Settings, configuration, new UTF8Encoding(false));
             // 正常配置场景固定当前应用基线，避免机器额外安装未来 SDK 后改变测试前提。
             File.WriteAllText(Path.Combine(Root, "global.json"),
-                """{"sdk":{"version":"10.0.100","rollForward":"latestFeature","allowPrerelease":true}}""",
+                """{"sdk":{"version":"11.0.100","rollForward":"latestFeature","allowPrerelease":true}}""",
                 new UTF8Encoding(false));
         }
 

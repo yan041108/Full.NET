@@ -15,6 +15,7 @@ public sealed class SmtpNotificationProviderExternalTests
     private const string UsernameVariable = "FULLNET_TEST_SMTP_USERNAME";
     private const string PasswordVariable = "FULLNET_TEST_SMTP_PASSWORD";
     private const string RecipientVariable = "FULLNET_TEST_SMTP_RECIPIENT";
+    private const string CorrelationVariable = "FULLNET_TEST_SMTP_CORRELATION";
 
     [TestMethod]
     [TestCategory("ExternalSmtp")]
@@ -35,7 +36,10 @@ public sealed class SmtpNotificationProviderExternalTests
             return;
         }
 
-        var uniqueId = Guid.NewGuid().ToString("N");
+        var correlation = Environment.GetEnvironmentVariable(CorrelationVariable);
+        Assert.IsTrue(string.IsNullOrWhiteSpace(correlation) || Guid.TryParseExact(correlation, "N", out _),
+            "SMTP correlation must be a GUID in N format.");
+        var uniqueId = string.IsNullOrWhiteSpace(correlation) ? Guid.NewGuid().ToString("N") : correlation;
         var config = $$"""
             {"fromAddress":"{{username}}","fromDisplayName":"Full.NET SMTP Test","host":"{{host}}","port":{{port}},"secureSocketMode":"ssl_on_connect","username":"{{username}}"}
             """;

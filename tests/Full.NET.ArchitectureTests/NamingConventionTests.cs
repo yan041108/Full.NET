@@ -312,8 +312,28 @@ public sealed class NamingConventionTests
         }
     }
 
+    [TestMethod]
+    public void Generated_filter_keeps_handwritten_double_underscore_types_visible()
+    {
+        Assert.IsFalse(IsGenerated(typeof(__HandwrittenType)));
+        Assert.IsFalse(IsGenerated(typeof(__GenericAccessors_Handwritten)));
+        var accessors = ProductionAssemblies.All.SelectMany(GetLoadableTypes)
+            .Where(type => type.Name.StartsWith("__GenericAccessors_", StringComparison.Ordinal)
+                && type.DeclaringType?.IsSubclassOf(typeof(System.Text.Json.Serialization.JsonSerializerContext)) == true)
+            .ToArray();
+        Assert.IsTrue(accessors.Length > 0);
+        foreach (var accessor in accessors) Assert.IsTrue(IsGenerated(accessor));
+    }
+
+    private sealed class __HandwrittenType;
+    private sealed class __GenericAccessors_Handwritten;
+
     private static bool IsGenerated(MemberInfo member) =>
         member.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+        // 只排除 STJ 在序列化上下文内生成的泛型访问器，手写的双下划线类型仍须受检。
+        || (member is Type { DeclaringType: { } context }
+            && member.Name.StartsWith("__GenericAccessors_", StringComparison.Ordinal)
+            && context.IsSubclassOf(typeof(System.Text.Json.Serialization.JsonSerializerContext)))
         || member.Name.Contains('<', StringComparison.Ordinal)
         || (member.DeclaringType is not null && IsGenerated(member.DeclaringType));
 

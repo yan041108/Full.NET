@@ -328,7 +328,7 @@ export async function verifyCreatedAppRealStack(databaseProviderKey, { scope = '
       assert.deepEqual(readFileSync(join(appRoot, path)), before, `diagnose changed ${path}`);
     }
     const diagnosticCli = join(appRoot,
-      'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+      'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
     // 分发应用未初始化 User Secrets 时，生产诊断必须报告缺连接，且不能改写应用文件。
     const productionDiagnosis = runPreparation('dotnet', [diagnosticCli, 'diagnose', '--workspace', appRoot,
       '--profile', 'production'], {

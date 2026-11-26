@@ -295,7 +295,7 @@ public sealed class DiagnoseModulePresetTests
             Directory.CreateDirectory(Root);
             Configuration = """{"Database":{"Provider":"SqlServer","MySqlGuidStorageMode":"Binary16","ConnectionString":"Server=example.invalid;Password=connection-credential-probe"},"Identity":{"EnableTokenEndpoints":false},""" + modules[1..];
             File.WriteAllText(Path.Combine(Root, "appsettings.json"), Configuration);
-            File.WriteAllText(Path.Combine(Root, "global.json"), """{"sdk":{"version":"10.0.100","rollForward":"latestFeature","allowPrerelease":true}}""");
+            File.WriteAllText(Path.Combine(Root, "global.json"), """{"sdk":{"version":"11.0.100","rollForward":"latestFeature","allowPrerelease":true}}""");
         }
 
         public void WriteProfile(string profile, string content) => File.WriteAllText(

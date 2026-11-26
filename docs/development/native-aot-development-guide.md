@@ -30,19 +30,34 @@ Native AOT 不是“把 Release build 换一个参数”。它会在发布时把
 
 ### 2.1 原生发布的 SDK 与安全更新
 
-API/Worker 的发布契约统一使用 SDK `10.0.404`、带版本身份的 `fullnet-native-aot-publish-sdk:10.0.404` 镜像和自包含运行时 `10.0.15`。SDK 镜像的 Dockerfile、发布脚本及两条工作流必须一起更新。版本依据为微软 [.NET 10.0.15 安全更新](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.15/10.0.15.md)；更新 NuGet 包不等于更新已嵌入原生可执行文件的框架实现。
+API/Worker 的发布契约统一使用 SDK `11.0.100`、带版本身份的 `fullnet-native-aot-publish-sdk:11.0.100` 镜像和自包含运行时 `11.0.0`。SDK 镜像的 Dockerfile、发布脚本及两条工作流必须一起更新。版本依据为微软 [.NET 11.0.0 发布说明](https://github.com/dotnet/core/blob/main/release-notes/11.0/11.0.0/11.0.0.md)；更新 NuGet 包不等于更新已嵌入原生可执行文件的框架实现。
 
-发布脚本在清除旧产物前运行实际 `dotnet --version` 探测，只接受不低于 `10.0.404` 的稳定 .NET 10 SDK。Linux 探测使用仓库根目录，Docker 探测复用发布挂载和 `/src` 工作目录，确保 `global.json` 参与同一 SDK 选择；失败、预览版本和旧 SDK 均拒绝，保留原发布证据。manifest 的 `sdkVersion` 记录探测结果，不能仅以镜像标签证明版本。
+发布脚本在清除旧产物前运行实际 `dotnet --version` 探测，只接受不低于 `11.0.100` 的稳定 .NET 11 SDK。Linux 探测使用仓库根目录，Docker 探测复用发布挂载和 `/src` 工作目录，确保 `global.json` 参与同一 SDK 选择；失败、预览版本和旧 SDK 均拒绝，保留原发布证据。manifest 的 `sdkVersion` 记录探测结果，不能仅以镜像标签证明版本。
 
 使用旧 SDK 的冻结验收批次继续保留自己的源码、工具链及结果；不能将其改标为新 SDK 的发布验收。新版契约仍须在正常测试资源边界内重新发布并运行原生产物。普通资产图或发布包的漏洞清单也不能替代框架运行时、安全更新及实际运行验证。
 
-原生测试的数据库前置使用 JIT Migrator。Release Integration 构建通过仅构建的项目引用预先准备 Migrator，夹具以 `dotnet run --no-build --no-restore` 复用同一产物；迁移、Development 种子和数据库权限仍完整执行。直接运行已构建 Integration DLL 时也必须保留同一源码对应的 Migrator 输出，缺失时应补齐前置构建，不能在每个用例内自动重新构建。该复用配置需要新产物的实际原生运行证据，不能仅凭参数检查宣称性能提升。
+原生测试的数据库前置使用 JIT Migrator。Release Integration 构建通过项目引用预先准备 Migrator 的 DLL、依赖图与运行配置，夹具直接通过 `dotnet` 执行同次构建复制的 DLL；迁移、Development 种子和数据库权限仍完整执行。直接运行已构建 Integration DLL 时也必须保留同一源码对应的 Migrator 输出，缺失时应补齐前置构建，不能在每个用例内自动重新构建。该复用配置需要新产物的实际原生运行证据，不能仅凭参数检查宣称性能提升。
 
 ### 2.2 API / Worker 主入口的运行结果
 
 综合发现集合包含 Worker 恢复用例；调用主门禁前须分别完成 API 与 Worker 原生发布，不能用 JIT Worker 输出代替。API 工作流按此准备两种程序，并保留各自发布身份与日志。
 
 `test:aot:native:e2e` 与 `test:aot:worker:native:e2e` 每轮写入独立名称的 TRX，保留前轮结果。Linux 只有在实际进程退出 0、完整报告零失败/跳过、计数一致且测试 UID 精确覆盖本轮发现集合后才返回成功；缺失、截断、重复或不匹配的报告均拒绝。Windows 保持发现及允许跳过的本地检查行为，不能据此声明原生运行已验收。专项 Provider 入口仍按自己的范围验收。
+
+### .NET 11 升级验收边界
+
+2026-11-24 已重新构建发布 SDK 镜像，并在仓库挂载下确认实际 SDK 为 11.0.100。Windows SDK 11.0.100 下，API 与 Worker 的独立输出 AOT/Trim 静态分析均为零警告、零错误；Dapper.AOT 处理器已迁移到 `DbValueHandler<T>` 与非泛型注册属性，会话控制锁使用原连接上的显式参数化命令，双库空库验证通过。Linux 发布使用冻结输入和仓库外系统临时目录：
+
+```powershell
+node scripts/testing/run-messaging-native-publish.mjs --host api --output "$env:TEMP/fullnet-dotnet11-features-native"
+node scripts/testing/run-messaging-native-publish.mjs --host worker --output "$env:TEMP/fullnet-dotnet11-features-native"
+```
+
+本轮特性接入后，API 与 Worker 均已在 Linux SDK 11.0.100、运行时 11.0.0 下重新生成当前代码的 `linux-x64` ELF。API 为 185,196,192 字节（SHA-256 `0b64918d11de877bfc0c4951b4088b2d29c2ea867b38dcf37e6be38ad400c7ac`），Worker 为 112,041,192 字节（`933b502b4167b356914152a1e180fecf26f79bb0b1d36165489f04522859fcb4`）；源码、托管输入、原生输入与工具摘要均未变化，各 7 条第三方汇总告警经过现有精确门禁。
+
+SQL Server/MySQL 的关键 HTTP 流程、SignalR JSON/Redis Backplane 显式认证续期、Worker 持续运行共 6 个真实原生场景通过，零失败、零跳过；包含 Jobs/Agent 心跳、文档保留清理与 SIGTERM 正常退出。运行前后控制器及发布闭包摘要一致，验证范围、原始 TRX、发布身份和资源清理记录见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。此结论只覆盖上述场景；其他 Provider、完整宿主矩阵和容量保持其各自证据状态。Runtime Async 仅完成 JIT 执行边界试验，当前原生发布继续使用默认关闭配置。
+
+发布仍须经过资源池准入，预算以发布契约为准并保留系统余量；Docker guest 空闲内存不能替代 Windows 可用物理内存与可用提交内存。新的运行期修改需要对当前输入重新验证，不能用宿主探针、普通缓存容器、旧 IL 或历史 ELF 替代。
 
 ### 2.3 Migrator / LogConsumer 独立角色
 
@@ -219,7 +234,7 @@ Native E2E 验证的是发布文件，不是测试进程本身。夹具应保证
 - 断言失败包含 HTTP status、body 和原生进程日志位置；
 - 容器 readiness 使用真实服务健康端点，而不只等待端口打开；
 - 嵌套 Docker/宿主覆盖场景使用 Testcontainers 提供的宿主地址语义；
-- TRX 与日志进入 `artifacts/`，CI 失败时可上传。
+- 本地 TRX 与日志进入任务专属系统临时目录，CI 按工作流指定位置上传；保留最小验证证据后清理可重建产物，不在仓库根长期堆积 `artifacts/`。
 
 本轮 MinIO 偶发失败的根因就是端口已开放但服务还未 ready；进程诊断缺失则来自 Dispose 过早取消 stdout/stderr pump。两者都不是业务 API 修复能够掩盖的问题。
 

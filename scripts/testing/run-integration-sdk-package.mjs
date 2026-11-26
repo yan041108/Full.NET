@@ -35,6 +35,6 @@ await withTestRun({cwd:root,heavy:true},async()=>{
   const installed=JSON.parse(fs.readFileSync(path.join(workspace,'node_modules/@fullnet/integration-sdk/package.json'),'utf8'));if(installed.dependencies&&Object.keys(installed.dependencies).length)throw Error('The SDK must not depend on workspace runtime implementations.');
   console.log(`SDK package verified: ${packed[0].size} compressed bytes, ${packed[0].files.length} files.`);
   const matrix=JSON.parse(fs.readFileSync(path.join(root,'eng/testing/test-matrix.json'),'utf8')).integration.shards['sdk-package'];
-  const output=run('dotnet',['tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll','--filter',matrix.filter,'--minimum-expected-tests',String(matrix.minimum),'--no-ansi','--progress','off','--report-trx','--results-directory',env.TEMP],root,{...env,FULLNET_SDK_CONSUMER_DIRECTORY:workspace});
+  const output=run('dotnet',['tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll','--filter',matrix.filter,'--minimum-expected-tests',String(matrix.minimum),'--no-ansi','--progress','off','--report-trx','--results-directory',env.TEMP],root,{...env,FULLNET_SDK_CONSUMER_DIRECTORY:workspace});
   fs.writeFileSync(path.join(env.TEMP,'sdk-package.log'),output);process.stdout.write(output.slice(-5000));console.log('SDK local pack, offline install and isolated TypeScript consumer passed.');
 });

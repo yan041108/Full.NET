@@ -4,7 +4,7 @@
 
 | 工具 | 版本要求 | 说明 |
 |------|----------|------|
-| .NET SDK | **10.0.100** | [`global.json`](file:///G:/wwwroot/github_fork/Full.NET/global.json) 锁定：`rollForward=latestFeature`、`allowPrerelease=true`；MSTest SDK `4.3.2`；test runner `Microsoft.Testing.Platform` |
+| .NET SDK | **11.0.100** | [`global.json`](file:///G:/wwwroot/github_fork/Full.NET/global.json) 锁定：`rollForward=latestFeature`、`allowPrerelease=true`；MSTest SDK `4.3.2`；test runner `Microsoft.Testing.Platform` |
 | Node.js | **24** | [`.nvmrc`](file:///G:/wwwroot/github_fork/Full.NET/.nvmrc) 仅含 `24`；`package.json` 的 `engines.node` 为 `>=24 <25` |
 | pnpm | **10.26.0** | `package.json` 的 `packageManager` 字段；建议 `corepack enable` 启用 |
 | Docker Desktop | 最新 | Windows 用 Linux Containers + WSL 2；或兼容 Docker Engine |
@@ -13,7 +13,7 @@
 
 ```powershell
 # 验证
-dotnet --version            # 10.0.100 或更高 feature
+dotnet --version            # 11.0.100 或更高 feature
 node --version              # v24.x.x
 corepack enable
 pnpm --version              # 10.26.0
@@ -27,7 +27,7 @@ docker --version
 ### 2.1 解决方案文件
 
 - [`Full.NET.slnx`](file:///G:/wwwroot/github_fork/Full.NET/Full.NET.slnx) — 新式解决方案 XML（可读、可 diff）
-- [`Directory.Build.props`](file:///G:/wwwroot/github_fork/Full.NET/Directory.Build.props) — 集中构建属性：`TargetFramework=net10.0`、`Nullable=enable`、`TreatWarningsAsErrors=true`、`AnalysisLevel=latest`、`EnforceCodeStyleInBuild=true`、`Deterministic=true`、`NuGetAudit=true`/`NuGetAuditMode=all`；CI 时启用 `ContinuousIntegrationBuild`
+- [`Directory.Build.props`](file:///G:/wwwroot/github_fork/Full.NET/Directory.Build.props) — 集中构建属性：`TargetFramework=net11.0`、`Nullable=enable`、`TreatWarningsAsErrors=true`、`AnalysisLevel=latest`、`EnforceCodeStyleInBuild=true`、`Deterministic=true`、`NuGetAudit=true`/`NuGetAuditMode=all`；CI 时启用 `ContinuousIntegrationBuild`
 - [`Directory.Packages.props`](file:///G:/wwwroot/github_fork/Full.NET/Directory.Packages.props) — 集中 NuGet 包版本（`ManagePackageVersionsCentrally=true`）
 
 ### 2.2 标准构建

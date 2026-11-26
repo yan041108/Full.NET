@@ -79,12 +79,14 @@ public sealed class NativeApiSignalRJsonE2ETests
                     options.AccessTokenProvider = () => Task.FromResult<string?>(token);
                     options.Transports = HttpTransportType.LongPolling;
                 })
+            .WithAuthenticationRefresh(options => options.EnableAutoRefresh = false)
             .Build();
         connection.On<RealtimeMessage>(
             "ReceiveMessageAsync",
             message => receivedMessages.Writer.TryWrite(message));
         await connection.StartAsync();
         Assert.AreEqual(HubConnectionState.Connected, connection.State);
+        var connectionId = connection.ConnectionId;
 
         // Long Polling 的接收循环在 StartAsync 返回后仍可能尚未挂上；
         // 立即发探针会把消息打到空连接上。业务 Notifications 测试先走 HTTP/SQL，
@@ -123,6 +125,18 @@ public sealed class NativeApiSignalRJsonE2ETests
         Assert.IsNotNull(ReadGuid(received.Data, "probeId"));
         Assert.IsFalse(string.IsNullOrWhiteSpace(ReadString(received.Data, "hubPath")));
         Assert.AreEqual(1L, ReadInt64(received.Data, "sequence"));
+
+        // 首条分组消息确认权威租约与分组已建立，避免把握手完成误当成 OnConnectedAsync 已完成。
+        // 再经过真实 JWT、权威会话与续期回调，确认原连接仍能接收原分组消息。
+        using var refreshDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await connection.RefreshAuthenticationAsync(refreshDeadline.Token);
+        Assert.AreEqual(connectionId, connection.ConnectionId);
+        using var refreshedProbe = new HttpRequestMessage(HttpMethod.Post, "/api/v1/realtime/probes/self");
+        refreshedProbe.Headers.Add("Origin", "http://localhost");
+        refreshedProbe.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var refreshedResponse = await client.SendAsync(refreshedProbe, refreshDeadline.Token);
+        await NativeApiE2EAssertions.AssertStatusAsync(refreshedResponse, HttpStatusCode.OK, "Publish probe after authentication refresh");
+        Assert.IsNotNull(await WaitForMessageAsync(receivedMessages.Reader, RealtimeMessageCodes.ProbeSelf, TimeSpan.FromSeconds(5)));
 
         using var negotiateRequest = new HttpRequestMessage(
             HttpMethod.Post,

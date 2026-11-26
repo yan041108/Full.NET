@@ -295,7 +295,8 @@ public static class ServiceDefaultsExtensions
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
             .WithTracing(tracing => tracing
-                .AddAspNetCoreInstrumentation()
+                // .NET 11 已直接提供服务端语义属性；指标注册与 HttpClient 跟踪保持各自的管道。
+                .AddSource("Microsoft.AspNetCore")
                 .AddHttpClientInstrumentation());
 
         if (!string.IsNullOrWhiteSpace(

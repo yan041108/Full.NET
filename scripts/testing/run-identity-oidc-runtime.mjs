@@ -30,7 +30,7 @@ await withTestRun({ cwd: repository, buildBudget: { cpu: 2, memoryGiB: native ? 
   }
   await run('dotnet', ['build', 'tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj', '-c', 'Release',
     '-m:1', '-nodeReuse:false', '-p:UseSharedCompilation=false', '--nologo', '-v:q'], 'driver-build');
-  const assembly = 'tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll';
+  const assembly = 'tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll';
   if (!native) {
     await enterHeavyTestPhase();
     await run('dotnet', [assembly, '--filter', 'FullyQualifiedName=Full.NET.IntegrationTests.Identity.IdentityBrowserUiTests.Real_browser_https_bff_desktop_and_mobile_preserve_server_side_credentials', '--minimum-expected-tests', '2',
@@ -58,7 +58,7 @@ await withTestRun({ cwd: repository, buildBudget: { cpu: 2, memoryGiB: native ? 
       ...(process.platform === 'linux' ? ['--add-host', 'host.docker.internal:host-gateway'] : []),
       '-e', 'TMPDIR=/out/temp',
       '-e', 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal', '-e', 'FULLNET_NATIVE_AOT_PUBLISH_DIR=/out/publish',
-      '-e', 'FULLNET_NATIVE_MIGRATOR_DLL=/src/src/Hosts/Full.NET.Host.Migrator/bin/Release/net10.0/Full.NET.Host.Migrator.dll', image,
+      '-e', 'FULLNET_NATIVE_MIGRATOR_DLL=/src/src/Hosts/Full.NET.Host.Migrator/bin/Release/net11.0/Full.NET.Host.Migrator.dll', image,
       'dotnet', assembly, '--filter', 'FullyQualifiedName~NativeApiBrowserSessionTests', '--minimum-expected-tests', '2', '--timeout', '15m',
       '--no-ansi', '--progress', 'off', '--results-directory', '/out', '--report-trx', '--report-trx-filename', 'browser.trx'], 'native-browser');
   }

@@ -29,7 +29,7 @@ public sealed class IdentityOidcBoundaryTests
     ];
 
     [TestMethod]
-    public void Identity_oidc_dependency_closure_locks_openiddict_7_7_0_without_ef_packages()
+    public void Identity_oidc_dependency_closure_locks_openiddict_7_9_0_without_ef_packages()
     {
         var root = RepositoryRoot();
         var packages = XDocument.Load(Path.Combine(root, "Directory.Packages.props"))
@@ -40,7 +40,7 @@ public sealed class IdentityOidcBoundaryTests
             .ToArray();
 
         Assert.AreEqual(
-            "7.7.0",
+            "7.9.0",
             packages.Single(item => item.Name == "OpenIddict.Server.AspNetCore").Version);
         Assert.IsFalse(packages.Any(item =>
             ForbiddenPackageFragments.Any(fragment =>

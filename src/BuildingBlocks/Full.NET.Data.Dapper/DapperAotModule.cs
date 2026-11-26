@@ -4,6 +4,6 @@
 global using Dapper;
 
 [module: DapperAot]
-[module: TypeHandler<Guid, Full.NET.Data.Dapper.AssignedGuidAotTypeHandler>]
-[module: TypeHandler<DateTimeOffset, Full.NET.Data.Dapper.UtcDateTimeOffsetAotTypeHandler>]
+[module: TypeHandler(typeof(Guid), typeof(Full.NET.Data.Dapper.AssignedGuidAotTypeHandler))]
+[module: TypeHandler(typeof(DateTimeOffset), typeof(Full.NET.Data.Dapper.UtcDateTimeOffsetAotTypeHandler))]
 #endif

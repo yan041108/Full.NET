@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - name: Publish only the three Linux JIT hosts
         run: |
           set -euo pipefail
@@ -60,7 +60,7 @@ jobs:
                   raise RuntimeError('managed_host_invalid')
               runtime = json.loads((directory / (host + '.runtimeconfig.json')).read_text())
               deps = json.loads((directory / (host + '.deps.json')).read_text())
-              if runtime['runtimeOptions']['tfm'] != 'net10.0' or not deps['runtimeTarget']['name'].endswith('/linux-x64'):
+              if runtime['runtimeOptions']['tfm'] != 'net11.0' or not deps['runtimeTarget']['name'].endswith('/linux-x64'):
                   raise RuntimeError('publish_target_invalid')
               files = {}
               for path in sorted(directory.rglob('*')):

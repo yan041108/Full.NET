@@ -43,7 +43,7 @@ test('正式模块配置在实际 AOT 源生成绑定下覆盖部署值并保留
       const generated = path.join(directory, 'obj/generated/Microsoft.Extensions.Configuration.Binder.SourceGeneration/Microsoft.Extensions.Configuration.Binder.SourceGeneration.ConfigurationBindingGenerator');
       const files = await readdir(generated);
       assert.ok(files.some(file => file.endsWith('.g.cs')), '缺少实际配置绑定源生成器产物');
-      const result = await exec('dotnet', ['bin/Release/net10.0/BindingProbe.dll'], options);
+      const result = await exec('dotnet', ['bin/Release/net11.0/BindingProbe.dll'], options);
       const lines = result.stdout.trim().split(/\r?\n/u);
       assert.equal(lines.length, groups.length);
       for (const group of groups) {

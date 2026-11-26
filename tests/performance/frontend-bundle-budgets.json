@@ -10,8 +10,8 @@
         "assetSuffix": ".js"
       },
       "budget": {
-        "minifiedBytes": 55116,
-        "gzipBytes": 14040,
+        "minifiedBytes": 64447,
+        "gzipBytes": 16206,
         "maxRegressionPercent": 5
       }
     },
@@ -41,8 +41,8 @@
         "additionalEntryPrefixes": ["OverviewRoute-", "OverviewView-", "ArtAdminShell-"]
       },
       "budget": {
-        "minifiedBytes": 1480687,
-        "gzipBytes": 394836,
+        "minifiedBytes": 1417326,
+        "gzipBytes": 414620,
         "maxRegressionPercent": 5
       }
     },

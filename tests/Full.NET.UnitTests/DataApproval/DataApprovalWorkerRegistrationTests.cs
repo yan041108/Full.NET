@@ -44,7 +44,7 @@ public sealed class DataApprovalWorkerRegistrationTests
     }
 
     [TestMethod]
-    public void Background_registration_binds_and_validates_recovery_options()
+    public async Task Background_registration_binds_and_validates_recovery_options()
     {
         using var configured = CreateProvider(new Dictionary<string, string?>
         {
@@ -58,8 +58,8 @@ public sealed class DataApprovalWorkerRegistrationTests
         {
             ["DataApproval:RequestRecoveryWorker:BatchSize"] = "0",
         });
-        Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
     }
 
     private static ServiceProvider CreateProvider(IReadOnlyDictionary<string, string?> values)

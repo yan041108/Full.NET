@@ -148,7 +148,7 @@ openssl pkcs12 -export -in server.crt -inkey server.key -certfile ca.crt -out se
 chmod 644 ca.crt server.crt server.key server.p12 ca.crl
 `);
   await docker(['run', '--rm', '-v', `${directory}:/work`, '--entrypoint', 'sh',
-    'fullnet-native-aot-publish-sdk:10.0', '/work/generate.sh']);
+    'fullnet-native-aot-publish-sdk:11.0', '/work/generate.sh']);
   let crlRequests = 0;
   await writeFile(path.join(directory, 'crl-server.cjs'), `const http = require('node:http'); const fs = require('node:fs');
 http.createServer((req,res) => { if(req.url!='/ca.crl'){res.writeHead(404);return res.end();}
@@ -306,7 +306,7 @@ openssl crl -in ca.crl.pem -outform DER -out ca.crl
 chmod 644 ca.crl
 `);
   await docker(['run', '--rm', '-v', `${directory}:/work`, '--entrypoint', 'sh',
-    'fullnet-native-aot-publish-sdk:10.0', '/work/revoke.sh']);
+    'fullnet-native-aot-publish-sdk:11.0', '/work/revoke.sh']);
   const recoveryId = eventId();
   const recoveryEvent = { ...event, LogEventId: recoveryId, '@mt': 'certificate-recovery' };
   await docker(['exec', '-i', kafka, '/opt/kafka/bin/kafka-console-producer.sh', '--bootstrap-server', 'localhost:9092',
@@ -334,7 +334,7 @@ openssl ca -batch -config openssl.cnf -in server.csr -out server.crt -notext
 chmod 644 server.crt
 `);
   await docker(['run', '--rm', '-v', `${directory}:/work`, '--entrypoint', 'sh',
-    'fullnet-native-aot-publish-sdk:10.0', '/work/renew.sh']);
+    'fullnet-native-aot-publish-sdk:11.0', '/work/renew.sh']);
   await docker(['restart', es]);
   await waitFor('ES renewed certificate ready', async () => (await esRequest(esPort, 'GET', '/', basic)).status === 200);
   await waitFor('Uncommitted event replay after certificate replacement', async () => {

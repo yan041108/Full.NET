@@ -222,7 +222,7 @@ public sealed class StandaloneModuleDependencyTests
             var modules = minimal ? new[] { "Identity", "Tenancy", "Organization", "Settings" } : Official.Keys.ToArray();
             Write("fullnet-app.json", "{\"preset\":\"minimal\",\"databaseProvider\":\"mysql\"}");
             Write("framework-manifest.json", JsonSerializer.Serialize(new { presetModules = new Dictionary<string, string[]> { ["minimal"] = modules } }));
-            Write("global.json", "{\"sdk\":{\"version\":\"10.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
+            Write("global.json", "{\"sdk\":{\"version\":\"11.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
             Write("src/Demo.Host.Api/Demo.Host.Api.csproj", "<Project />");
             Write("framework/fullnet/src/Composition/Full.NET.Composition/Full.NET.Composition.csproj",
                 "<Project><ItemGroup>" + string.Join("", modules.Select(module => "<ProjectReference Include=\"../../Modules/Full.NET.Modules."

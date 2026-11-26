@@ -57,7 +57,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void MessagingWorkerOptions_rejects_legacy_polling_with_kafka_enabled()
+    public async Task MessagingWorkerOptions_rejects_legacy_polling_with_kafka_enabled()
     {
         using var provider = CreateProvider(
             new Dictionary<string, string?>
@@ -66,9 +66,9 @@ public sealed class MessagingWorkerOptionsTests
                 ["Messaging:Kafka:Enabled"] = "true",
             });
 
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -76,7 +76,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void MessagingWorkerOptions_rejects_shadow_mode_without_shadow_comparison()
+    public async Task MessagingWorkerOptions_rejects_shadow_mode_without_shadow_comparison()
     {
         using var provider = CreateProvider(
             new Dictionary<string, string?>
@@ -85,9 +85,9 @@ public sealed class MessagingWorkerOptionsTests
                 ["Messaging:ShadowComparison:Enabled"] = "false",
             });
 
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -103,7 +103,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void MessagingWorkerOptions_rejects_hybrid_kafka_without_kafka_enabled()
+    public async Task MessagingWorkerOptions_rejects_hybrid_kafka_without_kafka_enabled()
     {
         // Worker 混合模式必须启用 Kafka；流所有者 CdcKafka 使用独立契约。
         using var provider = CreateProvider(
@@ -113,9 +113,9 @@ public sealed class MessagingWorkerOptionsTests
                 ["Messaging:Kafka:Enabled"] = "false",
             });
 
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -123,7 +123,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void MessagingWorkerOptions_rejects_simultaneous_shadow_and_kafka_formal_paths()
+    public async Task MessagingWorkerOptions_rejects_simultaneous_shadow_and_kafka_formal_paths()
     {
         using var provider = CreateProvider(
             new Dictionary<string, string?>
@@ -133,9 +133,9 @@ public sealed class MessagingWorkerOptionsTests
                 ["Messaging:ShadowComparison:Enabled"] = "true",
             });
 
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -176,7 +176,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void MessagingWorkerOptions_allows_hybrid_kafka_with_kafka_enabled_and_legacy_poller()
+    public async Task MessagingWorkerOptions_allows_hybrid_kafka_with_kafka_enabled_and_legacy_poller()
     {
         // HybridKafka 模式必须允许 Kafka:Enabled=true，同时 Legacy Poller 仍运行。
         // 当前验证器禁止 LegacyPolling + Kafka，但 HybridKafka 是新的并存模式。
@@ -190,8 +190,8 @@ public sealed class MessagingWorkerOptionsTests
         // RED 期望：当前 HybridKafka 枚举不存在或验证器拒绝此组合 → 抛异常。
         // GREEN 期望：HybridKafka 同时允许 Kafka 与 Legacy Poller 并存 → 验证通过。
         var startupValidator = provider
-            .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>();
-        startupValidator.Validate();
+            .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>();
+        await startupValidator.ValidateAsync();
 
         // 到达此处表示验证通过，Options.Mode 应等于 HybridKafka。
         var options = provider
@@ -425,7 +425,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void KafkaMessagingOptions_rejects_plaintext_security_in_production_when_enabled()
+    public async Task KafkaMessagingOptions_rejects_plaintext_security_in_production_when_enabled()
     {
         using var provider = CreateKafkaProvider(
             new Dictionary<string, string?>
@@ -436,9 +436,9 @@ public sealed class MessagingWorkerOptionsTests
             },
             Environments.Production);
 
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -446,7 +446,7 @@ public sealed class MessagingWorkerOptionsTests
     }
 
     [TestMethod]
-    public void KafkaMessagingOptions_binds_consumer_protocol_and_bounded_producer_settings()
+    public async Task KafkaMessagingOptions_binds_consumer_protocol_and_bounded_producer_settings()
     {
         using var provider = CreateKafkaProvider(
             new Dictionary<string, string?>
@@ -470,7 +470,7 @@ public sealed class MessagingWorkerOptionsTests
             },
             Environments.Development);
 
-        provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
+        await provider.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync();
         var options = provider.GetRequiredService<
             Microsoft.Extensions.Options.IOptions<KafkaMessagingOptions>>().Value;
 

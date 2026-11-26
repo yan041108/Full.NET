@@ -186,7 +186,7 @@ internal sealed class NativeWorkerProcessHost : IAsyncDisposable
     {
         if (!_process.HasExited)
         {
-            SendSigTerm(_process.Id);
+            SendSigTerm(_process);
             using var timeoutSource =
                 CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
@@ -447,28 +447,10 @@ internal sealed class NativeWorkerProcessHost : IAsyncDisposable
         return content.Length <= maxChars ? content : content[^maxChars..];
     }
 
-    private static void SendSigTerm(int processId)
+    private static void SendSigTerm(Process process)
     {
-        using var signal = Process.Start(new ProcessStartInfo
-        {
-            FileName = "kill",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            ArgumentList = { "-TERM", processId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-        }) ?? throw new InvalidOperationException("无法启动 kill 发送 SIGTERM。");
-        if (!signal.WaitForExit(5_000))
-        {
-            signal.Kill(entireProcessTree: true);
-            throw new TimeoutException(
-                $"向 Native Worker {processId} 发送 SIGTERM 的 kill 进程未在 5 秒内退出。");
-        }
-
-        if (signal.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"无法向 Native Worker {processId} 发送 SIGTERM：{signal.StandardError.ReadToEnd()}");
-        }
+        // 信号只作用于本夹具持有的进程；退出期限与日志排空仍由调用方负责。
+        if (!process.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM) && !process.HasExited)
+            throw new InvalidOperationException("无法向 Native Worker 发送 SIGTERM。");
     }
 }

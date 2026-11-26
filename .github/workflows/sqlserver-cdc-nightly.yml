@@ -25,7 +25,7 @@ jobs:
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Skip when external SQL Server secret is not configured
         id: gate
@@ -55,7 +55,7 @@ jobs:
           FULLNET_TEST_SQLSERVER_CDC_CONNECTION_STRING: ${{ secrets.FULLNET_TEST_SQLSERVER_CDC_CONNECTION_STRING }}
         run: |
           set -euo pipefail
-          assembly="tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll"
+          assembly="tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll"
           filter="FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName~SqlServer|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName~SqlServer|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName~SqlServer"
           dotnet "$assembly" \
             --no-ansi \

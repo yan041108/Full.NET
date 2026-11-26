@@ -17,7 +17,7 @@ async function fixture(t) {
   let builds = 0;
   const options = {
     cwd, project: 'test.csproj', assembly,
-    args: ['build', 'test.csproj', '-c', 'Release'], sdkVersion: '10.0.401',
+    args: ['build', 'test.csproj', '-c', 'Release'], sdkVersion: '11.0.101',
     build: async () => {
       builds++;
       await mkdir(path.dirname(path.join(cwd, assembly)), { recursive: true });
@@ -45,7 +45,7 @@ test('源码、未跟踪输入、依赖产物或 SDK 改变必须重新构建', 
   assert.equal((await f.run()).reused, false);
   await writeFile(path.join(f.cwd, 'bin/Release/dependency.dll'), 'changed');
   assert.equal((await f.run()).reused, false);
-  assert.equal((await f.run({ sdkVersion: '10.0.402' })).reused, false);
+  assert.equal((await f.run({ sdkVersion: '11.0.102' })).reused, false);
   assert.equal(f.builds(), 5);
 });
 

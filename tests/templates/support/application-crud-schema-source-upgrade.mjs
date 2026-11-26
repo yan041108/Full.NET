@@ -37,7 +37,7 @@ export function verifyApplicationCrudSchemaSourceUpgrade(appRoot, {
     jsonPropertyName: 'description', scalarType: 'String', isNullable: true, maxLength: 500 });
   writeFileSync(schemaPath, JSON.stringify(schema, null, 2) + '\n');
 
-  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
   const args = ['exec', cli, 'apply-host-integration', '--schema', schemaPath, '--repository', appRoot, '--target', targetPath];
   const execute = (stage, command, commandArgs) => {
     const result = run(command, commandArgs, { cwd: appRoot, encoding: 'utf8', timeout: 300_000, windowsHide: true, env: environment });

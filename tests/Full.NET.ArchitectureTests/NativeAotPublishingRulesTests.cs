@@ -97,10 +97,10 @@ public sealed class NativeAotPublishingRulesTests
 
         Assert.IsTrue(
             IsTruthyMsBuildValue(apiEnableAot),
-            "net10.0 API 项目在 FullNetAotAnalysis=true 时必须启用 EnableAotAnalyzer。");
+            "net11.0 API 项目在 FullNetAotAnalysis=true 时必须启用 EnableAotAnalyzer。");
         Assert.IsTrue(
             IsTruthyMsBuildValue(apiEnableTrim),
-            "net10.0 API 项目在 FullNetAotAnalysis=true 时必须启用 EnableTrimAnalyzer。");
+            "net11.0 API 项目在 FullNetAotAnalysis=true 时必须启用 EnableTrimAnalyzer。");
     }
 
     [TestMethod]

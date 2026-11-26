@@ -62,7 +62,7 @@ export function verifyApplicationCrudRuntime(appRoot, {
     return result.stdout ?? '';
   };
   execute('build', ['build', join(probeRoot, 'CrudRuntimeProbe.csproj'), '-c', 'Release', '-v', 'quiet'], 300_000);
-  const stdout = execute('run', ['exec', join(probeRoot, 'bin/Release/net10.0/CrudRuntimeProbe.dll'), '--environment', 'Development'], 60_000);
+  const stdout = execute('run', ['exec', join(probeRoot, 'bin/Release/net11.0/CrudRuntimeProbe.dll'), '--environment', 'Development'], 60_000);
   const marker = 'FULLNET_APPLICATION_CRUD_RUNTIME ';
   const lines = stdout.split(/\r?\n/u).filter((line) => line.startsWith(marker));
   assert.equal(lines.length, 1, 'runtime acceptance requires one complete report');

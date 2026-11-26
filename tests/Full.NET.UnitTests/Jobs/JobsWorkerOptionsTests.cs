@@ -12,7 +12,7 @@ namespace Full.NET.UnitTests.Jobs;
 public sealed class JobsWorkerOptionsTests
 {
     [TestMethod]
-    public void AddBackgroundServices_BindsDefaultsAndRejectsUnsafeBounds()
+    public async Task AddBackgroundServices_BindsDefaultsAndRejectsUnsafeBounds()
     {
         using var defaults = CreateProvider(
             new Dictionary<string, string?>());
@@ -43,10 +43,10 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:BacklogSampleSeconds"] = "4",
             });
         var startupValidator = invalid.GetRequiredService<
-            Microsoft.Extensions.Options.IStartupValidator>();
-        var exception = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
-            startupValidator.Validate);
+            Microsoft.Extensions.Options.IAsyncStartupValidator>();
+        var exception = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            startupValidator.ValidateAsync());
 
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
@@ -83,11 +83,11 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:RetryDelaySeconds"] = "86401",
                 ["Jobs:Worker:BacklogSampleSeconds"] = "3601",
             });
-        var upperBoundsException = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
+        var upperBoundsException = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
             invalidUpperBounds
-                .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>()
-                .Validate);
+                .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>()
+                .ValidateAsync());
         CollectionAssert.Contains(
             upperBoundsException.Failures.ToArray(),
             "Jobs:Worker:MaxAttempts must be between 1 and 10.");
@@ -104,11 +104,11 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:BatchSize"] = "2",
                 ["Jobs:Worker:MaxConcurrency"] = "3",
             });
-        var exceedsBatchException = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
+        var exceedsBatchException = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
             exceedsBatch
-                .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>()
-                .Validate);
+                .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>()
+                .ValidateAsync());
         CollectionAssert.Contains(
             exceedsBatchException.Failures.ToArray(),
             "Jobs:Worker:MaxConcurrency must not exceed BatchSize.");
@@ -119,18 +119,18 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:RetryDelaySeconds"] = "60",
                 ["Jobs:Worker:RetryMaxDelaySeconds"] = "30",
             });
-        var retryMaximumException = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
+        var retryMaximumException = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
             retryMaximumBelowBase
-                .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>()
-                .Validate);
+                .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>()
+                .ValidateAsync());
         CollectionAssert.Contains(
             retryMaximumException.Failures.ToArray(),
             "Jobs:Worker:RetryMaxDelaySeconds must not be less than RetryDelaySeconds.");
     }
 
     [TestMethod]
-    public void AddBackgroundServices_BindsLeaseDefaultsAndRejectsUnsafeRenewalWindow()
+    public async Task AddBackgroundServices_BindsLeaseDefaultsAndRejectsUnsafeRenewalWindow()
     {
         using var defaults = CreateProvider(
             new Dictionary<string, string?>());
@@ -146,11 +146,11 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:LeaseSeconds"] = "29",
                 ["Jobs:Worker:LeaseRenewalSeconds"] = "4",
             });
-        var boundsException = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
+        var boundsException = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
             invalidBounds
-                .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>()
-                .Validate);
+                .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>()
+                .ValidateAsync());
         CollectionAssert.Contains(
             boundsException.Failures.ToArray(),
             "Jobs:Worker:LeaseSeconds must be between 30 and 3600.");
@@ -164,11 +164,11 @@ public sealed class JobsWorkerOptionsTests
                 ["Jobs:Worker:LeaseSeconds"] = "30",
                 ["Jobs:Worker:LeaseRenewalSeconds"] = "16",
             });
-        var windowException = Assert.ThrowsExactly<
-            Microsoft.Extensions.Options.OptionsValidationException>(
+        var windowException = await Assert.ThrowsExactlyAsync<
+            Microsoft.Extensions.Options.OptionsValidationException>(() =>
             invalidWindow
-                .GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>()
-                .Validate);
+                .GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>()
+                .ValidateAsync());
         CollectionAssert.Contains(
             windowException.Failures.ToArray(),
             "Jobs:Worker:LeaseRenewalSeconds must not exceed half of LeaseSeconds.");

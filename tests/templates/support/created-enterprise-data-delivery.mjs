@@ -88,7 +88,7 @@ export async function verifyCreatedEnterpriseDataDelivery(provider, { signal } =
    signal?.throwIfAborted();
    const project = join(appRoot,`src/EnterpriseDelivery.Host.${host}/EnterpriseDelivery.Host.${host}.csproj`);
    runDotnet(['build',project,'-c','Release','--nologo','-v','quiet'],appRoot,env,300_000,join(root,host.toLowerCase()+'-build.log'));
-   projects[host] = join(appRoot,`src/EnterpriseDelivery.Host.${host}/bin/Release/net10.0/EnterpriseDelivery.Host.${host}.dll`);
+   projects[host] = join(appRoot,`src/EnterpriseDelivery.Host.${host}/bin/Release/net11.0/EnterpriseDelivery.Host.${host}.dll`);
   }
   signal?.throwIfAborted();
   runDotnet([projects.Migrator,'--seed','development'],appRoot,env,600_000,join(root,'migrator.log'));

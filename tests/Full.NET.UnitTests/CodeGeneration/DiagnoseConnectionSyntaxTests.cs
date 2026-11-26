@@ -360,7 +360,7 @@ public sealed class DiagnoseConnectionSyntaxTests
         {
             Directory.CreateDirectory(Root); Configuration = configuration;
             File.WriteAllText(Path.Combine(Root, "appsettings.json"), configuration);
-            File.WriteAllText(Path.Combine(Root, "global.json"), "{\"sdk\":{\"version\":\"10.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
+            File.WriteAllText(Path.Combine(Root, "global.json"), "{\"sdk\":{\"version\":\"11.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
         }
         public void WriteProfile(string content, string profile = "development") => File.WriteAllText(Path.Combine(Root, "appsettings." + (profile == "production" ? "Production" : "Development") + ".json"), content);
         public void WriteSecrets(string content)

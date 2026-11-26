@@ -8,7 +8,7 @@ export function isCompatibleSdkVersion(version) {
   if (!match || match[0].length !== version.length) return false;
   const parts = match.slice(1, 4).map(Number);
   return parts.every(part => part <= 2_147_483_647)
-    && parts[0] === 10 && parts[1] === 0 && parts[2] >= 100;
+    && parts[0] === 11 && parts[1] === 0 && parts[2] >= 100;
 }
 
 export function diagnoseApplication(args, run = spawnSync, output = console) {
@@ -31,12 +31,12 @@ export function diagnoseApplication(args, run = spawnSync, output = console) {
   const version = probe.stdout?.trim();
   if (probe.error || probe.status !== 0 || !version) {
     output.log('DIAG_SDK_MISSING error .NET SDK 不可用。');
-    output.log('  修复：安装 .NET 10 SDK 并确保 dotnet 在 PATH 中，核对目标工作区及父目录的 global.json。');
+    output.log('  修复：安装 .NET 11 SDK 并确保 dotnet 在 PATH 中，核对目标工作区及父目录的 global.json。');
     return 1;
   }
   if (!isCompatibleSdkVersion(version)) {
-    output.log('DIAG_SDK_INCOMPATIBLE error 目标工作区选择的 SDK 不符合当前 .NET 10.0 SDK 基线，或返回的版本格式无效。');
-    output.log('  修复：安装 .NET 10 SDK，核对目标工作区及父目录的 global.json；当前基线为 10.0.100 或更高的 10.0 SDK 功能带。');
+    output.log('DIAG_SDK_INCOMPATIBLE error 目标工作区选择的 SDK 不符合当前 .NET 11.0 SDK 基线，或返回的版本格式无效。');
+    output.log('  修复：安装 .NET 11 SDK，核对目标工作区及父目录的 global.json；当前基线为 11.0.100 或更高的 11.0 SDK 功能带。');
     return 1;
   }
 

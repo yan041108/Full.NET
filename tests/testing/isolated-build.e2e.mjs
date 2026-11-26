@@ -13,7 +13,7 @@ test('真实 .NET：同一源码的三个构建同时编译，公共依赖输出
   const source = path.join(root, 'source'), events = path.join(root, 'events');
   await mkdir(source); await mkdir(events);
   await writeFile(path.join(source, 'NuGet.Config'), '<configuration><packageSources><clear /></packageSources></configuration>');
-  await writeFile(path.join(source, 'Directory.Build.props'), '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>');
+  await writeFile(path.join(source, 'Directory.Build.props'), '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>');
   const shared = path.join(source, 'Shared'); await mkdir(shared);
   await writeFile(path.join(shared, 'Shared.csproj'), '<Project Sdk="Microsoft.NET.Sdk"/>');
   await writeFile(path.join(shared, 'Shared.cs'), 'public class SharedValue { public static int Value => 42; }');

@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <UserSecretsId>a2666b10-edbb-4e76-ae2c-fdf45eec0e70</UserSecretsId>
+    <!-- 本仓库不依赖 Aspire CLI 捆绑包；抑制 Aspire 13.6.5 默认 false 引入的提示。 -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.MySql" />

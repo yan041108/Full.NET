@@ -10,7 +10,7 @@ namespace Full.NET.UnitTests.Seeding;
 public sealed class SeedOptionsTests
 {
     [TestMethod]
-    public void Startup_validation_rejects_an_invalid_default_locale()
+    public async Task Startup_validation_rejects_an_invalid_default_locale()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -22,8 +22,8 @@ public sealed class SeedOptionsTests
             .AddFullNetSeeding(configuration)
             .BuildServiceProvider();
 
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            () => provider.GetRequiredService<IStartupValidator>().Validate());
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(
+            () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         StringAssert.Contains(exception.Message, SeedErrorCodes.OptionsInvalid);
     }

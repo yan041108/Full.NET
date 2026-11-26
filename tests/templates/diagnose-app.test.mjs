@@ -17,13 +17,13 @@ function temporaryWorkspace(t, prefix) {
   return root;
 }
 const sdkCases = [
-  ['10.0.100', true], ['10.0.401', true], ['10.0.100-preview.1', true],
-  ['10.0.401+credential-probe', true], ['10.0.99', false], ['9.0.307', false],
-  ['11.0.100', false], ['10.1.100', false], ['010.0.100', false],
-  ['10.00.100', false], ['10.0.0100', false], ['10.0.100.1', false],
-  ['10.0.100-', false], ['10.0.100-preview..1', false], ['10.0.100+', false],
-  ['10.0.2147483647', true], ['10.0.2147483648', false],
-  ['10.0.100\ncredential-probe', false], ['', false], ['credential-probe', false],
+  ['11.0.100', true], ['11.0.101', true], ['11.0.100-preview.1', true],
+  ['11.0.101+credential-probe', true], ['11.0.99', false], ['9.0.307', false],
+  ['10.0.100', false], ['11.1.100', false], ['011.0.100', false],
+  ['11.00.100', false], ['11.0.0100', false], ['11.0.100.1', false],
+  ['11.0.100-', false], ['11.0.100-preview..1', false], ['11.0.100+', false],
+  ['11.0.2147483647', true], ['11.0.2147483648', false],
+  ['11.0.100\ncredential-probe', false], ['', false], ['credential-probe', false],
 ];
 for (const [version, expected] of sdkCases) {
   test('application SDK preflight follows the CLI baseline: ' + JSON.stringify(version), async () => {
@@ -51,7 +51,7 @@ for (const profile of ['development', 'production']) {
       assert.equal(result.error, undefined);
       assert.equal(result.status, 1, result.stderr || result.stdout);
       assert.match(result.stdout, /DIAG_SDK_MISSING error/u);
-      assert.match(result.stdout, /安装 .NET 10 SDK/u);
+      assert.match(result.stdout, /安装 .NET 11 SDK/u);
       assert.doesNotMatch(result.stdout + result.stderr, /credential-probe|99\.0\.100|MSBUILD|error MSB/u);
       assert.deepEqual(readdirSync(root).sort(), ['global.json', 'manual.txt']);
       assert.deepEqual(readFileSync(join(root, 'global.json')), sdk);
@@ -79,10 +79,10 @@ const processCases = [
   ['probe nonzero exit', { status: 1, stdout: 'credential-probe' }, null, 1, 'DIAG_SDK_MISSING error'],
   ['empty successful probe', { status: 0, stdout: '  ' }, null, 1, 'DIAG_SDK_MISSING error'],
   ['incompatible SDK', { status: 0, stdout: '9.0.307+credential-probe' }, null, 1, 'DIAG_SDK_INCOMPATIBLE error'],
-  ['valid SDK delegates success', { status: 0, stdout: '10.0.401+credential-probe' }, { status: 0 }, 0, null],
-  ['valid SDK preserves CLI rejection', { status: 0, stdout: '10.0.401' }, { status: 1 }, 1, null],
-  ['CLI launch failure', { status: 0, stdout: '10.0.401' }, { error: { code: 'ENOENT' }, status: null }, 1, 'code_generation.diagnose.start_failed error'],
-  ['CLI signal termination', { status: 0, stdout: '10.0.401' }, { status: null, signal: 'SIGTERM' }, 1, 'code_generation.diagnose.start_failed error'],
+  ['valid SDK delegates success', { status: 0, stdout: '11.0.101+credential-probe' }, { status: 0 }, 0, null],
+  ['valid SDK preserves CLI rejection', { status: 0, stdout: '11.0.101' }, { status: 1 }, 1, null],
+  ['CLI launch failure', { status: 0, stdout: '11.0.101' }, { error: { code: 'ENOENT' }, status: null }, 1, 'code_generation.diagnose.start_failed error'],
+  ['CLI signal termination', { status: 0, stdout: '11.0.101' }, { status: null, signal: 'SIGTERM' }, 1, 'code_generation.diagnose.start_failed error'],
 ];
 for (const [name, probe, diagnosis, expected, code] of processCases) {
   test('application entry handles process boundaries without raw output: ' + name, async () => {

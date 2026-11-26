@@ -217,7 +217,7 @@ internal sealed class NativeApiProcessHost : IAsyncDisposable
         {
             if (OperatingSystem.IsLinux())
             {
-                TrySendSigTerm(_process.Id);
+                TrySendSigTerm(_process);
                 using var registration = cancellationToken.Register(() =>
                 {
                     if (!_process.HasExited)
@@ -275,7 +275,7 @@ internal sealed class NativeApiProcessHost : IAsyncDisposable
             {
                 if (gracefulShutdown && OperatingSystem.IsLinux())
                 {
-                    TrySendSigTerm(_process.Id);
+                    TrySendSigTerm(_process);
                     if (!_process.WaitForExit(15_000))
                     {
                         _process.Kill(entireProcessTree: true);
@@ -499,20 +499,12 @@ internal sealed class NativeApiProcessHost : IAsyncDisposable
         return content[windowStart..windowEnd];
     }
 
-    private static void TrySendSigTerm(int processId)
+    private static void TrySendSigTerm(Process process)
     {
         try
         {
-            using var killProcess = Process.Start(new ProcessStartInfo
-            {
-                FileName = "kill",
-                Arguments = $"-TERM {processId}",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            killProcess?.WaitForExit(5_000);
+            // 直接向已持有的进程句柄发送信号，不依赖外部 kill，也不重新按 PID 查找进程。
+            process.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM);
         }
         catch
         {

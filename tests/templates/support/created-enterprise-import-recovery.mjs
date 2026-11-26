@@ -64,7 +64,7 @@ ${marker}`);
   for(const host of ['Api','Migrator','Worker']){
    signal?.throwIfAborted();const hostProject=join(appRoot,`src/ImportRecovery.Host.${host}/ImportRecovery.Host.${host}.csproj`);
    const startedAt=new Date().toISOString();await runImportRecoveryCommand('dotnet',['build',hostProject,'-c','Release','--nologo','-m:1','-p:BuildInParallel=false','-clp:ErrorsOnly'],{cwd:appRoot,env:testRunEnvironment(),timeoutMs:600000,logPath:join(out,host.toLowerCase()+'-build.log'),signal});
-   receipt.builds.push({host,startedAt,finishedAt:new Date().toISOString(),exitCode:0});receipt.projects[host]=join(appRoot,`src/ImportRecovery.Host.${host}/bin/Release/net10.0/ImportRecovery.Host.${host}.dll`);save();
+   receipt.builds.push({host,startedAt,finishedAt:new Date().toISOString(),exitCode:0});receipt.projects[host]=join(appRoot,`src/ImportRecovery.Host.${host}/bin/Release/net11.0/ImportRecovery.Host.${host}.dll`);save();
   }
   receipt.artifacts=Object.fromEntries(Object.values(receipt.projects).map(file=>[file,hash(readFileSync(file))]));receipt.immutableFiles=snapshotImportRecoveryApplication(appRoot);receipt.prepared=true;save();return receipt;
  }catch(error){receipt.error=error.message;receipt.commandFailure={pid:error.pid,cleanupUnconfirmed:error.cleanupUnconfirmed===true};save();throw error;}

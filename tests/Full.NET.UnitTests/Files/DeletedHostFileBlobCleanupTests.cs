@@ -19,7 +19,7 @@ namespace Full.NET.UnitTests.Files;
 public sealed class DeletedHostFileBlobCleanupTests
 {
     [TestMethod]
-    public void Background_registration_uses_disabled_defaults_and_rejects_unsafe_configuration()
+    public async Task Background_registration_uses_disabled_defaults_and_rejects_unsafe_configuration()
     {
         using var defaults = CreateProvider(new Dictionary<string, string?>());
         var options = defaults.GetRequiredService<
@@ -44,8 +44,8 @@ public sealed class DeletedHostFileBlobCleanupTests
                 ["Files:Cleanup:MaxBatchesPerRun"] = "101",
                 ["Files:Cleanup:PollSeconds"] = "4",
             });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         Assert.HasCount(3, exception.Failures);
     }

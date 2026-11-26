@@ -193,7 +193,7 @@ async function collectTrxFiles(target) {
 async function runCli() {
   const target = path.resolve(
     process.argv[2]
-      ?? 'tests/Full.NET.IntegrationTests/bin/Release/net10.0/TestResults'
+      ?? 'tests/Full.NET.IntegrationTests/bin/Release/net11.0/TestResults'
   );
   const files = await collectTrxFiles(target);
   if (files.length === 0) {

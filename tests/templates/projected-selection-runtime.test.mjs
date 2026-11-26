@@ -26,7 +26,7 @@ for (const preset of VALID_PRESETS) {
       }
       writeFileSync(join(workspace, 'Options.cs'), readFileSync(join(composition, 'FullNetModuleSelectionOptions.cs')));
       writeFileSync(join(workspace, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
 </Project>`);
       writeFileSync(join(workspace, 'Program.cs'), `

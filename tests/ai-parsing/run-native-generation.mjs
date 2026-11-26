@@ -31,7 +31,7 @@ const config=isolated?{
   outputDirectory:resultsDirectory,
   apiPublishDirectory:process.env.FULLNET_NATIVE_AOT_PUBLISH_DIR??path.dirname(path.join(repository,matrix.nativeAotPublish.executableRelativePath)),
   assembly:await realpath(path.join(repository,matrix.integration.assembly)),
-  sdkImage:structuredDriver??'mcr.microsoft.com/dotnet/sdk:10.0.404',
+  sdkImage:structuredDriver??'mcr.microsoft.com/dotnet/sdk:11.0.100',
   parserImage:structured?process.env.FULLNET_NATIVE_STRUCTURED_PARSER_IMAGE:undefined,
 }:JSON.parse(await readFile(argument,'utf8'));
 if(!Number.isSafeInteger(gate.minimum)||gate.minimum<1||!/^[\w.~|&!=]+$/.test(gate.filter)||!/^\d+m$/.test(gate.timeout))throw new Error('原生模型验证矩阵不合法');

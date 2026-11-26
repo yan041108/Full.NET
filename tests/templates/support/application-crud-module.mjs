@@ -73,7 +73,7 @@ ${references.map((path) => `    <ProjectReference Include="../../framework/fulln
     assert.equal(result.status, expectedStatus, `${stage} failed: ${result.stderr ?? ''}\n${result.stdout ?? ''}`);
     return result;
   };
-  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+  const cli = join(appRoot, 'framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
   const args = ['exec', cli, 'apply-host-integration', '--schema', schemaPath, '--repository', appRoot, '--target', targetPath];
   const receipt = (result) => {
     assertHostIntegrationReceipt(result.stdout, moduleProject);

@@ -1,5 +1,4 @@
 using System.Data;
-using Dapper;
 using Full.NET.Data.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -40,9 +39,9 @@ internal sealed class DapperTransactionBoundSessionLock(DbSession session, IOpti
             var sql = provider == DatabaseProvider.SqlServer
                 ? "SELECT CASE WHEN APPLOCK_MODE('public', @Resource, 'Session') = 'Exclusive' THEN 1 ELSE 0 END;"
                 : "SELECT CASE WHEN IS_USED_LOCK(@Resource) = CONNECTION_ID() THEN 1 ELSE 0 END;";
-            if (await connection.Connection.ExecuteScalarAsync<int>(new CommandDefinition(sql,
-                    DapperDatabaseSessionLock.CreateResourceParameters(resource), session.Transaction,
-                    commandTimeout: 5, cancellationToken: cancellationToken)).ConfigureAwait(false) != 1)
+            await using var command = DapperDatabaseSessionLock.CreateResourceCommand(
+                connection.Connection, sql, resource, session.Transaction, timeoutSeconds: 5);
+            if (await DapperDatabaseSessionLock.ReadLockResultAsync(command, cancellationToken).ConfigureAwait(false) != 1)
                 throw new InvalidOperationException("数据库控制会话不再持有原锁。");
         }
 
@@ -55,8 +54,8 @@ internal sealed class DapperTransactionBoundSessionLock(DbSession session, IOpti
                 var sql = provider == DatabaseProvider.SqlServer
                     ? "EXEC sys.sp_releaseapplock @Resource = @Resource, @LockOwner = 'Session';"
                     : "SELECT RELEASE_LOCK(@Resource);";
-                await connection.Connection.ExecuteAsync(new CommandDefinition(sql,
-                    DapperDatabaseSessionLock.CreateResourceParameters(resource), cancellationToken: CancellationToken.None)).ConfigureAwait(false);
+                await using var command = DapperDatabaseSessionLock.CreateResourceCommand(connection.Connection, sql, resource);
+                await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
             }
             catch
             {

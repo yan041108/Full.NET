@@ -44,7 +44,7 @@ jobs:
           version: 10.26.0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Validate execution mode
         env:
@@ -102,7 +102,7 @@ jobs:
         if: inputs.preview_codegen_remediation
         run: |
           before="$(git status --porcelain --untracked-files=all)"
-          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net10.0/Full.NET.CodeGeneration.Fixtures.dll --preview --remediation > "$RUNNER_TEMP/codegen-remediation-preview.json"
+          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net11.0/Full.NET.CodeGeneration.Fixtures.dll --preview --remediation > "$RUNNER_TEMP/codegen-remediation-preview.json"
           after="$(git status --porcelain --untracked-files=all)"
           test "$before" = "$after"
           node scripts/testing/codegen-fixture-preview.mjs "$RUNNER_TEMP/codegen-remediation-preview.json"
@@ -120,8 +120,8 @@ jobs:
         id: fixtures
         if: inputs.prepare_codegen_fixtures
         run: |
-          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net10.0/Full.NET.CodeGeneration.Fixtures.dll --write --catalog
-          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net10.0/Full.NET.CodeGeneration.Fixtures.dll --check --catalog
+          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net11.0/Full.NET.CodeGeneration.Fixtures.dll --write --catalog
+          dotnet tests/Tools/Full.NET.CodeGeneration.Fixtures/bin/Release/net11.0/Full.NET.CodeGeneration.Fixtures.dll --check --catalog
           node --input-type=module <<'NODE'
           import {execFileSync} from 'node:child_process';
           const allowed = new Set([

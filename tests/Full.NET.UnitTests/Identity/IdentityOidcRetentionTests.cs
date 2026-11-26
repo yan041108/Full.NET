@@ -14,7 +14,7 @@ namespace Full.NET.UnitTests.Identity;
 public sealed class IdentityOidcRetentionTests
 {
     [TestMethod]
-    public void Retention_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
+    public async Task Retention_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
     {
         using var defaults = CreateProvider(
             new Dictionary<string, string?>());
@@ -31,8 +31,8 @@ public sealed class IdentityOidcRetentionTests
                 ["Identity:Oidc:Retention:RetentionDays"] = "0",
                 ["Identity:Oidc:Retention:PollSeconds"] = "59",
             });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         Assert.AreEqual(2, exception.Failures.Count());
     }

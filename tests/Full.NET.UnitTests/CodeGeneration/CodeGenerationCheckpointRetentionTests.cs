@@ -24,7 +24,7 @@ public sealed class CodeGenerationCheckpointRetentionTests
         "0198f7b3-34af-704c-8d2e-fc6aec9bf201");
 
     [TestMethod]
-    public void Background_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
+    public async Task Background_registration_uses_disabled_defaults_and_rejects_unsafe_bounds()
     {
         using var defaults = CreateProvider(new Dictionary<string, string?>());
         var options = defaults.GetRequiredService<
@@ -45,8 +45,8 @@ public sealed class CodeGenerationCheckpointRetentionTests
                 ["CodeGeneration:CheckpointRetention:MaxDeletesPerRun"] = "0",
                 ["CodeGeneration:CheckpointRetention:MaxCheckpointCount"] = "-1",
             });
-        var exception = Assert.ThrowsExactly<OptionsValidationException>(
-            invalid.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() =>
+            invalid.GetRequiredService<IAsyncStartupValidator>().ValidateAsync());
 
         Assert.AreEqual(4, exception.Failures.Count());
     }

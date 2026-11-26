@@ -73,7 +73,7 @@ function createVulnerablePackage({
 
 function createReport({
   projectPath = 'G:/repo/src/Sample/Sample.csproj',
-  framework = 'net10.0',
+  framework = 'net11.0',
   bucket = 'topLevelPackages',
   pkg = createVulnerablePackage()
 } = {}) {
@@ -116,7 +116,7 @@ test('extractVulnerabilityFindings returns zero findings for a clean report', ()
     projects: [{
       path: 'G:/repo/src/Sample/Sample.csproj',
       frameworks: [{
-        framework: 'net10.0',
+        framework: 'net11.0',
         topLevelPackages: [{
           id: 'Clean.Package',
           resolvedVersion: '1.0.0'
@@ -217,7 +217,7 @@ test('stops when dotnet audit JSON is malformed or incomplete', () => {
       projects: [{
         path: 'G:/repo/src/Sample/Sample.csproj',
         frameworks: [{
-          framework: 'net10.0',
+          framework: 'net11.0',
           topLevelPackages: [{
             id: 'Sample.Package',
             vulnerabilities: [{ severity: 'High' }]

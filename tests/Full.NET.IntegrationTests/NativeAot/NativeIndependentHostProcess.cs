@@ -66,13 +66,8 @@ internal sealed class NativeIndependentHostProcess : IAsyncDisposable
     internal async Task TerminateAsync(CancellationToken token)
     {
         if (Child.HasExited) return;
-        using var signal = System.Diagnostics.Process.Start(new ProcessStartInfo("kill")
-        {
-            ArgumentList = { "-TERM", Child.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-            UseShellExecute = false, CreateNoWindow = true
-        }) ?? throw new InvalidOperationException("无法发送 Native 停机信号。");
-        await signal.WaitForExitAsync(token);
-        Assert.AreEqual(0, signal.ExitCode);
+        if (!Child.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM) && !Child.HasExited)
+            throw new InvalidOperationException("无法发送 Native 停机信号。");
         await Child.WaitForExitAsync(token);
     }
 

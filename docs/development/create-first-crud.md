@@ -32,7 +32,7 @@ node --test --test-concurrency=1 --test-name-pattern '\(mysql\)$' tests/template
 
 `samples/enterprise-request` 演示主单和明细分别启用：普通 CRUD 只允许草稿，明细写入锁定所属主单并拒绝改挂，审批状态由提交/回写操作推进。聚合写入复用相同业务服务，不能绕过策略。HTTP 生成工作台提供“业务写入策略”开关，并传递同一 `entityCapabilities.hasMutationPolicy` 标志；只在显式能力模型且启用 Version 时可用，切换后需重新预览并审查应用计划。不要手工修改 `.g.cs` 保存业务规则。
 
-- 已安装 .NET 10 SDK（`dotnet --version` 可执行）
+- 已安装 .NET 11 SDK（`dotnet --version` 可执行）
 - 已安装 Node.js 24 与模板 `packageManager` 指定的 pnpm 10.26.0，创建器和诊断脚本需要这两个入口可执行
 - 独立应用根目录包含 `fullnet-app.json`、`framework-manifest.json`、`src/<name>.Host.Api`、`src/<name>.Host.Worker`、`src/<name>.Host.Migrator` 与 `framework/fullnet/`；`src/Composition`、`src/Hosts`、`src/Modules` 是原框架仓库的布局
 - `appsettings.json` 已配置 `FullNet:Modules:Preset`（如 `minimal` 或 `platform`）
@@ -85,7 +85,7 @@ dotnet run --project framework/fullnet/src/Tools/Full.NET.CodeGeneration.Cli -- 
 成功输出包含机器可读行，例如：
 
 ```
-DIAG_SDK_OK ok 检测到 .NET SDK 10.x.x。
+DIAG_SDK_OK ok 检测到 .NET SDK 11.x.x。
 DIAG_WORKSPACE_OK ok 工作区结构符合 Full.NET 应用布局。
 DIAG_MODULES_OK ok 已配置 FullNet:Modules 模块预设或启用列表。
 ```
@@ -96,7 +96,7 @@ JSON 中的非空对象或数组展平为子键，不会自动覆盖较低优先
 
 生产配置使用 `pnpm run diagnose:production` 或 `--profile production`；缺少连接或秘密占位符将报告 `error` 并以非零退出码结束。Profile 只接受 `development`、`production`，重复或未知参数拒绝执行。
 
-诊断按目标工作区的 `global.json` 解析 SDK，按当前分发基线接受 10.0.100 及更高的 10.0 SDK 功能带；SDK 选择及预览版准入由 .NET 自身解析，其他主/次版本不自动认证为兼容。版本格式无效时输出脱敏错误，合法后缀也只标注预览状态，不回显任意后缀内容。该检查不替代真实构建、工作负载或 Native AOT 工具链验收。诊断检查宿主 `appsettings.json`、独立应用清单、所选模块引用及配置占位符。基础与所选环境 appsettings JSON 均允许宿主支持的注释和尾逗号；配置根须为对象，标量展平路径按不区分大小写检查冲突，包括扁平/嵌套键与数组索引。高优先级有效值不能掩盖坏配置文件。独立应用的根、API及已声明同名Worker/Migrator的基础JSON，其模块预设和数据库Provider必须都与冻结档案一致；相关文件缺失、无效或字段类型错误会返回脱敏错误，不能由API/根配置回退掩盖。无Migrator的旧应用仍可诊断，不会自动创建宿主。User Secrets 仅在 API 项目具有有效 `UserSecretsId` 时检查直配或目标命名连接键，支持扁平与嵌套 JSON；不可读取或无效的秘密文件按未配置处理。诊断不会执行初始化、迁移或数据库连接，也不证明配置中的地址可达；它不是完整ASP.NET Core配置加载器，不认证部署环境的全部覆盖来源。
+诊断按目标工作区的 `global.json` 解析 SDK，按当前分发基线接受 11.0.100 及更高的 11.0 SDK 功能带；SDK 选择及预览版准入由 .NET 自身解析，其他主/次版本不自动认证为兼容。版本格式无效时输出脱敏错误，合法后缀也只标注预览状态，不回显任意后缀内容。该检查不替代真实构建、工作负载或 Native AOT 工具链验收。诊断检查宿主 `appsettings.json`、独立应用清单、所选模块引用及配置占位符。基础与所选环境 appsettings JSON 均允许宿主支持的注释和尾逗号；配置根须为对象，标量展平路径按不区分大小写检查冲突，包括扁平/嵌套键与数组索引。高优先级有效值不能掩盖坏配置文件。独立应用的根、API及已声明同名Worker/Migrator的基础JSON，其模块预设和数据库Provider必须都与冻结档案一致；相关文件缺失、无效或字段类型错误会返回脱敏错误，不能由API/根配置回退掩盖。无Migrator的旧应用仍可诊断，不会自动创建宿主。User Secrets 仅在 API 项目具有有效 `UserSecretsId` 时检查直配或目标命名连接键，支持扁平与嵌套 JSON；不可读取或无效的秘密文件按未配置处理。诊断不会执行初始化、迁移或数据库连接，也不证明配置中的地址可达；它不是完整ASP.NET Core配置加载器，不认证部署环境的全部覆盖来源。
 
 独立应用声明 Worker 健康端口后，同名 Worker 的基础 `Kestrel:Endpoints:Http:Url` 还须为 HTTP/HTTPS 监听地址并匹配该端口。支持 `*` / `+` 通配主机、IPv4/IPv6、大小写方案及末尾根斜线；拒绝非 HTTP 方案、非根路径（包括被 URI 规范化的 `/./`）与查询/片段，避免把普通 URI 解析误当作监听配置通过。失败输出固定脱敏 `DIAG_APP_PROFILE_MISMATCH error`，不回显地址。此检查仅覆盖基础档案约束，不认证 TLS 证书、端口可用性、网络可达性或 Worker 环境覆盖后的完整启动。
 
@@ -106,7 +106,7 @@ JSON 中的非空对象或数组展平为子键，不会自动覆盖较低优先
 
 三个常见秘密键的基础值也按展平路径读取，支持扁平/嵌套键及大小写变体。未声明键不强制存在；显式 null、空白或空集合覆盖视为占位，非空子键不抹除同路径标量。保留已有基础秘密字段类型校验，非文本秘密不能据此计为有效凭据。此检查不验证 Redis 可达性或 SM2 密钥格式。
 
-Identity 是合法模块组合的必需模块，未声明该节时仍按默认启用令牌端点检查签名配置。缺少匹配的 `ActiveKeyId` 或同名 `SigningKeys` 的 `PublicKeyPem`、`PrivateKeyPem`，以及模板占位值，会报告 `DIAG_IDENTITY_SIGNING_REQUIRED`：Development 为 warning，Production 为 error。KeyId 必须与合并后的字典键名大小写精确一致；诊断不回显 KeyId 或密钥。显式关闭 `EnableTokenEndpoints` 时不要求签发用的活动密钥；其显式 JSON null 或空对象按 .NET 10 绑定为 false，缺键才保留默认 true。
+Identity 是合法模块组合的必需模块，未声明该节时仍按默认启用令牌端点检查签名配置。缺少匹配的 `ActiveKeyId` 或同名 `SigningKeys` 的 `PublicKeyPem`、`PrivateKeyPem`，以及模板占位值，会报告 `DIAG_IDENTITY_SIGNING_REQUIRED`：Development 为 warning，Production 为 error。KeyId 必须与合并后的字典键名大小写精确一致；诊断不回显 KeyId 或密钥。显式关闭 `EnableTokenEndpoints` 时不要求签发用的活动密钥；其显式 JSON null 或空对象按 .NET 11 绑定为 false，缺键才保留默认 true。
 
 仅 Development 可显式启用 `Identity:AllowDevelopmentEphemeralSigningKey=true`；密钥环为空时诊断报告 `DIAG_IDENTITY_EPHEMERAL_SIGNING warn`，提醒重启会使令牌失效。Production 启用该开关始终为 error，即使关闭了令牌端点。两个开关不能绑定为布尔值时报告 `DIAG_IDENTITY_SIGNING_OPTIONS_INVALID error`。签名配置按环境变量、Development User Secrets、所选环境 JSON、基础 JSON 的优先级逐叶读取，空父节点不会抹除低层子键；Production 不读取 Development User Secrets。`DIAG_IDENTITY_SIGNING_CONFIGURED ok` 只表示已检查的签名字段齐全，未验证 PEM 格式、密钥配对或密码学有效性，也不代替整个 Identity Options 或宿主启动验证。
 
@@ -673,7 +673,7 @@ $localRedis = [Environment]::GetEnvironmentVariable('Cache__RedisConnectionStrin
 if ([string]::IsNullOrWhiteSpace($localConnection) -or [string]::IsNullOrWhiteSpace($localRedis)) {
   throw '先通过进程环境提供本次测试数据库和 Redis 连接。'
 }
-$apiDll = (Resolve-Path -LiteralPath 'src/Demo.Host.Api/bin/Release/net10.0/Demo.Host.Api.dll').Path
+$apiDll = (Resolve-Path -LiteralPath 'src/Demo.Host.Api/bin/Release/net11.0/Demo.Host.Api.dll').Path
 if ((Test-Path -LiteralPath $StdoutPath) -or (Test-Path -LiteralPath $StderrPath)) {
   throw '日志目标已存在，先审查；不要覆盖已有验收材料。'
 }
@@ -770,7 +770,7 @@ SQL Server 租户草案在建表后独立探测并创建租户聚集索引，使
 
 ## 本地真实链路验收
 
-在原框架仓库根目录执行下面的用例，而不是在新应用目录执行。先按锁文件安装仓库依赖，并确认 .NET 10 SDK、Docker Linux Engine 与 Playwright Chromium 可用；测试会创建临时独立应用和专用数据库容器。
+在原框架仓库根目录执行下面的用例，而不是在新应用目录执行。先按锁文件安装仓库依赖，并确认 .NET 11 SDK、Docker Linux Engine 与 Playwright Chromium 可用；测试会创建临时独立应用和专用数据库容器。
 
 ```powershell
 $env:FULLNET_RUN_TEMPLATE_REAL_STACK = '1'
@@ -785,8 +785,8 @@ node --throw-deprecation --test --test-concurrency=1 tests/templates/created-app
 
 | 机器码 | 含义 | 处理 |
 | --- | --- | --- |
-| `DIAG_SDK_MISSING` | SDK 命令不可用或目标工作区未能解析 SDK | 安装 .NET 10 SDK，核对目标工作区的 `global.json` |
-| `DIAG_SDK_INCOMPATIBLE` | 所选 SDK 不符合当前 10.0.100+ 的 .NET 10.0 基线，或版本输出格式无效 | 核对目标工作区及父目录的 `global.json`；升级选择的 SDK |
+| `DIAG_SDK_MISSING` | SDK 命令不可用或目标工作区未能解析 SDK | 安装 .NET 11 SDK，核对目标工作区的 `global.json` |
+| `DIAG_SDK_INCOMPATIBLE` | 所选 SDK 不符合当前 11.0.100+ 的 .NET 11.0 基线，或版本输出格式无效 | 核对目标工作区及父目录的 `global.json`；升级选择的 SDK |
 | `code_generation.sdk.probe_timeout` | SDK 探测超过等待上限 | 在目标工作区排查 `dotnet --version`；该结果不表示整个命令或派生进程树已在 30 秒内结束 |
 | `code_generation.diagnose.start_failed` | Node 入口已通过 SDK 检查，但 .NET 诊断进程未能正常启动或结束 | 检查 CLI 构建依赖、进程启动限制或终止信号；前置 SDK 检查不代表应用通过 |
 | `DIAG_DATABASE_PROVIDER_INVALID` | 最终生效的数据库 Provider 名称或数字值无效，无法通过宿主枚举绑定或校验 | 核对 `Database:Provider`，使用 `SqlServer` 或 `MySql` |
@@ -808,7 +808,7 @@ node --throw-deprecation --test --test-concurrency=1 tests/templates/created-app
 
 ```bash
 dotnet build src/Tools/Full.NET.CodeGeneration.Cli -c Release
-dotnet exec src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll diagnose --workspace .
+dotnet exec src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll diagnose --workspace .
 ```
 
 结果：`DIAG_WORKSPACE_OK`、`DIAG_SDK_OK`；连接串与 `FullNet:Modules` 为占位 warn（仓库根非应用模板，符合预期）。Enterprise Request 样例仅 Schema 测试通过（F09 骨架）。

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const output = path.join(root, 'artifacts/ai-evaluation/r05e2');
-const sdk = 'fullnet-native-aot-publish-sdk@sha256:963c5de8c62d5c1cf3bf3c38ade4ef44fec541b7cbc735dbcec0ba9425ad0fc3';
+const sdk = 'fullnet-native-aot-publish-sdk:11.0.100';
 mkdirSync(output, { recursive: true });
 const docker = args => execFileSync('docker', args, { windowsHide: true, encoding: 'utf8', timeout: 30000, maxBuffer: 65536 });
 

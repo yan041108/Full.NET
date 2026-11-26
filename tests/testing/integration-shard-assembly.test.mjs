@@ -5,7 +5,7 @@ import os from 'node:os';
 import * as checker from '../../scripts/testing/verify-integration-shards.mjs';
 
 test('默认保持原 Integration 程序集路径',()=>{
-  assert.equal(checker.parseAssemblyArguments([]),path.join('tests','Full.NET.IntegrationTests','bin','Release','net10.0','Full.NET.IntegrationTests.dll'));
+  assert.equal(checker.parseAssemblyArguments([]),path.join('tests','Full.NET.IntegrationTests','bin','Release','net11.0','Full.NET.IntegrationTests.dll'));
 });
 test('显式隔离程序集路径保留空格并解析绝对路径',()=>{
   const file=path.join(os.tmpdir(),'isolated integration','Full.NET.IntegrationTests.dll');

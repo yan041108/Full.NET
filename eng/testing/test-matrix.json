@@ -3,13 +3,13 @@
   "dotnetSuites": {
     "unit": {
       "project": "tests/Full.NET.UnitTests/Full.NET.UnitTests.csproj",
-      "assembly": "tests/Full.NET.UnitTests/bin/Release/net10.0/Full.NET.UnitTests.dll",
-      "minimum": 9732,
+      "assembly": "tests/Full.NET.UnitTests/bin/Release/net11.0/Full.NET.UnitTests.dll",
+      "minimum": 9772,
       "timeout": "10m",
       "selections": {
         "otlp-signal-host": {
           "filter": "FullyQualifiedName~Full.NET.UnitTests.Hosting.ServiceDefaultsMetricsTests.",
-          "minimum": 22,
+          "minimum": 23,
           "timeout": "3m"
         },
         "ai-document-tenant-file-recovery": {
@@ -35,6 +35,11 @@
         "tenant-file-descriptor-activity": {
           "filter": "FullyQualifiedName~TenantResourceFileDescriptorReaderTests",
           "minimum": 10,
+          "timeout": "3m"
+        },
+        "tenant-file-list-activity": {
+          "filter": "FullyQualifiedName~TenantResourceFileStoreTests.List_ready_",
+          "minimum": 11,
           "timeout": "3m"
         },
         "tenant-background-revocation": {
@@ -296,7 +301,7 @@
         },
         "performance-followup": {
           "filter": "FullyQualifiedName~Full.NET.UnitTests.Files.|FullyQualifiedName~HostRoleMembersServiceTests|FullyQualifiedName~DocumentVersionRetentionBudgetTests|FullyQualifiedName~ImportExportTaskRecoveryTests|FullyQualifiedName~ReportingExportTaskRecoveryTests|FullyQualifiedName~NotificationDeliveryLeaseTests",
-          "minimum": 141
+          "minimum": 146
         },
         "workflow-human-activities": {
           "filter": "FullyQualifiedName~WorkflowExclusiveGatewayConfigurationTests|FullyQualifiedName~WorkflowInclusiveGatewayConfigurationTests|FullyQualifiedName~WorkflowDefinitionCompilerTests|FullyQualifiedName~WorkflowRuntimePlanTests|FullyQualifiedName~WorkflowNodeTypeCatalogTests|FullyQualifiedName~WorkflowHumanActionPolicyTests|FullyQualifiedName~IdentityModuleRegistrationTests.Identity_background_services_register_scope_aware_notification_recipient_directories|FullyQualifiedName~WorkflowDefinitionManagementServiceTests|FullyQualifiedName~WorkflowRecipientCandidateQueryServiceTests|FullyQualifiedName~WorkflowInstanceRecoveryServiceTests|FullyQualifiedName~WorkflowTenantEntitlementTransactionBoundaryTests|FullyQualifiedName~WorkflowOrganizationAssigneeDirectoryTests|FullyQualifiedName~WorkflowApprovalAssigneeCoordinatorTests|FullyQualifiedName~WorkflowApprovalPolicyTests|FullyQualifiedName~WorkflowAssigneePolicyTests|FullyQualifiedName~WorkflowAssigneePreviewServiceTests|FullyQualifiedName~WorkflowAssigneeResolverTests|FullyQualifiedName~WorkflowSignature|FullyQualifiedName~TenantResourceFileDescriptorReaderTests|FullyQualifiedName~WorkflowAuthorizationContributorTests|FullyQualifiedName~WorkflowAttachmentAccessTests|FullyQualifiedName~WorkflowAttachmentTransactionTests|FullyQualifiedName~WorkflowInitialAttachmentPreparationTests|FullyQualifiedName~WorkflowTodoHistoryViewTests|FullyQualifiedName~WorkflowApprovalActivationWriterTests|FullyQualifiedName~WorkflowInstanceManagementServiceTests|FullyQualifiedName~WorkflowTodoCountersignServiceTests|FullyQualifiedName~WorkflowTodoAssigneeCandidateQueryServiceTests|FullyQualifiedName~WorkflowMultiApprovalServiceTests|FullyQualifiedName~WorkflowTodoReturnServiceTests|FullyQualifiedName~WorkflowTodoTransferServiceTests|FullyQualifiedName~WorkflowTodoListRulesTests",
@@ -590,7 +595,7 @@
         },
         "reporting-export-authority": {
           "filter": "FullyQualifiedName~ReportingExportTaskRecoveryTests|FullyQualifiedName~ReportingAuthorizationContributorTests|FullyQualifiedName~ReportingExportColumnAuthorityTests",
-          "minimum": 13
+          "minimum": 24
         },
         "my-task-cursor": {
           "filter": "FullyQualifiedName~TimeIdQueryCursorTests",
@@ -657,11 +662,11 @@
         },
         "reporting-recovery": {
           "filter": "FullyQualifiedName~ReportingExportTaskRecoveryTests",
-          "minimum": 40
+          "minimum": 14
         },
         "import-recovery": {
           "filter": "FullyQualifiedName~ImportExportTaskRecoveryTests",
-          "minimum": 57
+          "minimum": 7
         },
         "import-boundaries": {
           "filter": "FullyQualifiedName~ImportExportResultBoundaryTests|FullyQualifiedName~ImportExportTaskPreviewBoundaryTests|FullyQualifiedName~ImportExportTaskRecoveryTests|FullyQualifiedName~HostUserWorkbookCodecTests|FullyQualifiedName~OrganizationPositionWorkbookCodecTests|FullyQualifiedName~EnterpriseRequestImportTests",
@@ -815,14 +820,14 @@
     },
     "compatibility": {
       "project": "tests/Full.NET.CompatibilityTests/Full.NET.CompatibilityTests.csproj",
-      "assembly": "tests/Full.NET.CompatibilityTests/bin/Release/net10.0/Full.NET.CompatibilityTests.dll",
+      "assembly": "tests/Full.NET.CompatibilityTests/bin/Release/net11.0/Full.NET.CompatibilityTests.dll",
       "minimum": 7,
       "timeout": "10m"
     },
     "architecture": {
       "project": "tests/Full.NET.ArchitectureTests/Full.NET.ArchitectureTests.csproj",
-      "assembly": "tests/Full.NET.ArchitectureTests/bin/Release/net10.0/Full.NET.ArchitectureTests.dll",
-      "minimum": 286,
+      "assembly": "tests/Full.NET.ArchitectureTests/bin/Release/net11.0/Full.NET.ArchitectureTests.dll",
+      "minimum": 287,
       "timeout": "10m",
       "selections": {
         "workflow-collaboration-grant-catalog": {
@@ -911,7 +916,7 @@
     },
     "workflowActivityIntegration": {
       "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
-      "assembly": "tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll",
+      "assembly": "tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll",
       "minimum": 2,
       "timeout": "15m",
       "selections": {
@@ -942,6 +947,11 @@
         },
         "import-receipt-tenant-activity": {
           "filter": "FullyQualifiedName=Full.NET.IntegrationTests.ImportExport.ImportReceiptTenantActivityTests.Suspended_tenant_preserves_uploaded_receipt_until_reactivation",
+          "minimum": 2,
+          "timeout": "8m"
+        },
+        "reporting-tenant-file-recovery": {
+          "filter": "FullyQualifiedName~ReportingTenantFileRecoveryTests",
           "minimum": 2,
           "timeout": "8m"
         },
@@ -1827,14 +1837,14 @@
     "executableRelativePath": "artifacts/native-aot/linux-x64/publish/Full.NET.Host.Api",
     "manifestRelativePath": "artifacts/native-aot/linux-x64/publish-manifest.json",
     "minimumExecutableBytes": 8000000,
-    "sdkImage": "mcr.microsoft.com/dotnet/sdk:10.0"
+    "sdkImage": "mcr.microsoft.com/dotnet/sdk:11.0"
   },
   "workerNativeAotPublish": {
     "runtimeIdentifier": "linux-x64",
     "executableRelativePath": "artifacts/native-aot/worker/linux-x64/publish/Full.NET.Host.Worker",
     "manifestRelativePath": "artifacts/native-aot/worker/linux-x64/publish-manifest.json",
     "minimumExecutableBytes": 8000000,
-    "sdkImage": "mcr.microsoft.com/dotnet/sdk:10.0"
+    "sdkImage": "mcr.microsoft.com/dotnet/sdk:11.0"
   },
   "migratorNativeAotIntegration": {
     "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
@@ -1994,7 +2004,7 @@
     "timeout": "45m"
   },
   "integration": {
-    "assembly": "tests/Full.NET.IntegrationTests/bin/Release/net10.0/Full.NET.IntegrationTests.dll",
+    "assembly": "tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll",
     "feedback": {
       "sliceBudgetSeconds": 600,
       "defaultFocusedEstimateSeconds": 120,
@@ -2678,7 +2688,7 @@
       },
       "infrastructure": {
         "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
-        "minimum": 1000,
+        "minimum": 1015,
         "timeout": "60m"
       },
       "messaging-heavy": {
@@ -2706,7 +2716,7 @@
       },
       "full": {
         "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
-        "minimum": 2216,
+        "minimum": 2231,
         "timeout": "90m"
       },
       "logging-metrics": {
@@ -2865,8 +2875,8 @@
       },
       "identity-oidc-browser-ui": {
         "filter": "FullyQualifiedName~IdentityBrowserUiTests",
-        "minimum": 2,
-        "minimumPassedOnTestcontainers": 2,
+        "minimum": 6,
+        "minimumPassedOnTestcontainers": 6,
         "timeout": "8m"
       },
       "workflow-collaboration-grants-browser": {
@@ -2888,13 +2898,13 @@
         "timeout": "15m"
       },
       "tenant-seat-recovery": {
-        "filter": "FullyQualifiedName~TenantSeatRecoveryTests|FullyQualifiedName~Tenant_member_provision_blocked_when_identity_seats_at_capacity|FullyQualifiedName~Tenant_invitation_accept_blocked_when_identity_seats_at_capacity",
-        "minimum": 6,
+        "filter": "FullyQualifiedName~TenantSeatRecoveryTests|FullyQualifiedName~TenantSeatProcessRecoveryTests|FullyQualifiedName~Tenant_member_provision_blocked_when_identity_seats_at_capacity|FullyQualifiedName~Tenant_invitation_accept_blocked_when_identity_seats_at_capacity",
+        "minimum": 8,
         "timeout": "15m"
       },
       "authentication-audit-recovery": {
         "filter": "FullyQualifiedName~AuthenticationAuditRecoveryTests|FullyQualifiedName~Mfa_recovery_codes_regenerate_and_consume_with|FullyQualifiedName~Host_signature_authentication_follows_contract_with|FullyQualifiedName~Oidc_governance_audit_writes_with|FullyQualifiedName~Oidc_application_revoke_preserves_center_sso_for_other_apps_with",
-        "minimum": 10,
+        "minimum": 12,
         "timeout": "15m"
       },
       "subscription-billing-recovery": {

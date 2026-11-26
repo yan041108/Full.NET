@@ -13,7 +13,7 @@ export async function prepareMessagingShardHosts(cwd, environment = process.env)
     const key = `FULLNET_MESSAGING_${role.toUpperCase()}_OUTPUT`;
     const directory = env[key] ?? (env.FULLNET_MESSAGING_BUILD_ROOT
       ? path.join(env.FULLNET_MESSAGING_BUILD_ROOT, 'bin', `Full.NET.Host.${role}`, 'release')
-      : path.join(cwd, 'src', 'Hosts', `Full.NET.Host.${role}`, 'bin', 'Release', 'net10.0'));
+      : path.join(cwd, 'src', 'Hosts', `Full.NET.Host.${role}`, 'bin', 'Release', 'net11.0'));
     for (const file of [`Full.NET.Host.${role}.dll`, `Full.NET.Host.${role}.deps.json`, `Full.NET.Host.${role}.runtimeconfig.json`, 'appsettings.json'])
       await readFile(path.join(directory, file));
     outputs[role] = path.resolve(directory); env[key] = outputs[role];

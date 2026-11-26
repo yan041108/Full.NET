@@ -186,7 +186,7 @@ public sealed class StandaloneModuleAvailabilityTests
                 ["saas"] = FullNetModuleSelection.SaasPresetModuleNames,
                 ["enterprise"] = FullNetModuleSelection.EnterprisePresetModuleNames,
             }}));
-            Write("global.json", "{\"sdk\":{\"version\":\"10.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
+            Write("global.json", "{\"sdk\":{\"version\":\"11.0.100\",\"rollForward\":\"latestFeature\",\"allowPrerelease\":true}}");
             Write("appsettings.json", Configuration);
             Write("src/Demo.Host.Api/appsettings.json", Configuration);
             Write("src/Demo.Host.Api/Demo.Host.Api.csproj", "<Project />");

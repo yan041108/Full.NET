@@ -65,7 +65,7 @@ if (association) {
       { principalEntityKey: 'label', principalColumnName: 'Id', principalDataScope: 'tenant.required', dependentEntityKey: 'item_label', dependentColumnName: 'LabelId', dependentDataScope: 'tenant.required', compositeKeyColumnNames: ['ItemId', 'LabelId'], cascadeDelete: false, principalSchema: principal('label', 'Label') }] });
 }
 await writeFile(schemaPath, JSON.stringify(schema));
-const cli = path.join(repository, 'src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+const cli = path.join(repository, 'src/Tools/Full.NET.CodeGeneration.Cli/bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
 const result = spawnSync('dotnet', [cli, '--schema', schemaPath, '--workspace', root, '--apply'],
   { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
 if (result.status !== 0) throw new Error(result.stderr + result.stdout);

@@ -57,7 +57,7 @@ test('消费者使用固定 Secret 映射、只读 CA、资源边界和真实探
 test('独立镜像为 JIT 非 root，直接运行消费者并接收 SIGTERM', async () => {
   const dockerfile = await readFile(path.join(root, 'deploy/containers/log-consumer.Dockerfile'), 'utf8');
   assert.match(dockerfile, /FullNetPublishMode=Jit/);
-  assert.match(dockerfile, /aspnet:10\.0/);
+  assert.match(dockerfile, /aspnet:11\.0/);
   assert.match(dockerfile, /USER \$APP_UID/);
   assert.match(dockerfile, /ENTRYPOINT \["dotnet", "Full.NET.Host.LogConsumer.dll"\]/);
 });

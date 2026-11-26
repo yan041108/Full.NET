@@ -651,7 +651,7 @@ test('application template package includes framework sources and root manifest'
     }
     const applicationSdkProfile = join(appRoot, 'global.json');
     const applicationSdkBefore = readFileSync(applicationSdkProfile);
-    const diagnosticAssembly = join(diagnosticCli, 'bin/Release/net10.0/Full.NET.CodeGeneration.Cli.dll');
+    const diagnosticAssembly = join(diagnosticCli, 'bin/Release/net11.0/Full.NET.CodeGeneration.Cli.dll');
     const installedSdks = spawnSync('dotnet', ['--list-sdks'], {
       cwd: appRoot, encoding: 'utf8', timeout: 60_000, windowsHide: true,
     });

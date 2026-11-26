@@ -3,9 +3,9 @@
 # Full.NET 生产镜像：同一 SDK build stage，三个 final target（api / worker / migrator）。
 # 最终层只复制 publish 产物，并以非 root 用户运行。
 
-ARG DOTNET_VERSION=10.0
+ARG DOTNET_VERSION=11.0
 # Redis 背板安全修复同时依赖已修复的 ASP.NET Core 运行时。
-ARG ASPNET_RUNTIME_VERSION=10.0.15
+ARG ASPNET_RUNTIME_VERSION=11.0.0
 
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
 ARG BUILD_CONFIGURATION=Release

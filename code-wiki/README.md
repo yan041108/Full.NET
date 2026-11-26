@@ -4,7 +4,7 @@
 
 ## 概述
 
-Full.NET 是面向产品研发和项目快速交付的 .NET 10 基础框架。项目以**强化型模块化单体**作为默认部署形态，吸收 eShop 的边界与可观测性思路，并以 Admin.NET 的业务能力范围作为长期功能对标目标。
+Full.NET 是面向产品研发和项目快速交付的 .NET 11 基础框架。项目以**强化型模块化单体**作为默认部署形态，吸收 eShop 的边界与可观测性思路，并以 Admin.NET 的业务能力范围作为长期功能对标目标。
 
 本 Wiki 提供代码层面的完整知识库，帮助开发者快速理解项目架构、模块职责、关键实现和开发流程。
 
@@ -30,6 +30,7 @@ Full.NET 是面向产品研发和项目快速交付的 .NET 10 基础框架。�
 | [可靠事件交付指南](./reliable-event-delivery.md) | 事务 Outbox 发布与消费、Legacy 轮询、CDC/Kafka 试点、死信与运维切流 |
 | [构建与测试指南](./build-and-test.md) | 环境要求、还原、构建、测试套件、集成测试分片、Native AOT 测试梯度 |
 | [宿主与部署](./hosts-and-deployment.md) | API/Worker/Migrator/AppHost，以及独立日志消费进程、Docker 镜像、Helm Chart、K8s 部署、Native AOT 编译与发布 |
+| [Ubuntu 产品部署与数据保留](./ubuntu-production-deployment.md) | 两节点基础设施、首次安装、持久化、本地备份与隔离恢复、保留业务数据的更新流程及未上线边界 |
 | [Dapper SQL 来源与门禁](./dapper-sql-sources.md) | 手写 SQL、Global 目录、CodeGeneration、SqlDataScope、SQL 安全门禁 |
 
 ### 三、业务模块 (Modules)
@@ -63,7 +64,7 @@ Full.NET 是面向产品研发和项目快速交付的 .NET 10 基础框架。�
 
 | 层级 | 技术选型 |
 |------|----------|
-| 运行时 | .NET 10.0.100 LTS / ASP.NET Core / C# (Nullable 开启) |
+| 运行时 | .NET 11.0.100 STS / ASP.NET Core / C# (Nullable 开启) |
 | 数据访问 | Dapper + 显式 SQL (无 EF Core) |
 | 数据库 | SQL Server / MySQL (双提供程序一等支持) |
 | 迁移引擎 | DbUp + 可审查 SQL 脚本（`{NNN}_{PascalCasePurpose}.sql`） |

@@ -59,7 +59,7 @@ test('missing generated entry is rejected before running commands', () => {
 
 for (const exitStatus of [-123, 2147516571]) {
   test('缺失SDK保留有符号退出码并恢复原配置：' + exitStatus, () => {
-    const fixture = workspace(), calls = [], original = Buffer.from('{"sdk":{"version":"10.0.100"}}');
+    const fixture = workspace(), calls = [], original = Buffer.from('{"sdk":{"version":"11.0.100"}}');
     fixture.put('global.json', original);
     const normal = runner(fixture, null, calls);
     const run = (command, args, options) => {
@@ -77,7 +77,7 @@ for (const exitStatus of [-123, 2147516571]) {
 }
 
 test('SDK诊断断言失败仍保存原始候选错误并恢复配置', () => {
-  const fixture = workspace(), original = Buffer.from('{"sdk":{"version":"10.0.100"}}');
+  const fixture = workspace(), original = Buffer.from('{"sdk":{"version":"11.0.100"}}');
   fixture.put('global.json', original);
   const run = (_command, args) => args[0] === 'build' ? { status: -123, stdout: '', stderr: '' }
     : { status: 2, stdout: '', stderr: '整链接入编译失败。' };

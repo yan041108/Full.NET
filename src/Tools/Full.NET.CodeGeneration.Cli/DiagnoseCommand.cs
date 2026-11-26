@@ -170,14 +170,14 @@ internal static partial class DiagnoseCommand
     internal static DiagnoseFinding DiagnoseSdkVersion(string version)
     {
         var match = SdkVersionPattern().Match(version);
-        // 当前源码目标 net10.0，分发包使用 10.0.100 + latestFeature；不把其他基线自动认证为兼容。
+        // 当前源码目标 net11.0，分发包使用 11.0.100 + latestFeature；不把其他基线自动认证为兼容。
         if (!match.Success || !Version.TryParse(match.Groups["version"].Value, out var parsed)
-            || parsed.Major != 10 || parsed.Minor != 0 || parsed.Build < 100)
+            || parsed.Major != 11 || parsed.Minor != 0 || parsed.Build < 100)
         {
             return DiagnoseFinding.Error(
                 "DIAG_SDK_INCOMPATIBLE",
-                "目标工作区选择的 SDK 不符合当前 .NET 10.0 SDK 基线，或返回的版本格式无效。",
-                "安装 .NET 10 SDK，核对目标工作区及父目录的 global.json，再运行 dotnet --version；当前基线为 10.0.100 或更高的 10.0 SDK 功能带。");
+                "目标工作区选择的 SDK 不符合当前 .NET 11.0 SDK 基线，或返回的版本格式无效。",
+                "安装 .NET 11 SDK，核对目标工作区及父目录的 global.json，再运行 dotnet --version；当前基线为 11.0.100 或更高的 11.0 SDK 功能带。");
         }
 
         // 仅回显已解析的数字版本；即使版本后缀被错误填入凭据，也不能带入诊断输出。

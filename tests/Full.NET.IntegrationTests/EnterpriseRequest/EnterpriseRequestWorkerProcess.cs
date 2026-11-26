@@ -28,7 +28,7 @@ internal sealed class EnterpriseRequestWorkerProcess : IAsyncDisposable
     {
         var root = FullNetApiFactory.FindRepositoryRoot();
         var directory = Environment.GetEnvironmentVariable("FULLNET_ENTERPRISE_WORKER_FIXTURE_OUTPUT")
-            ?? Path.Combine(root, "tests/Tools/Full.NET.EnterpriseRequest.WorkerFixture/bin/Release/net10.0");
+            ?? Path.Combine(root, "tests/Tools/Full.NET.EnterpriseRequest.WorkerFixture/bin/Release/net11.0");
         var dll = Path.Combine(directory, "Full.NET.EnterpriseRequest.WorkerFixture.dll");
         Assert.IsTrue(File.Exists(dll), "请先构建本场景 WorkerFixture：" + dll);
         using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

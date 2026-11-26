@@ -53,7 +53,7 @@ public sealed class WorkflowRecoveryWorkerOptionsTests
 
     /// <summary>AddBackgroundServices 必须绑定默认值并拒绝不安全上界。</summary>
     [TestMethod]
-    public void AddBackgroundServices_binds_defaults_and_rejects_unsafe_bounds()
+    public async Task AddBackgroundServices_binds_defaults_and_rejects_unsafe_bounds()
     {
         using var defaults = CreateProvider(new Dictionary<string, string?>());
         var options = defaults.GetRequiredService<IOptions<WorkflowRecoveryWorkerOptions>>().Value;
@@ -66,8 +66,8 @@ public sealed class WorkflowRecoveryWorkerOptionsTests
         {
             ["Workflow:RecoveryWorker:BatchSize"] = "0",
         });
-        var validator = invalid.GetRequiredService<IStartupValidator>();
-        Assert.ThrowsExactly<OptionsValidationException>(validator.Validate);
+        var validator = invalid.GetRequiredService<IAsyncStartupValidator>();
+        await Assert.ThrowsExactlyAsync<OptionsValidationException>(() => validator.ValidateAsync());
     }
 
     private static ServiceProvider CreateProvider(IReadOnlyDictionary<string, string?> values)
