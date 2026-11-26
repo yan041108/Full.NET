@@ -147,6 +147,7 @@ else
             typeof(SerializationBenchmarks),
             typeof(CacheAccessBoundaryBenchmarks),
             typeof(DapperAotCommandReuseBenchmarks),
+            typeof(DapperRuntimeAsyncBenchmarks),
             typeof(LoggingHotPathBenchmarks),
             typeof(LoggingSaturatedQueueBenchmarks),
         ])
