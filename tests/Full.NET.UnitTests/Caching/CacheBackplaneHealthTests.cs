@@ -36,7 +36,7 @@ public sealed class CacheBackplaneHealthTests
     [TestMethod]
     public async Task Heartbeat_cannot_mark_denied_publication_healthy()
     {
-        var backplane = new TestBackplane { PublishFailure = new RedisServerException("NOPERM fixture-secret") };
+        var backplane = new TestBackplane { PublishFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM fixture-secret") };
         await using var provider = CreateProvider(backplane);
         var heartbeat = provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
             .OfType<CacheBackplaneHeartbeat>().Single();
@@ -77,7 +77,7 @@ public sealed class CacheBackplaneHealthTests
     [TestMethod]
     public async Task Publication_denied_with_healthy_GET_stays_failed_until_actual_publication_recovers()
     {
-        var backplane = new TestBackplane { PublishFailure = new RedisServerException("NOPERM fixture-secret") };
+        var backplane = new TestBackplane { PublishFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM fixture-secret") };
         await using var provider = CreateProvider(backplane);
         var cache = provider.GetRequiredService<IFusionCache>();
         await backplane.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
@@ -99,7 +99,7 @@ public sealed class CacheBackplaneHealthTests
     [TestMethod]
     public async Task Successful_publication_cannot_hide_a_denied_subscription()
     {
-        var backplane = new TestBackplane { SubscribeFailure = new RedisServerException("NOPERM fixture-subscribe") };
+        var backplane = new TestBackplane { SubscribeFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM fixture-subscribe") };
         await using var provider = CreateProvider(backplane);
         var cache = provider.GetRequiredService<IFusionCache>();
         await backplane.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
@@ -168,7 +168,7 @@ public sealed class CacheBackplaneHealthTests
         inner.PublishOverride = () => new ValueTask(gate.Task);
         var message = BackplaneMessage.CreateForEntryRemove("source", "key", DateTime.UtcNow.Ticks);
         var older = observed.PublishAsync(message, SynchronousOptions());
-        var original = new RedisServerException("NOPERM");
+        var original = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM");
         inner.PublishFailure = original;
         try { observed.Publish(message, SynchronousOptions()); Assert.Fail("拒绝必须继续传播。"); }
         catch (RedisServerException error) { Assert.AreSame(original, error); }
@@ -211,7 +211,7 @@ public sealed class CacheBackplaneHealthTests
         var pending = oldObserved.PublishAsync(message, SynchronousOptions());
         oldObserved.Dispose();
         Assert.AreEqual(CacheBackplaneStatus.Unknown, state.Status);
-        var currentInner = new TestBackplane { SubscribeFailure = new RedisServerException("NOPERM") };
+        var currentInner = new TestBackplane { SubscribeFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM") };
         using var current = new ObservedFusionCacheBackplane(currentInner, state);
         try { current.Subscribe(SubscriptionOptions()); Assert.Fail("订阅拒绝应传播。"); }
         catch (RedisServerException) { }
@@ -227,7 +227,7 @@ public sealed class CacheBackplaneHealthTests
     public async Task Subscription_callbacks_preserve_SDK_handlers_and_invalid_messages_are_not_recovery()
     {
         var state = new CacheBackplaneHealthState();
-        var inner = new TestBackplane { SubscribeFailure = new RedisServerException("NOPERM") };
+        var inner = new TestBackplane { SubscribeFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM") };
         using var observed = new ObservedFusionCacheBackplane(inner, state);
         var connections = 0;
         var messages = 0;
@@ -274,7 +274,7 @@ public sealed class CacheBackplaneHealthTests
         if (asynchronous) await observed.UnsubscribeAsync();
         else observed.Unsubscribe();
         Assert.AreEqual(CacheBackplaneStatus.Unknown, state.Status);
-        inner.SubscribeFailure = new RedisServerException("NOPERM");
+        inner.SubscribeFailure = new RedisServerException(RedisErrorKind.NoPermission, CommandFlags.None, "NOPERM");
         try
         {
             if (asynchronous) await observed.SubscribeAsync(SubscriptionOptions());

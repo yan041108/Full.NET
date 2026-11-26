@@ -14,7 +14,7 @@ from cluster_network_test import NODE_IMAGE, real_command
 REPOSITORY = Path(__file__).resolve().parents[2]
 VERIFIER = REPOSITORY / "eng/deploy/ubuntu/Verify-CacheBackplane.py"
 PROJECT = REPOSITORY / "tests/Tools/Full.NET.CacheBackplaneProbe/Full.NET.CacheBackplaneProbe.csproj"
-RUNTIME_IMAGE = "mcr.microsoft.com/dotnet/aspnet:10.0"
+RUNTIME_IMAGE = "mcr.microsoft.com/dotnet/aspnet:11.0.0"
 REDIS_IMAGE = "redis:8.6"
 
 

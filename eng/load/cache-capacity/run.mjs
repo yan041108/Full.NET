@@ -54,7 +54,7 @@ const state = {pid: process.pid, startedAt: new Date().toISOString(), status: 'p
   capacityStatus: 'Capacity-not-verified', acceptance: false, cleanupConfirmed: false, resourceReleaseConfirmed: false};
 state.databaseBudget = {profile: databaseBudget, sha256: helperHashes['database-budget.json']};
 state.consumerInputFingerprint = sha(JSON.stringify({baseSource: c.source, helperHashes,
-  build: {sdk: '10.0.402', configuration: 'Release', buildProjectReferences: true}}));
+  build: {sdk: '11.0.100', configuration: 'Release', buildProjectReferences: true}}));
 state.consumerOverlay = {nativeHostHelper: 'tests/Full.NET.IntegrationTests/NativeAot/NativeApiProcessHost.cs',
   sha256: helperHashes['NativeApiProcessHost.cs'], scope: 'Current Main normal compilation; only explicit capacity driver is linked'};
 const handles = [];

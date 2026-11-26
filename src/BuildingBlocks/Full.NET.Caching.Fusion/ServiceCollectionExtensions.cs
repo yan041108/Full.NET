@@ -1,4 +1,5 @@
 using System.Net;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -101,7 +102,9 @@ public static class ServiceCollectionExtensions
             environment);
 
         // DI 拥有专属内存存储的生命周期；SDK 使用外部存储时不会代为释放。
-        services.AddSingleton(_ => new FusionCacheMemoryStore(cacheOptions.L1PayloadCapacity));
+        services.AddMetrics();
+        services.AddSingleton(sp => new FusionCacheMemoryStore(cacheOptions.L1PayloadCapacity,
+            sp.GetRequiredService<IMeterFactory>()));
         var fusionBuilder = services
             .AddFusionCache()
             .WithMemoryCache(sp => sp.GetRequiredService<FusionCacheMemoryStore>())
@@ -153,6 +156,7 @@ public static class ServiceCollectionExtensions
             .WithTracing(tracing => tracing.AddFusionCacheInstrumentation())
             .WithMetrics(metrics => metrics
                 .AddMeter(CacheReliabilityTelemetry.MeterName)
+                .AddMeter("Microsoft.Extensions.Caching.Memory.MemoryCache")
                 .AddFusionCacheInstrumentation());
 
         return services;

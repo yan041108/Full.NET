@@ -48,7 +48,7 @@ function finish(){
 }
 trap finish EXIT
 step source-initial sha256sum --check --quiet /task/source.sha256
-test "$(dotnet --version)" = '10.0.402'
+test "$(dotnet --version)" = '11.0.100'
 # 只显式链接容量生命周期驱动，既有 Integration/Native 的源码及默认发现集合不变。
 integration=/work/capacity/bin/Full.NET.IntegrationTests/release/Full.NET.IntegrationTests.dll
 if [ -f /task/reuse-consumer.sha256 ]; then

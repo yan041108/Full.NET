@@ -1,13 +1,20 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Primitives;
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.Caching.Fusion;
 
 /// <summary>FusionCache 专属的有界载荷存储；不限制宿主其他 IMemoryCache 消费者。</summary>
 /// <remarks>计量单位为条目权重，不是字节。SDK 标签标记的零权重必须保留，不能因容量淘汰而遗失失效信息。</remarks>
-internal sealed class FusionCacheMemoryStore(int capacity) : IMemoryCache
+internal sealed class FusionCacheMemoryStore(int capacity, IMeterFactory meterFactory) : IMemoryCache
 {
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = capacity });
+    // Meter 归属于宿主工厂，避免同进程的多个 Host 聚合到一起；Size 继续表示权重。
+    private readonly MemoryCache _cache = new(Options.Create(new MemoryCacheOptions
+    {
+        SizeLimit = capacity, TrackStatistics = true, Name = "fullnet-fusion-l1"
+    }), NullLoggerFactory.Instance, meterFactory);
 
     /// <inheritdoc />
     public bool TryGetValue(object key, out object? value) => _cache.TryGetValue(key, out value);

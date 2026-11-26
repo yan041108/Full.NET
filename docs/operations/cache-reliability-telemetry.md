@@ -9,6 +9,17 @@
 
 ## 指标清单
 
+.NET 11 的专属 L1 存储已开启 `TrackStatistics`，并通过宿主的 `IMeterFactory` 创建、订阅 `Microsoft.Extensions.Caching.Memory.MemoryCache` Meter。同进程多个 Host 使用各自工厂隔离；缓存名称固定为 `fullnet-fusion-l1`，不包含租户或用户。
+
+| 原生 L1 指标 | 含义 |
+| --- | --- |
+| `dotnet.cache.requests` | 按 `dotnet.cache.request.result=hit\|miss` 区分底层查找结果 |
+| `dotnet.cache.evictions` | 底层缓存淘汰 |
+| `dotnet.cache.entries` | 当前条目数量，包含 SDK 内部元数据条目 |
+| `dotnet.cache.estimated_size` | 应用定义的条目权重，单位不是字节 |
+
+底层指标用于解释容量与 L1 行为，不与上层 FusionCache 命中数相加，也不替代 Backplane、L2 与回源观测。实现和同机双 Host 指标隔离的验证见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。
+
 缓存容量瓶颈诊断另观察 `fullnet.db.connection.phase.duration`（准入、打开、持有；秒）与 `fullnet.data.sql.command.duration`（取得连接后的命令准备、执行和结果消费；毫秒）。前者按固定访问模式区分授权读取，后者按稳定 SQL 语句区分；两者均不携带用户、租户或原始 SQL。阶段边界、缺失处理及均值限制见[分段诊断说明](../../eng/load/cache-capacity/README.md#连接与命令阶段诊断)。新增观测仍待匹配 .NET/Native 验收与双库实测，不能据此声称吞吐提升。
 
 | 指标 | 标签 | 含义 |
@@ -129,7 +140,7 @@ Native AOT 的 L2 元数据必须覆盖 SDK 实际传入的 `FusionCacheDistribu
 
 ```powershell
 node scripts/testing/run-build-with-resources.mjs --cpu 2 --memory-gib 2 -- dotnet build tests/Tools/Full.NET.CacheBackplaneProbe/Full.NET.CacheBackplaneProbe.csproj --configuration Release
-$probe = Join-Path $PWD 'tests/Tools/Full.NET.CacheBackplaneProbe/bin/Release/net10.0/Full.NET.CacheBackplaneProbe.dll'
+$probe = Join-Path $PWD 'tests/Tools/Full.NET.CacheBackplaneProbe/bin/Release/net11.0/Full.NET.CacheBackplaneProbe.dll'
 $run = [Guid]::NewGuid().ToString('N')
 $run
 dotnet $probe $run a
@@ -143,7 +154,7 @@ dotnet $probe $run a
 
 ### 两节点编排入口
 
-`eng/deploy/ubuntu/Verify-CacheBackplane.py` 在明确指定的命名空间与 Helm 发布中选择两个 Ready API Pod，要求它们位于不同节点。输入目录须为探针的完整框架依赖发布目录，包含 DLL、deps.json、runtimeconfig.json 及依赖；两个目标容器须提供 .NET 10、GNU `timeout` 和 kubectl cp 所需的 tar。使用当前受控 Kubernetes 身份执行：
+`eng/deploy/ubuntu/Verify-CacheBackplane.py` 在明确指定的命名空间与 Helm 发布中选择两个 Ready API Pod，要求它们位于不同节点。输入目录须为探针的完整框架依赖发布目录，包含 DLL、deps.json、runtimeconfig.json 及依赖；两个目标容器须提供 .NET 11、GNU `timeout` 和 kubectl cp 所需的 tar。使用当前受控 Kubernetes 身份执行：
 
 ```bash
 python3 eng/deploy/ubuntu/Verify-CacheBackplane.py "$PROBE_PUBLISH_DIRECTORY" "$NEW_EVIDENCE_FILE" \
@@ -158,6 +169,6 @@ python3 eng/deploy/ubuntu/Verify-CacheBackplane.py "$PROBE_PUBLISH_DIRECTORY" "$
 
 手动入口 helm-runtime-focused / cache-cluster-runtime 仅选择两条真实场景：一个检查跨节点通知/L1 失效、L2 删除、权威回填及丢通知后的 TTL 收敛，另一个真实将两个 Pod 放到同一节点，要求编排器在复制或执行前拒绝，不写成功回执或协调键。复用上面的正式探针及 Verify-CacheBackplane.py，不使用模拟 Redis 或重写缓存注册。
 
-该入口只在显式隔离 Linux、本机 Unix socket Docker 上创建唯一 Kind 集群和独立 kubeconfig。两个带 api 容器名的 .NET 10 运行时容器仅承载 SDK 进程，不启动业务宿主；另有独立 Redis 8.6，使用本轮临时 Secret 鉴权，未使用真实账号或连接配置。各 Pod 非 root、根文件系统只读、临时目录为本轮 emptyDir、禁用自动挂载 SA Token，构建/包缓存/回执均在系统临时目录。
+该入口只在显式隔离 Linux、本机 Unix socket Docker 上创建唯一 Kind 集群和独立 kubeconfig。两个带 api 容器名的 .NET 11 运行时容器仅承载 SDK 进程，不启动业务宿主；另有独立 Redis 8.6，使用本轮临时 Secret 鉴权，未使用真实账号或连接配置。各 Pod 非 root、根文件系统只读、临时目录为本轮 emptyDir、禁用自动挂载 SA Token，构建/包缓存/回执均在系统临时目录。
 
 成功路径再次核对无关哨兵值保留、本轮协调键与远端目录已清理；每个场景删除本轮命名空间，结束删除唯一集群并确认无其容器。回执包含节点/Pod UID、缓存实例和实际毫秒值，只证明该轮功能窗口；本机 Kind 的两个工作节点不代表两台物理主机、常驻 API/Worker、Redis 高可用故障接管、生产 CNI、吞吐或万级容量，仍保持 Capacity-not-verified。不会执行全量或重跑既有受控 kubectl 用例。

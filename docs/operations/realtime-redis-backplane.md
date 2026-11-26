@@ -5,9 +5,13 @@
 
 ## 安全更新
 
-.NET 10 部署须同时核对 API 产物中的 `Microsoft.AspNetCore.SignalR.StackExchangeRedis` 和实际运行的 ASP.NET Core 版本。针对 CVE-2026-114147，两者均需达到 `10.0.15`。更新包后重新构建和部署 API。框架依赖部署还需更新共享运行时后重启。标准容器的 `ASPNET_RUNTIME_VERSION` 默认选用已修复的基础镜像。自包含或 Native AOT 产物应使用已修复的运行时重新发布。上线后核对实际版本和跨节点投递。见[微软安全公告](https://github.com/dotnet/aspnetcore/security/advisories/GHSA-wr8v-9x5q-ggcm)。
+.NET 11 部署须同时核对 API 产物中的 `Microsoft.AspNetCore.SignalR.StackExchangeRedis` 和实际运行的 ASP.NET Core 版本。针对 CVE-2026-114147，两者均需达到 `11.0.0`（.NET 10 历史基线为 `10.0.15`）。更新包后重新构建和部署 API。框架依赖部署还需更新共享运行时后重启。标准容器的 `ASPNET_RUNTIME_VERSION` 默认选用已修复的基础镜像。自包含或 Native AOT 产物应使用已修复的运行时重新发布。上线后核对实际版本和跨节点投递。见[微软安全公告](https://github.com/dotnet/aspnetcore/security/advisories/GHSA-wr8v-9x5q-ggcm)。
 
 ## 配置与信号
+
+.NET 11 的 Hub 已启用 `/refresh` 认证续期，同时保持 `CloseOnAuthenticationExpiration`。续期仅接受用户、有效租户、会话、演员作用域和安全戳不变的新身份；请求必须再次通过认证与权威租约校验，不能用续期迁移分组。后台校验使用版本化身份快照，旧查询的迟到结果不能覆盖新身份，已关闭的租约也不能被续期复活。
+
+共享客户端使用 SignalR 11，在令牌即将到期时复用现有会话续签与跨标签协调；续签期间切换上下文或注销会阻止旧连接继续读取新身份。续期失败后关闭连接，由既有状态机处理退避或退出。`/refresh` 与其他 Hub 请求使用相同的实例亲和、来源和认证边界；部署代理必须转发该子路径。协议及真实 WebSocket 验证见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。
 
 优先使用独立配置，避免把 Realtime 的发布拓扑与缓存连接生命周期隐式绑定：
 
