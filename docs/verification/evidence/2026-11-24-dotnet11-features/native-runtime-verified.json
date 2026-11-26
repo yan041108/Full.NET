@@ -1,0 +1,109 @@
+{
+  "platform": "Linux x64; Windows-built portable net11.0 test controller running in pinned Linux SDK image",
+  "imageId": "sha256:ef3c9b76375b44dbeb000bca04c04d212994d44796c49bf2388dc4c09cd97c12",
+  "exit": 0,
+  "passed": 6,
+  "uids": [
+    "1001930b-d128-8741-a45a-402e43b8fcb7",
+    "11de0e55-1994-8eb8-9de8-eb4d621c37da",
+    "15f8fabf-457a-84bf-ad2a-efdf67a634fe",
+    "18feb84d-f8bb-8aab-afcb-f7d41ebeb1c2",
+    "190dbee5-a5db-857f-a063-130e39d72ea0",
+    "1b0d7e81-1cb0-8b57-801d-40bde9d56be3"
+  ],
+  "cases": [
+    {
+      "uid": "18feb84d-f8bb-8aab-afcb-f7d41ebeb1c2",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeApiMySqlE2ETests",
+      "methodName": "MySql_native_artifact_runs_critical_http_flow",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    },
+    {
+      "uid": "15f8fabf-457a-84bf-ad2a-efdf67a634fe",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeApiSignalRJsonE2ETests",
+      "methodName": "SqlServer_native_artifact_supports_json_signalr_with_redis_backplane",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    },
+    {
+      "uid": "11de0e55-1994-8eb8-9de8-eb4d621c37da",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeApiSignalRJsonE2ETests",
+      "methodName": "MySql_native_artifact_supports_json_signalr_with_redis_backplane",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    },
+    {
+      "uid": "190dbee5-a5db-857f-a063-130e39d72ea0",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeApiSqlServerE2ETests",
+      "methodName": "SqlServer_native_artifact_runs_critical_http_flow",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    },
+    {
+      "uid": "1001930b-d128-8741-a45a-402e43b8fcb7",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeWorkerMySqlE2ETests",
+      "methodName": "MySql_native_worker_runs_persistent_background_runtime",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    },
+    {
+      "uid": "1b0d7e81-1cb0-8b57-801d-40bde9d56be3",
+      "assemblyFullName": "",
+      "namespace": "Full.NET.IntegrationTests.NativeAot",
+      "typeName": "NativeWorkerSqlServerE2ETests",
+      "methodName": "SqlServer_native_worker_runs_persistent_background_runtime",
+      "methodArity": 0,
+      "returnTypeFullName": "",
+      "parameterTypeFullNames": []
+    }
+  ],
+  "closureUnchanged": true,
+  "closureSha256": "83860662fee2c14a155b01957605fa1f4ee41552fb9d8d43d026780c7ab11fe2",
+  "controllerSource": {
+    "Name": "E:\\wwwroot\\github\\Full.NET\\tests\\Full.NET.IntegrationTests\\NativeAot\\NativeApiSignalRJsonE2ETests.cs",
+    "Sha256": "74febf49e43a60e102396d8cf6ac2c7eaa223eba7cdc9e4bf4f8eee7de35dec6"
+  },
+  "cleanup": {
+    "at": "2026-11-24T08:09:03.506Z",
+    "stage": "reaper-clean",
+    "session": "deb37cd2-c55d-4f9b-9c85-ef2b82114d25",
+    "id": "c6484141de561858115e1d89aff978532204b145c44643eef4de2c7734117f77",
+    "resources": {
+      "containers": [],
+      "networks": [],
+      "volumes": []
+    }
+  },
+  "roles": {
+    "api": {
+      "sha256": "0b64918d11de877bfc0c4951b4088b2d29c2ea867b38dcf37e6be38ad400c7ac",
+      "bytes": 185196192,
+      "sourceSha256": "d59b4227a656c085b92636f783081584b99fde8e6bb8ffc5ff47b1affe52f8e6",
+      "managedSha256": "051ee72f28fb5680c19a52d7e034d5b4aef7d5a321e47fae427bad9232640874",
+      "toolingInputsSha256": "a169732d890b75819df655c04f033ef1396642f58e73bea833dc4d0a84fb8f26"
+    },
+    "worker": {
+      "sha256": "933b502b4167b356914152a1e180fecf26f79bb0b1d36165489f04522859fcb4",
+      "bytes": 112041192,
+      "sourceSha256": "47682745c31115c5efce4ef8468051ef746488beb0f1a120baca006209304dae",
+      "managedSha256": "55c427c1ed91cd88608d445214317fb3d326ea53f35379b714834ee4d9aa91d5",
+      "toolingInputsSha256": "a169732d890b75819df655c04f033ef1396642f58e73bea833dc4d0a84fb8f26"
+    }
+  }
+}

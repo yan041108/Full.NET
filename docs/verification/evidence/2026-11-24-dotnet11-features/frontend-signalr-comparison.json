@@ -1,0 +1,48 @@
+{
+  "node": "v24.20.0",
+  "base": "60964d54b2bad8292f69b5a4bd15c9325b2c4a22",
+  "sources": [
+    {
+      "file": "packages\\client-contracts\\src\\identity-session.ts",
+      "sha256": "88b7a0acc2ceddd1db94f07bad75398f63acb272dbbbaf04b089c356d6622fe5"
+    },
+    {
+      "file": "packages\\client-contracts\\src\\notifications-realtime.ts",
+      "sha256": "d1c5a15922480793f40f7a6ea431b50d48c623b44dd7de0edc647905b3c026e4"
+    },
+    {
+      "file": "packages\\client-contracts\\src\\notifications-signalr.ts",
+      "sha256": "b3f0d00eb63d39f7106dede58deba8869511968e7c4d5231ee061f751634038c"
+    },
+    {
+      "file": "ui\\admin\\src\\auth\\session.ts",
+      "sha256": "aa55dc618fe103cdb1c6f7251d1377bdaf6130753c6b3b4247fe641fd9fc052f"
+    }
+  ],
+  "measurements": [
+    {
+      "mode": "baseline10",
+      "name": "notifications-signalr-MR34yO_1.js",
+      "sha256": "1c1b7f603222d57ab294e0655ac3a2438921bef4ea7bf881d2eb308fe3607eaa",
+      "minified": 56272,
+      "gzip": 14436,
+      "brotli": 12764
+    },
+    {
+      "mode": "baseline11",
+      "name": "notifications-signalr-cMktjUWQ.js",
+      "sha256": "461b00fc8c8ecd623f6142b2170aa201dba17656cec8ed10d7cc82f828526c18",
+      "minified": 63888,
+      "gzip": 16016,
+      "brotli": 14132
+    },
+    {
+      "mode": "candidate11",
+      "name": "notifications-signalr-CvYpgFl7.js",
+      "sha256": "16dca90fc81337175d46c41a20329a20d7416e55d14e2e130abdb4972b9979df",
+      "minified": 64447,
+      "gzip": 16206,
+      "brotli": 14292
+    }
+  ]
+}

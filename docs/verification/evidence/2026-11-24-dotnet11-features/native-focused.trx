@@ -1,0 +1,108 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="3556b50e-2081-492a-abb4-05121f2b9a1f" name="@33f9627f90b6 2026-11-24 08:08:50.3717746" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-24T08:02:51.9409144Z" queuing="2026-11-24T08:02:51.9409144Z" start="2026-11-24T08:02:51.9409144Z" finish="2026-11-24T08:08:50.3721468Z" />
+  <TestSettings name="default" id="6211cd18-c41d-4ffd-8d71-0fcf85e2e63c">
+    <Deployment runDeploymentRoot="_33f9627f90b6_2026-11-24_08_08_50.3717746" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="36e98162-f834-40eb-935a-f420f0bddeef" testId="18feb84d-f8bb-8aab-afcb-f7d41ebeb1c2" testName="MySql_native_artifact_runs_critical_http_flow" computerName="33f9627f90b6" duration="00:01:04.8115673" startTime="2026-11-24T08:02:52.7568040+00:00" endTime="2026-11-24T08:03:57.5862572+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="36e98162-f834-40eb-935a-f420f0bddeef">
+      <Output>
+        <StdOut>[testcontainers.org 00:00:00.08] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.1
+  Kernel Version: 6.18.58.1-microsoft-standard-WSL2
+  API Version: 1.56
+  Operating System: Docker Desktop
+  Total Memory: 31.19 GB
+  Labels:
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+[testcontainers.org 00:00:00.20] Docker container f9aa9765d4cd created
+[testcontainers.org 00:00:00.24] Start Docker container f9aa9765d4cd
+[testcontainers.org 00:00:00.39] Execute "mkdir /var/lib/mysql-files" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:00.41] Add file to tar archive: Content length: 61 byte(s), Target file: "/etc/mysql/my.cnf", UID: 0, GID: 0, Mode: 0600
+[testcontainers.org 00:00:00.42] Copy tar archive to container: Content length: 61 byte(s), Docker container: f9aa9765d4cd
+[testcontainers.org 00:00:00.44] Wait for Docker container f9aa9765d4cd to complete readiness checks
+[testcontainers.org 00:00:00.44] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:01.49] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:02.54] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:03.57] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:04.61] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:05.65] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:06.69] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:07.72] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:08.76] Execute "mysql fullnet --wait --silent --execute=SELECT 1;" at Docker container f9aa9765d4cd
+[testcontainers.org 00:00:08.79] Docker container f9aa9765d4cd ready
+</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e97d8045-eea4-47fe-8a85-3f6edd5abcd3" testId="15f8fabf-457a-84bf-ad2a-efdf67a634fe" testName="SqlServer_native_artifact_supports_json_signalr_with_redis_backplane" computerName="33f9627f90b6" duration="00:00:33.1360463" startTime="2026-11-24T08:03:57.5890064+00:00" endTime="2026-11-24T08:04:30.7240351+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="e97d8045-eea4-47fe-8a85-3f6edd5abcd3">
+      <Output>
+        <StdOut>[testcontainers.org 00:01:04.77] Docker container e714f89ee4d8 created
+[testcontainers.org 00:01:04.78] Start Docker container e714f89ee4d8
+[testcontainers.org 00:01:04.91] Wait for Docker container e714f89ee4d8 to complete readiness checks
+[testcontainers.org 00:01:04.93] Execute "/bin/sh -c find /opt/mssql-tools*/bin/sqlcmd -type f -print -quit" at Docker container e714f89ee4d8
+[testcontainers.org 00:01:04.97] Execute "/opt/mssql-tools18/bin/sqlcmd -C -b -r 1 -d master -Q SELECT 1;" at Docker container e714f89ee4d8
+[testcontainers.org 00:01:08.54] Docker container e714f89ee4d8 ready
+[testcontainers.org 00:01:08.85] Docker container 1966d5d0638b created
+[testcontainers.org 00:01:08.86] Start Docker container 1966d5d0638b
+[testcontainers.org 00:01:09.02] Wait for Docker container 1966d5d0638b to complete readiness checks
+[testcontainers.org 00:01:09.03] Execute "redis-cli ping" at Docker container 1966d5d0638b
+[testcontainers.org 00:01:10.12] Execute "redis-cli ping" at Docker container 1966d5d0638b
+[testcontainers.org 00:01:10.15] Docker container 1966d5d0638b ready
+</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="04449740-00a5-4b8a-a07e-f8697af4b28b" testId="11de0e55-1994-8eb8-9de8-eb4d621c37da" testName="MySql_native_artifact_supports_json_signalr_with_redis_backplane" computerName="33f9627f90b6" duration="00:00:36.7796606" startTime="2026-11-24T08:04:30.7241581+00:00" endTime="2026-11-24T08:05:07.5026125+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="04449740-00a5-4b8a-a07e-f8697af4b28b" />
+    <UnitTestResult executionId="3b0cd9dc-82c5-4c32-b6be-a5c446c25651" testId="190dbee5-a5db-857f-a063-130e39d72ea0" testName="SqlServer_native_artifact_runs_critical_http_flow" computerName="33f9627f90b6" duration="00:00:38.7477953" startTime="2026-11-24T08:05:07.5027356+00:00" endTime="2026-11-24T08:05:46.2494316+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="3b0cd9dc-82c5-4c32-b6be-a5c446c25651" />
+    <UnitTestResult executionId="885c4ba4-26a2-4bb5-b3f4-6c38a38c346e" testId="1001930b-d128-8741-a45a-402e43b8fcb7" testName="MySql_native_worker_runs_persistent_background_runtime" computerName="33f9627f90b6" duration="00:01:35.5603470" startTime="2026-11-24T08:05:46.2495830+00:00" endTime="2026-11-24T08:07:21.8063702+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="885c4ba4-26a2-4bb5-b3f4-6c38a38c346e" />
+    <UnitTestResult executionId="201a4278-7e21-498b-9318-ae230e3f0ed3" testId="1b0d7e81-1cb0-8b57-801d-40bde9d56be3" testName="SqlServer_native_worker_runs_persistent_background_runtime" computerName="33f9627f90b6" duration="00:01:27.6336090" startTime="2026-11-24T08:07:21.8064914+00:00" endTime="2026-11-24T08:08:50.3380703+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="201a4278-7e21-498b-9318-ae230e3f0ed3">
+      <Output>
+        <StdOut>[testcontainers.org 00:05:56.58] Delete Docker container f9aa9765d4cd
+[testcontainers.org 00:05:56.91] Delete Docker container e714f89ee4d8
+[testcontainers.org 00:05:57.24] Delete Docker container 1966d5d0638b
+</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="MySql_native_artifact_runs_critical_http_flow" storage="/controller/full.net.integrationtests.dll" id="18feb84d-f8bb-8aab-afcb-f7d41ebeb1c2">
+      <Execution id="36e98162-f834-40eb-935a-f420f0bddeef" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeApiMySqlE2ETests" name="MySql_native_artifact_runs_critical_http_flow" />
+    </UnitTest>
+    <UnitTest name="SqlServer_native_artifact_supports_json_signalr_with_redis_backplane" storage="/controller/full.net.integrationtests.dll" id="15f8fabf-457a-84bf-ad2a-efdf67a634fe">
+      <Execution id="e97d8045-eea4-47fe-8a85-3f6edd5abcd3" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeApiSignalRJsonE2ETests" name="SqlServer_native_artifact_supports_json_signalr_with_redis_backplane" />
+    </UnitTest>
+    <UnitTest name="MySql_native_artifact_supports_json_signalr_with_redis_backplane" storage="/controller/full.net.integrationtests.dll" id="11de0e55-1994-8eb8-9de8-eb4d621c37da">
+      <Execution id="04449740-00a5-4b8a-a07e-f8697af4b28b" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeApiSignalRJsonE2ETests" name="MySql_native_artifact_supports_json_signalr_with_redis_backplane" />
+    </UnitTest>
+    <UnitTest name="SqlServer_native_artifact_runs_critical_http_flow" storage="/controller/full.net.integrationtests.dll" id="190dbee5-a5db-857f-a063-130e39d72ea0">
+      <Execution id="3b0cd9dc-82c5-4c32-b6be-a5c446c25651" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeApiSqlServerE2ETests" name="SqlServer_native_artifact_runs_critical_http_flow" />
+    </UnitTest>
+    <UnitTest name="MySql_native_worker_runs_persistent_background_runtime" storage="/controller/full.net.integrationtests.dll" id="1001930b-d128-8741-a45a-402e43b8fcb7">
+      <Execution id="885c4ba4-26a2-4bb5-b3f4-6c38a38c346e" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeWorkerMySqlE2ETests" name="MySql_native_worker_runs_persistent_background_runtime" />
+    </UnitTest>
+    <UnitTest name="SqlServer_native_worker_runs_persistent_background_runtime" storage="/controller/full.net.integrationtests.dll" id="1b0d7e81-1cb0-8b57-801d-40bde9d56be3">
+      <Execution id="201a4278-7e21-498b-9318-ae230e3f0ed3" />
+      <TestMethod codeBase="/controller/Full.NET.IntegrationTests.dll" adapterTypeName="executor://MSTest.Sdk/4.3.2" className="Full.NET.IntegrationTests.NativeAot.NativeWorkerSqlServerE2ETests" name="SqlServer_native_worker_runs_persistent_background_runtime" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="18feb84d-f8bb-8aab-afcb-f7d41ebeb1c2" executionId="36e98162-f834-40eb-935a-f420f0bddeef" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestEntry testId="15f8fabf-457a-84bf-ad2a-efdf67a634fe" executionId="e97d8045-eea4-47fe-8a85-3f6edd5abcd3" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestEntry testId="11de0e55-1994-8eb8-9de8-eb4d621c37da" executionId="04449740-00a5-4b8a-a07e-f8697af4b28b" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestEntry testId="190dbee5-a5db-857f-a063-130e39d72ea0" executionId="3b0cd9dc-82c5-4c32-b6be-a5c446c25651" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestEntry testId="1001930b-d128-8741-a45a-402e43b8fcb7" executionId="885c4ba4-26a2-4bb5-b3f4-6c38a38c346e" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestEntry testId="1b0d7e81-1cb0-8b57-801d-40bde9d56be3" executionId="201a4278-7e21-498b-9318-ae230e3f0ed3" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8C84FA94-04C1-424b-9868-57A2D4851A1D" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="6" executed="6" passed="6" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+  </ResultSummary>
+</TestRun>

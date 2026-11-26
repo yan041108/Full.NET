@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "directory": "C:\\Users\\dai27\\AppData\\Local\\Temp\\fullnet-dotnet11-features-native\\api-oLj9ix",
+  "executable": "C:\\Users\\dai27\\AppData\\Local\\Temp\\fullnet-dotnet11-features-native\\api-oLj9ix\\publish\\Full.NET.Host.Api",
+  "sha256": "0b64918d11de877bfc0c4951b4088b2d29c2ea867b38dcf37e6be38ad400c7ac",
+  "bytes": 185196192,
+  "startedAt": "2026-11-24T07:31:27.241Z",
+  "finishedAt": "2026-11-24T08:00:31.252Z",
+  "sourceUnchanged": true,
+  "managedInputsVerified": true,
+  "nativeInputsUnchanged": true,
+  "managedArtifactsUnchanged": true,
+  "headUnchanged": true,
+  "toolingInputsUnchanged": true,
+  "sourceChangesDuringNative": [],
+  "managedSha256": "051ee72f28fb5680c19a52d7e034d5b4aef7d5a321e47fae427bad9232640874",
+  "sdkVersion": "11.0.100",
+  "imageId": "sha256:ef3c9b76375b44dbeb000bca04c04d212994d44796c49bf2388dc4c09cd97c12",
+  "runtimeIdentifier": "linux-x64",
+  "allowedWarnings": 7,
+  "head": "60964d54b2bad8292f69b5a4bd15c9325b2c4a22",
+  "resumedManagedAttempt": null,
+  "excludedBuildOnlyIndexes": [
+    "contracts/architecture/global-sql-statements.json",
+    "contracts/openapi/client-generation-manifest-v1.json",
+    "contracts/openapi/fullnet-client-v1.openapi.json",
+    "contracts/database/object-comments.json"
+  ],
+  "inputPolicySha256": "2747be1c84e3d7c4a941b78828d7ae72e3f5bc6bca763f63b366c095e7bc9123",
+  "toolingInputsSha256": "a169732d890b75819df655c04f033ef1396642f58e73bea833dc4d0a84fb8f26",
+  "frozenManagedResources": [
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiAgentRunErrors.en-US.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiAgentRunErrors.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiKnowledgeErrors.en-US.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiKnowledgeErrors.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiPromptErrors.en-US.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiPromptErrors.resx",
+    "src/Modules/Full.NET.Modules.Ai/Resources/AiPromptErrors.zh-CN.resx"
+  ],
+  "sourceSha256": "d59b4227a656c085b92636f783081584b99fde8e6bb8ffc5ff47b1affe52f8e6",
+  "host": "api",
+  "scope": "真实 Native ELF 发布；对应角色运行范围由关联外部进程验收决定"
+}

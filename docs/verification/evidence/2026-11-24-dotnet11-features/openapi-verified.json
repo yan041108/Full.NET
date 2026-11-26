@@ -1,0 +1,8 @@
+{
+  "providers": [
+    "SqlServer",
+    "MySql"
+  ],
+  "passed": 2,
+  "identical": true
+}
