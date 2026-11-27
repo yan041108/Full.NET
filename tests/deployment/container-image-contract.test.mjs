@@ -41,6 +41,32 @@ test('Dockerfile exposes api/worker/migrator final targets from one SDK build', 
     assert.ok(dockerfile.includes('FROM mcr.microsoft.com/dotnet/aspnet:${ASPNET_RUNTIME_VERSION} AS ' + host));
 });
 
+test('OCI packer and import verification use the current .NET 11 runtime baseline', async () => {
+  const packer = await read('eng/deploy/ubuntu/Pack-OciImage.py');
+  assert.match(packer, /ASPNET_RUNTIME_TAG = "11\.0"/);
+  assert.doesNotMatch(packer, /manifests\/10\.0/);
+
+  const importWorkflow = await read('.github/workflows/linux-oci-import.yml');
+  assert.match(importWorkflow, /eng\/deploy\/ubuntu\/Verify-CandidateEvidence\.py/);
+  assert.match(importWorkflow, /runtime_evidence\.verify_runtime_discovery\(runtimes\.splitlines\(\)\)/);
+  assert.match(importWorkflow, /net11\+aspnet11/);
+  assert.doesNotMatch(importWorkflow, /net10\+aspnet10|10\\\.0\\\.\\d\+/);
+  const verifier = await read('eng/deploy/ubuntu/Verify-CandidateEvidence.py');
+  assert.match(verifier, /Microsoft\\\.\(NETCore\|AspNetCore\)\\\.App 11\\\.0\\\.\[0-9\]\+/);
+});
+
+test('SQL Server candidate workflow runs the affinity fixture safeguards', async () => {
+  const workflow = await read('.github/workflows/linux-oci-import.yml');
+  assert.match(workflow, /if: inputs\.verify_hosts && inputs\.host_provider == 'SqlServer'\s+run: python3 -O tests\/deployment\/oci_sqlserver_affinity_test\.py/);
+});
+
+test('OCI import workflow runs candidate evidence safeguards before importing', async () => {
+  const workflow = await read('.github/workflows/linux-oci-import.yml');
+  const safeguard = workflow.indexOf('      - name: Verify candidate evidence safeguards\n        run: python3 -O tests/deployment/candidate_evidence_test.py');
+  const importer = workflow.indexOf('      - name: Import and inspect only the candidate images');
+  assert.ok(safeguard >= 0 && importer > safeguard);
+});
+
 test('container image contract runner exists for post-build verification', async () => {
   assert.equal(
     await exists('scripts/testing/run-container-image-contracts.mjs'),

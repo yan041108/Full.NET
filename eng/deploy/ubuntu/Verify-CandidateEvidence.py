@@ -52,6 +52,14 @@ def image_source(image_id, repo_digests):
         for item in repo_digests)
 
 
+def verify_runtime_discovery(runtimes):
+    """导入与聚合共用运行时规则，避免产生后续无法使用的回执。"""
+    require(isinstance(runtimes, list) and 2 <= len(runtimes) <= 8 and all(isinstance(item, str) for item in runtimes),
+            "receipt_runtime_proof_invalid")
+    found = [re.fullmatch(r"Microsoft\.(NETCore|AspNetCore)\.App 11\.0\.[0-9]+ \[/[^\r\n]+\]", item) for item in runtimes]
+    require(all(found) and {item.group(1) for item in found} == {"NETCore", "AspNetCore"}, "receipt_runtime_proof_invalid")
+
+
 def verify(receipts, source, oci_run, required_hosts=(), require_modules=False):
     """只接受已知范围；同一绑定内不同验收源码合法，不同应用/镜像来源必须拒绝。"""
     require(re.fullmatch(r"[0-9a-f]{40}", source) and re.fullmatch(r"[1-9][0-9]{0,14}", oci_run), "expected_identity_invalid")
@@ -80,11 +88,7 @@ def verify(receipts, source, oci_run, required_hosts=(), require_modules=False):
             layers = value.get("rootfsDiffIds")
             require(isinstance(layers, list) and 1 <= len(layers) <= 129 and all(sha(item) for item in layers),
                     "receipt_layers_invalid")
-            runtimes = value.get("runtimeDiscovery")
-            require(isinstance(runtimes, list) and 2 <= len(runtimes) <= 8 and all(isinstance(item, str) for item in runtimes),
-                    "receipt_runtime_proof_invalid")
-            found = [re.fullmatch(r"Microsoft\.(NETCore|AspNetCore)\.App 10\.0\.[0-9]+ \[/[^\r\n]+\]", item) for item in runtimes]
-            require(all(found) and {item.group(1) for item in found} == {"NETCore", "AspNetCore"}, "receipt_runtime_proof_invalid")
+            verify_runtime_discovery(value.get("runtimeDiscovery"))
             identities[role] = {key: value[key] for key in ("imageId", "archiveSha256", "manifestDigest", "rootfsDiffIds")}
         current = {"packagingCommit": receipt["packagingCommit"], "candidateReceiptSha256": receipt["candidateReceiptSha256"],
                    "roles": identities}

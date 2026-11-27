@@ -1,10 +1,13 @@
 """固定候选回执聚合的身份漂移、能力边界与输入拒绝检查。"""
+import ast
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "eng/deploy/ubuntu/Verify-CandidateEvidence.py"
@@ -15,6 +18,11 @@ SOURCE, RUN = "a" * 40, "123456"
 SHA = "sha256:" + "b" * 64
 
 
+def accepted_test_result(result):
+    return (result.testsRun > 0 and result.wasSuccessful() and not result.skipped and
+            not result.expectedFailures and not result.unexpectedSuccesses)
+
+
 def base():
     return {"schemaVersion": 1, "scope": "linux-oci-import", "sourceCommit": SOURCE, "ociRunId": RUN,
             "packagingCommit": "c" * 40, "verificationCommit": "d" * 40, "candidateReceiptSha256": SHA,
@@ -22,8 +30,8 @@ def base():
             "databaseMigrationVerified": False, "deploymentVerified": False, "nativeAotVerified": False,
             "capacityVerified": False, "roles": {role: {"imageId": SHA, "archiveSha256": SHA,
                 "manifestDigest": SHA, "rootfsDiffIds": [SHA], "runtimeDiscovery": [
-                    "Microsoft.NETCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]",
-                    "Microsoft.AspNetCore.App 10.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]"]}
+                    "Microsoft.NETCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.NETCore.App]",
+                    "Microsoft.AspNetCore.App 11.0.1 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]"]}
                 for role in ("api", "worker", "migrator")}}
 
 
@@ -67,6 +75,34 @@ def modules():
 
 
 class CandidateEvidenceTests(unittest.TestCase):
+    def test_entrypoint_rejects_empty_skipped_and_unsuccessful_results(self):
+        class Scenarios(unittest.TestCase):
+            def test_pass(self):
+                pass
+
+            @unittest.skip("fixture")
+            def test_skip(self):
+                pass
+
+            def test_fail(self):
+                self.fail("fixture")
+
+            @unittest.expectedFailure
+            def test_expected_failure(self):
+                self.fail("fixture")
+
+        for name, expected in (("test_pass", True), ("test_skip", False),
+                               ("test_fail", False), ("test_expected_failure", False)):
+            with self.subTest(name=name):
+                result = unittest.TextTestRunner(stream=io.StringIO()).run(Scenarios(name))
+                self.assertEqual(expected, accepted_test_result(result))
+        result = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.TestSuite())
+        self.assertFalse(accepted_test_result(result))
+        process = subprocess.run([sys.executable, "-O", __file__, "-k", "__fullnet_missing_test__"],
+                                 capture_output=True, text=True)
+        self.assertEqual(1, process.returncode)
+        self.assertIn("Ran 0 tests", process.stderr)
+
     def test_same_candidate_accepts_distinct_verification_commits_without_promoting_deployment(self):
         first, second = host(), host("Production", "MySql")
         second["verificationCommit"] = "e" * 40
@@ -136,6 +172,46 @@ class CandidateEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "receipt_runtime_proof_invalid"):
                 module.verify([value], SOURCE, RUN)
 
+    def test_net10_runtime_proof_rejected_for_each_role(self):
+        for role in ("api", "worker", "migrator"):
+            for old_indices in ((0,), (1,), (0, 1)):
+                value = host()
+                runtimes = value["roles"][role]["runtimeDiscovery"]
+                for index in old_indices:
+                    runtimes[index] = runtimes[index].replace("11.0.1", "10.0.1")
+                with self.subTest(role=role, old_indices=old_indices), self.assertRaisesRegex(
+                        ValueError, "receipt_runtime_proof_invalid"):
+                    module.verify([value], SOURCE, RUN)
+
+    def test_runtime_discovery_rule_is_shared_by_import_and_receipt(self):
+        valid = host()["roles"]["api"]["runtimeDiscovery"]
+        module.verify_runtime_discovery(valid + [valid[0].replace("11.0.1", "11.0.2")])
+        invalid = ([valid[0]], valid + [valid[0].replace("11.0.1", "10.0.1")],
+                   valid + ["unexpected output"], [valid[0], None], valid * 5)
+        for runtimes in invalid:
+            value = host()
+            value["roles"]["api"]["runtimeDiscovery"] = runtimes
+            with self.subTest(runtimes=runtimes):
+                with self.assertRaisesRegex(ValueError, "receipt_runtime_proof_invalid"):
+                    module.verify_runtime_discovery(runtimes)
+                with self.assertRaisesRegex(ValueError, "receipt_runtime_proof_invalid"):
+                    module.verify([value], SOURCE, RUN)
+
+    def test_import_workflow_runtime_check_uses_shared_rule(self):
+        workflow = (SCRIPT.parents[3] / ".github/workflows/linux-oci-import.yml").read_text(encoding="utf-8")
+        script = workflow.split("          python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+        tree = ast.parse(textwrap.dedent(script))
+        checks = [node for node in ast.walk(tree) if isinstance(node, ast.Try) and any(
+            isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and
+            call.func.attr == "verify_runtime_discovery" for call in ast.walk(node))]
+        self.assertEqual(1, len(checks))
+        check = compile(ast.fix_missing_locations(ast.Module(body=checks, type_ignores=[])), "<workflow>", "exec")
+        valid = host()["roles"]["api"]["runtimeDiscovery"]
+        exec(check, {"runtime_evidence": module, "runtimes": "\n".join(valid)})
+        with self.assertRaisesRegex(RuntimeError, "dotnet_runtime_missing"):
+            exec(check, {"runtime_evidence": module, "runtimes": "\n".join(
+                valid + [valid[0].replace("11.0.1", "10.0.1")])})
+
     def test_database_and_production_sources_require_metadata(self):
         first, second = host(), host("Production", "MySql")
         del first["hostVerification"]["initialEmptyDatabaseBackupSha256"]
@@ -174,4 +250,6 @@ class CandidateEvidenceTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # 跳过或零发现不能作为 OCI 导入前的回执验证证据。
+    result = unittest.main(exit=False).result
+    sys.exit(0 if accepted_test_result(result) else 1)

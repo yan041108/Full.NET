@@ -188,7 +188,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 [首个三角色 OCI 作业](https://github.com/yan041108/Full.NET/actions/runs/44904939460) 输入 jit_run_id=44903920154，应用 sourceCommit=06caddffeb4f227f54acc38543a7d8f436c105a8，打包 packagingCommit=a879e7ed16b45291d922c4cc76d55fdd04dd2aad；两者分别表示程序集与打包入口来源。回执记录 MCR runtimeBaseManifestDigest、共享运行时层及各镜像摘要，实际核对全部 OCI blob、角色入口、UID、应用 DiffID 与文件字节。仅 imageBuildVerified=true，导入、启动、迁移、部署、AOT 和容量仍为 false。重新打包会重新取得上游基础镜像，必须使用新回执摘要，不能仅凭应用标签认定运行时未变化；不向注册表或发布节点上传。
 
-需要对现有候选做真实导入验证时，手动运行 linux-oci-import，以 oci_run_id 指定成功的 main/linux-oci-candidate 作业。它核对归档、manifest 和各 blob，使用 Skopeo 导入隔离执行机的本机 Docker，实际比较入口、参数、用户、目录、环境和全部 RootFS DiffID；不重新构建镜像。随后只在禁网、只读且资源受限的容器中运行 dotnet --list-runtimes，检查 NETCore/ASP.NET Core 10。本轮专属镜像与容器会在独立清理步骤回收并检查零残留，不连接目标集群或启动业务 Host。
+需要对现有候选做真实导入验证时，手动运行 linux-oci-import，以 oci_run_id 指定成功的 main/linux-oci-candidate 作业。它核对归档、manifest 和各 blob，使用 Skopeo 导入隔离执行机的本机 Docker，实际比较入口、参数、用户、目录、环境和全部 RootFS DiffID；不重新构建镜像。随后只在禁网、只读且资源受限的容器中运行 dotnet --list-runtimes，使用与回执聚合相同的规则检查 NETCore/ASP.NET Core 11，并拒绝混入其他版本的读数。本轮专属镜像与容器会在独立清理步骤回收并检查零残留，不连接目标集群或启动业务 Host。
 
 [首个实际候选导入作业](https://github.com/yan041108/Full.NET/actions/runs/44905410676) 输入 oci_run_id=44904939460，三角色均通过；Artifacts 中 fullnet-oci-import-44905410676 的 verification.json 绑定原候选回执摘要、应用/打包/验收提交、镜像 ID、层 DiffID 和实际运行时读数，保留三天。其 imageImportVerified/runtimeDiscoveryVerified=true，runtimeStartupVerified/databaseMigrationVerified/deploymentVerified/nativeAotVerified/capacityVerified=false。此回执补充原 candidate.json，不改写已上传候选的历史状态；运行时发现不能作为业务启动、迁移或现场发布验收。
 
@@ -200,7 +200,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 [首个生产模式启动通过作业](https://github.com/yan041108/Full.NET/actions/runs/44907594656) 复用相同应用/镜像候选，实际完成 Production/MySQL 迁移、六个健康端点和两个正常停止检查；MySQL 观察到 36 次 TLS 接入。verification.json 的 hostVerification.productionConfigurationVerified=true 只表示该隔离配置启动通过，productionEvidence 记录 CA/PFX 摘要、Redis 实际镜像、VerifyFull/强制 TLS 和禁用临时签名等证据；不证明 Key Ring 跨实例解密、实际云 Provider、SQL Server、现场部署、完整业务、生产备份恢复或容量。回执保留三天，使用时核对应用、打包和验收三类提交，不能直接替代发布环境准入。
 
-SQL Server 的当前候选启动检查选择 verify_hosts=true、host_provider=SqlServer、host_environment=Testing；默认 Provider 仍为 MySql，SqlServer/Production 组合会明确拒绝。夹具复用仓库既有 SQL Server 2022 CU14 测试镜像，在独占内网使用随机密码和临时数据库存储，不映射端口。实际 BACKUP CHECKSUM、VERIFYONLY 及恢复至独立空库后核对，再运行正式 Migrator 与两业务 Host；仅 Migrator 获得本轮 Contract 维护参数。Testing 连接启用加密并信任隔离自签名证书，不能据此宣称验证了服务器 TLS 身份。
+SQL Server 的当前候选启动检查选择 verify_hosts=true、host_provider=SqlServer、host_environment=Testing；默认 Provider 仍为 MySql，SqlServer/Production 组合会明确拒绝。夹具复用仓库既有 SQL Server 2022 CU14 测试镜像，在独占内网使用随机密码和临时数据库存储，不映射端口。数据库容器从同一引擎探测可用 CPU，限制为其中最多两个，避免仅限制 CPU 配额时可见核心过多；探测容器也按本轮资源归属清理，实际 CPU 集合记录在 `databaseCpuSet`。实际 BACKUP CHECKSUM、VERIFYONLY 及恢复至独立空库后核对，再运行正式 Migrator 与两业务 Host；仅 Migrator 获得本轮 Contract 维护参数。Testing 连接启用加密并信任隔离自签名证书，不能据此宣称验证了服务器 TLS 身份。
 
 [首个 SQL Server 候选作业](https://github.com/yan041108/Full.NET/actions/runs/44971433580) 对同一应用/OCI 候选完成空库恢复、397 条 journal、六个健康端点及两个正常停止检查，资源清理通过。Artifacts 的 verification.json 明确 environment=Testing、provider=SqlServer、productionConfigurationVerified=false、tlsServerIdentityVerified=false，记录数据库实际镜像摘要、备份摘要和三类源码身份。此结果补充 MySQL 的既有证据，不表示 SQL Server 生产配置、完整业务、现场恢复/部署、Native AOT 或容量已获认证；不触发其他 Provider 或全量矩阵。
 
@@ -233,9 +233,9 @@ python3 eng/deploy/ubuntu/Verify-CandidateEvidence.py \
 
 当前支持上述 Host 范围和 consumers 模块回执；不要求重跑完整 Provider 矩阵。校验应用/打包提交、OCI 作业、原候选回执摘要、各角色镜像/归档/manifest/层身份，以及声明的健康/停止/用途隔离/通知恢复结果。验收代码提交可以不同，候选绑定必须相同；遗漏所需范围、混用候选、数值冒用布尔值或越界部署声明均拒绝。输入普通 JSON 文件每份最多 256 KiB、最多 16 份，拒绝重复键和非有限数，不修改输入或连接环境；成功 stdout 为 status=consistent，失败 exit=1、stderr 为稳定机器码，不回显输入内容。
 
-三份上述实际 Actions 回执已按该命令核对一致；只修改一份 API manifest 摘要会得到 receipt_image_binding_mismatch。consistent 仅说明所选回执内部一致，receiptAuthenticityVerified/deploymentAuthorized/deploymentVerified/businessHostPipelineVerified/externalChannelsVerified/capacityVerified 仍为 false；来源真伪由操作者另行核对，不能把此工具当作签名、授权或现场通过。下载回执不代替正式发布门禁，额外未知范围须另行审查。
+三份上述实际 Actions 回执曾按当时的校验规则核对一致；当前 .NET 11 校验不接受这些 .NET 10 候选的运行时读数。只修改一份 API manifest 摘要会得到 receipt_image_binding_mismatch。consistent 仅说明所选回执内部一致，receiptAuthenticityVerified/deploymentAuthorized/deploymentVerified/businessHostPipelineVerified/externalChannelsVerified/capacityVerified 仍为 false；来源真伪由操作者另行核对，不能把此工具当作签名、授权或现场通过。下载回执不代替正式发布门禁，额外未知范围须另行审查。
 
-完整性检查还要求三角色实际 NETCore/ASP.NET Core 10 运行时读数、数据库镜像来源与初始备份摘要，以及 Production/MySql 的 CA/PFX/Redis 元数据。模块回执必须包含候选 Hosting 摘要、两角色三模块清单和通知恢复摘要/密钥数量；同一镜像的两份模块回执清单发生冲突会拒绝。不能删除关键元数据后只保留 verified=true；源文件中的 NaN/Infinity 或 1e309 这类转换溢出数值也拒绝。输出 moduleEvidence 仅保留已核对的 Hosting/模块摘要，不提升回执来源可信度或发布权限。
+完整性检查还要求三角色实际 NETCore/ASP.NET Core 11 运行时读数、数据库镜像来源与初始备份摘要，以及 Production/MySql 的 CA/PFX/Redis 元数据。模块回执必须包含候选 Hosting 摘要、两角色三模块清单和通知恢复摘要/密钥数量；同一镜像的两份模块回执清单发生冲突会拒绝。不能删除关键元数据后只保留 verified=true；源文件中的 NaN/Infinity 或 1e309 这类转换溢出数值也拒绝。输出 moduleEvidence 仅保留已核对的 Hosting/模块摘要，不提升回执来源可信度或发布权限。
 
 固定镜像内容可在 common.json 的 image.digests 中分别设置 api、worker、migrator 的 sha256 manifest 摘要。设置后该角色渲染为 registry/repository-role@sha256:…，image.tag 保留逻辑版本但不再决定运行镜像；空值沿用显式 tag。各值必须是 sha256: 加 64 位小写十六进制，不能填写归档 SHA 或 Docker imageId/config 摘要。单角色可独立固定，all 批量要求三个角色全部固定或全部使用 tag，部分固定在任何 Helm/数据库/服务动作前拒绝。
 

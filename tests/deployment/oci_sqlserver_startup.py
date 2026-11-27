@@ -6,6 +6,27 @@ import secrets
 import time
 
 
+def select_database_cpus(status):
+    """从容器实际允许的 CPU 中选取最多两个，拒绝不完整或异常的探测结果。"""
+    lines = re.findall(r"^Cpus_allowed_list:[ \t]*([^\r\n]+)$", status, re.MULTILINE)
+    if len(lines) != 1 or len(lines[0]) > 4096:
+        raise RuntimeError("candidate_sqlserver_cpuset_invalid")
+    selected, previous = [], -1
+    for part in lines[0].split(","):
+        match = re.fullmatch(r"([0-9]{1,7})(?:-([0-9]{1,7}))?", part)
+        if not match:
+            raise RuntimeError("candidate_sqlserver_cpuset_invalid")
+        start = int(match.group(1))
+        end = int(match.group(2)) if match.group(2) is not None else start
+        if start <= previous or end < start or end > 1048575:
+            raise RuntimeError("candidate_sqlserver_cpuset_invalid")
+        for cpu in range(start, min(end + 1, start + 2)):
+            if len(selected) < 2:
+                selected.append(str(cpu))
+        previous = end
+    return ",".join(selected)
+
+
 def verify(root, run, network, containers, probe_hosts):
     if os.environ.get("HOST_ENVIRONMENT", "Testing") != "Testing":
         raise RuntimeError("sqlserver_candidate_testing_only")
@@ -34,7 +55,8 @@ def verify(root, run, network, containers, probe_hosts):
         state.write_text(json.dumps(owned))
 
     def start(role, *arguments):
-        owned["containers"].append(containers[role])
+        if containers[role] not in owned["containers"]:
+            owned["containers"].append(containers[role])
         save()
         return run("run", "-d", "--name", containers[role], "--network", network,
                    "--label", "fullnet.candidate-startup=" + network, *arguments, timeout=90)
@@ -43,10 +65,21 @@ def verify(root, run, network, containers, probe_hosts):
         reference = "mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04"
         run("pull", reference, timeout=300)
         database_image = json.loads(run("image", "inspect", reference))[0]
+        # CPU 配额不限制可见 CPU 数，SQL Server 可能在 PID 上限内创建过多线程。
+        # 先登记探测容器归属，并从同一引擎和镜像读取实际允许的 CPU 编号。
+        owned["containers"].append(containers["database"])
+        save()
+        status = run("run", "--rm", "--name", containers["database"], "--network", "none",
+                     "--label", "fullnet.candidate-startup=" + network, "--read-only",
+                     "--memory", "128m", "--cpus", "2", "--pids-limit", "64", "--cap-drop", "ALL",
+                     "--security-opt", "no-new-privileges", "--entrypoint", "cat",
+                     database_image["Id"], "/proc/self/status", timeout=90)
+        cpus = select_database_cpus(status)
+        print("candidate_sqlserver_cpu_set: " + cpus, flush=True)
         owned["network"] = network
         save()
         run("network", "create", "--internal", "--label", "fullnet.candidate-startup=" + network, network)
-        start("database", "--memory", "2304m", "--cpus", "2", "--pids-limit", "256", "--env-file", str(database_env),
+        start("database", "--memory", "2304m", "--cpus", "2", "--cpuset-cpus", cpus, "--pids-limit", "256", "--env-file", str(database_env),
               "--tmpfs", "/var/opt/mssql/data:rw,nosuid,nodev,uid=10001,gid=0,mode=0770,size=768m", database_image["Id"])
         sqlcmd = run("exec", containers["database"], "sh", "-c",
                      "if test -x /opt/mssql-tools18/bin/sqlcmd; then echo /opt/mssql-tools18/bin/sqlcmd; else echo /opt/mssql-tools/bin/sqlcmd; fi")
@@ -105,7 +138,7 @@ def verify(root, run, network, containers, probe_hosts):
             raise RuntimeError("candidate_migration_journal_missing")
         checks = probe_hosts(containers, network, start, shared, image)
         return {"environment": "Testing", "provider": "SqlServer", "databaseImageId": database_image["Id"],
-                "databaseRepoDigests": database_image["RepoDigests"], "migrationJournalCount": int(count),
+                "databaseRepoDigests": database_image["RepoDigests"], "databaseCpuSet": cpus, "migrationJournalCount": int(count),
                 "initialEmptyDatabaseBackupSha256": backup_digest, "initialEmptyDatabaseRestoreVerified": True,
                 "hosts": checks, "runtimeStartupVerified": True, "databaseMigrationVerified": True,
                 "productionConfigurationVerified": False, "tlsServerIdentityVerified": False}

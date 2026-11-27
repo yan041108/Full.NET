@@ -17,6 +17,7 @@ import tarfile
 import tempfile
 
 REPOSITORY = "https://mcr.microsoft.com/v2/dotnet/aspnet"
+ASPNET_RUNTIME_TAG = "11.0"
 MARKER = "Full.NET reviewed Linux publish artifact"
 OCI = "application/vnd.oci.image."
 MANIFEST_TYPES = {OCI + "manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"}
@@ -93,7 +94,7 @@ def fetch_json(url):
 
 
 def online_base(cache):
-    content, manifest = fetch_json(REPOSITORY + "/manifests/10.0")
+    content, manifest = fetch_json(REPOSITORY + "/manifests/" + ASPNET_RUNTIME_TAG)
     if "manifests" in manifest:
         platforms = [d for d in manifest["manifests"] if d.get("platform", {}).get("os") == "linux"
                      and d.get("platform", {}).get("architecture") == "amd64"]

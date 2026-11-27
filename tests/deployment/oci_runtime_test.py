@@ -148,7 +148,7 @@ class OciRuntimeTests(unittest.TestCase):
                       "--cap-drop", "ALL", "--security-opt", "no-new-privileges", image, phase], seconds=30, check=False)
         if expected_success:
             expected = f"fullnet_oci_runtime:Full.NET.Host.{role.capitalize()}:{phase}:1654:"
-            if result.returncode != 0 or not re.fullmatch(re.escape(expected) + r"10\.[0-9]+\.[0-9]+\s*", result.stdout):
+            if result.returncode != 0 or not re.fullmatch(re.escape(expected) + r"11\.0\.[0-9]+\s*", result.stdout):
                 raise RuntimeError("真实容器入口失败: " + (result.stdout + result.stderr)[-2000:])
             print(result.stdout.strip(), flush=True)
         elif result.returncode != 3 or "fullnet_oci_runtime:" in result.stdout:

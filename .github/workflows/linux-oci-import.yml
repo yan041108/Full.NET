@@ -98,6 +98,11 @@ jobs:
         if: inputs.verify_keyring
         with:
           global-json-file: global.json
+      - name: Verify candidate evidence safeguards
+        run: python3 -O tests/deployment/candidate_evidence_test.py
+      - name: Verify SQL Server fixture safeguards
+        if: inputs.verify_hosts && inputs.host_provider == 'SqlServer'
+        run: python3 -O tests/deployment/oci_sqlserver_affinity_test.py
       - name: Install the local OCI importer
         run: |
           sudo apt-get update -qq
@@ -116,12 +121,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, os, pathlib, re, subprocess, tarfile
+          import hashlib, importlib.util, json, os, pathlib, re, subprocess, tarfile
           root = pathlib.Path(os.environ['FULLNET_OCI_IMPORT'])
           incoming = root / 'input'
           roles = ('migrator', 'worker', 'api')
           socket = 'unix:///var/run/docker.sock'
           source = os.environ['OCI_SOURCE']
+          spec = importlib.util.spec_from_file_location('runtime_evidence', 'eng/deploy/ubuntu/Verify-CandidateEvidence.py')
+          runtime_evidence = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(runtime_evidence)
           def require(condition, code):
               if not condition:
                   raise RuntimeError(code)
@@ -205,13 +213,14 @@ jobs:
                                    '--memory', '128m', '--cpus', '1', '--pids-limit', '64', '--cap-drop', 'ALL',
                                    '--security-opt', 'no-new-privileges', '--entrypoint', 'dotnet', reference,
                                    '--list-runtimes'), 30)
-              for framework in ('Microsoft.NETCore.App', 'Microsoft.AspNetCore.App'):
-                  require(re.search(r'^' + re.escape(framework) + r' 10\.0\.\d+ \[', runtimes, re.MULTILINE),
-                          'dotnet_runtime_missing')
+              try:
+                  runtime_evidence.verify_runtime_discovery(runtimes.splitlines())
+              except runtime_evidence.EvidenceError:
+                  raise RuntimeError('dotnet_runtime_missing') from None
               results[role] = {'imageId': image['Id'], 'archiveSha256': entry['archiveSha256'],
                                'manifestDigest': entry['manifestDigest'], 'rootfsDiffIds': image['RootFS']['Layers'],
                                'runtimeDiscovery': runtimes.splitlines()}
-              print('oci_import_verified: role=' + role + ' image=' + image['Id'] + ' runtimes=net10+aspnet10', flush=True)
+              print('oci_import_verified: role=' + role + ' image=' + image['Id'] + ' runtimes=net11+aspnet11', flush=True)
           result = {'schemaVersion': 1, 'scope': 'linux-oci-import', 'sourceCommit': source,
                     'packagingCommit': receipt['packagingCommit'], 'verificationCommit': os.environ['GITHUB_SHA'],
                     'ociRunId': os.environ['OCI_RUN_ID'], 'candidateReceiptSha256': digest(incoming / 'candidate.json'),

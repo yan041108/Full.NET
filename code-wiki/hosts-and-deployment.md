@@ -356,11 +356,11 @@ helm upgrade --install fullnet-worker deploy/helm/fullnet \
   1. Migrator Job ──等待成功──►
        │ 迁移 + Baseline Seed（backoffLimit=1, activeDeadlineSeconds=1800, hookWeight=-5）
        ▼
-  2. API Deployment (HPA 滚动升级，PDB minAvailable=2)
-       │ 等待 ReadyReplicas >= 旧版本
-       ▼
-  3. Worker Deployment
+  2. Worker Deployment
        │ Outbox/Retention/Kafka Consumer（PDB minAvailable=1）
+       ▼
+  3. API Deployment (HPA 滚动升级，PDB minAvailable=2)
+       │ 等待 ReadyReplicas >= 旧版本
        ▼
   4. 健康检查 / 回滚就绪
 ```

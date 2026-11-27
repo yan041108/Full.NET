@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const chart = path.join(root, 'deploy/helm/fullnet');
 const digests = { api: `sha256:${'a'.repeat(64)}`, worker: `sha256:${'b'.repeat(64)}`, migrator: `sha256:${'c'.repeat(64)}` };
-const render = (role, extra = []) => spawnSync(process.env.FULLNET_HELM_BINARY ?? 'helm', ['template', 'image-digest', chart,
+const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
+const render = (role, extra = []) => spawnSync(helm, ['template', 'image-digest', chart,
   '-f', path.join(chart, `ci/values-role-${role}.yaml`), '-f', path.join(chart, 'ci/values-provider-sqlserver.yaml'),
   '--set-string', 'image.repository=candidate', '--set-string', 'image.tag=logical-version', ...extra], { encoding: 'utf8' });
 const valid = result => assert.equal(result.status, 0, result.stderr || result.error?.message);

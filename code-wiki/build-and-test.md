@@ -4,7 +4,7 @@
 
 | 工具 | 版本要求 | 说明 |
 |------|----------|------|
-| .NET SDK | **11.0.100** | [`global.json`](file:///G:/wwwroot/github_fork/Full.NET/global.json) 锁定：`rollForward=latestFeature`、`allowPrerelease=true`；MSTest SDK `4.3.2`；test runner `Microsoft.Testing.Platform` |
+| .NET SDK | **11.0.100** | [`global.json`](file:///G:/wwwroot/github_fork/Full.NET/global.json) 锁定：`rollForward=latestPatch`、`allowPrerelease=false`；MSTest SDK `4.3.2`；test runner `Microsoft.Testing.Platform` |
 | Node.js | **24** | [`.nvmrc`](file:///G:/wwwroot/github_fork/Full.NET/.nvmrc) 仅含 `24`；`package.json` 的 `engines.node` 为 `>=24 <25` |
 | pnpm | **10.26.0** | `package.json` 的 `packageManager` 字段；建议 `corepack enable` 启用 |
 | Docker Desktop | 最新 | Windows 用 Linux Containers + WSL 2；或兼容 Docker Engine |
@@ -79,7 +79,7 @@ dotnet publish src/Hosts/Full.NET.Host.Migrator/Full.NET.Host.Migrator.csproj `
 | OpenAPI Breaking | `scripts/openapi/check-openapi-breaking-changes.mjs` | `pnpm test:openapi:breaking` | 破坏性变更检查 |
 | OpenAPI Client Generation | `tests/openapi/client-generation-readiness.test.mjs` | `pnpm test:openapi:client-generation` | 客户端生成就绪度 |
 | SQL Safety | `tests/sql/*.test.mjs` | `pnpm test:sql-safety` | 无 WHERE 写、SELECT \*、破坏性 DDL |
-| Helm | `tests/deployment/helm-contract.test.mjs` + `release-order-contract.test.mjs` + `container-image-contract.test.mjs` | `pnpm test:helm` | Chart 模板验证、发布顺序、镜像标签 |
+| Helm | `tests/deployment/helm-contract.test.mjs` + `helm-runtime-config.test.mjs` + `helm-image-digests.test.mjs` + `release-order-contract.test.mjs` + `container-image-contract.test.mjs` | `pnpm test:helm` | Chart 模板验证、发布顺序、镜像标签与不可变 digest |
 | Container Images | `scripts/testing/run-container-image-contracts.mjs` | `pnpm test:container-images` | 镜像 OCI 标签与安全上下文契约 |
 | Performance | `tests/performance/*.test.mjs` | `pnpm test:performance-governance` | 前端包体预算、k6 负载配置文件契约 |
 | Load Profiles | `eng/load/validate-profiles.mjs` + `tests/performance/load-profile-contract.test.mjs` | `pnpm test:load-profiles` | k6 场景配置文件契约 |

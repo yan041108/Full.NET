@@ -37,6 +37,18 @@ test('Invoke-FullNetRelease.ps1 enforces migrator -> worker -> api order', async
   assert.match(script, /\$ErrorActionPreference\s*=\s*'Stop'/);
 });
 
+test('deployment documentation keeps the enforced release order', async () => {
+  const document = await read('code-wiki/hosts-and-deployment.md');
+  const start = document.indexOf('### 3.3 发布顺序');
+  const end = document.indexOf('### 3.4 关键 values.yaml 配置');
+  assert.ok(start >= 0 && end > start);
+  const section = document.slice(start, end);
+  const migrator = section.indexOf('1. Migrator Job');
+  const worker = section.indexOf('2. Worker Deployment');
+  const api = section.indexOf('3. API Deployment');
+  assert.ok(migrator >= 0 && migrator < worker && worker < api);
+});
+
 test('production role overlays enable exactly one role each', async () => {
   const api = await read('deploy/helm/fullnet/ci/values-role-api.yaml');
   const worker = await read('deploy/helm/fullnet/ci/values-role-worker.yaml');
