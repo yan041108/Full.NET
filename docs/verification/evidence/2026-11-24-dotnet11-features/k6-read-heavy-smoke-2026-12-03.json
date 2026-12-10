@@ -1,0 +1,114 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "scenario": "eng/load/k6/scenarios/read-heavy.js",
+  "scenarioSha256": "220c83bb4bb5c62e10b8ee52167a1b5d8f4862879fd75338ae8c8e2dcc9b34a5",
+  "capacityStatus": "Capacity-not-verified",
+  "host": {
+    "operatingSystem": "Windows 11 Pro",
+    "logicalProcessors": 32,
+    "physicalMemoryGiB": 63.7
+  },
+  "nativeSmoke": {
+    "observedAtUtc": "2026-12-02T16:28:40.824Z",
+    "sdk": "11.0.100",
+    "databaseProvider": "SqlServer",
+    "environment": "local kind, 2 Ready native API pods, a separate Pod per model",
+    "apiElfSha256": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+    "k6Version": "0.54.0",
+    "durationPerSampleSeconds": 6,
+    "invalidBearerPreflightStatus": 401,
+    "closedLoopVus": 2,
+    "openLoopTargetArrivalsPerSecond": 5,
+    "capacityStatus": "Capacity-not-verified",
+    "results": [
+      {
+        "model": "closed_loop",
+        "credential": "valid",
+        "exitCode": 0,
+        "requestCount": 78,
+        "errorRate": 0,
+        "droppedIterations": null,
+        "actualActiveRequests": null,
+        "p95ms": 6.343475,
+        "missedThresholds": [],
+        "configuredOpenLoopVus": null
+      },
+      {
+        "model": "open_loop",
+        "credential": "valid",
+        "exitCode": 0,
+        "requestCount": 30,
+        "errorRate": 0,
+        "droppedIterations": 0,
+        "actualActiveRequests": null,
+        "p95ms": 6.418564999999999,
+        "missedThresholds": [],
+        "configuredOpenLoopVus": 2
+      },
+      {
+        "model": "open_loop",
+        "credential": "invalid",
+        "exitCode": 99,
+        "requestCount": 31,
+        "errorRate": 1,
+        "droppedIterations": 0,
+        "actualActiveRequests": null,
+        "p95ms": 4.1988,
+        "missedThresholds": [
+          "fullnet_http_error_rate",
+          "http_req_failed"
+        ],
+        "configuredOpenLoopVus": 2
+      }
+    ]
+  },
+  "fixtureLimits": {
+    "globalApiRequestsPerMinutePerPod": 100,
+    "durationPerSampleSeconds": 6,
+    "targetCluster": "local kind v1.35.0"
+  },
+  "loopbackFixture": {
+    "k6": "0.54.0",
+    "environment": "loopback HTTP fixture",
+    "results": [
+      {
+        "model": "closed_loop",
+        "expected": "success",
+        "code": 0,
+        "requests": 40,
+        "httpErrorRate": 0,
+        "droppedIterations": null
+      },
+      {
+        "model": "open_loop",
+        "expected": "success",
+        "code": 0,
+        "requests": 16,
+        "httpErrorRate": 0,
+        "droppedIterations": 0
+      },
+      {
+        "model": "open_loop",
+        "expected": "invalid-credential",
+        "code": 99,
+        "requests": 15,
+        "httpErrorRate": 1,
+        "droppedIterations": 0
+      },
+      {
+        "model": "open_loop",
+        "expected": "scheduler-limit",
+        "code": 99,
+        "requests": 5,
+        "httpErrorRate": 0,
+        "droppedIterations": 55
+      }
+    ]
+  },
+  "focusedContracts": {
+    "command": "pnpm test:load-profiles",
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0
+  }
+}

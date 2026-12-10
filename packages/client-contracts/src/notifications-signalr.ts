@@ -11,6 +11,8 @@ export function createNotificationsSignalRConnection(
   options: NotificationsHubConnectionOptions
 ): NotificationsHubConnection {
   const httpClient = new NotificationsHttpClient();
+  // BFF 只在剩余 30 秒内轮换服务器令牌，让 Hub 请求落在该窗口内，并为刷新留出余量。
+  const usesBrowserSession = Boolean(options.headers?.['X-CSRF-Token']) && !options.accessTokenFactory();
   let refreshing: Promise<boolean> | undefined;
   const connection = new HubConnectionBuilder()
     .withUrl(options.hubPath, {
@@ -26,7 +28,7 @@ export function createNotificationsSignalRConnection(
         return options.accessTokenFactory() ?? '';
       }
     })
-    .withAuthenticationRefresh({ refreshBeforeExpirationInMilliseconds: 60_000 })
+    .withAuthenticationRefresh({ refreshBeforeExpirationInMilliseconds: usesBrowserSession ? 20_000 : 60_000 })
     .build();
   connection.onAuthenticationRefreshFailed(() => {
     // 续期失败后交由既有连接状态机退避或退出，不继续使用旧身份接收推送。

@@ -1,3 +1,4 @@
+import { ElMessageBox, type MessageBoxData } from 'element-plus';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -5,6 +6,7 @@ import { nextTick } from 'vue';
 import UsersView from './UsersView.vue';
 import { useSessionStore } from '../auth/session';
 import {
+  batchDisableHostUsers,
   createHostUser,
   downloadHostUserImportTemplate,
   exportHostUsersWorkbook,
@@ -12,6 +14,7 @@ import {
   importHostUsersWorkbook,
   listHostUsers,
   replaceHostUserRoles,
+  revealHostUserProfileFields,
   updateHostUser
 } from '../api/users';
 import { listHostRoles } from '../api/roles';
@@ -46,6 +49,7 @@ vi.mock('../api/users', () => ({
   listHostUsers: vi.fn(),
   replaceHostUserRoles: vi.fn(),
   resetHostUserPassword: vi.fn(),
+  revealHostUserProfileFields: vi.fn(),
   updateHostUser: vi.fn()
 }));
 
@@ -554,6 +558,76 @@ describe('Vue 用户管理页', () => {
     expect(retired?.text()).toContain('已退役');
     expect(retired?.find('[data-testid="users-action-enable"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="users-action-disable"]').exists()).toBe(false);
+  });
+
+  it.each([0, 1, 2])('批量停用按实际成功数 %i 展示失败账号及原因', async succeededCount => {
+    const users = [activeUser, { ...activeUser, id: inactiveUser.id, username: inactiveUser.username }];
+    listUsersMock.mockResolvedValue({ items: users, page: 1, pageSize: 20, total: 2 });
+    vi.mocked(batchDisableHostUsers).mockResolvedValueOnce({
+      succeededCount,
+      results: users.map((user, index) => ({
+        userId: user.id, succeeded: index < succeededCount,
+        errorCode: index < succeededCount ? null : 'identity.user_not_disabled',
+        message: index < succeededCount ? null : '受保护的账号'
+      }))
+    });
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as MessageBoxData);
+    const wrapper = mountUsers(['identity.users.read', 'identity.users.disable']);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('selection-change', users);
+      await nextTick();
+      await wrapper.get('[data-testid="users-action-batch-disable"]').trigger('click');
+      await flushPromises();
+      expect(batchDisableHostUsers).toHaveBeenCalledWith(users.map(user => user.id));
+      const receipt = wrapper.find('[data-testid="users-status-batch-failures"]');
+      if (succeededCount === 2) {
+        expect(receipt.exists()).toBe(false);
+      } else {
+        expect(receipt.findAll('li')).toHaveLength(2 - succeededCount);
+        expect(receipt.text()).toContain(users[1]!.username);
+        expect(receipt.text()).toContain('受保护的账号');
+      }
+    } finally {
+      wrapper.unmount();
+      confirm.mockRestore();
+    }
+  });
+
+  it('关闭甲的编辑器并打开乙后忽略迟到的敏感字段响应', async () => {
+    const first = activeUser;
+    const second = {
+      ...first,
+      id: '019bc2b1-2a40-7cc3-8992-a80de51bf299',
+      username: 'second',
+      projectedFields: { effectiveFieldKeys: ['phone_number'], preferredLocale: null, failedLoginCount: null, lockoutEndUtc: null }
+    };
+    updateUserMock.mockResolvedValueOnce(second);
+    listUsersMock.mockResolvedValueOnce({ items: [first, second], page: 1, pageSize: 20, total: 2 });
+    let resolve!: (values: Record<string, string>) => void;
+    vi.mocked(revealHostUserProfileFields).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    const wrapper = mountUsers(['identity.users.read', 'identity.users.update']);
+    try {
+      await flushPromises();
+      await wrapper.findAll('[data-testid="users-action-edit"]')[0]!.trigger('click');
+      await flushPromises();
+      const dialog = wrapper.getComponent({ name: 'UserEditorDialog' });
+      dialog.vm.$emit('reveal-profile-field', 'phone_number');
+      expect(revealHostUserProfileFields).toHaveBeenCalledWith(first.id, ['phone_number']);
+      dialog.vm.$emit('update:open', false);
+      await wrapper.findAll('[data-testid="users-action-edit"]')[1]!.trigger('click');
+      await flushPromises();
+      resolve({ phone_number: '13800000000' });
+      await flushPromises();
+      expect(dialog.props('user').id).toBe(second.id);
+      expect(dialog.props('profile').phoneNumber).toBeNull();
+      dialog.vm.$emit('submit');
+      await flushPromises();
+      expect(updateUserMock).toHaveBeenCalledWith(second.id, second.displayName, second.version,
+        expect.objectContaining({ fieldKeys: expect.arrayContaining(['phone_number']), phoneNumber: null }), second.accountType);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('机构分配入口打开机构隶属页签', async () => {

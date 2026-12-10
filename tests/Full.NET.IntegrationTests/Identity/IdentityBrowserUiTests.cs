@@ -48,7 +48,11 @@ public sealed class IdentityBrowserUiTests
     public async Task Real_browser_mfa_invitation_requires_explicit_claim(DatabaseProvider provider)
         => await RunBrowserAsync(provider, true, true);
 
-    private static async Task RunBrowserAsync(DatabaseProvider provider, bool mfa, bool invitation)
+    [TestMethod]
+    public async Task Real_browser_bff_refreshes_original_signalr_connections()
+        => await RunBrowserAsync(DatabaseProvider.SqlServer, false, false, realtimeRefresh: true);
+
+    private static async Task RunBrowserAsync(DatabaseProvider provider, bool mfa, bool invitation, bool realtimeRefresh = false)
     {
         var repository = new DirectoryInfo(AppContext.BaseDirectory);
         while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Full.NET.slnx"))) repository = repository.Parent;
@@ -81,6 +85,12 @@ public sealed class IdentityBrowserUiTests
         settings["Identity:Oidc:Clients:2:Scopes:1"] = "profile";
         settings["Identity:Oidc:Clients:2:IsFirstParty"] = "true";
         var connection = await IdentityBrowserTestSupport.DatabaseAsync(provider);
+        if (realtimeRefresh)
+        {
+            settings["Identity:AccessTokenMinutes"] = "1";
+            settings["Realtime:Enabled"] = "true";
+            settings["Realtime:RedisBackplaneConnectionString"] = await SharedDatabaseFixture.GetRedisConnectionStringAsync();
+        }
         Guid bootstrapNode;
         var mfaAccounts = new Dictionary<string, (string Username, Guid Id, string Secret, string? InvitationToken, Guid TenantId)>();
         // 先完成旧材料的受控初始化，再部署新候选材料；Migrator 不得自动覆盖后续治理事实。
@@ -202,7 +212,8 @@ public sealed class IdentityBrowserUiTests
             }
             Assert.IsTrue(ready, "HTTPS Vue 开发服务器未就绪。");
             using var browser = Start(repository.FullName, environment, "tests/e2e/admin-real-stack/node_modules/@playwright/test/cli.js",
-                "test", "--config", invitation ? "tests/e2e/admin-real-stack/playwright.bff-invitation.config.mjs"
+                "test", "--config", realtimeRefresh ? "tests/e2e/admin-real-stack/playwright.bff-realtime.config.mjs"
+                    : invitation ? "tests/e2e/admin-real-stack/playwright.bff-invitation.config.mjs"
                     : mfa ? "tests/e2e/admin-real-stack/playwright.bff-mfa.config.mjs"
                     : "tests/e2e/admin-real-stack/playwright.bff.config.mjs");
             var browserOutput = browser.StandardOutput.ReadToEndAsync(); var browserErrors = browser.StandardError.ReadToEndAsync();

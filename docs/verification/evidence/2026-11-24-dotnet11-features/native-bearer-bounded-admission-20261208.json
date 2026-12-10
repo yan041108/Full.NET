@@ -1,0 +1,2660 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-08T15:41:50.421Z",
+  "observedAt": "2026-12-08T15:42:57.413Z",
+  "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+  "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "provider": "MySql",
+  "version": "8.0.46",
+  "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+  "runtimeImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+  "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+  "groups": {
+    "zero:32": {
+      "requests": 2048,
+      "ok": 2048,
+      "denied": 0,
+      "successUs": {
+        "p50": 3927,
+        "p95": 5743.5,
+        "p99": 6951.2
+      },
+      "rejectedUs": null,
+      "reused": 2048,
+      "throttledPeriods": 0
+    },
+    "zero:64": {
+      "requests": 2048,
+      "ok": 1260,
+      "denied": 788,
+      "successUs": {
+        "p50": 10454.5,
+        "p95": 14906,
+        "p99": 16133.7
+      },
+      "rejectedUs": {
+        "p50": 394.6,
+        "p95": 8501,
+        "p99": 20558.6
+      },
+      "reused": 2048,
+      "throttledPeriods": 0
+    },
+    "bounded:32": {
+      "requests": 2048,
+      "ok": 2048,
+      "denied": 0,
+      "successUs": {
+        "p50": 3605.7,
+        "p95": 4903.2,
+        "p99": 7839.9
+      },
+      "rejectedUs": null,
+      "reused": 2048,
+      "throttledPeriods": 2
+    },
+    "bounded:64": {
+      "requests": 2048,
+      "ok": 1770,
+      "denied": 278,
+      "successUs": {
+        "p50": 8346.3,
+        "p95": 52677,
+        "p99": 60460
+      },
+      "rejectedUs": {
+        "p50": 465.7,
+        "p95": 50338.3,
+        "p99": 70272
+      },
+      "reused": 2048,
+      "throttledPeriods": 5
+    }
+  },
+  "phaseResults": {
+    "zero": {
+      "admission": {
+        "auth": {
+          "ok": 4480,
+          "rejected": 1152,
+          "timeout": 0
+        },
+        "profile": {
+          "ok": 4423,
+          "rejected": 57,
+          "timeout": 0
+        },
+        "counts": {
+          "identity.find_access_session_validation_by_id|success|none": {
+            "before": {
+              "time": "1796744567283684900",
+              "start": "1796744560225038900",
+              "count": 161
+            },
+            "after": {
+              "time": "1796744574883620600",
+              "start": "1796744560225038900",
+              "count": 4641
+            },
+            "count": 4480
+          },
+          "identity.find_profile_by_verified_identity|success|none": {
+            "before": {
+              "time": "1796744567283684900",
+              "start": "1796744560225038900",
+              "count": 153
+            },
+            "after": {
+              "time": "1796744574883620600",
+              "start": "1796744560225038900",
+              "count": 4576
+            },
+            "count": 4423
+          },
+          "identity.find_access_session_validation_by_id|failure|admission_rejected": {
+            "before": {
+              "time": "1796744567283684900",
+              "start": "1796744560225038900",
+              "count": 97
+            },
+            "after": {
+              "time": "1796744574883620600",
+              "start": "1796744560225038900",
+              "count": 1249
+            },
+            "count": 1152
+          },
+          "identity.find_profile_by_verified_identity|failure|admission_rejected": {
+            "before": {
+              "time": "1796744567283684900",
+              "start": "1796744560225038900",
+              "count": 6
+            },
+            "after": {
+              "time": "1796744574883620600",
+              "start": "1796744560225038900",
+              "count": 63
+            },
+            "count": 57
+          }
+        }
+      },
+      "queueSamples": 75,
+      "maximumSampledQueue": 0,
+      "nonzeroQueueSamples": [],
+      "details": {
+        "32": {
+          "rounds": [
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 1,
+              "cpu": {
+                "usage_usec": 194378,
+                "user_usec": 154663,
+                "system_usec": 39716,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3872,
+                "p95": 5001.2,
+                "p99": 5301.1
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 2,
+              "cpu": {
+                "usage_usec": 155047,
+                "user_usec": 134939,
+                "system_usec": 20109,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3955.3,
+                "p95": 6287.1,
+                "p99": 6959.6
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 3,
+              "cpu": {
+                "usage_usec": 149319,
+                "user_usec": 96885,
+                "system_usec": 52434,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3919.3,
+                "p95": 5563.6,
+                "p99": 6199.2
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 4,
+              "cpu": {
+                "usage_usec": 150188,
+                "user_usec": 111636,
+                "system_usec": 38551,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3930.1,
+                "p95": 4589.2,
+                "p99": 4708.8
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 5,
+              "cpu": {
+                "usage_usec": 158721,
+                "user_usec": 125770,
+                "system_usec": 32951,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 4052.7,
+                "p95": 6855.5,
+                "p99": 7223.1
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 6,
+              "cpu": {
+                "usage_usec": 144332,
+                "user_usec": 105955,
+                "system_usec": 38378,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3827.3,
+                "p95": 4514.3,
+                "p99": 4865.4
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 7,
+              "cpu": {
+                "usage_usec": 151555,
+                "user_usec": 110648,
+                "system_usec": 40908,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3894.3,
+                "p95": 5499.1,
+                "p99": 5878.6
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "zero",
+              "width": 32,
+              "cycle": 8,
+              "cpu": {
+                "usage_usec": 157255,
+                "user_usec": 96432,
+                "system_usec": 60824,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 4043.8,
+                "p95": 6705.3,
+                "p99": 7010.5
+              },
+              "rejectedUs": null
+            }
+          ],
+          "top": [
+            {
+              "traceId": "ff6d2b9cd4154c7d8fb2e2f4ab229dbd",
+              "spanId": "30b19b0cb59cdd33",
+              "cycle": 1,
+              "burst": 3,
+              "index": 4,
+              "http": 200,
+              "serverUs": 16780.5,
+              "totalUs": 19264.3,
+              "metricsUs": {
+                "aspnetcore.authentication.authenticate.duration": [
+                  15022.4
+                ]
+              }
+            },
+            {
+              "traceId": "e0d8b33972f3ed926935db1c20a821c3",
+              "spanId": "4e8747100780b8a3",
+              "cycle": 1,
+              "burst": 3,
+              "index": 1,
+              "http": 200,
+              "serverUs": 16727.6,
+              "totalUs": 19183.5,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  1.5
+                ]
+              }
+            },
+            {
+              "traceId": "b6c0a0821a120a6aa3667c9c93676a0a",
+              "spanId": "8a3e24f59f850d0f",
+              "cycle": 5,
+              "burst": 8,
+              "index": 1,
+              "http": 200,
+              "serverUs": 7386.2,
+              "totalUs": 9468.8,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "530014b78c0fc8a63d2237f597e725d6",
+              "spanId": "9f5a78fdc46eed3c",
+              "cycle": 8,
+              "burst": 1,
+              "index": 14,
+              "http": 200,
+              "serverUs": 7284.1,
+              "totalUs": 9916,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "7a4e3a4df5225c72d20e82e51615cf6d",
+              "spanId": "b10778aaadda61ad",
+              "cycle": 5,
+              "burst": 8,
+              "index": 12,
+              "http": 200,
+              "serverUs": 7266.9,
+              "totalUs": 9358.8,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "7cb79d0ded18f54fa3b488e188b7a39c",
+              "spanId": "4ca00f901f669820",
+              "cycle": 5,
+              "burst": 8,
+              "index": 16,
+              "http": 200,
+              "serverUs": 7223.1,
+              "totalUs": 9094.1,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "e66a60ba90493efad8d9810dd2ce1502",
+              "spanId": "728b682f7bc215a8",
+              "cycle": 5,
+              "burst": 8,
+              "index": 15,
+              "http": 200,
+              "serverUs": 7209.1,
+              "totalUs": 9270.8,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "f9da04b89db729247146d81a67e5c0b7",
+              "spanId": "e59a833ba758b23d",
+              "cycle": 5,
+              "burst": 8,
+              "index": 13,
+              "http": 200,
+              "serverUs": 7193.2,
+              "totalUs": 9223.8,
+              "metricsUs": {}
+            }
+          ],
+          "exemplars": [
+            {
+              "traceId": "e0d8b33972f3ed926935db1c20a821c3",
+              "spanId": "4e8747100780b8a3",
+              "cycle": 1,
+              "burst": 3,
+              "index": 1,
+              "http": 200,
+              "serverUs": 16727.6,
+              "totalUs": 19183.5,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  1.5
+                ]
+              }
+            },
+            {
+              "traceId": "f7f67cabb3714ce147f215f42631fc5e",
+              "spanId": "0e015e9d0cae6455",
+              "cycle": 4,
+              "burst": 8,
+              "index": 30,
+              "http": 200,
+              "serverUs": 3113.5,
+              "totalUs": 6919.6,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  558.8
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2044.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  880
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1095.3
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  317.2
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  2115.9
+                ]
+              }
+            },
+            {
+              "traceId": "c88578abaf67356a5ec96ace5ceac1ac",
+              "spanId": "164ff48a8ac83686",
+              "cycle": 1,
+              "burst": 8,
+              "index": 29,
+              "http": 200,
+              "serverUs": 2531.7,
+              "totalUs": 6291.7,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.7
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1809.9
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1330.3
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1948.8
+                ]
+              }
+            },
+            {
+              "traceId": "f121e3f1dc190028e404dba4b75a7bf9",
+              "spanId": "a764302ee4ba9d83",
+              "cycle": 4,
+              "burst": 7,
+              "index": 4,
+              "http": 200,
+              "serverUs": 4400.2,
+              "totalUs": 6851.5,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ]
+              }
+            },
+            {
+              "traceId": "4401b5a2476e019d94d83e9a14c48f92",
+              "spanId": "0c10cc2c51512c88",
+              "cycle": 2,
+              "burst": 2,
+              "index": 16,
+              "http": 200,
+              "serverUs": 4383.4,
+              "totalUs": 7241.1,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "traceId": "0a0ae316a90abc28eb1e7f5ea2eec48c",
+              "spanId": "94628424df30744b",
+              "cycle": 2,
+              "burst": 8,
+              "index": 23,
+              "http": 200,
+              "serverUs": 3604.4,
+              "totalUs": 7778.4,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  850.6
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.3
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2421.6
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1319.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  2491.6
+                ]
+              }
+            },
+            {
+              "traceId": "55dddd0abccc5a75c3997c53aaaaa371",
+              "spanId": "aaa73fd9842406ba",
+              "cycle": 6,
+              "burst": 2,
+              "index": 13,
+              "http": 200,
+              "serverUs": 3717.4,
+              "totalUs": 7455.7,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.3
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2119.8
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1303.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  2192
+                ]
+              }
+            },
+            {
+              "traceId": "6a79573341aea4fd4f50a939610056cb",
+              "spanId": "7b25e7d7b8d637e0",
+              "cycle": 3,
+              "burst": 8,
+              "index": 21,
+              "http": 200,
+              "serverUs": 3870.3,
+              "totalUs": 6668.7,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.2
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2172.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1288.2
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  2232.1
+                ]
+              }
+            }
+          ]
+        },
+        "64": {
+          "rounds": [
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 1,
+              "cpu": {
+                "usage_usec": 226813,
+                "user_usec": 184139,
+                "system_usec": 42675,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 160,
+              "denied": 96,
+              "successUs": {
+                "p50": 10038.3,
+                "p95": 13280.4,
+                "p99": 13858.6
+              },
+              "rejectedUs": {
+                "p50": 395.4,
+                "p95": 630.7,
+                "p99": 16401.7
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 2,
+              "cpu": {
+                "usage_usec": 215065,
+                "user_usec": 163304,
+                "system_usec": 51760,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 166,
+              "denied": 90,
+              "successUs": {
+                "p50": 9523.7,
+                "p95": 11010.2,
+                "p99": 11366.1
+              },
+              "rejectedUs": {
+                "p50": 357.6,
+                "p95": 491.3,
+                "p99": 23357.5
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 3,
+              "cpu": {
+                "usage_usec": 216149,
+                "user_usec": 170442,
+                "system_usec": 45706,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 150,
+              "denied": 106,
+              "successUs": {
+                "p50": 10761,
+                "p95": 15114.6,
+                "p99": 15505.2
+              },
+              "rejectedUs": {
+                "p50": 373.2,
+                "p95": 512.4,
+                "p99": 10559
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 4,
+              "cpu": {
+                "usage_usec": 222762,
+                "user_usec": 174804,
+                "system_usec": 47958,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 148,
+              "denied": 108,
+              "successUs": {
+                "p50": 10832.7,
+                "p95": 16152.1,
+                "p99": 16717.5
+              },
+              "rejectedUs": {
+                "p50": 380.4,
+                "p95": 625.1,
+                "p99": 888.2
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 5,
+              "cpu": {
+                "usage_usec": 302957,
+                "user_usec": 239517,
+                "system_usec": 63439,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 171,
+              "denied": 85,
+              "successUs": {
+                "p50": 7684.8,
+                "p95": 14861,
+                "p99": 15163.9
+              },
+              "rejectedUs": {
+                "p50": 475.5,
+                "p95": 20120,
+                "p99": 33680.5
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 6,
+              "cpu": {
+                "usage_usec": 223106,
+                "user_usec": 169536,
+                "system_usec": 53569,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 154,
+              "denied": 102,
+              "successUs": {
+                "p50": 10225.2,
+                "p95": 13144.3,
+                "p99": 13692.6
+              },
+              "rejectedUs": {
+                "p50": 368.5,
+                "p95": 3139.3,
+                "p99": 14965.9
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 7,
+              "cpu": {
+                "usage_usec": 227595,
+                "user_usec": 181441,
+                "system_usec": 46153,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 156,
+              "denied": 100,
+              "successUs": {
+                "p50": 10545.5,
+                "p95": 12329.4,
+                "p99": 13471.8
+              },
+              "rejectedUs": {
+                "p50": 384.9,
+                "p95": 18342.3,
+                "p99": 20710
+              }
+            },
+            {
+              "mode": "zero",
+              "width": 64,
+              "cycle": 8,
+              "cpu": {
+                "usage_usec": 268861,
+                "user_usec": 218821,
+                "system_usec": 50041,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 155,
+              "denied": 101,
+              "successUs": {
+                "p50": 12289.5,
+                "p95": 15463.7,
+                "p99": 16668.9
+              },
+              "rejectedUs": {
+                "p50": 465,
+                "p95": 817.8,
+                "p99": 20594.7
+              }
+            }
+          ],
+          "top": [
+            {
+              "traceId": "038218e41a03e7e57e3b827eb1dea318",
+              "spanId": "0e02f97a1dc56805",
+              "cycle": 5,
+              "burst": 2,
+              "index": 28,
+              "http": 503,
+              "serverUs": 33680.5,
+              "totalUs": 36509.1,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  35.8
+                ]
+              }
+            },
+            {
+              "traceId": "5237d7f95ee9938f1bf967a86e408ff3",
+              "spanId": "2b73f15cd280a052",
+              "cycle": 2,
+              "burst": 2,
+              "index": 1,
+              "http": 503,
+              "serverUs": 23357.5,
+              "totalUs": 25001.3,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "55ba9ae446200e840699a28725664f75",
+              "spanId": "01bec7f275eeffe0",
+              "cycle": 8,
+              "burst": 2,
+              "index": 10,
+              "http": 503,
+              "serverUs": 22742.8,
+              "totalUs": 24835,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "28bb28ccac3d0b0f50cb8fa36b0ab9bc",
+              "spanId": "85d96b5b9ed54101",
+              "cycle": 7,
+              "burst": 1,
+              "index": 7,
+              "http": 503,
+              "serverUs": 22182.3,
+              "totalUs": 24308.5,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "b10818933310e82885929409479fd42e",
+              "spanId": "b1f0b920c34b0060",
+              "cycle": 5,
+              "burst": 3,
+              "index": 4,
+              "http": 503,
+              "serverUs": 21118.3,
+              "totalUs": 22605.9,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "fb7a3069b0175f698dcf2906a5bc812e",
+              "spanId": "86610501451cd267",
+              "cycle": 7,
+              "burst": 3,
+              "index": 9,
+              "http": 503,
+              "serverUs": 20710,
+              "totalUs": 22927.6,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  20.8
+                ]
+              }
+            },
+            {
+              "traceId": "1d64e7d32c652680a25dfc0e067805ef",
+              "spanId": "956f97512ac8a8fa",
+              "cycle": 8,
+              "burst": 1,
+              "index": 1,
+              "http": 503,
+              "serverUs": 20594.7,
+              "totalUs": 22175.5,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "4fef4b08632876000fcc037e4b7f8933",
+              "spanId": "e845144fc1682903",
+              "cycle": 5,
+              "burst": 3,
+              "index": 3,
+              "http": 503,
+              "serverUs": 20558.6,
+              "totalUs": 22683,
+              "metricsUs": {}
+            }
+          ],
+          "exemplars": [
+            {
+              "traceId": "9b9ac59740b4c271c6407c4045e603fa",
+              "spanId": "79aaaf4cb6084ad4",
+              "cycle": 1,
+              "burst": 1,
+              "index": 27,
+              "http": 503,
+              "serverUs": 469,
+              "totalUs": 12042.2,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  0.1
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  21.7
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  34.7
+                ]
+              }
+            },
+            {
+              "traceId": "cebe4bcec57742eadedd883973713e89",
+              "spanId": "449d21f46b9f744d",
+              "cycle": 7,
+              "burst": 1,
+              "index": 44,
+              "http": 503,
+              "serverUs": 417.1,
+              "totalUs": 14192,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  0.1
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  13.7
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  24.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  214.3
+                ]
+              }
+            },
+            {
+              "traceId": "a204467d3be307ec49a76227b03c14f8",
+              "spanId": "b23a5aeae25dea10",
+              "cycle": 3,
+              "burst": 2,
+              "index": 44,
+              "http": 503,
+              "serverUs": 337.3,
+              "totalUs": 12011.9,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  0
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  11.5
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  24
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  194.8
+                ]
+              }
+            },
+            {
+              "traceId": "808a546edf4d4d714afcbb25acf7dd33",
+              "spanId": "5113589f26b55d9a",
+              "cycle": 7,
+              "burst": 4,
+              "index": 49,
+              "http": 200,
+              "serverUs": 4508.6,
+              "totalUs": 15817.3,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1033.2
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.9
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2929.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1267.9
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1167
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  229.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  3056
+                ]
+              }
+            },
+            {
+              "traceId": "156c2eb65a9ed426a70848078c1059f3",
+              "spanId": "aff9bed246cb745d",
+              "cycle": 2,
+              "burst": 4,
+              "index": 55,
+              "http": 200,
+              "serverUs": 4843.5,
+              "totalUs": 15236.2,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  759
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  3394.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1154.1
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1006.9
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  391.1
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  3470.1
+                ]
+              }
+            },
+            {
+              "traceId": "e9932e66e74316a5746c83a35fbad66f",
+              "spanId": "ad854052d3ab2dfe",
+              "cycle": 4,
+              "burst": 4,
+              "index": 26,
+              "http": 200,
+              "serverUs": 9722.5,
+              "totalUs": 14807.7,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  856.9
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  8527.9
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1708
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  8588.7
+                ]
+              }
+            },
+            {
+              "traceId": "006a6b21e327bc1e0727b6c57a864e55",
+              "spanId": "625c95ce123090df",
+              "cycle": 5,
+              "burst": 4,
+              "index": 43,
+              "http": 200,
+              "serverUs": 6771.2,
+              "totalUs": 16897.9,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  869.9
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  5015.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1539.8
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1242.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  667
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  5099.7
+                ]
+              }
+            },
+            {
+              "traceId": "f4bce0664bec4ceff5160a42f24a2064",
+              "spanId": "7f5d9db8564c909d",
+              "cycle": 8,
+              "burst": 4,
+              "index": 41,
+              "http": 200,
+              "serverUs": 14288.3,
+              "totalUs": 22452.4,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1588.3
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  9440.6
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  4595.1
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1688.6
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  3001.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  9552.5
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bounded": {
+      "admission": {
+        "auth": {
+          "ok": 5387,
+          "rejected": 235,
+          "timeout": 10
+        },
+        "profile": {
+          "ok": 5270,
+          "rejected": 111,
+          "timeout": 6
+        },
+        "counts": {
+          "identity.find_access_session_validation_by_id|failure|admission_rejected": {
+            "before": {
+              "time": "1796744567558661500",
+              "start": "1796744564399296900",
+              "count": 40
+            },
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 275
+            },
+            "count": 235
+          },
+          "identity.find_access_session_validation_by_id|success|none": {
+            "before": {
+              "time": "1796744567558661500",
+              "start": "1796744564399296900",
+              "count": 209
+            },
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 5596
+            },
+            "count": 5387
+          },
+          "identity.find_profile_by_verified_identity|failure|admission_rejected": {
+            "before": {
+              "time": "1796744567558661500",
+              "start": "1796744564399296900",
+              "count": 9
+            },
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 120
+            },
+            "count": 111
+          },
+          "identity.find_access_session_validation_by_id|failure|admission_timeout": {
+            "before": {
+              "time": "1796744567558661500",
+              "start": "1796744564399296900",
+              "count": 7
+            },
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 17
+            },
+            "count": 10
+          },
+          "identity.find_profile_by_verified_identity|success|none": {
+            "before": {
+              "time": "1796744567558661500",
+              "start": "1796744564399296900",
+              "count": 200
+            },
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 5470
+            },
+            "count": 5270
+          },
+          "identity.find_profile_by_verified_identity|failure|admission_timeout": {
+            "before": null,
+            "after": {
+              "time": "1796744575158459500",
+              "start": "1796744564399296900",
+              "count": 6
+            },
+            "count": 6
+          }
+        }
+      },
+      "queueSamples": 75,
+      "maximumSampledQueue": 16,
+      "nonzeroQueueSamples": [
+        [
+          "1796744568458501300",
+          14
+        ],
+        [
+          "1796744574457867400",
+          16
+        ]
+      ],
+      "details": {
+        "32": {
+          "rounds": [
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 1,
+              "cpu": {
+                "usage_usec": 399009,
+                "user_usec": 308532,
+                "system_usec": 90477,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 2,
+                "throttled_usec": 108442,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 2446.2,
+                "p95": 8073.7,
+                "p99": 12914.6
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 2,
+              "cpu": {
+                "usage_usec": 149413,
+                "user_usec": 87107,
+                "system_usec": 62305,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3920.1,
+                "p95": 5627.8,
+                "p99": 6834.8
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 3,
+              "cpu": {
+                "usage_usec": 144699,
+                "user_usec": 108481,
+                "system_usec": 36218,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3767.3,
+                "p95": 5858.8,
+                "p99": 6157.3
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 4,
+              "cpu": {
+                "usage_usec": 145657,
+                "user_usec": 116245,
+                "system_usec": 29413,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3861.8,
+                "p95": 4433.3,
+                "p99": 4734
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 5,
+              "cpu": {
+                "usage_usec": 257301,
+                "user_usec": 193594,
+                "system_usec": 63708,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3339.7,
+                "p95": 4344,
+                "p99": 4858
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 6,
+              "cpu": {
+                "usage_usec": 150739,
+                "user_usec": 107151,
+                "system_usec": 43587,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3803.4,
+                "p95": 4632.9,
+                "p99": 5209.9
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 7,
+              "cpu": {
+                "usage_usec": 145447,
+                "user_usec": 99800,
+                "system_usec": 45648,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 3890.8,
+                "p95": 7434.1,
+                "p99": 7839.9
+              },
+              "rejectedUs": null
+            },
+            {
+              "mode": "bounded",
+              "width": 32,
+              "cycle": 8,
+              "cpu": {
+                "usage_usec": 343705,
+                "user_usec": 239423,
+                "system_usec": 104281,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 256,
+              "denied": 0,
+              "successUs": {
+                "p50": 2270.1,
+                "p95": 3410.3,
+                "p99": 4280.9
+              },
+              "rejectedUs": null
+            }
+          ],
+          "top": [
+            {
+              "traceId": "2509a95b4c0fabbbadc37ecb6592ffc9",
+              "spanId": "4e814705110ede5d",
+              "cycle": 1,
+              "burst": 8,
+              "index": 26,
+              "http": 200,
+              "serverUs": 64491.2,
+              "totalUs": 68491.7,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  180.1
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1117.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  62039.5
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  295.4
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  61819.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1682
+                ]
+              }
+            },
+            {
+              "traceId": "4fcf8bbe3e5128c2b7b1a54da42ec26e",
+              "spanId": "7b2fdc41af526ace",
+              "cycle": 8,
+              "burst": 8,
+              "index": 27,
+              "http": 200,
+              "serverUs": 63533.5,
+              "totalUs": 67449,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  60215.2
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.5
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  926.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  61398.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  656.3
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  1139.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1487.6
+                ]
+              }
+            },
+            {
+              "traceId": "c491ea2133f45b0c7a8ca835449f9b1a",
+              "spanId": "3996da88c3999016",
+              "cycle": 1,
+              "burst": 3,
+              "index": 12,
+              "http": 200,
+              "serverUs": 13731.5,
+              "totalUs": 15766.8,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  13117
+                ]
+              }
+            },
+            {
+              "traceId": "31ded67ad519f2f52ea8c49899b80c4b",
+              "spanId": "5625853ea5e4ee49",
+              "cycle": 1,
+              "burst": 3,
+              "index": 23,
+              "http": 200,
+              "serverUs": 12914.6,
+              "totalUs": 15794,
+              "metricsUs": {
+                "aspnetcore.authentication.authenticate.duration": [
+                  12586.5
+                ]
+              }
+            },
+            {
+              "traceId": "4c1f5897fd67277d07577a811c7d8228",
+              "spanId": "9a42d936e79366ab",
+              "cycle": 1,
+              "burst": 3,
+              "index": 21,
+              "http": 200,
+              "serverUs": 11862.1,
+              "totalUs": 15391,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  10426.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  10063.5
+                ]
+              }
+            },
+            {
+              "traceId": "58dc34e437bdc80c42dccb1a2359d2fa",
+              "spanId": "aca33d2f0a6dc4ea",
+              "cycle": 1,
+              "burst": 2,
+              "index": 31,
+              "http": 200,
+              "serverUs": 11847,
+              "totalUs": 14562.8,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "782574717eac699d02cf7e3282f3ec1d",
+              "spanId": "c17b0ae1e5bf1e1d",
+              "cycle": 1,
+              "burst": 2,
+              "index": 2,
+              "http": 200,
+              "serverUs": 8930.4,
+              "totalUs": 10849.5,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "02fd10768748765d988f9047ba926aac",
+              "spanId": "f95112913530a8d8",
+              "cycle": 1,
+              "burst": 2,
+              "index": 6,
+              "http": 200,
+              "serverUs": 8600.6,
+              "totalUs": 10688.4,
+              "metricsUs": {}
+            }
+          ],
+          "exemplars": [
+            {
+              "traceId": "2509a95b4c0fabbbadc37ecb6592ffc9",
+              "spanId": "4e814705110ede5d",
+              "cycle": 1,
+              "burst": 8,
+              "index": 26,
+              "http": 200,
+              "serverUs": 64491.2,
+              "totalUs": 68491.7,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  180.1
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1117.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  62039.5
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  295.4
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  61819.7
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1682
+                ]
+              }
+            },
+            {
+              "traceId": "62f4a2eee9722116dec36966334cec33",
+              "spanId": "270bbfc234ac2e31",
+              "cycle": 1,
+              "burst": 5,
+              "index": 20,
+              "http": 200,
+              "serverUs": 2599.1,
+              "totalUs": 6665.9,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.6
+                ]
+              }
+            },
+            {
+              "traceId": "6a4e1843fb7081a50a812bb31afbfaa2",
+              "spanId": "0b43634a5d9ef40c",
+              "cycle": 8,
+              "burst": 5,
+              "index": 28,
+              "http": 200,
+              "serverUs": 2268,
+              "totalUs": 5049.7,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  131.2
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.5
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1542.1
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  308.1
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  990.3
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  169.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1774.8
+                ]
+              }
+            },
+            {
+              "traceId": "4fcf8bbe3e5128c2b7b1a54da42ec26e",
+              "spanId": "7b2fdc41af526ace",
+              "cycle": 8,
+              "burst": 8,
+              "index": 27,
+              "http": 200,
+              "serverUs": 63533.5,
+              "totalUs": 67449,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  60215.2
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.5
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  926.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  61398.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  656.3
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  1139.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1487.6
+                ]
+              }
+            },
+            {
+              "traceId": "cbbe220018d932b1c55fc4c0108512e8",
+              "spanId": "5e06a930e8b461d8",
+              "cycle": 3,
+              "burst": 3,
+              "index": 32,
+              "http": 200,
+              "serverUs": 3078.9,
+              "totalUs": 6473.2,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  763.7
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1630.5
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1111.4
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  815.8
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  345.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1719.1
+                ]
+              }
+            },
+            {
+              "traceId": "fd5f0c90e6f72f67517f43d1ec72731a",
+              "spanId": "34b918d836f749bd",
+              "cycle": 4,
+              "burst": 8,
+              "index": 21,
+              "http": 200,
+              "serverUs": 3260.5,
+              "totalUs": 6891.6,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1004.4
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1799.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1273.6
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1031.6
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  266
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1874.6
+                ]
+              }
+            },
+            {
+              "traceId": "b54166155411c17facafd0713ef9de16",
+              "spanId": "cc0f3643e4c100de",
+              "cycle": 7,
+              "burst": 2,
+              "index": 2,
+              "http": 200,
+              "serverUs": 7434.1,
+              "totalUs": 10795.3,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  3959.4
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  2395.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  4782.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1357.5
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  815
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  2473
+                ]
+              }
+            },
+            {
+              "traceId": "7f1560dd5465ea426b6eaa623573c528",
+              "spanId": "eb1a8dafee2a9ea7",
+              "cycle": 7,
+              "burst": 8,
+              "index": 26,
+              "http": 200,
+              "serverUs": 3253.2,
+              "totalUs": 6750.8,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  862.8
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.4
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1606.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1485.6
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  844.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  618.3
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1670.3
+                ]
+              }
+            }
+          ]
+        },
+        "64": {
+          "rounds": [
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 1,
+              "cpu": {
+                "usage_usec": 225526,
+                "user_usec": 180201,
+                "system_usec": 45325,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 210,
+              "denied": 46,
+              "successUs": {
+                "p50": 8191,
+                "p95": 9989.5,
+                "p99": 11216.5
+              },
+              "rejectedUs": {
+                "p50": 396.6,
+                "p95": 21572.8,
+                "p99": 22126.6
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 2,
+              "cpu": {
+                "usage_usec": 213065,
+                "user_usec": 161744,
+                "system_usec": 51321,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 210,
+              "denied": 46,
+              "successUs": {
+                "p50": 8563.5,
+                "p95": 11552.1,
+                "p99": 11852
+              },
+              "rejectedUs": {
+                "p50": 391.8,
+                "p95": 21979.8,
+                "p99": 23455.1
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 3,
+              "cpu": {
+                "usage_usec": 338079,
+                "user_usec": 273136,
+                "system_usec": 64942,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 456337,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 217,
+              "denied": 39,
+              "successUs": {
+                "p50": 9830.9,
+                "p95": 53422.4,
+                "p99": 55263.4
+              },
+              "rejectedUs": {
+                "p50": 464.1,
+                "p95": 88026.9,
+                "p99": 88067.3
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 4,
+              "cpu": {
+                "usage_usec": 451716,
+                "user_usec": 341556,
+                "system_usec": 110160,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 6110,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 236,
+              "denied": 20,
+              "successUs": {
+                "p50": 3428.8,
+                "p95": 59762.2,
+                "p99": 61769.7
+              },
+              "rejectedUs": {
+                "p50": 21882.3,
+                "p95": 69104,
+                "p99": 70272
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 5,
+              "cpu": {
+                "usage_usec": 541496,
+                "user_usec": 395073,
+                "system_usec": 146423,
+                "nice_usec": 0,
+                "nr_periods": 3,
+                "nr_throttled": 2,
+                "throttled_usec": 210749,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 229,
+              "denied": 27,
+              "successUs": {
+                "p50": 7772.3,
+                "p95": 60476.4,
+                "p99": 61578.2
+              },
+              "rejectedUs": {
+                "p50": 15324,
+                "p95": 64193.8,
+                "p99": 64293.4
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 6,
+              "cpu": {
+                "usage_usec": 363121,
+                "user_usec": 272061,
+                "system_usec": 91059,
+                "nice_usec": 0,
+                "nr_periods": 3,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 217,
+              "denied": 39,
+              "successUs": {
+                "p50": 8465.3,
+                "p95": 41955.1,
+                "p99": 43218.6
+              },
+              "rejectedUs": {
+                "p50": 474.1,
+                "p95": 36925.6,
+                "p99": 39261.9
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 7,
+              "cpu": {
+                "usage_usec": 382800,
+                "user_usec": 285520,
+                "system_usec": 97281,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 262554,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 242,
+              "denied": 14,
+              "successUs": {
+                "p50": 5605.6,
+                "p95": 10735.2,
+                "p99": 46552.1
+              },
+              "rejectedUs": {
+                "p50": 482.4,
+                "p95": 50338.3,
+                "p99": 50338.3
+              }
+            },
+            {
+              "mode": "bounded",
+              "width": 64,
+              "cycle": 8,
+              "cpu": {
+                "usage_usec": 218661,
+                "user_usec": 154705,
+                "system_usec": 63955,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "requests": 256,
+              "ok": 209,
+              "denied": 47,
+              "successUs": {
+                "p50": 9061.5,
+                "p95": 11408.5,
+                "p99": 12083.6
+              },
+              "rejectedUs": {
+                "p50": 396.2,
+                "p95": 21244.6,
+                "p99": 21651.3
+              }
+            }
+          ],
+          "top": [
+            {
+              "traceId": "497c00acfb62360dabb6ae78a7a7cf7e",
+              "spanId": "0a6fad5a509e1bb7",
+              "cycle": 3,
+              "burst": 1,
+              "index": 28,
+              "http": 503,
+              "serverUs": 88067.3,
+              "totalUs": 90842.1,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  0.1
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  41.3
+                ]
+              }
+            },
+            {
+              "traceId": "ec4b2185670daf02b3063c991d0d9a91",
+              "spanId": "bb5c5c98c490e89b",
+              "cycle": 3,
+              "burst": 1,
+              "index": 49,
+              "http": 503,
+              "serverUs": 88026.9,
+              "totalUs": 90840.7,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "7f1d746ef76c070201587184e3feee6b",
+              "spanId": "b58e45a115e11d71",
+              "cycle": 4,
+              "burst": 2,
+              "index": 22,
+              "http": 503,
+              "serverUs": 70272,
+              "totalUs": 74772.9,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  21434.8
+                ]
+              }
+            },
+            {
+              "traceId": "c9ee872384f4f22d8804c1b8382a139a",
+              "spanId": "818bb62427b3a739",
+              "cycle": 4,
+              "burst": 2,
+              "index": 53,
+              "http": 503,
+              "serverUs": 69104,
+              "totalUs": 74537.4,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "90518b5656f45fcc7089274859cb2213",
+              "spanId": "11df25eeebeef752",
+              "cycle": 5,
+              "burst": 4,
+              "index": 29,
+              "http": 503,
+              "serverUs": 64293.4,
+              "totalUs": 67961,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "0fa6eed55e74bb451671896bba417c16",
+              "spanId": "680d97b38e7e4e23",
+              "cycle": 5,
+              "burst": 4,
+              "index": 42,
+              "http": 503,
+              "serverUs": 64193.8,
+              "totalUs": 67963.3,
+              "metricsUs": {}
+            },
+            {
+              "traceId": "fe8bf1458bc5b5fe68d9e54f046c35e2",
+              "spanId": "65c8636373ef3dae",
+              "cycle": 5,
+              "burst": 4,
+              "index": 47,
+              "http": 503,
+              "serverUs": 64066.4,
+              "totalUs": 67987.3,
+              "metricsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  97.6
+                ]
+              }
+            },
+            {
+              "traceId": "451a77ac083026bba154c9058a8f9c9f",
+              "spanId": "405530dfff99ed2b",
+              "cycle": 5,
+              "burst": 4,
+              "index": 41,
+              "http": 503,
+              "serverUs": 63925.8,
+              "totalUs": 67845.9,
+              "metricsUs": {}
+            }
+          ],
+          "exemplars": [
+            {
+              "traceId": "bb92b872c0a1f1a14ecfeef7164b41a4",
+              "spanId": "ada327520799cbca",
+              "cycle": 2,
+              "burst": 2,
+              "index": 4,
+              "http": 200,
+              "serverUs": 10427.6,
+              "totalUs": 14714.3,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  771.7
+                ]
+              }
+            },
+            {
+              "traceId": "7871effc74b7fcf3c65972230fb9e897",
+              "spanId": "e8056f2291e949cf",
+              "cycle": 6,
+              "burst": 4,
+              "index": 44,
+              "http": 200,
+              "serverUs": 8480.6,
+              "totalUs": 13004.8,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1551.4
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  501.5
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  5809
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1011.6
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  5857
+                ]
+              }
+            },
+            {
+              "traceId": "e6b6551ee82cf1bde2ecf23968d122b4",
+              "spanId": "17d4de03ec6e6722",
+              "cycle": 7,
+              "burst": 4,
+              "index": 48,
+              "http": 200,
+              "serverUs": 6741,
+              "totalUs": 14629.2,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1535.8
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  419.3
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  4362.4
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1565.8
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  4467.5
+                ]
+              }
+            },
+            {
+              "traceId": "95bc431784ac016b80b96a66c7fe3f84",
+              "spanId": "f0031e311604c356",
+              "cycle": 6,
+              "burst": 2,
+              "index": 63,
+              "http": 200,
+              "serverUs": 8242.4,
+              "totalUs": 14975.3,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  413.1
+                ]
+              }
+            },
+            {
+              "traceId": "cc8d669507ba5d5f485f5b3e2013828e",
+              "spanId": "50ad6391b642e311",
+              "cycle": 8,
+              "burst": 4,
+              "index": 62,
+              "http": 200,
+              "serverUs": 9662.2,
+              "totalUs": 15906.4,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1950
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  298.6
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  6703.5
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  2056.5
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  6786.5
+                ]
+              }
+            },
+            {
+              "traceId": "132c6d2b3f6535e1c8a0971b35281e47",
+              "spanId": "3f99620a7c3173b4",
+              "cycle": 1,
+              "burst": 4,
+              "index": 49,
+              "http": 200,
+              "serverUs": 7925.2,
+              "totalUs": 13627.1,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  1044.8
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  70.2
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  6162.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  1667.9
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  620.3
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  6208
+                ]
+              }
+            },
+            {
+              "traceId": "b2faa1663e92ff4a89deff709d7923fe",
+              "spanId": "716668f9b353d399",
+              "cycle": 7,
+              "burst": 2,
+              "index": 41,
+              "http": 200,
+              "serverUs": 1817.8,
+              "totalUs": 10443.9,
+              "metricsUs": {
+                "fullnet.db.connection.wait": [
+                  219.4
+                ],
+                "fullnet.db.connection.phase.duration|admission": [
+                  1.1
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  773.5
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  575.3
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  391.4
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  330.4
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  978.3
+                ]
+              }
+            },
+            {
+              "traceId": "2e107dbff49d19850e4fe94d334ae089",
+              "spanId": "ae1b2642adb23f8d",
+              "cycle": 5,
+              "burst": 3,
+              "index": 59,
+              "http": 200,
+              "serverUs": 10954,
+              "totalUs": 72970.7,
+              "metricsUs": {
+                "fullnet.db.connection.phase.duration|admission": [
+                  0.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  9935.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  1012.8
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  10045.5
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "scope": {
+    "route": "GET /api/v1/me",
+    "cpuLimitPerApi": 2,
+    "memoryMiBPerApi": 2048,
+    "mysqlCpu": 2,
+    "mysqlMemoryMiB": 3072,
+    "poolMax": 40,
+    "databasePermitLimit": 37,
+    "authorizationReserve": 1,
+    "acquireTimeoutMs": 20,
+    "queueLimits": {
+      "zero": 0,
+      "bounded": 16
+    },
+    "twoApiProcessesSameDatabase": true,
+    "sameOrdinaryAccount": true,
+    "distinctClientSessions": true,
+    "concurrentLoadAcrossApiProcesses": false,
+    "order": [
+      [
+        "zero:32",
+        "bounded:64",
+        "zero:64",
+        "bounded:32"
+      ],
+      [
+        "bounded:64",
+        "bounded:32",
+        "zero:32",
+        "zero:64"
+      ],
+      [
+        "bounded:32",
+        "zero:64",
+        "bounded:64",
+        "zero:32"
+      ],
+      [
+        "zero:64",
+        "zero:32",
+        "bounded:32",
+        "bounded:64"
+      ],
+      [
+        "zero:64",
+        "zero:32",
+        "bounded:32",
+        "bounded:64"
+      ],
+      [
+        "bounded:32",
+        "zero:64",
+        "bounded:64",
+        "zero:32"
+      ],
+      [
+        "bounded:64",
+        "bounded:32",
+        "zero:32",
+        "zero:64"
+      ],
+      [
+        "zero:32",
+        "bounded:64",
+        "zero:64",
+        "bounded:32"
+      ]
+    ],
+    "blockSize": 256,
+    "prepWaves": 2,
+    "metricIntervalMs": 100,
+    "traceSampler": "always_on",
+    "metricExemplarFilter": "trace_based"
+  },
+  "checks": {
+    "recorded": 11264,
+    "measured": 8192,
+    "logout204": 2,
+    "revoked401": 2
+  },
+  "captureSha256": {
+    "metrics.jsonl": "15c8ec0ce8f4e2b561f2db5765d79faf14645657fbc02ebdd841e28074a8146d",
+    "traces.jsonl": "91735c1aa3fb8e434e933f12ba1994604b94f32d64299c05df748dc23c91d7b7"
+  },
+  "capacityStatus": "Capacity-not-verified",
+  "dockerFixtureCleanupVerified": true,
+  "paired": {
+    "32": {
+      "extraSuccesses": 0,
+      "percentagePointChange": 0,
+      "improvedAcceptanceRounds": 0,
+      "worseAcceptanceRounds": 0,
+      "lowerSuccessP99Rounds": 4,
+      "higherSuccessP99Rounds": 4,
+      "rounds": [
+        {
+          "cycle": 1,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 5301.1,
+          "candidateSuccessP99Us": 12914.6
+        },
+        {
+          "cycle": 2,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 6959.6,
+          "candidateSuccessP99Us": 6834.8
+        },
+        {
+          "cycle": 3,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 6199.2,
+          "candidateSuccessP99Us": 6157.3
+        },
+        {
+          "cycle": 4,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 4708.8,
+          "candidateSuccessP99Us": 4734
+        },
+        {
+          "cycle": 5,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 7223.1,
+          "candidateSuccessP99Us": 4858
+        },
+        {
+          "cycle": 6,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 4865.4,
+          "candidateSuccessP99Us": 5209.9
+        },
+        {
+          "cycle": 7,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 5878.6,
+          "candidateSuccessP99Us": 7839.9
+        },
+        {
+          "cycle": 8,
+          "baseline200": 256,
+          "candidate200": 256,
+          "baselineSuccessP99Us": 7010.5,
+          "candidateSuccessP99Us": 4280.9
+        }
+      ]
+    },
+    "64": {
+      "extraSuccesses": 510,
+      "percentagePointChange": 24.90234375,
+      "improvedAcceptanceRounds": 8,
+      "worseAcceptanceRounds": 0,
+      "lowerSuccessP99Rounds": 2,
+      "higherSuccessP99Rounds": 6,
+      "rounds": [
+        {
+          "cycle": 1,
+          "baseline200": 160,
+          "candidate200": 210,
+          "baselineSuccessP99Us": 13858.6,
+          "candidateSuccessP99Us": 11216.5
+        },
+        {
+          "cycle": 2,
+          "baseline200": 166,
+          "candidate200": 210,
+          "baselineSuccessP99Us": 11366.1,
+          "candidateSuccessP99Us": 11852
+        },
+        {
+          "cycle": 3,
+          "baseline200": 150,
+          "candidate200": 217,
+          "baselineSuccessP99Us": 15505.2,
+          "candidateSuccessP99Us": 55263.4
+        },
+        {
+          "cycle": 4,
+          "baseline200": 148,
+          "candidate200": 236,
+          "baselineSuccessP99Us": 16717.5,
+          "candidateSuccessP99Us": 61769.7
+        },
+        {
+          "cycle": 5,
+          "baseline200": 171,
+          "candidate200": 229,
+          "baselineSuccessP99Us": 15163.9,
+          "candidateSuccessP99Us": 61578.2
+        },
+        {
+          "cycle": 6,
+          "baseline200": 154,
+          "candidate200": 217,
+          "baselineSuccessP99Us": 13692.6,
+          "candidateSuccessP99Us": 43218.6
+        },
+        {
+          "cycle": 7,
+          "baseline200": 156,
+          "candidate200": 242,
+          "baselineSuccessP99Us": 13471.8,
+          "candidateSuccessP99Us": 46552.1
+        },
+        {
+          "cycle": 8,
+          "baseline200": 155,
+          "candidate200": 209,
+          "baselineSuccessP99Us": 16668.9,
+          "candidateSuccessP99Us": 12083.6
+        }
+      ]
+    }
+  }
+}

@@ -98,7 +98,7 @@ internal sealed class Handler(
             identifier,
             name,
             domain,
-            true,
+            false,
             clock.UtcNow,
             1,
             LocaleCatalog.DefaultLocale);
@@ -117,7 +117,7 @@ internal sealed class Handler(
                     ("TenantPackageId", command.TenantPackageId),
                     ("LifecycleStatus", TenantLifecycleStatuses.Active),
                     ("ProvisioningStatus", TenantProvisioningStatuses.InProgress),
-                    ("ProvisioningStep", TenantProvisioningSteps.CreatingTenant)),
+                    ("ProvisioningStep", TenantProvisioningSteps.InitializingIdentity)),
                 cancellationToken)
             .ConfigureAwait(false);
         if (affectedRows != 1)
@@ -154,33 +154,21 @@ internal sealed class Handler(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        await commandExecutor.ExecuteAsync(
-                TenantSql.UpdateProvisioningStatus,
-                TenancySqlParameters.Create(
-                    ("TenantId", tenant.Id),
-                    ("ProvisioningStatus", TenantProvisioningStatuses.Completed),
-                    ("ProvisioningStep", null),
-                    ("UpdatedAtUtc", clock.UtcNow)),
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        // UpdateProvisioningStatus 会递增 Version；响应须与数据库一致，避免后续乐观并发更新 409。
-        var publishedVersion = tenant.Version + 1;
         return Result<TenantSummary>.Success(new TenantSummary(
             tenant.Id,
             tenant.Identifier,
             tenant.Name,
             tenant.Domain,
             tenant.IsActive,
-            publishedVersion,
+            tenant.Version,
             tenant.DefaultLocale,
             command.TenantPackageId,
             packageCode,
             packageName,
             TenantLifecycleStatuses.Active,
             null,
-            TenantProvisioningStatuses.Completed,
-            null));
+            TenantProvisioningStatuses.InProgress,
+            TenantProvisioningSteps.InitializingIdentity));
     }
 
     /// <summary>

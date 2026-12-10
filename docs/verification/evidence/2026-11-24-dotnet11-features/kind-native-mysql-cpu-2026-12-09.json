@@ -1,0 +1,1529 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-08T22:59:41.472Z",
+  "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+  "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "kubernetes": "v1.35.0",
+  "mysqlVersion": "8.0.46",
+  "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+  "chartRelease": "mysql-cpu",
+  "deployment": "mysql-cpu-fullnet-api",
+  "scope": {
+    "apiReplicas": 2,
+    "apiCpus": 2,
+    "memoryMiBPerApi": 2048,
+    "databaseCpuLimits": [
+      2,
+      4
+    ],
+    "databaseCpuRequest": "500m",
+    "databaseMemoryMiB": 3072,
+    "sameMysqlPodAndContainer": true,
+    "sameApiPods": true,
+    "sameTokenAcrossPods": true,
+    "route": "GET /api/v1/me",
+    "pairs": 8,
+    "waves": 4,
+    "concurrentPerApi": 32,
+    "transport": "local per-Pod port-forward",
+    "hpa": false,
+    "ingress": false,
+    "networkPolicy": false,
+    "flow": "closed-wave"
+  },
+  "mysqlIdentity": {
+    "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+    "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+    "restarts": 0,
+    "limit": "2",
+    "cpuMax": "200000 100000"
+  },
+  "totals": {
+    "2": {
+      "requests": 2048,
+      "success": 2048,
+      "capacity503": 0,
+      "p": {
+        "p50": 5434.2,
+        "p95": 13751.9,
+        "p99": 41597.5,
+        "max": 48485.6
+      },
+      "successfulServerUs": {
+        "p50": 5434.2,
+        "p95": 13751.9,
+        "p99": 41597.5,
+        "max": 48485.6
+      },
+      "clientUs": {
+        "p50": 13106.5,
+        "p95": 44488.2,
+        "p99": 51950.5,
+        "max": 53673.4
+      },
+      "over10ms": 162,
+      "over20ms": 97,
+      "databaseThrottledPeriods": 4,
+      "apiThrottledPeriods": 0,
+      "wavesWithBothPods": 32,
+      "maxInFlight": 62,
+      "commandExemplarCount": 80,
+      "longestCommandExemplars": [
+        {
+          "traceId": "6f6bb852c80a175e40dbafa42dcafe7d",
+          "cycle": 5,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 39192.3
+        },
+        {
+          "traceId": "745ecc5829e94d114e3a6ae6972aa6e4",
+          "cycle": 9,
+          "wave": 3,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 37753.5
+        },
+        {
+          "traceId": "b946a2c257f66898597cd8049271b7e7",
+          "cycle": 5,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 37151
+        },
+        {
+          "traceId": "b7770d95eeb5e69305c3af8e670010e2",
+          "cycle": 5,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 36091.4
+        },
+        {
+          "traceId": "d4ef772272cff90d9d7fdd06c6a1bbeb",
+          "cycle": 1,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 35111.6
+        },
+        {
+          "traceId": "f54828d50dc9670d084c98374be2cdab",
+          "cycle": 1,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 34536.7
+        },
+        {
+          "traceId": "30e8a3c148a53282f3a5e6fbc131d650",
+          "cycle": 1,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 33248.8
+        },
+        {
+          "traceId": "0a92ca9dae9989d092e8cf02607d505b",
+          "cycle": 5,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 31942.2
+        },
+        {
+          "traceId": "61ca864d7837636bfdfd268dae5144ab",
+          "cycle": 9,
+          "wave": 3,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 30731.1
+        },
+        {
+          "traceId": "4915032596b117cf1dc14d53930f5730",
+          "cycle": 12,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 27049.8
+        },
+        {
+          "traceId": "300ab4ebdc4076cbe9a134e242712164",
+          "cycle": 12,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 26228.4
+        },
+        {
+          "traceId": "36c511b99f112852d46c8cf7ecca9308",
+          "cycle": 12,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 25732.3
+        }
+      ]
+    },
+    "4": {
+      "requests": 2048,
+      "success": 2048,
+      "capacity503": 0,
+      "p": {
+        "p50": 4776.2,
+        "p95": 8101.1,
+        "p99": 9418.5,
+        "max": 10979.2
+      },
+      "successfulServerUs": {
+        "p50": 4776.2,
+        "p95": 8101.1,
+        "p99": 9418.5,
+        "max": 10979.2
+      },
+      "clientUs": {
+        "p50": 13103.5,
+        "p95": 16929,
+        "p99": 18742.4,
+        "max": 19090.1
+      },
+      "over10ms": 10,
+      "over20ms": 0,
+      "databaseThrottledPeriods": 0,
+      "apiThrottledPeriods": 0,
+      "wavesWithBothPods": 32,
+      "maxInFlight": 62,
+      "commandExemplarCount": 46,
+      "longestCommandExemplars": [
+        {
+          "traceId": "4aea0cbb2cd0216b277bf403045e3632",
+          "cycle": 15,
+          "wave": 1,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 6043.3
+        },
+        {
+          "traceId": "e16b540de36854ac3ed7f5001aecbcc6",
+          "cycle": 15,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 2482.3
+        },
+        {
+          "traceId": "2a21a47b37d7dc5f09471d6fd294dfc2",
+          "cycle": 11,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 2240
+        },
+        {
+          "traceId": "e6ae305d6e27269765ceaad8f83b09ba",
+          "cycle": 2,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 2167.4
+        },
+        {
+          "traceId": "bc76f46833aa06ddd38e809dd68efeb4",
+          "cycle": 7,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 2099.5
+        },
+        {
+          "traceId": "f67f9c3a6155d9c7ce981369910e50ee",
+          "cycle": 15,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 2000.7
+        },
+        {
+          "traceId": "4f554a49680c40861cfffac8aab23ae4",
+          "cycle": 6,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 1983.1
+        },
+        {
+          "traceId": "006af093642d16d41b42cecfe859d57a",
+          "cycle": 11,
+          "wave": 2,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_profile_by_verified_identity",
+          "elapsedUs": 1932.4
+        },
+        {
+          "traceId": "9225c1ed1abd5980d59c3928f6f0e3fc",
+          "cycle": 11,
+          "wave": 2,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 1737.5
+        },
+        {
+          "traceId": "1d051afbe288032e1ce127bb0ccb7444",
+          "cycle": 11,
+          "wave": 2,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 1683.4
+        },
+        {
+          "traceId": "3e6d4c8f0f08cca4fe2224b8a0e375a3",
+          "cycle": 6,
+          "wave": 4,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-cdzvc",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 1678.3
+        },
+        {
+          "traceId": "8b89764e3f6177a06957ffe2a745b21d",
+          "cycle": 14,
+          "wave": 1,
+          "pod": "mysql-cpu-fullnet-api-6df9f466bd-h7gwg",
+          "metric": "fullnet.data.sql.command.duration",
+          "statement": "identity.find_access_session_validation_by_id",
+          "elapsedUs": 1673.2
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "cycle": 1,
+      "pair": 1,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 236263,
+          "user_usec": 156379,
+          "system_usec": 79883,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 167055,
+          "user_usec": 130577,
+          "system_usec": 36477,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 202584,
+          "user_usec": 154951,
+          "system_usec": 47633,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5396.8,
+          "p95": 37377.6,
+          "p99": 38788.6,
+          "max": 39116.6
+        },
+        "successfulServerUs": {
+          "p50": 5396.8,
+          "p95": 37377.6,
+          "p99": 38788.6,
+          "max": 39116.6
+        },
+        "clientUs": {
+          "p50": 15250.5,
+          "p95": 47184.4,
+          "p99": 48290.7,
+          "max": 48678.8
+        },
+        "over10ms": 24,
+        "over20ms": 21
+      }
+    },
+    {
+      "cycle": 2,
+      "pair": 1,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 251783,
+          "user_usec": 135250,
+          "system_usec": 116534,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 120186,
+          "user_usec": 92885,
+          "system_usec": 27300,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 122086,
+          "user_usec": 98249,
+          "system_usec": 23837,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5475.4,
+          "p95": 7589.4,
+          "p99": 8524.6,
+          "max": 8948.1
+        },
+        "successfulServerUs": {
+          "p50": 5475.4,
+          "p95": 7589.4,
+          "p99": 8524.6,
+          "max": 8948.1
+        },
+        "clientUs": {
+          "p50": 14215.6,
+          "p95": 16381.2,
+          "p99": 17245.1,
+          "max": 17453.8
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 3,
+      "pair": 2,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 237748,
+          "user_usec": 143563,
+          "system_usec": 94184,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 158974,
+          "user_usec": 90848,
+          "system_usec": 68126,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 122964,
+          "user_usec": 73397,
+          "system_usec": 49567,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 4319.6,
+          "p95": 6998.9,
+          "p99": 7733.4,
+          "max": 8265.5
+        },
+        "successfulServerUs": {
+          "p50": 4319.6,
+          "p95": 6998.9,
+          "p99": 7733.4,
+          "max": 8265.5
+        },
+        "clientUs": {
+          "p50": 12487.1,
+          "p95": 17869.4,
+          "p99": 18171.2,
+          "max": 18254.4
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 4,
+      "pair": 2,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 251771,
+          "user_usec": 177330,
+          "system_usec": 74442,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 194403,
+          "user_usec": 159385,
+          "system_usec": 35017,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 199342,
+          "user_usec": 131436,
+          "system_usec": 67905,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 3675.4,
+          "p95": 6284,
+          "p99": 7917.9,
+          "max": 9814.8
+        },
+        "successfulServerUs": {
+          "p50": 3675.4,
+          "p95": 6284,
+          "p99": 7917.9,
+          "max": 9814.8
+        },
+        "clientUs": {
+          "p50": 12049.8,
+          "p95": 13415.5,
+          "p99": 13624.3,
+          "max": 14224.4
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 5,
+      "pair": 3,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 238728,
+          "user_usec": 168753,
+          "system_usec": 69976,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 1,
+          "throttled_usec": 348858,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 144396,
+          "user_usec": 100651,
+          "system_usec": 43744,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 216184,
+          "user_usec": 151876,
+          "system_usec": 64308,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 4592.6,
+          "p95": 38737.1,
+          "p99": 43938.4,
+          "max": 48485.6
+        },
+        "successfulServerUs": {
+          "p50": 4592.6,
+          "p95": 38737.1,
+          "p99": 43938.4,
+          "max": 48485.6
+        },
+        "clientUs": {
+          "p50": 13679.7,
+          "p95": 51664.8,
+          "p99": 53154.1,
+          "max": 53673.4
+        },
+        "over10ms": 42,
+        "over20ms": 25
+      }
+    },
+    {
+      "cycle": 6,
+      "pair": 3,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 249271,
+          "user_usec": 156635,
+          "system_usec": 92636,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 119064,
+          "user_usec": 90506,
+          "system_usec": 28557,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 138639,
+          "user_usec": 100982,
+          "system_usec": 37657,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5104.3,
+          "p95": 6997.2,
+          "p99": 7717.1,
+          "max": 8085.8
+        },
+        "successfulServerUs": {
+          "p50": 5104.3,
+          "p95": 6997.2,
+          "p99": 7717.1,
+          "max": 8085.8
+        },
+        "clientUs": {
+          "p50": 13015,
+          "p95": 15361,
+          "p99": 15496.2,
+          "max": 15620
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 7,
+      "pair": 4,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 245204,
+          "user_usec": 152555,
+          "system_usec": 92648,
+          "nice_usec": 0,
+          "nr_periods": 3,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 131126,
+          "user_usec": 100599,
+          "system_usec": 30526,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 213211,
+          "user_usec": 137552,
+          "system_usec": 75660,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 3842.2,
+          "p95": 8613.9,
+          "p99": 9325.6,
+          "max": 10662.8
+        },
+        "successfulServerUs": {
+          "p50": 3842.2,
+          "p95": 8613.9,
+          "p99": 9325.6,
+          "max": 10662.8
+        },
+        "clientUs": {
+          "p50": 12814.3,
+          "p95": 16877.7,
+          "p99": 16974.2,
+          "max": 17097.2
+        },
+        "over10ms": 2,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 8,
+      "pair": 4,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 262712,
+          "user_usec": 142243,
+          "system_usec": 120470,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 129512,
+          "user_usec": 84145,
+          "system_usec": 45367,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 141440,
+          "user_usec": 111629,
+          "system_usec": 29811,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5967.8,
+          "p95": 8776,
+          "p99": 9415.3,
+          "max": 9891.8
+        },
+        "successfulServerUs": {
+          "p50": 5967.8,
+          "p95": 8776,
+          "p99": 9415.3,
+          "max": 9891.8
+        },
+        "clientUs": {
+          "p50": 13483.8,
+          "p95": 17290.3,
+          "p99": 17460.4,
+          "max": 17854.5
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 9,
+      "pair": 5,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 258272,
+          "user_usec": 152899,
+          "system_usec": 105373,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 160634,
+          "user_usec": 142719,
+          "system_usec": 17915,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 154257,
+          "user_usec": 126031,
+          "system_usec": 28227,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 6240.9,
+          "p95": 41362.9,
+          "p99": 42301.8,
+          "max": 42497.4
+        },
+        "successfulServerUs": {
+          "p50": 6240.9,
+          "p95": 41362.9,
+          "p99": 42301.8,
+          "max": 42497.4
+        },
+        "clientUs": {
+          "p50": 13608.6,
+          "p95": 51980.4,
+          "p99": 52176.1,
+          "max": 52356.6
+        },
+        "over10ms": 22,
+        "over20ms": 22
+      }
+    },
+    {
+      "cycle": 10,
+      "pair": 5,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 283110,
+          "user_usec": 170881,
+          "system_usec": 112229,
+          "nice_usec": 0,
+          "nr_periods": 3,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 178719,
+          "user_usec": 162668,
+          "system_usec": 16052,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 125351,
+          "user_usec": 94076,
+          "system_usec": 31275,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 4205.7,
+          "p95": 8923.2,
+          "p99": 9986.7,
+          "max": 10979.2
+        },
+        "successfulServerUs": {
+          "p50": 4205.7,
+          "p95": 8923.2,
+          "p99": 9986.7,
+          "max": 10979.2
+        },
+        "clientUs": {
+          "p50": 12472.8,
+          "p95": 16781.7,
+          "p99": 18177.1,
+          "max": 18307.1
+        },
+        "over10ms": 2,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 11,
+      "pair": 6,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 254260,
+          "user_usec": 112329,
+          "system_usec": 141931,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 125464,
+          "user_usec": 97391,
+          "system_usec": 28073,
+          "nice_usec": 0,
+          "nr_periods": 3,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 117608,
+          "user_usec": 73178,
+          "system_usec": 44430,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 6200.7,
+          "p95": 8172.5,
+          "p99": 8857.6,
+          "max": 9051.7
+        },
+        "successfulServerUs": {
+          "p50": 6200.7,
+          "p95": 8172.5,
+          "p99": 8857.6,
+          "max": 9051.7
+        },
+        "clientUs": {
+          "p50": 13945.6,
+          "p95": 15906.5,
+          "p99": 16115.8,
+          "max": 16141.1
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 12,
+      "pair": 6,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 232732,
+          "user_usec": 166173,
+          "system_usec": 66559,
+          "nice_usec": 0,
+          "nr_periods": 3,
+          "nr_throttled": 1,
+          "throttled_usec": 242287,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 139108,
+          "user_usec": 95876,
+          "system_usec": 43232,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 131550,
+          "user_usec": 99892,
+          "system_usec": 31658,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5399.4,
+          "p95": 30367.2,
+          "p99": 31708,
+          "max": 32523.8
+        },
+        "successfulServerUs": {
+          "p50": 5399.4,
+          "p95": 30367.2,
+          "p99": 31708,
+          "max": 32523.8
+        },
+        "clientUs": {
+          "p50": 12434.9,
+          "p95": 38326.2,
+          "p99": 38495.6,
+          "max": 38617.2
+        },
+        "over10ms": 29,
+        "over20ms": 29
+      }
+    },
+    {
+      "cycle": 13,
+      "pair": 7,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 217520,
+          "user_usec": 150191,
+          "system_usec": 67329,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 1,
+          "throttled_usec": 30689,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 131196,
+          "user_usec": 94168,
+          "system_usec": 37028,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 116642,
+          "user_usec": 90871,
+          "system_usec": 25770,
+          "nice_usec": 0,
+          "nr_periods": 5,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5607.3,
+          "p95": 8418.9,
+          "p99": 8930.7,
+          "max": 9407.6
+        },
+        "successfulServerUs": {
+          "p50": 5607.3,
+          "p95": 8418.9,
+          "p99": 8930.7,
+          "max": 9407.6
+        },
+        "clientUs": {
+          "p50": 13610.6,
+          "p95": 19098.9,
+          "p99": 19363.4,
+          "max": 19418.3
+        },
+        "over10ms": 0,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 14,
+      "pair": 7,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 245730,
+          "user_usec": 148484,
+          "system_usec": 97246,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 186282,
+          "user_usec": 159028,
+          "system_usec": 27254,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 125519,
+          "user_usec": 72013,
+          "system_usec": 53506,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 3635.6,
+          "p95": 7697.7,
+          "p99": 9279.1,
+          "max": 10153.7
+        },
+        "successfulServerUs": {
+          "p50": 3635.6,
+          "p95": 7697.7,
+          "p99": 9279.1,
+          "max": 10153.7
+        },
+        "clientUs": {
+          "p50": 12485,
+          "p95": 15152.1,
+          "p99": 15449.5,
+          "max": 15487
+        },
+        "over10ms": 1,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 15,
+      "pair": 8,
+      "cpu": 4,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "4",
+        "cpuMax": "400000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 240263,
+          "user_usec": 158626,
+          "system_usec": 81636,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 201776,
+          "user_usec": 147955,
+          "system_usec": 53822,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 141869,
+          "user_usec": 131377,
+          "system_usec": 10491,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 3993.1,
+          "p95": 9418.5,
+          "p99": 10576.8,
+          "max": 10877.2
+        },
+        "successfulServerUs": {
+          "p50": 3993.1,
+          "p95": 9418.5,
+          "p99": 10576.8,
+          "max": 10877.2
+        },
+        "clientUs": {
+          "p50": 12492.3,
+          "p95": 18846.5,
+          "p99": 19012.8,
+          "max": 19090.1
+        },
+        "over10ms": 5,
+        "over20ms": 0
+      }
+    },
+    {
+      "cycle": 16,
+      "pair": 8,
+      "cpu": 2,
+      "resources": {
+        "id": "1af355a1-8872-442a-90b2-4e3781d1b3ce",
+        "container": "containerd://12b8583120743b62128b1e81668e21a19fa571f0d371d4777087c9a048c7940f",
+        "restarts": 0,
+        "limit": "2",
+        "cpuMax": "200000 100000"
+      },
+      "cpuStat": {
+        "mysql": {
+          "usage_usec": 261613,
+          "user_usec": 179560,
+          "system_usec": 82053,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 1,
+          "throttled_usec": 11125,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-cdzvc": {
+          "usage_usec": 137273,
+          "user_usec": 100858,
+          "system_usec": 36416,
+          "nice_usec": 0,
+          "nr_periods": 4,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "mysql-cpu-fullnet-api-6df9f466bd-h7gwg": {
+          "usage_usec": 119974,
+          "user_usec": 96105,
+          "system_usec": 23869,
+          "nice_usec": 0,
+          "nr_periods": 3,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "latency": {
+        "requests": 256,
+        "success": 256,
+        "capacity503": 0,
+        "p": {
+          "p50": 5618.1,
+          "p95": 13160.2,
+          "p99": 14826,
+          "max": 15371.5
+        },
+        "successfulServerUs": {
+          "p50": 5618.1,
+          "p95": 13160.2,
+          "p99": 14826,
+          "max": 15371.5
+        },
+        "clientUs": {
+          "p50": 13024.7,
+          "p95": 20057.4,
+          "p99": 20265.8,
+          "max": 20431
+        },
+        "over10ms": 45,
+        "over20ms": 0
+      }
+    }
+  ],
+  "paired": [
+    {
+      "pair": 1,
+      "twoP99Us": 38788.6,
+      "fourP99Us": 8524.6
+    },
+    {
+      "pair": 2,
+      "twoP99Us": 7917.9,
+      "fourP99Us": 7733.4
+    },
+    {
+      "pair": 3,
+      "twoP99Us": 43938.4,
+      "fourP99Us": 7717.1
+    },
+    {
+      "pair": 4,
+      "twoP99Us": 9415.3,
+      "fourP99Us": 9325.6
+    },
+    {
+      "pair": 5,
+      "twoP99Us": 42301.8,
+      "fourP99Us": 9986.7
+    },
+    {
+      "pair": 6,
+      "twoP99Us": 31708,
+      "fourP99Us": 8857.6
+    },
+    {
+      "pair": 7,
+      "twoP99Us": 8930.7,
+      "fourP99Us": 9279.1
+    },
+    {
+      "pair": 8,
+      "twoP99Us": 14826,
+      "fourP99Us": 10576.8
+    }
+  ],
+  "fourCpuLowerP99Pairs": 7,
+  "logout204": 1,
+  "revoked401": 2,
+  "measurementCount": 4096,
+  "captureSha256": {
+    "traces.jsonl": "02d451b017e02ce208ebbbefbc0236a8e5f7f88d39712211cccad8a5d4188736",
+    "metrics.jsonl": "bf322a0fbc13a582a3ccb7bd880bf8aeca374bf90a0a0cc4017bd813fb6bfbda"
+  },
+  "capacityStatus": "Capacity-not-verified",
+  "cleanupVerified": true
+}

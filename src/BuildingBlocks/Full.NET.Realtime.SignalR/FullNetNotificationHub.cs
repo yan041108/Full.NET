@@ -205,7 +205,7 @@ public sealed class FullNetNotificationHub(ITenantActivityReadPort tenantActivit
         return false;
     }
 
-    private static bool TryGetSingleClaimValue(
+    internal static bool TryGetSingleClaimValue(
         ClaimsPrincipal? user,
         string claimType,
         out string value)

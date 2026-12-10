@@ -1,0 +1,624 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "atUtc": "2026-12-03T00:13:52.895Z",
+  "sdk": "11.0.100",
+  "inputs": {
+    "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+    "migrator": "1cb680121619040307723c78cb4955d04537c11011eab895badca07cd4f00060"
+  },
+  "environment": {
+    "apiImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+    "sqlServerImage": "mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04",
+    "mySqlImage": "mysql:8.0",
+    "redisImage": "redis:8.6",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "metricExportIntervalMs": 500,
+    "apiLimits": {
+      "cpu": 1,
+      "memoryMiB": 1024
+    },
+    "databaseLimits": {
+      "cpuEach": 2,
+      "memoryMiBEach": 3072
+    },
+    "poolLimit": 40
+  },
+  "route": "GET /api/v1/me",
+  "meter": "fullnet.data.dapper",
+  "statements": [
+    "identity.find_access_session_validation_by_id",
+    "identity.find_profile_by_verified_identity"
+  ],
+  "instruments": [
+    "fullnet.data.sql.completed_operations",
+    "fullnet.data.sql.command.duration"
+  ],
+  "measurements": [
+    {
+      "provider": "SqlServer",
+      "databaseVersion": "16.0.4135.4",
+      "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+      "active": {
+        "requests": 40,
+        "status": 200,
+        "before": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+          "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 2,
+              "commands": 2,
+              "totalCommandMs": 2.1977
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 1,
+              "commands": 1,
+              "totalCommandMs": 0.9821
+            }
+          },
+          "provider": "sql_server",
+          "timeUnixNano": "1796256813126999400",
+          "latestPointUnixNano": "1796256813127003000"
+        },
+        "after": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+          "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 42,
+              "commands": 42,
+              "totalCommandMs": 15.402100000000003
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 12.904399999999997
+            }
+          },
+          "provider": "sql_server",
+          "timeUnixNano": "1796256814126983200",
+          "latestPointUnixNano": "1796256814126987600"
+        },
+        "delta": {
+          "identity.find_access_session_validation_by_id": {
+            "completed": 40,
+            "commands": 40,
+            "totalCommandMs": 13.204400000000003
+          },
+          "identity.find_profile_by_verified_identity": {
+            "completed": 40,
+            "commands": 40,
+            "totalCommandMs": 11.922299999999996
+          }
+        }
+      },
+      "revoked": {
+        "requests": 16,
+        "status": 401,
+        "tokenUnexpired": true,
+        "before": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+          "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 43,
+              "commands": 43,
+              "totalCommandMs": 16.033900000000003
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 12.904399999999997
+            }
+          },
+          "provider": "sql_server",
+          "timeUnixNano": "1796256814627185200",
+          "latestPointUnixNano": "1796256814627190700"
+        },
+        "after": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+          "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 59,
+              "commands": 59,
+              "totalCommandMs": 22.126499999999997
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 12.904399999999997
+            }
+          },
+          "provider": "sql_server",
+          "timeUnixNano": "1796256815627341400",
+          "latestPointUnixNano": "1796256815627346700"
+        },
+        "delta": {
+          "identity.find_access_session_validation_by_id": {
+            "completed": 16,
+            "commands": 16,
+            "totalCommandMs": 6.092599999999994
+          },
+          "identity.find_profile_by_verified_identity": {
+            "completed": 0,
+            "commands": 0,
+            "totalCommandMs": 0
+          }
+        }
+      }
+    },
+    {
+      "provider": "MySql",
+      "databaseVersion": "8.0.46",
+      "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+      "active": {
+        "requests": 40,
+        "status": 200,
+        "before": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+          "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 2,
+              "commands": 2,
+              "totalCommandMs": 0.42
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 1,
+              "commands": 1,
+              "totalCommandMs": 0.1939
+            }
+          },
+          "provider": "my_sql",
+          "timeUnixNano": "1796256829845705600",
+          "latestPointUnixNano": "1796256829845710400"
+        },
+        "after": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+          "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 42,
+              "commands": 42,
+              "totalCommandMs": 7.573399999999997
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 6.2636
+            }
+          },
+          "provider": "my_sql",
+          "timeUnixNano": "1796256830346084300",
+          "latestPointUnixNano": "1796256830346091900"
+        },
+        "delta": {
+          "identity.find_access_session_validation_by_id": {
+            "completed": 40,
+            "commands": 40,
+            "totalCommandMs": 7.153399999999997
+          },
+          "identity.find_profile_by_verified_identity": {
+            "completed": 40,
+            "commands": 40,
+            "totalCommandMs": 6.0697
+          }
+        }
+      },
+      "revoked": {
+        "requests": 16,
+        "status": 401,
+        "tokenUnexpired": true,
+        "before": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+          "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 43,
+              "commands": 43,
+              "totalCommandMs": 7.891499999999997
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 6.2636
+            }
+          },
+          "provider": "my_sql",
+          "timeUnixNano": "1796256831346356800",
+          "latestPointUnixNano": "1796256831346366200"
+        },
+        "after": {
+          "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+          "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+          "statements": {
+            "identity.find_access_session_validation_by_id": {
+              "completed": 59,
+              "commands": 59,
+              "totalCommandMs": 10.783599999999998
+            },
+            "identity.find_profile_by_verified_identity": {
+              "completed": 41,
+              "commands": 41,
+              "totalCommandMs": 6.2636
+            }
+          },
+          "provider": "my_sql",
+          "timeUnixNano": "1796256832346048500",
+          "latestPointUnixNano": "1796256832346056900"
+        },
+        "delta": {
+          "identity.find_access_session_validation_by_id": {
+            "completed": 16,
+            "commands": 16,
+            "totalCommandMs": 2.892100000000001
+          },
+          "identity.find_profile_by_verified_identity": {
+            "completed": 0,
+            "commands": 0,
+            "totalCommandMs": 0
+          }
+        }
+      }
+    }
+  ],
+  "capture": {
+    "sha256": "3f1ac0eea1d296c0cd0b0d3b4f56cbc4c0cbdd576623d0bb6830f0d78008dc05",
+    "bytes": 3707452,
+    "finalBytes": 3707452,
+    "finalSha256": "3f1ac0eea1d296c0cd0b0d3b4f56cbc4c0cbdd576623d0bb6830f0d78008dc05",
+    "selected": [
+      {
+        "phase": "active",
+        "end": "before",
+        "provider": "SqlServer",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+        "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256813126999400",
+            "completed": 2
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256813126999400",
+            "completed": 1
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256813127003000",
+            "commands": 2,
+            "totalCommandMs": 2.1977
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256813127003000",
+            "commands": 1,
+            "totalCommandMs": 0.9821
+          }
+        ]
+      },
+      {
+        "phase": "active",
+        "end": "after",
+        "provider": "SqlServer",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+        "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814126983200",
+            "completed": 42
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814126983200",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814126987600",
+            "commands": 42,
+            "totalCommandMs": 15.402100000000003
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814126987600",
+            "commands": 41,
+            "totalCommandMs": 12.904399999999997
+          }
+        ]
+      },
+      {
+        "phase": "revoked",
+        "end": "before",
+        "provider": "SqlServer",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+        "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814627185200",
+            "completed": 43
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814627185200",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814627190700",
+            "commands": 43,
+            "totalCommandMs": 16.033900000000003
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256814627190700",
+            "commands": 41,
+            "totalCommandMs": 12.904399999999997
+          }
+        ]
+      },
+      {
+        "phase": "revoked",
+        "end": "after",
+        "provider": "SqlServer",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.sqlserver",
+        "instance": "01a2393f-cb7d-7b12-8f83-4faee7d3b3a8",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256815627341400",
+            "completed": 59
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256815627341400",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256815627346700",
+            "commands": 59,
+            "totalCommandMs": 22.126499999999997
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "sql_server",
+            "timeUnixNano": "1796256815627346700",
+            "commands": 41,
+            "totalCommandMs": 12.904399999999997
+          }
+        ]
+      },
+      {
+        "phase": "active",
+        "end": "before",
+        "provider": "MySql",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+        "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256829845705600",
+            "completed": 2
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256829845705600",
+            "completed": 1
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256829845710400",
+            "commands": 2,
+            "totalCommandMs": 0.42
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256829845710400",
+            "commands": 1,
+            "totalCommandMs": 0.1939
+          }
+        ]
+      },
+      {
+        "phase": "active",
+        "end": "after",
+        "provider": "MySql",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+        "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256830346084300",
+            "completed": 42
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256830346084300",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256830346091900",
+            "commands": 42,
+            "totalCommandMs": 7.573399999999997
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256830346091900",
+            "commands": 41,
+            "totalCommandMs": 6.2636
+          }
+        ]
+      },
+      {
+        "phase": "revoked",
+        "end": "before",
+        "provider": "MySql",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+        "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256831346356800",
+            "completed": 43
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256831346356800",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256831346366200",
+            "commands": 43,
+            "totalCommandMs": 7.891499999999997
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256831346366200",
+            "commands": 41,
+            "totalCommandMs": 6.2636
+          }
+        ]
+      },
+      {
+        "phase": "revoked",
+        "end": "after",
+        "provider": "MySql",
+        "service": "Full.NET.Host.Api.ReadSqlFootprint.mysql",
+        "instance": "01a23940-0f7c-761d-a8a9-b0023bea13bb",
+        "metrics": [
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256832346048500",
+            "completed": 59
+          },
+          {
+            "metric": "fullnet.data.sql.completed_operations",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256832346048500",
+            "completed": 41
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_access_session_validation_by_id",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256832346056900",
+            "commands": 59,
+            "totalCommandMs": 10.783599999999998
+          },
+          {
+            "metric": "fullnet.data.sql.command.duration",
+            "statement": "identity.find_profile_by_verified_identity",
+            "operation": "query_single",
+            "provider": "my_sql",
+            "timeUnixNano": "1796256832346056900",
+            "commands": 41,
+            "totalCommandMs": 6.2636
+          }
+        ]
+      }
+    ]
+  },
+  "capacityStatus": "Capacity-not-verified",
+  "host": {
+    "os": "Microsoft Windows 11 专业版",
+    "logicalProcessors": 32,
+    "totalMemoryBytes": 68388196352
+  }
+}

@@ -111,6 +111,32 @@ public sealed class FullNetPermissionHandlerTests
         Assert.IsFalse(context.PendingRequirements.Contains(tenantRequirement));
     }
 
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Tenant_admin_claim_requires_current_member_permission(bool stillGranted)
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        const string permission = IdentityTenantMembershipPermissions.Invite;
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(IdentityClaimTypes.Permission, permission),
+            new Claim(IdentityClaimTypes.Scope, $"tenant:{tenantId:N}"),
+            new Claim(IdentityClaimTypes.ActorScope, "host"),
+            new Claim(IdentityClaimTypes.TenantId, tenantId.ToString("D")),
+            new Claim(FullNetIdentityClaimTypes.Subject, userId.ToString("D"))
+        ], "unit-test"));
+        var snapshots = Substitute.For<IPermissionSnapshotReader>();
+        snapshots.ReadAsync(userId, "host", tenantId, Arg.Any<CancellationToken>())
+            .Returns(new PermissionSnapshot(stillGranted ? [permission] : [], false));
+        var context = new AuthorizationHandlerContext([new FullNetPermissionRequirement(permission)], principal, null);
+
+        await CreateHandler(tenantId, snapshots).HandleAsync(context);
+
+        Assert.AreEqual(stillGranted, context.HasSucceeded);
+    }
+
     private static ClaimsPrincipal CreatePrincipal(string permission)
     {
         return new ClaimsPrincipal(new ClaimsIdentity(
@@ -122,16 +148,20 @@ public sealed class FullNetPermissionHandlerTests
             "unit-test"));
     }
 
-    private static FullNetPermissionHandler CreateHandler(Guid? tenantId = null)
+    private static FullNetPermissionHandler CreateHandler(Guid? tenantId = null, IPermissionSnapshotReader? snapshots = null)
     {
         var tenant = new CurrentTenantAccessor();
         if (tenantId is { } id) tenant.SetTenant(new TenantContext(id, "acme", "测试租户")); else tenant.SetHost();
+        var queries = Substitute.For<IQueryExecutor>();
+        queries.QuerySingleOrDefaultAsync<int>(Arg.Any<SqlStatement>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(1);
         return new(new PermissionClaimEvaluator(AuthorizationCatalog.Create(
             [
                 new IdentityAuthorizationContributor(),
                 new TenancyAuthorizationContributor(),
                 new HostOnlyContributor(),
-            ])), new IdentityTenantResourceAccess(Substitute.For<IQueryExecutor>(), tenant), new HttpContextAccessor());
+            ])), new IdentityTenantResourceAccess(queries, tenant), new HttpContextAccessor(),
+            snapshots ?? Substitute.For<IPermissionSnapshotReader>());
     }
 
     private sealed class HostOnlyContributor : IAuthorizationCatalogContributor

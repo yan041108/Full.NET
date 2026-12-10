@@ -35,7 +35,9 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
         using var member = factory.CreateClientForHost("localhost"); member.DefaultRequestHeaders.Add("Origin", "http://localhost");
         var login = await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, name); member.DefaultRequestHeaders.Authorization = new("Bearer", login);
-        await PostAsync(member, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+        // 测试账号只设置了资料邮箱，未绑定的邀请须提交服务端签发的凭据。
+        await PostAsync(member, "/api/v1/identity/tenant-invitations/accept",
+            new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
         member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(member, login, tenant.Id));
         await using DbConnection db = provider == DatabaseProvider.SqlServer ? new SqlConnection(connection) : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection));
         if (selectionsOnly)
@@ -86,6 +88,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                 var human = preview.GetProperty("trace").EnumerateArray().Single(item => item.GetProperty("nodeTypeKey").GetString() == "human.approval").GetProperty("nodeKey").GetString();
                 var instance = await PostAsync(client, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "r5", businessId = Guid.CreateVersion7().ToString("N"), initialValues = new { amount }, idempotencyKey = Guid.CreateVersion7().ToString("N") }, HttpStatusCode.Created);
                 var id = instance.GetProperty("id").GetGuid();
+                await AssertTodoReadEndpointsAsync(client, wrongScope, instance, asset.Form, amount);
                 Assert.AreEqual(human, await db.ExecuteScalarAsync<string>("SELECT NodeKey FROM fn_workflow_step WHERE InstanceId=@id AND NodeTypeKey='human.approval' AND StatusKey='active'", new { id }));
                 // 时间是测试夹具数据，实际激活、SLA及作用域均由生产启动链建立。
                 await db.ExecuteAsync("UPDATE fn_workflow_step SET StartedAtUtc=@past WHERE InstanceId=@id AND StatusKey='active'; UPDATE fn_workflow_sla SET DueAtUtc=@due WHERE InstanceId=@id AND StatusKey='waiting'",
@@ -119,6 +122,28 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         }
         using (var invalidPage = await host.GetAsync("/api/v1/workflow/operations/steps?pageSize=101")) Assert.AreEqual(HttpStatusCode.BadRequest, invalidPage.StatusCode);
         if (Environment.GetEnvironmentVariable("FULLNET_CLIENT_OPENAPI_EXPORT_PATH") is { Length: > 0 } export) await File.WriteAllTextAsync(export, await host.GetStringAsync("/openapi/v1.json"));
+    }
+
+    /// <summary>使用同一组查询断言验证托管和原生宿主对办理人、已冻结表单及跨作用域请求的行为。</summary>
+    private static async Task AssertTodoReadEndpointsAsync(HttpClient actor, HttpClient wrongScope, JsonElement instance, Guid formVersionId, int amount)
+    {
+        var todoId = instance.GetProperty("activeTodoId").GetGuid();
+        var path = $"/api/v1/workflow/todos/{todoId:D}";
+        foreach (var route in new[] { path, path + "/runtime" })
+        {
+            var todo = await actor.GetFromJsonAsync<JsonElement>(route);
+            Assert.AreEqual(todoId, todo.GetProperty("id").GetGuid());
+            Assert.AreEqual(formVersionId, todo.GetProperty("formVersionId").GetGuid());
+            Assert.AreEqual(amount, todo.GetProperty("submission").GetProperty("amount").GetInt32());
+            using var hidden = await wrongScope.GetAsync(route);
+            Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+
+        // 当前是首个人工节点，退回查询应成功返回空列表。
+        var targets = await actor.GetFromJsonAsync<JsonElement>(path + "/return-targets");
+        Assert.AreEqual(0, targets.GetArrayLength());
+        using var hiddenTargets = await wrongScope.GetAsync(path + "/return-targets");
+        Assert.AreEqual(HttpStatusCode.NotFound, hiddenTargets.StatusCode);
     }
 
     private static async Task<Asset> R5AssetAsync(HttpClient client, bool queued)

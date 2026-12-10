@@ -20,6 +20,8 @@
 
 底层指标用于解释容量与 L1 行为，不与上层 FusionCache 命中数相加，也不替代 Backplane、L2 与回源观测。实现和同机双 Host 指标隔离的验证见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。
 
+Grafana 面板按 `dotnet_cache_name="fullnet-fusion-l1"` 选择专属存储。命中率按集群和服务用实际命中速率除以请求速率，仅在请求速率大于零时显示。淘汰来自 Collector 输出的 `dotnet_cache_evictions_total`。容量权重从 `dotnet_cache_estimated_size_ratio` 读取，`_ratio` 是 Collector 对单位 `1` 添加的后缀，展示值仍为权重数量。
+
 缓存容量瓶颈诊断另观察 `fullnet.db.connection.phase.duration`（准入、打开、持有；秒）与 `fullnet.data.sql.command.duration`（取得连接后的命令准备、执行和结果消费；毫秒）。前者按固定访问模式区分授权读取，后者按稳定 SQL 语句区分；两者均不携带用户、租户或原始 SQL。阶段边界、缺失处理及均值限制见[分段诊断说明](../../eng/load/cache-capacity/README.md#连接与命令阶段诊断)。新增观测仍待匹配 .NET/Native 验收与双库实测，不能据此声称吞吐提升。
 
 | 指标 | 标签 | 含义 |

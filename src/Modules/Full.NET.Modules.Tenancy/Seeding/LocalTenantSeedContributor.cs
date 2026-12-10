@@ -44,6 +44,14 @@ internal sealed class LocalTenantSeedContributor(
                     SeedContributionErrorCodes.DataConflict);
             }
 
+            if (!existing.IsActive)
+            {
+                var resumed = await provisioningService.ResumeIdentityAsync(existing.Id, cancellationToken).ConfigureAwait(false);
+                if (!resumed.IsSuccess)
+                    throw new SeedContributionException(resumed.Error?.Code ?? SeedContributionErrorCodes.DataConflict);
+                if (resumed.Value!.IsActive)
+                    return new SeedContributionResult(0, 1, 0, "seeding.data.updated");
+            }
             return new SeedContributionResult(0, 0, 1, "seeding.data.skipped");
         }
 

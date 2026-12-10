@@ -36,20 +36,27 @@ public sealed partial class WorkflowCollaborationRequestApiTests
     [TestMethod, TestCategory("NativeWorkflow")]
     public Task Workflow_native_api_worker_with_mysql() => VerifyNativeWorkflowAsync(DatabaseProvider.MySql);
     [TestMethod, TestCategory("NativeWorkflowWindows")]
-    public Task Workflow_windows_release_client_with_native_sql_server() => VerifyNativeWorkflowAsync(DatabaseProvider.SqlServer, desktopOnly: true);
+    public Task Workflow_windows_release_client_with_native_sql_server() => VerifyNativeWorkflowAsync(DatabaseProvider.SqlServer, desktopPlatform: "windows-x64");
 
-    /// <summary>Windows测试控制器也必须真正启动Linux ELF；缺失产物直接失败，不以平台跳过代替运行。</summary>
-    private static async Task VerifyNativeWorkflowAsync(DatabaseProvider provider, bool desktopOnly = false, bool apiOnly = false, bool pagingOnly = false, bool s3 = false, bool simulationSelectionsOnly = false)
+    [TestMethod, TestCategory("WorkflowLinuxDesktop")]
+    public Task Workflow_linux_release_client_with_sql_server() => VerifyNativeWorkflowAsync(DatabaseProvider.SqlServer, desktopPlatform: "linux-x64");
+
+    /// <summary>控制器启动真实后端，桌面验收由对应平台的 Release 客户端操作。</summary>
+    private static async Task VerifyNativeWorkflowAsync(DatabaseProvider provider, string? desktopPlatform = null, bool apiOnly = false, bool pagingOnly = false, bool s3 = false, bool simulationSelectionsOnly = false)
     {
+        var desktopOnly = desktopPlatform is not null;
+        var linuxDesktop = desktopPlatform == "linux-x64";
         if (desktopOnly)
         {
-            Assert.IsTrue(OperatingSystem.IsWindows(), "该用例必须实际运行Windows发布客户端。");
+            if (!linuxDesktop) Assert.IsTrue(OperatingSystem.IsWindows(), "该用例必须实际运行Windows发布客户端。");
             Assert.AreEqual("1", Environment.GetEnvironmentVariable("FULLNET_WORKFLOW_FLUTTER_NATIVE"), "必须提供真实交互桌面，不能回退为HTTP夹具审批。");
         }
         var nativeRoot = Environment.GetEnvironmentVariable("FULLNET_WORKFLOW_NATIVE_ROOT") ?? throw new InvalidOperationException("The owned native publication root is required.");
-        var desktopExecutable = desktopOnly ? await NativeWindowsArtifactAsync(nativeRoot) : null;
-        var api = await NativePublicationAsync(nativeRoot, "latest.json", "Full.NET.Host.Api");
-        var worker = apiOnly ? null : await NativePublicationAsync(nativeRoot, "latest-worker.json", "Full.NET.Host.Worker");
+        var desktopExecutable = desktopPlatform is null ? null : await DesktopArtifactAsync(nativeRoot, desktopPlatform);
+        var api = linuxDesktop ? await ManagedDesktopHostAsync(nativeRoot, "api", "Full.NET.Host.Api")
+            : await NativePublicationAsync(nativeRoot, "latest.json", "Full.NET.Host.Api");
+        var worker = apiOnly ? null : linuxDesktop ? await ManagedDesktopHostAsync(nativeRoot, "worker", "Full.NET.Host.Worker")
+            : await NativePublicationAsync(nativeRoot, "latest-worker.json", "Full.NET.Host.Worker");
         await using var storage = s3 ? await NativeWorkflowS3.StartAsync() : null;
         var connection = provider == DatabaseProvider.SqlServer ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
         var data = Directory.CreateDirectory(Path.Combine(nativeRoot, "runtime-" + provider + "-" + Guid.CreateVersion7().ToString("N"))).FullName;
@@ -77,7 +84,9 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         var email = memberName + "@example.com"; await bootstrap.EnsureHostUserProfileEmailAsync(member.UserId, email, memberName);
         var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
         using var target = NativeClient(apiHost); var memberToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName); target.DefaultRequestHeaders.Authorization = new("Bearer", memberToken);
-        await PostAsync(target, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+        // 测试账号只设置了资料邮箱，未绑定的邀请须提交服务端签发的凭据。
+        await PostAsync(target, "/api/v1/identity/tenant-invitations/accept",
+            new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
         target.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(target, memberToken, tenant.Id));
             if (apiOnly)
             {
@@ -112,8 +121,8 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                 await NativeCollaborationAsync(source, target, db, member.UserId, tenant.Id, worker!, provider, linuxConnection, data, false, "revoke", storageSettings: storage?.NativeSettings);
             }
             }
-            Assert.AreEqual(api.Digest, await NativeDigestAsync(Path.Combine(api.Directory, "publish", "Full.NET.Host.Api")));
-            if (worker is not null) Assert.AreEqual(worker.Digest, await NativeDigestAsync(Path.Combine(worker.Directory, "publish", "Full.NET.Host.Worker")));
+            Assert.AreEqual(api.Digest, await NativeDigestAsync(Path.Combine(api.Directory, "publish", api.Executable)));
+            if (worker is not null) Assert.AreEqual(worker.Digest, await NativeDigestAsync(Path.Combine(worker.Directory, "publish", worker.Executable)));
             if (storage is not null) await storage.AssertObjectsAsync(FileBytes, expectedCount: 4);
             await StopNativeAsync(apiHost, Path.Combine(data, "api.log"));
         }
@@ -160,6 +169,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         var version = (await PostAsync(client, $"/api/v1/workflow/definitions/{asset.Definition:D}/publish", new { expectedRevision = 1, formVersionId = asset.Form })).GetProperty("id").GetGuid();
         var started = await PostAsync(client, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "native.workflow", businessId = Guid.CreateVersion7().ToString("N"), initialValues = new { amount = 12 }, idempotencyKey = Guid.CreateVersion7().ToString("N") }, HttpStatusCode.Created);
         var id = started.GetProperty("id").GetGuid();
+        await AssertTodoReadEndpointsAsync(client, outsider, started, asset.Form, amount: 12);
         var steps = await client.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/operations/steps?definitionVersionId={version:D}");
         Assert.AreEqual(1L, steps.GetProperty("total").GetInt64()); Assert.AreEqual("approve", steps.GetProperty("items")[0].GetProperty("nodeKey").GetString());
         Assert.IsNotNull(steps.GetProperty("items")[0].GetProperty("dueAtUtc").GetString());
@@ -249,7 +259,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                     await File.WriteAllBytesAsync(uploadPath, FileBytes);
                     await File.WriteAllTextAsync(fixture, JsonSerializer.Serialize(new { executablePath = desktopExecutable, username = desktopUsername, password = FullNetApiFactory.TestPassword, todoId, uploadPath, downloadPath }));
                     Console.WriteLine("WORKFLOW_DESKTOP_READY " + fixture);
-                    await NativeUntilAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_todo WHERE Id=@todoId", new { todoId }) == "completed", "真实Windows客户端未在窗口内提交待办。", 900);
+                    await NativeUntilAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_todo WHERE Id=@todoId", new { todoId }) == "completed", "真实桌面客户端未在窗口内提交待办。", 900);
                     CollectionAssert.AreEqual(FileBytes, await File.ReadAllBytesAsync(downloadPath), "真实保存对话框输出的附件字节不同。");
                     using var desktopResult = JsonDocument.Parse((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@leaf", new { leaf }))!);
                     uploaded.AddRange(desktopResult.RootElement.GetProperty("returnedFiles").EnumerateArray().Select(item => item.GetGuid()).Where(id => id != opaque));
@@ -427,20 +437,42 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         Assert.AreEqual(0L, await host.GetExitCodeAsync(), "原生宿主必须正常退出；不能把强制终止计为停止验收。日志：" + logPath);
     }
 
-    private sealed record NativePublication(string Directory, string Image, string Digest, string Executable);
-    private static async Task<string> NativeWindowsArtifactAsync(string root)
+    private sealed record NativePublication(string Directory, string Image, string Digest, string Executable, bool Managed = false);
+
+    private static async Task<NativePublication> ManagedDesktopHostAsync(string root, string role, string host)
     {
-        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(root)!, "flutter-windows-release.json")));
-        var item = manifest.RootElement; Assert.AreEqual("windows-x64", item.GetProperty("platform").GetString()); Assert.AreEqual("Release", item.GetProperty("configuration").GetString());
+        var directory = Path.Combine(root, "managed-" + role);
+        var executable = host + ".dll";
+        var digest = await NativeDigestAsync(Path.Combine(directory, "publish", executable));
+        var image = Environment.GetEnvironmentVariable("FULLNET_WORKFLOW_DESKTOP_RUNTIME_IMAGE")
+            ?? throw new InvalidOperationException("The isolated desktop backend runtime image is required.");
+        return new(directory, image, digest, executable, Managed: true);
+    }
+
+    private static async Task<string> DesktopArtifactAsync(string root, string platform)
+    {
+        var linux = platform == "linux-x64";
+        var manifestName = linux ? "flutter-linux-release.json" : "flutter-windows-release.json";
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(root)!, manifestName)));
+        var item = manifest.RootElement; Assert.AreEqual(platform, item.GetProperty("platform").GetString()); Assert.AreEqual("Release", item.GetProperty("configuration").GetString());
         Assert.AreEqual("http://localhost:25387", item.GetProperty("apiBaseUrl").GetString());
         var repository = FullNetApiFactory.FindRepositoryRoot(); var bundle = item.GetProperty("bundle").GetString()!;
         foreach (var source in item.GetProperty("source").EnumerateArray())
-            Assert.AreEqual(source.GetProperty("sha256").GetString(), await NativeDigestAsync(Path.Combine(repository, source.GetProperty("file").GetString()!)), "Windows发布后源输入变化。");
+            Assert.AreEqual(source.GetProperty("sha256").GetString(), await NativeDigestAsync(Path.Combine(repository, source.GetProperty("file").GetString()!)), "桌面发布后源输入变化。");
+        var executableName = linux ? "fullnet_client" : "fullnet_client.exe";
+        var registered = new HashSet<string>(StringComparer.Ordinal);
         foreach (var binary in item.GetProperty("binaries").EnumerateArray())
-            Assert.AreEqual(binary.GetProperty("sha256").GetString(), await NativeDigestAsync(Path.Combine(bundle, binary.GetProperty("file").GetString()!)), "Windows发布包变化。");
-        var executable = Path.Combine(bundle, "fullnet_client.exe");
-        await using var stream = File.OpenRead(executable); var magic = new byte[2]; await stream.ReadExactlyAsync(magic);
-        CollectionAssert.AreEqual(new byte[] { 77, 90 }, magic, "Windows发布产物必须为PE可执行程序。");
+        {
+            var file = binary.GetProperty("file").GetString()!;
+            registered.Add(file);
+            Assert.AreEqual(binary.GetProperty("sha256").GetString(), await NativeDigestAsync(Path.Combine(bundle, file)), "桌面发布包变化。");
+        }
+        if (linux)
+            Assert.IsTrue(registered.IsSupersetOf([executableName, "lib/libapp.so", "lib/libfile_selector_linux_plugin.so"]), "Linux发布包须登记应用和本机文件选择插件。");
+        var executable = Path.Combine(bundle, executableName);
+        byte[] expected = linux ? [0x7f, 0x45, 0x4c, 0x46, 0x02] : [0x4d, 0x5a];
+        await using var stream = File.OpenRead(executable); var magic = new byte[expected.Length]; await stream.ReadExactlyAsync(magic);
+        CollectionAssert.AreEqual(expected, magic, "桌面发布包的可执行格式与平台不符。");
         return executable;
     }
     private static async Task<NativePublication> NativePublicationAsync(string root, string latest, string executable)
@@ -528,7 +560,10 @@ public sealed partial class WorkflowCollaborationRequestApiTests
     {
         if (Environment.GetEnvironmentVariable("FULLNET_TESTCONTAINERS_BOUNDED") != "1")
             throw new InvalidOperationException("Workflow原生验收必须使用独立、有界且已握手的资源会话。");
-        var builder = new ContainerBuilder(artifact.Image).WithEntrypoint("/app/" + artifact.Executable).WithCommand(Array.Empty<string>()).WithWorkingDirectory("/app")
+        var executablePath = "/app/" + artifact.Executable;
+        var builder = new ContainerBuilder(artifact.Image)
+            .WithEntrypoint(artifact.Managed ? "dotnet" : executablePath)
+            .WithCommand(artifact.Managed ? [executablePath] : []).WithWorkingDirectory("/app")
             .WithLabel("fullnet.workflow.runtime.role", worker ? "worker" : "api")
             .WithBindMount(Path.Combine(artifact.Directory, "publish"), "/app", AccessMode.ReadOnly).WithBindMount(data, "/data", AccessMode.ReadWrite)
             .WithExtraHost("host.docker.internal", "host-gateway").WithPortBinding(!worker && provider == DatabaseProvider.SqlServer && Environment.GetEnvironmentVariable("FULLNET_WORKFLOW_FLUTTER_NATIVE") == "1" ? 25387 : 0, 8080)

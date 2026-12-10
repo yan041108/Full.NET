@@ -2,7 +2,7 @@
   "title": "Full.NET High Concurrency",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "tags": ["fullnet", "capacity-not-verified"],
   "templating": {
     "list": [
@@ -72,13 +72,14 @@
     {
       "type": "timeseries",
       "title": "L1 cache hit ratio",
+      "description": "MemoryCache lookup hit ratio for Full.NET FusionCache L1. No sample is shown when there are no lookups.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(dotnet_cache_requests_total{dotnet_cache_request_result=\"hit\"}[5m])) / clamp_min(sum(rate(dotnet_cache_requests_total{dotnet_cache_request_result=~\"hit|miss\"}[5m])), 1)",
-          "legendFormat": "hit ratio"
+          "expr": "sum by (cluster, job) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\",dotnet_cache_request_result=\"hit\"}[5m])) / (sum by (cluster, job) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\",dotnet_cache_request_result=~\"hit|miss\"}[5m])) > 0)",
+          "legendFormat": "{{cluster}} / {{job}} hit ratio"
         }
       ]
     },
@@ -89,30 +90,31 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(dotnet_cache_requests_total[5m])) by (dotnet_cache_request_result)",
-          "legendFormat": "request {{dotnet_cache_request_result}}"
+          "expr": "sum by (cluster, job, dotnet_cache_request_result) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\"}[5m]))",
+          "legendFormat": "{{cluster}} / {{job}} request {{dotnet_cache_request_result}}"
         },
         {
           "refId": "B",
-          "expr": "sum(rate(fullnet_cache_runtime_events_total{layer=\"l1\",operation=\"eviction\"}[5m])) by (result)",
-          "legendFormat": "eviction {{result}}"
+          "expr": "sum by (cluster, job) (rate(dotnet_cache_evictions_total{dotnet_cache_name=\"fullnet-fusion-l1\"}[5m]))",
+          "legendFormat": "{{cluster}} / {{job}} eviction"
         }
       ]
     },
     {
       "type": "timeseries",
       "title": "L1 cache entries / capacity weight",
+      "description": "Entries include internal metadata. Capacity weight is application-defined and has no byte unit.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
       "targets": [
         {
           "refId": "A",
-          "expr": "dotnet_cache_entries",
-          "legendFormat": "entries {{job}} / {{instance}}"
+          "expr": "dotnet_cache_entries{dotnet_cache_name=\"fullnet-fusion-l1\"}",
+          "legendFormat": "entries {{cluster}} / {{job}} / {{instance}}"
         },
         {
           "refId": "B",
-          "expr": "dotnet_cache_estimated_size",
-          "legendFormat": "capacity weight {{job}} / {{instance}}"
+          "expr": "dotnet_cache_estimated_size_ratio{dotnet_cache_name=\"fullnet-fusion-l1\"}",
+          "legendFormat": "capacity weight {{cluster}} / {{job}} / {{instance}}"
         }
       ]
     },

@@ -416,15 +416,17 @@ internal static class TenantSql
         """,
         SqlDataScope.Global);
 
-    public static readonly SqlStatement UpdateProvisioningStatus = new(
-        "tenancy.update_provisioning_status",
+    public static readonly SqlStatement CompleteIdentityProvisioning = new(
+        "tenancy.complete_identity_provisioning",
         """
         UPDATE fn_tenancy_tenant
-        SET ProvisioningStatus = @ProvisioningStatus,
-            ProvisioningStep = @ProvisioningStep,
+        SET ProvisioningStatus = 'Completed',
+            ProvisioningStep = NULL,
+            IsActive = 1,
             UpdatedAtUtc = @UpdatedAtUtc,
             Version = Version + 1
-        WHERE Id = @TenantId
+        WHERE Id = @TenantId AND IsActive = 0 AND LifecycleStatus = 'Active'
+          AND ProvisioningStatus = 'InProgress' AND ProvisioningStep = 'InitializingIdentity'
         """,
         SqlDataScope.HostOnly);
 

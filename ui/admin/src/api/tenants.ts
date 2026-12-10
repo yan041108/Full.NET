@@ -8,14 +8,17 @@ import {
 import {
   isHostTenant,
   isHostTenantPage,
+  isTenantInitialMember,
   tenancyAssignHostTenantPackage,
   tenancyCreateHostTenant,
   tenancyDisableHostTenant,
+  tenancyInitializeTenantIdentity,
   tenancyListHostTenants,
   tenancyUpdateHostTenant,
   type HostTenant,
   type HostTenantPage
 } from '@fullnet/client-contracts';
+import type { InitializeTenantIdentityRequest, TenantInitialMember } from '@fullnet/client-contracts';
 import { http } from './http';
 
 /** 分页查询 Host 租户列表，并对生成守卫遗漏的标识符约束补失败关闭校验。 */
@@ -58,6 +61,19 @@ export async function createHostTenant(
     throw new Error('client.invalid_host_tenant');
   }
 
+  return value;
+}
+
+/** 初始化租户角色及首批账号，并核对实际成员状态。 */
+export async function initializeTenantIdentity(
+  tenantId: string,
+  body: InitializeTenantIdentityRequest,
+  signal?: AbortSignal
+): Promise<TenantInitialMember[]> {
+  const value = await tenancyInitializeTenantIdentity(http, { tenantId, body }, signal);
+  if (!Array.isArray(value) || value.length > 3 || !value.every(isTenantInitialMember)) {
+    throw new Error('client.invalid_tenant_initial_members');
+  }
   return value;
 }
 

@@ -19,6 +19,7 @@
 | Data scale | |
 | Load model (`closed_loop` / `open_loop`) | |
 | Profile (`2k` / `5k` / `10k` / `soak`) | |
+| Minimum continuous time at the read target (`minimumContinuousTargetMs`, when configured) | |
 | Raw results URI | |
 
 ## Required evidence checklist
@@ -40,6 +41,12 @@
 - [ ] socket_httpclient
 - [ ] db_connection_pool_wait
 - [ ] log_audit_worker_backlog
+
+For the `read-heavy` scenario, attach the [application in-flight report](../../eng/load/README.md#核对应用侧在途数) and the matching k6 summary. Record the steady window, observed API instances, and GET traffic from probes. The Prometheus report checks sampled target attainment. Sustained load, tail latency, and errors require their own evidence.
+
+For a single load generator, the [combined runner](../../eng/load/README.md#单发生器联合验收) bundles the k6 summary and raw Prometheus samples from the measured steady window. Use its result for this scenario's sampled target and generator budget evidence.
+
+Use span evidence when replica gauges have no coincident sample timestamps or the run declares a minimum continuous duration. For a single generator, attach the combined replay report, source k6 report, clock bounds relative to the generator and raw capture reference. For a distributed run, attach the standalone overlap report and corresponding k6 evidence. Record the peak lower bound, cumulative and longest contiguous time at or above the target, and the tested steady window. [Server-span evidence](../../eng/load/README.md#用请求-span-核对同时在途数) [Single-generator replay](../../eng/load/README.md#单发生器联合验收)
 
 ## Scenario coverage
 

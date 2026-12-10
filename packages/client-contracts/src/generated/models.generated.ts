@@ -4254,6 +4254,14 @@ export interface IndexAiKnowledgeFaqRevision {
   readonly requestKey: string;
 }
 
+export interface InitializeTenantIdentityRequest {
+  readonly admin?: null | TenantInitialAccount;
+  readonly currentPassword?: null | string;
+  readonly member?: null | TenantInitialAccount;
+  readonly owner?: null | TenantInitialAccount;
+  readonly totpCode?: null | string;
+}
+
 export type JsonElement = unknown;
 
 export interface K3CloudConnectionConfigResponse {
@@ -6964,6 +6972,19 @@ export interface TenantEntitlementCatalogResponse {
   readonly isActive: boolean;
   readonly name: string;
   readonly version: number;
+}
+
+export interface TenantInitialAccount {
+  readonly email?: null | string;
+  readonly username: string;
+}
+
+export interface TenantInitialMember {
+  readonly memberRole: string;
+  readonly setPasswordByEmail: boolean;
+  readonly status: string;
+  readonly userId: string;
+  readonly username: string;
 }
 
 export interface TenantPackageOfferResponse {

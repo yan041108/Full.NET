@@ -1,0 +1,15 @@
+{
+  "browser": "Microsoft Edge",
+  "database": "SqlServer",
+  "accessTokenMinutes": 2,
+  "test": "密码登录轮换凭据后以新 SignalR 连接继续接收通知",
+  "outcome": "passed",
+  "durationMs": 61671,
+  "sidRotated": true,
+  "oldTokenHadNotExpired": true,
+  "oldTokenMeStatus": 401,
+  "replacementTokenMeStatus": 200,
+  "notificationAndLogoutVerified": true,
+  "browserSpecSha256": "368a5e8b65889820f3957195a841d016b7ab878ad2095a745ac1845022a756b1",
+  "reportSha256": "17517bcd2f27861cf0ef281ea67372292b52d4d7b95cfd809ddeb2717772b821"
+}

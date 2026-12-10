@@ -28,7 +28,7 @@ public sealed record ProvisionTenantRequest(
 public interface ITenantProvisioningService
 {
     /// <summary>
-    /// 按请求开通新租户并返回摘要；重复提交相同 Identifier 时返回既有租户，视为幂等成功。
+    /// 按请求开通新租户并返回摘要；重复使用已占用的 Identifier 时报告冲突。
     /// </summary>
     /// <param name="request">显式提供的租户开通资料；调用方必须确保 Identifier 与 Domain 来自受控命名空间。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
@@ -36,4 +36,7 @@ public interface ITenantProvisioningService
     Task<Result<TenantSummary>> ProvisionAsync(
         ProvisionTenantRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>按可信 Host 管理操作完成已落库的默认角色初始化，重复调用读取当前完成状态。</summary>
+    Task<Result<TenantSummary>> ResumeIdentityAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }

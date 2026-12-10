@@ -1,0 +1,94 @@
+{
+  "scope": "isolated local Kubernetes API dry-run and Nginx fixture rollback",
+  "helm": "v4.3.1+gc0d08d0",
+  "kubernetes": "v1.35.0",
+  "kind": "0.31.0",
+  "nodeImage": "kindest/node@sha256:4613778f3cfcd10e615029370f5786704559103cf27bef934597ba562b269661",
+  "admittedObjects": 36,
+  "dryRuns": [
+    {
+      "provider": "sqlserver",
+      "role": "migrator",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-migrator-fullnet",
+        "serviceaccount/fullnet-migrator-fullnet",
+        "configmap/fullnet-migrator-fullnet-config",
+        "job.batch/fullnet-migrator-fullnet-migrator-1"
+      ]
+    },
+    {
+      "provider": "sqlserver",
+      "role": "worker",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-worker-fullnet",
+        "poddisruptionbudget.policy/fullnet-worker-fullnet-worker",
+        "serviceaccount/fullnet-worker-fullnet",
+        "configmap/fullnet-worker-fullnet-config",
+        "deployment.apps/fullnet-worker-fullnet-worker",
+        "horizontalpodautoscaler.autoscaling/fullnet-worker-fullnet-worker"
+      ]
+    },
+    {
+      "provider": "sqlserver",
+      "role": "api",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-api-fullnet",
+        "poddisruptionbudget.policy/fullnet-api-fullnet-api",
+        "serviceaccount/fullnet-api-fullnet",
+        "configmap/fullnet-api-fullnet-config",
+        "service/fullnet-api-fullnet-api",
+        "deployment.apps/fullnet-api-fullnet-api",
+        "horizontalpodautoscaler.autoscaling/fullnet-api-fullnet-api",
+        "ingress.networking.k8s.io/fullnet-api-fullnet-api"
+      ]
+    },
+    {
+      "provider": "mysql",
+      "role": "migrator",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-migrator-fullnet",
+        "serviceaccount/fullnet-migrator-fullnet",
+        "configmap/fullnet-migrator-fullnet-config",
+        "job.batch/fullnet-migrator-fullnet-migrator-1"
+      ]
+    },
+    {
+      "provider": "mysql",
+      "role": "worker",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-worker-fullnet",
+        "poddisruptionbudget.policy/fullnet-worker-fullnet-worker",
+        "serviceaccount/fullnet-worker-fullnet",
+        "configmap/fullnet-worker-fullnet-config",
+        "deployment.apps/fullnet-worker-fullnet-worker",
+        "horizontalpodautoscaler.autoscaling/fullnet-worker-fullnet-worker"
+      ]
+    },
+    {
+      "provider": "mysql",
+      "role": "api",
+      "admittedObjects": [
+        "networkpolicy.networking.k8s.io/fullnet-api-fullnet",
+        "poddisruptionbudget.policy/fullnet-api-fullnet-api",
+        "serviceaccount/fullnet-api-fullnet",
+        "configmap/fullnet-api-fullnet-config",
+        "service/fullnet-api-fullnet-api",
+        "deployment.apps/fullnet-api-fullnet-api",
+        "horizontalpodautoscaler.autoscaling/fullnet-api-fullnet-api",
+        "ingress.networking.k8s.io/fullnet-api-fullnet-api"
+      ]
+    }
+  ],
+  "rollbackFixture": {
+    "scope": "isolated two-replica nginx fixture",
+    "image": "nginx@sha256:47928bf67eb62a1863cb08d9ecb52d3e704304ba614eaee17884204677702951",
+    "healthyRevision": 1,
+    "failedRevision": 2,
+    "failedUpgradeExit": 1,
+    "rollbackRevision": 3,
+    "restoredReadinessPath": "/",
+    "readyReplicas": 2
+  },
+  "localDefaultKubeconfigContexts": 0,
+  "remainingFixtureNodes": []
+}

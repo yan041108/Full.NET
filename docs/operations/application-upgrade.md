@@ -4,6 +4,26 @@ Full.NET 生成应用升级遵循 **Migrator → Worker → Api** 顺序，与 `
 
 该顺序适用于完成升级前置检查的常规发布，不是数据库回退后的联合恢复流程。发布脚本会直接启动 Worker，不能代替[联合恢复门禁](./application-recovery.md#联合恢复顺序)中的外发隔离、权限复核及对账。
 
+## Kubernetes 配置升级
+
+Chart 自管 ConfigMap 的内容摘要进入 API 和 Worker 的 Pod 模板。只改 Chart 配置也会触发对应应用滚动更新，回退会恢复上一配置摘要。通过外部 ConfigMap 或 Secret 原地更新环境变量时，需同时触发引用该对象的角色滚动重建，并核对全部就绪副本的生效配置。
+
+外部运行配置需要随 Helm 一起回退时，先创建新名称的 ConfigMap 和 Secret，再在对应角色的 values 中更新 `runtime.configMapName` 和 `runtime.secretName`。对象名称进入 Pod 模板，引用变化会触发滚动更新。保留旧对象至回退窗口结束，并在旧凭据仍有效时验证回退。Helm 按旧发布记录恢复引用，原地覆盖同名对象的内容需要通过配置或凭据管理系统恢复。
+
+2026-12-03 在本地 kind Kubernetes 1.35 中，以独立 Helm Release 部署 Linux Native AOT API 和 .NET 11 Worker，各两个副本。Migrator 在独立 SQL Server 中完成迁移，缓存和实时背板使用两个独立 Redis 实例。保持各角色镜像不变，仅用 `helm upgrade` 将各自的数据库准入队列上限从 31 改为 33，再用 `helm rollback` 回到 31。两次操作均替换了所有对应 Pod。三个阶段中，各角色均为 2/2 就绪，容器重启数为零，Pod 内实际配置值符合预期，回退后的配置摘要与初始值一致。该验收使用 Development 配置，关闭 Ingress、HPA 和 NetworkPolicy。
+
+### 跨镜像回退实测
+
+2026-12-08 在本地 kind Kubernetes 1.35 中，分别用两份已有的 Linux Native AOT API 和 .NET 11 Worker 构建制作镜像。API 二进制 SHA-256 前缀为 `4676d758`、`c317e38b`，Worker 为 `e7177169`、`5b2d6dc8`。按 Worker → API 完成镜像升级和回退，两个角色均经过 Helm 修订 `1 → 2 → 3（失败）→ 4`。缺失镜像用 `imagePullPolicy=Never` 模拟，失败阶段每个角色保留两个上一修订的就绪 Pod。回退后逐 Pod 核对实际镜像和二进制摘要，确认与修订 1 一致，外部 ConfigMap 和 Secret 引用及进程环境变量也恢复为初始版本。
+
+在初始、升级、失败和回退四个阶段，对两个 API 副本各请求一次 `/api/v1/me`，8 次均返回 200，并确认用户与会话标识一致。验收复用同一隔离 SQL Server 结构、两套 Redis 及共享 Data Protection 密钥环，关闭 Ingress、HPA 和 NetworkPolicy。该场景使用固定 Chart 和已有发布件，覆盖应用镜像与外部配置引用回退。跨数据库结构版本恢复按联合恢复流程另验。
+
+### HPA 与 NetworkPolicy 实测
+
+启用 HPA 时，API 和 Worker 的 Deployment 由 HPA 管理副本数。关闭 HPA 的角色仍由 `replicaCount` 指定副本数。旧 Chart 曾在 HPA 扩容后继续声明 `spec.replicas`，导致 Helm 4 的服务端应用与 Kubernetes `scale` 字段发生冲突。回退应用镜像时，涉及仍声明该字段的旧 Chart 修订应保留修复后的 Chart，恢复已验证的镜像摘要与配置引用。副本字段所有权见 [Kubernetes HPA 文档](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#migrating-deployments-and-statefulsets-to-horizontal-autoscaling)。
+
+2026-12-08 在本地 kind Kubernetes 1.35 和 Helm 4.3.1 上复验。启用真实 Metrics Server 后，旧 Chart 的 API 和 Worker 均从 2 扩至 3 个就绪副本。随后用修复后的 Chart 更新准入队列配置，升级全程观察到的期望副本数为 3，滚动完成后各角色均为 3/3 就绪。同一集群中，符合 Chart 入口选择器的探针访问两个 API Pod 的就绪端点均成功，标签不符的探针均被拒绝。SQL Server 与 Redis 的 Pod 出站规则由隔离夹具补充，Metrics Server 使用本地测试的 kubelet 证书配置。
+
 ## 升级前
 
 1. 备份数据库与 `framework-manifest.json` 摘要

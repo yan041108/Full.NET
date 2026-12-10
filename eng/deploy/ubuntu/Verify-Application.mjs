@@ -60,7 +60,7 @@ page.on('request', current => {
   }
 });
 try {
-  await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.goto(origin + '/#/login', { waitUntil: 'networkidle' });
   await expect(page.locator('#login-username')).toBeVisible();
   await page.locator('#login-username').fill(secrets.bootstrapUsername);
   await page.locator('#login-password').fill(password);
@@ -70,6 +70,10 @@ try {
   if (!result.ok()) throw new Error(`UI 登录失败：${result.status()} ${(await result.json()).code}`);
   token = (await result.json()).accessToken;
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible({ timeout: 60000 });
+  await page.waitForLoadState('networkidle');
+  // 后台外壳在状态页也会显示，必须单独核对真实登录落点。
+  await expect(page).not.toHaveURL(/#\/(?:login|403|404|500)(?:[/?]|$)/);
+  await expect(page.locator('.status-view')).toHaveCount(0);
   await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true, animations: 'disabled' });
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   let probe;

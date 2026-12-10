@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import {
   ElAlert,
   ElButton,
@@ -15,6 +15,7 @@ import {
   ElTableColumn,
   ElTag
 } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import type { FullNetProblemDetails, K3CloudConnectionConfig, K3CloudDocumentSync } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
@@ -22,6 +23,7 @@ import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue'
 import ArtTableActionButton from '../framework/art-design/components/ArtTableActionButton.vue';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
+import { jsonObjectRule, maxLengthRule, patternRule, requiredRule } from '../framework/art-design/validation/rules';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -51,6 +53,22 @@ const createForm = reactive({
   businessKey: '',
   payloadJson: DEFAULT_PAYLOAD
 });
+const createFormRef = ref<FormInstance>();
+const createRules = computed<FormRules>(() => ({
+  connectionConfigId: [
+    requiredRule(t('validation.required')),
+    patternRule(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, t('validation.invalidGuid'))
+  ],
+  businessKey: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+  ],
+  payloadJson: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(512 * 1024, t('validation.maxLength', { max: 512 * 1024 })),
+    jsonObjectRule(t('validation.invalidFormat'))
+  ]
+}));
 
 function toProblem(error: unknown, fallbackKey: Parameters<typeof t>[0]): FullNetProblemDetails {
   return isFullNetProblemDetails(error)
@@ -84,9 +102,14 @@ function openCreate(): void {
 }
 
 async function submitCreate(): Promise<void> {
+  if (creating.value) return;
+  const form = createFormRef.value;
+  if (!form) return;
   creating.value = true;
   problem.value = undefined;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !createDialogVisible.value) return;
     await createK3CloudDocumentSync({
       connectionConfigId: createForm.connectionConfigId,
       documentTypeKey: 'k3cloud.sal_sale_order',
@@ -181,11 +204,11 @@ onMounted(() => {
     <ArtFormDialog
       v-model:open="createDialogVisible"
       :title="t('k3cloudDocumentSyncs.createTitle')"
-      :confirm-loading="creating"
+      :saving="creating"
       @confirm="submitCreate"
     >
-      <ElForm label-width="120px">
-        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldConnection')" required>
+      <ElForm ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px" scroll-to-error>
+        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldConnection')" prop="connectionConfigId" required>
           <ElSelect v-model="createForm.connectionConfigId" class="w-full">
             <ElOption
               v-for="item in connections"
@@ -195,10 +218,10 @@ onMounted(() => {
             />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldBusinessKey')" required>
-          <ElInput v-model="createForm.businessKey" />
+        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldBusinessKey')" prop="businessKey" required>
+          <ElInput v-model="createForm.businessKey" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldPayloadJson')" required>
+        <ElFormItem :label="t('k3cloudDocumentSyncs.fieldPayloadJson')" prop="payloadJson" required>
           <ElInput v-model="createForm.payloadJson" type="textarea" :rows="10" />
         </ElFormItem>
       </ElForm>

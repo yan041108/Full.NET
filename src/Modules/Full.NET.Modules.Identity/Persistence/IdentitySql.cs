@@ -1537,7 +1537,23 @@ internal static class IdentitySql
         LEFT JOIN fn_identity_role_permission AS rolePermission
             ON rolePermission.RoleId = roleObject.Id
         WHERE actor.Id = @UserId AND actor.IsActive = 1
+          AND (@ScopeKey = 'host' OR (actor.ScopeKey = @ScopeKey AND actor.TenantId = @TenantId))
         ORDER BY rolePermission.PermissionCode
+        """,
+        SqlDataScope.Global);
+
+    // 默认角色由活动成员职责绑定，不能靠显式 UserRole 分配绕过职责保护。
+    internal static readonly SqlStatement GetTenantMemberRolePermissions = new(
+        "identity.get_tenant_member_role_permissions",
+        """
+        SELECT DISTINCT permission.PermissionCode
+        FROM fn_identity_tenant_member AS member
+        INNER JOIN fn_identity_role AS roleObject ON roleObject.TenantId = member.TenantId
+          AND roleObject.ScopeKey = @TenantScopeKey AND roleObject.IsActive = 1 AND roleObject.IsSuperAdministrator = 0
+        INNER JOIN fn_identity_role_permission AS permission ON permission.RoleId = roleObject.Id
+        WHERE member.UserId = @UserId AND member.TenantId = @TenantId AND member.Status = 'Active'
+          AND roleObject.IsSystem = 1 AND roleObject.Code = CASE member.MemberRole
+              WHEN 'Owner' THEN @OwnerCode WHEN 'Admin' THEN @AdminCode WHEN 'Member' THEN @MemberCode END
         """,
         SqlDataScope.Global);
 
@@ -1983,9 +1999,9 @@ internal static class IdentitySql
     public static readonly SqlStatement FindProfileByIdentity = new(
         "identity.find_profile_by_verified_identity",
         """
-        SELECT Id, ScopeKey, Username, DisplayName, IsActive,
+        SELECT Username, DisplayName, IsActive,
                PreferredLocale, ProfileVersion,
-               MustChangePassword, PasswordChangedAtUtc, RetiredAtUtc
+               MustChangePassword, PasswordChangedAtUtc
         FROM fn_identity_user
         WHERE Id = @UserId AND ScopeKey = @ScopeKey
         """,

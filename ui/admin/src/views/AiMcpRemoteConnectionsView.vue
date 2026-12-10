@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -12,11 +12,13 @@ import {
   ElTableColumn,
   ElTag
 } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import type { FullNetProblemDetails } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
 import PermissionGate from '../components/PermissionGate.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
+import { httpUrlRule, maxLengthRule, patternRule, requiredRule } from '../framework/art-design/validation/rules';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
   approveAiMcpRemoteTool,
@@ -42,6 +44,28 @@ const editorForm = reactive({
   endpointUrl: '',
   serviceToken: ''
 });
+const editorFormRef = ref<FormInstance>();
+const submitting = ref(false);
+
+const editorRules = computed<FormRules>(() => ({
+  connectionKey: [
+    requiredRule(t('validation.required')),
+    patternRule(/^[a-z][a-z0-9_]{0,63}$/, t('validation.invalidFormat'))
+  ],
+  displayName: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+  ],
+  endpointUrl: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(512, t('validation.maxLength', { max: 512 })),
+    httpUrlRule(t('validation.invalidUrl'))
+  ],
+  serviceToken: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(4096, t('validation.maxLength', { max: 4096 }))
+  ]
+}));
 
 function toProblem(error: unknown, fallbackKey: Parameters<typeof t>[0]): FullNetProblemDetails {
   return isFullNetProblemDetails(error)
@@ -69,8 +93,14 @@ function openCreate() {
 }
 
 async function submitCreate() {
-  loading.value = true;
+  if (submitting.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
+  submitting.value = true;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
+    loading.value = true;
     await createAiMcpRemoteConnection({
       connectionKey: editorForm.connectionKey.trim(),
       displayName: editorForm.displayName.trim(),
@@ -84,6 +114,7 @@ async function submitCreate() {
     ElMessage.error(toProblem(error, 'aiMcpRemoteConnections.saveFailed').title);
   } finally {
     loading.value = false;
+    submitting.value = false;
   }
 }
 
@@ -160,23 +191,23 @@ onMounted(() => {
     </ElCard>
 
     <ElDialog v-model="editorOpen" :title="t('aiMcpRemoteConnections.createTitle')" width="520px">
-      <ElForm label-width="120px">
-        <ElFormItem :label="t('aiMcpRemoteConnections.fieldKey')" required>
-          <ElInput v-model="editorForm.connectionKey" />
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-width="120px" scroll-to-error>
+        <ElFormItem :label="t('aiMcpRemoteConnections.fieldKey')" prop="connectionKey" required>
+          <ElInput v-model="editorForm.connectionKey" maxlength="64" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('aiMcpRemoteConnections.fieldName')" required>
-          <ElInput v-model="editorForm.displayName" />
+        <ElFormItem :label="t('aiMcpRemoteConnections.fieldName')" prop="displayName" required>
+          <ElInput v-model="editorForm.displayName" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('aiMcpRemoteConnections.fieldEndpoint')" required>
-          <ElInput v-model="editorForm.endpointUrl" />
+        <ElFormItem :label="t('aiMcpRemoteConnections.fieldEndpoint')" prop="endpointUrl" required>
+          <ElInput v-model="editorForm.endpointUrl" maxlength="512" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('aiMcpRemoteConnections.fieldServiceToken')" required>
-          <ElInput v-model="editorForm.serviceToken" type="password" show-password autocomplete="new-password" />
+        <ElFormItem :label="t('aiMcpRemoteConnections.fieldServiceToken')" prop="serviceToken" required>
+          <ElInput v-model="editorForm.serviceToken" type="password" show-password maxlength="4096" autocomplete="new-password" />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton @click="editorOpen = false">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" @click="submitCreate">{{ t('aiMcpRemoteConnections.submitCreate') }}</ElButton>
+        <ElButton type="primary" :loading="submitting" :disabled="submitting" @click="submitCreate">{{ t('aiMcpRemoteConnections.submitCreate') }}</ElButton>
       </template>
     </ElDialog>
 

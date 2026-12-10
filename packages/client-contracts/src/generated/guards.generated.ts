@@ -493,6 +493,7 @@ import type {
   InboxMessageResponse,
   InboxUnreadCountResponse,
   IndexAiKnowledgeFaqRevision,
+  InitializeTenantIdentityRequest,
   JsonElement,
   K3CloudConnectionConfigResponse,
   K3CloudDocumentSyncResponse,
@@ -827,6 +828,8 @@ import type {
   SuspendTenantRequest,
   TenantBrandingResponse,
   TenantEntitlementCatalogResponse,
+  TenantInitialAccount,
+  TenantInitialMember,
   TenantPackageOfferResponse,
   TenantPackageSummary,
   TenantQuotaUsageDiagnosticResponse,
@@ -5264,6 +5267,14 @@ function isIndexAiKnowledgeFaqRevision(value: unknown): value is IndexAiKnowledg
   return isRecord(value) && (typeof value["confirmCost"] === 'boolean') && (Number.isSafeInteger(value["expectedHeadVersion"])) && (typeof value["expectedRevisionId"] === 'string' && guidPattern.test(value["expectedRevisionId"])) && (typeof value["requestKey"] === 'string' && guidPattern.test(value["requestKey"]));
 }
 
+export function readInitializeTenantIdentityRequest(value: unknown): InitializeTenantIdentityRequest {
+  return requireValidResponse(value, isInitializeTenantIdentityRequest(value), 'initialize_tenant_identity_request') as InitializeTenantIdentityRequest;
+}
+
+function isInitializeTenantIdentityRequest(value: unknown): value is InitializeTenantIdentityRequest {
+  return isRecord(value) && (value["admin"] === undefined || ((value["admin"] === null) || (isTenantInitialAccount(value["admin"])))) && (value["currentPassword"] === undefined || ((value["currentPassword"] === null) || (typeof value["currentPassword"] === 'string'))) && (value["member"] === undefined || ((value["member"] === null) || (isTenantInitialAccount(value["member"])))) && (value["owner"] === undefined || ((value["owner"] === null) || (isTenantInitialAccount(value["owner"])))) && (value["totpCode"] === undefined || ((value["totpCode"] === null) || (typeof value["totpCode"] === 'string')));
+}
+
 export function readJsonElement(value: unknown): JsonElement {
   return requireValidResponse(value, isJsonElement(value), 'json_element') as JsonElement;
 }
@@ -8212,6 +8223,22 @@ function isTenantEntitlementCatalogResponse(value: unknown): value is TenantEnti
   return isRecord(value) && (typeof value["code"] === 'string') && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["entitlementType"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isActive"] === 'boolean') && (typeof value["name"] === 'string') && (Number.isSafeInteger(value["version"]));
 }
 
+export function readTenantInitialAccount(value: unknown): TenantInitialAccount {
+  return requireValidResponse(value, isTenantInitialAccount(value), 'tenant_initial_account') as TenantInitialAccount;
+}
+
+function isTenantInitialAccount(value: unknown): value is TenantInitialAccount {
+  return isRecord(value) && (value["email"] === undefined || ((value["email"] === null) || (typeof value["email"] === 'string'))) && (typeof value["username"] === 'string');
+}
+
+export function readTenantInitialMember(value: unknown): TenantInitialMember {
+  return requireValidResponse(value, isTenantInitialMember(value), 'tenant_initial_member') as TenantInitialMember;
+}
+
+function isTenantInitialMember(value: unknown): value is TenantInitialMember {
+  return isRecord(value) && (typeof value["memberRole"] === 'string') && (typeof value["setPasswordByEmail"] === 'boolean') && (typeof value["status"] === 'string') && (typeof value["userId"] === 'string' && guidPattern.test(value["userId"])) && (typeof value["username"] === 'string');
+}
+
 export function readTenantPackageOfferResponse(value: unknown): TenantPackageOfferResponse {
   const normalizedValue = normalizeTenantPackageOfferResponseIntegerJson(value);
   return requireValidResponse(normalizedValue, isTenantPackageOfferResponse(normalizedValue), 'tenant_package_offer_response') as TenantPackageOfferResponse;
@@ -9993,6 +10020,10 @@ export function readSettingsListHostEnumCatalogsResponse(value: unknown): Array<
 export function readSettingsListTenantDictItemsByTypeCodeResponse(value: unknown): Array<DictItemResponse> {
   const normalizedValue = (Array.isArray(value) ? value.map((item5: unknown) => normalizeDictItemResponseIntegerJson(item5)) : value);
   return requireValidResponse(normalizedValue, Array.isArray(normalizedValue) && normalizedValue.every(item15 => isDictItemResponse(item15)), 'settings_list_tenant_dict_items_by_type_code_response') as Array<DictItemResponse>;
+}
+
+export function readTenancyInitializeTenantIdentityResponse(value: unknown): Array<TenantInitialMember> {
+  return requireValidResponse(value, Array.isArray(value) && value.every(item5 => isTenantInitialMember(item5)), 'tenancy_initialize_tenant_identity_response') as Array<TenantInitialMember>;
 }
 
 export function readTenancyListEntitlementCatalogResponse(value: unknown): Array<TenantEntitlementCatalogResponse> {

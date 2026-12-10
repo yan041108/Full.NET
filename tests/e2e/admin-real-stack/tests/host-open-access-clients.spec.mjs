@@ -118,7 +118,8 @@ test('Host 管理员可在接入方应用页完成创建与轮换（清单 39 UI
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('用户名称', { exact: true }).fill(adminUser.username);
   await dialog.getByLabel('应用名称', { exact: true }).fill(displayName);
-  await dialog.getByLabel('权限代码', { exact: true }).fill('identity.users.read');
+  await dialog.getByRole('combobox', { name: '权限代码', exact: true }).fill('identity.users.read');
+  await page.getByRole('option', { name: 'identity.users.read', exact: true }).click();
   await page.getByTestId('open-access-clients-editor-submit').click();
 
   const secretCard = page.getByTestId('open-access-client-secret');

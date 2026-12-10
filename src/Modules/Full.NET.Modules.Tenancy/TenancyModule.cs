@@ -87,7 +87,7 @@ public sealed class TenancyModule : IFullNetModule
         services.TryAddScoped<
             ITransactionalDomainAuditWriter<TenancyDomainAuditWrite>,
             TenancyDomainAuditWriter>();
-        services.AddScoped<Features.ManageHostTenants.HostTenantQueryService>();
+        services.TryAddScoped<Features.ManageHostTenants.HostTenantQueryService>();
         services.TryAddScoped<IPrintingTenantProfileBindingSource, TenancyPrintingTenantProfileBindingSource>();
         services.TryAddScoped<Features.ManageHostTenants.TenantHostPackageBinder>();
         services.AddScoped<Features.ManageHostTenants.HostTenantManagementService>();
@@ -173,6 +173,8 @@ public sealed class TenancyModule : IFullNetModule
             ICommandHandler<ProvisionTenantCommand, TenantSummary>,
             Features.ProvisionTenant.Handler>();
         services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
+        // 开通编排需要查询最终状态，Migrator 的种子闭包必须能独立解析。
+        services.TryAddScoped<Features.ManageHostTenants.HostTenantQueryService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IDataSeedContributor,
             LocalTenantSeedContributor>());

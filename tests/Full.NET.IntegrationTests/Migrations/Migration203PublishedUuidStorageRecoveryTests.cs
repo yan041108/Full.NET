@@ -24,13 +24,12 @@ public sealed class Migration203PublishedUuidStorageRecoveryTests
         var runner = CreateRunner(DatabaseProvider.MySql, connectionString);
         await runner.MigrateAsync().ConfigureAwait(false);
         await using var connection = MySqlConnection(connectionString);
-        await connection.ExecuteAsync("ALTER TABLE fn_ai_model_config MODIFY COLUMN Id char(36) NOT NULL, MODIFY COLUMN TenantId char(36) NULL").ConfigureAwait(false);
+        await PrepareLegacyAiModelSchemaAsync(connection).ConfigureAwait(false);
         var id = Guid.CreateVersion7();
         await connection.ExecuteAsync(
             """
             INSERT INTO fn_ai_model_config (Id, TenantId, Name, ProviderKey, EndpointBaseUrl, ModelId, CreatedAtUtc)
             VALUES (@Id, NULL, 'upgrade', 'ollama', 'https://provider.test', 'test', UTC_TIMESTAMP(6));
-            DELETE FROM schemaversions WHERE ScriptName LIKE '%203_PublishedModuleUuidStorage.sql';
             """, new { Id = id.ToString("D").ToUpperInvariant() }).ConfigureAwait(false);
         if (interrupted)
         {
@@ -40,10 +39,18 @@ public sealed class Migration203PublishedUuidStorageRecoveryTests
                 UPDATE fn_ai_model_config SET Id = UNHEX(REPLACE(CONVERT(Id USING ascii), '-', ''));
                 """).ConfigureAwait(false);
         }
-        Assert.AreEqual(1, (await runner.MigrateAsync().ConfigureAwait(false)).ExecutedScriptCount);
+        Assert.AreEqual(2, (await runner.MigrateAsync().ConfigureAwait(false)).ExecutedScriptCount);
         Assert.AreEqual(id, await connection.QuerySingleAsync<Guid>("SELECT Id FROM fn_ai_model_config WHERE Id = @Id", new { Id = id }).ConfigureAwait(false));
         Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_ai_model_config WHERE TenantId IS NULL").ConfigureAwait(false));
         Assert.AreEqual(16, await connection.ExecuteScalarAsync<int>("SELECT OCTET_LENGTH(Id) FROM fn_ai_model_config").ConfigureAwait(false));
+        Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+            WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_ai_index_grant'
+              AND CONSTRAINT_NAME = 'FK_fn_ai_index_grant_ModelConfigId'
+              AND COLUMN_NAME = 'ModelConfigId' AND REFERENCED_TABLE_NAME = 'fn_ai_model_config'
+              AND REFERENCED_COLUMN_NAME = 'Id'
+            """).ConfigureAwait(false));
         Assert.AreEqual(0, (await runner.MigrateAsync().ConfigureAwait(false)).ExecutedScriptCount);
     }
 
@@ -55,12 +62,11 @@ public sealed class Migration203PublishedUuidStorageRecoveryTests
         var runner = CreateRunner(DatabaseProvider.MySql, connectionString);
         await runner.MigrateAsync().ConfigureAwait(false);
         await using var connection = MySqlConnection(connectionString);
+        await PrepareLegacyAiModelSchemaAsync(connection).ConfigureAwait(false);
         await connection.ExecuteAsync(
             """
-            ALTER TABLE fn_ai_model_config MODIFY COLUMN Id char(36) NOT NULL;
             INSERT INTO fn_ai_model_config (Id, TenantId, Name, ProviderKey, EndpointBaseUrl, ModelId, CreatedAtUtc)
             VALUES ('invalid-uuid', NULL, 'invalid', 'ollama', 'https://provider.test', 'test', UTC_TIMESTAMP(6));
-            DELETE FROM schemaversions WHERE ScriptName LIKE '%203_PublishedModuleUuidStorage.sql';
             """).ConfigureAwait(false);
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => runner.MigrateAsync());
         Assert.AreEqual("invalid-uuid", await connection.QuerySingleAsync<string>("SELECT Id FROM fn_ai_model_config").ConfigureAwait(false));
@@ -201,6 +207,15 @@ public sealed class Migration203PublishedUuidStorageRecoveryTests
             """).ConfigureAwait(false));
         Assert.AreEqual(0, (await runner.MigrateAsync().ConfigureAwait(false)).ExecutedScriptCount);
     }
+
+    /// <summary>在隔离库恢复 203 前的列形状，后续由正式 272 迁移重新建立依赖外键。</summary>
+    private static Task<int> PrepareLegacyAiModelSchemaAsync(MySqlConnection connection) => connection.ExecuteAsync(
+        """
+        ALTER TABLE fn_ai_index_grant DROP FOREIGN KEY FK_fn_ai_index_grant_ModelConfigId;
+        ALTER TABLE fn_ai_model_config MODIFY COLUMN Id char(36) NOT NULL, MODIFY COLUMN TenantId char(36) NULL;
+        DELETE FROM schemaversions
+        WHERE ScriptName LIKE '%203_PublishedModuleUuidStorage.sql' OR ScriptName LIKE '%272_AiKnowledgeIndexGrants.sql';
+        """);
 
     /// <summary>创建使用标准 Binary16 Guid 字节序的测试连接。</summary>
     /// <param name="connectionString">隔离测试库连接字符串。</param>

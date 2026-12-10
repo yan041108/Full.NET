@@ -117,6 +117,10 @@ public sealed class IdentityModule : IFullNetModule
             Microsoft.AspNetCore.Identity.IPasswordHasher<IdentityUser>,
             Microsoft.AspNetCore.Identity.PasswordHasher<IdentityUser>>();
         services.TryAddScoped<IIdentityBootstrapService, IdentityBootstrapService>();
+        // 迁移宿主也会解析租户种子编排；默认角色初始化只依赖数据服务。
+        services.TryAddScoped<Features.Bootstrap.TenantDefaultRoleInitializer>();
+        services.TryAddScoped<ITenantDefaultRoleInitializer>(provider =>
+            provider.GetRequiredService<Features.Bootstrap.TenantDefaultRoleInitializer>());
         AddHostNavigationCatalogSeedClosure(services);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IDataSeedContributor,

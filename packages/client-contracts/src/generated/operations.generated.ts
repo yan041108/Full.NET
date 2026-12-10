@@ -494,6 +494,7 @@ import type {
   InboxMessageResponse,
   InboxUnreadCountResponse,
   IndexAiKnowledgeFaqRevision,
+  InitializeTenantIdentityRequest,
   JsonElement,
   K3CloudConnectionConfigResponse,
   K3CloudDocumentSyncResponse,
@@ -828,6 +829,8 @@ import type {
   SuspendTenantRequest,
   TenantBrandingResponse,
   TenantEntitlementCatalogResponse,
+  TenantInitialAccount,
+  TenantInitialMember,
   TenantPackageOfferResponse,
   TenantPackageSummary,
   TenantQuotaUsageDiagnosticResponse,
@@ -1406,6 +1409,7 @@ import {
   readSubscriptionCheckoutResponse,
   readSubscriptionFulfillmentStatusResponse,
   readSuperAdministratorChangeResponse,
+  readTenancyInitializeTenantIdentityResponse,
   readTenancyListEntitlementCatalogResponse,
   readTenantBrandingResponse,
   readTenantPackageOfferResponse,
@@ -17455,6 +17459,27 @@ export async function tenancyGetTenantSubscription(
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readTenantSubscriptionResponse(value);
+}
+
+export interface TenancyInitializeTenantIdentityParameters {
+  readonly tenantId: string;
+  readonly body: InitializeTenantIdentityRequest;
+}
+
+export async function tenancyInitializeTenantIdentity(
+  http: HttpClient,
+  parameters: TenancyInitializeTenantIdentityParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<Array<TenantInitialMember>> {
+  const path = `/api/v1/tenancy/tenants/${encodeURIComponent(String(parameters.tenantId))}/initialize-identity`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readTenancyInitializeTenantIdentityResponse(value);
 }
 
 export interface TenancyListEntitlementCatalogParameters {

@@ -14,7 +14,8 @@
 .art-login-left {
   position: relative;
   box-sizing: border-box;
-  width: min(65vw, 920px);
+  flex-shrink: 0;
+  width: min(46vw, 760px);
   min-height: 100vh;
   padding: 24px;
   overflow: hidden;
@@ -89,15 +90,26 @@
 
 .art-login-left__visual {
   position: absolute;
-  inset: 12% 0 18%;
+  top: 50%;
+  left: 50%;
   z-index: 1;
-  width: 42%;
-  margin: auto;
-  border-radius: 24px;
+  display: grid;
+  place-items: center;
+  width: min(62%, 360px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -65%) rotate(-6deg);
+  border-radius: 40px;
+  color: var(--art-theme-color);
+  box-shadow: 0 24px 70px rgb(64 158 255 / 10%);
   background:
     radial-gradient(circle at 30% 30%, rgb(64 158 255 / 18%), transparent 55%),
     linear-gradient(145deg, rgb(64 158 255 / 10%), rgb(64 158 255 / 4%));
   border: 1px solid rgb(64 158 255 / 12%);
+}
+
+.art-login-left__visual svg {
+  width: 46%;
+  transform: rotate(6deg);
 }
 
 .art-login-left__decor {

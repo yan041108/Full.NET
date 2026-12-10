@@ -10,6 +10,7 @@ const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
 beforeEach(() => {
   setActivePinia(createPinia());
   useAdminI18n().setLocale('zh-CN');
+  vi.spyOn(document, 'cookie', 'get').mockReturnValue('fullnet-csrf=test-session-csrf');
 });
 
 afterEach(() => {

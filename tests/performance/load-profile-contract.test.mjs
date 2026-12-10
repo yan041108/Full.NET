@@ -5,6 +5,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import './cache-recovery-scenario.test.mjs';
+import './read-heavy-scenario.test.mjs';
+import './read-in-flight.test.mjs';
+import './read-capacity-run.test.mjs';
+import './read-span-in-flight.test.mjs';
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -118,6 +122,10 @@ test('k6 TestRun supports local Kubernetes and marks unmeasured capacity', async
   assert.ok(yaml.includes('Capacity-not-verified'));
   assert.ok(yaml.includes('local Kubernetes'));
   assert.ok(!yaml.toLowerCase().includes('github.com/actions'));
+  assert.match(yaml, /name: fullnet-k6-scripts\s+file: archive\.tar/);
+  assert.match(yaml, /name: FULLNET_READ_REQUIRE_TARGET\s+value: "1"/);
+  assert.match(yaml, /name: FULLNET_READ_BEARER_TOKEN\s+valueFrom:\s+secretKeyRef:\s+name: fullnet-k6-read\s+key: bearer-token/);
+  assert.match(yaml, /name: FULLNET_READ_ACCOUNTS_JSON\s+valueFrom:\s+secretKeyRef:\s+name: fullnet-k6-read\s+key: accounts-json\s+optional: true/);
 
   const packageJson = JSON.parse(await read('package.json'));
   assert.equal(

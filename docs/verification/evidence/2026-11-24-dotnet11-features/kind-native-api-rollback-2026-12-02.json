@@ -1,0 +1,68 @@
+{
+  "scope": "isolated kind, actual Full.NET API Helm Chart and Linux x64 Native AOT binary, Development profile; SQL Server and separate Cache/Realtime Redis",
+  "baselineRevision": 1,
+  "failedRevision": 2,
+  "failedUpgradeExit": 1,
+  "rollbackRevision": 3,
+  "failureProbe": {
+    "podReady": false,
+    "startupValidation": "OptionsValidationException",
+    "missingConfiguredArchiveDirectory": true
+  },
+  "before": [
+    {
+      "name": "fullnet-rollback-fullnet-api-666b94b944-72jbk",
+      "uid": "2541b880-f5cb-43be-9532-e9ee0c7bc1ed",
+      "readyStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "name": "fullnet-rollback-fullnet-api-666b94b944-jt5hd",
+      "uid": "e4728ed9-9c0e-4605-a517-853fb3b918ea",
+      "readyStatus": 200,
+      "meStatus": 200
+    }
+  ],
+  "during": [
+    {
+      "name": "fullnet-rollback-fullnet-api-666b94b944-72jbk",
+      "uid": "2541b880-f5cb-43be-9532-e9ee0c7bc1ed",
+      "readyStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "name": "fullnet-rollback-fullnet-api-666b94b944-jt5hd",
+      "uid": "e4728ed9-9c0e-4605-a517-853fb3b918ea",
+      "readyStatus": 200,
+      "meStatus": 200
+    }
+  ],
+  "after": [
+    {
+      "name": "fullnet-rollback-fullnet-api-6fb9765b95-5mb7d",
+      "uid": "fcb337eb-b633-4cbc-9300-7c1e2cabd7df",
+      "readyStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "name": "fullnet-rollback-fullnet-api-6fb9765b95-h8jx2",
+      "uid": "1cd5bc1d-7958-4c5c-a0d2-f72ecb5cdc72",
+      "readyStatus": 200,
+      "meStatus": 200
+    }
+  ],
+  "rotation": {
+    "refreshStatus": 200,
+    "replacementMeStatus": 200
+  },
+  "nativeElfSha256": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+  "bothPodsReplacedAfterRollback": true,
+  "fixtureApiImageId": "sha256:1ce77c4fc6ff637b860416f8cb6ce82573857e1118c5b7382b6d41297b6c88dc",
+  "kubernetes": "v1.35.0",
+  "kind": "0.31.0",
+  "helm": "v4.3.1+gc0d08d0",
+  "remainingFixtureNodes": [],
+  "defaultKubeconfigContextCount": 0,
+  "chartTemplateSha256": "f42a933074e98c97e237f76fe741727cbe0d2fb072a2641dcfbb30daec5a6eae",
+  "localValuesSha256": "606f3c762bbcba14335ea9f4bd3d868059f4a2fb5804392c51f6a2263c9f086f"
+}

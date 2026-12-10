@@ -1,0 +1,273 @@
+{
+  "images": {
+    "prometheus": "prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e",
+    "collector": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.163.1@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806"
+  },
+  "helm": "v4.3.1+gc0d08d0",
+  "series": [
+    {
+      "metric": {
+        "__name__": "dotnet_cache_estimated_size_ratio",
+        "cluster": "cache-probe",
+        "dotnet_cache_name": "fullnet-fusion-l1",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+        "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+      },
+      "value": [
+        1796212104.206,
+        "3"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "dotnet_cache_evictions_total",
+        "cluster": "cache-probe",
+        "dotnet_cache_name": "fullnet-fusion-l1",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+        "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+      },
+      "value": [
+        1796212104.206,
+        "1"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "fullnet_cache_runtime_events_total",
+        "cluster": "cache-probe",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "layer": "l1",
+        "operation": "hit",
+        "otel_scope_name": "Full.NET.Caching.Reliability",
+        "result": "fresh"
+      },
+      "value": [
+        1796212104.206,
+        "5"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "fullnet_cache_runtime_events_total",
+        "cluster": "cache-probe",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "layer": "l1",
+        "operation": "miss",
+        "otel_scope_name": "Full.NET.Caching.Reliability",
+        "result": "miss"
+      },
+      "value": [
+        1796212104.206,
+        "10"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "dotnet_cache_requests_total",
+        "cluster": "cache-probe",
+        "dotnet_cache_name": "fullnet-fusion-l1",
+        "dotnet_cache_request_result": "miss",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+        "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+      },
+      "value": [
+        1796212104.206,
+        "10"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "dotnet_cache_entries",
+        "cluster": "cache-probe",
+        "dotnet_cache_name": "fullnet-fusion-l1",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+        "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+      },
+      "value": [
+        1796212104.206,
+        "3"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "fullnet_cache_runtime_events_total",
+        "cluster": "cache-probe",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "layer": "factory",
+        "operation": "foreground",
+        "otel_scope_name": "Full.NET.Caching.Reliability",
+        "result": "success"
+      },
+      "value": [
+        1796212104.206,
+        "2"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "dotnet_cache_requests_total",
+        "cluster": "cache-probe",
+        "dotnet_cache_name": "fullnet-fusion-l1",
+        "dotnet_cache_request_result": "hit",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+        "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+      },
+      "value": [
+        1796212104.206,
+        "5"
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "fullnet_cache_runtime_events_total",
+        "cluster": "cache-probe",
+        "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+        "job": "fullnet-cache-l1-probe",
+        "layer": "l1",
+        "operation": "eviction",
+        "otel_scope_name": "Full.NET.Caching.Reliability",
+        "result": "expired"
+      },
+      "value": [
+        1796212104.206,
+        "1"
+      ]
+    }
+  ],
+  "dashboard": [
+    {
+      "panel": "L1 cache hit ratio",
+      "expression": "sum by (cluster, job) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\",dotnet_cache_request_result=\"hit\"}[5m])) / (sum by (cluster, job) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\",dotnet_cache_request_result=~\"hit|miss\"}[5m])) > 0)",
+      "values": [
+        {
+          "metric": {
+            "cluster": "cache-probe",
+            "job": "fullnet-cache-l1-probe"
+          },
+          "value": [
+            1796212104.215,
+            "0.4444444444444445"
+          ]
+        }
+      ]
+    },
+    {
+      "panel": "L1 cache requests and evictions",
+      "expression": "sum by (cluster, job, dotnet_cache_request_result) (rate(dotnet_cache_requests_total{dotnet_cache_name=\"fullnet-fusion-l1\"}[5m]))",
+      "values": [
+        {
+          "metric": {
+            "cluster": "cache-probe",
+            "dotnet_cache_request_result": "miss",
+            "job": "fullnet-cache-l1-probe"
+          },
+          "value": [
+            1796212104.221,
+            "0.020000000000000004"
+          ]
+        },
+        {
+          "metric": {
+            "cluster": "cache-probe",
+            "dotnet_cache_request_result": "hit",
+            "job": "fullnet-cache-l1-probe"
+          },
+          "value": [
+            1796212104.221,
+            "0.016000000000000004"
+          ]
+        }
+      ]
+    },
+    {
+      "panel": "L1 cache requests and evictions",
+      "expression": "sum by (cluster, job) (rate(dotnet_cache_evictions_total{dotnet_cache_name=\"fullnet-fusion-l1\"}[5m]))",
+      "values": [
+        {
+          "metric": {
+            "cluster": "cache-probe",
+            "job": "fullnet-cache-l1-probe"
+          },
+          "value": [
+            1796212104.236,
+            "0.003666666666666667"
+          ]
+        }
+      ]
+    },
+    {
+      "panel": "L1 cache entries / capacity weight",
+      "expression": "dotnet_cache_entries{dotnet_cache_name=\"fullnet-fusion-l1\"}",
+      "values": [
+        {
+          "metric": {
+            "__name__": "dotnet_cache_entries",
+            "cluster": "cache-probe",
+            "dotnet_cache_name": "fullnet-fusion-l1",
+            "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+            "job": "fullnet-cache-l1-probe",
+            "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+            "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+          },
+          "value": [
+            1796212104.251,
+            "3"
+          ]
+        }
+      ]
+    },
+    {
+      "panel": "L1 cache entries / capacity weight",
+      "expression": "dotnet_cache_estimated_size_ratio{dotnet_cache_name=\"fullnet-fusion-l1\"}",
+      "values": [
+        {
+          "metric": {
+            "__name__": "dotnet_cache_estimated_size_ratio",
+            "cluster": "cache-probe",
+            "dotnet_cache_name": "fullnet-fusion-l1",
+            "instance": "01a23695-1d48-71df-889b-07cda0add5d9",
+            "job": "fullnet-cache-l1-probe",
+            "otel_scope_dotnet_cache_name": "fullnet-fusion-l1",
+            "otel_scope_name": "Microsoft.Extensions.Caching.Memory.MemoryCache"
+          },
+          "value": [
+            1796212104.267,
+            "3"
+          ]
+        }
+      ]
+    }
+  ],
+  "expectedHitRatio": [
+    {
+      "metric": {},
+      "value": [
+        1796212104.282,
+        "0.4444444444444445"
+      ]
+    }
+  ],
+  "totalRate": [
+    {
+      "metric": {},
+      "value": [
+        1796212104.298,
+        "0.036000000000000004"
+      ]
+    }
+  ],
+  "remaining": ""
+}

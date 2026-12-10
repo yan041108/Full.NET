@@ -15,6 +15,8 @@ namespace Full.NET.Modules.Tenancy.Serialization;
 [JsonSerializable(typeof(ChangeTenantContextRequest))]
 [JsonSerializable(typeof(TenantContextTokenResponse))]
 [JsonSerializable(typeof(ProvisionTenantRequest))]
+[JsonSerializable(typeof(InitializeTenantIdentityRequest))]
+[JsonSerializable(typeof(TenantInitialMember[]))]
 [JsonSerializable(typeof(UpdateHostTenantRequest))]
 [JsonSerializable(typeof(AssignHostTenantPackageRequest))]
 [JsonSerializable(typeof(HostTenantMembersPageResponse))]

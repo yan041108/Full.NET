@@ -14,6 +14,7 @@ import {
   ElTable,
   ElTableColumn
 } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import {
   isFullNetProblemDetails,
   type FullNetProblemDetails,
@@ -27,6 +28,7 @@ import EnterpriseRequestReadDetail from '../components/EnterpriseRequestReadDeta
 import QuerySchemePanel from '../components/QuerySchemePanel.vue';
 import { defaultEnterpriseRequestQuery, enterpriseRequestQueryHttp } from './enterprise-requests/enterprise-request-query';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
+import { maxLengthRule, patternRule, requiredRule } from '../framework/art-design/validation/rules';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { enterpriseEditorText } from '../i18n/enterprise-request-editor';
 import { enterpriseDeliveryText } from '../i18n/enterprise-request-delivery';
@@ -104,6 +106,44 @@ const editForm = reactive({
   totalAmount: '0',
   applicantUserId: ''
 });
+const createFormRef = ref<FormInstance>();
+const editFormRef = ref<FormInstance>();
+const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const amountPattern = /^\d+(\.\d+)?$/;
+const createRules = computed<FormRules>(() => ({
+  organizationUnitId: [
+    requiredRule(t('validation.required')),
+    patternRule(guidPattern, t('validation.invalidGuid'))
+  ],
+  requestNumber: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(64, t('validation.maxLength', { max: 64 }))
+  ],
+  title: [requiredRule(t('validation.required'))],
+  totalAmount: [
+    requiredRule(t('validation.required')),
+    patternRule(amountPattern, t('validation.invalidFormat'))
+  ],
+  applicantUserId: [
+    requiredRule(t('validation.required')),
+    patternRule(guidPattern, t('validation.invalidGuid'))
+  ]
+}));
+const editRules = computed<FormRules>(() => ({
+  requestNumber: [
+    requiredRule(t('validation.required')),
+    maxLengthRule(64, t('validation.maxLength', { max: 64 }))
+  ],
+  title: [requiredRule(t('validation.required'))],
+  totalAmount: [
+    requiredRule(t('validation.required')),
+    patternRule(amountPattern, t('validation.invalidFormat'))
+  ],
+  applicantUserId: [
+    requiredRule(t('validation.required')),
+    patternRule(guidPattern, t('validation.invalidGuid'))
+  ]
+}));
 type EditorMutation = {epoch:number;context:string;requestNumber:string;recordId?:string;kind:'create'|'update'|'submit'|'delete'};
 const editorEpoch = ref(0), editorBlocked = reactive(new Map<string,EditorMutation>());
 const editorContext = () => JSON.stringify([session.currentUser?.id, session.currentUser?.sessionId, session.currentUser?.tenantId]);
@@ -111,6 +151,7 @@ const editorUnconfirmed = computed(() => editorBlocked.has(editorContext()));
 const blockedOperation=computed(()=>editorBlocked.get(editorContext()));
 const blockedOperationLabel=computed(()=>blockedOperation.value?t(({create:'enterpriseRequests.create',update:'enterpriseRequests.edit',submit:'enterpriseRequests.submit',delete:'enterpriseRequests.delete'} as const)[blockedOperation.value.kind]):'');
 let editorMutation: EditorMutation | undefined;
+let submitting = false;
 const commandConfirmation=ref<{kind:'submit'|'delete';row:EnterpriseRequestResponse;epoch:number;scope:number;context:string}>();
 function clearEditorInputs() {
   Object.assign(createForm, {organizationUnitId:'',requestNumber:'',title:'',status:'Draft',totalAmount:'0',applicantUserId:''});
@@ -241,19 +282,37 @@ function openEdit(row: EnterpriseRequestResponse): void {
 }
 
 async function submitCreate(): Promise<void> {
-  if(!createOpen.value||editorUnconfirmed.value||changing.value||session.switching||!pageActive.value||!canCreate.value)return;
-  const mutation:EditorMutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:createForm.requestNumber.slice(0,128),kind:'create'};editorMutation=mutation;
-  try {const succeeded=await create({...createForm,status:'Draft'});if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())createOpen.value=false;}
-  finally {if(editorMutation===mutation)editorMutation=undefined;}
+  if(!createOpen.value||editorUnconfirmed.value||changing.value||session.switching||!pageActive.value||!canCreate.value||submitting)return;
+  const form = createFormRef.value;
+  if (!form) return;
+  submitting = true;
+  let mutation: EditorMutation | undefined;
+  try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !createOpen.value) return;
+    mutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:createForm.requestNumber.slice(0,128),kind:'create'};editorMutation=mutation;
+    const succeeded=await create({...createForm,status:'Draft'});
+    if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())createOpen.value=false;
+  }
+  finally {if(mutation&&editorMutation===mutation)editorMutation=undefined;submitting=false;}
 }
 
 async function submitEdit(): Promise<void> {
-  if (!editing.value||!editOpen.value||editorUnconfirmed.value||changing.value||session.switching||!pageActive.value||!canUpdate.value) {
+  if (!editing.value||!editOpen.value||editorUnconfirmed.value||changing.value||session.switching||!pageActive.value||!canUpdate.value||submitting) {
     return;
   }
-  const mutation:EditorMutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:editForm.requestNumber.slice(0,128),recordId:editing.value.id,kind:'update'};editorMutation=mutation;
-  try {const succeeded=await update(editing.value,{...editForm});if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())editOpen.value=false;}
-  finally {if(editorMutation===mutation)editorMutation=undefined;}
+  const form = editFormRef.value;
+  if (!form) return;
+  submitting = true;
+  let mutation: EditorMutation | undefined;
+  try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editOpen.value) return;
+    mutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:editForm.requestNumber.slice(0,128),recordId:editing.value.id,kind:'update'};editorMutation=mutation;
+    const succeeded=await update(editing.value,{...editForm});
+    if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())editOpen.value=false;
+  }
+  finally {if(mutation&&editorMutation===mutation)editorMutation=undefined;submitting=false;}
 }
 
 /** 确认只接受本次列表中仍为原修订的草稿；URL、旧按钮和客户端状态不能代替业务权威判断。 */
@@ -387,23 +446,23 @@ const commandControls=computed(()=>{
       </template>
     </el-dialog>
     <el-dialog :model-value="createOpen" v-on="{'update:modelValue':editorControls.createUpdate}" :title="t('enterpriseRequests.create')" width="min(720px, calc(100vw - 32px))">
-      <el-form label-width="120px" :disabled="changing">
-      <el-form-item :label="editorText('organization')">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px" :disabled="changing" scroll-to-error>
+      <el-form-item :label="editorText('organization')" prop="organizationUnitId" required>
         <el-input v-model="createForm.organizationUnitId" />
       </el-form-item>
-      <el-form-item :label="editorText('number')">
-        <el-input v-model="createForm.requestNumber" />
+      <el-form-item :label="editorText('number')" prop="requestNumber" required>
+        <el-input v-model="createForm.requestNumber" maxlength="64" />
       </el-form-item>
-      <el-form-item :label="editorText('subject')">
+      <el-form-item :label="editorText('subject')" prop="title" required>
         <el-input v-model="createForm.title" />
       </el-form-item>
       <el-form-item :label="t('enterpriseRequests.requestStatus')">
         <el-input :model-value="requestStatusLabel('Draft',t)" disabled />
       </el-form-item>
-      <el-form-item :label="editorText('total')">
+      <el-form-item :label="editorText('total')" prop="totalAmount" required>
         <el-input v-model="createForm.totalAmount" />
       </el-form-item>
-      <el-form-item :label="editorText('applicant')">
+      <el-form-item :label="editorText('applicant')" prop="applicantUserId" required>
         <el-input v-model="createForm.applicantUserId" />
       </el-form-item>
       </el-form>
@@ -413,20 +472,20 @@ const commandControls=computed(()=>{
       </template>
     </el-dialog>
     <el-dialog :model-value="editOpen" v-on="{'update:modelValue':editorControls.editUpdate}" :title="t('enterpriseRequests.edit')" width="min(720px, calc(100vw - 32px))">
-      <el-form label-width="120px" :disabled="changing">
-      <el-form-item :label="editorText('number')">
-        <el-input v-model="editForm.requestNumber" />
+      <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="120px" :disabled="changing" scroll-to-error>
+      <el-form-item :label="editorText('number')" prop="requestNumber" required>
+        <el-input v-model="editForm.requestNumber" maxlength="64" />
       </el-form-item>
-      <el-form-item :label="editorText('subject')">
+      <el-form-item :label="editorText('subject')" prop="title" required>
         <el-input v-model="editForm.title" />
       </el-form-item>
       <el-form-item :label="t('enterpriseRequests.requestStatus')">
         <el-input :model-value="requestStatusLabel(editForm.status,t)" disabled />
       </el-form-item>
-      <el-form-item :label="editorText('total')">
+      <el-form-item :label="editorText('total')" prop="totalAmount" required>
         <el-input v-model="editForm.totalAmount" />
       </el-form-item>
-      <el-form-item :label="editorText('applicant')">
+      <el-form-item :label="editorText('applicant')" prop="applicantUserId" required>
         <el-input v-model="editForm.applicantUserId" />
       </el-form-item>
       </el-form>

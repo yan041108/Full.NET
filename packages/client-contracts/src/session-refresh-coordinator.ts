@@ -1,9 +1,14 @@
+import { isTokenResponse, type TokenResponse } from './identity.js';
+
 export type SessionRefreshCoordinatorMessage =
   | { type: 'refresh-complete'; success: boolean; sourceId: string }
-  | { type: 'session-cleared'; sourceId: string };
+  | { type: 'session-cleared'; sourceId: string }
+  | { type: 'password-session-rotated'; sourceId: string; previousCsrf: string; currentCsrf: string; token: TokenResponse };
 
 export interface SessionRefreshCoordinator {
   readonly tabId: string;
+  /** 同源内存消息只向已持有同一 Cookie 代次的标签交接最新访问令牌。 */
+  notifyPasswordSessionRotated?(previousCsrf: string, currentCsrf: string, token: TokenResponse): void;
   /** 通知引起的跟随刷新须关闭完成广播，保留互斥而不触发标签页回环。 */
   runExclusive<T>(operation: () => Promise<T>, options?: { broadcastCompletion?: boolean }): Promise<T>;
   notifySessionCleared(): void;
@@ -169,6 +174,11 @@ function isSessionRefreshCoordinatorMessage(
     return false;
   }
 
+  if (message.type === 'password-session-rotated') {
+    return typeof message.previousCsrf === 'string' && message.previousCsrf.length > 0
+      && typeof message.currentCsrf === 'string' && message.currentCsrf.length > 0
+      && message.previousCsrf !== message.currentCsrf && isTokenResponse(message.token);
+  }
   return message.type === 'session-cleared'
     || (message.type === 'refresh-complete'
       && typeof message.success === 'boolean');
@@ -176,7 +186,7 @@ function isSessionRefreshCoordinatorMessage(
 
 /**
  * 浏览器跨 Tab 会话刷新协调器：优先使用 Web Locks；不支持时用 localStorage
- * 共享短租约，BroadcastChannel 只负责传播退出与完成信号。
+ * 共享短租约。BroadcastChannel 传递退出及内存中的轮换交接，凭据不落存储。
  */
 export function createSessionRefreshCoordinator(
   options: SessionRefreshCoordinatorOptions = {}
@@ -266,6 +276,9 @@ export function createSessionRefreshCoordinator(
     tabId,
     runExclusive,
     notifySessionCleared,
+    notifyPasswordSessionRotated(previousCsrf, currentCsrf, token) {
+      publish({ type: 'password-session-rotated', sourceId: tabId, previousCsrf, currentCsrf, token });
+    },
     subscribe,
     dispose
   };

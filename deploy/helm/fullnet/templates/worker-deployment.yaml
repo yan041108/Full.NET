@@ -8,7 +8,9 @@ metadata:
     {{- include "fullnet.labels" . | nindent 4 }}
     app.kubernetes.io/component: worker
 spec:
+{{- if not .Values.worker.hpa.enabled }}
   replicas: {{ .Values.worker.replicaCount }}
+{{- end }}
   strategy:
 {{- if .Values.logging.localFile.enabled }}
     type: Recreate
@@ -24,6 +26,9 @@ spec:
       app.kubernetes.io/component: worker
   template:
     metadata:
+      annotations:
+        # 环境变量仅在 Pod 启动时注入，Chart 自管配置变更必须触发滚动更新。
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | quote }}
       labels:
         {{- include "fullnet.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: worker
@@ -201,6 +206,8 @@ spec:
       {{- if .Values.worker.topologySpreadConstraints.enabled }}
       topologySpreadConstraints:
         - maxSkew: {{ .Values.worker.topologySpreadConstraints.maxSkew }}
+          # 仅比较当前 ReplicaSet，避免旧副本退出后新副本集中到同一节点。
+          matchLabelKeys: [pod-template-hash]
           topologyKey: {{ .Values.worker.topologySpreadConstraints.topologyKey }}
           whenUnsatisfiable: {{ .Values.worker.topologySpreadConstraints.whenUnsatisfiable }}
           labelSelector:

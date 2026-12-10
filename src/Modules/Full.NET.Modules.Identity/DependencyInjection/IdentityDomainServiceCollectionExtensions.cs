@@ -110,6 +110,9 @@ internal static class IdentityDomainServiceCollectionExtensions
         services.TryAddScoped<TenantMembershipManagementService>();
         services.TryAddScoped<Features.ManageTenantOwnership.TenantOwnerAccountGuard>();
         services.TryAddScoped<Features.ManageTenantOwnership.TenantOwnershipService>();
+        services.TryAddScoped<ITenantIdentityBootstrap, Features.Bootstrap.TenantIdentityBootstrap>();
+        services.TryAddScoped<Features.Bootstrap.TenantDefaultRoleInitializer>();
+        services.TryAddScoped<ITenantDefaultRoleInitializer>(services => services.GetRequiredService<Features.Bootstrap.TenantDefaultRoleInitializer>());
         services.TryAddScoped<MfaRecoveryCodeService>();
         services.TryAddScoped<TenantMemberProvisionService>();
         services.TryAddScoped<AcceptTenantInvitationService>();

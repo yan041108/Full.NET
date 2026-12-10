@@ -8,7 +8,9 @@ import {
   ElInput,
   ElMessage,
   ElMessageBox,
+  ElOption,
   ElPagination,
+  ElSelect,
   ElTable,
   ElTableColumn,
   ElTag
@@ -25,6 +27,8 @@ import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vu
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
 import OpenAccessClientDetailDrawer from './components/OpenAccessClientDetailDrawer.vue';
 import PermissionGate from '../components/PermissionGate.vue';
+import { useSessionStore } from '../auth/session';
+import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
   createOpenAccessClient,
@@ -41,6 +45,9 @@ type EditorMode = 'create' | 'edit';
 const USERNAME_PATTERN = /^.{3,128}$/u;
 
 const { t } = useAdminI18n();
+const session = useSessionStore();
+// 以服务端会话中的权限作为候选，绑定用户及权限变动由保存接口复核。
+const permissionOptions = computed(() => [...new Set(session.currentUser?.permissions)].sort());
 const items = ref<OpenAccessClient[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -61,14 +68,14 @@ const editorForm = reactive({
   name: '',
   description: '',
   remark: '',
-  permissionsText: '',
+  permissions: [] as string[],
   expiresAt: '',
   dailyRequestQuota: ''
 });
 const fieldErrors = reactive({
   username: '',
   name: '',
-  permissionsText: ''
+  permissions: ''
 });
 const secret = ref('');
 
@@ -138,7 +145,7 @@ function openCreate() {
   editorForm.name = '';
   editorForm.description = '';
   editorForm.remark = '';
-  editorForm.permissionsText = '';
+  editorForm.permissions = [];
   editorForm.expiresAt = '';
   editorForm.dailyRequestQuota = '';
   clearFieldErrors();
@@ -148,13 +155,13 @@ function openCreate() {
 function clearFieldErrors(): void {
   fieldErrors.username = '';
   fieldErrors.name = '';
-  fieldErrors.permissionsText = '';
+  fieldErrors.permissions = '';
 }
 
 function validateEditorForm(): boolean {
   fieldErrors.username = '';
   fieldErrors.name = '';
-  fieldErrors.permissionsText = '';
+  fieldErrors.permissions = '';
 
   if (editorMode.value === 'create') {
     const username = editorForm.username.trim();
@@ -169,11 +176,11 @@ function validateEditorForm(): boolean {
     fieldErrors.name = t('openAccessClients.nameRequired');
   }
 
-  if (parsePermissions().length === 0) {
-    fieldErrors.permissionsText = t('openAccessClients.permissionsRequired');
+  if (editorForm.permissions.length === 0) {
+    fieldErrors.permissions = t('openAccessClients.permissionsRequired');
   }
 
-  return !fieldErrors.username && !fieldErrors.name && !fieldErrors.permissionsText;
+  return !fieldErrors.username && !fieldErrors.name && !fieldErrors.permissions;
 }
 
 function openDetail(row: OpenAccessClient) {
@@ -188,18 +195,11 @@ function openEdit(row: OpenAccessClient) {
   editorForm.name = row.name;
   editorForm.description = row.description ?? '';
   editorForm.remark = row.remark ?? '';
-  editorForm.permissionsText = row.permissions.join('\n');
+  editorForm.permissions = [...row.permissions];
   editorForm.expiresAt = row.expiresAtUtc ?? '';
   editorForm.dailyRequestQuota = row.dailyRequestQuota?.toString() ?? '';
   clearFieldErrors();
   editorOpen.value = true;
-}
-
-function parsePermissions(): string[] {
-  return editorForm.permissionsText
-    .split(/[\n,]+/u)
-    .map((item) => item.trim())
-    .filter(Boolean);
 }
 
 function parseDailyRequestQuota(): number | null {
@@ -213,14 +213,14 @@ function parseDailyRequestQuota(): number | null {
 
 async function submitEditor() {
   if (!validateEditorForm()) {
-    ElMessage.warning(t('openAccessClients.formInvalid'));
+    showWarning(t('openAccessClients.formInvalid'));
     return;
   }
 
   changing.value = true;
   problem.value = undefined;
   try {
-    const permissions = parsePermissions();
+    const permissions = [...editorForm.permissions];
     if (editorMode.value === 'create') {
       const created = await createOpenAccessClient({
         username: editorForm.username.trim(),
@@ -232,7 +232,7 @@ async function submitEditor() {
         dailyRequestQuota: parseDailyRequestQuota()
       });
       secret.value = created.secret;
-      ElMessage.success(t('openAccessClients.createSuccess'));
+      showSuccess(t('openAccessClients.createSuccess'));
     } else if (editingClient.value) {
       await updateOpenAccessClient(editingClient.value.id, {
         name: editorForm.name.trim(),
@@ -243,12 +243,12 @@ async function submitEditor() {
         dailyRequestQuota: parseDailyRequestQuota(),
         version: editingClient.value.version
       });
-      ElMessage.success(t('openAccessClients.updateSuccess'));
+      showSuccess(t('openAccessClients.updateSuccess'));
     }
     editorOpen.value = false;
     await load();
   } catch (error) {
-    problem.value = toProblem(error);
+    showProblem(error, t('openAccessClients.operationFailed'));
   } finally {
     changing.value = false;
   }
@@ -480,14 +480,23 @@ onMounted(() => {
         <el-form-item
           :label="t('openAccessClients.fieldPermissions')"
           required
-          :error="fieldErrors.permissionsText || undefined"
+          :error="fieldErrors.permissions || undefined"
         >
-          <el-input
-            v-model="editorForm.permissionsText"
-            type="textarea"
-            :rows="4"
+          <el-select
+            v-model="editorForm.permissions"
+            class="open-access-clients-permission-select"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :disabled="changing"
+            :aria-label="t('openAccessClients.fieldPermissions')"
             :placeholder="t('openAccessClients.permissionsHint')"
-          />
+            translate="no"
+            @change="fieldErrors.permissions = ''"
+          >
+            <el-option v-for="code in permissionOptions" :key="code" :label="code" :value="code" />
+          </el-select>
         </el-form-item>
         <el-form-item :label="t('openAccessClients.fieldExpiresAt')">
           <el-input v-model="editorForm.expiresAt" placeholder="2026-12-31T00:00:00Z" />
@@ -501,3 +510,9 @@ onMounted(() => {
     <OpenAccessClientDetailDrawer v-model="detailOpen" :client="detailClient" />
   </section>
 </template>
+
+<style scoped>
+.open-access-clients-permission-select {
+  width: 100%;
+}
+</style>

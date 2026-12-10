@@ -26,9 +26,7 @@ internal sealed class EnterpriseRequestWorkerProcess : IAsyncDisposable
     internal static async Task<EnterpriseRequestWorkerProcess> StartAsync(FullNetApiFactory factory, string evidence, string mode, string gateFile, int sequence, string? webhookReceiverUrl=null, bool webhookFailAfterEnqueueOnce=false, Guid? dataTaskId=null,
         IReadOnlyDictionary<string, string?>? additionalSettings = null)
     {
-        var root = FullNetApiFactory.FindRepositoryRoot();
-        var directory = Environment.GetEnvironmentVariable("FULLNET_ENTERPRISE_WORKER_FIXTURE_OUTPUT")
-            ?? Path.Combine(root, "tests/Tools/Full.NET.EnterpriseRequest.WorkerFixture/bin/Release/net11.0");
+        var directory = ResolveFixtureDirectory();
         var dll = Path.Combine(directory, "Full.NET.EnterpriseRequest.WorkerFixture.dll");
         Assert.IsTrue(File.Exists(dll), "请先构建本场景 WorkerFixture：" + dll);
         using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
@@ -90,6 +88,20 @@ internal sealed class EnterpriseRequestWorkerProcess : IAsyncDisposable
             }
         }
         catch { await host.DisposeAsync(); throw; }
+    }
+
+    private static string ResolveFixtureDirectory()
+    {
+        if (Environment.GetEnvironmentVariable("FULLNET_ENTERPRISE_WORKER_FIXTURE_OUTPUT") is { } configured)
+            return configured;
+
+        // 隔离构建下使用同批次的 Worker，避免误启动仓库 bin 中先前留下的产物。
+        var testOutput = new DirectoryInfo(AppContext.BaseDirectory);
+        if (testOutput.Parent is { Name: "Full.NET.IntegrationTests", Parent: { } artifactBin })
+            return Path.Combine(artifactBin.FullName, "Full.NET.EnterpriseRequest.WorkerFixture", testOutput.Name);
+
+        return Path.Combine(FullNetApiFactory.FindRepositoryRoot(),
+            "tests/Tools/Full.NET.EnterpriseRequest.WorkerFixture/bin/Release/net11.0");
     }
 
     internal async Task CrashAsync()

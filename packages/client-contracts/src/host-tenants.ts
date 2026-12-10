@@ -7,6 +7,8 @@ export interface HostTenant {
   version: number;
   defaultLocale: string;
   lifecycleStatus?: 'Active' | 'Suspended' | 'Closing' | 'Closed';
+  provisioningStatus?: 'Pending' | 'InProgress' | 'Completed' | 'Failed';
+  provisioningStep?: string | null;
   tenantPackageId?: string | null;
   tenantPackageCode?: string | null;
   tenantPackageName?: string | null;
@@ -36,6 +38,34 @@ export interface AssignHostTenantPackageRequest {
   version: number;
 }
 
+export interface TenantInitialAccount {
+  username: string;
+  email?: string;
+}
+
+export interface InitializeTenantIdentityRequest {
+  owner?: TenantInitialAccount;
+  admin?: TenantInitialAccount;
+  member?: TenantInitialAccount;
+  currentPassword?: string;
+  totpCode?: string;
+}
+
+export interface TenantInitialMember {
+  userId: string;
+  username: string;
+  memberRole: 'Owner' | 'Admin' | 'Member';
+  status: 'Active' | 'Pending';
+  setPasswordByEmail: boolean;
+}
+
+export function isTenantInitialMember(value: unknown): value is TenantInitialMember {
+  return isRecord(value) && isGuid(value.userId) && isNonEmptyString(value.username)
+    && (value.memberRole === 'Owner' || value.memberRole === 'Admin' || value.memberRole === 'Member')
+    && (value.status === 'Active' || value.status === 'Pending')
+    && typeof value.setPasswordByEmail === 'boolean';
+}
+
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const identifierPattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -52,6 +82,8 @@ export function isHostTenant(value: unknown): value is HostTenant {
     && typeof value.defaultLocale === 'string'
     && value.defaultLocale.length > 0
     && (value.lifecycleStatus === undefined || ['Active', 'Suspended', 'Closing', 'Closed'].includes(String(value.lifecycleStatus)))
+    && (value.provisioningStatus === undefined || ['Pending', 'InProgress', 'Completed', 'Failed'].includes(String(value.provisioningStatus)))
+    && optionalStringOrNull(value.provisioningStep)
     && optionalGuidOrNull(value.tenantPackageId)
     && optionalStringOrNull(value.tenantPackageCode)
     && optionalStringOrNull(value.tenantPackageName);

@@ -1,0 +1,35 @@
+{
+  "platform": "Windows",
+  "browser": "Microsoft Edge",
+  "browserVersion": "158.0.4370.45",
+  "database": "SqlServer",
+  "fixture": "Real_browser_bff_refreshes_original_signalr_connections",
+  "uid": "112b9346-22af-82bc-b343-a6227231d9e9",
+  "duration": "00:03:02.6735199",
+  "trxSha256": "226798e56bae71073f65b1e3c70ad4fad881b200216735077e3cc3f60def9c6b",
+  "browserSpecSha256": "ec3821e80bb988da8059a2707235d7a90afa215e8b0c08f4ea879fdb890fca9b",
+  "browserProjects": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "outcome": "Passed"
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844,
+      "outcome": "Passed"
+    }
+  ],
+  "originalConnectionsSurvivedPriorExpiry": true,
+  "originalConnectionsReceivedProbe": true,
+  "tenantReplacementReceivedProbe": true,
+  "originalConnectionsExcludedFromTenantProbe": true,
+  "bothTabsDisconnectedOnLogout": true,
+  "resourcesRemaining": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  }
+}

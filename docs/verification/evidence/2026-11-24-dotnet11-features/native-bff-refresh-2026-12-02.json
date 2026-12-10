@@ -1,0 +1,35 @@
+{
+  "platform": "linux-x64",
+  "imageId": "sha256:ef3c9b76375b44dbeb000bca04c04d212994d44796c49bf2388dc4c09cd97c12",
+  "binaryHashesUnchanged": {
+    "controller": "c587a3696b144ecd55481aca41da90442c8dbbc7a53ed979a746ffe6f0d73fe2",
+    "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f"
+  },
+  "trxSha256": "ec573c950a404380d40bbbb81477ccef0d062cd43f2726c3f0f0d06388f0f55c",
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "expectedUids": [
+    "1003f486-d304-83c8-9ea2-809b52174909",
+    "15bd0dc3-d047-8dd8-8cef-a42a157ccc1c"
+  ],
+  "tests": [
+    {
+      "uid": "15bd0dc3-d047-8dd8-8cef-a42a157ccc1c",
+      "test": "Native_browser_callback_cookie_context_refresh_and_logout_preserve_authority (SqlServer)",
+      "outcome": "Passed",
+      "duration": "00:01:15.3801399"
+    },
+    {
+      "uid": "1003f486-d304-83c8-9ea2-809b52174909",
+      "test": "Native_browser_callback_cookie_context_refresh_and_logout_preserve_authority (MySql)",
+      "outcome": "Passed",
+      "duration": "00:01:30.5519318"
+    }
+  ],
+  "resourcesRemaining": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  }
+}

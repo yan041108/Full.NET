@@ -9,7 +9,7 @@ using Full.NET.Modules.Workflow.Serialization;
 namespace Full.NET.Modules.Workflow.Features.ManageMyTodos;
 
 /// <summary>独立投票表单与主表单分开展示，历史只读本人本次Todo的私有视图。</summary>
-internal sealed partial class WorkflowTodoManagementService
+internal sealed partial class WorkflowTodoDetailQueryService
 {
     private async Task<Result<WorkflowVoteDetail>> ReadVoteDetailAsync(WorkflowTodoRuntimeRecord todo,
         WorkflowInstanceRecord instance, WorkflowRuntimeAssetRecord asset, WorkflowManagementScope scope,

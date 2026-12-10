@@ -3,12 +3,12 @@ import { createHttpClient } from '../src/http';
 import { createAdminNavigationCatalog } from '../src/navigation-catalog';
 import { createIdentitySession } from '../src/identity-session';
 import { createSessionRefreshCoordinator } from '../src/session-refresh-coordinator';
-import type { SessionRefreshCoordinator } from '../src/session-refresh-coordinator';
+import type { SessionRefreshCoordinator, SessionRefreshCoordinatorMessage } from '../src/session-refresh-coordinator';
 
 const localeStorageKey = 'fullnet.admin.locale';
 const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
 
-beforeEach(() => { vi.stubGlobal('document', { cookie: '' }); });
+beforeEach(() => { vi.stubGlobal('document', { cookie: 'fullnet-csrf=test-session-csrf' }); });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,6 +16,20 @@ afterEach(() => {
 });
 
 describe('headless 身份会话', () => {
+  it.each(['', 'fullnet-csrf=%'])('缺少可用 CSRF Cookie 时匿名恢复不发请求', async cookie => {
+    vi.stubGlobal('document', { cookie });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const session = createTestSession();
+    try {
+      expect(await session.restore()).toBe(false);
+      expect(session.snapshot().state).toBe('anonymous');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('租户令牌失效后 Cookie 刷新省略 Bearer，重试业务请求使用新令牌', async () => {
     vi.stubGlobal('document', { cookie: 'fullnet-csrf=session-csrf' });
     let businessCalls = 0;
@@ -108,7 +122,7 @@ describe('headless 身份会话', () => {
     expect(session.snapshot().state).toBe('anonymous'); session.dispose();
   });
 
-  it('收到跨标签刷新后静默恢复，不产生第二个完成广播', async () => {
+  it('同一 Cookie 代次的标签接收新凭据，且不会再次轮换', async () => {
     const pendingMessages: Array<() => void> = []; let broadcasts = 0;
     const channels = new Set<TestChannel>();
     class TestChannel {
@@ -127,11 +141,61 @@ describe('headless 身份会话', () => {
     const leader = createSessionRefreshCoordinator({ tabId: 'leader' }); const follower = createSessionRefreshCoordinator({ tabId: 'follower' });
     const session = createIdentitySession({ http: createHttpClient(), i18n: { getLocale: () => 'zh-CN', setLocale: () => {} }, isSupportedNavigationTree: () => true, sessionRefreshCoordinator: follower });
     try {
-      await session.login('admin', 'Password!123'); await leader.runExclusive(async () => true);
+      await session.login('admin', 'Password!123');
+      document.cookie = 'fullnet-csrf=new-csrf';
+      leader.notifyPasswordSessionRotated?.('other-csrf', 'new-csrf', tokenResponse('unrelated'));
+      pendingMessages.shift()?.();
+      expect(session.readAccessToken()).toBe('refreshed');
+      leader.notifyPasswordSessionRotated?.('test-session-csrf', 'new-csrf', tokenResponse('replacement'));
       pendingMessages.shift()?.(); await vi.waitFor(() => expect(session.snapshot().state).toBe('authenticated'));
-      expect(fetchMock.mock.calls.filter(call => call[0] === '/api/v1/auth/refresh')).toHaveLength(1);
-      expect(broadcasts).toBe(1); expect(pendingMessages).toHaveLength(0);
+      expect(fetchMock.mock.calls.filter(call => call[0] === '/api/v1/auth/refresh')).toHaveLength(0);
+      expect(session.readAccessToken()).toBe('replacement');
+      expect(broadcasts).toBe(2); expect(pendingMessages).toHaveLength(0);
     } finally { session.dispose(); leader.dispose(); follower.dispose(); }
+  });
+
+  it('BFF 会话恢复保留其他标签的连接状态，跨标签注销仍清理会话', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    let receiveMessage!: (message: SessionRefreshCoordinatorMessage) => void;
+    const completionOptions: Array<{ broadcastCompletion?: boolean } | undefined> = [];
+    const coordinator: SessionRefreshCoordinator = {
+      tabId: 'follower',
+      runExclusive: (operation, options) => {
+        completionOptions.push(options);
+        return operation();
+      },
+      notifySessionCleared: () => {},
+      subscribe: listener => { receiveMessage = listener; return () => {}; },
+      dispose: () => {}
+    };
+    const restore = vi.fn(async () => true);
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => jsonResponse(path === '/api/v1/me' ? currentUser()
+      : path === '/api/v1/navigation' ? navigation() : tenants())));
+    const session = createIdentitySession({
+      http: createHttpClient(),
+      i18n: { getLocale: () => 'zh-CN', setLocale: () => {} },
+      isSupportedNavigationTree: () => true,
+      sessionRefreshCoordinator: coordinator,
+      browserSession: {
+        restore,
+        getCsrfToken: () => 'browser-csrf',
+        switchTenant: async () => {},
+        changePassword: async () => {},
+        logout: async () => {},
+        clear: () => {}
+      }
+    });
+    try {
+      expect(await session.restore()).toBe(true);
+      expect(completionOptions).toEqual([{ broadcastCompletion: false }]);
+      receiveMessage({ type: 'refresh-complete', success: true, sourceId: 'leader' });
+      expect(session.snapshot().state).toBe('authenticated');
+      expect(restore).toHaveBeenCalledTimes(1);
+      receiveMessage({ type: 'session-cleared', sourceId: 'leader' });
+      expect(session.snapshot().state).toBe('anonymous');
+    } finally {
+      session.dispose();
+    }
   });
 
   it('恢复尚未确认时精确权限门失败关闭', async () => {
@@ -250,6 +314,7 @@ describe('headless 身份会话', () => {
   });
 
   it('外部刷新路径可在 restore 时重建认证会话', async () => {
+    vi.stubGlobal('document', { cookie: '' });
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse(currentUser()))
       .mockResolvedValueOnce(jsonResponse(navigation()))

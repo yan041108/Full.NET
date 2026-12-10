@@ -85,6 +85,30 @@ internal static class Endpoint
         .RequireAuthorization(FullNetPermissionPolicies.For(
             TenancyTenantManagementPermissions.Create));
 
+        group.MapPost("/{tenantId:guid}/initialize-identity", async (
+            Guid tenantId, InitializeTenantIdentityRequest request, ITenantIdentityBootstrap bootstrap,
+            ITenantProvisioningService provisioning,
+            IApiResultMapper mapper, HttpContext http, CancellationToken token) =>
+        {
+            if (!await bootstrap.CanInitializeAsync(token).ConfigureAwait(false))
+                return mapper.Map(Result<bool>.Failure(new Error("identity.tenant_bootstrap.forbidden",
+                    "Only a platform super administrator can initialize tenant identities.", ErrorType.Forbidden)), http);
+            var ready = await provisioning.ResumeIdentityAsync(tenantId, token).ConfigureAwait(false);
+            return ready.IsSuccess
+                ? mapper.Map(await bootstrap.InitializeAsync(tenantId, request, token).ConfigureAwait(false), http)
+                : mapper.Map(ready, http);
+        })
+            .WithName("tenancyInitializeTenantIdentity")
+            .Produces<TenantInitialMember[]>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .RequireAuthorization(FullNetPermissionPolicies.For(TenantIdentityBootstrapPermissions.Initialize))
+            .RequireRateLimiting("identity-tenant-owner-write");
+
         group.MapPut("/{tenantId:guid}", async (
             Guid tenantId,
             UpdateHostTenantRequest request,

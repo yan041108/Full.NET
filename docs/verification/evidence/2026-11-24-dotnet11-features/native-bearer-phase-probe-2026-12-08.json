@@ -1,0 +1,1094 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-08T15:11:55.926Z",
+  "observedAt": "2026-12-08T15:13:15.257Z",
+  "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+  "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "provider": "MySql",
+  "version": "8.0.46",
+  "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+  "runtimeImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+  "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+  "scope": {
+    "route": "GET /api/v1/me",
+    "cpuLimit": 1,
+    "memoryMiB": 1024,
+    "mysqlCpu": 2,
+    "mysqlMemoryMiB": 3072,
+    "poolMax": 40,
+    "onlyLoopback": true,
+    "warmupPerPath": 48,
+    "warmupDelayMs": 5300,
+    "measurements": 6144,
+    "metricIntervalMs": 100,
+    "filter": "trace_based",
+    "order": [
+      [
+        "active",
+        "revoked",
+        "anonymous",
+        "badSignature"
+      ],
+      [
+        "revoked",
+        "badSignature",
+        "active",
+        "anonymous"
+      ],
+      [
+        "badSignature",
+        "anonymous",
+        "revoked",
+        "active"
+      ],
+      [
+        "anonymous",
+        "active",
+        "badSignature",
+        "revoked"
+      ],
+      [
+        "anonymous",
+        "active",
+        "badSignature",
+        "revoked"
+      ],
+      [
+        "badSignature",
+        "anonymous",
+        "revoked",
+        "active"
+      ],
+      [
+        "revoked",
+        "badSignature",
+        "active",
+        "anonymous"
+      ],
+      [
+        "active",
+        "revoked",
+        "anonymous",
+        "badSignature"
+      ]
+    ],
+    "perBlock": 192,
+    "heartbeatIntervalUs": 1000,
+    "heartbeatRecordingThresholdUs": 1500,
+    "heartbeatLocations": {
+      "api": "API cgroup",
+      "vm": "separate container in the same Linux VM"
+    }
+  },
+  "sqlWindows": {
+    "identity.find_access_session_validation_by_id": {
+      "prior": {
+        "time": "1796742784067053400",
+        "start": "1796742777918414600",
+        "count": 99,
+        "max": 1.0507
+      },
+      "after": {
+        "time": "1796742793166978200",
+        "start": "1796742777918414600",
+        "count": 3171,
+        "max": 1.227
+      },
+      "count": 3072
+    },
+    "identity.find_profile_by_verified_identity": {
+      "prior": {
+        "time": "1796742784067053400",
+        "start": "1796742777918414600",
+        "count": 49,
+        "max": 0.3499
+      },
+      "after": {
+        "time": "1796742793166978200",
+        "start": "1796742777918414600",
+        "count": 1585,
+        "max": 1.5403
+      },
+      "count": 1536
+    }
+  },
+  "groups": {
+    "active": {
+      "requests": 1536,
+      "httpExpected": 200,
+      "clientUs": {
+        "p50": 1123,
+        "p95": 1346.4,
+        "p99": 1989.1
+      },
+      "serverUs": {
+        "p50": 691.6,
+        "p95": 841.8,
+        "p99": 1198.9
+      },
+      "over10ms": 0,
+      "linkedDapperExemplars": 35,
+      "linkedBearerExemplars": 28,
+      "slow": [],
+      "top": [
+        {
+          "mode": "active",
+          "round": 1,
+          "requestInBlock": 172,
+          "traceId": "f87a21859fd11c296318d90199c24336",
+          "spanId": "645964179789c77d",
+          "startedAt": "1796742784343148900",
+          "endedAt": "1796742784346183400",
+          "totalUs": 3517.8,
+          "serverUs": 3034.5,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "active",
+          "round": 3,
+          "requestInBlock": 119,
+          "traceId": "ec8e9bdc472fbe4c9fb91af5506067cd",
+          "spanId": "bcbb6d5cee0ca7d3",
+          "startedAt": "1796742787398694600",
+          "endedAt": "1796742787400852100",
+          "totalUs": 2683.5,
+          "serverUs": 2157.5,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "active",
+          "round": 4,
+          "requestInBlock": 49,
+          "traceId": "a155e3fead9656d2d21f3442c65a8e7e",
+          "spanId": "f84a06bb1e4d0785",
+          "startedAt": "1796742787896492500",
+          "endedAt": "1796742787898507900",
+          "totalUs": 2534.6,
+          "serverUs": 2015.4,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "active",
+          "round": 5,
+          "requestInBlock": 143,
+          "traceId": "58091b17907b800e68ae742d3955cfbc",
+          "spanId": "14ded367e842eb31",
+          "startedAt": "1796742789142326700",
+          "endedAt": "1796742789144195300",
+          "totalUs": 2289.8,
+          "serverUs": 1868.6,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "active",
+          "round": 7,
+          "requestInBlock": 19,
+          "traceId": "064e56bba6fb38f81c9f807be67337a3",
+          "spanId": "4cd65ea639923f18",
+          "startedAt": "1796742791571444600",
+          "endedAt": "1796742791573257900",
+          "totalUs": 2237.9,
+          "serverUs": 1813.3,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "active",
+          "round": 6,
+          "requestInBlock": 50,
+          "traceId": "9b0b6141a499641a9fe9f4e744c1f0b3",
+          "spanId": "c5fe516c5a759c97",
+          "startedAt": "1796742790700796600",
+          "endedAt": "1796742790702543500",
+          "totalUs": 2161.6,
+          "serverUs": 1746.9,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        }
+      ]
+    },
+    "revoked": {
+      "requests": 1536,
+      "httpExpected": 401,
+      "clientUs": {
+        "p50": 859.1,
+        "p95": 1044.5,
+        "p99": 1694.4
+      },
+      "serverUs": {
+        "p50": 442.1,
+        "p95": 523.5,
+        "p99": 924.6
+      },
+      "over10ms": 0,
+      "linkedDapperExemplars": 21,
+      "linkedBearerExemplars": 21,
+      "slow": [],
+      "top": [
+        {
+          "mode": "revoked",
+          "round": 2,
+          "requestInBlock": 101,
+          "traceId": "66be720e445db8975706021d4bb78564",
+          "spanId": "90ff8fb12e498de1",
+          "startedAt": "1796742785390181300",
+          "endedAt": "1796742785391739500",
+          "totalUs": 2877.8,
+          "serverUs": 1558.2,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "revoked",
+          "round": 3,
+          "requestInBlock": 93,
+          "traceId": "f16873b2f6959285000bb58159e2a625",
+          "spanId": "bb97b74decd99c48",
+          "startedAt": "1796742787030313600",
+          "endedAt": "1796742787031801000",
+          "totalUs": 1913.4,
+          "serverUs": 1487.4,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "revoked",
+          "round": 5,
+          "requestInBlock": 80,
+          "traceId": "352e395825cdd37a02ee1237a84a0f4c",
+          "spanId": "c9f1f907cce429f0",
+          "startedAt": "1796742789644868100",
+          "endedAt": "1796742789646340500",
+          "totalUs": 1855,
+          "serverUs": 1472.4,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "revoked",
+          "round": 8,
+          "requestInBlock": 135,
+          "traceId": "b702d72f858bb7e3ddfba3c166e67c95",
+          "spanId": "9cb4b691d18604f7",
+          "startedAt": "1796742792593408100",
+          "endedAt": "1796742792594821700",
+          "totalUs": 3940.3,
+          "serverUs": 1413.6,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "revoked",
+          "round": 7,
+          "requestInBlock": 57,
+          "traceId": "e352f2d3dbdbc8ce1ab49bbb6eb6832d",
+          "spanId": "058ab2277b144ae5",
+          "startedAt": "1796742791050461000",
+          "endedAt": "1796742791051867600",
+          "totalUs": 1803.6,
+          "serverUs": 1406.6,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "revoked",
+          "round": 2,
+          "requestInBlock": 162,
+          "traceId": "5f62a0e73600baee262639ba97e47240",
+          "spanId": "29074f852a03cb11",
+          "startedAt": "1796742785448261600",
+          "endedAt": "1796742785449666800",
+          "totalUs": 1828.8,
+          "serverUs": 1405.2,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        }
+      ]
+    },
+    "badSignature": {
+      "requests": 1536,
+      "httpExpected": 401,
+      "clientUs": {
+        "p50": 561.6,
+        "p95": 814.5,
+        "p99": 1017.5
+      },
+      "serverUs": {
+        "p50": 155.5,
+        "p95": 203.3,
+        "p99": 276.2
+      },
+      "over10ms": 0,
+      "linkedDapperExemplars": 0,
+      "linkedBearerExemplars": 17,
+      "slow": [],
+      "top": [
+        {
+          "mode": "badSignature",
+          "round": 4,
+          "requestInBlock": 74,
+          "traceId": "40e669ec05b3a077a220cb72794143a2",
+          "spanId": "0a3a9bc154967f03",
+          "startedAt": "1796742788269048300",
+          "endedAt": "1796742788270286200",
+          "totalUs": 1891.2,
+          "serverUs": 1237.9,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "badSignature",
+          "round": 3,
+          "requestInBlock": 20,
+          "traceId": "23bdb84c3168f4d0ab6391dd2675ba65",
+          "spanId": "e6e26bbadcf111db",
+          "startedAt": "1796742786480619600",
+          "endedAt": "1796742786481730600",
+          "totalUs": 1722.9,
+          "serverUs": 1111,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "badSignature",
+          "round": 6,
+          "requestInBlock": 125,
+          "traceId": "d40e1c1009a043ef434a1d638498e53b",
+          "spanId": "53bb38487e20c772",
+          "startedAt": "1796742789960514000",
+          "endedAt": "1796742789960999700",
+          "totalUs": 1133.5,
+          "serverUs": 485.7,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "badSignature",
+          "round": 6,
+          "requestInBlock": 1,
+          "traceId": "53e57542574162be8d8ce0ce1c83b9f5",
+          "spanId": "a9573f42dbe38a22",
+          "startedAt": "1796742789883642000",
+          "endedAt": "1796742789884101900",
+          "totalUs": 1161.1,
+          "serverUs": 459.9,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "badSignature",
+          "round": 4,
+          "requestInBlock": 1,
+          "traceId": "06b7fcc0b0d34acc4b4a3e594dc4fc6f",
+          "spanId": "9fb88abd4620e592",
+          "startedAt": "1796742788200284100",
+          "endedAt": "1796742788200706700",
+          "totalUs": 1530.5,
+          "serverUs": 422.6,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "badSignature",
+          "round": 5,
+          "requestInBlock": 1,
+          "traceId": "758d7e507b8e29dea2e152d1782f896b",
+          "spanId": "a9a8dd8ad29753fd",
+          "startedAt": "1796742789329490800",
+          "endedAt": "1796742789329910900",
+          "totalUs": 1165.6,
+          "serverUs": 420.1,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        }
+      ]
+    },
+    "anonymous": {
+      "requests": 1536,
+      "httpExpected": 401,
+      "clientUs": {
+        "p50": 439.2,
+        "p95": 547.5,
+        "p99": 684.2
+      },
+      "serverUs": {
+        "p50": 84.2,
+        "p95": 111.1,
+        "p99": 185.1
+      },
+      "over10ms": 0,
+      "linkedDapperExemplars": 0,
+      "linkedBearerExemplars": 15,
+      "slow": [],
+      "top": [
+        {
+          "mode": "anonymous",
+          "round": 1,
+          "requestInBlock": 178,
+          "traceId": "91abd0826055c045e8255cb845901ab2",
+          "spanId": "ab5fb3f436a3e8c2",
+          "startedAt": "1796742784900441300",
+          "endedAt": "1796742784904685000",
+          "totalUs": 4743.5,
+          "serverUs": 4243.7,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "anonymous",
+          "round": 7,
+          "requestInBlock": 6,
+          "traceId": "d438bfc4d92f59c11f46f923a45bc3c1",
+          "spanId": "ee3644118189c794",
+          "startedAt": "1796742791901250500",
+          "endedAt": "1796742791902680200",
+          "totalUs": 1826.6,
+          "serverUs": 1429.7,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "anonymous",
+          "round": 5,
+          "requestInBlock": 74,
+          "traceId": "e9662b6f78cbd1c46f2e88ce67900a86",
+          "spanId": "9ceea918ee9f21ac",
+          "startedAt": "1796742788804071400",
+          "endedAt": "1796742788805393200",
+          "totalUs": 1750,
+          "serverUs": 1321.8,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "anonymous",
+          "round": 8,
+          "requestInBlock": 2,
+          "traceId": "3b47a323b3a2b944f86bfaf818808e07",
+          "spanId": "5b55b05a1a27eec7",
+          "startedAt": "1796742792776142100",
+          "endedAt": "1796742792777309600",
+          "totalUs": 1665.9,
+          "serverUs": 1167.5,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "anonymous",
+          "round": 6,
+          "requestInBlock": 122,
+          "traceId": "cc8bcdde1e68c37eba4572360ad15a37",
+          "spanId": "66f797f8404b868c",
+          "startedAt": "1796742790182964800",
+          "endedAt": "1796742790184056300",
+          "totalUs": 1454,
+          "serverUs": 1091.5,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        },
+        {
+          "mode": "anonymous",
+          "round": 2,
+          "requestInBlock": 1,
+          "traceId": "41903fda52c6bc2e6eaa1284b9f95b7b",
+          "spanId": "dec96b8e1b1d1baa",
+          "startedAt": "1796742786249654700",
+          "endedAt": "1796742786249932900",
+          "totalUs": 990.5,
+          "serverUs": 278.2,
+          "metricExemplarsUs": {},
+          "clockOverlaps": {
+            "api": [],
+            "vm": []
+          }
+        }
+      ]
+    }
+  },
+  "physical": {
+    "api": {
+      "thresholdUs": 1500,
+      "events": 0,
+      "eventsOver10ms": 0,
+      "maxUs": null
+    },
+    "vm": {
+      "thresholdUs": 1500,
+      "events": 0,
+      "eventsOver10ms": 0,
+      "maxUs": null
+    }
+  },
+  "blocks": [
+    {
+      "mode": "active",
+      "round": 0,
+      "cpu": {
+        "usage_usec": 133960,
+        "user_usec": 85829,
+        "system_usec": 48131,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 0,
+      "cpu": {
+        "usage_usec": 95846,
+        "user_usec": 78518,
+        "system_usec": 17328,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 0,
+      "cpu": {
+        "usage_usec": 53572,
+        "user_usec": 34124,
+        "system_usec": 19448,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 0,
+      "cpu": {
+        "usage_usec": 65146,
+        "user_usec": 54194,
+        "system_usec": 10952,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 1,
+      "cpu": {
+        "usage_usec": 101606,
+        "user_usec": 80358,
+        "system_usec": 21248,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 1,
+      "cpu": {
+        "usage_usec": 67502,
+        "user_usec": 58142,
+        "system_usec": 9360,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 1,
+      "cpu": {
+        "usage_usec": 138841,
+        "user_usec": 97375,
+        "system_usec": 41467,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 1,
+      "cpu": {
+        "usage_usec": 44593,
+        "user_usec": 42533,
+        "system_usec": 2060,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 2,
+      "cpu": {
+        "usage_usec": 64159,
+        "user_usec": 39037,
+        "system_usec": 25123,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 2,
+      "cpu": {
+        "usage_usec": 45215,
+        "user_usec": 31863,
+        "system_usec": 13352,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 2,
+      "cpu": {
+        "usage_usec": 97819,
+        "user_usec": 64818,
+        "system_usec": 33001,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 2,
+      "cpu": {
+        "usage_usec": 131391,
+        "user_usec": 74299,
+        "system_usec": 57092,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 3,
+      "cpu": {
+        "usage_usec": 48641,
+        "user_usec": 32460,
+        "system_usec": 16180,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 3,
+      "cpu": {
+        "usage_usec": 131223,
+        "user_usec": 93295,
+        "system_usec": 37927,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 3,
+      "cpu": {
+        "usage_usec": 64355,
+        "user_usec": 45826,
+        "system_usec": 18530,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 3,
+      "cpu": {
+        "usage_usec": 94803,
+        "user_usec": 59653,
+        "system_usec": 35151,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 4,
+      "cpu": {
+        "usage_usec": 46600,
+        "user_usec": 20970,
+        "system_usec": 25630,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 4,
+      "cpu": {
+        "usage_usec": 123852,
+        "user_usec": 98423,
+        "system_usec": 25428,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 4,
+      "cpu": {
+        "usage_usec": 64832,
+        "user_usec": 44347,
+        "system_usec": 20485,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 4,
+      "cpu": {
+        "usage_usec": 106028,
+        "user_usec": 81658,
+        "system_usec": 24369,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 5,
+      "cpu": {
+        "usage_usec": 69983,
+        "user_usec": 62099,
+        "system_usec": 7884,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 5,
+      "cpu": {
+        "usage_usec": 46980,
+        "user_usec": 31355,
+        "system_usec": 15626,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 5,
+      "cpu": {
+        "usage_usec": 97054,
+        "user_usec": 61867,
+        "system_usec": 35187,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 5,
+      "cpu": {
+        "usage_usec": 128949,
+        "user_usec": 90074,
+        "system_usec": 38875,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 6,
+      "cpu": {
+        "usage_usec": 97562,
+        "user_usec": 81751,
+        "system_usec": 15811,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 6,
+      "cpu": {
+        "usage_usec": 62613,
+        "user_usec": 41673,
+        "system_usec": 20939,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 6,
+      "cpu": {
+        "usage_usec": 131772,
+        "user_usec": 86404,
+        "system_usec": 45367,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 6,
+      "cpu": {
+        "usage_usec": 45986,
+        "user_usec": 34845,
+        "system_usec": 11141,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "active",
+      "round": 7,
+      "cpu": {
+        "usage_usec": 124301,
+        "user_usec": 78482,
+        "system_usec": 45820,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "revoked",
+      "round": 7,
+      "cpu": {
+        "usage_usec": 114253,
+        "user_usec": 67667,
+        "system_usec": 46585,
+        "nice_usec": 0,
+        "nr_periods": 3,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "anonymous",
+      "round": 7,
+      "cpu": {
+        "usage_usec": 47812,
+        "user_usec": 31887,
+        "system_usec": 15925,
+        "nice_usec": 0,
+        "nr_periods": 2,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    },
+    {
+      "mode": "badSignature",
+      "round": 7,
+      "cpu": {
+        "usage_usec": 62642,
+        "user_usec": 38987,
+        "system_usec": 23654,
+        "nice_usec": 0,
+        "nr_periods": 1,
+        "nr_throttled": 0,
+        "throttled_usec": 0,
+        "nr_bursts": 0,
+        "burst_usec": 0
+      }
+    }
+  ],
+  "capacityStatus": "Capacity-not-verified",
+  "dockerFixtureCleanupVerified": true,
+  "recovery": {
+    "firstFixtureAssertion": "invalid signatures and revoked sessions share the public identity.session_not_active response",
+    "rebootInterruptedRunAt": "2026-12-08T22:44:08+08:00",
+    "interruptedFixtureArtifacts": [
+      "owned empty Docker network removed",
+      "five zero-filled leases moved into the task scratch after ownership checks"
+    ]
+  },
+  "captureSha256": {
+    "metrics.jsonl": "83cbe1d599e25de57236559350b02cede11473bbb7d109a63ebed9c252c37b0e",
+    "traces.jsonl": "72ec516a17e6f519ab0a5747383baf5f2b3a30732a57e1de7cb3d93d6f2356c3",
+    "api-clock.csv": "48f61d93c173b22b03b2ecb674da2f0f4abde330ca48b7d4c341b00dcd315e6b",
+    "vm-clock.csv": "fb7a465363888a27dc079a2c56bd64c44f60b5e872826772d19d1e1a85bb352d"
+  },
+  "probeSha256": "142681a761b3aefb4bd93aabf8ff24e0ae3231ecd9a29a97b773c0e5ab592383"
+}

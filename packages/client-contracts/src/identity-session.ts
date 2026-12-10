@@ -116,6 +116,7 @@ export function createIdentitySession(
   let switching = false;
   let savingLocale = false;
   let token: TokenResponse | undefined;
+  let passwordCsrf: string | null = null;
   let sessionGeneration = 0;
   let restoreOperation: { generation: number; promise: Promise<boolean> } | undefined;
   const listeners = new Set<(snapshot: IdentitySessionSnapshot) => void>();
@@ -129,10 +130,20 @@ export function createIdentitySession(
       return;
     }
 
-    if (message.type === 'refresh-complete' && message.success
-      && state === 'authenticated') {
-      void restoreSession(false);
+    if (browserSession || externalRefreshAccessToken || state !== 'authenticated' || switching) return;
+
+    if (message.type === 'password-session-rotated' && token
+      && passwordCsrf === message.previousCsrf
+      && readPasswordCsrf() === message.currentCsrf) {
+      // 只接收同一浏览器 Cookie 代次的交接。上下文与权限重新从服务端读取。
+      passwordCsrf = message.currentCsrf;
+      token = message.token;
+      const generation = ++sessionGeneration;
+      state = 'initializing';
+      notify();
+      void restoreAuthenticatedSnapshot(generation);
     }
+
   });
 
   http.configureAuthentication({
@@ -145,7 +156,7 @@ export function createIdentitySession(
   async function login(username: string, password: string, signal?: AbortSignal): Promise<void> {
     if (browserSession) throw new Error('identity.browser_interactive_login_required');
     await establishAuthentication(() => identityLogin(http,
-      { body: { username, password } }, signal, { ...cookieSessionRequestOptions, retryUnauthorized: false }), signal);
+      { body: { username, password } }, signal, { ...cookieSessionRequestOptions, retryUnauthorized: false }), signal, true);
   }
 
   async function completeOidcAuthorization(
@@ -157,7 +168,7 @@ export function createIdentitySession(
   }
 
   /** 认证取消只能清理所属代次，成功通知前解除监听，避免路由卸载撤销刚建立的会话。 */
-  async function establishAuthentication(loadToken: () => Promise<unknown>, signal?: AbortSignal): Promise<void> {
+  async function establishAuthentication(loadToken: () => Promise<unknown>, signal?: AbortSignal, passwordLogin = false): Promise<void> {
     signal?.throwIfAborted();
     const operationGeneration = ++sessionGeneration;
     const abort = (): void => { if (operationGeneration === sessionGeneration) clearLocal(); };
@@ -168,6 +179,7 @@ export function createIdentitySession(
       // 生成守卫不强制 Bearer / 非空 expires；会话层保留更严格的手写契约。
       if (!isTokenResponse(value)) throw new TypeError('认证响应不符合 TokenResponse 契约。');
       token = value;
+      passwordCsrf = passwordLogin ? readPasswordCsrf() : null;
       if (!await loadAuthenticatedSnapshot(operationGeneration, signal)) {
         return;
       }
@@ -188,16 +200,16 @@ export function createIdentitySession(
   }
 
   function restore(): Promise<boolean> {
-    return restoreSession(true);
+    return restoreSession();
   }
 
   /** 同一认证代次共用恢复任务；先登记再通知，防止订阅者重入产生重复刷新。 */
-  function restoreSession(broadcastCompletion: boolean): Promise<boolean> {
+  function restoreSession(): Promise<boolean> {
     const operationGeneration = sessionGeneration;
     if (restoreOperation?.generation === operationGeneration) return restoreOperation.promise;
     const operation = {
       generation: operationGeneration,
-      promise: Promise.resolve().then(() => restoreSnapshot(operationGeneration, broadcastCompletion))
+      promise: Promise.resolve().then(() => restoreSnapshot(operationGeneration))
     };
     restoreOperation = operation;
     const release = (): void => { if (restoreOperation === operation) restoreOperation = undefined; };
@@ -207,11 +219,15 @@ export function createIdentitySession(
     return operation.promise;
   }
 
-  async function restoreSnapshot(operationGeneration: number, broadcastCompletion: boolean): Promise<boolean> {
-    if (!await refreshAccessToken(operationGeneration, broadcastCompletion)) {
+  async function restoreSnapshot(operationGeneration: number): Promise<boolean> {
+    if (!await refreshAccessToken(operationGeneration)) {
       return false;
     }
 
+    return restoreAuthenticatedSnapshot(operationGeneration);
+  }
+
+  async function restoreAuthenticatedSnapshot(operationGeneration: number): Promise<boolean> {
     try {
       if (!await loadAuthenticatedSnapshot(operationGeneration)) {
         return false;
@@ -248,13 +264,16 @@ export function createIdentitySession(
     }
   }
 
-  async function refreshAccessToken(
-    operationGeneration = sessionGeneration,
-    broadcastCompletion = true
-  ): Promise<boolean> {
+  function readPasswordCsrf(): string | null {
+    return new Headers(readCsrfHeaders()).get('X-CSRF-Token');
+  }
+
+  async function refreshAccessToken(operationGeneration = sessionGeneration): Promise<boolean> {
+    const initialToken = token;
     const execute = async (): Promise<boolean> => {
       // 等待跨标签锁期间可能已经注销或新登录，旧任务不得再外发 Cookie 刷新。
       if (operationGeneration !== sessionGeneration) return false;
+      if (token && token !== initialToken) return true;
       const tokenBeforeRefresh = token;
       try {
         if (browserSession) {
@@ -281,6 +300,13 @@ export function createIdentitySession(
           return true;
         }
 
+        const previousCsrf = readPasswordCsrf();
+        // 缺少有效的防伪 Cookie 时无法恢复密码会话，直接结束匿名启动。
+        if (!previousCsrf) {
+          clearLocal();
+          return false;
+        }
+
         const value = await identityRefreshSession(
           http,
           {},
@@ -288,7 +314,7 @@ export function createIdentitySession(
           {
             // Cookie 刷新独立于已失效的租户访问令牌，避免被带入租户 SQL 上下文。
             ...cookieSessionRequestOptions,
-            headers: readCsrfHeaders()
+            headers: { 'X-CSRF-Token': previousCsrf }
           }
         );
         if (operationGeneration !== sessionGeneration) {
@@ -304,6 +330,10 @@ export function createIdentitySession(
         }
 
         token = value;
+        passwordCsrf = readPasswordCsrf();
+        if (passwordCsrf && passwordCsrf !== previousCsrf) {
+          sessionRefreshCoordinator?.notifyPasswordSessionRotated?.(previousCsrf, passwordCsrf, value);
+        }
         return true;
       } catch {
         // 租户切换会轮换刷新 Cookie；在途 401 的 Refresh 失败不得覆盖已经成功签发的新 Access Token。
@@ -319,7 +349,7 @@ export function createIdentitySession(
       return execute();
     }
 
-    return sessionRefreshCoordinator.runExclusive(execute, { broadcastCompletion });
+    return sessionRefreshCoordinator.runExclusive(execute, { broadcastCompletion: false });
   }
 
   async function switchTenant(tenantId: string | null): Promise<void> {
@@ -579,6 +609,7 @@ export function createIdentitySession(
   function clearLocal(): void {
     sessionGeneration++;
     token = undefined;
+    passwordCsrf = null;
     browserSession?.clear();
     currentUser = undefined;
     navigation = [];

@@ -11,8 +11,38 @@ const repositoryRoot = path.resolve(
 );
 const chartDir = path.join(repositoryRoot, 'deploy/helm/fullnet');
 
+const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
+const renderHelm = args => spawnSync(helm, args, { encoding: 'utf8', cwd: repositoryRoot });
+
+test('chart-owned configuration changes only the affected role Pod template checksum', () => {
+  const render = (role, setting, limit) => {
+    const result = spawnSync(helm, ['template', 'config-rollout', chartDir,
+      '-f', path.join(chartDir, `ci/values-role-${role}.yaml`),
+      '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
+      '--set', `databaseConnectionBudget.${setting}=${limit}`,
+      '--show-only', `templates/${role}-deployment.yaml`
+    ], { encoding: 'utf8', cwd: repositoryRoot });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const checksum = /checksum\/config: "[a-f0-9]{64}"/;
+
+  for (const [role, setting, otherSetting] of [
+    ['api', 'apiQueueLimit', 'workerQueueLimit'],
+    ['worker', 'workerQueueLimit', 'apiQueueLimit']
+  ]) {
+    const initial = render(role, setting, 31);
+    const upgraded = render(role, setting, 33);
+
+    assert.match(initial, checksum);
+    assert.match(upgraded, checksum);
+    assert.notEqual(initial.match(checksum)[0], upgraded.match(checksum)[0]);
+    assert.equal(initial.replace(checksum, ''), upgraded.replace(checksum, ''));
+    assert.equal(render(role, otherSetting, 33), render(role, otherSetting, 31));
+  }
+});
+
 test('reporting export admission can pause API submissions while leaving Worker execution enabled', () => {
-  const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
   const render = (role, extra = []) => spawnSync(helm, ['template', 'reporting-cutover', chartDir,
     '-f', path.join(chartDir, `ci/values-role-${role}.yaml`), '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'), ...extra],
   { encoding: 'utf8', cwd: repositoryRoot });
@@ -36,7 +66,6 @@ test('CDC multi-stream retention mappings render independent IDs and reject ambi
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const directory = await mkdtemp(path.join(tmpdir(), 'fullnet-cdc-monitor-helm-'));
-  const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
   try {
     const render = async (monitoring) => {
       const values = path.join(directory, 'values.json');
@@ -83,7 +112,6 @@ async function exists(relativePath) {
 }
 
 test('CodeGeneration archives render an independent API volume while Apply remains disabled and require an explicit claim', () => {
-  const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
   const base = ['template', 'fullnet-codegen-archive-check', chartDir,
     '-f', path.join(chartDir, 'ci/values-role-api.yaml'), '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
     '--set', 'codeGeneration.artifacts.enabled=true'];
@@ -179,6 +207,11 @@ test('API deployment uses zero-downtime rolling and hardened security context', 
   assert.match(deployment, /preStop/);
   assert.match(deployment, /secretKeyRef/);
   assert.doesNotMatch(deployment, /X-Forwarded-For/);
+  // 滚动中的旧副本不能掩盖新一批副本集中到同一节点的问题。
+  for (const role of ['api', 'worker']) {
+    const template = await read(`deploy/helm/fullnet/templates/${role}-deployment.yaml`);
+    assert.match(template, /matchLabelKeys:\s*\[pod-template-hash\]/);
+  }
 });
 
 test('config map wires static database capacity budget and role-specific admission', async () => {
@@ -223,6 +256,25 @@ test('Ingress defaults to cookie affinity and never trusts raw client XFF alone'
   assert.match(ingress, /禁止信任任意客户端 X-Forwarded-For/);
 });
 
+test('Ingress keeps existing SignalR sessions on their original pod during scale-up', () => {
+  const render = (provider, extra = []) => spawnSync(helm, ['template', 'ingress-affinity', chartDir,
+    '-f', path.join(chartDir, 'ci/values-role-api.yaml'),
+    '-f', path.join(chartDir, `ci/values-provider-${provider}.yaml`),
+    '--set', 'realtime.enabled=true', '--show-only', 'templates/api-ingress.yaml', ...extra
+  ], { encoding: 'utf8', cwd: repositoryRoot });
+
+  for (const provider of ['sqlserver', 'mysql']) {
+    const enabled = render(provider);
+    assert.equal(enabled.status, 0, enabled.stderr);
+    assert.match(enabled.stdout, /nginx\.ingress\.kubernetes\.io\/affinity: "cookie"/);
+    assert.match(enabled.stdout, /nginx\.ingress\.kubernetes\.io\/affinity-mode: "persistent"/);
+  }
+
+  const noAffinity = render('sqlserver', ['--set', 'realtime.transportMode=WebSocketsOnly,realtime.skipNegotiation=true,realtime.requireSessionAffinity=false']);
+  assert.equal(noAffinity.status, 0, noAffinity.stderr);
+  assert.doesNotMatch(noAffinity.stdout, /nginx\.ingress\.kubernetes\.io\/affinity(?:-mode)?:/);
+});
+
 test('helm contract orchestration passes lint, renders, and counterexamples', () => {
   const script = path.join(
     repositoryRoot,
@@ -243,40 +295,11 @@ test('helm contract orchestration passes lint, renders, and counterexamples', ()
 });
 
 test('rendered API manifest keeps Capacity-not-verified marker', () => {
-  const rendered = (() => {
-    if (process.platform === 'win32') {
-      const quoted = [
-        'helm',
-        'template',
-        'fullnet-api-check',
-        chartDir,
-        '-f',
-        path.join(chartDir, 'ci/values-role-api.yaml'),
-        '-f',
-        path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
-      ]
-        .map((part) => (/\s/.test(part) ? `"${part}"` : part))
-        .join(' ');
-      return spawnSync(quoted, {
-        encoding: 'utf8',
-        shell: true,
-        cwd: repositoryRoot,
-      });
-    }
-    return spawnSync(
-      'helm',
-      [
-        'template',
-        'fullnet-api-check',
-        chartDir,
-        '-f',
-        path.join(chartDir, 'ci/values-role-api.yaml'),
-        '-f',
-        path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
-      ],
-      { encoding: 'utf8', cwd: repositoryRoot }
-    );
-  })();
+  const rendered = renderHelm([
+    'template', 'fullnet-api-check', chartDir,
+    '-f', path.join(chartDir, 'ci/values-role-api.yaml'),
+    '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
+  ]);
   assert.equal(rendered.status, 0, rendered.stderr);
   assert.match(rendered.stdout, /Capacity-not-verified/);
   assert.match(rendered.stdout, /DatabaseCapacity__Enabled:\s*"true"/);
@@ -302,11 +325,7 @@ test('API authorization reserve cannot be negative or overdraw the process pool'
     const args = ['template', 'fullnet-api-reserve-check', chartDir,
       '-f', path.join(chartDir, 'ci/values-role-api.yaml'),
       '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'), '--set', setting];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map(part => /\s/.test(part) ? `"${part}"` : part).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.notEqual(rendered.status, 0);
     assert.match(rendered.stderr, expected);
   }
@@ -324,11 +343,7 @@ test('Collector ingress renders matching Pod route and application expectation',
       '--set', 'production=false',
       '--set', 'dotnetEnvironment=Staging',
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.equal(rendered.status, 0, rendered.stderr);
     assert.match(rendered.stdout, /fullnet\.io\/log-ingress:\s*collector/);
     assert.match(rendered.stdout, /- name: FullNet__Logging__DeliveryMode\s+value: "Collector"/);
@@ -349,11 +364,7 @@ test('logging index route metadata is opt-in and requires a paired retention pol
   ];
   const render = (extra) => {
     const args = [...base, ...extra];
-    return process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-          encoding: 'utf8', shell: true, cwd: repositoryRoot,
-        })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    return renderHelm(args);
   };
 
   const disabled = render([]);
@@ -378,11 +389,7 @@ test('production Collector renders matching route and keeps capacity unverified'
       '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
       '--set', 'logging.ingress=Collector',
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.equal(rendered.status, 0, rendered.stderr);
     assert.match(rendered.stdout, /fullnet\.io\/log-ingress: collector/);
     assert.match(rendered.stdout, /- name: FullNet__Logging__DeliveryMode\s+value: "Collector"/);
@@ -404,11 +411,7 @@ test('non-production Local ingress renders matching Pod route and application ex
       '--set', 'production=false',
       '--set', 'dotnetEnvironment=Staging',
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.equal(rendered.status, 0, rendered.stderr);
     assert.match(rendered.stdout, /fullnet\.io\/log-ingress:\s*local/);
     assert.match(rendered.stdout, /- name: FullNet__Logging__DeliveryMode\s+value: "Local"/);
@@ -429,11 +432,7 @@ test('explicit logging ingress requires a non-production .NET environment in pre
       '--set', `logging.ingress=${ingress}`,
       '--set', 'production=false',
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.notEqual(rendered.status, 0);
     assert.match(rendered.stderr, /dotnetEnvironment must be Staging or Development for non-production logging ingress/);
   }
@@ -447,11 +446,7 @@ test('production chart cannot run with a non-production .NET environment', () =>
       '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
       '--set', `dotnetEnvironment=${environment}`,
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.notEqual(rendered.status, 0);
     assert.match(rendered.stderr, /dotnetEnvironment must be Production when production=true/);
   }
@@ -468,11 +463,7 @@ test('ApplicationKafka requires dedicated Secrets and frozen routes in Staging a
         '--set', `dotnetEnvironment=${environment}`,
         '--set', 'logging.ingress=ApplicationKafka',
       ];
-      const render = (extra = []) => process.platform === 'win32'
-        ? spawnSync(['helm', ...args, ...extra].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-          encoding: 'utf8', shell: true, cwd: repositoryRoot,
-        })
-        : spawnSync('helm', [...args, ...extra], { encoding: 'utf8', cwd: repositoryRoot });
+      const render = (extra = []) => renderHelm([...args, ...extra]);
       const missing = render();
       assert.notEqual(missing.status, 0);
       assert.match(missing.stderr, /logging\.kafka\.configurationSecretName/);
@@ -527,11 +518,7 @@ test('production Console-only Local ingress remains rejected by Helm', () => {
       '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
       '--set', `logging.ingress=${ingress}`,
     ];
-    const rendered = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' '), {
-        encoding: 'utf8', shell: true, cwd: repositoryRoot,
-      })
-      : spawnSync('helm', args, { encoding: 'utf8', cwd: repositoryRoot });
+    const rendered = renderHelm(args);
     assert.notEqual(rendered.status, 0);
     assert.match(rendered.stderr, /logging\.ingress=Local requires logging.localFile.enabled/);
   }
@@ -542,9 +529,7 @@ test('production Local files require persistent storage and an exclusive single 
     '-f', path.join(chartDir, 'ci/values-role-api.yaml'),
     '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
     '--set', 'logging.ingress=Local', '--set', 'logging.localFile.enabled=true'];
-  const render = (extra) => process.platform === 'win32'
-    ? spawnSync(['helm', ...base, ...extra].map(p => /\s/.test(p) ? `"${p}"` : p).join(' '), {encoding:'utf8', shell:true, cwd:repositoryRoot})
-    : spawnSync('helm', [...base, ...extra], {encoding:'utf8', cwd:repositoryRoot});
+  const render = (extra) => renderHelm([...base, ...extra]);
   const missingVolume=render([]);
   assert.notEqual(missingVolume.status, 0);
   assert.match(missingVolume.stderr, /localFile.existingClaimName is required/);
@@ -585,9 +570,7 @@ test('API and Worker mount the configured Data Protection certificate and inject
     const args = ['template', 'fullnet-review', chartDir, '-f', path.join(chartDir, `ci/values-role-${role}.yaml`),
       '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'), '--set', 'dataProtection.certificateSecretName=review-dp',
       '--set', 'dataProtection.certificateSecretKey=custom.pfx', '--set', 'dataProtection.certificatePasswordSecretKey=custom-password'];
-    const result = process.platform === 'win32'
-      ? spawnSync(['helm', ...args].map(p => /\s/.test(p) ? `"${p}"` : p).join(' '), {encoding:'utf8', shell:true, cwd:repositoryRoot})
-      : spawnSync('helm', args, {encoding:'utf8', cwd:repositoryRoot});
+    const result = renderHelm(args);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /name: DataProtection__CertificatePath\s+value: \/var\/fullnet\/data-protection-certificate\/active.pfx/);
     assert.match(result.stdout, /name: DataProtection__CertificatePassword\s+valueFrom:\s+secretKeyRef:\s+name: review-dp\s+key: custom-password/);

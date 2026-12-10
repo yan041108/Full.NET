@@ -5,6 +5,7 @@ import {
   crudTableRow,
   loginAccessToken,
   loginAccessTokenWithPassword,
+  loginHostAdminAccessToken,
   loginAsHostAdmin,
   loginAsHostUser,
   loginAsHostViewer,
@@ -313,4 +314,177 @@ test('仅页面读权限调用相邻写 API 返回 authorization.permission_deni
   expect(response.status()).toBe(403);
   const problem = await response.json();
   expect(problem.code).toBe('authorization.permission_denied');
+});
+
+async function prepareEditableUsers(request, clientKind, phones) {
+  const prefix = uniqueUsername(clientKind);
+  const token = await loginHostAdminAccessToken(request, clientKind);
+  const headers = { Authorization: `Bearer ${token}`, Origin: adminOrigin(clientKind) };
+  const users = [];
+  for (const [index, phoneNumber] of phones.entries()) {
+    const username = `${prefix}_${index}`;
+    const response = await request.post(`${apiBaseUrl}/api/v1/identity/users`, {
+      headers,
+      data: { username, displayName: username, password: defaultPassword,
+        ...(phoneNumber ? { profile: { fieldKeys: ['phone_number'], phoneNumber } } : {}) }
+    });
+    expect(response.status()).toBe(201);
+    users.push({ ...(await response.json()), phoneNumber });
+  }
+  return { prefix, users };
+}
+
+async function openFilteredUserDirectory(page, clientKind, prefix) {
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /用户管理/);
+  const view = usersView(page, clientKind);
+  const search = view.locator('.art-search-bar');
+  await search.getByPlaceholder('请输入账号').fill(prefix);
+  await search.getByRole('button', { name: '查询' }).click();
+  return view;
+}
+
+test('Host 用户编辑器只接收当前档案的敏感字段响应', { tag: '@users-remediation' }, async ({ page, request }, info) => {
+  const clientKind = info.project.metadata.clientKind;
+  const { prefix, users: [first, second] } = await prepareEditableUsers(request, clientKind, ['13800000101', '13900000102']);
+  const token = trackUiAccessToken(page);
+  const fixtureIds = new Set([first.id, second.id]);
+  // 具备查看权限的管理员默认收到明文。为两个测试行提供脱敏列表投影，仍用真实 API 验证显式查看和保存。
+  await page.route(url => url.pathname === '/api/v1/identity/users', async route => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const item of body.items ?? []) {
+      if (fixtureIds.has(item.id) && item.profile?.phoneNumber) {
+        const phone = item.profile.phoneNumber;
+        item.profile.phoneNumber = '****' + phone.slice(-4);
+      }
+    }
+    await route.fulfill({ response, json: body });
+  });
+  const view = await openFilteredUserDirectory(page, clientKind, prefix);
+  const dialog = page.getByRole('dialog').last();
+  const phone = dialog.getByLabel('手机号', { exact: true });
+  const revealPath = `/api/v1/identity/users/${first.id}/reveal-profile-fields`;
+  const fetched = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  // 只延迟浏览器交付，字段仍由真实 API 授权并返回。
+  await page.route(`**${revealPath}`, async route => {
+    try {
+      const upstream = await route.fetch();
+      fetched.resolve(upstream);
+      await release.promise;
+      await route.fulfill({ response: upstream });
+    } catch (error) {
+      fetched.reject(error);
+      throw error;
+    }
+  });
+  try {
+    await clickUserAction(page, crudTableRow(view, clientKind, first.username), clientKind, 'users-action-edit', '编辑');
+    await dialog.getByRole('button', { name: '查看明文', exact: true }).first().click();
+    const upstream = await fetched.promise;
+    expect(upstream.status()).toBe(200);
+    expect((await upstream.json()).values.phone_number).toBe(first.phoneNumber);
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await clickUserAction(page, crudTableRow(view, clientKind, second.username), clientKind, 'users-action-edit', '编辑');
+    await expect(dialog.getByRole('textbox', { name: /用户名/ })).toHaveValue(second.username);
+    const masked = await phone.inputValue();
+    expect(masked).toContain(second.phoneNumber.slice(-4));
+    expect(masked).toContain('*');
+    const delivered = page.waitForResponse(response => new URL(response.url()).pathname === revealPath);
+    release.resolve();
+    await (await delivered).finished();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(phone).toHaveValue(masked);
+    const save = page.waitForResponse(response => response.request().method() === 'PUT'
+      && new URL(response.url()).pathname === `/api/v1/identity/users/${second.id}`);
+    await fillPromptInput(page, clientKind, second.username + ' updated');
+    const saved = await save;
+    expect(saved.status()).toBe(200);
+    expect(saved.request().postDataJSON().profile?.fieldKeys ?? []).not.toContain('phone_number');
+    const persisted = await request.post(`${apiBaseUrl}/api/v1/identity/users/${second.id}/reveal-profile-fields`, {
+      headers: { Authorization: `Bearer ${token()}`, Origin: adminOrigin(clientKind) },
+      data: { fieldKeys: ['phone_number'] }
+    });
+    expect(persisted.status()).toBe(200);
+    expect((await persisted.json()).values.phone_number).toBe(second.phoneNumber);
+  } finally {
+    release.resolve();
+  }
+});
+
+async function selectUserRow(row) {
+  const checkbox = row.getByRole('checkbox', { name: '选择当前行' });
+  await expect(checkbox).toBeAttached();
+  if (!await checkbox.isChecked()) await row.locator('label.el-checkbox').click();
+  await expect(checkbox).toBeChecked();
+}
+
+test('Host 用户批量停用显示真实的部分失败且可以批量启用', { tag: '@users-remediation' }, async ({ page, request }, info) => {
+  const clientKind = info.project.metadata.clientKind;
+  const { prefix, users: [first, second] } = await prepareEditableUsers(request, clientKind, [null, null]);
+  const token = trackUiAccessToken(page);
+  const view = await openFilteredUserDirectory(page, clientKind, prefix);
+  const firstRow = crudTableRow(view, clientKind, first.username);
+  const secondRow = crudTableRow(view, clientKind, second.username);
+  await selectUserRow(firstRow);
+  await selectUserRow(secondRow);
+
+  // 模拟另一管理操作先停用第二个账号，批次应收到真实逐项失败回执。
+  const concurrent = await request.post(`${apiBaseUrl}/api/v1/identity/users/${second.id}/disable`, {
+    headers: { Authorization: `Bearer ${token()}`, Origin: adminOrigin(clientKind) }
+  });
+  expect(concurrent.status()).toBe(200);
+  const disabled = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/users/batch-disable'));
+  await view.getByTestId('users-action-batch-disable').click();
+  await confirmLayerPrimary(page, clientKind, '批量停用');
+  const result = await disabled;
+  expect(result.status()).toBe(200);
+  const receipt = await result.json();
+  expect(receipt.succeededCount).toBe(1);
+  const rejected = receipt.results.find(item => item.userId === second.id);
+  expect(rejected.succeeded).toBe(false);
+  const failures = view.getByTestId('users-status-batch-failures');
+  await expect(failures).toContainText(second.username);
+  await expect(failures).toContainText(rejected.message || rejected.errorCode);
+  await expect(failures).not.toContainText(first.username);
+  await expect(firstRow.getByText('已禁用', { exact: true })).toBeVisible();
+  await expect(secondRow.getByText('已禁用', { exact: true })).toBeVisible();
+
+  await selectUserRow(firstRow);
+  await selectUserRow(secondRow);
+  const enabled = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/users/batch-enable'));
+  await view.getByTestId('users-action-batch-enable').click();
+  await confirmLayerPrimary(page, clientKind, '批量启用');
+  const enabledResult = await enabled;
+  expect(enabledResult.status()).toBe(200);
+  expect((await enabledResult.json()).succeededCount).toBe(2);
+  await expect(failures).toHaveCount(0);
+  await expect(firstRow.getByText('有效', { exact: true })).toBeVisible();
+  await expect(secondRow.getByText('有效', { exact: true })).toBeVisible();
+});
+
+test('Host 管理员可清除登录失败状态并完成审计', { tag: '@host-login-unlock-remediation' }, async ({ request }, info) => {
+  const clientKind = info.project.metadata.clientKind;
+  const { users: [user] } = await prepareEditableUsers(request, clientKind, [null]);
+  const origin = adminOrigin(clientKind);
+  const denied = await request.post(`${apiBaseUrl}/api/v1/auth/login`, {
+    headers: { Origin: origin },
+    data: { username: user.username, password: 'Deliberately-incorrect-fixture-password!' }
+  });
+  expect(denied.status()).toBe(401);
+  const token = await loginHostAdminAccessToken(request, clientKind);
+  const url = `${apiBaseUrl}/api/v1/identity/users/${user.id}/unlock-login`;
+  const headers = { Authorization: `Bearer ${token}`, Origin: origin };
+  const unlocked = await request.post(url, { headers });
+  expect(unlocked.status()).toBe(200);
+  expect((await unlocked.json()).isActive).toBe(true);
+  const secondUnlock = await request.post(url, { headers });
+  expect(secondUnlock.status()).toBe(422);
+  expect((await secondUnlock.json()).code).toBe('identity.users.login_not_locked');
 });

@@ -76,6 +76,7 @@ public sealed class WorkflowModule : IFullNetModule
         // 本人待办命令和交互上传依赖当前 HTTP 凭据，不进入 Worker 后台闭包。
         services.AddScoped<IWorkflowTodoActorAuthorization,WorkflowTodoActorAuthorization>();
         services.AddScoped<WorkflowTodoManagementService>();
+        services.AddScoped<WorkflowTodoDetailQueryService>();
         services.AddScoped<WorkflowVoteTodoService>();
         services.AddScoped<WorkflowTodoTransferService>();
         services.AddScoped<WorkflowTodoDelegationService>();

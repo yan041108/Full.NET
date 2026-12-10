@@ -133,6 +133,10 @@ internal sealed class TenancyAuthorizationContributor
             "对齐席位配额 UsedValue 用量基线",
             AuthorizationScope.Host),
         new PermissionDefinition(
+            TenantIdentityBootstrapPermissions.Initialize,
+            "初始化租户角色和首批成员",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
             TenantsSwitch,
             "切换租户上下文",
             AuthorizationScope.Host | AuthorizationScope.Tenant),
@@ -202,6 +206,13 @@ internal sealed class TenancyAuthorizationContributor
 
     public IReadOnlyCollection<AuthorizationActionDefinition> Actions { get; } =
     [
+        new AuthorizationActionDefinition(
+            TenantIdentityBootstrapPermissions.Initialize,
+            "tenant-management",
+            TenantIdentityBootstrapPermissions.Initialize,
+            "初始化租户角色和首批成员",
+            "initialize-identity",
+            15),
         new AuthorizationActionDefinition(
             "tenancy.tenants.switch",
             "tenant-context",

@@ -1,0 +1,125 @@
+{
+  "scope": "isolated Kubernetes with actual Full.NET SignalR module, synthetic authentication and Redis",
+  "kubernetes": "v1.35.0",
+  "kind": "0.31.0",
+  "ingressController": {
+    "image": "sha256:895ddb49053a9b80e1c97354a933f59cc94fba4b6f831615687151c9b178218d",
+    "imageID": "registry.k8s.io/ingress-nginx/controller@sha256:594ceea76b01c592858f803f9ff4d2cb40542cae2060410b2c95f75907d659e1",
+    "ready": true
+  },
+  "ingressTemplateSha256": "8b738b96c42d2617a31ba19608a8cbd0acb8e6826458bfd9177a437d8c206f6d",
+  "fixtureProgramSha256": "f76434b84daebe5e7ed93809918fc1459933441913c938763fe004701fd6e6df",
+  "fixedReplicaChecks": {
+    "tlsVerified": true,
+    "affinityCookie": "fullnet_affinity",
+    "cookiePath": "/",
+    "secure": true,
+    "httpOnly": true,
+    "checks": [
+      {
+        "negotiatePod": "fullnet-ingress-fixture-78d8c9b74b-psbls",
+        "websocketPod": "fullnet-ingress-fixture-78d8c9b74b-psbls",
+        "refreshPod": "fullnet-ingress-fixture-78d8c9b74b-psbls",
+        "publisherPod": "fullnet-ingress-fixture-78d8c9b74b-j8t7h",
+        "negotiateStatus": 200,
+        "websocketStatus": 101,
+        "refreshStatus": 200,
+        "initialLifetimeSeconds": 119,
+        "refreshedLifetimeSeconds": 599,
+        "crossPodBefore": true,
+        "crossPodAfter": true
+      },
+      {
+        "negotiatePod": "fullnet-ingress-fixture-78d8c9b74b-j8t7h",
+        "websocketPod": "fullnet-ingress-fixture-78d8c9b74b-j8t7h",
+        "refreshPod": "fullnet-ingress-fixture-78d8c9b74b-j8t7h",
+        "publisherPod": "fullnet-ingress-fixture-78d8c9b74b-psbls",
+        "negotiateStatus": 200,
+        "websocketStatus": 101,
+        "refreshStatus": 200,
+        "initialLifetimeSeconds": 119,
+        "refreshedLifetimeSeconds": 599,
+        "crossPodBefore": true,
+        "crossPodAfter": true
+      }
+    ]
+  },
+  "scaleComparison": {
+    "replicasBefore": 2,
+    "replicasAfter": 3,
+    "baseline": {
+      "mode": "balanced-default",
+      "sessions": 24,
+      "originalSocketsOpen": 24,
+      "samePod200": 13,
+      "rerouted": 11,
+      "statuses": {
+        "200": 13,
+        "404": 11
+      }
+    },
+    "candidate": {
+      "mode": "persistent",
+      "sessions": 24,
+      "originalSocketsOpen": 24,
+      "samePod200": 24,
+      "rerouted": 0,
+      "statuses": {
+        "200": 24
+      }
+    }
+  },
+  "actualChartScale": {
+    "replicasBefore": 2,
+    "replicasAfter": 3,
+    "result": {
+      "mode": "persistent-rendered-chart",
+      "sessions": 24,
+      "originalSocketsOpen": 24,
+      "samePod200": 24,
+      "rerouted": 0,
+      "statuses": {
+        "200": 24
+      }
+    }
+  },
+  "actualChartFixedReplicaChecks": {
+    "tlsVerified": true,
+    "affinityCookie": "fullnet_affinity",
+    "cookiePath": "/",
+    "secure": true,
+    "httpOnly": true,
+    "checks": [
+      {
+        "negotiatePod": "fullnet-ingress-fixture-78d8c9b74b-b862q",
+        "websocketPod": "fullnet-ingress-fixture-78d8c9b74b-b862q",
+        "refreshPod": "fullnet-ingress-fixture-78d8c9b74b-b862q",
+        "publisherPod": "fullnet-ingress-fixture-78d8c9b74b-g6sf8",
+        "negotiateStatus": 200,
+        "websocketStatus": 101,
+        "refreshStatus": 200,
+        "initialLifetimeSeconds": 119,
+        "refreshedLifetimeSeconds": 599,
+        "crossPodBefore": true,
+        "crossPodAfter": true
+      },
+      {
+        "negotiatePod": "fullnet-ingress-fixture-78d8c9b74b-g6sf8",
+        "websocketPod": "fullnet-ingress-fixture-78d8c9b74b-g6sf8",
+        "refreshPod": "fullnet-ingress-fixture-78d8c9b74b-g6sf8",
+        "publisherPod": "fullnet-ingress-fixture-78d8c9b74b-b862q",
+        "negotiateStatus": 200,
+        "websocketStatus": 101,
+        "refreshStatus": 200,
+        "initialLifetimeSeconds": 119,
+        "refreshedLifetimeSeconds": 599,
+        "crossPodBefore": true,
+        "crossPodAfter": true
+      }
+    ]
+  },
+  "actualChartIngressTemplateSha256": "457e80f4f64376ea6ad247d9011f0dfddfac89fc45ba3ebac2175489ca524d14",
+  "actualRenderedIngressSha256": "b1c01b6f4e467b64a70d84bbb548b86a9ca2b03de68752eff378b902f5890a5e",
+  "remainingFixtureNodes": [],
+  "defaultKubeconfigContextCount": 0
+}

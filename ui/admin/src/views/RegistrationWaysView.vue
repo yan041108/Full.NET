@@ -4,9 +4,11 @@ import {
   ElButton,
   ElAlert,
   ElCard,
+  ElEmpty,
   ElForm,
   ElFormItem,
   ElInput,
+  ElInputNumber,
   ElMessage,
   ElMessageBox,
   ElPagination,
@@ -18,7 +20,7 @@ import {
   ElTag
 } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import type { FormInstance } from 'element-plus';
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus';
 import { isFullNetProblemDetails, type FullNetProblemDetails, type RegistrationPolicy, type RegistrationMode, type RegistrationWay } from '@fullnet/client-contracts';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
@@ -26,7 +28,7 @@ import ArtTableActionButton from '../framework/art-design/components/ArtTableAct
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
-import { showProblem, showSuccess } from '../feedback/fullNetMessage';
+import { showProblem } from '../feedback/fullNetMessage';
 import { useSessionStore } from '../auth/session';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -105,9 +107,104 @@ const editorForm = reactive({
   roleId: '',
   organizationUnitId: '',
   positionId: '',
-  sortOrder: '0',
+  sortOrder: 0,
   remark: ''
 });
+
+const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const codePattern = /^[a-z][a-z0-9-]{2,63}$/;
+const maxNameLength = 128;
+const maxRemarkLength = 256;
+
+function requiredGuidRule(requiredMessage: string): FormItemRule {
+  return {
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (!text) {
+        callback(new Error(requiredMessage));
+        return;
+      }
+      if (!guidPattern.test(text)) {
+        callback(new Error(t('registrationWays.guidInvalid')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+}
+
+const editorRules = computed<FormRules>(() => ({
+  tenantId: [requiredGuidRule(t('registrationWays.tenantIdRequired'))],
+  name: [{
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (!text) {
+        callback(new Error(t('registrationWays.nameRequired')));
+        return;
+      }
+      if (text.length > maxNameLength) {
+        callback(new Error(t('registrationWays.nameTooLong')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  }],
+  code: [{
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (!text) {
+        callback(new Error(t('registrationWays.codeRequired')));
+        return;
+      }
+      if (!codePattern.test(text)) {
+        callback(new Error(t('registrationWays.codeInvalid')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  }],
+  roleId: [requiredGuidRule(t('registrationWays.roleIdRequired'))],
+  organizationUnitId: [requiredGuidRule(t('registrationWays.organizationUnitIdRequired'))],
+  positionId: [{
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (text && !guidPattern.test(text)) {
+        callback(new Error(t('registrationWays.guidInvalid')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  }],
+  sortOrder: [{
+    validator: (_rule, value, callback) => {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 2147483647) {
+        callback(new Error(t('registrationWays.sortOrderInvalid')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  }],
+  remark: [{
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (text.length > maxRemarkLength) {
+        callback(new Error(t('registrationWays.remarkTooLong')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  }]
+}));
+
+function updateCode(value: string): void {
+  editorForm.code = value.toLowerCase();
+}
 
 const {
   tableMainRef,
@@ -124,8 +221,8 @@ const {
 watchLoading(loading);
 
 const searchItems = computed<ArtSearchBarItem[]>(() => [
-  { key: 'tenantId', label: t('registrationWays.fieldTenantId'), type: 'input' },
-  { key: 'name', label: t('registrationWays.fieldName'), type: 'input' }
+  { key: 'tenantId', label: t('registrationWays.fieldTenantId'), type: 'input', placeholder: t('registrationWays.tenantIdPlaceholder') },
+  { key: 'name', label: t('registrationWays.fieldName'), type: 'input', placeholder: t('registrationWays.nameSearchPlaceholder') }
 ]);
 
 function rowIndex(index: number) {
@@ -254,7 +351,7 @@ function openCreate() {
     roleId: '',
     organizationUnitId: '',
     positionId: '',
-    sortOrder: '0',
+    sortOrder: 0,
     remark: ''
   });
   editorOpen.value = true;
@@ -271,15 +368,20 @@ function openEdit(way: RegistrationWay) {
     roleId: way.roleId,
     organizationUnitId: way.organizationUnitId,
     positionId: way.positionId ?? '',
-    sortOrder: String(way.sortOrder),
+    sortOrder: way.sortOrder,
     remark: way.remark ?? ''
   });
   editorOpen.value = true;
 }
 
 async function submitEditor() {
+  if (changing.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
   changing.value = true;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
     if (editorMode.value === 'create') {
       await createRegistrationWay({
         tenantId: editorForm.tenantId.trim(),
@@ -289,7 +391,7 @@ async function submitEditor() {
         roleId: editorForm.roleId.trim(),
         organizationUnitId: editorForm.organizationUnitId.trim(),
         positionId: editorForm.positionId.trim() || null,
-        sortOrder: Number(editorForm.sortOrder) || 0,
+        sortOrder: editorForm.sortOrder,
         remark: editorForm.remark.trim() || null
       });
       ElMessage.success(t('registrationWays.createSuccess'));
@@ -301,7 +403,7 @@ async function submitEditor() {
         roleId: editorForm.roleId.trim(),
         organizationUnitId: editorForm.organizationUnitId.trim(),
         positionId: editorForm.positionId.trim() || null,
-        sortOrder: Number(editorForm.sortOrder) || 0,
+        sortOrder: editorForm.sortOrder,
         remark: editorForm.remark.trim() || null,
         version: editingWay.value.version
       });
@@ -309,6 +411,8 @@ async function submitEditor() {
     }
     editorOpen.value = false;
     await load();
+  } catch (error: unknown) {
+    showProblem(error, t('registrationWays.saveFailed'));
   } finally {
     changing.value = false;
   }
@@ -352,6 +456,7 @@ onMounted(async () => {
           @click="savePolicy">{{ policyText('save') }}</ElButton>
         <ElButton :loading="policyLoading" :disabled="policySaving" @click="loadPolicy">{{ policyText('refresh') }}</ElButton>
       </div>
+      <p class="registration-policy-hint">{{ t('registrationWays.policyScopeHint') }}</p>
       <ElAlert v-if="policyError" :title="policyError" type="error" :closable="false" show-icon />
       <ElAlert v-if="policyUnconfirmed" :title="policyText('unconfirmed')" type="warning" :closable="false" show-icon />
     </ElCard>
@@ -380,6 +485,15 @@ onMounted(async () => {
         </template>
       </ArtTableHeader>
 
+      <ElAlert
+        v-if="problem"
+        :title="problem.title || t('registrationWays.loadFailed')"
+        type="error"
+        show-icon
+        :closable="false"
+        class="registration-ways-list-alert"
+      />
+
       <ElTable
         v-loading="loading"
         :data="items"
@@ -390,10 +504,17 @@ onMounted(async () => {
         :header-cell-style="tableHeaderCellStyle"
         :header-cell-class-name="tableHeaderBackground ? 'art-table-header-background' : ''"
       >
+        <template #empty>
+          <ElEmpty :description="t('registrationWays.empty')">
+            <PermissionGate code="identity.registration_ways.create">
+              <ElButton type="primary" :icon="Plus" @click="openCreate">{{ t('registrationWays.create') }}</ElButton>
+            </PermissionGate>
+          </ElEmpty>
+        </template>
         <ElTableColumn type="index" :index="rowIndex" width="64" />
-        <ElTableColumn prop="name" :label="t('registrationWays.fieldName')" min-width="140" />
-        <ElTableColumn prop="code" :label="t('registrationWays.fieldCode')" min-width="140" />
-        <ElTableColumn prop="tenantId" :label="t('registrationWays.fieldTenantId')" min-width="220" />
+        <ElTableColumn prop="name" :label="t('registrationWays.fieldName')" min-width="140" show-overflow-tooltip />
+        <ElTableColumn prop="code" :label="t('registrationWays.fieldCode')" min-width="140" show-overflow-tooltip />
+        <ElTableColumn prop="tenantId" :label="t('registrationWays.fieldTenantId')" min-width="220" show-overflow-tooltip />
         <ElTableColumn :label="t('registrationWays.status')" width="100">
           <template #default="{ row }">
             <ElTag :type="row.isEnabled ? 'success' : 'info'">
@@ -433,7 +554,7 @@ onMounted(async () => {
         v-model:current-page="page"
         v-model:page-size="pageSize"
         class="art-table-pagination"
-        layout="total, sizes, prev, pager, next"
+        layout="total, sizes, prev, pager, next, jumper"
         :total="total"
         @change="load"
       />
@@ -452,33 +573,38 @@ onMounted(async () => {
       confirm-test-id="registration-ways-editor-submit"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" label-position="top" class="registration-ways-editor-form">
-        <ElFormItem v-if="editorMode === 'create'" :label="t('registrationWays.fieldTenantId')" required>
-          <ElInput v-model="editorForm.tenantId" />
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="registration-ways-editor-form">
+        <ElAlert :title="t('registrationWays.dialogHelp')" type="info" :closable="false" show-icon class="registration-ways-editor-help" />
+        <ElFormItem :label="t('registrationWays.fieldTenantId')" prop="tenantId" required>
+          <ElInput v-if="editorMode === 'create'" v-model="editorForm.tenantId" :placeholder="t('registrationWays.tenantIdPlaceholder')" autocomplete="off" />
+          <ElInput v-else :model-value="editorForm.tenantId" disabled />
+          <div v-if="editorMode === 'edit'" class="registration-ways-editor-hint">{{ t('registrationWays.tenantIdImmutable') }}</div>
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldName')" required>
-          <ElInput v-model="editorForm.name" />
+        <ElFormItem :label="t('registrationWays.fieldName')" prop="name" required>
+          <ElInput v-model="editorForm.name" :placeholder="t('registrationWays.namePlaceholder')" :maxlength="maxNameLength" show-word-limit />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldCode')" required>
-          <ElInput v-model="editorForm.code" />
+        <ElFormItem :label="t('registrationWays.fieldCode')" prop="code" required>
+          <ElInput :model-value="editorForm.code" :placeholder="t('registrationWays.codePlaceholder')" maxlength="64"
+            autocomplete="off" @update:model-value="value => updateCode(String(value))" />
+          <div class="registration-ways-editor-hint">{{ t('registrationWays.codeRule') }}</div>
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldRoleId')" required>
-          <ElInput v-model="editorForm.roleId" />
+        <ElFormItem :label="t('registrationWays.fieldRoleId')" prop="roleId" required>
+          <ElInput v-model="editorForm.roleId" :placeholder="t('registrationWays.roleIdPlaceholder')" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldOrganizationUnitId')" required>
-          <ElInput v-model="editorForm.organizationUnitId" />
+        <ElFormItem :label="t('registrationWays.fieldOrganizationUnitId')" prop="organizationUnitId" required>
+          <ElInput v-model="editorForm.organizationUnitId" :placeholder="t('registrationWays.organizationUnitIdPlaceholder')" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldPositionId')">
-          <ElInput v-model="editorForm.positionId" />
+        <ElFormItem :label="t('registrationWays.fieldPositionId')" prop="positionId">
+          <ElInput v-model="editorForm.positionId" :placeholder="t('registrationWays.positionIdPlaceholder')" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldSortOrder')">
-          <ElInput v-model="editorForm.sortOrder" />
+        <ElFormItem :label="t('registrationWays.fieldSortOrder')" prop="sortOrder">
+          <ElInputNumber v-model="editorForm.sortOrder" :min="0" step-strictly controls-position="right" />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldRemark')">
-          <ElInput v-model="editorForm.remark" type="textarea" :rows="3" />
+        <ElFormItem :label="t('registrationWays.fieldRemark')" prop="remark">
+          <ElInput v-model="editorForm.remark" type="textarea" :rows="3" :maxlength="maxRemarkLength" show-word-limit />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.status')">
-          <ElSwitch v-model="editorForm.isEnabled" />
+        <ElFormItem :label="t('registrationWays.status')" prop="isEnabled">
+          <ElSwitch v-model="editorForm.isEnabled" :active-text="t('registrationWays.statusEnabled')" :inactive-text="t('registrationWays.statusDisabled')" />
         </ElFormItem>
       </ElForm>
     </ArtFormDialog>
@@ -502,4 +628,31 @@ onMounted(async () => {
 }
 
 .registration-policy-row :deep(.el-select) { width: min(240px, 100%); }
+
+.registration-policy-hint {
+  margin: 8px 0 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.registration-ways-list-alert {
+  margin-bottom: 12px;
+}
+
+.registration-ways-editor-help {
+  margin-bottom: 12px;
+}
+
+.registration-ways-editor-hint {
+  width: 100%;
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.registration-ways-editor-form :deep(.el-input-number) {
+  width: 100%;
+}
 </style>

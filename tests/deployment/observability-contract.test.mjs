@@ -288,12 +288,12 @@ test('Grafana 缓存面板覆盖 Collector 出口名、L1 命中率、淘汰、�
   const expressions = collectDashboardExpressions(dashboard).join('\n');
   assert.match(expressions, new RegExp(`${family}_bucket`));
   assert.doesNotMatch(expressions, /fullnet_cache_invalidation_duration_ms_bucket/);
-  assert.match(expressions, /dotnet_cache_requests_total\{dotnet_cache_request_result="hit"\}/);
+  assert.match(expressions, /dotnet_cache_requests_total\{dotnet_cache_name="fullnet-fusion-l1",dotnet_cache_request_result="hit"\}/);
   assert.match(expressions, /dotnet_cache_request_result=~"hit\|miss"/);
-  assert.match(expressions, /fullnet_cache_runtime_events_total\{layer="l1",operation="eviction"\}/);
-  assert.match(expressions, /dotnet_cache_entries/);
-  assert.match(expressions, /dotnet_cache_estimated_size/);
-  assert.match(expressions, /clamp_min/);
+  assert.match(expressions, /dotnet_cache_evictions_total\{dotnet_cache_name="fullnet-fusion-l1"\}/);
+  assert.match(expressions, /dotnet_cache_entries\{dotnet_cache_name="fullnet-fusion-l1"\}/);
+  assert.match(expressions, /dotnet_cache_estimated_size_ratio\{dotnet_cache_name="fullnet-fusion-l1"\}/);
+  assert.doesNotMatch(expressions, /clamp_min\(sum\(rate\(dotnet_cache_requests_total/);
 });
 
 test('Runbooks cover SLO, DP keys, Redis split, audit fail-open/closed, Expand/Contract', async () => {

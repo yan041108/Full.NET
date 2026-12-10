@@ -48,10 +48,100 @@ export FULLNET_BASE_URL=https://api.example
 export FULLNET_DB_PROVIDER=SqlServer   # or MySql
 export FULLNET_LOAD_PROFILE=2k
 export FULLNET_LOAD_MODEL=closed_loop  # or open_loop
+# Set FULLNET_READ_BEARER_TOKEN from the test account before running.
 k6 run eng/load/k6/scenarios/read-heavy.js
 ```
 
-Kubernetes Job template: `deploy/load/k6-test-run.yaml`.
+`read-heavy.js` 以测试账号的有效 Bearer 令牌读取 `GET /api/v1/me`，同时校验 HTTP 200 和当前用户响应。运行前检查 `/health/ready`。脚本执行 profile 的稳态阶段，正式验收所需的预热由环境编排。开环要求 k6 内置 `dropped_iterations` 为零，有调度丢弃则阈值失败。实际在途数由应用另行采集，未采集时脚本报告 `null` / `Incomplete`。VU 和到达率是发生器配置，达到目标在途数须有应用指标证据。
+
+`2k` 的起步配置为闭环 200 VU、开环最多 800 VU。每个 VU 同时只发出一个请求，按默认值只能验证路径和观测链路。正式读负载启用 `FULLNET_READ_REQUIRE_TARGET=1`，并根据发生器资源和预跑结果设置对应变量。
+
+| 模型 | 运行变量 | 含义 |
+| --- | --- | --- |
+| 闭环 | `FULLNET_READ_CLOSED_VUS` | 全部发生器的 VU 数 |
+| 开环 | `FULLNET_READ_OPEN_RATE` | 全部发生器每秒预定启动的迭代数 |
+| 开环 | `FULLNET_READ_OPEN_PREALLOCATED_VUS` | 开始前预分配的 VU 数 |
+| 开环 | `FULLNET_READ_OPEN_MAX_VUS` | VU 上限 |
+
+各值须为正整数，开环预分配不得超过上限。2K 目标模式会在发请求前拒绝闭环 VU 数或开环 VU 上限低于 2,000 的配置，也会拒绝 k6 生效场景与计划不一致的运行。闭环存在请求间等待，开环受实际请求处理耗时和调度能力约束，达到 VU 下限只是启动条件。k6 摘要记录 `generatorPlan`，实际在途数使用下节的应用侧证据。
+
+运行前记录应用和入口的限流额度。收到 429 时按业务错误计数，并记录触发的限流边界。分布式配置中的 VU 数和到达率是各分段共同使用的总计划。
+
+### 多账号读负载
+
+单账号冒烟使用 `FULLNET_READ_BEARER_TOKEN`。多账号运行可通过 `FULLNET_READ_ACCOUNTS_JSON` 注入 `[{"userId":"测试用户 UUID","bearerToken":"该用户令牌"}]` 格式的 JSON 数组。本地联合运行器也可以从 `FULLNET_READ_ACCOUNTS_FILE` 指定的 UTF-8 JSON 文件加载同一格式。相对路径以启动运行器的目录为准。三种来源只设置一种。每个用户 ID 和令牌必须唯一，且覆盖完整测段。发生器按场景迭代编号轮换账号，并校验响应的用户 ID 与所选账号相符。账号输入只在报告中留下数量。
+
+单副本持续发出每秒 `R` 次请求、每主体每分钟限额为 `L` 时，至少需要 `ceil(60 × R / L)` 个可用账号来承担这一理论平均流量。预热占用、分段到达偏差和其他入口限额也会影响实际结果。通过环境变量传入的 JSON 仍受环境变量长度限制。大账号池可将实际凭据文件放在仓库外，由本地运行器读取。
+
+### 核对应用侧在途数
+
+将下列字段保存到本轮测试的 JSON 文件。时间取自实际稳态阶段，副本名单取自各 API 启动日志的 `LoggingResource` 实例 ID。`urlScheme` 使用 API 侧实际观测到的协议。用了平台 `cluster` 标签或覆盖了 `OTEL_SERVICE_NAME` 时，分别填写实际的 `cluster` 和 `job`。校验器会检查该作用域下有没有名单之外的实例。
+
+```json
+{
+  "profile": "2k",
+  "provider": "SqlServer",
+  "model": "closed_loop",
+  "startUtc": "2026-12-03T01:00:00Z",
+  "endUtc": "2026-12-03T01:10:00Z",
+  "urlScheme": "http",
+  "apiInstances": ["<API 实例 ID 1>", "<API 实例 ID 2>"]
+}
+```
+
+```bash
+node eng/load/read-in-flight.mjs /tmp/fullnet-read-run.json http://127.0.0.1:9090 > /tmp/fullnet-read-in-flight.json
+```
+
+工具通过 Prometheus 即时查询 API 获取区间向量，保留应用导出的原始采样时间和原始响应。只汇总所有预期实例都出现的相同记录时间戳。单实例达到目标也可直接记录。退出码 `0` 表示采样观察到目标，`1` 表示有对齐样本但低于目标，`2` 表示证据缺失或无效。各实例时钟须同步。应用指标按 GET 和协议聚合，需隔离无关 GET 流量并记录健康探针范围。该结果只覆盖稳态窗口内的采样观测，持续时间、业务错误率、调度丢弃和完整容量门禁仍需使用对应证据判断。
+
+### 用请求 span 核对同时在途数
+
+当各副本的 Gauge 采样错开时，可将同一隔离测段的 ASP.NET Core 11 服务端 span 通过 Collector File Exporter 写为无压缩 OTLP NDJSON。在已有应用侧清单中增加 `clockEvidence`（时钟核对记录位置）和 `clockUncertaintyMs`（以 API 实例 ID 为键的测段内时钟误差上界，单位毫秒）。这些上界应与稳态时间窗使用同一时间基准。
+
+```bash
+node eng/load/read-span-in-flight.mjs /tmp/fullnet-read-run.json /tmp/read-traces.ndjson > /tmp/fullnet-read-span-report.json
+```
+
+脚本仅计算目标实例、协议及路由上成功返回 HTTP 200 的 GET 服务端 span。每个区间从两端按该实例的误差上界向内收缩，再限制在稳态窗口内。除峰值下界外，`totalAtTargetNs` 记录下界达到或超过目标的累计时长，`longestAtTargetNs` 记录最长一段连续达标时长。两者均为纳秒十进制字符串，证据范围缺少预期副本时为 `null`。丢失或未采集的 span 可能缩短可证明时长。
+
+清单可选填 `minimumContinuousTargetMs`，使用不超过稳态窗口长度的正整数毫秒。开启后，以最长连续达标时长核对该门槛。多段之间有间断时各段分别计算。峰值达到目标但连续时长不足时，报告 `ContinuousTargetNotProven`。
+
+退出码 `0` 表示在途下界及已配置的连续时长均达到目标，`1` 表示现有 span 尚未证明目标，`2` 表示证据缺失或无效。验收持续负载时，同时核对达标时长、稳态窗口和 k6 报告。开始稳态测段前可检查各实例的预热 span 已到达。保留 k6 的语义与错误率报告，并记录 Trace 采集开销和采样配置。
+
+### 单发生器联合验收
+
+用同一份清单指定 API 实例和指标归属，增加 API 的 `baseUrl`，运行器从本次 k6 场景时钟取得稳态起止时间。按前面的发生器配置设置令牌和对应模型的 VU 或到达率。此入口使用脚本 profile 和显式变量，不读取用户级 k6 配置或 `K6_*` 覆盖项。
+
+```bash
+node eng/load/run-read-capacity.mjs /tmp/fullnet-read-run.json http://127.0.0.1:9090 > /tmp/fullnet-read-report.json
+```
+
+报告保留 k6 退出结果和生成的指标摘要。通过 k6 门槛后，运行器才查询同一稳态窗口的 Prometheus 原始样本。退出码 `0` 表示 k6 错误率、延迟及调度门槛通过，并在应用采样中观察到了目标。退出码 `1` 区分 k6 预算失败和应用样本未观察到目标，`2` 表示证据不完整。结果仅适用于该读负载窗口，容量状态保持 `Capacity-not-verified`。分布式 TestRun 使用独立报告和应用侧校验工具。
+
+各副本的指标采样错开时，可以单独运行 k6，待 Collector 排空并写完文件后离线复算。使用同一份清单，填写 `clockEvidence` 和各 API 实例相对发生器时钟的 `clockUncertaintyMs`。在独立遥测作用域中采集，测段内仅由该发生器访问 `/api/v1/me`。
+
+```bash
+node eng/load/run-read-capacity.mjs /tmp/fullnet-read-run.json --k6-only > /tmp/fullnet-read-k6.json
+node eng/load/run-read-capacity.mjs /tmp/fullnet-read-run.json --replay-spans /tmp/fullnet-read-k6.json /tmp/read-traces.ndjson > /tmp/fullnet-read-report.json
+```
+
+`--k6-only` 返回 `0` 时只表示发生器门槛通过。复算使用报告中的 k6 稳态窗口，并核对 API 入口、实例名单、数据库和遥测归属。复算返回 `0` 表示发生器、同时在途下界及已配置的连续时长门槛通过，`1` 表示至少一项门槛尚未证明，`2` 表示证据缺失、无效或范围不一致。联合报告的 `application` 保留累计与最长连续达标时长。设置 `minimumContinuousTargetMs` 时，通过 span 路径核对连续时长。Prometheus 采样命令会拒绝该配置。两步均保留 `Capacity-not-verified`。
+
+### Kubernetes TestRun
+
+Kubernetes TestRun 模板 `deploy/load/k6-test-run.yaml` 从 `fullnet-load` 命名空间的 `fullnet-k6-read` Secret 读取凭据。单账号使用 `bearer-token` 键，多账号使用 `accounts-json` 键。Secret 只设置一个键。打包时关闭系统环境变量导入，且只通过 `-e` 传 profile 和发生器参数。`FULLNET_READ_ACCOUNTS_FILE` 用于本地 `k6 run`。归档会打包脚本打开的文件，打包命令中应省略该文件路径和其他凭据变量。[k6 归档说明](https://grafana.com/docs/k6/latest/reference/archive/)
+
+Kubernetes 通过 k6 archive 加载脚本、公共模块和 profile。模板启用了 2K 目标模式。归档时传入已校准的发生器配置，使用同一 profile 和负载模型。模板闭环示例如下，令牌由 Runner 在执行时读取。开环时改用对应的三个变量，并将模板中的负载模型同步改为 `open_loop`。
+
+```bash
+: "${FULLNET_READ_CLOSED_VUS:?Set the calibrated closed-loop VU budget}"
+k6 archive --include-system-env-vars=false -O /tmp/fullnet-read-heavy.tar \
+  -e FULLNET_LOAD_PROFILE=2k -e FULLNET_LOAD_MODEL=closed_loop \
+  -e FULLNET_READ_REQUIRE_TARGET=1 -e FULLNET_READ_CLOSED_VUS="$FULLNET_READ_CLOSED_VUS" \
+  eng/load/k6/scenarios/read-heavy.js
+kubectl -n fullnet-load create configmap fullnet-k6-scripts --from-file=archive.tar=/tmp/fullnet-read-heavy.tar
+```
 
 缓存场景 `cache-recovery.js` 必须提供 `FULLNET_CACHE_BEARER_TOKEN`（测试账号的有效令牌），实际读取受保护的 Grid 偏好缓存。非 200、传输失败、错误载荷均计为失败。只从 k6 内置 `dropped_iterations` 读取调度丢弃数，不用 HTTP 超时替代；实际在途数必须来自应用采集，缺失时保持 null/Incomplete。脚本自身不注入 Redis 故障，也不执行批量失效；这些操作、恢复时间、数据库放大与双节点陈旧窗口必须由隔离实验另行留证。
 

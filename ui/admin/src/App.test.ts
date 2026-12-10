@@ -57,6 +57,24 @@ async function waitForShell(wrapper: VueWrapper) {
 }
 
 describe('Vue 管理端壳层', () => {
+  it.each([true, false])('登录落点跳过第一项分组目录，按当前权限选择页面：工作台=%s', async hasOverview => {
+    const pinia = createAuthenticatedPinia();
+    const session = useSessionStore();
+    const children = hasOverview ? [...session.navigation] : session.navigation.filter(node => node.path !== '/');
+    const directory = { ...session.navigation[0]!, id: 'platform-directory',
+      routeName: 'platform-directory', path: '/platform', menuType: 'directory', children };
+    session.navigation = [directory];
+    session.state = 'anonymous';
+    const router = createAppRouter(createMemoryHistory(), pinia);
+    await router.push('/login');
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [pinia, router], stubs: { RouterView: true } } });
+    try {
+      session.state = 'authenticated';
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(hasOverview ? '/' : '/tenant-context'));
+    } finally { wrapper.unmount(); }
+  });
+
   it.each([
     ['/tenant-context', true, '/tenant-context'],
     ['//evil.test', true, '/'],

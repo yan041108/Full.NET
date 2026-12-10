@@ -1,0 +1,94 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "capacityStatus": "Capacity-not-verified",
+  "runtime": {
+    "observedAtUtc": "2026-12-02T17:03:42.864Z",
+    "k6Version": "0.54.0",
+    "scope": "real k6 processes, loopback HTTP identity and Prometheus fixtures",
+    "sourceSha256": {
+      "run-read-capacity.mjs": "95034968f6a79664fd88faf258bfbc548018ac425114f1da730ad61166989336",
+      "read-in-flight.mjs": "7add40fa0a7028ec3865b161b216fb24a502d437e0942d8c85c85e053047893c",
+      "k6/scenarios/read-heavy.js": "1bf992a75145a30921ce9d23c225aa070c8853946c1b9f1ef0203dc19296defc"
+    },
+    "shortProfile": {
+      "targetInFlight": 3,
+      "steadySeconds": 2,
+      "openRate": 6,
+      "preAllocatedVUs": 3,
+      "maxVUs": 4
+    },
+    "rows": {
+      "syntheticTargetReached": {
+        "exitCode": 0,
+        "result": "SampledTargetAndLoadBudgetsMet",
+        "k6ExitCode": 0,
+        "loopbackRequests": 13,
+        "prometheusQueries": 1,
+        "plannedModel": "open_loop",
+        "reportedDrops": 0,
+        "queriedWindow": {
+          "startUtc": "2026-12-02T17:03:31.327Z",
+          "endUtc": "2026-12-02T17:03:33.327Z",
+          "peak": 3
+        },
+        "reason": null
+      },
+      "syntheticBelowTarget": {
+        "exitCode": 1,
+        "result": "TargetNotObserved",
+        "k6ExitCode": 0,
+        "loopbackRequests": 12,
+        "prometheusQueries": 1,
+        "plannedModel": "open_loop",
+        "reportedDrops": 0,
+        "queriedWindow": {
+          "startUtc": "2026-12-02T17:03:34.01Z",
+          "endUtc": "2026-12-02T17:03:36.01Z",
+          "peak": 2
+        },
+        "reason": null
+      },
+      "wrongInstance": {
+        "exitCode": 2,
+        "result": "Incomplete",
+        "k6ExitCode": 0,
+        "loopbackRequests": 13,
+        "prometheusQueries": 1,
+        "plannedModel": "open_loop",
+        "reportedDrops": 0,
+        "queriedWindow": {
+          "startUtc": "2026-12-02T17:03:36.759Z",
+          "endUtc": "2026-12-02T17:03:38.759Z",
+          "peak": null
+        },
+        "reason": "Missing values or an unexpected, mismatched or duplicate API series."
+      },
+      "k6BudgetFailed": {
+        "exitCode": 1,
+        "result": "LoadBudgetFailed",
+        "k6ExitCode": 99,
+        "loopbackRequests": 13,
+        "prometheusQueries": 0,
+        "plannedModel": "open_loop",
+        "reportedDrops": 0,
+        "queriedWindow": null,
+        "reason": "k6 threshold or scheduler budget failed."
+      },
+      "unscaledRealProfile": {
+        "exitCode": 2,
+        "result": "Incomplete",
+        "k6ExitCode": 107,
+        "loopbackRequests": 0,
+        "prometheusQueries": 0,
+        "queriedWindow": null,
+        "reason": "Missing or mismatched summary for this k6 target run."
+      }
+    }
+  },
+  "focusedContracts": {
+    "command": "pnpm test:load-profiles",
+    "passed": 26,
+    "failed": 0,
+    "skipped": 0
+  }
+}

@@ -1,0 +1,535 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "atUtc": "2026-12-02T23:56:04.259Z",
+  "sdk": "11.0.100",
+  "k6": "0.54.0",
+  "inputs": {
+    "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+    "migrator": "1cb680121619040307723c78cb4955d04537c11011eab895badca07cd4f00060",
+    "scenario": "d0f470bfa08daf579c53d81a2777606aaf6af34405a60b6d187aa137819dba06",
+    "analyzer": "a429b614298bf0670318e2ca3d43df2140d56c5a42d16427583b938a759cf806"
+  },
+  "config": {
+    "apiImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+    "mysqlImage": "mysql:8.0",
+    "mysqlVersion": "8.0.46",
+    "redisImage": "redis:8.6",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "apiResources": {
+      "cpu": 1,
+      "memoryMiB": 1024,
+      "replicas": 2
+    },
+    "databaseResources": {
+      "cpu": 2,
+      "memoryMiB": 3072,
+      "poolMaxPerReplica": 40
+    },
+    "limitPerAccountPerReplicaPerMinute": 100
+  },
+  "clocks": {
+    "sameKernel": true,
+    "offsets": "monotonic           0         0\nboottime            0         0"
+  },
+  "scope": {
+    "profile": "2k",
+    "provider": "MySql",
+    "model": "open_loop",
+    "job": "Full.NET.Host.Api.mysql-steady-span-lab",
+    "urlScheme": "http",
+    "apiInstances": [
+      "01a2392e-7208-733d-a1d4-b50af626a8bb",
+      "01a2392e-7208-7286-9ee7-ca40c068e75b"
+    ],
+    "startUtc": "2026-12-02T23:54:37.881Z",
+    "endUtc": "2026-12-02T23:56:03.666Z",
+    "clockEvidence": "Shared Linux guest UTC and matching boot ID and Linux monotonic and boottime offsets."
+  },
+  "workload": {
+    "rate": 48,
+    "durationSeconds": 85,
+    "accountCount": 16,
+    "requests": 4081,
+    "successes": 4081,
+    "perReplica": [
+      2048,
+      2033
+    ],
+    "byAccountAndReplica": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ]
+    ],
+    "byStatus": {
+      "200": 4081
+    },
+    "droppedIterations": 0,
+    "clientLatencyMs": {
+      "p50": 4.0487,
+      "p95": 6.8975,
+      "p99": 7.781719999999998
+    }
+  },
+  "telemetry": {
+    "collectorRawSha256": "fdad668bf46c922cd28eadb3480f8f91a405c144e99185a595cd5ebe29a98480",
+    "filteredSha256": "06e1eed6ce0006708760a5171798fb66db7a13c46e5101c53bdf6b4094d1b33e",
+    "unique": 4081,
+    "missing": 0,
+    "misrouted": 0,
+    "preflightSpans": 32,
+    "observations": [
+      {
+        "marginMs": 0,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "MySql",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T23:54:37.881Z",
+        "endUtc": "2026-12-02T23:56:03.666Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 2048,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 2033
+        },
+        "retainedIntervals": 4081,
+        "lowerBound": 2,
+        "peakAtUnixNano": "1796255683738097700",
+        "totalAtTargetNs": "0",
+        "longestAtTargetNs": "0",
+        "clockEvidence": "Shared Linux guest UTC and matching boot ID and Linux monotonic and boottime offsets.",
+        "clockUncertaintyMs": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 0,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 0
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      },
+      {
+        "marginMs": 1,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "MySql",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T23:54:37.881Z",
+        "endUtc": "2026-12-02T23:56:03.666Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 2048,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 2033
+        },
+        "retainedIntervals": 2582,
+        "lowerBound": 1,
+        "peakAtUnixNano": "1796255678059714700",
+        "totalAtTargetNs": "0",
+        "longestAtTargetNs": "0",
+        "clockEvidence": "Shared Linux guest UTC and matching boot ID and Linux monotonic and boottime offsets.",
+        "clockUncertaintyMs": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 1,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 1
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      },
+      {
+        "marginMs": 5,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "MySql",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T23:54:37.881Z",
+        "endUtc": "2026-12-02T23:56:03.666Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 2048,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 2033
+        },
+        "retainedIntervals": 4,
+        "lowerBound": 1,
+        "peakAtUnixNano": "1796255682000317100",
+        "totalAtTargetNs": "0",
+        "longestAtTargetNs": "0",
+        "clockEvidence": "Shared Linux guest UTC and matching boot ID and Linux monotonic and boottime offsets.",
+        "clockUncertaintyMs": {
+          "01a2392e-7208-733d-a1d4-b50af626a8bb": 5,
+          "01a2392e-7208-7286-9ee7-ca40c068e75b": 5
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      }
+    ],
+    "peakReplay": [
+      {
+        "resourceSpans": [
+          {
+            "resource": {
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "Full.NET.Host.Api.mysql-steady-span-lab"
+                  }
+                },
+                {
+                  "key": "service.instance.id",
+                  "value": {
+                    "stringValue": "01a2392e-7208-733d-a1d4-b50af626a8bb"
+                  }
+                }
+              ]
+            },
+            "scopeSpans": [
+              {
+                "scope": {
+                  "name": "Microsoft.AspNetCore"
+                },
+                "spans": [
+                  {
+                    "traceId": "d4f2d025dab22b9e2c9fd6137bd45d68",
+                    "spanId": "2a59098d462208a1",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255677997557600",
+                    "endTimeUnixNano": "1796255677998896100",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "traceId": "182e1d0efc41d7e6969ab73146dc0265",
+                    "spanId": "154a551855b4c18d",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255678058714700",
+                    "endTimeUnixNano": "1796255678061014800",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "traceId": "dc833dec197e4c3e98f64d7538a1dfc6",
+                    "spanId": "3800c4b37a0d9a49",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255681995317100",
+                    "endTimeUnixNano": "1796255682017727800",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "resource": {
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "Full.NET.Host.Api.mysql-steady-span-lab"
+                  }
+                },
+                {
+                  "key": "service.instance.id",
+                  "value": {
+                    "stringValue": "01a2392e-7208-7286-9ee7-ca40c068e75b"
+                  }
+                }
+              ]
+            },
+            "scopeSpans": [
+              {
+                "scope": {
+                  "name": "Microsoft.AspNetCore"
+                },
+                "spans": [
+                  {
+                    "traceId": "1348e324139628125ed05c40e32f335a",
+                    "spanId": "47d34efa8474ad70",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255678329588100",
+                    "endTimeUnixNano": "1796255678331373900",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "traceId": "d3c033b38b27f8de6d69ff588b5e780e",
+                    "spanId": "40bdf5fa0aa9d4f3",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255683705124900",
+                    "endTimeUnixNano": "1796255683739269300",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "traceId": "6d20d3edbf535679c929f51b71e632f0",
+                    "spanId": "5a84c81a047b6b65",
+                    "kind": 2,
+                    "startTimeUnixNano": "1796255683738097700",
+                    "endTimeUnixNano": "1796255683739478200",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "collectorSnapshotBytes": 3965721,
+    "finalCollectorRawSha256": "fdad668bf46c922cd28eadb3480f8f91a405c144e99185a595cd5ebe29a98480",
+    "finalCollectorBytes": 3965721
+  },
+  "mysqlStatus": {
+    "before": {
+      "Innodb_buffer_pool_reads": 1051,
+      "Innodb_rows_inserted": 825,
+      "Innodb_rows_read": 1356,
+      "Threads_connected": 5,
+      "Threads_running": 2
+    },
+    "after": {
+      "Innodb_buffer_pool_reads": 1051,
+      "Innodb_rows_inserted": 825,
+      "Innodb_rows_read": 13599,
+      "Threads_connected": 5,
+      "Threads_running": 2
+    }
+  },
+  "capacityStatus": "Capacity-not-verified",
+  "host": {
+    "os": "Microsoft Windows 11 专业版",
+    "logicalProcessors": 32,
+    "physicalMemoryBytes": 68388196352,
+    "loadAndContainersShareHost": true
+  },
+  "midRunResources": {
+    "atUtc": "2026-12-02T23:55:22.8250582Z",
+    "samples": [
+      {
+        "name": "fullnet-read-mysql-1203-api-one",
+        "cpu": "4.79%",
+        "memory": "150.6MiB / 1GiB",
+        "pids": "14"
+      },
+      {
+        "name": "fullnet-read-mysql-1203-api-two",
+        "cpu": "4.14%",
+        "memory": "143.8MiB / 1GiB",
+        "pids": "15"
+      },
+      {
+        "name": "fullnet-read-mysql-1203-db",
+        "cpu": "4.54%",
+        "memory": "542.4MiB / 3GiB",
+        "pids": "42"
+      },
+      {
+        "name": "fullnet-read-mysql-1203-collector",
+        "cpu": "0.52%",
+        "memory": "161.8MiB / 256MiB",
+        "pids": "7"
+      }
+    ]
+  }
+}

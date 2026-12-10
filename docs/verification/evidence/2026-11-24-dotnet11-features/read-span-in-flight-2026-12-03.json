@@ -1,0 +1,504 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "proof": {
+    "atUtc": "2026-12-02T22:32:39.777Z",
+    "sdk": "11.0.100",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "source": "Two actual ASP.NET Core 11 processes and local Collector file exporter",
+    "rawCaptureSha256": "65f32fae7779125cfb995b5f8143418920888e02c776e7a8686499b001e9cac2",
+    "checkedSourceSha256": "c5331ff8d00a167fc56419c861e79392ec17a1435daf591108241b44e8cbe6eb",
+    "batches": 10,
+    "clockProbe": {
+      "before": [
+        {
+          "sent": 1796250755597,
+          "server": 1796250755661,
+          "received": 1796250755674,
+          "conservativeMs": 65
+        },
+        {
+          "sent": 1796250755619,
+          "server": 1796250755661,
+          "received": 1796250755675,
+          "conservativeMs": 43
+        }
+      ],
+      "after": [
+        {
+          "sent": 1796250759542,
+          "server": 1796250759558,
+          "received": 1796250759558,
+          "conservativeMs": 17
+        },
+        {
+          "sent": 1796250759542,
+          "server": 1796250759558,
+          "received": 1796250759558,
+          "conservativeMs": 17
+        }
+      ]
+    },
+    "overlapping": {
+      "scenario": "read-heavy",
+      "profile": "2k",
+      "provider": "SqlServer",
+      "model": "open_loop",
+      "startUtc": "2026-12-02T22:32:36.038Z",
+      "endUtc": "2026-12-02T22:32:37.051Z",
+      "targetInFlight": 4,
+      "successfulSpansByInstance": {
+        "span-fixture-one": 2,
+        "span-fixture-two": 2
+      },
+      "retainedIntervals": 4,
+      "lowerBound": 4,
+      "peakAtUnixNano": "1796250756107593600",
+      "clockEvidence": "Same Windows host clock; loopback clock round trips bracketed the two short fixture windows.",
+      "clockUncertaintyMs": {
+        "span-fixture-one": 65,
+        "span-fixture-two": 43
+      },
+      "inFlightEvidence": "TargetProven",
+      "capacityStatus": "Capacity-not-verified"
+    },
+    "serialized": {
+      "scenario": "read-heavy",
+      "profile": "2k",
+      "provider": "SqlServer",
+      "model": "open_loop",
+      "startUtc": "2026-12-02T22:32:37.486Z",
+      "endUtc": "2026-12-02T22:32:39.542Z",
+      "targetInFlight": 2,
+      "successfulSpansByInstance": {
+        "span-fixture-one": 1,
+        "span-fixture-two": 1
+      },
+      "retainedIntervals": 2,
+      "lowerBound": 1,
+      "peakAtUnixNano": "1796250757568840200",
+      "clockEvidence": "Same Windows host clock; loopback clock round trips bracketed the two short fixture windows.",
+      "clockUncertaintyMs": {
+        "span-fixture-one": 65,
+        "span-fixture-two": 43
+      },
+      "inFlightEvidence": "TargetNotProven",
+      "capacityStatus": "Capacity-not-verified"
+    },
+    "cliExitCode": 1,
+    "cliReport": {
+      "scenario": "read-heavy",
+      "profile": "2k",
+      "provider": "SqlServer",
+      "model": "open_loop",
+      "startUtc": "2026-12-02T22:32:36.038Z",
+      "endUtc": "2026-12-02T22:32:37.051Z",
+      "targetInFlight": 2000,
+      "successfulSpansByInstance": {
+        "span-fixture-one": 2,
+        "span-fixture-two": 2
+      },
+      "retainedIntervals": 4,
+      "lowerBound": 4,
+      "peakAtUnixNano": "1796250756107593600",
+      "clockEvidence": "Same Windows host clock; loopback clock round trips bracketed the two short fixture windows.",
+      "clockUncertaintyMs": {
+        "span-fixture-one": 65,
+        "span-fixture-two": 43
+      },
+      "inFlightEvidence": "TargetNotProven",
+      "capacityStatus": "Capacity-not-verified"
+    }
+  },
+  "selectedOriginalReadSpans": [
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-two"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "83521b01a3ee885c473ed0da9c194979",
+                  "spanId": "52881d388aa0e408",
+                  "startTimeUnixNano": "1796250756042695700",
+                  "endTimeUnixNano": "1796250757050016000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-one"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "24370cceabc07bd7aa135cd62a4ecc74",
+                  "spanId": "144184391b4bc074",
+                  "startTimeUnixNano": "1796250756042593500",
+                  "endTimeUnixNano": "1796250757050025700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-two"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "4092a97089c8aa00e854ac76aa75f6ac",
+                  "spanId": "08a0e0dce58401b8",
+                  "startTimeUnixNano": "1796250756042688600",
+                  "endTimeUnixNano": "1796250757050016000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-one"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "4378766f1ec0421bdb2b5364f6e24856",
+                  "spanId": "43419c95cf685c15",
+                  "startTimeUnixNano": "1796250756042593600",
+                  "endTimeUnixNano": "1796250757050026200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-one"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "614e45246710bbb2f66631eee4966619",
+                  "spanId": "9d78bbfadb5cac64",
+                  "startTimeUnixNano": "1796250757503840200",
+                  "endTimeUnixNano": "1796250758519139600",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "span-fixture-two"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "a1702628a7a0520e4fe3104f7cfab7b7",
+                  "spanId": "4e9247f952a842a8",
+                  "startTimeUnixNano": "1796250758534153300",
+                  "endTimeUnixNano": "1796250759542901800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "focusedTests": {
+    "command": "pnpm test:load-profiles",
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0
+  }
+}

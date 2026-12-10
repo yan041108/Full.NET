@@ -1,0 +1,2512 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-08T15:58:08.732Z",
+  "observedAt": "2026-12-08T15:59:18.666Z",
+  "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+  "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "provider": "MySql",
+  "version": "8.0.46",
+  "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+  "runtimeImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+  "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+  "groups": {
+    "concentrated": {
+      "requests": 3072,
+      "ok": 2065,
+      "denied": 1007,
+      "successUs": {
+        "p50": 9262.1,
+        "p95": 17628.1,
+        "p99": 39528.3
+      },
+      "rejectedUs": {
+        "p50": 387.9,
+        "p95": 18336,
+        "p99": 31164.5
+      },
+      "reused": 3072,
+      "modes": {
+        "left": {
+          "requests": 1536,
+          "ok": 1133,
+          "denied": 403,
+          "successUs": {
+            "p50": 6884,
+            "p95": 27849.4,
+            "p99": 40157.9
+          },
+          "rejectedUs": {
+            "p50": 534.2,
+            "p95": 21530.2,
+            "p99": 63407
+          }
+        },
+        "right": {
+          "requests": 1536,
+          "ok": 932,
+          "denied": 604,
+          "successUs": {
+            "p50": 9765.8,
+            "p95": 12889.1,
+            "p99": 14979.9
+          },
+          "rejectedUs": {
+            "p50": 356,
+            "p95": 745.1,
+            "p99": 20504
+          }
+        }
+      },
+      "maxInFlight": 50,
+      "maxInFlightPerReplica": {
+        "left": 50,
+        "right": 44
+      },
+      "wavesWithConcurrentReplicas": 0,
+      "rounds": [
+        {
+          "distribution": "concentrated",
+          "cycle": 1,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 272096,
+              "user_usec": 199704,
+              "system_usec": 72393,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 63086,
+              "user_usec": 61158,
+              "system_usec": 1928,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 180,
+          "denied": 76,
+          "successUs": {
+            "p50": 10795,
+            "p95": 13071.6,
+            "p99": 23768.6
+          },
+          "rejectedUs": {
+            "p50": 429.9,
+            "p95": 671.6,
+            "p99": 13966.4
+          },
+          "waveInfo": [
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 40,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 39,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 39,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 42,
+              "localPeak": {
+                "left": 42,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 2,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 61274,
+              "user_usec": 39388,
+              "system_usec": 21887,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 196019,
+              "user_usec": 172571,
+              "system_usec": 23448,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 149,
+          "denied": 107,
+          "successUs": {
+            "p50": 10852,
+            "p95": 15164.3,
+            "p99": 15768.1
+          },
+          "rejectedUs": {
+            "p50": 365.1,
+            "p95": 505.6,
+            "p99": 18166.3
+          },
+          "waveInfo": [
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 0,
+                "right": 40
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 3,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 324707,
+              "user_usec": 229299,
+              "system_usec": 95408,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 61583,
+              "user_usec": 47076,
+              "system_usec": 14507,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 191,
+          "denied": 65,
+          "successUs": {
+            "p50": 4968.9,
+            "p95": 8102.5,
+            "p99": 60821.1
+          },
+          "rejectedUs": {
+            "p50": 715.4,
+            "p95": 66563.7,
+            "p99": 67175
+          },
+          "waveInfo": [
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 45,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 46,
+              "localPeak": {
+                "left": 46,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 46,
+              "localPeak": {
+                "left": 46,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 45,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 4,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 94395,
+              "user_usec": 75437,
+              "system_usec": 18957,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 190162,
+              "user_usec": 138727,
+              "system_usec": 51436,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 153,
+          "denied": 103,
+          "successUs": {
+            "p50": 9650.1,
+            "p95": 11561.8,
+            "p99": 11957.5
+          },
+          "rejectedUs": {
+            "p50": 338.4,
+            "p95": 552.2,
+            "p99": 13360
+          },
+          "waveInfo": [
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 0,
+                "right": 40
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 5,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 396958,
+              "user_usec": 275942,
+              "system_usec": 121016,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 1,
+              "throttled_usec": 44175,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 61088,
+              "user_usec": 53405,
+              "system_usec": 7684,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 209,
+          "denied": 47,
+          "successUs": {
+            "p50": 3947.4,
+            "p95": 11202.2,
+            "p99": 16682.8
+          },
+          "rejectedUs": {
+            "p50": 1181.1,
+            "p95": 23001.4,
+            "p99": 63407
+          },
+          "waveInfo": [
+            {
+              "peak": 46,
+              "localPeak": {
+                "left": 46,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 43,
+              "localPeak": {
+                "left": 43,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 50,
+              "localPeak": {
+                "left": 50,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 38,
+              "localPeak": {
+                "left": 38,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 6,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 65319,
+              "user_usec": 33378,
+              "system_usec": 31942,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 187300,
+              "user_usec": 144538,
+              "system_usec": 42763,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 149,
+          "denied": 107,
+          "successUs": {
+            "p50": 9834.1,
+            "p95": 12276.7,
+            "p99": 12853.2
+          },
+          "rejectedUs": {
+            "p50": 347.6,
+            "p95": 444.4,
+            "p99": 13374.8
+          },
+          "waveInfo": [
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 0,
+                "right": 40
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 7,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 395328,
+              "user_usec": 298528,
+              "system_usec": 96800,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 1,
+              "throttled_usec": 97837,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 89645,
+              "user_usec": 52715,
+              "system_usec": 36930,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 195,
+          "denied": 61,
+          "successUs": {
+            "p50": 10122.5,
+            "p95": 28571.3,
+            "p99": 29486.8
+          },
+          "rejectedUs": {
+            "p50": 839.7,
+            "p95": 29438.7,
+            "p99": 39813.5
+          },
+          "waveInfo": [
+            {
+              "peak": 46,
+              "localPeak": {
+                "left": 46,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 33,
+              "localPeak": {
+                "left": 33,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 45,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 45,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 8,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 98471,
+              "user_usec": 69488,
+              "system_usec": 28983,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 251700,
+              "user_usec": 178991,
+              "system_usec": 72709,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 158,
+          "denied": 98,
+          "successUs": {
+            "p50": 7624.8,
+            "p95": 12790.2,
+            "p99": 13099.1
+          },
+          "rejectedUs": {
+            "p50": 511.1,
+            "p95": 20786.9,
+            "p99": 32515.8
+          },
+          "waveInfo": [
+            {
+              "peak": 41,
+              "localPeak": {
+                "left": 0,
+                "right": 41
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 41,
+              "localPeak": {
+                "left": 0,
+                "right": 41
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 43,
+              "localPeak": {
+                "left": 0,
+                "right": 43
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 44,
+              "localPeak": {
+                "left": 0,
+                "right": 44
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 9,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 187212,
+              "user_usec": 153777,
+              "system_usec": 33436,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 60816,
+              "user_usec": 39146,
+              "system_usec": 21671,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 157,
+          "denied": 99,
+          "successUs": {
+            "p50": 9600.1,
+            "p95": 11589.9,
+            "p99": 12591.6
+          },
+          "rejectedUs": {
+            "p50": 347.6,
+            "p95": 476.5,
+            "p99": 31164.5
+          },
+          "waveInfo": [
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 40,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 39,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 40,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 39,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 10,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 58603,
+              "user_usec": 51843,
+              "system_usec": 6760,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 176197,
+              "user_usec": 145552,
+              "system_usec": 30645,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 158,
+          "denied": 98,
+          "successUs": {
+            "p50": 9517.7,
+            "p95": 12620.1,
+            "p99": 12897.2
+          },
+          "rejectedUs": {
+            "p50": 346.8,
+            "p95": 446,
+            "p99": 2789.7
+          },
+          "waveInfo": [
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 11,
+          "singleTarget": "left",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 370335,
+              "user_usec": 309829,
+              "system_usec": 60507,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 1,
+              "throttled_usec": 92029,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 57676,
+              "user_usec": 49927,
+              "system_usec": 7750,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 201,
+          "denied": 55,
+          "successUs": {
+            "p50": 6583.3,
+            "p95": 39840.6,
+            "p99": 40827.2
+          },
+          "rejectedUs": {
+            "p50": 1025,
+            "p95": 22328.1,
+            "p99": 46363.7
+          },
+          "waveInfo": [
+            {
+              "peak": 42,
+              "localPeak": {
+                "left": 42,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 47,
+              "localPeak": {
+                "left": 47,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 45,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 47,
+              "localPeak": {
+                "left": 47,
+                "right": 0
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        },
+        {
+          "distribution": "concentrated",
+          "cycle": 12,
+          "singleTarget": "right",
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 112780,
+              "user_usec": 75970,
+              "system_usec": 36810,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 217959,
+              "user_usec": 143004,
+              "system_usec": 74956,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 165,
+          "denied": 91,
+          "successUs": {
+            "p50": 9665.4,
+            "p95": 12683.2,
+            "p99": 13074.3
+          },
+          "rejectedUs": {
+            "p50": 352.5,
+            "p95": 458.9,
+            "p99": 2960.5
+          },
+          "waveInfo": [
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            },
+            {
+              "peak": 39,
+              "localPeak": {
+                "left": 0,
+                "right": 39
+              },
+              "concurrentReplicas": false
+            }
+          ]
+        }
+      ],
+      "top": [
+        {
+          "traceId": "cd210672c56377983109bbc85375b73a",
+          "spanId": "d7467fbdeda04e43",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 14,
+          "http": 503,
+          "serverUs": 67175,
+          "totalUs": 69439.5,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "cf9d99297df56c772e1ad923dbaff7d2",
+          "spanId": "7fc23ac1fab0fc43",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 11,
+          "http": 503,
+          "serverUs": 67127.6,
+          "totalUs": 69510.1,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "fc1bfce633e17d615f66829819162390",
+          "spanId": "03ed3d2422718e9f",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 21,
+          "http": 503,
+          "serverUs": 66884.1,
+          "totalUs": 69231.4,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "f6f2f4bc4a26afe7bd4393e633efc74a",
+          "spanId": "bc8d6d7da1d8f3f9",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 37,
+          "http": 503,
+          "serverUs": 66563.7,
+          "totalUs": 69116.6,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+              51
+            ]
+          }
+        },
+        {
+          "traceId": "bb79a594559dda3449b0bc8fb60c41ae",
+          "spanId": "a64a9c1c8577cdc4",
+          "replica": "left",
+          "cycle": 5,
+          "burst": 2,
+          "index": 1,
+          "http": 503,
+          "serverUs": 63407,
+          "totalUs": 65759.3,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+              50.3
+            ]
+          }
+        },
+        {
+          "traceId": "189bd16a86d21577d8b1cc65cbfff665",
+          "spanId": "929cd07f98b6bffb",
+          "replica": "left",
+          "cycle": 5,
+          "burst": 2,
+          "index": 24,
+          "http": 503,
+          "serverUs": 62779.5,
+          "totalUs": 65327.7,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "61c6c44f9f191870c0faac21cc181704",
+          "spanId": "7ae3baeaa833d49c",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 49,
+          "http": 200,
+          "serverUs": 62445.8,
+          "totalUs": 66845.8,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+              58855.9
+            ]
+          }
+        },
+        {
+          "traceId": "a7b937748350ebfc3a321cf2bee78261",
+          "spanId": "5b426de76c552d60",
+          "replica": "left",
+          "cycle": 3,
+          "burst": 2,
+          "index": 62,
+          "http": 200,
+          "serverUs": 60821.1,
+          "totalUs": 66475.5,
+          "metricsUs": {}
+        }
+      ]
+    },
+    "balanced": {
+      "requests": 3072,
+      "ok": 3072,
+      "denied": 0,
+      "successUs": {
+        "p50": 4778.5,
+        "p95": 43485.2,
+        "p99": 53329.8
+      },
+      "rejectedUs": null,
+      "reused": 3072,
+      "modes": {
+        "left": {
+          "requests": 1536,
+          "ok": 1536,
+          "denied": 0,
+          "successUs": {
+            "p50": 3770.1,
+            "p95": 45085.7,
+            "p99": 53224
+          },
+          "rejectedUs": null
+        },
+        "right": {
+          "requests": 1536,
+          "ok": 1536,
+          "denied": 0,
+          "successUs": {
+            "p50": 5407.2,
+            "p95": 42253.3,
+            "p99": 53549.8
+          },
+          "rejectedUs": null
+        }
+      },
+      "maxInFlight": 64,
+      "maxInFlightPerReplica": {
+        "left": 32,
+        "right": 32
+      },
+      "wavesWithConcurrentReplicas": 48,
+      "rounds": [
+        {
+          "distribution": "balanced",
+          "cycle": 1,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 227236,
+              "user_usec": 152030,
+              "system_usec": 75206,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 1,
+              "throttled_usec": 44566,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 151065,
+              "user_usec": 100816,
+              "system_usec": 50248,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 4191.2,
+            "p95": 20183.3,
+            "p99": 21747.9
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 32,
+              "localPeak": {
+                "left": 22,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 27,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 58,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 36,
+              "localPeak": {
+                "left": 28,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 2,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 244423,
+              "user_usec": 190252,
+              "system_usec": 54171,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 168520,
+              "user_usec": 128403,
+              "system_usec": 40117,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5684.7,
+            "p95": 42446.1,
+            "p99": 44293.6
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 53,
+              "localPeak": {
+                "left": 27,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 57,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 59,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 3,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 237557,
+              "user_usec": 172878,
+              "system_usec": 64679,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 1,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 151318,
+              "user_usec": 103394,
+              "system_usec": 47924,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 3491.2,
+            "p95": 7864.3,
+            "p99": 9025.8
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 40,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 32,
+              "localPeak": {
+                "left": 27,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 33,
+              "localPeak": {
+                "left": 15,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 4,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 158835,
+              "user_usec": 134971,
+              "system_usec": 23865,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 157997,
+              "user_usec": 114580,
+              "system_usec": 43417,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 7245.7,
+            "p95": 48588.5,
+            "p99": 50469
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 64,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 64,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 64,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 57,
+              "localPeak": {
+                "left": 32,
+                "right": 30
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 5,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 184311,
+              "user_usec": 115835,
+              "system_usec": 68477,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 181813,
+              "user_usec": 136026,
+              "system_usec": 45788,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 3680.7,
+            "p95": 37992.3,
+            "p99": 39859.9
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 64,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 55,
+              "localPeak": {
+                "left": 32,
+                "right": 26
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 41,
+              "localPeak": {
+                "left": 28,
+                "right": 25
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 46,
+              "localPeak": {
+                "left": 32,
+                "right": 31
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 6,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 212985,
+              "user_usec": 177944,
+              "system_usec": 35040,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 163917,
+              "user_usec": 137880,
+              "system_usec": 26037,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5330.6,
+            "p95": 53329.8,
+            "p99": 59927.2
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 56,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 7,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 232794,
+              "user_usec": 173165,
+              "system_usec": 59630,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 1,
+              "throttled_usec": 56011,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 126697,
+              "user_usec": 92846,
+              "system_usec": 33851,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 3571.1,
+            "p95": 11973.2,
+            "p99": 14175.8
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 37,
+              "localPeak": {
+                "left": 28,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 32,
+              "localPeak": {
+                "left": 24,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 38,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 49,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 8,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 283766,
+              "user_usec": 223260,
+              "system_usec": 60505,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 1,
+              "throttled_usec": 65,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 179363,
+              "user_usec": 142070,
+              "system_usec": 37292,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5461.2,
+            "p95": 45753.4,
+            "p99": 49822.6
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 57,
+              "localPeak": {
+                "left": 29,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 52,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 53,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 9,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 233519,
+              "user_usec": 141082,
+              "system_usec": 92437,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 1,
+              "throttled_usec": 24396,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 210186,
+              "user_usec": 138715,
+              "system_usec": 71471,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 2737.5,
+            "p95": 6481,
+            "p99": 7430.8
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 47,
+              "localPeak": {
+                "left": 32,
+                "right": 31
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 42,
+              "localPeak": {
+                "left": 31,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 45,
+              "localPeak": {
+                "left": 30,
+                "right": 22
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 42,
+              "localPeak": {
+                "left": 32,
+                "right": 24
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 10,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 174447,
+              "user_usec": 115390,
+              "system_usec": 59057,
+              "nice_usec": 0,
+              "nr_periods": 3,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 150441,
+              "user_usec": 101648,
+              "system_usec": 48793,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5202,
+            "p95": 53769.3,
+            "p99": 54550.1
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 55,
+              "localPeak": {
+                "left": 24,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 62,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 58,
+              "localPeak": {
+                "left": 30,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 56,
+              "localPeak": {
+                "left": 29,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 11,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 133246,
+              "user_usec": 102872,
+              "system_usec": 30373,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 130592,
+              "user_usec": 105508,
+              "system_usec": 25084,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5109.1,
+            "p95": 13305.4,
+            "p99": 14815.5
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 58,
+              "localPeak": {
+                "left": 32,
+                "right": 31
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 53,
+              "localPeak": {
+                "left": 31,
+                "right": 28
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 61,
+              "localPeak": {
+                "left": 32,
+                "right": 30
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 63,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        },
+        {
+          "distribution": "balanced",
+          "cycle": 12,
+          "singleTarget": null,
+          "cpuByReplica": {
+            "left": {
+              "usage_usec": 191687,
+              "user_usec": 159852,
+              "system_usec": 31835,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "right": {
+              "usage_usec": 135642,
+              "user_usec": 105864,
+              "system_usec": 29778,
+              "nice_usec": 0,
+              "nr_periods": 2,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            }
+          },
+          "requests": 256,
+          "ok": 256,
+          "denied": 0,
+          "successUs": {
+            "p50": 5056.5,
+            "p95": 8328.1,
+            "p99": 9134.7
+          },
+          "rejectedUs": null,
+          "waveInfo": [
+            {
+              "peak": 64,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 60,
+              "localPeak": {
+                "left": 32,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 60,
+              "localPeak": {
+                "left": 29,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            },
+            {
+              "peak": 55,
+              "localPeak": {
+                "left": 27,
+                "right": 32
+              },
+              "concurrentReplicas": true
+            }
+          ]
+        }
+      ],
+      "top": [
+        {
+          "traceId": "087f49e5083dce09e2ddafc82326ce92",
+          "spanId": "deda5785b1f775ac",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 18,
+          "http": 200,
+          "serverUs": 61409.8,
+          "totalUs": 65071.7,
+          "metricsUs": {
+            "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+              47327.3
+            ]
+          }
+        },
+        {
+          "traceId": "564d965e966d223f22354c39bcc41e5f",
+          "spanId": "0100f961761d742a",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 20,
+          "http": 200,
+          "serverUs": 61112.1,
+          "totalUs": 65056.2,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "822f6db239654eca1c55a0a38ef13aed",
+          "spanId": "8edb87b276dfa39a",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 8,
+          "http": 200,
+          "serverUs": 59927.2,
+          "totalUs": 66040.7,
+          "metricsUs": {}
+        },
+        {
+          "traceId": "d8c59fb8fb8202c2e3de86148a1eb9e1",
+          "spanId": "30ea301d511a7175",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 9,
+          "http": 200,
+          "serverUs": 59747,
+          "totalUs": 65726.6,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+              47110.6
+            ]
+          }
+        },
+        {
+          "traceId": "7a4ef6fc6b000295e551a4d96f1c0500",
+          "spanId": "60afbaa110a31c92",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 31,
+          "http": 200,
+          "serverUs": 59052.1,
+          "totalUs": 64241.2,
+          "metricsUs": {
+            "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+              9895.4
+            ]
+          }
+        },
+        {
+          "traceId": "be197117c2b319b61989ac754f37ab77",
+          "spanId": "7e1777294f6d4309",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 26,
+          "http": 200,
+          "serverUs": 58873.1,
+          "totalUs": 64528.1,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+              48352.6
+            ],
+            "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+              10182.3
+            ],
+            "aspnetcore.authentication.authenticate.duration": [
+              48488.5
+            ]
+          }
+        },
+        {
+          "traceId": "29b0422c4acdfc5223f099a6d20d6855",
+          "spanId": "6bfa4b000d0c0c93",
+          "replica": "left",
+          "cycle": 6,
+          "burst": 3,
+          "index": 28,
+          "http": 200,
+          "serverUs": 58362.4,
+          "totalUs": 64374.4,
+          "metricsUs": {
+            "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+              47025.8
+            ]
+          }
+        },
+        {
+          "traceId": "cd95880ca193e26e4df9f3a543529521",
+          "spanId": "f324a0b413b0cb83",
+          "replica": "right",
+          "cycle": 6,
+          "burst": 3,
+          "index": 13,
+          "http": 200,
+          "serverUs": 54994,
+          "totalUs": 64023,
+          "metricsUs": {
+            "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+              50271.8
+            ],
+            "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+              48240.4
+            ],
+            "aspnetcore.authentication.authenticate.duration": [
+              50444.9
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "phaseResults": {
+    "left": {
+      "admission": {
+        "auth": {
+          "ok": 4264,
+          "rejected": 344,
+          "timeout": 0
+        },
+        "profile": {
+          "ok": 4205,
+          "rejected": 59,
+          "timeout": 0
+        },
+        "counts": {
+          "identity.find_access_session_validation_by_id|success|none": {
+            "before": {
+              "time": "1796745547452395200",
+              "start": "1796745540108953200",
+              "count": 107
+            },
+            "after": {
+              "time": "1796745556352911200",
+              "start": "1796745540108953200",
+              "count": 4371
+            },
+            "count": 4264
+          },
+          "identity.find_profile_by_verified_identity|success|none": {
+            "before": {
+              "time": "1796745547452395200",
+              "start": "1796745540108953200",
+              "count": 104
+            },
+            "after": {
+              "time": "1796745556352911200",
+              "start": "1796745540108953200",
+              "count": 4309
+            },
+            "count": 4205
+          },
+          "identity.find_access_session_validation_by_id|failure|admission_rejected": {
+            "before": {
+              "time": "1796745547452395200",
+              "start": "1796745540108953200",
+              "count": 23
+            },
+            "after": {
+              "time": "1796745556352911200",
+              "start": "1796745540108953200",
+              "count": 367
+            },
+            "count": 344
+          },
+          "identity.find_profile_by_verified_identity|failure|admission_rejected": {
+            "before": {
+              "time": "1796745547452395200",
+              "start": "1796745540108953200",
+              "count": 1
+            },
+            "after": {
+              "time": "1796745556352911200",
+              "start": "1796745540108953200",
+              "count": 60
+            },
+            "count": 59
+          }
+        }
+      },
+      "queueSamples": 88,
+      "maximumSampledQueue": 0
+    },
+    "right": {
+      "admission": {
+        "auth": {
+          "ok": 4022,
+          "rejected": 586,
+          "timeout": 0
+        },
+        "profile": {
+          "ok": 4004,
+          "rejected": 18,
+          "timeout": 0
+        },
+        "counts": {
+          "identity.find_access_session_validation_by_id|failure|admission_rejected": {
+            "before": {
+              "time": "1796745547511427100",
+              "start": "1796745544456811300",
+              "count": 27
+            },
+            "after": {
+              "time": "1796745556411721700",
+              "start": "1796745544456811300",
+              "count": 613
+            },
+            "count": 586
+          },
+          "identity.find_access_session_validation_by_id|success|none": {
+            "before": {
+              "time": "1796745547511427100",
+              "start": "1796745544456811300",
+              "count": 101
+            },
+            "after": {
+              "time": "1796745556411721700",
+              "start": "1796745544456811300",
+              "count": 4123
+            },
+            "count": 4022
+          },
+          "identity.find_profile_by_verified_identity|success|none": {
+            "before": {
+              "time": "1796745547511427100",
+              "start": "1796745544456811300",
+              "count": 101
+            },
+            "after": {
+              "time": "1796745556411721700",
+              "start": "1796745544456811300",
+              "count": 4105
+            },
+            "count": 4004
+          },
+          "identity.find_profile_by_verified_identity|failure|admission_rejected": {
+            "before": null,
+            "after": {
+              "time": "1796745556411721700",
+              "start": "1796745544456811300",
+              "count": 18
+            },
+            "count": 18
+          }
+        }
+      },
+      "queueSamples": 88,
+      "maximumSampledQueue": 0
+    }
+  },
+  "scope": {
+    "route": "GET /api/v1/me",
+    "cpuLimitPerApi": 2,
+    "memoryMiBPerApi": 2048,
+    "mysqlCpu": 2,
+    "mysqlMemoryMiB": 3072,
+    "poolMax": 40,
+    "databasePermitLimit": 37,
+    "authorizationReserve": 1,
+    "acquireTimeoutMs": 250,
+    "queueLimits": {
+      "left": 0,
+      "right": 0
+    },
+    "twoApiProcessesSameDatabase": true,
+    "sameOrdinaryAccount": true,
+    "distinctClientSessions": true,
+    "directRouting": true,
+    "experimentOrder": [
+      {
+        "cycle": 1,
+        "singleTarget": "left",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      },
+      {
+        "cycle": 2,
+        "singleTarget": "right",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 3,
+        "singleTarget": "left",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 4,
+        "singleTarget": "right",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      },
+      {
+        "cycle": 5,
+        "singleTarget": "left",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      },
+      {
+        "cycle": 6,
+        "singleTarget": "right",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 7,
+        "singleTarget": "left",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 8,
+        "singleTarget": "right",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      },
+      {
+        "cycle": 9,
+        "singleTarget": "left",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      },
+      {
+        "cycle": 10,
+        "singleTarget": "right",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 11,
+        "singleTarget": "left",
+        "modes": [
+          "balanced",
+          "concentrated"
+        ]
+      },
+      {
+        "cycle": 12,
+        "singleTarget": "right",
+        "modes": [
+          "concentrated",
+          "balanced"
+        ]
+      }
+    ],
+    "pairs": 12,
+    "wavesPerBlock": 4,
+    "prepWaves": 2,
+    "metricIntervalMs": 100,
+    "traceSampler": "always_on",
+    "metricExemplarFilter": "trace_based"
+  },
+  "checks": {
+    "recorded": 9216,
+    "measured": 6144,
+    "logout204": 2,
+    "revoked401": 2
+  },
+  "captureSha256": {
+    "metrics.jsonl": "dde14cb971dd6942f528d5b5b4bc142773ce28677d7ec9c28025ba8b8fd955ad",
+    "traces.jsonl": "d4e3d951858c9d4181f48f98dee1a43496931116eceabc3bf4d6531d37c1ba01"
+  },
+  "capacityStatus": "Capacity-not-verified",
+  "dockerFixtureCleanupVerified": true,
+  "comparison": {
+    "extraSuccesses": 1007,
+    "percentagePointChange": 32.779947916666664,
+    "improvedAcceptanceRounds": 12,
+    "lowerSuccessP99Rounds": 6,
+    "equalSuccessP99Rounds": 0,
+    "rounds": [
+      {
+        "cycle": 1,
+        "singleTarget": "left",
+        "concentrated200": 180,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 23768.6,
+        "balancedSuccessP99Us": 21747.9
+      },
+      {
+        "cycle": 2,
+        "singleTarget": "right",
+        "concentrated200": 149,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 15768.1,
+        "balancedSuccessP99Us": 44293.6
+      },
+      {
+        "cycle": 3,
+        "singleTarget": "left",
+        "concentrated200": 191,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 60821.1,
+        "balancedSuccessP99Us": 9025.8
+      },
+      {
+        "cycle": 4,
+        "singleTarget": "right",
+        "concentrated200": 153,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 11957.5,
+        "balancedSuccessP99Us": 50469
+      },
+      {
+        "cycle": 5,
+        "singleTarget": "left",
+        "concentrated200": 209,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 16682.8,
+        "balancedSuccessP99Us": 39859.9
+      },
+      {
+        "cycle": 6,
+        "singleTarget": "right",
+        "concentrated200": 149,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 12853.2,
+        "balancedSuccessP99Us": 59927.2
+      },
+      {
+        "cycle": 7,
+        "singleTarget": "left",
+        "concentrated200": 195,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 29486.8,
+        "balancedSuccessP99Us": 14175.8
+      },
+      {
+        "cycle": 8,
+        "singleTarget": "right",
+        "concentrated200": 158,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 13099.1,
+        "balancedSuccessP99Us": 49822.6
+      },
+      {
+        "cycle": 9,
+        "singleTarget": "left",
+        "concentrated200": 157,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 12591.6,
+        "balancedSuccessP99Us": 7430.8
+      },
+      {
+        "cycle": 10,
+        "singleTarget": "right",
+        "concentrated200": 158,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 12897.2,
+        "balancedSuccessP99Us": 54550.1
+      },
+      {
+        "cycle": 11,
+        "singleTarget": "left",
+        "concentrated200": 201,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 40827.2,
+        "balancedSuccessP99Us": 14815.5
+      },
+      {
+        "cycle": 12,
+        "singleTarget": "right",
+        "concentrated200": 165,
+        "balanced200": 256,
+        "concentratedSuccessP99Us": 13074.3,
+        "balancedSuccessP99Us": 9134.7
+      }
+    ]
+  }
+}

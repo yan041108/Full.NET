@@ -4,7 +4,7 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Migrations.DbUp;
-using Full.NET.Modules.ImportExport;
+using Full.NET.Modules.ImportExport.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -19,8 +19,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
     private static async Task CheckpointLockWaitAsync(DatabaseProvider provider, DbConnection connection, DbConnection other,
         Guid tenantA, Guid tenantB, Guid taskA)
     {
-        var lockField = provider == DatabaseProvider.SqlServer ? "LockExecutionSqlServer" : "LockExecutionMySql";
-        Assert.IsNull(await other.QuerySingleOrDefaultAsync<CompletionRow>(Sql(lockField), new { TenantId = tenantB, Id = taskA }));
+        Assert.IsNull(await other.QuerySingleOrDefaultAsync<CompletionRow>(CheckpointLockSql(provider), new { TenantId = tenantB, Id = taskA }));
         foreach (var failed in new[] { false, true })
         {
             await connection.ExecuteAsync("UPDATE fn_import_export_task SET StatusKey='queued',LeaseId=NULL,LeaseExpiresAtUtc=NULL,NextLineNumber=0,ProcessedRowCount=0,SucceededRowCount=0,ExecutionFailedRowCount=0,ExecutionCompletedAtUtc=NULL,ErrorCode=NULL WHERE TenantId=@TenantId AND Id=@Id",
@@ -51,18 +50,26 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         Guid lease, bool failed, TaskCompletionSource started)
     {
         await using var transaction = await connection.BeginTransactionAsync();
-        var pending = connection.QuerySingleAsync<CompletionRow>(Sql(provider == DatabaseProvider.SqlServer ? "LockExecutionSqlServer" : "LockExecutionMySql"),
+        var pending = connection.QuerySingleAsync<CompletionRow>(CheckpointLockSql(provider),
             new { TenantId = tenant, Id = task }, transaction, commandTimeout: 10);
         started.TrySetResult(); var row = await pending; var now = DateTime.UtcNow;
         var expiry = row.LeaseExpiresAtUtc switch { DateTimeOffset value => value.UtcDateTime,
             DateTime value => DateTime.SpecifyKind(value, DateTimeKind.Utc), _ => throw new InvalidDataException("导入租约时间类型不符。") };
         var affected = row.TenantId == tenant && row.StatusKey == "executing" && row.LeaseId == lease && expiry > now
-            ? await connection.ExecuteAsync(Sql(failed ? "MarkExecutionFailed" : "UpdateExecutionProgress"), new { TenantId = tenant, Id = task,
-                LeaseId = lease, Now = now, ExecutionCompletedAtUtc = now, StatusKey = "execution_succeeded", ProcessedRowCount = 1,
+            ? await connection.ExecuteAsync(CheckpointWriteSql(failed), new { TenantId = tenant, Id = task,
+                LeaseId = lease, NowUtc = now, ExecutionCompletedAtUtc = now, StatusKey = "execution_succeeded", ProcessedRowCount = 1,
                 SucceededRowCount = 1, ExecutionFailedRowCount = 0, NextLineNumber = 1, ExecutionRowsJson = "[]",
                 ErrorReceiptFileId = (Guid?)null, ErrorCode = failed ? "probe" : null }, transaction) : 0;
         await transaction.CommitAsync(); return affected;
     }
+
+    private static string CheckpointLockSql(DatabaseProvider provider) => provider == DatabaseProvider.SqlServer
+        ? ImportExportTaskSql.LockExecutionSqlServer.Text
+        : ImportExportTaskSql.LockExecutionMySql.Text;
+
+    private static string CheckpointWriteSql(bool failed) => failed
+        ? ImportExportTaskSql.MarkExecutionFailed.Text
+        : ImportExportTaskSql.UpdateExecutionProgress.Text;
 
     private sealed class CompletionRow
     {
@@ -79,9 +86,8 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         await using var connection = first; await using var unused = second;
         var owner = await connection.QuerySingleAsync<Guid>("SELECT RequestedByUserId FROM fn_import_export_task WHERE Id=@Id", new { Id = taskA });
         var now = DateTime.UtcNow;
-        async Task<int> Cancel(Guid tenant, Guid actor, long version) => await connection.ExecuteAsync(Sql("Cancel"), new {
-            Id = taskA, TenantId = tenant, RequestedByUserId = actor, ExpectedStatusKey = "queued", ExpectedVersion = version,
-            ExecutionCompletedAtUtc = now });
+        Task<int> Cancel(Guid tenant, Guid actor, long version) => connection.ExecuteAsync(ImportExportTaskSql.CancelOwnedPending.Text,
+            new { Id = taskA, TenantId = tenant, UserId = actor, Version = version, Now = now });
         Assert.AreEqual(0, await Cancel(tenantB, owner, 1));
         Assert.AreEqual(0, await Cancel(tenantA, Guid.CreateVersion7(), 1));
         Assert.AreEqual(0, await Cancel(tenantA, owner, 2));
@@ -93,12 +99,12 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         Assert.AreEqual(1, await Cancel(tenantA, owner, 3));
         Assert.AreEqual(0, await Cancel(tenantA, owner, 3));
         Assert.IsNull(await ClaimAsync(provider, connection, tenantA, now.AddHours(1)));
-        Assert.AreEqual("cancelled", await StatusAsync(connection, taskA));
+        Assert.AreEqual("canceled", await StatusAsync(connection, taskA));
         Assert.AreEqual("queued", await StatusAsync(connection, taskB));
         Assert.AreEqual(1, await connection.QuerySingleAsync<int>("SELECT NextLineNumber FROM fn_import_export_task WHERE Id=@Id", new { Id = taskA }));
         Assert.AreEqual(4L, await connection.QuerySingleAsync<long>("SELECT Version FROM fn_import_export_task WHERE Id=@Id", new { Id = taskA }));
-        Assert.AreEqual(0, await connection.ExecuteAsync(Sql("MarkExecutionFailed"), new { Id = taskA, TenantId = tenantA,
-            LeaseId = Guid.CreateVersion7(), Now = now, ErrorCode = "stale", ExecutionCompletedAtUtc = now }));
+        Assert.AreEqual(0, await connection.ExecuteAsync(ImportExportTaskSql.MarkExecutionFailed.Text, new { Id = taskA, TenantId = tenantA,
+            LeaseId = Guid.CreateVersion7(), NowUtc = now, ErrorCode = "stale", ExecutionCompletedAtUtc = now }));
     }
 
     /// <summary>两个连接同时取消和领取同一任务，最多一个状态转换成功。</summary>
@@ -108,12 +114,12 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         await using var connection = first; await using var other = second;
         var owner = await connection.QuerySingleAsync<Guid>("SELECT RequestedByUserId FROM fn_import_export_task WHERE Id=@Id", new { Id = taskA });
         var now = DateTime.UtcNow;
-        var cancellation = connection.ExecuteAsync(Sql("Cancel"), new { Id = taskA, TenantId = tenantA, RequestedByUserId = owner,
-            ExpectedStatusKey = "queued", ExpectedVersion = 1L, ExecutionCompletedAtUtc = now });
+        var cancellation = connection.ExecuteAsync(ImportExportTaskSql.CancelOwnedPending.Text,
+            new { Id = taskA, TenantId = tenantA, UserId = owner, Version = 1L, Now = now });
         var claim = ClaimAsync(provider, other, tenantA, now);
         await Task.WhenAll(cancellation, claim);
         Assert.AreEqual(1, cancellation.Result + (claim.Result == taskA ? 1 : 0));
-        Assert.AreEqual(cancellation.Result == 1 ? "cancelled" : "executing", await StatusAsync(connection, taskA));
+        Assert.AreEqual(cancellation.Result == 1 ? "canceled" : "executing", await StatusAsync(connection, taskA));
     }
 
     /// <summary>领取必须带可信 TenantId；租户 A 不能拿走租户 B 的排队任务。</summary>
@@ -188,16 +194,17 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         // 同一迁移环境验证两条真实生产语句，避免为每个边界重复创建数据库。
         async Task AssertWritesAsync(Guid leaseId, Guid tenantId, int expected)
         {
-            foreach (var statement in new[] { "UpdateExecutionProgress", "MarkExecutionFailed" })
+            foreach (var failed in new[] { false, true })
             {
-                var affected = await connection.ExecuteAsync(Sql(statement), new
+                var statement = CheckpointWriteSql(failed);
+                var affected = await connection.ExecuteAsync(statement, new
                 {
-                    Id = taskA, TenantId = tenantId, LeaseId = leaseId, Now = now,
+                    Id = taskA, TenantId = tenantId, LeaseId = leaseId, NowUtc = now,
                     StatusKey = "execution_succeeded", ProcessedRowCount = 1, SucceededRowCount = 1,
                     ExecutionFailedRowCount = 0, NextLineNumber = 1, ExecutionRowsJson = "[]",
                     ErrorReceiptFileId = (Guid?)null, ExecutionCompletedAtUtc = now, ErrorCode = "probe",
                 }).ConfigureAwait(false);
-                Assert.AreEqual(expected, affected, $"{provider}/{statement}");
+                Assert.AreEqual(expected, affected, $"{provider}/{(failed ? "failed" : "progress")}");
                 if (expected == 0)
                 {
                     Assert.AreEqual("executing", await StatusAsync(connection, taskA).ConfigureAwait(false));
@@ -206,9 +213,9 @@ internal static class ImportExportTaskClaimPersistenceAssertions
                 else
                 {
                     // 有效持有者确实能完成写入，终态也不能被同一租约重复覆盖。
-                    Assert.AreEqual(0, await connection.ExecuteAsync(Sql(statement), new
+                    Assert.AreEqual(0, await connection.ExecuteAsync(statement, new
                     {
-                        Id = taskA, TenantId = tenantId, LeaseId = leaseId, Now = now,
+                        Id = taskA, TenantId = tenantId, LeaseId = leaseId, NowUtc = now,
                         StatusKey = "queued", ProcessedRowCount = 0, SucceededRowCount = 0,
                         ExecutionFailedRowCount = 0, NextLineNumber = 0, ExecutionRowsJson = "[]",
                         ErrorReceiptFileId = (Guid?)null, ExecutionCompletedAtUtc = now, ErrorCode = "probe",
@@ -250,7 +257,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
 
     /// <summary>按生产 Insert 语句写入一条可领取的导入任务。</summary>
     private static Task<int> InsertQueuedAsync(DbConnection connection, Guid id, Guid tenantId, DateTime createdAtUtc) =>
-        connection.ExecuteAsync(Sql("Insert"), new
+        connection.ExecuteAsync(ImportExportTaskSql.Insert.Text, new
         {
             Id = id,
             TenantId = tenantId,
@@ -259,6 +266,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
             WorksheetKey = "sheet1",
             SourceFileId = Guid.CreateVersion7(),
             SourceFileName = "users.xlsx",
+            SourceExpiresAtUtc = createdAtUtc.AddDays(1),
             StatusKey = "queued",
             TotalRows = 1,
             ValidRowCount = 1,
@@ -278,6 +286,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
             ExecutionCompletedAtUtc = (DateTime?)null,
             LeaseId = (Guid?)null,
             LeaseExpiresAtUtc = (DateTime?)null,
+            ColumnMappingJson = (string?)null,
             Version = 1L,
         });
 
@@ -293,7 +302,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         if (provider == DatabaseProvider.SqlServer)
         {
             var rows = await connection.QueryAsync<ClaimedRow>(
-                Sql("ClaimQueuedSqlServer"),
+                ImportExportTaskSql.ClaimQueuedSqlServer.Text,
                 new { TenantId = tenantId, Now = now, LeaseId = leaseId, LeaseExpiresAtUtc = leaseExpiresAtUtc }).ConfigureAwait(false);
             var list = rows.AsList();
             return list.Count == 0 ? null : list[0].Id;
@@ -301,7 +310,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
 
         await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
         var ids = (await connection.QueryAsync<Guid>(
-            Sql("SelectClaimableIdsMySql"),
+            ImportExportTaskSql.SelectClaimableIdsMySql.Text,
             new { TenantId = tenantId, Now = now },
             transaction).ConfigureAwait(false)).AsList();
         if (ids.Count == 0)
@@ -311,7 +320,7 @@ internal static class ImportExportTaskClaimPersistenceAssertions
         }
 
         await connection.ExecuteAsync(
-            Sql("ClaimByIdsMySql"),
+            ImportExportTaskSql.ClaimByIdsMySql.Text,
             new { Ids = ids, TenantId = tenantId, Now = now, LeaseId = leaseId, LeaseExpiresAtUtc = leaseExpiresAtUtc },
             transaction).ConfigureAwait(false);
         await transaction.CommitAsync().ConfigureAwait(false);
@@ -327,12 +336,6 @@ internal static class ImportExportTaskClaimPersistenceAssertions
     {
         public Guid Id { get; set; }
     }
-
-    /// <summary>读取实际生产 SQL，避免复制一份实现使集成测试失去约束作用。</summary>
-    /// <param name="field">导入任务语句声明名。</param>
-    private static string Sql(string field) => ((SqlStatement)typeof(ImportExportModule).Assembly
-        .GetType("Full.NET.Modules.ImportExport.Persistence.ImportExportTaskSql", true)!
-        .GetField(field)!.GetValue(null)!).Text;
 
     /// <summary>创建标准 UUID 字节序的独立测试连接。</summary>
     private static DbConnection Connection(DatabaseProvider provider, string connectionString) => provider == DatabaseProvider.SqlServer

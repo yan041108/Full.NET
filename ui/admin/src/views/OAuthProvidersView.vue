@@ -16,7 +16,7 @@ import {
   ElTag
 } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import type { FormInstance } from 'element-plus';
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus';
 import type { FullNetProblemDetails, OAuthProvider } from '@fullnet/client-contracts';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
@@ -24,6 +24,7 @@ import ArtTableActionButton from '../framework/art-design/components/ArtTableAct
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { absoluteUrlRule, maxLengthRule, patternRule, requiredRule } from '../framework/art-design/validation/rules';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -52,6 +53,46 @@ const editorOpen = ref(false);
 const editorMode = ref<EditorMode>('create');
 const editingProvider = ref<OAuthProvider | null>(null);
 const editorFormRef = ref<FormInstance>();
+const editorRules = computed<FormRules>(() => {
+  const createSecretRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      if (editorMode.value === 'create' && (typeof value !== 'string' || !value.trim())) {
+        callback(new Error(t('validation.required')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  return {
+    providerKey: [
+      requiredRule(t('validation.required')),
+      patternRule(/^[a-z][a-z0-9-]{2,63}$/, t('validation.invalidFormat'))
+    ],
+    displayName: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    authority: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(512, t('validation.maxLength', { max: 512 })),
+      absoluteUrlRule(t('validation.invalidUrl'))
+    ],
+    clientId: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(256, t('validation.maxLength', { max: 256 }))
+    ],
+    clientSecret: [
+      createSecretRule,
+      maxLengthRule(1024, t('validation.maxLength', { max: 1024 }))
+    ],
+    scopes: [maxLengthRule(512, t('validation.maxLength', { max: 512 }))],
+    redirectPath: [
+      maxLengthRule(256, t('validation.maxLength', { max: 256 })),
+      patternRule(/^\//, t('validation.invalidFormat'))
+    ]
+  };
+});
 const editorForm = reactive({
   providerKey: '',
   displayName: '',
@@ -155,8 +196,13 @@ function openEdit(provider: OAuthProvider) {
 }
 
 async function submitEditor() {
+  if (changing.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
   changing.value = true;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
     if (editorMode.value === 'create') {
       await createOAuthProvider({
         providerKey: editorForm.providerKey,
@@ -288,26 +334,30 @@ onMounted(() => {
       :saving="changing"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" label-width="140px">
-        <ElFormItem v-if="editorMode === 'create'" :label="t('oauthProviders.fieldProviderKey')">
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-width="140px" scroll-to-error>
+        <ElFormItem v-if="editorMode === 'create'" :label="t('oauthProviders.fieldProviderKey')" prop="providerKey" required>
           <ElInput v-model.trim="editorForm.providerKey" maxlength="64" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldDisplayName')">
+        <ElFormItem :label="t('oauthProviders.fieldDisplayName')" prop="displayName" required>
           <ElInput v-model.trim="editorForm.displayName" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldAuthority')">
+        <ElFormItem :label="t('oauthProviders.fieldAuthority')" prop="authority" required>
           <ElInput v-model.trim="editorForm.authority" maxlength="512" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldClientId')">
+        <ElFormItem :label="t('oauthProviders.fieldClientId')" prop="clientId" required>
           <ElInput v-model.trim="editorForm.clientId" maxlength="256" />
         </ElFormItem>
-        <ElFormItem :label="editorMode === 'create' ? t('oauthProviders.fieldClientSecret') : t('oauthProviders.fieldClientSecretOptional')">
+        <ElFormItem
+          :label="editorMode === 'create' ? t('oauthProviders.fieldClientSecret') : t('oauthProviders.fieldClientSecretOptional')"
+          prop="clientSecret"
+          :required="editorMode === 'create'"
+        >
           <ElInput v-model="editorForm.clientSecret" type="password" show-password maxlength="1024" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldScopes')">
+        <ElFormItem :label="t('oauthProviders.fieldScopes')" prop="scopes">
           <ElInput v-model.trim="editorForm.scopes" maxlength="512" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldRedirectPath')">
+        <ElFormItem :label="t('oauthProviders.fieldRedirectPath')" prop="redirectPath">
           <ElInput v-model.trim="editorForm.redirectPath" maxlength="256" />
         </ElFormItem>
         <ElFormItem :label="t('oauthProviders.fieldIsEnabled')">

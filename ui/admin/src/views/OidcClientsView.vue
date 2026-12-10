@@ -16,6 +16,7 @@ import {
   ElTag
 } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus';
 import type { FullNetProblemDetails, OidcClient } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
@@ -24,6 +25,7 @@ import ArtTableActionButton from '../framework/art-design/components/ArtTableAct
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { absoluteUrlRule, maxLengthRule, requiredRule } from '../framework/art-design/validation/rules';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -81,6 +83,59 @@ const editorForm = reactive({
   backchannelLogoutUri: ''
 });
 const secret = ref('');
+const editorFormRef = ref<FormInstance>();
+
+const editorRules = computed<FormRules>(() => {
+  const uriLinesRule = (required: boolean): FormItemRule => ({
+    validator: (_rule, value, callback) => {
+      const uris = parseLines(String(value ?? ''));
+      if (uris.length === 0) {
+        callback(required ? new Error(t('validation.required')) : undefined);
+        return;
+      }
+      if (uris.some(uri => !isAbsoluteUri(uri))) {
+        callback(new Error(t('validation.invalidUrl')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  });
+  const scopesRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      const scopes = String(value ?? '').split(/[\s,]+/u).filter(Boolean);
+      if (!scopes.includes('openid')) {
+        callback(new Error(t('validation.invalidFormat')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  return {
+    clientId: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    displayName: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    redirectUrisText: [uriLinesRule(true)],
+    postLogoutRedirectUrisText: [uriLinesRule(false)],
+    scopesText: [scopesRule],
+    backchannelLogoutUri: [absoluteUrlRule(t('validation.invalidUrl'))],
+    resourceAudience: [maxLengthRule(256, t('validation.maxLength', { max: 256 }))]
+  };
+});
+
+function isAbsoluteUri(value: string): boolean {
+  try {
+    return new URL(value).protocol !== '';
+  } catch {
+    return false;
+  }
+}
 
 const {
   tableMainRef,
@@ -184,9 +239,14 @@ function openEdit(row: OidcClient) {
 }
 
 async function submitEditor() {
+  if (changing.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
   changing.value = true;
   problem.value = undefined;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
     const redirectUris = parseLines(editorForm.redirectUrisText);
     const postLogoutRedirectUris = parseLines(editorForm.postLogoutRedirectUrisText);
     const scopes = parseScopes(editorForm.scopesText);
@@ -437,20 +497,20 @@ onMounted(() => {
       confirm-test-id="oidc-clients-editor-submit"
       @confirm="submitEditor"
     >
-      <el-form label-position="top" class="oidc-clients-editor-form">
-        <el-form-item v-if="editorMode === 'create'" :label="t('oidcClients.fieldClientId')">
-          <el-input v-model="editorForm.clientId" translate="no" />
+      <el-form ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="oidc-clients-editor-form">
+        <el-form-item v-if="editorMode === 'create'" :label="t('oidcClients.fieldClientId')" prop="clientId" required>
+          <el-input v-model="editorForm.clientId" translate="no" maxlength="128" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldDisplayName')">
-          <el-input v-model="editorForm.displayName" />
+        <el-form-item :label="t('oidcClients.fieldDisplayName')" prop="displayName" required>
+          <el-input v-model="editorForm.displayName" maxlength="128" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldRedirectUris')">
+        <el-form-item :label="t('oidcClients.fieldRedirectUris')" prop="redirectUrisText" required>
           <el-input v-model="editorForm.redirectUrisText" type="textarea" :rows="3" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldPostLogoutRedirectUris')">
+        <el-form-item :label="t('oidcClients.fieldPostLogoutRedirectUris')" prop="postLogoutRedirectUrisText">
           <el-input v-model="editorForm.postLogoutRedirectUrisText" type="textarea" :rows="2" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldScopes')">
+        <el-form-item :label="t('oidcClients.fieldScopes')" prop="scopesText" required>
           <el-input v-model="editorForm.scopesText" type="textarea" :rows="3" />
         </el-form-item>
         <el-form-item v-if="editorMode === 'create'" :label="t('oidcClients.fieldIsConfidential')">
@@ -460,9 +520,9 @@ onMounted(() => {
           <el-switch v-model="editorForm.isFirstParty" />
         </el-form-item>
         <el-form-item :label="t('oidcClients.requireMfa')"><el-switch v-model="editorForm.requireMfa" /></el-form-item>
-        <el-form-item :label="t('oidcClients.backchannelLogoutUri')"><el-input v-model="editorForm.backchannelLogoutUri" translate="no" /></el-form-item>
-        <el-form-item :label="t('oidcClients.fieldResourceAudience')">
-          <el-input v-model="editorForm.resourceAudience" translate="no" />
+        <el-form-item :label="t('oidcClients.backchannelLogoutUri')" prop="backchannelLogoutUri"><el-input v-model="editorForm.backchannelLogoutUri" translate="no" /></el-form-item>
+        <el-form-item :label="t('oidcClients.fieldResourceAudience')" prop="resourceAudience">
+          <el-input v-model="editorForm.resourceAudience" translate="no" maxlength="256" />
         </el-form-item>
       </el-form>
     </ArtFormDialog>

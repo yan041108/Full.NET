@@ -1224,7 +1224,8 @@ export {
   isHostTenant,
   isHostTenantPage,
   isUpdateHostTenantRequest,
-  isAssignHostTenantPackageRequest
+  isAssignHostTenantPackageRequest,
+  isTenantInitialMember
 } from './host-tenants.js';
 
 export type {
@@ -1232,7 +1233,10 @@ export type {
   HostTenant,
   HostTenantPage,
   UpdateHostTenantRequest,
-  AssignHostTenantPackageRequest
+  AssignHostTenantPackageRequest,
+  InitializeTenantIdentityRequest,
+  TenantInitialAccount,
+  TenantInitialMember
 } from './host-tenants.js';
 
 export {

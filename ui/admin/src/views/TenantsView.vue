@@ -45,6 +45,8 @@ import TenantQuotaUsageDialog from '../components/TenantQuotaUsageDialog.vue';
 import TenantQuotaBaselinePreview from '../components/TenantQuotaBaselinePreview.vue';
 
 import TenantLifecycleDialog from '../components/TenantLifecycleDialog.vue';
+import TenantIdentitySetupDialog from '../components/TenantIdentitySetupDialog.vue';
+import { showProblem } from '../feedback/fullNetMessage';
 import { tenantLifecycleText } from '../i18n/tenant-lifecycle';
 
 import {
@@ -95,6 +97,10 @@ const appliedFilters = ref<AppliedFilters>({
   status: ''
 });
 const editorOpen = ref(false);
+const identitySetupOpen = ref(false);
+const identitySetupTenant = ref<HostTenant | null>(null);
+const canInitializeIdentity = computed(() => session.currentUser?.isSuperAdministrator === true
+  && !session.currentUser.tenantId && session.can('tenancy.tenants.initialize_identity'));
 const editorMode = ref<EditorMode>('create');
 const editingTenant = ref<HostTenant | null>(null);
 const editorFormRef = ref<FormInstance>();
@@ -400,7 +406,7 @@ async function create(): Promise<void> {
   changing.value = true;
   problem.value = undefined;
   try {
-    await createHostTenant(
+    const tenant = await createHostTenant(
       editorForm.identifier,
       editorForm.name,
       editorForm.domain,
@@ -408,12 +414,24 @@ async function create(): Promise<void> {
     );
     editorOpen.value = false;
     ElMessage.success(t('tenants.createSuccess'));
+    if (canInitializeIdentity.value) openIdentitySetup(tenant);
     await load();
   } catch (error: unknown) {
-    problem.value = toProblem(error, 'tenants.operationFailed');
+    showProblem(error, t('tenants.operationFailed'));
+    await load();
   } finally {
     changing.value = false;
   }
+}
+
+function openIdentitySetup(tenant: HostTenant): void {
+  if (!canInitializeIdentity.value || !canSetUpTenant(tenant)) return;
+  identitySetupTenant.value = tenant;
+  identitySetupOpen.value = true;
+}
+
+function canSetUpTenant(tenant: HostTenant): boolean {
+  return tenant.isActive || tenant.provisioningStep === 'InitializingIdentity';
 }
 
 async function saveEdit(): Promise<void> {
@@ -823,8 +841,10 @@ function toProblem(
               align="center"
             >
               <template #default="{ row }">
-                <el-tag :type="row.isActive ? 'success' : 'info'">
-                  {{ t(row.isActive ? 'tenants.active' : 'tenants.inactive') }}
+                <el-tag :type="row.provisioningStep === 'InitializingIdentity' ? 'warning' : row.isActive ? 'success' : 'info'">
+                  {{ row.provisioningStep === 'InitializingIdentity'
+                    ? (locale.startsWith('zh') ? '待初始化' : 'Setup pending')
+                    : t(row.isActive ? 'tenants.active' : 'tenants.inactive') }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -837,6 +857,17 @@ function toProblem(
             >
               <template #default="{ row }">
                 <ArtTableActionGroup>
+                  <PermissionGate code="tenancy.tenants.initialize_identity">
+                    <el-button
+                      v-if="canInitializeIdentity && canSetUpTenant(row as HostTenant)"
+                      link
+                      type="primary"
+                      data-testid="tenants-action-initialize-identity"
+                      @click="openIdentitySetup(row as HostTenant)"
+                    >
+                      {{ locale.startsWith('zh') ? '初始化租户身份' : 'Set up tenant identities' }}
+                    </el-button>
+                  </PermissionGate>
                   <PermissionGate code="tenancy.tenants.read_directory">
                     <el-button
                       v-if="row.isActive"
@@ -1126,6 +1157,7 @@ function toProblem(
       </template>
     </el-dialog>
 
+    <TenantIdentitySetupDialog v-model:open="identitySetupOpen" :tenant="identitySetupTenant" @changed="load" />
     <TenantSubscriptionsDialog v-model:open="subscriptionDialogOpen" :tenant="subscriptionTenant" :packages="packages" @changed="load" />
     <TenantQuotaUsageDialog v-model:open="quotaDialogOpen" :tenant-id="quotaTenant?.id ?? ''" :tenant-name="quotaTenant?.name" />
     <TenantLifecycleDialog v-model:open="lifecycleOpen" :tenant-id="lifecycleTenantId" @changed="load" />

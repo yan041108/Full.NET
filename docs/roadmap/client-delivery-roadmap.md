@@ -27,7 +27,7 @@ Vue 管理端必须优先形成完整、可访问、可真实验收的业务闭�
 | C1-Legacy Layui | Frozen | 历史壳层、页面、测试和真实栈证据保留 | 不再补齐功能；另行制定退役计划 |
 | C2 后台业务 | Implementing | Identity、Tenancy、Organization、Settings、Auditing、Files、Notifications、CodeGeneration 等已有 Vue 切片 | 逐页面/逐操作授权；未完成模块继续只做 Vue |
 | C3 uni-app | Build-verified foundation | 三目标工程与基础契约已建立 | Workflow 静态渲染器与 H5 路径已有实现；按[批准计划](../superpowers/plans/2026-08-30-workflow-designer-form-runtime.md)补跨端语义、三目标运行与性能验收 |
-| C4 Flutter | Designing | 框架、组件与设计令牌边界已确定 | 工程基线和首个真实业务样例 |
+| C4 Flutter | Build-verified（Windows、Linux Workflow 定向切片） | 两个平台的 x64 Release 均已通过真实登录、待办审批、系统文件打开和保存、Worker 续办。Linux 使用 X11 虚拟显示与独立 SQL Server 后端。CI 执行 Node 契约检查，本地结果见 [Flutter 验证入口](../../clients/flutter/README.md#验证) | Android、iOS、macOS 分别补平台构建与运行验收 |
 
 测试发现数量只维护在 [`eng/testing/test-matrix.json`](../../eng/testing/test-matrix.json)，本路线图不复制门槛数字。
 
@@ -95,7 +95,7 @@ Vue 迁移前先证明服务端换码、主 Cookie 与应用 Cookie 分离、CSR
 
 | 波次 | 后台能力 | 当前状态 | 下一动作 |
 | --- | --- | --- | --- |
-| C2.1 | 用户、角色、菜单、超级管理员、在线会话、API Key | **Build-verified** | Identity W0–W1 精确动作权限与双库迁移已完成；模块/页面/操作三级授权 UI 已交付，按新增能力继续补当前版本验收 |
+| C2.1 | 用户、角色、菜单、超级管理员、在线会话、API Key | **Build-verified** | Identity W0–W1 精确动作权限与双库迁移已完成；模块/页面/操作三级授权 UI 已交付，2026-12-03 双库定向回归覆盖用户档案迟到响应隔离、批量启停部分失败及解锁审计。档案用例仅在浏览器侧提供脱敏列表投影，揭示与保存使用真实 API。见 [验证用例](../../tests/e2e/admin-real-stack/tests/host-users.spec.mjs) 同日用同一 Linux x64 Native AOT ELF 在 SQL Server 和 MySQL 分别通过 [用户管理审计回归](../../tests/Full.NET.IntegrationTests/NativeAot/NativeApiHostUserAuditE2ETests.cs)，核对查看明文与解锁事件落库，两个运行时 OpenAPI 响应集合与客户端快照一致。 |
 | C2.2 | 租户、套餐、机构、职位、职级、用户隶属 | **Build-verified** | W2 粗粒度写权限已拆分；持续补 Vue 单操作真实栈 E2E |
 | C2.3 | 配置、字典、枚举、Grid 偏好、审计 | Build-verified slices | 完成 Vue 体验与精确操作权限，不再建设 Layui |
 | C2.4 | Files、Notifications、Jobs、CodeGeneration | **Verified**（Vue） | W4 迁移 071–076 已收口；见[W4–W5 验证](../verification/vue-action-authorization-w4-w5-closeout-2026-08-03.md) |
@@ -200,7 +200,7 @@ OpenAPI 驱动客户端生成按 [`ADR-0007`](../architecture/adr/ADR-0007-opena
 5. 为 Layui 制定独立退役计划，决定归档、只读发布、迁移说明和最终移除条件；
 6. 在 Vue 主线继续推进 Tiptap、ECharts 业务图表、可访问性和统一视觉体验；
 7. Workflow 核心首切片达到 Build-verified 后，执行[设计器与跨端表单计划](../superpowers/plans/2026-08-30-workflow-designer-form-runtime.md)，作为 uni-app 首个真实业务纵向样例；
-8. 完成该样例的三目标与包体门禁后，再启动 Flutter 首个纵向样例；
+8. Flutter 首个纵向样例已完成 Windows 和 Linux 的 Workflow 定向验收，其余目标平台按各平台的构建和运行证据推进。
 9. [OpenAPI 驱动客户端生成计划](../superpowers/plans/2026-08-21-openapi-driven-client-generation.md) 单模块迁移已收官：`document-statistics.ts` 已完成（现 230 条 `generated`）；`vue-client-coverage-v1.json` 所列 45 个 Vue 生产 API 模块均已登记 manifest。
 
 每个计划结束时只更新真实受影响的状态与验证记录，不以计划存在、历史 Layui 证据或局部构建替代 Vue 真实验收。

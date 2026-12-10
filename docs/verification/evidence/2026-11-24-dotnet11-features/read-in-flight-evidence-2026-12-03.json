@@ -1,0 +1,240 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "checkerSha256": "f8cddd4b6e2c56e171fc1e239139c410b16c01fdcf366f004d584918c2121d8b",
+  "capacityStatus": "Capacity-not-verified",
+  "scope": "Isolated local instrumentation fixture plus synthetic OTLP alignment fixtures",
+  "host": {
+    "operatingSystem": "Windows 11 Pro",
+    "logicalProcessors": 32,
+    "physicalMemoryGiB": 63.7
+  },
+  "verification": {
+    "checkedAtUtc": "2026-12-02T16:39:37.253Z",
+    "sdk": "11.0.100",
+    "runtime": "ASP.NET Core on .NET 11",
+    "promImage": "prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "liveHttpFixture": {
+      "route": "/held",
+      "requests": 8,
+      "delayMs": 3000,
+      "startUtc": "2026-12-02T16:39:32.939Z",
+      "endUtc": "2026-12-02T16:39:36.012Z",
+      "result": {
+        "exitCode": 1,
+        "status": "TargetNotObserved",
+        "targetInFlight": 2000,
+        "highestSingleInstanceSample": {
+          "instance": "read-live-fixture",
+          "timestampUtc": "2026-12-02T16:39:33.083Z",
+          "count": 8
+        },
+        "alignedPeak": {
+          "timestampUtc": "2026-12-02T16:39:33.083Z",
+          "count": 8
+        },
+        "alignedSampleCount": 15,
+        "reason": null,
+        "observedSeries": [
+          {
+            "name": "http_server_active_requests",
+            "job": "Full.NET.Host.Api",
+            "instance": "read-live-fixture",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229573.083,
+                "8"
+              ],
+              [
+                1796229573.271,
+                "8"
+              ],
+              [
+                1796229573.476,
+                "8"
+              ],
+              [
+                1796229573.681,
+                "8"
+              ],
+              [
+                1796229573.87,
+                "8"
+              ],
+              [
+                1796229574.077,
+                "8"
+              ],
+              [
+                1796229574.283,
+                "8"
+              ],
+              [
+                1796229574.474,
+                "8"
+              ],
+              [
+                1796229574.679,
+                "8"
+              ],
+              [
+                1796229574.868,
+                "8"
+              ],
+              [
+                1796229575.075,
+                "8"
+              ],
+              [
+                1796229575.278,
+                "8"
+              ],
+              [
+                1796229575.469,
+                "8"
+              ],
+              [
+                1796229575.673,
+                "8"
+              ],
+              [
+                1796229575.878,
+                "8"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "syntheticOtlpFixtures": {
+      "aligned": {
+        "exitCode": 0,
+        "status": "TargetObserved",
+        "targetInFlight": 2000,
+        "highestSingleInstanceSample": {
+          "instance": "fixture-one",
+          "timestampUtc": "2026-12-02T16:39:35.885Z",
+          "count": 1000
+        },
+        "alignedPeak": {
+          "timestampUtc": "2026-12-02T16:39:35.885Z",
+          "count": 2000
+        },
+        "alignedSampleCount": 1,
+        "reason": null,
+        "observedSeries": [
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-aligned-fixture",
+            "instance": "fixture-one",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.885,
+                "1000"
+              ]
+            ]
+          },
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-aligned-fixture",
+            "instance": "fixture-two",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.885,
+                "1000"
+              ]
+            ]
+          }
+        ]
+      },
+      "staggered": {
+        "exitCode": 2,
+        "status": "Incomplete",
+        "targetInFlight": 2000,
+        "highestSingleInstanceSample": {
+          "instance": "fixture-one",
+          "timestampUtc": "2026-12-02T16:39:35.885Z",
+          "count": 1400
+        },
+        "alignedPeak": null,
+        "alignedSampleCount": 0,
+        "reason": "There is no timestamp shared by all expected API instances.",
+        "observedSeries": [
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-staggered-fixture",
+            "instance": "fixture-one",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.885,
+                "1400"
+              ]
+            ]
+          },
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-staggered-fixture",
+            "instance": "fixture-two",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.886,
+                "1200"
+              ]
+            ]
+          }
+        ]
+      },
+      "wrongIdentity": {
+        "exitCode": 2,
+        "status": "Incomplete",
+        "targetInFlight": 2000,
+        "reason": "Missing values or an unexpected, mismatched or duplicate API series.",
+        "observedSeries": [
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-aligned-fixture",
+            "instance": "fixture-one",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.885,
+                "1000"
+              ]
+            ]
+          },
+          {
+            "name": "http_server_active_requests",
+            "job": "fullnet-aligned-fixture",
+            "instance": "fixture-two",
+            "httpRequestMethod": "GET",
+            "urlScheme": "http",
+            "values": [
+              [
+                1796229575.885,
+                "1000"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "contractTests": {
+    "command": "pnpm test:load-profiles",
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0
+  },
+  "unavailablePrometheusExitCode": 2
+}

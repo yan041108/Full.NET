@@ -15,7 +15,7 @@ import {
   ElTag
 } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import type { FormInstance } from 'element-plus';
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus';
 import type {
   FullNetProblemDetails,
   LdapConnection,
@@ -30,6 +30,7 @@ import ArtTableActionButton from '../framework/art-design/components/ArtTableAct
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { maxLengthRule, patternRule, requiredRule } from '../framework/art-design/validation/rules';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -76,6 +77,73 @@ const editorForm = reactive({
   departmentCodeAttribute: '',
   syncSearchBaseDn: '',
   isEnabled: true
+});
+
+const editorRules = computed<FormRules>(() => {
+  const portRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > 65535) {
+        callback(new Error(t('validation.invalidRange', { min: 1, max: 65535 })));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  const filterRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (text === '' || !text.includes('{0}')) {
+        callback(new Error(t('validation.invalidFormat')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  const createPasswordRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      if (editorMode.value === 'create' && (typeof value !== 'string' || !value)) {
+        callback(new Error(t('validation.required')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  return {
+    tenantId: [patternRule(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, t('validation.invalidGuid'))],
+    name: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    host: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(256, t('validation.maxLength', { max: 256 }))
+    ],
+    port: [portRule],
+    baseDn: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(512, t('validation.maxLength', { max: 512 }))
+    ],
+    bindDn: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(512, t('validation.maxLength', { max: 512 }))
+    ],
+    bindPassword: [createPasswordRule],
+    userSearchFilter: [filterRule, maxLengthRule(256, t('validation.maxLength', { max: 256 }))],
+    userAccountAttribute: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    employeeIdAttribute: [maxLengthRule(128, t('validation.maxLength', { max: 128 }))],
+    departmentCodeAttribute: [maxLengthRule(128, t('validation.maxLength', { max: 128 }))],
+    syncSearchBaseDn: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(512, t('validation.maxLength', { max: 512 }))
+    ]
+  };
 });
 const authDialogOpen = ref(false);
 const authTarget = ref<LdapConnection | null>(null);
@@ -197,8 +265,13 @@ function openEdit(connection: LdapConnection) {
 }
 
 async function submitEditor() {
+  if (changing.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
   changing.value = true;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
     if (editorMode.value === 'create') {
       await createLdapConnection({
         tenantId: editorForm.tenantId.trim() || null,
@@ -468,48 +541,49 @@ onMounted(() => {
       confirm-test-id="ldap-connections-editor-submit"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" label-position="top">
-        <ElFormItem v-if="editorMode === 'create'" :label="t('ldapConnections.fieldTenantId')">
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error>
+        <ElFormItem v-if="editorMode === 'create'" :label="t('ldapConnections.fieldTenantId')" prop="tenantId">
           <ElInput v-model="editorForm.tenantId" :placeholder="t('ldapConnections.hostScopeHint')" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldName')" required>
-          <ElInput v-model="editorForm.name" />
+        <ElFormItem :label="t('ldapConnections.fieldName')" prop="name" required>
+          <ElInput v-model="editorForm.name" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldHost')" required>
-          <ElInput v-model="editorForm.host" />
+        <ElFormItem :label="t('ldapConnections.fieldHost')" prop="host" required>
+          <ElInput v-model="editorForm.host" maxlength="256" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldPort')" required>
-          <ElInput v-model="editorForm.port" />
+        <ElFormItem :label="t('ldapConnections.fieldPort')" prop="port" required>
+          <ElInput v-model="editorForm.port" maxlength="5" />
         </ElFormItem>
         <ElFormItem :label="t('ldapConnections.fieldUseTls')">
           <ElSwitch v-model="editorForm.useTls" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldBaseDn')" required>
-          <ElInput v-model="editorForm.baseDn" />
+        <ElFormItem :label="t('ldapConnections.fieldBaseDn')" prop="baseDn" required>
+          <ElInput v-model="editorForm.baseDn" maxlength="512" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldBindDn')" required>
-          <ElInput v-model="editorForm.bindDn" />
+        <ElFormItem :label="t('ldapConnections.fieldBindDn')" prop="bindDn" required>
+          <ElInput v-model="editorForm.bindDn" maxlength="512" />
         </ElFormItem>
         <ElFormItem
           :label="editorMode === 'create' ? t('ldapConnections.fieldBindPassword') : t('ldapConnections.fieldBindPasswordOptional')"
+          prop="bindPassword"
           :required="editorMode === 'create'"
         >
           <ElInput v-model="editorForm.bindPassword" type="password" show-password />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldUserSearchFilter')" required>
-          <ElInput v-model="editorForm.userSearchFilter" />
+        <ElFormItem :label="t('ldapConnections.fieldUserSearchFilter')" prop="userSearchFilter" required>
+          <ElInput v-model="editorForm.userSearchFilter" maxlength="256" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldUserAccountAttribute')" required>
-          <ElInput v-model="editorForm.userAccountAttribute" />
+        <ElFormItem :label="t('ldapConnections.fieldUserAccountAttribute')" prop="userAccountAttribute" required>
+          <ElInput v-model="editorForm.userAccountAttribute" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldEmployeeIdAttribute')">
-          <ElInput v-model="editorForm.employeeIdAttribute" />
+        <ElFormItem :label="t('ldapConnections.fieldEmployeeIdAttribute')" prop="employeeIdAttribute">
+          <ElInput v-model="editorForm.employeeIdAttribute" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldDepartmentCodeAttribute')">
-          <ElInput v-model="editorForm.departmentCodeAttribute" />
+        <ElFormItem :label="t('ldapConnections.fieldDepartmentCodeAttribute')" prop="departmentCodeAttribute">
+          <ElInput v-model="editorForm.departmentCodeAttribute" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldSyncSearchBaseDn')" required>
-          <ElInput v-model="editorForm.syncSearchBaseDn" />
+        <ElFormItem :label="t('ldapConnections.fieldSyncSearchBaseDn')" prop="syncSearchBaseDn" required>
+          <ElInput v-model="editorForm.syncSearchBaseDn" maxlength="512" />
         </ElFormItem>
         <ElFormItem :label="t('ldapConnections.status')">
           <ElSwitch v-model="editorForm.isEnabled" />

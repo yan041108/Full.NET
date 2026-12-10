@@ -184,6 +184,7 @@ internal static class RegistrationWaySql
         WHERE Id = @RoleId
           AND TenantId = @TenantId
           AND IsActive = 1
+          AND IsSystem = 0
         """,
         SqlDataScope.Global);
 }

@@ -1,0 +1,4024 @@
+{
+  "schemaVersion": 1,
+  "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+  "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "capacityStatus": "Capacity-not-verified",
+  "phases": {
+    "idleVsWarm": {
+      "idle": {
+        "serverUs": {
+          "p50": 1949.6,
+          "p95": 4395.5,
+          "p99": 5830
+        },
+        "maxUs": 30488,
+        "slow": 8,
+        "firstWaveMaxUs": 7335,
+        "throttlePeriods": 2,
+        "slowWithThrottledBlock": 8,
+        "slowOverlappingApi": 8,
+        "slowOverlappingVm": 0,
+        "slowWithBearerMetric": 2,
+        "minSlowClockOverlapUs": 9928.8,
+        "pairP99s": [
+          3254,
+          3802.1,
+          4734.9,
+          5451.8,
+          5007.7,
+          5177.6,
+          4244.1,
+          3803.3,
+          30474.9,
+          4788.2,
+          5830,
+          6973.4
+        ]
+      },
+      "warm": {
+        "serverUs": {
+          "p50": 2186.2,
+          "p95": 4636.1,
+          "p99": 59559.6
+        },
+        "maxUs": 75201.6,
+        "slow": 30,
+        "firstWaveMaxUs": 4778.6,
+        "throttlePeriods": 7,
+        "slowWithThrottledBlock": 30,
+        "slowOverlappingApi": 30,
+        "slowOverlappingVm": 0,
+        "slowWithBearerMetric": 3,
+        "minSlowClockOverlapUs": 25928.3,
+        "pairP99s": [
+          2354.6,
+          75109.3,
+          6094.1,
+          9473.2,
+          2540.2,
+          59792.1,
+          4701.1,
+          5275.8,
+          4468.1,
+          8819.9,
+          3774.4,
+          4719.7
+        ]
+      }
+    },
+    "oneVsTwoCpu": {
+      "oneCpu": {
+        "serverUs": {
+          "p50": 2975.8,
+          "p95": 4820.5,
+          "p99": 20249.4
+        },
+        "maxUs": 42015.7,
+        "slow": 19,
+        "firstWaveMaxUs": 21293.6,
+        "throttlePeriods": 3,
+        "slowWithThrottledBlock": 19,
+        "slowOverlappingApi": 0,
+        "slowOverlappingVm": 0,
+        "slowWithBearerMetric": 1,
+        "minSlowClockOverlapUs": 0,
+        "pairP99s": [
+          21106.7,
+          5411.7,
+          5198.5,
+          3704.3,
+          3728.1,
+          3703.2,
+          2242.7,
+          3626.2,
+          41829.6,
+          5419.7,
+          5540.9,
+          5773.5
+        ]
+      },
+      "twoCpu": {
+        "serverUs": {
+          "p50": 3118.8,
+          "p95": 5265.2,
+          "p99": 6059.1
+        },
+        "maxUs": 9260.5,
+        "slow": 0,
+        "firstWaveMaxUs": 9260.5,
+        "throttlePeriods": 0,
+        "slowWithThrottledBlock": 0,
+        "slowOverlappingApi": 0,
+        "slowOverlappingVm": 0,
+        "slowWithBearerMetric": 0,
+        "minSlowClockOverlapUs": null,
+        "pairP99s": [
+          6047.9,
+          9106.6,
+          3659.8,
+          5585.5,
+          5754.3,
+          3662.1,
+          3996.1,
+          3788.3,
+          6095.1,
+          5792.8,
+          5947.9,
+          5915.9
+        ]
+      }
+    }
+  },
+  "runs": {
+    "idleVsWarm": {
+      "schemaVersion": 1,
+      "startedAt": "2026-12-08T15:16:56.185Z",
+      "observedAt": "2026-12-08T15:18:59.969Z",
+      "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+      "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+      "provider": "MySql",
+      "version": "8.0.46",
+      "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+      "runtimeImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+      "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+      "scope": {
+        "route": "GET /api/v1/me",
+        "apiCpu": 1,
+        "apiMemoryMiB": 1024,
+        "mysqlCpu": 2,
+        "mysqlMemoryMiB": 3072,
+        "poolMax": 40,
+        "concurrency": 16,
+        "waves": 8,
+        "prepWaves": 3,
+        "pairs": 12,
+        "idleMs": 5300,
+        "sameSession": true,
+        "httpVersion": "1.1",
+        "pacing": "closed-wave with 16 requests launched concurrently",
+        "metricIntervalMs": 100,
+        "traceSampler": "always_on",
+        "exemplarFilter": "trace_based",
+        "clockIntervalUs": 1000,
+        "clockThresholdUs": 1500
+      },
+      "statusChecks": {
+        "recordedRequests": 4224,
+        "measuredRequests": 3072,
+        "logout": 204,
+        "oldToken": 401
+      },
+      "sqlWindows": {
+        "identity.find_access_session_validation_by_id": {
+          "prior": {
+            "time": "1796743069016559900",
+            "start": "1796743066473126600",
+            "count": 50,
+            "maxMs": 20.1113
+          },
+          "after": {
+            "time": "1796743137412867200",
+            "start": "1796743066473126600",
+            "count": 4274,
+            "maxMs": 72.8952
+          },
+          "count": 4224
+        },
+        "identity.find_profile_by_verified_identity": {
+          "prior": {
+            "time": "1796743069016559900",
+            "start": "1796743066473126600",
+            "count": 48,
+            "maxMs": 1.5272
+          },
+          "after": {
+            "time": "1796743137412867200",
+            "start": "1796743066473126600",
+            "count": 4272,
+            "maxMs": 73.7847
+          },
+          "count": 4224
+        }
+      },
+      "groups": {
+        "idle": {
+          "requests": 1536,
+          "clientUs": {
+            "p50": 3698.3,
+            "p95": 8012.9,
+            "p99": 10978.8
+          },
+          "serverUs": {
+            "p50": 1949.6,
+            "p95": 4395.5,
+            "p99": 5830
+          },
+          "maxServerUs": 30488,
+          "newConnections": 0,
+          "slow": [
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 6,
+              "traceId": "35267803ca5d4b91b1978274491a2584",
+              "spanId": "9de7071f9bde694b",
+              "startedAt": "1796743120044025200",
+              "endedAt": "1796743120073722800",
+              "totalUs": 31416.3,
+              "serverUs": 29697.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 1,
+              "traceId": "345c14cb3e0aca0fa1c4c13fe0ebaebb",
+              "spanId": "50b53a58da9d5889",
+              "startedAt": "1796743120043539500",
+              "endedAt": "1796743120073831300",
+              "totalUs": 31581,
+              "serverUs": 30291.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 15,
+              "traceId": "74cbefa63479f98f3fb33cff2fb0defd",
+              "spanId": "f4223bc3fe2b4d98",
+              "startedAt": "1796743120043988300",
+              "endedAt": "1796743120073725000",
+              "totalUs": 31426.7,
+              "serverUs": 29736.7,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 10,
+              "traceId": "a8003634c3382fd3599085d9148a721c",
+              "spanId": "783bbde11aa3b995",
+              "startedAt": "1796743120043841200",
+              "endedAt": "1796743120073710200",
+              "totalUs": 31511.2,
+              "serverUs": 29869,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 12,
+              "traceId": "c45bd63177eda2a29b5c6fb92534437c",
+              "spanId": "f43612280d9e7180",
+              "startedAt": "1796743120043612700",
+              "endedAt": "1796743120073766200",
+              "totalUs": 31514.3,
+              "serverUs": 30153.5,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  28721
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 5,
+              "traceId": "8c8420bd578062e738db9fde9259292d",
+              "spanId": "586a66780aeca735",
+              "startedAt": "1796743120043822900",
+              "endedAt": "1796743120073710700",
+              "totalUs": 31611,
+              "serverUs": 29887.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 3,
+              "traceId": "c2a56d070e6858557da9be180e30ea2f",
+              "spanId": "9d569b2647d9e865",
+              "startedAt": "1796743120043777700",
+              "endedAt": "1796743120074252600",
+              "totalUs": 31654.9,
+              "serverUs": 30474.9,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1195.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  28987.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  677
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1329.4
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 4,
+              "traceId": "c2a94f06771a27bdb6b70e3a5e214392",
+              "spanId": "48ab78ccb57ff4f4",
+              "startedAt": "1796743120043905500",
+              "endedAt": "1796743120074393500",
+              "totalUs": 31663.3,
+              "serverUs": 30488,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.wait": [
+                  331.9
+                ],
+                "fullnet.db.connection.phase.duration|admission|normal": [
+                  1
+                ],
+                "fullnet.db.connection.phase.duration|open|normal": [
+                  326.6
+                ],
+                "fullnet.db.connection.phase.duration|hold|normal": [
+                  282.7
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  29056.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  620.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  28686.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  277.1
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  29593.9
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            }
+          ],
+          "top": [
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 4,
+              "traceId": "c2a94f06771a27bdb6b70e3a5e214392",
+              "spanId": "48ab78ccb57ff4f4",
+              "startedAt": "1796743120043905500",
+              "endedAt": "1796743120074393500",
+              "totalUs": 31663.3,
+              "serverUs": 30488,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.wait": [
+                  331.9
+                ],
+                "fullnet.db.connection.phase.duration|admission|normal": [
+                  1
+                ],
+                "fullnet.db.connection.phase.duration|open|normal": [
+                  326.6
+                ],
+                "fullnet.db.connection.phase.duration|hold|normal": [
+                  282.7
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  29056.2
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  620.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  28686.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  277.1
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  29593.9
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 3,
+              "traceId": "c2a56d070e6858557da9be180e30ea2f",
+              "spanId": "9d569b2647d9e865",
+              "startedAt": "1796743120043777700",
+              "endedAt": "1796743120074252600",
+              "totalUs": 31654.9,
+              "serverUs": 30474.9,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1195.4
+                ],
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  28987.7
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  677
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1329.4
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 1,
+              "traceId": "345c14cb3e0aca0fa1c4c13fe0ebaebb",
+              "spanId": "50b53a58da9d5889",
+              "startedAt": "1796743120043539500",
+              "endedAt": "1796743120073831300",
+              "totalUs": 31581,
+              "serverUs": 30291.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 12,
+              "traceId": "c45bd63177eda2a29b5c6fb92534437c",
+              "spanId": "f43612280d9e7180",
+              "startedAt": "1796743120043612700",
+              "endedAt": "1796743120073766200",
+              "totalUs": 31514.3,
+              "serverUs": 30153.5,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  28721
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 5,
+              "traceId": "8c8420bd578062e738db9fde9259292d",
+              "spanId": "586a66780aeca735",
+              "startedAt": "1796743120043822900",
+              "endedAt": "1796743120073710700",
+              "totalUs": 31611,
+              "serverUs": 29887.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 10,
+              "traceId": "a8003634c3382fd3599085d9148a721c",
+              "spanId": "783bbde11aa3b995",
+              "startedAt": "1796743120043841200",
+              "endedAt": "1796743120073710200",
+              "totalUs": 31511.2,
+              "serverUs": 29869,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 15,
+              "traceId": "74cbefa63479f98f3fb33cff2fb0defd",
+              "spanId": "f4223bc3fe2b4d98",
+              "startedAt": "1796743120043988300",
+              "endedAt": "1796743120073725000",
+              "totalUs": 31426.7,
+              "serverUs": 29736.7,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 8,
+              "slot": 6,
+              "traceId": "35267803ca5d4b91b1978274491a2584",
+              "spanId": "9de7071f9bde694b",
+              "startedAt": "1796743120044025200",
+              "endedAt": "1796743120073722800",
+              "totalUs": 31416.3,
+              "serverUs": 29697.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743120063409832",
+                    "end": "1796743120073338681",
+                    "lateUs": 9928.849,
+                    "overlapUs": 9928.8
+                  }
+                ],
+                "vm": []
+              }
+            }
+          ],
+          "blocks": [
+            {
+              "pair": 1,
+              "mode": "idle",
+              "gapMs": 5303.3,
+              "cpu": {
+                "usage_usec": 335984,
+                "user_usec": 224515,
+                "system_usec": 111470,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1632.8,
+                "p95": 2587.5,
+                "p99": 3254
+              },
+              "maxServerUs": 3345.7,
+              "firstWaveMaxServerUs": 3345.7,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 2,
+              "mode": "idle",
+              "gapMs": 5306.9,
+              "cpu": {
+                "usage_usec": 292875,
+                "user_usec": 223427,
+                "system_usec": 69448,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1682,
+                "p95": 3543.7,
+                "p99": 3802.1
+              },
+              "maxServerUs": 3904,
+              "firstWaveMaxServerUs": 3802.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 3,
+              "mode": "idle",
+              "gapMs": 5313.4,
+              "cpu": {
+                "usage_usec": 349835,
+                "user_usec": 236384,
+                "system_usec": 113450,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1917.2,
+                "p95": 3816.7,
+                "p99": 4734.9
+              },
+              "maxServerUs": 4851,
+              "firstWaveMaxServerUs": 3816.7,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 4,
+              "mode": "idle",
+              "gapMs": 5305.1,
+              "cpu": {
+                "usage_usec": 332619,
+                "user_usec": 240435,
+                "system_usec": 92183,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1642.9,
+                "p95": 4982.3,
+                "p99": 5451.8
+              },
+              "maxServerUs": 5617.6,
+              "firstWaveMaxServerUs": 4001.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 5,
+              "mode": "idle",
+              "gapMs": 5315.6,
+              "cpu": {
+                "usage_usec": 280636,
+                "user_usec": 196634,
+                "system_usec": 84003,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1869.8,
+                "p95": 4875.1,
+                "p99": 5007.7
+              },
+              "maxServerUs": 5260.2,
+              "firstWaveMaxServerUs": 5260.2,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 6,
+              "mode": "idle",
+              "gapMs": 5300.2,
+              "cpu": {
+                "usage_usec": 272748,
+                "user_usec": 208000,
+                "system_usec": 64748,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3169.4,
+                "p95": 4643,
+                "p99": 5177.6
+              },
+              "maxServerUs": 5564,
+              "firstWaveMaxServerUs": 5564,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 7,
+              "mode": "idle",
+              "gapMs": 5301.5,
+              "cpu": {
+                "usage_usec": 266412,
+                "user_usec": 158099,
+                "system_usec": 108314,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1701.4,
+                "p95": 3649.3,
+                "p99": 4244.1
+              },
+              "maxServerUs": 4722.4,
+              "firstWaveMaxServerUs": 4722.4,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 8,
+              "mode": "idle",
+              "gapMs": 5309.8,
+              "cpu": {
+                "usage_usec": 276198,
+                "user_usec": 197178,
+                "system_usec": 79019,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1650.5,
+                "p95": 3518.4,
+                "p99": 3803.3
+              },
+              "maxServerUs": 3861.2,
+              "firstWaveMaxServerUs": 3696.9,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 9,
+              "mode": "idle",
+              "gapMs": 5312.1,
+              "cpu": {
+                "usage_usec": 313263,
+                "user_usec": 218078,
+                "system_usec": 95185,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 1,
+                "throttled_usec": 66679,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1732.3,
+                "p95": 29736.7,
+                "p99": 30474.9
+              },
+              "maxServerUs": 30488,
+              "firstWaveMaxServerUs": 2759.9,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 10,
+              "mode": "idle",
+              "gapMs": 5302,
+              "cpu": {
+                "usage_usec": 334682,
+                "user_usec": 236854,
+                "system_usec": 97828,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 1,
+                "throttled_usec": 20010,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1964.8,
+                "p95": 4235.3,
+                "p99": 4788.2
+              },
+              "maxServerUs": 5236.9,
+              "firstWaveMaxServerUs": 5236.9,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 11,
+              "mode": "idle",
+              "gapMs": 5304.9,
+              "cpu": {
+                "usage_usec": 253408,
+                "user_usec": 171575,
+                "system_usec": 81833,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3223.4,
+                "p95": 4812.9,
+                "p99": 5830
+              },
+              "maxServerUs": 6397.8,
+              "firstWaveMaxServerUs": 6397.8,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 12,
+              "mode": "idle",
+              "gapMs": 5310.9,
+              "cpu": {
+                "usage_usec": 222574,
+                "user_usec": 159931,
+                "system_usec": 62644,
+                "nice_usec": 0,
+                "nr_periods": 54,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3108.8,
+                "p95": 5721.3,
+                "p99": 6973.4
+              },
+              "maxServerUs": 7335,
+              "firstWaveMaxServerUs": 7335,
+              "firstWaveNewConnections": 0
+            }
+          ]
+        },
+        "warm": {
+          "requests": 1536,
+          "clientUs": {
+            "p50": 4091.1,
+            "p95": 8155.7,
+            "p99": 76255.2
+          },
+          "serverUs": {
+            "p50": 2186.2,
+            "p95": 4636.1,
+            "p99": 59559.6
+          },
+          "maxServerUs": 75201.6,
+          "newConnections": 0,
+          "slow": [
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 6,
+              "traceId": "c4a249adfb257fc921a81f05a199df4c",
+              "spanId": "f64466ee43d6a13c",
+              "startedAt": "1796743074802445100",
+              "endedAt": "1796743074876423100",
+              "totalUs": 77048.3,
+              "serverUs": 73978,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 249.9
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 11,
+              "traceId": "30120154e0abfe2a445a9aad74757b06",
+              "spanId": "d6c3a461b3a671d8",
+              "startedAt": "1796743074802772100",
+              "endedAt": "1796743074876997100",
+              "totalUs": 77040.9,
+              "serverUs": 74225,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 823.9
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 8,
+              "traceId": "e2d0a19a8e27d7a6cea60ebdcab78cee",
+              "spanId": "746caeedca250982",
+              "startedAt": "1796743074802274500",
+              "endedAt": "1796743074876684600",
+              "totalUs": 77128.3,
+              "serverUs": 74410.1,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  72616.8
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 511.4
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 3,
+              "traceId": "6070755aa8668729fe06af67867f620c",
+              "spanId": "dd19fc1db458fcd8",
+              "startedAt": "1796743074802472400",
+              "endedAt": "1796743074876422100",
+              "totalUs": 77268.2,
+              "serverUs": 73949.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.wait": [
+                  478.3
+                ],
+                "fullnet.db.connection.phase.duration|open|normal": [
+                  477
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 248.9
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 15,
+              "traceId": "e9ece93662d4a22fcbb06bf037d2413a",
+              "spanId": "aaf87d49e03efeb1",
+              "startedAt": "1796743074803153200",
+              "endedAt": "1796743074877569600",
+              "totalUs": 77144.6,
+              "serverUs": 74416.4,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.phase.duration|admission|normal": [
+                  0.1
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1396.4
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 12,
+              "traceId": "b3c791be15457ad11689ed5e87c72650",
+              "spanId": "b1e893b648bb6716",
+              "startedAt": "1796743074802667900",
+              "endedAt": "1796743074877869500",
+              "totalUs": 77253.9,
+              "serverUs": 75201.6,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  72895.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  72489.2
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  73447.4
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1696.3
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 1,
+              "traceId": "c8e96eee61e1a31b00c2191c9631dc13",
+              "spanId": "63c338067ffde3c9",
+              "startedAt": "1796743074802562100",
+              "endedAt": "1796743074877658100",
+              "totalUs": 77495.3,
+              "serverUs": 75096,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1484.9
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 9,
+              "traceId": "4508b2108214754949c7f21cbcbfc956",
+              "spanId": "0877c19624177dda",
+              "startedAt": "1796743074802549900",
+              "endedAt": "1796743074877659200",
+              "totalUs": 77412.9,
+              "serverUs": 75109.3,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1486
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 13,
+              "traceId": "af82f093d0e4dde92e0c0022864d8d74",
+              "spanId": "a7c944c82ee2ebbf",
+              "startedAt": "1796743074802679800",
+              "endedAt": "1796743074877720300",
+              "totalUs": 77426.2,
+              "serverUs": 75040.5,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  73784.7
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1547.1
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 4,
+              "traceId": "6dcfd9a368fa5d0577f108a1731a5a5e",
+              "spanId": "9a6c333d54425c37",
+              "startedAt": "1796743074802826600",
+              "endedAt": "1796743074877517700",
+              "totalUs": 77599,
+              "serverUs": 74691.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1344.5
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 10,
+              "traceId": "428beb06429bb1f0ab6f479b89dc9ac5",
+              "spanId": "acbfe9895147ce5c",
+              "startedAt": "1796743074802715400",
+              "endedAt": "1796743074877662800",
+              "totalUs": 77569.6,
+              "serverUs": 74947.4,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.phase.duration|hold|normal": [
+                  653.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1265
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  651.9
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1421.8
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1489.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 16,
+              "traceId": "296db17902ac3bb01fe2e83edbba358a",
+              "spanId": "fcdcec297f92c5ed",
+              "startedAt": "1796743074802996500",
+              "endedAt": "1796743074877555000",
+              "totalUs": 77510.2,
+              "serverUs": 74558.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1381.8
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 7,
+              "traceId": "cbf7db31614bbe914757d7232b10ab2c",
+              "spanId": "f2f923c4bd5452de",
+              "startedAt": "1796743074802706700",
+              "endedAt": "1796743074877769800",
+              "totalUs": 77694.3,
+              "serverUs": 75063.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1596.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 3,
+              "wave": 4,
+              "slot": 3,
+              "traceId": "772e8b616446b4220d58756ee304c0bf",
+              "spanId": "9e7a547fb8f2f50b",
+              "startedAt": "1796743086044807400",
+              "endedAt": "1796743086074658800",
+              "totalUs": 31407.8,
+              "serverUs": 29851.4,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  28787.1
+                ],
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  28555.2
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743086045503750",
+                    "end": "1796743086074396913",
+                    "lateUs": 28893.163,
+                    "overlapUs": 28893.2
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 3,
+              "traceId": "4fc087dde123215fa38a1b120cfcdb7a",
+              "spanId": "2d5f77630f125e8b",
+              "startedAt": "1796743097619431400",
+              "endedAt": "1796743097676323600",
+              "totalUs": 60857.9,
+              "serverUs": 56892.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1819.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 10,
+              "traceId": "5736286ef0081e519e9eccdd7c290728",
+              "spanId": "b25a4362ab5220f8",
+              "startedAt": "1796743097619421100",
+              "endedAt": "1796743097677407600",
+              "totalUs": 60914.2,
+              "serverUs": 57986.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 903.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 2,
+              "traceId": "1b11b4f08220bcd1dc2d2d40d42f0619",
+              "spanId": "759951cc4492b61a",
+              "startedAt": "1796743097619190300",
+              "endedAt": "1796743097675968500",
+              "totalUs": 61076.4,
+              "serverUs": 56778.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1464.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 6,
+              "traceId": "48b1859bb1585dfc47ae00fa4f4a757e",
+              "spanId": "134c6eabc0b804f1",
+              "startedAt": "1796743097619168100",
+              "endedAt": "1796743097677058500",
+              "totalUs": 61055,
+              "serverUs": 57890.4,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  56673.9
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 554.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 5,
+              "traceId": "145c93a20ea105093e919e8f74de8570",
+              "spanId": "5814be68a129381c",
+              "startedAt": "1796743097619235500",
+              "endedAt": "1796743097675657400",
+              "totalUs": 61365.6,
+              "serverUs": 56421.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1153.5
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 8,
+              "traceId": "e308be037859b784c29df9485cb4ef70",
+              "spanId": "0916a5f652b6ddb7",
+              "startedAt": "1796743097619422800",
+              "endedAt": "1796743097677240000",
+              "totalUs": 61399.2,
+              "serverUs": 57817.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 736.1
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 7,
+              "traceId": "d8a8b854e370ebfea5d8dc1c8f2f2ce6",
+              "spanId": "5431adef4ab4c4a8",
+              "startedAt": "1796743097619219800",
+              "endedAt": "1796743097676659300",
+              "totalUs": 61457.5,
+              "serverUs": 57439.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 155.4
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 15,
+              "traceId": "5b958fa9733589acba7bef45d3fc6217",
+              "spanId": "4f218231e1dbca08",
+              "startedAt": "1796743097619190400",
+              "endedAt": "1796743097677982000",
+              "totalUs": 61300.6,
+              "serverUs": 58791.6,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  57738.8
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 1478.1
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 16,
+              "traceId": "3fddc1fc21d34ec7e4a0abe4e575df65",
+              "spanId": "bcebc5e972cbacce",
+              "startedAt": "1796743097619705900",
+              "endedAt": "1796743097678284200",
+              "totalUs": 61326.8,
+              "serverUs": 58578.3,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 1780.3
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 1,
+              "traceId": "5ff08d340524ba9e2b5a2305a43a2625",
+              "spanId": "69f01527a865c89c",
+              "startedAt": "1796743097619196500",
+              "endedAt": "1796743097678988600",
+              "totalUs": 61744.6,
+              "serverUs": 59792.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2380.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 12,
+              "traceId": "b5c3107414e3709845fb049db96d9441",
+              "spanId": "b3e3badcf35986c4",
+              "startedAt": "1796743097619847900",
+              "endedAt": "1796743097679220400",
+              "totalUs": 61612.3,
+              "serverUs": 59372.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2380.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 11,
+              "traceId": "35c2bc3ef0c9568dc30cbf054d3e0919",
+              "spanId": "fda5b17ba73e7c50",
+              "startedAt": "1796743097619919000",
+              "endedAt": "1796743097679141300",
+              "totalUs": 61662,
+              "serverUs": 59222.3,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  56721.7
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2380.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 4,
+              "traceId": "30b89531badc61d9704011ac7664c3ae",
+              "spanId": "fa53597de893de37",
+              "startedAt": "1796743097619241700",
+              "endedAt": "1796743097678801300",
+              "totalUs": 61789.1,
+              "serverUs": 59559.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2297.4
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 13,
+              "traceId": "72b0dbc3150639dfb24e238ec712044e",
+              "spanId": "f8c296732772b663",
+              "startedAt": "1796743097620133500",
+              "endedAt": "1796743097679038300",
+              "totalUs": 61721.6,
+              "serverUs": 58904.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2380.7
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 14,
+              "traceId": "52c1e3ed204de3a83f4453cd64267020",
+              "spanId": "7fd1e5cffd09ca7b",
+              "startedAt": "1796743097619432100",
+              "endedAt": "1796743097678753000",
+              "totalUs": 61733.8,
+              "serverUs": 59320.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2249.1
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 6,
+              "wave": 4,
+              "slot": 9,
+              "traceId": "45c5928ea89d7f3c5709876cd6265554",
+              "spanId": "e40f96945e8c310e",
+              "startedAt": "1796743097619871000",
+              "endedAt": "1796743097679979500",
+              "totalUs": 62049.5,
+              "serverUs": 60108.5,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  58161.3
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  58300.3
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743097639503843",
+                    "end": "1796743097674463817",
+                    "lateUs": 34959.974,
+                    "overlapUs": 34960
+                  },
+                  {
+                    "start": "1796743097674503871",
+                    "end": "1796743097676473240",
+                    "lateUs": 1969.369,
+                    "overlapUs": 1969.4
+                  },
+                  {
+                    "start": "1796743097676503876",
+                    "end": "1796743097678884587",
+                    "lateUs": 2380.711,
+                    "overlapUs": 2380.7
+                  }
+                ],
+                "vm": []
+              }
+            }
+          ],
+          "top": [
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 12,
+              "traceId": "b3c791be15457ad11689ed5e87c72650",
+              "spanId": "b1e893b648bb6716",
+              "startedAt": "1796743074802667900",
+              "endedAt": "1796743074877869500",
+              "totalUs": 77253.9,
+              "serverUs": 75201.6,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  72895.2
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  72489.2
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  73447.4
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1696.3
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 9,
+              "traceId": "4508b2108214754949c7f21cbcbfc956",
+              "spanId": "0877c19624177dda",
+              "startedAt": "1796743074802549900",
+              "endedAt": "1796743074877659200",
+              "totalUs": 77412.9,
+              "serverUs": 75109.3,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1486
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 1,
+              "traceId": "c8e96eee61e1a31b00c2191c9631dc13",
+              "spanId": "63c338067ffde3c9",
+              "startedAt": "1796743074802562100",
+              "endedAt": "1796743074877658100",
+              "totalUs": 77495.3,
+              "serverUs": 75096,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1484.9
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 7,
+              "traceId": "cbf7db31614bbe914757d7232b10ab2c",
+              "spanId": "f2f923c4bd5452de",
+              "startedAt": "1796743074802706700",
+              "endedAt": "1796743074877769800",
+              "totalUs": 77694.3,
+              "serverUs": 75063.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1596.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 13,
+              "traceId": "af82f093d0e4dde92e0c0022864d8d74",
+              "spanId": "a7c944c82ee2ebbf",
+              "startedAt": "1796743074802679800",
+              "endedAt": "1796743074877720300",
+              "totalUs": 77426.2,
+              "serverUs": 75040.5,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  73784.7
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1547.1
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 10,
+              "traceId": "428beb06429bb1f0ab6f479b89dc9ac5",
+              "spanId": "acbfe9895147ce5c",
+              "startedAt": "1796743074802715400",
+              "endedAt": "1796743074877662800",
+              "totalUs": 77569.6,
+              "serverUs": 74947.4,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.db.connection.phase.duration|hold|normal": [
+                  653.8
+                ],
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  1265
+                ],
+                "fullnet.data.sql.command.duration|identity.find_access_session_validation_by_id": [
+                  651.9
+                ],
+                "aspnetcore.authentication.authenticate.duration": [
+                  1421.8
+                ]
+              },
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1489.6
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 4,
+              "traceId": "6dcfd9a368fa5d0577f108a1731a5a5e",
+              "spanId": "9a6c333d54425c37",
+              "startedAt": "1796743074802826600",
+              "endedAt": "1796743074877517700",
+              "totalUs": 77599,
+              "serverUs": 74691.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1344.5
+                  }
+                ],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 7,
+              "slot": 16,
+              "traceId": "296db17902ac3bb01fe2e83edbba358a",
+              "spanId": "fcdcec297f92c5ed",
+              "startedAt": "1796743074802996500",
+              "endedAt": "1796743074877555000",
+              "totalUs": 77510.2,
+              "serverUs": 74558.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [
+                  {
+                    "start": "1796743074850173214",
+                    "end": "1796743074876101514",
+                    "lateUs": 25928.3,
+                    "overlapUs": 25928.3
+                  },
+                  {
+                    "start": "1796743074876173211",
+                    "end": "1796743074878032923",
+                    "lateUs": 1859.712,
+                    "overlapUs": 1381.8
+                  }
+                ],
+                "vm": []
+              }
+            }
+          ],
+          "blocks": [
+            {
+              "pair": 1,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 110353,
+                "user_usec": 91047,
+                "system_usec": 19306,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 12537,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1676.7,
+                "p95": 2147.6,
+                "p99": 2354.6
+              },
+              "maxServerUs": 2374.4,
+              "firstWaveMaxServerUs": 2032.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 2,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 205329,
+                "user_usec": 140243,
+                "system_usec": 65087,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 242146,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 2004.7,
+                "p95": 74691.1,
+                "p99": 75109.3
+              },
+              "maxServerUs": 75201.6,
+              "firstWaveMaxServerUs": 2539.4,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 3,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 163567,
+                "user_usec": 93845,
+                "system_usec": 69721,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 29505,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1699.2,
+                "p95": 5196,
+                "p99": 6094.1
+              },
+              "maxServerUs": 29851.4,
+              "firstWaveMaxServerUs": 2880.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 4,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 150595,
+                "user_usec": 101492,
+                "system_usec": 49102,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 29224,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 2051.1,
+                "p95": 8918.7,
+                "p99": 9473.2
+              },
+              "maxServerUs": 9641.5,
+              "firstWaveMaxServerUs": 2902.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 5,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 86526,
+                "user_usec": 69817,
+                "system_usec": 16708,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1948.3,
+                "p95": 2432.6,
+                "p99": 2540.2
+              },
+              "maxServerUs": 2571.4,
+              "firstWaveMaxServerUs": 2458.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 6,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 147884,
+                "user_usec": 79319,
+                "system_usec": 68565,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 89424,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1972.8,
+                "p95": 58904.8,
+                "p99": 59792.1
+              },
+              "maxServerUs": 60108.5,
+              "firstWaveMaxServerUs": 2325.3,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 7,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 75649,
+                "user_usec": 50528,
+                "system_usec": 25120,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3198.2,
+                "p95": 4426.4,
+                "p99": 4701.1
+              },
+              "maxServerUs": 4778.6,
+              "firstWaveMaxServerUs": 4778.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 8,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 76319,
+                "user_usec": 45545,
+                "system_usec": 30773,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3149.9,
+                "p95": 5112,
+                "p99": 5275.8
+              },
+              "maxServerUs": 5293.9,
+              "firstWaveMaxServerUs": 3660.7,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 9,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 186797,
+                "user_usec": 139751,
+                "system_usec": 47046,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 41563,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1926.9,
+                "p95": 3839.7,
+                "p99": 4468.1
+              },
+              "maxServerUs": 4636.1,
+              "firstWaveMaxServerUs": 2208.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 10,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 121018,
+                "user_usec": 87136,
+                "system_usec": 33882,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 30397,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1885.5,
+                "p95": 4155.2,
+                "p99": 8819.9
+              },
+              "maxServerUs": 8874.7,
+              "firstWaveMaxServerUs": 2138.3,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 11,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 72801,
+                "user_usec": 44683,
+                "system_usec": 28117,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3075.3,
+                "p95": 3592.8,
+                "p99": 3774.4
+              },
+              "maxServerUs": 3937.3,
+              "firstWaveMaxServerUs": 3662,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 12,
+              "mode": "warm",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 76380,
+                "user_usec": 58586,
+                "system_usec": 17794,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3143.8,
+                "p95": 3892.6,
+                "p99": 4719.7
+              },
+              "maxServerUs": 4904.1,
+              "firstWaveMaxServerUs": 3453,
+              "firstWaveNewConnections": 0
+            }
+          ]
+        }
+      },
+      "clocks": {
+        "api": [
+          [
+            "1796743074671173171",
+            "1796743074676006841",
+            4833.67
+          ],
+          [
+            "1796743074850173214",
+            "1796743074876101514",
+            25928.3
+          ],
+          [
+            "1796743074876173211",
+            "1796743074878032923",
+            1859.712
+          ],
+          [
+            "1796743086045503750",
+            "1796743086074396913",
+            28893.163
+          ],
+          [
+            "1796743097639503843",
+            "1796743097674463817",
+            34959.974
+          ],
+          [
+            "1796743097674503871",
+            "1796743097676473240",
+            1969.369
+          ],
+          [
+            "1796743097676503876",
+            "1796743097678884587",
+            2380.711
+          ],
+          [
+            "1796743120063409832",
+            "1796743120073338681",
+            9928.849
+          ]
+        ],
+        "vm": [
+          [
+            "1796743086938503790",
+            "1796743086941868503",
+            3364.713
+          ],
+          [
+            "1796743105334503919",
+            "1796743105336310023",
+            1806.104
+          ],
+          [
+            "1796743122645409929",
+            "1796743122647073542",
+            1663.613
+          ],
+          [
+            "1796743123789409902",
+            "1796743123793162039",
+            3752.137
+          ]
+        ]
+      },
+      "captureSha256": {
+        "metrics.jsonl": "caec5965c08c45c28ec12ecfd351b7c8972e13502baf5d84565b9aae478be1ef",
+        "traces.jsonl": "9831d93fbb86836322de162f37487f3541937d980d799f8327bc124e63555008",
+        "api-clock.csv": "b89470898c68e3abd2b7acde969fd067d870772ec0ec4311c4da8de812cd1abc",
+        "vm-clock.csv": "afc308b6ec47ad0629734b426ac7616b7ea935af0f4d0f19c3101f4f1a7e5806"
+      },
+      "capacityStatus": "Capacity-not-verified",
+      "dockerFixtureCleanupVerified": true
+    },
+    "oneVsTwoCpu": {
+      "schemaVersion": 1,
+      "startedAt": "2026-12-08T15:19:44.686Z",
+      "observedAt": "2026-12-08T15:20:49.746Z",
+      "artifactSha256": "febbc97ac36652c4f36b22a91a0c62eae0fe15807c2609da25f28418389d1d76",
+      "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+      "provider": "MySql",
+      "version": "8.0.46",
+      "migratorHash": "502ee41b3a6828cf66f36f2e05444d825fc58a0001178608952780b4f1ce88b6",
+      "runtimeImage": "mcr.microsoft.com/dotnet/aspnet:11.0.0",
+      "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+      "scope": {
+        "route": "GET /api/v1/me",
+        "apiCpuAtStart": 1,
+        "apiCpusByMode": {
+          "oneCpu": 1,
+          "twoCpu": 2
+        },
+        "sameApiProcess": true,
+        "apiMemoryMiB": 1024,
+        "mysqlCpu": 2,
+        "mysqlMemoryMiB": 3072,
+        "poolMax": 40,
+        "concurrency": 16,
+        "waves": 8,
+        "prepWaves": 3,
+        "pairs": 12,
+        "quotaAppliedBeforeTrackedPrep": true,
+        "sameSession": true,
+        "httpVersion": "1.1",
+        "pacing": "closed-wave with 16 requests launched concurrently",
+        "metricIntervalMs": 100,
+        "traceSampler": "always_on",
+        "exemplarFilter": "trace_based",
+        "clockIntervalUs": 1000,
+        "clockThresholdUs": 1500
+      },
+      "statusChecks": {
+        "recordedRequests": 4224,
+        "measuredRequests": 3072,
+        "logout": 204,
+        "oldToken": 401
+      },
+      "sqlWindows": {
+        "identity.find_access_session_validation_by_id": {
+          "prior": {
+            "time": "1796743237098511500",
+            "start": "1796743234444278900",
+            "count": 50,
+            "maxMs": 23.4026
+          },
+          "after": {
+            "time": "1796743247597966200",
+            "start": "1796743234444278900",
+            "count": 4274,
+            "maxMs": 40.9018
+          },
+          "count": 4224
+        },
+        "identity.find_profile_by_verified_identity": {
+          "prior": {
+            "time": "1796743237098511500",
+            "start": "1796743234444278900",
+            "count": 48,
+            "maxMs": 1.1925
+          },
+          "after": {
+            "time": "1796743247597966200",
+            "start": "1796743234444278900",
+            "count": 4272,
+            "maxMs": 40.801
+          },
+          "count": 4224
+        }
+      },
+      "groups": {
+        "oneCpu": {
+          "requests": 1536,
+          "clientUs": {
+            "p50": 5239.9,
+            "p95": 7530,
+            "p99": 23360
+          },
+          "serverUs": {
+            "p50": 2975.8,
+            "p95": 4820.5,
+            "p99": 20249.4
+          },
+          "maxServerUs": 42015.7,
+          "newConnections": 0,
+          "slow": [
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 6,
+              "traceId": "41a598eb17052dc959e2730acfff4b15",
+              "spanId": "a0e17bd80f4d9361",
+              "startedAt": "1796743237153182200",
+              "endedAt": "1796743237174475800",
+              "totalUs": 22842.9,
+              "serverUs": 21293.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 1,
+              "traceId": "99315cf7e017faec05b0bdb768f16f53",
+              "spanId": "ba503fee4b767cc0",
+              "startedAt": "1796743237153445100",
+              "endedAt": "1796743237174551800",
+              "totalUs": 23115.1,
+              "serverUs": 21106.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  17776.6
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 4,
+              "traceId": "0e58182d929693a15f922eb6fa2c9ebd",
+              "spanId": "7679bd1240599bf3",
+              "startedAt": "1796743237153611400",
+              "endedAt": "1796743237173808800",
+              "totalUs": 23118.2,
+              "serverUs": 20197.4,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 5,
+              "traceId": "6db24c04824f702c96a8c1bc736222f6",
+              "spanId": "184520365e3599f1",
+              "startedAt": "1796743237153873900",
+              "endedAt": "1796743237174660600",
+              "totalUs": 23412.2,
+              "serverUs": 20786.7,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 3,
+              "traceId": "192e6c6fc3124080bfbbefb6026650ee",
+              "spanId": "e362ed14fb886634",
+              "startedAt": "1796743237153742800",
+              "endedAt": "1796743237174770000",
+              "totalUs": 23521.3,
+              "serverUs": 21027.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 2,
+              "traceId": "1e3fa92a62ece140c496a3c7514b632a",
+              "spanId": "52fa32a00ff91dbd",
+              "startedAt": "1796743237154001300",
+              "endedAt": "1796743237174813600",
+              "totalUs": 23601.2,
+              "serverUs": 20812.3,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 9,
+              "traceId": "b23619faf0b58b6d25d6b778f69d6ad8",
+              "spanId": "4c00964b3f1da918",
+              "startedAt": "1796743237154116900",
+              "endedAt": "1796743237174721800",
+              "totalUs": 23495.2,
+              "serverUs": 20604.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 16,
+              "traceId": "a8fd2e64d7a54f2268f705108c6b632c",
+              "spanId": "9d3bd500df3d54dd",
+              "startedAt": "1796743237155178300",
+              "endedAt": "1796743237175238000",
+              "totalUs": 23360,
+              "serverUs": 20059.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  18553.1
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 12,
+              "traceId": "0beb5545a10fe5d14e783ae07c290bf4",
+              "spanId": "c5330b302106d6f9",
+              "startedAt": "1796743237154712600",
+              "endedAt": "1796743237175053700",
+              "totalUs": 23477.2,
+              "serverUs": 20341.1,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 11,
+              "traceId": "37e546f3f8b9638a039e214f3583fcf3",
+              "spanId": "623deb3eca66a150",
+              "startedAt": "1796743237154479000",
+              "endedAt": "1796743237174965900",
+              "totalUs": 23564.2,
+              "serverUs": 20486.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 15,
+              "traceId": "0a2fef82cd6f7947628a2012d17cccc6",
+              "spanId": "5b849dc0cc3b9e20",
+              "startedAt": "1796743237154238400",
+              "endedAt": "1796743237174858300",
+              "totalUs": 23472.6,
+              "serverUs": 20619.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 10,
+              "traceId": "78d82f8fcf3a61b93dc054a6fdf9cfea",
+              "spanId": "2966c46d3fe18523",
+              "startedAt": "1796743237154831100",
+              "endedAt": "1796743237175092300",
+              "totalUs": 23644.7,
+              "serverUs": 20261.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 13,
+              "traceId": "1d13dbe5f734d03c07420bf2951e41f5",
+              "spanId": "473b4454a33f8c17",
+              "startedAt": "1796743237155059100",
+              "endedAt": "1796743237175144700",
+              "totalUs": 23584.5,
+              "serverUs": 20085.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 7,
+              "traceId": "a8d98fd759042239f2e0f261b687fd6d",
+              "spanId": "47efcef6d986acd5",
+              "startedAt": "1796743237154358700",
+              "endedAt": "1796743237174915700",
+              "totalUs": 23772.7,
+              "serverUs": 20557,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 8,
+              "traceId": "9d9fab639b3963f815fb28467b0c0f54",
+              "spanId": "c7598e67965d5382",
+              "startedAt": "1796743237154599500",
+              "endedAt": "1796743237175013700",
+              "totalUs": 23789.7,
+              "serverUs": 20414.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 14,
+              "traceId": "272692ae86e187a25afefa4eefdbb6e1",
+              "spanId": "4cdfa2d170fe3878",
+              "startedAt": "1796743237154946000",
+              "endedAt": "1796743237175195400",
+              "totalUs": 23668.3,
+              "serverUs": 20249.4,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 6,
+              "traceId": "3a8ba1f5bf3d8b65ab78b50e3e5b89c3",
+              "spanId": "c4a75d3bdc5baeaf",
+              "startedAt": "1796743244343757900",
+              "endedAt": "1796743244385587500",
+              "totalUs": 42670.6,
+              "serverUs": 41829.6,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  40801
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 10,
+              "traceId": "45de8fffd72ad04dbffa2c3c0ee0c78f",
+              "spanId": "65f1a02a469af679",
+              "startedAt": "1796743244344124800",
+              "endedAt": "1796743244385901600",
+              "totalUs": 42901.6,
+              "serverUs": 41776.8,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  40751
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 1,
+              "traceId": "1658e30c0534b76d789c642b354adfb9",
+              "spanId": "30b210c783045b43",
+              "startedAt": "1796743244343951700",
+              "endedAt": "1796743244385967400",
+              "totalUs": 43109.8,
+              "serverUs": 42015.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "aspnetcore.authentication.authenticate.duration": [
+                  41012.7
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            }
+          ],
+          "top": [
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 1,
+              "traceId": "1658e30c0534b76d789c642b354adfb9",
+              "spanId": "30b210c783045b43",
+              "startedAt": "1796743244343951700",
+              "endedAt": "1796743244385967400",
+              "totalUs": 43109.8,
+              "serverUs": 42015.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "aspnetcore.authentication.authenticate.duration": [
+                  41012.7
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 6,
+              "traceId": "3a8ba1f5bf3d8b65ab78b50e3e5b89c3",
+              "spanId": "c4a75d3bdc5baeaf",
+              "startedAt": "1796743244343757900",
+              "endedAt": "1796743244385587500",
+              "totalUs": 42670.6,
+              "serverUs": 41829.6,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_profile_by_verified_identity": [
+                  40801
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 9,
+              "wave": 5,
+              "slot": 10,
+              "traceId": "45de8fffd72ad04dbffa2c3c0ee0c78f",
+              "spanId": "65f1a02a469af679",
+              "startedAt": "1796743244344124800",
+              "endedAt": "1796743244385901600",
+              "totalUs": 42901.6,
+              "serverUs": 41776.8,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.duration|identity.find_access_session_validation_by_id": [
+                  40751
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 6,
+              "traceId": "41a598eb17052dc959e2730acfff4b15",
+              "spanId": "a0e17bd80f4d9361",
+              "startedAt": "1796743237153182200",
+              "endedAt": "1796743237174475800",
+              "totalUs": 22842.9,
+              "serverUs": 21293.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 1,
+              "traceId": "99315cf7e017faec05b0bdb768f16f53",
+              "spanId": "ba503fee4b767cc0",
+              "startedAt": "1796743237153445100",
+              "endedAt": "1796743237174551800",
+              "totalUs": 23115.1,
+              "serverUs": 21106.7,
+              "reused": true,
+              "metricExemplarsUs": {
+                "fullnet.data.sql.command.duration|identity.find_profile_by_verified_identity": [
+                  17776.6
+                ]
+              },
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 3,
+              "traceId": "192e6c6fc3124080bfbbefb6026650ee",
+              "spanId": "e362ed14fb886634",
+              "startedAt": "1796743237153742800",
+              "endedAt": "1796743237174770000",
+              "totalUs": 23521.3,
+              "serverUs": 21027.2,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 2,
+              "traceId": "1e3fa92a62ece140c496a3c7514b632a",
+              "spanId": "52fa32a00ff91dbd",
+              "startedAt": "1796743237154001300",
+              "endedAt": "1796743237174813600",
+              "totalUs": 23601.2,
+              "serverUs": 20812.3,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 1,
+              "wave": 1,
+              "slot": 5,
+              "traceId": "6db24c04824f702c96a8c1bc736222f6",
+              "spanId": "184520365e3599f1",
+              "startedAt": "1796743237153873900",
+              "endedAt": "1796743237174660600",
+              "totalUs": 23412.2,
+              "serverUs": 20786.7,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            }
+          ],
+          "blocks": [
+            {
+              "pair": 1,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 123225,
+                "user_usec": 105511,
+                "system_usec": 17714,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 1,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3272.8,
+                "p95": 20604.9,
+                "p99": 21106.7
+              },
+              "maxServerUs": 21293.6,
+              "firstWaveMaxServerUs": 21293.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 2,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 77626,
+                "user_usec": 49125,
+                "system_usec": 28501,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3095.4,
+                "p95": 4989.1,
+                "p99": 5411.7
+              },
+              "maxServerUs": 5491.9,
+              "firstWaveMaxServerUs": 5101.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 3,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 74335,
+                "user_usec": 62444,
+                "system_usec": 11891,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3027.3,
+                "p95": 4758.1,
+                "p99": 5198.5
+              },
+              "maxServerUs": 5381,
+              "firstWaveMaxServerUs": 3603.8,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 4,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 72296,
+                "user_usec": 63897,
+                "system_usec": 8398,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3057.2,
+                "p95": 3561.9,
+                "p99": 3704.3
+              },
+              "maxServerUs": 3778.6,
+              "firstWaveMaxServerUs": 3778.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 5,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73058,
+                "user_usec": 53550,
+                "system_usec": 19508,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3033.9,
+                "p95": 3588,
+                "p99": 3728.1
+              },
+              "maxServerUs": 3730.6,
+              "firstWaveMaxServerUs": 3728.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 6,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73757,
+                "user_usec": 61719,
+                "system_usec": 12038,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3004.6,
+                "p95": 3526.8,
+                "p99": 3703.2
+              },
+              "maxServerUs": 3759.1,
+              "firstWaveMaxServerUs": 3759.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 7,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 105693,
+                "user_usec": 82969,
+                "system_usec": 22725,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 60,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1573.5,
+                "p95": 2128.8,
+                "p99": 2242.7
+              },
+              "maxServerUs": 2313.4,
+              "firstWaveMaxServerUs": 2000.4,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 8,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 72171,
+                "user_usec": 60557,
+                "system_usec": 11614,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 2961.9,
+                "p95": 3502.8,
+                "p99": 3626.2
+              },
+              "maxServerUs": 3626.3,
+              "firstWaveMaxServerUs": 3419.4,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 9,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 131902,
+                "user_usec": 101702,
+                "system_usec": 30201,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 1,
+                "throttled_usec": 138742,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 1705.3,
+                "p95": 4820.5,
+                "p99": 41829.6
+              },
+              "maxServerUs": 42015.7,
+              "firstWaveMaxServerUs": 2216.3,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 10,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 74160,
+                "user_usec": 61663,
+                "system_usec": 12498,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3096.8,
+                "p95": 3787.8,
+                "p99": 5419.7
+              },
+              "maxServerUs": 5542.8,
+              "firstWaveMaxServerUs": 3702.7,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 11,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 88872,
+                "user_usec": 84838,
+                "system_usec": 4034,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 2965.5,
+                "p95": 5245.8,
+                "p99": 5540.9
+              },
+              "maxServerUs": 5584.6,
+              "firstWaveMaxServerUs": 2027.3,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 12,
+              "mode": "oneCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 74036,
+                "user_usec": 58230,
+                "system_usec": 15806,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3085.9,
+                "p95": 4977.9,
+                "p99": 5773.5
+              },
+              "maxServerUs": 5791.9,
+              "firstWaveMaxServerUs": 3371.5,
+              "firstWaveNewConnections": 0
+            }
+          ]
+        },
+        "twoCpu": {
+          "requests": 1536,
+          "clientUs": {
+            "p50": 5349.5,
+            "p95": 7713.6,
+            "p99": 11299.8
+          },
+          "serverUs": {
+            "p50": 3118.8,
+            "p95": 5265.2,
+            "p99": 6059.1
+          },
+          "maxServerUs": 9260.5,
+          "newConnections": 0,
+          "slow": [],
+          "top": [
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 1,
+              "traceId": "5d75061d73c5a14d0f4027429f3e8b5b",
+              "spanId": "ab4f19f84455a724",
+              "startedAt": "1796743238056105000",
+              "endedAt": "1796743238065365500",
+              "totalUs": 11346.4,
+              "serverUs": 9260.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 11,
+              "traceId": "1e25fc234724dccf55a2a720aab75a7e",
+              "spanId": "9ebae91557da04d9",
+              "startedAt": "1796743238056332300",
+              "endedAt": "1796743238065438900",
+              "totalUs": 11301.9,
+              "serverUs": 9106.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 9,
+              "traceId": "58eec5286403d29b53ddf0ea90fa6577",
+              "spanId": "72800bdf4488324f",
+              "startedAt": "1796743238056548400",
+              "endedAt": "1796743238065486000",
+              "totalUs": 11354.2,
+              "serverUs": 8937.6,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 7,
+              "traceId": "c0303f99bdd7093788283f1f259c63d0",
+              "spanId": "dd4129dcc2900581",
+              "startedAt": "1796743238056683900",
+              "endedAt": "1796743238065569400",
+              "totalUs": 11299.8,
+              "serverUs": 8885.5,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 8,
+              "traceId": "7f876ddf4e65bd28fc1a7e9476960b16",
+              "spanId": "19e4647391742360",
+              "startedAt": "1796743238056932800",
+              "endedAt": "1796743238065615600",
+              "totalUs": 11330.3,
+              "serverUs": 8682.8,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 2,
+              "traceId": "1b81a272b1e141b6e7457c8dd7dae8b0",
+              "spanId": "ec42cc5a40907d30",
+              "startedAt": "1796743238057148500",
+              "endedAt": "1796743238065528400",
+              "totalUs": 11503,
+              "serverUs": 8379.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 4,
+              "traceId": "33be8a65416a59ab8dc279cd3a54b45d",
+              "spanId": "77bdbcaee8d27979",
+              "startedAt": "1796743238057297500",
+              "endedAt": "1796743238065655900",
+              "totalUs": 11643.5,
+              "serverUs": 8358.4,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            },
+            {
+              "pair": 2,
+              "wave": 1,
+              "slot": 6,
+              "traceId": "b107c2261e6efc9eab525ad4a47912ed",
+              "spanId": "26a63d7b48ab67cf",
+              "startedAt": "1796743238057475000",
+              "endedAt": "1796743238065734900",
+              "totalUs": 11533.2,
+              "serverUs": 8259.9,
+              "reused": true,
+              "metricExemplarsUs": {},
+              "clockOverlaps": {
+                "api": [],
+                "vm": []
+              }
+            }
+          ],
+          "blocks": [
+            {
+              "pair": 1,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 74469,
+                "user_usec": 62020,
+                "system_usec": 12448,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3191.7,
+                "p95": 5709,
+                "p99": 6047.9
+              },
+              "maxServerUs": 6171.1,
+              "firstWaveMaxServerUs": 6171.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 2,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 80991,
+                "user_usec": 62734,
+                "system_usec": 18258,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3443.7,
+                "p95": 8358.4,
+                "p99": 9106.6
+              },
+              "maxServerUs": 9260.5,
+              "firstWaveMaxServerUs": 9260.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 3,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73822,
+                "user_usec": 63655,
+                "system_usec": 10167,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3016.6,
+                "p95": 3532.7,
+                "p99": 3659.8
+              },
+              "maxServerUs": 3674.5,
+              "firstWaveMaxServerUs": 3577.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 4,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73703,
+                "user_usec": 44740,
+                "system_usec": 28964,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3030.3,
+                "p95": 4326.1,
+                "p99": 5585.5
+              },
+              "maxServerUs": 6160.1,
+              "firstWaveMaxServerUs": 3803.1,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 5,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73409,
+                "user_usec": 42767,
+                "system_usec": 30643,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3073.1,
+                "p95": 4315.9,
+                "p99": 5754.3
+              },
+              "maxServerUs": 5876.7,
+              "firstWaveMaxServerUs": 3823.6,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 6,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 71177,
+                "user_usec": 61499,
+                "system_usec": 9679,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 2967.2,
+                "p95": 3524.1,
+                "p99": 3662.1
+              },
+              "maxServerUs": 3682.7,
+              "firstWaveMaxServerUs": 3484.3,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 7,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 78797,
+                "user_usec": 68024,
+                "system_usec": 10773,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3352,
+                "p95": 3885.6,
+                "p99": 3996.1
+              },
+              "maxServerUs": 4221,
+              "firstWaveMaxServerUs": 3963.8,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 8,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 74553,
+                "user_usec": 68176,
+                "system_usec": 6378,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3085.4,
+                "p95": 3649.5,
+                "p99": 3788.3
+              },
+              "maxServerUs": 3843.7,
+              "firstWaveMaxServerUs": 3649.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 9,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 72569,
+                "user_usec": 49893,
+                "system_usec": 22676,
+                "nice_usec": 0,
+                "nr_periods": 2,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3061.4,
+                "p95": 5666.1,
+                "p99": 6095.1
+              },
+              "maxServerUs": 6154.6,
+              "firstWaveMaxServerUs": 3631.5,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 10,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 72338,
+                "user_usec": 61875,
+                "system_usec": 10463,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3058.8,
+                "p95": 5447.9,
+                "p99": 5792.8
+              },
+              "maxServerUs": 5916,
+              "firstWaveMaxServerUs": 3629,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 11,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73169,
+                "user_usec": 59016,
+                "system_usec": 14153,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3115.6,
+                "p95": 5598.8,
+                "p99": 5947.9
+              },
+              "maxServerUs": 6147.6,
+              "firstWaveMaxServerUs": 3422.4,
+              "firstWaveNewConnections": 0
+            },
+            {
+              "pair": 12,
+              "mode": "twoCpu",
+              "gapMs": 0,
+              "cpu": {
+                "usage_usec": 73660,
+                "user_usec": 50647,
+                "system_usec": 23014,
+                "nice_usec": 0,
+                "nr_periods": 1,
+                "nr_throttled": 0,
+                "throttled_usec": 0,
+                "nr_bursts": 0,
+                "burst_usec": 0
+              },
+              "serverUs": {
+                "p50": 3146.9,
+                "p95": 5582.5,
+                "p99": 5915.9
+              },
+              "maxServerUs": 6059.1,
+              "firstWaveMaxServerUs": 3608.8,
+              "firstWaveNewConnections": 0
+            }
+          ]
+        }
+      },
+      "clocks": {
+        "api": [],
+        "vm": [
+          [
+            "1796743246928753979",
+            "1796743246930606570",
+            1852.591
+          ]
+        ]
+      },
+      "captureSha256": {
+        "metrics.jsonl": "b543e6079948bd35bd33ce9b153ee7f97debc0dbe91e7e2ec4dbe83e0ff8765b",
+        "traces.jsonl": "33c103645d0464565f673f7a384fe25e7b95a7517fca3d8a71c98aae685935eb",
+        "api-clock.csv": "bd5774fb5a6a8d60ea892c4e266b684420efdb8caa7c1a88e7319e34407290d1",
+        "vm-clock.csv": "707678a907d5015e559c207e7e65de0eddf1f8e384982f1605e5f0d71bf3da7f"
+      },
+      "capacityStatus": "Capacity-not-verified",
+      "dockerFixtureCleanupVerified": true
+    }
+  }
+}

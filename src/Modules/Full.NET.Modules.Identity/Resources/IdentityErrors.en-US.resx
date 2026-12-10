@@ -161,4 +161,9 @@
   <data name="identity.registration_membership.not_found" xml:space="preserve"><value>The registration membership was not found.</value></data>
   <data name="identity.registration_membership.retry_rejected" xml:space="preserve"><value>An administrator changed the member. Contact your tenant administrator.</value></data>
   <data name="identity.registration_membership.not_enlisted" xml:space="preserve"><value>The registration membership could not be enlisted. Retry registration.</value></data>
+  <data name="identity.tenant_bootstrap.conflict" xml:space="preserve"><value>An existing account, member, or owner conflicts with this setup, or setup is already in progress.</value></data>
+  <data name="identity.tenant_bootstrap.forbidden" xml:space="preserve"><value>Your current account cannot initialize tenant identities.</value></data>
+  <data name="identity.tenant_bootstrap.invalid" xml:space="preserve"><value>Provide an owner and distinct valid usernames and email addresses.</value></data>
+  <data name="identity.tenant_bootstrap.role_conflict" xml:space="preserve"><value>A default tenant role code is already in use.</value></data>
+  <data name="identity.tenant_bootstrap.tenant_not_found" xml:space="preserve"><value>The active tenant was not found.</value></data>
 </root>

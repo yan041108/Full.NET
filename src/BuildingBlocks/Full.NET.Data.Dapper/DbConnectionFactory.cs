@@ -12,36 +12,44 @@ namespace Full.NET.Data.Dapper;
 /// </summary>
 /// <remarks>
 /// <para>生命周期：Singleton，每次调用 <see cref="Create"/> 返回全新连接实例，由调用方（DbSession）负责释放。</para>
-/// <para>MySQL 策略：连接字符串通过 <see cref="MySqlConnectionStringPolicy"/> 二次处理，
-/// 强制统一 GuidStorageMode 与 UserVariables 开关，避免应用层配置漂移。</para>
+/// <para>MySQL 策略：初始化工厂时用 <see cref="MySqlConnectionStringPolicy"/> 规范化连接字符串，
+/// 后续创建连接时复用同一份不可变配置。</para>
 /// </remarks>
-internal sealed class DbConnectionFactory(IOptions<DatabaseOptions> options)
-    : IDbConnectionFactory
+internal sealed class DbConnectionFactory : IDbConnectionFactory
 {
-    private readonly DatabaseOptions _options = options.Value;
+    private readonly DatabaseProvider _provider;
+    private readonly string _connectionString;
+
+    public DbConnectionFactory(IOptions<DatabaseOptions> options)
+    {
+        var databaseOptions = options.Value;
+        _provider = databaseOptions.Provider;
+        _connectionString = _provider == DatabaseProvider.MySql
+            ? MySqlConnectionStringPolicy.Create(
+                databaseOptions.ConnectionString,
+                databaseOptions.MySqlGuidStorageMode,
+                allowUserVariables: false)
+            : databaseOptions.ConnectionString;
+    }
 
     /// <summary>
     /// 创建新的数据库连接实例（尚未打开）。
     /// </summary>
     /// <returns>根据 Provider 类型创建的 DbConnection。</returns>
     /// <exception cref="ArgumentOutOfRangeException">当 <see cref="DatabaseOptions.Provider"/> 为不支持的值时抛出。</exception>
-    public DbConnection Create() => _options.Provider switch
+    public DbConnection Create() => _provider switch
     {
-        DatabaseProvider.SqlServer => new SqlConnection(_options.ConnectionString),
+        DatabaseProvider.SqlServer => new SqlConnection(_connectionString),
         DatabaseProvider.MySql => CreateMySqlConnection(),
         _ => throw new ArgumentOutOfRangeException(
-            nameof(_options.Provider),
-            _options.Provider,
+            nameof(DatabaseOptions.Provider),
+            _provider,
             "Unsupported database provider."),
     };
 
     private DbConnection CreateMySqlConnection()
     {
-        var connection = new MySqlConnection(
-            MySqlConnectionStringPolicy.Create(
-                _options.ConnectionString,
-                _options.MySqlGuidStorageMode,
-                allowUserVariables: false));
+        var connection = new MySqlConnection(_connectionString);
 #if FULLNET_AOT_COMPILE
         return new MySqlAotUtcDateTimeOffsetConnection(connection);
 #else

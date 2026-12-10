@@ -5,10 +5,14 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Threading.Channels;
 using Dapper;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.IntegrationTests.Identity;
+using Full.NET.Realtime;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
 
@@ -38,13 +42,18 @@ public sealed class NativeApiBrowserSessionTests
         await File.WriteAllBytesAsync(pfx, certificate.Export(X509ContentType.Pfx, password));
         await File.WriteAllTextAsync(pem, certificate.ExportCertificatePem());
         using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
+        using var publisherListener = new TcpListener(IPAddress.Loopback, 0); publisherListener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var publisherPort = ((IPEndPoint)publisherListener.LocalEndpoint).Port;
+        listener.Stop(); publisherListener.Stop();
         var origin = $"https://localhost:{port}";
         var settings = IdentityBrowserTestSupport.Settings();
         settings["Identity:Oidc:Issuer"] = origin + "/identity";
         settings["Identity:Browser:PublicOrigin"] = origin;
         settings["Identity:AccessTokenMinutes"] = "1";
         settings["Identity:AllowedOrigins:0"] = origin;
+        settings["Realtime:Enabled"] = "true";
+        settings["Realtime:RedisBackplaneConnectionString"] = await SharedDatabaseFixture.GetRedisConnectionStringAsync();
         settings["DataProtection:KeyRingPath"] = Path.Combine(root, "keys");
         settings["Kestrel:Certificates:Default:Path"] = pfx;
         settings["Kestrel:Certificates:Default:Password"] = password;
@@ -55,9 +64,20 @@ public sealed class NativeApiBrowserSessionTests
             await NativeApiMigratorRunner.MigrateAsync(provider, connectionString, default, settings);
             await using var host = await NativeApiProcessHost.StartAsync(artifact, provider, connectionString, settings,
                 NativeAotTestTimeouts.ProcessStartup, listenAddress: new Uri(origin + "/"), certificateThumbprint: certificate.Thumbprint);
+            // 第二个进程共享真实数据库、签名配置、密钥环和 Redis，仅改变监听端口。
+            await using var publisher = await NativeApiProcessHost.StartAsync(artifact, provider, connectionString, settings,
+                NativeAotTestTimeouts.ProcessStartup, listenAddress: new Uri($"https://localhost:{publisherPort}/"),
+                certificateThumbprint: certificate.Thumbprint);
+            Assert.AreNotEqual(host.ProcessId, publisher.ProcessId);
             using var browser = host.CreateClient("localhost:" + port, certificate.Thumbprint);
             var callback = await IdentityBrowserTestSupport.BeginBrowserLoginAsync(browser, NativeApiE2EAssertions.AdminPassword);
-            using (var completed = await browser.GetAsync(callback)) await ExpectAsync(completed, HttpStatusCode.Redirect, host);
+            var hubCookies = new CookieContainer();
+            using (var completed = await browser.GetAsync(callback))
+            {
+                await ExpectAsync(completed, HttpStatusCode.Redirect, host);
+                foreach (var cookie in completed.Headers.GetValues("Set-Cookie"))
+                    hubCookies.SetCookies(host.BaseAddress, cookie);
+            }
             using (var replay = await browser.GetAsync(callback)) await ExpectAsync(replay, HttpStatusCode.BadRequest, host);
             using var state = await browser.GetAsync("/api/v1/identity/browser/session"); await ExpectAsync(state, HttpStatusCode.OK, host);
             using var json = JsonDocument.Parse(await state.Content.ReadAsStringAsync()); Assert.AreEqual(2, json.RootElement.EnumerateObject().Count());
@@ -72,10 +92,50 @@ public sealed class NativeApiBrowserSessionTests
             await using DbConnection database = provider == DatabaseProvider.SqlServer ? new SqlConnection(connectionString)
                 : new MySqlConnection(MySqlConnectionStringPolicy.Create(connectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
             var version = await database.QuerySingleAsync<long>("SELECT Version FROM fn_identity_browser_session");
-            // 一分钟 access 到期前 30 秒进入真实主动刷新；不修改令牌、时钟或保护票据。
-            await Task.Delay(TimeSpan.FromSeconds(35));
-            using (var refreshed = await browser.GetAsync("/api/v1/identity/browser/session")) await ExpectAsync(refreshed, HttpStatusCode.OK, host);
+            // 经同一 BFF Cookie 完成实际 Hub 续期，继续使用原连接和原分组。
+            await using var hub = new HubConnectionBuilder().WithUrl(new Uri(host.BaseAddress, "/hubs/notifications"), options =>
+            {
+                options.Transports = HttpTransportType.LongPolling;
+                options.Cookies = hubCookies;
+                options.Headers["Origin"] = origin;
+                options.Headers["X-CSRF-Token"] = csrf;
+                options.HttpMessageHandlerFactory = handler =>
+                {
+                    ((HttpClientHandler)handler).ServerCertificateCustomValidationCallback = (_, remote, _, _) =>
+                        remote?.Thumbprint == certificate.Thumbprint;
+                    return handler;
+                };
+            }).WithAuthenticationRefresh(options => options.EnableAutoRefresh = false).Build();
+            using var hubDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(100));
+            using var publisherClient = publisher.CreateClient("localhost:" + port, certificate.Thumbprint, hubCookies);
+            var received = Channel.CreateUnbounded<Guid>();
+            using var subscription = hub.On<RealtimeMessage>("ReceiveMessageAsync", message =>
+            {
+                if (message.Code == RealtimeMessageCodes.ProbeSelf && message.Data is not null
+                    && message.Data.TryGetValue("probeId", out var value)
+                    && Guid.TryParse(value?.ToString(), out var probeId)) received.Writer.TryWrite(probeId);
+            });
+            await hub.StartAsync(hubDeadline.Token);
+            var originalConnection = hub.ConnectionId;
+            var firstProbe = await PublishAndReceiveAsync();
+            await Task.Delay(TimeSpan.FromSeconds(35), hubDeadline.Token);
+            await hub.RefreshAuthenticationAsync(hubDeadline.Token);
+            Assert.AreEqual(originalConnection, hub.ConnectionId);
             Assert.IsTrue(await database.QuerySingleAsync<long>("SELECT Version FROM fn_identity_browser_session") > version);
+            Assert.AreNotEqual(firstProbe, await PublishAndReceiveAsync());
+            await hub.StopAsync(hubDeadline.Token);
+
+            async Task<Guid> PublishAndReceiveAsync()
+            {
+                using var phase = CancellationTokenSource.CreateLinkedTokenSource(hubDeadline.Token);
+                phase.CancelAfter(TimeSpan.FromSeconds(15));
+                using var publish = new HttpRequestMessage(HttpMethod.Post, "/api/v1/realtime/probes/self");
+                publish.Headers.Add("Origin", origin); publish.Headers.Add("X-CSRF-Token", csrf);
+                using var delivered = await publisherClient.SendAsync(publish, phase.Token);
+                await ExpectAsync(delivered, HttpStatusCode.OK, publisher);
+                return await received.Reader.ReadAsync(phase.Token);
+            }
+
             using (var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/identity/browser/logout"))
             {
                 logout.Headers.Add("Origin", origin); logout.Headers.Add("X-CSRF-Token", csrf);
@@ -113,6 +173,7 @@ public sealed class NativeApiBrowserSessionTests
                 await ExpectAsync(response, expected, host);
             }
             await host.StopGracefullyAsync(); host.AssertNoFatalMarkersInLogs();
+            await publisher.StopGracefullyAsync(); publisher.AssertNoFatalMarkersInLogs();
         }
         finally
         {

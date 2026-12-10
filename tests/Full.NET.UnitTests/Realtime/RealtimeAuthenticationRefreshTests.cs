@@ -116,6 +116,40 @@ public sealed class RealtimeAuthenticationRefreshTests
         await authorizer.DidNotReceive().IsAuthorizedAsync(Arg.Any<ClaimsPrincipal>(), Arg.Any<CancellationToken>());
     }
 
+    [TestMethod]
+    public void Oidc_resource_token_requires_the_same_application_center_client_and_issuer()
+    {
+        var original = OidcPrincipal();
+        Assert.IsTrue(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(original, OidcPrincipal()));
+        Assert.IsFalse(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(original, Principal()));
+        Assert.IsFalse(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(Principal(), original));
+        foreach (var type in new[] { "fn:application_session_id", "fn:center_session_id", "client_id", "iss" })
+        {
+            var candidate = OidcPrincipal();
+            var identity = (ClaimsIdentity)candidate.Identity!;
+            var originalClaim = identity.FindFirst(type)!;
+            identity.AddClaim(originalClaim);
+            Assert.IsFalse(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(original, candidate), type + " duplicate");
+            foreach (var claim in identity.FindAll(type).ToArray()) identity.RemoveClaim(claim);
+            Assert.IsFalse(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(original, candidate), type + " missing");
+            identity.AddClaim(new Claim(type, Guid.NewGuid().ToString("D")));
+            Assert.IsFalse(RealtimeAuthenticationRefreshPolicy.HasSameIdentity(original, candidate), type + " changed");
+        }
+    }
+
+    private static ClaimsPrincipal OidcPrincipal()
+    {
+        var principal = Principal();
+        var identity = (ClaimsIdentity)principal.Identity!;
+        identity.RemoveClaim(identity.FindFirst("sid")!);
+        identity.AddClaims([
+            new Claim("fn:application_session_id", "01912345-6789-7abc-8def-0123456789ad"),
+            new Claim("fn:center_session_id", "01912345-6789-7abc-8def-0123456789ae"),
+            new Claim("client_id", "fullnet-admin-bff"),
+            new Claim("iss", "https://identity.test/identity")]);
+        return principal;
+    }
+
     internal static ClaimsPrincipal Principal() => new(new ClaimsIdentity([
         new Claim("sub", "01912345-6789-7abc-8def-0123456789ab"),
         new Claim("sid", "01912345-6789-7abc-8def-0123456789ac"),

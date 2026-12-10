@@ -51,9 +51,11 @@ internal static class Endpoint
                 return mapper.Map(Unauthorized(), httpContext);
             }
 
-            var profileParameters = IdentitySqlParameters.Create(
-                ("UserId", userId),
-                ("ScopeKey", actorScope));
+            var profileParameters = new Dictionary<string, object?>(2, StringComparer.Ordinal)
+            {
+                ["UserId"] = userId,
+                ["ScopeKey"] = actorScope,
+            };
             var profile = await queryExecutor
                 .QuerySingleOrDefaultAsync<IdentityProfileRecord>(
                     IdentitySql.FindProfileByIdentity,

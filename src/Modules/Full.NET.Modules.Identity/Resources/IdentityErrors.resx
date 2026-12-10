@@ -161,4 +161,9 @@
   <data name="identity.registration_membership.not_found" xml:space="preserve"><value>注册入驻记录不存在。</value></data>
   <data name="identity.registration_membership.retry_rejected" xml:space="preserve"><value>成员已被管理员更改，请联系企业管理员处理。</value></data>
   <data name="identity.registration_membership.not_enlisted" xml:space="preserve"><value>注册入驻未能完整登记，请重试。</value></data>
+  <data name="identity.tenant_bootstrap.conflict" xml:space="preserve"><value>已有账号、成员或所有者与当前配置冲突，或初始化仍在进行。</value></data>
+  <data name="identity.tenant_bootstrap.forbidden" xml:space="preserve"><value>当前账号不能初始化租户身份。</value></data>
+  <data name="identity.tenant_bootstrap.invalid" xml:space="preserve"><value>请指定所有者并填写不同且有效的用户名和邮箱。</value></data>
+  <data name="identity.tenant_bootstrap.role_conflict" xml:space="preserve"><value>租户默认角色编码已被占用。</value></data>
+  <data name="identity.tenant_bootstrap.tenant_not_found" xml:space="preserve"><value>未找到活动租户。</value></data>
 </root>

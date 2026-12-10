@@ -89,29 +89,19 @@ export async function importHostUsers(
 }
 
 /** 批量禁用 Host 用户。 */
-export async function batchDisableHostUsers(
+export function batchDisableHostUsers(
   userIds: string[],
   signal?: AbortSignal
-): Promise<{ succeededCount: number }> {
-  const result = await identityBatchDisableHostUsers(
-    http,
-    { body: { userIds } },
-    signal
-  );
-  return { succeededCount: result.succeededCount };
+): ReturnType<typeof identityBatchDisableHostUsers> {
+  return identityBatchDisableHostUsers(http, { body: { userIds } }, signal);
 }
 
 /** 批量启用 Host 用户。 */
-export async function batchEnableHostUsers(
+export function batchEnableHostUsers(
   userIds: string[],
   signal?: AbortSignal
-): Promise<{ succeededCount: number }> {
-  const result = await identityBatchEnableHostUsers(
-    http,
-    { body: { userIds } },
-    signal
-  );
-  return { succeededCount: result.succeededCount };
+): ReturnType<typeof identityBatchEnableHostUsers> {
+  return identityBatchEnableHostUsers(http, { body: { userIds } }, signal);
 }
 
 /** 创建 Host 用户，并把前端局部档案投影为服务端写模型。 */

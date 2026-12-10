@@ -85,6 +85,45 @@ public sealed class MySqlConnectionStringPolicyTests
     }
 
     [TestMethod]
+    [DataRow(MySqlGuidStorageMode.LegacyChar36, MySqlGuidFormat.Default)]
+    [DataRow(MySqlGuidStorageMode.Binary16, MySqlGuidFormat.Binary16)]
+    public void Factory_creates_independent_connections_with_the_normalized_policy(
+        MySqlGuidStorageMode storageMode,
+        MySqlGuidFormat expectedGuidFormat)
+    {
+        var factory = new DbConnectionFactory(Options.Create(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.MySql,
+            ConnectionString = $"{ConnectionString};Allow User Variables=true;UseAffectedRows=true",
+            MySqlGuidStorageMode = storageMode,
+        }));
+
+        using var first = factory.Create();
+        using var second = factory.Create();
+        var connectionOptions = new MySqlConnectionStringBuilder(first.ConnectionString);
+
+        Assert.AreNotSame(first, second);
+        Assert.AreEqual(first.ConnectionString, second.ConnectionString);
+        Assert.AreEqual(expectedGuidFormat, connectionOptions.GuidFormat);
+        Assert.IsFalse(connectionOptions.AllowUserVariables);
+        Assert.IsFalse(connectionOptions.UseAffectedRows);
+    }
+
+    [TestMethod]
+    public void Factory_rejects_conflicting_guid_format_during_initialization()
+    {
+        var options = Options.Create(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.MySql,
+            ConnectionString = $"{ConnectionString};GuidFormat=Char36",
+            MySqlGuidStorageMode = MySqlGuidStorageMode.Binary16,
+        });
+
+        var exception = Assert.ThrowsExactly<ArgumentException>(() => new DbConnectionFactory(options));
+        Assert.DoesNotContain("unit-test-secret", exception.Message, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
     public void Explicit_char36_is_rejected()
     {
         Assert.ThrowsExactly<ArgumentException>(() =>

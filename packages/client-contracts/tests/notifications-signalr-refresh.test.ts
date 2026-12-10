@@ -54,6 +54,15 @@ describe('SignalR 11 同身份续期', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('BFF 使用同源 Cookie，在服务端轮换窗口内续期且不读取浏览器令牌', async () => {
+    const refreshAccessToken = vi.fn();
+    createNotificationsSignalRConnection({ hubPath: '/hubs/notifications', reconnectDelays: [],
+      accessTokenFactory: () => undefined, refreshAccessToken, headers: { 'X-CSRF-Token': 'fixture-csrf' } });
+    expect(sdk.refreshOptions).toEqual({ refreshBeforeExpirationInMilliseconds: 20_000 });
+    expect(await sdk.urlOptions!.accessTokenFactory()).toBe('');
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+
   it('续签失败不返回旧令牌，SDK 拒绝续期后停止连接', async () => {
     createNotificationsSignalRConnection({ hubPath: '/hubs/notifications', reconnectDelays: [],
       accessTokenFactory: () => jwt(30), refreshAccessToken: async () => false });

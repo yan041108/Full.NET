@@ -1170,6 +1170,12 @@
       "status": "generated"
     },
     {
+      "operationId": "tenancyInitializeTenantIdentity",
+      "apiModule": "ui/admin/src/api/tenants.ts",
+      "generatedGroup": "tenancy-host-tenants",
+      "status": "generated"
+    },
+    {
       "operationId": "tenancyUpdateHostTenant",
       "apiModule": "ui/admin/src/api/tenants.ts",
       "generatedGroup": "tenancy-host-tenants",

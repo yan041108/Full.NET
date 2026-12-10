@@ -16,23 +16,11 @@ const repositoryRoot = path.resolve(
 const chartDir = path.join(repositoryRoot, 'deploy/helm/fullnet');
 const ciDir = path.join(chartDir, 'ci');
 const outDir = testOutputDirectory(repositoryRoot, 'helm-contract');
+const helm = process.env.FULLNET_HELM_BINARY ?? 'helm';
 
 function run(command, args, options = {}) {
-  // Windows 上 shell:true + 参数数组会错误拼接，导致 helm 收到空输出。
-  if (process.platform === 'win32') {
-    const quoted = [command, ...args]
-      .map((part) => (/\s/.test(part) ? `"${part}"` : part))
-      .join(' ');
-    return spawnSync(quoted, {
-      encoding: 'utf8',
-      shell: true,
-      ...options,
-    });
-  }
-
   return spawnSync(command, args, {
     encoding: 'utf8',
-    shell: false,
     ...options,
   });
 }
@@ -40,7 +28,7 @@ function run(command, args, options = {}) {
 function mustSucceed(label, result) {
   if (result.status !== 0) {
     process.stderr.write(
-      `${label} failed\n${result.stdout ?? ''}\n${result.stderr ?? ''}\n`
+      `${label} failed\n${result.stdout ?? ''}\n${result.stderr ?? result.error?.message ?? ''}\n`
     );
     process.exit(result.status ?? 1);
   }
@@ -144,13 +132,13 @@ function tryKubectlDryRun(name, outFile) {
 }
 
 fs.mkdirSync(outDir, { recursive: true });
-requireTool('helm');
+requireTool(helm);
 // kubectl 可选：无集群时跳过 dry-run，仍做本地 kind 校验。
 const hasKubectl = !run('kubectl', ['version', '--client']).error;
 
 mustSucceed(
   'helm lint',
-  run('helm', ['lint', chartDir, '-f', path.join(ciDir, 'values-role-api.yaml')])
+  run(helm, ['lint', chartDir, '-f', path.join(ciDir, 'values-role-api.yaml')])
 );
 
 const renderMatrix = [
@@ -182,7 +170,7 @@ for (const [name, files] of renderMatrix) {
   for (const file of files) {
     args.push('-f', path.join(ciDir, file));
   }
-  const result = run('helm', args);
+  const result = run(helm, args);
   mustSucceed(`helm template ${name}`, result);
   fs.writeFileSync(outFile, result.stdout, 'utf8');
   validateRenderedManifest(name, result.stdout);
@@ -319,7 +307,7 @@ for (const [name, files, needle] of counterexamples) {
   for (const file of files) {
     args.push('-f', path.join(ciDir, file));
   }
-  mustFail(`helm template counterexample ${name}`, run('helm', args), needle);
+  mustFail(`helm template counterexample ${name}`, run(helm, args), needle);
 }
 
 process.stdout.write('Helm contract orchestration passed.\n');

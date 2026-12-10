@@ -1,0 +1,79 @@
+{
+  "publish": {
+    "schemaVersion": 2,
+    "sha256": "c317e38b7a014db12aa65e8d0da825a53c526f0fde97c4affda9f7ec4b5026de",
+    "bytes": 185229936,
+    "startedAt": "2026-12-05T16:28:03.738Z",
+    "finishedAt": "2026-12-05T16:42:33.366Z",
+    "sourceUnchanged": true,
+    "managedInputsVerified": true,
+    "nativeInputsUnchanged": true,
+    "managedArtifactsUnchanged": true,
+    "headUnchanged": true,
+    "toolingInputsUnchanged": true,
+    "sourceChangesDuringNative": [],
+    "managedSha256": "ad9a0210f68542b5eadd0e8e38684dc15ab17c1dde7ce30d378e53926c0a95e6",
+    "sdkVersion": "11.0.100",
+    "imageId": "sha256:ef3c9b76375b44dbeb000bca04c04d212994d44796c49bf2388dc4c09cd97c12",
+    "runtimeIdentifier": "linux-x64",
+    "allowedWarnings": 7,
+    "head": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+    "excludedBuildOnlyIndexes": [
+      "contracts/architecture/global-sql-statements.json",
+      "contracts/openapi/client-generation-manifest-v1.json",
+      "contracts/openapi/fullnet-client-v1.openapi.json",
+      "contracts/database/object-comments.json"
+    ],
+    "inputPolicySha256": "2747be1c84e3d7c4a941b78828d7ae72e3f5bc6bca763f63b366c095e7bc9123",
+    "toolingInputsSha256": "a169732d890b75819df655c04f033ef1396642f58e73bea833dc4d0a84fb8f26",
+    "sourceSha256": "ba492f4cd7b873fcbbd1e4117847e21c9abb6ffa204f71a700e358965d174422",
+    "host": "api",
+    "scope": "真实 Native ELF 发布；对应角色运行范围由关联外部进程验收决定"
+  },
+  "projectionInputs": [
+    {
+      "file": "src/Modules/Full.NET.Modules.Identity/Features/GetCurrentUser/Endpoint.cs",
+      "sha256": "fbc0eaa69be7bad1e1e016e40ba4e35601da8a0cc11820afb811c993a9e4638b"
+    },
+    {
+      "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentitySql.cs",
+      "sha256": "10023cceab2bc6447dc13360440c0416037ca49c8e0bf89e417460038d1a42f7"
+    },
+    {
+      "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentityProfileRecord.cs",
+      "sha256": "8803dbc0dd83e0a8f0a668d5d691d40e7ef8e8e5cdffc606047b9eeab7d34a0d"
+    },
+    {
+      "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentityDapperAotMaterializerContributor.cs",
+      "sha256": "3bccc20ad7db4324ab3da5490e760609867ddbc525cc4567aa6cc5ed677ef823"
+    }
+  ],
+  "runtime": {
+    "mode": "native-elf",
+    "artifactSha256": "c317e38b7a014db12aa65e8d0da825a53c526f0fde97c4affda9f7ec4b5026de",
+    "measuredAt": "2026-12-05T16:43:23.275Z",
+    "results": [
+      {
+        "provider": "SqlServer",
+        "version": "16.0.4135.4",
+        "initial": 200,
+        "mustChangePassword": true,
+        "passwordChanged": 200,
+        "updated": 200,
+        "revoked": 401,
+        "tokenUnexpired": true
+      },
+      {
+        "provider": "MySql",
+        "version": "8.0.46",
+        "initial": 200,
+        "mustChangePassword": true,
+        "passwordChanged": 200,
+        "updated": 200,
+        "revoked": 401,
+        "tokenUnexpired": true
+      }
+    ]
+  },
+  "capacityStatus": "Capacity-not-verified"
+}

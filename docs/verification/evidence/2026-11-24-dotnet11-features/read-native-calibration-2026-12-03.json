@@ -1,0 +1,965 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "host": {
+    "os": "Windows 11 Pro",
+    "logicalProcessors": 32,
+    "physicalRamGiB": 63.7
+  },
+  "k6Version": "0.54.0",
+  "workload": "GET /api/v1/me with a single authenticated Development fixture account",
+  "limits": [
+    "Only a single API replica and SQL Server were exercised",
+    "Active counts are discrete application samples",
+    "The burst rates do not imply sustainable throughput",
+    "CPU and memory were observed after each stage only"
+  ],
+  "evidence": {
+    "observedAtUtc": "2026-12-02T16:56:02.774Z",
+    "inputs": {
+      "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+      "migrator": "1cb680121619040307723c78cb4955d04537c11011eab895badca07cd4f00060",
+      "profile": "1b7a090ab16dbb18e39f8a00eec49f51ac83352d8283a6d68c79515cacb04c78",
+      "readScenario": "801a33580276fad63f1ec3c467b1fb2302edb9179f9aa70605be32dbd247f1ad"
+    },
+    "edition": ".NET 11 Native AOT, Linux x64",
+    "databaseProvider": "SqlServer",
+    "environment": "single API container, Windows host k6 and Docker Desktop Linux dependencies on same machine",
+    "initialFootprint": {
+      "availablePhysicalGiB": 18.77,
+      "availableCommitGiB": 20.43
+    },
+    "capacityStatus": "Capacity-not-verified",
+    "promImage": "prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "sqlImage": "mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04",
+    "budgets": {
+      "apiCpu": 1,
+      "apiMemoryMiB": 1024,
+      "sqlCpu": 2,
+      "sqlMemoryMiB": 3072,
+      "poolSize": 40,
+      "appDbPermits": 37,
+      "appDbQueue": 64,
+      "readyBeforeRun": true,
+      "successfulWarmupGetsPerStartup": 6,
+      "otlpExportIntervalMs": 500,
+      "plannedRates": [
+        {
+          "key": "chart-quota-8rps",
+          "arm": "policy",
+          "rate": 8,
+          "duration": 15,
+          "quota": 100,
+          "vUs": 4,
+          "maxVUs": 12
+        },
+        {
+          "key": "calibration-8rps",
+          "arm": "calibration",
+          "rate": 8,
+          "duration": 15,
+          "quota": 3000,
+          "vUs": 4,
+          "maxVUs": 12
+        },
+        {
+          "key": "calibration-50rps",
+          "arm": "calibration",
+          "rate": 50,
+          "duration": 12,
+          "quota": 3000,
+          "vUs": 8,
+          "maxVUs": 32
+        },
+        {
+          "key": "calibration-150rps",
+          "arm": "calibration",
+          "rate": 150,
+          "duration": 12,
+          "quota": 3000,
+          "vUs": 16,
+          "maxVUs": 64
+        }
+      ],
+      "errorsMaxExclusive": 0.01,
+      "p95MaxMsExclusive": 500,
+      "p99MaxMsExclusive": 1000,
+      "allowedDropped": 0
+    },
+    "rows": [
+      {
+        "key": "chart-quota-8rps",
+        "arm": "policy",
+        "rate": 8,
+        "duration": 15,
+        "quota": 100,
+        "vUs": 4,
+        "maxVUs": 12,
+        "exitCode": 99,
+        "requests": 121,
+        "validResponses": 94,
+        "successfulRpsOverPlannedWindow": 6.266666666666667,
+        "statusCounts": {
+          "200": 94,
+          "429": 27
+        },
+        "droppedIterations": 0,
+        "httpErrorRate": 0.2231404958677686,
+        "latencyMs": {
+          "average": 4.4485024793388455,
+          "p50": 4.3211,
+          "p95": 7.3904,
+          "p99": 8.74558
+        },
+        "generatorPlan": {
+          "requireTarget": false,
+          "executor": "constant-arrival-rate",
+          "rate": 8,
+          "timeUnit": "1s",
+          "preAllocatedVUs": 4,
+          "maxVUs": 12,
+          "duration": "15s"
+        },
+        "firstCompletionUtc": "2026-12-02T16:54:47.55Z",
+        "lastCompletionUtc": "2026-12-02T16:55:02.543Z",
+        "startMs": 1796230487549,
+        "endMs": 1796230502543,
+        "application": {
+          "exitCode": 1,
+          "scenario": "read-heavy",
+          "profile": "2k",
+          "provider": "SqlServer",
+          "model": "open_loop",
+          "targetInFlight": 2000,
+          "startUtc": "2026-12-02T16:54:47.549Z",
+          "endUtc": "2026-12-02T16:55:02.543Z",
+          "query": "http_server_active_requests{job=\"Full.NET.Host.Api.read-cal.policy\",http_request_method=\"GET\",url_scheme=\"http\"}[14994ms]",
+          "apiInstances": [
+            "01a237ae-19eb-74f5-ae9a-f0fb8f31fac1"
+          ],
+          "capacityStatus": "Capacity-not-verified",
+          "inFlightEvidence": "TargetNotObserved",
+          "highestSingleInstanceSample": {
+            "instance": "01a237ae-19eb-74f5-ae9a-f0fb8f31fac1",
+            "timestampUtc": "2026-12-02T16:54:47.601Z",
+            "count": 0
+          },
+          "alignedPeak": {
+            "timestampUtc": "2026-12-02T16:54:47.601Z",
+            "count": 0
+          },
+          "alignedSampleCount": 30,
+          "prometheusResponse": {
+            "status": "success",
+            "data": {
+              "resultType": "matrix",
+              "result": [
+                {
+                  "metric": {
+                    "__name__": "http_server_active_requests",
+                    "http_request_method": "GET",
+                    "instance": "01a237ae-19eb-74f5-ae9a-f0fb8f31fac1",
+                    "job": "Full.NET.Host.Api.read-cal.policy",
+                    "otel_scope_name": "Microsoft.AspNetCore.Hosting",
+                    "url_scheme": "http"
+                  },
+                  "values": [
+                    [
+                      1796230487.601,
+                      "0"
+                    ],
+                    [
+                      1796230488.1,
+                      "0"
+                    ],
+                    [
+                      1796230488.601,
+                      "0"
+                    ],
+                    [
+                      1796230489.101,
+                      "0"
+                    ],
+                    [
+                      1796230489.601,
+                      "0"
+                    ],
+                    [
+                      1796230490.101,
+                      "0"
+                    ],
+                    [
+                      1796230490.6,
+                      "0"
+                    ],
+                    [
+                      1796230491.101,
+                      "0"
+                    ],
+                    [
+                      1796230491.6,
+                      "0"
+                    ],
+                    [
+                      1796230492.101,
+                      "0"
+                    ],
+                    [
+                      1796230492.601,
+                      "0"
+                    ],
+                    [
+                      1796230493.101,
+                      "0"
+                    ],
+                    [
+                      1796230493.601,
+                      "0"
+                    ],
+                    [
+                      1796230494.101,
+                      "0"
+                    ],
+                    [
+                      1796230494.6,
+                      "0"
+                    ],
+                    [
+                      1796230495.101,
+                      "0"
+                    ],
+                    [
+                      1796230495.601,
+                      "0"
+                    ],
+                    [
+                      1796230496.101,
+                      "0"
+                    ],
+                    [
+                      1796230496.601,
+                      "0"
+                    ],
+                    [
+                      1796230497.101,
+                      "0"
+                    ],
+                    [
+                      1796230497.598,
+                      "0"
+                    ],
+                    [
+                      1796230498.097,
+                      "0"
+                    ],
+                    [
+                      1796230498.598,
+                      "0"
+                    ],
+                    [
+                      1796230499.097,
+                      "0"
+                    ],
+                    [
+                      1796230499.598,
+                      "0"
+                    ],
+                    [
+                      1796230500.098,
+                      "0"
+                    ],
+                    [
+                      1796230500.598,
+                      "0"
+                    ],
+                    [
+                      1796230501.097,
+                      "0"
+                    ],
+                    [
+                      1796230501.597,
+                      "0"
+                    ],
+                    [
+                      1796230502.098,
+                      "0"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "hostMemory": {
+          "availablePhysicalGiB": 17.72,
+          "availableCommitGiB": 18.7
+        },
+        "sqlIo": {
+          "reads": 0,
+          "readBytes": 0,
+          "readStallMs": 0,
+          "writes": 127,
+          "writeStallMs": 79
+        },
+        "postRunContainers": [
+          {
+            "name": "fullnet-read-cal-1203-policy",
+            "cpu": "0.74%",
+            "memory": "163.4MiB / 1GiB",
+            "memoryPercent": "15.96%",
+            "blockIo": "14.5MB / 221MB"
+          },
+          {
+            "name": "fullnet-read-cal-1203-sql",
+            "cpu": "1.21%",
+            "memory": "1.624GiB / 3GiB",
+            "memoryPercent": "54.12%",
+            "blockIo": "1.15GB / 221MB"
+          }
+        ]
+      },
+      {
+        "key": "calibration-8rps",
+        "arm": "calibration",
+        "rate": 8,
+        "duration": 15,
+        "quota": 3000,
+        "vUs": 4,
+        "maxVUs": 12,
+        "exitCode": 0,
+        "requests": 120,
+        "validResponses": 120,
+        "successfulRpsOverPlannedWindow": 8,
+        "statusCounts": {
+          "200": 120
+        },
+        "droppedIterations": 0,
+        "httpErrorRate": 0,
+        "latencyMs": {
+          "average": 4.747874166666666,
+          "p50": 4.575900000000001,
+          "p95": 7.43518,
+          "p99": 10.236796000000005
+        },
+        "generatorPlan": {
+          "requireTarget": false,
+          "executor": "constant-arrival-rate",
+          "rate": 8,
+          "timeUnit": "1s",
+          "preAllocatedVUs": 4,
+          "maxVUs": 12,
+          "duration": "15s"
+        },
+        "firstCompletionUtc": "2026-12-02T16:55:09.047Z",
+        "lastCompletionUtc": "2026-12-02T16:55:23.919Z",
+        "startMs": 1796230509046,
+        "endMs": 1796230523919,
+        "application": {
+          "exitCode": 1,
+          "scenario": "read-heavy",
+          "profile": "2k",
+          "provider": "SqlServer",
+          "model": "open_loop",
+          "targetInFlight": 2000,
+          "startUtc": "2026-12-02T16:55:09.046Z",
+          "endUtc": "2026-12-02T16:55:23.919Z",
+          "query": "http_server_active_requests{job=\"Full.NET.Host.Api.read-cal.calibration\",http_request_method=\"GET\",url_scheme=\"http\"}[14873ms]",
+          "apiInstances": [
+            "01a237ae-6e89-7294-8988-e80234813a83"
+          ],
+          "capacityStatus": "Capacity-not-verified",
+          "inFlightEvidence": "TargetNotObserved",
+          "highestSingleInstanceSample": {
+            "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+            "timestampUtc": "2026-12-02T16:55:09.25Z",
+            "count": 0
+          },
+          "alignedPeak": {
+            "timestampUtc": "2026-12-02T16:55:09.25Z",
+            "count": 0
+          },
+          "alignedSampleCount": 30,
+          "prometheusResponse": {
+            "status": "success",
+            "data": {
+              "resultType": "matrix",
+              "result": [
+                {
+                  "metric": {
+                    "__name__": "http_server_active_requests",
+                    "http_request_method": "GET",
+                    "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+                    "job": "Full.NET.Host.Api.read-cal.calibration",
+                    "otel_scope_name": "Microsoft.AspNetCore.Hosting",
+                    "url_scheme": "http"
+                  },
+                  "values": [
+                    [
+                      1796230509.25,
+                      "0"
+                    ],
+                    [
+                      1796230509.749,
+                      "0"
+                    ],
+                    [
+                      1796230510.249,
+                      "0"
+                    ],
+                    [
+                      1796230510.749,
+                      "0"
+                    ],
+                    [
+                      1796230511.249,
+                      "0"
+                    ],
+                    [
+                      1796230511.749,
+                      "0"
+                    ],
+                    [
+                      1796230512.249,
+                      "0"
+                    ],
+                    [
+                      1796230512.749,
+                      "0"
+                    ],
+                    [
+                      1796230513.249,
+                      "0"
+                    ],
+                    [
+                      1796230513.749,
+                      "0"
+                    ],
+                    [
+                      1796230514.25,
+                      "0"
+                    ],
+                    [
+                      1796230514.75,
+                      "0"
+                    ],
+                    [
+                      1796230515.249,
+                      "0"
+                    ],
+                    [
+                      1796230515.75,
+                      "0"
+                    ],
+                    [
+                      1796230516.249,
+                      "0"
+                    ],
+                    [
+                      1796230516.75,
+                      "0"
+                    ],
+                    [
+                      1796230517.249,
+                      "0"
+                    ],
+                    [
+                      1796230517.749,
+                      "0"
+                    ],
+                    [
+                      1796230518.25,
+                      "0"
+                    ],
+                    [
+                      1796230518.75,
+                      "0"
+                    ],
+                    [
+                      1796230519.25,
+                      "0"
+                    ],
+                    [
+                      1796230519.749,
+                      "0"
+                    ],
+                    [
+                      1796230520.249,
+                      "0"
+                    ],
+                    [
+                      1796230520.749,
+                      "0"
+                    ],
+                    [
+                      1796230521.25,
+                      "0"
+                    ],
+                    [
+                      1796230521.749,
+                      "0"
+                    ],
+                    [
+                      1796230522.249,
+                      "0"
+                    ],
+                    [
+                      1796230522.75,
+                      "0"
+                    ],
+                    [
+                      1796230523.249,
+                      "0"
+                    ],
+                    [
+                      1796230523.749,
+                      "0"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "hostMemory": {
+          "availablePhysicalGiB": 17.68,
+          "availableCommitGiB": 18.45
+        },
+        "sqlIo": {
+          "reads": 0,
+          "readBytes": 0,
+          "readStallMs": 0,
+          "writes": 120,
+          "writeStallMs": 64
+        },
+        "postRunContainers": [
+          {
+            "name": "fullnet-read-cal-1203-calibration",
+            "cpu": "0.64%",
+            "memory": "158.3MiB / 1GiB",
+            "memoryPercent": "15.46%",
+            "blockIo": "0B / 221MB"
+          },
+          {
+            "name": "fullnet-read-cal-1203-sql",
+            "cpu": "1.30%",
+            "memory": "1.627GiB / 3GiB",
+            "memoryPercent": "54.23%",
+            "blockIo": "1.15GB / 222MB"
+          }
+        ]
+      },
+      {
+        "key": "calibration-50rps",
+        "arm": "calibration",
+        "rate": 50,
+        "duration": 12,
+        "quota": 3000,
+        "vUs": 8,
+        "maxVUs": 32,
+        "exitCode": 0,
+        "requests": 601,
+        "validResponses": 601,
+        "successfulRpsOverPlannedWindow": 50.083333333333336,
+        "statusCounts": {
+          "200": 601
+        },
+        "droppedIterations": 0,
+        "httpErrorRate": 0,
+        "latencyMs": {
+          "average": 3.508845923460902,
+          "p50": 3.4085,
+          "p95": 5.5568,
+          "p99": 6.6078
+        },
+        "generatorPlan": {
+          "requireTarget": false,
+          "executor": "constant-arrival-rate",
+          "rate": 50,
+          "timeUnit": "1s",
+          "preAllocatedVUs": 8,
+          "maxVUs": 32,
+          "duration": "12s"
+        },
+        "firstCompletionUtc": "2026-12-02T16:55:28.428Z",
+        "lastCompletionUtc": "2026-12-02T16:55:40.423Z",
+        "startMs": 1796230528427,
+        "endMs": 1796230540423,
+        "application": {
+          "exitCode": 1,
+          "scenario": "read-heavy",
+          "profile": "2k",
+          "provider": "SqlServer",
+          "model": "open_loop",
+          "targetInFlight": 2000,
+          "startUtc": "2026-12-02T16:55:28.427Z",
+          "endUtc": "2026-12-02T16:55:40.423Z",
+          "query": "http_server_active_requests{job=\"Full.NET.Host.Api.read-cal.calibration\",http_request_method=\"GET\",url_scheme=\"http\"}[11996ms]",
+          "apiInstances": [
+            "01a237ae-6e89-7294-8988-e80234813a83"
+          ],
+          "capacityStatus": "Capacity-not-verified",
+          "inFlightEvidence": "TargetNotObserved",
+          "highestSingleInstanceSample": {
+            "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+            "timestampUtc": "2026-12-02T16:55:28.746Z",
+            "count": 0
+          },
+          "alignedPeak": {
+            "timestampUtc": "2026-12-02T16:55:28.746Z",
+            "count": 0
+          },
+          "alignedSampleCount": 24,
+          "prometheusResponse": {
+            "status": "success",
+            "data": {
+              "resultType": "matrix",
+              "result": [
+                {
+                  "metric": {
+                    "__name__": "http_server_active_requests",
+                    "http_request_method": "GET",
+                    "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+                    "job": "Full.NET.Host.Api.read-cal.calibration",
+                    "otel_scope_name": "Microsoft.AspNetCore.Hosting",
+                    "url_scheme": "http"
+                  },
+                  "values": [
+                    [
+                      1796230528.746,
+                      "0"
+                    ],
+                    [
+                      1796230529.246,
+                      "0"
+                    ],
+                    [
+                      1796230529.746,
+                      "0"
+                    ],
+                    [
+                      1796230530.246,
+                      "0"
+                    ],
+                    [
+                      1796230530.746,
+                      "0"
+                    ],
+                    [
+                      1796230531.247,
+                      "0"
+                    ],
+                    [
+                      1796230531.746,
+                      "0"
+                    ],
+                    [
+                      1796230532.246,
+                      "0"
+                    ],
+                    [
+                      1796230532.746,
+                      "0"
+                    ],
+                    [
+                      1796230533.246,
+                      "0"
+                    ],
+                    [
+                      1796230533.747,
+                      "0"
+                    ],
+                    [
+                      1796230534.246,
+                      "0"
+                    ],
+                    [
+                      1796230534.746,
+                      "0"
+                    ],
+                    [
+                      1796230535.246,
+                      "0"
+                    ],
+                    [
+                      1796230535.746,
+                      "0"
+                    ],
+                    [
+                      1796230536.246,
+                      "0"
+                    ],
+                    [
+                      1796230536.746,
+                      "0"
+                    ],
+                    [
+                      1796230537.246,
+                      "0"
+                    ],
+                    [
+                      1796230537.746,
+                      "0"
+                    ],
+                    [
+                      1796230538.246,
+                      "0"
+                    ],
+                    [
+                      1796230538.747,
+                      "0"
+                    ],
+                    [
+                      1796230539.246,
+                      "0"
+                    ],
+                    [
+                      1796230539.746,
+                      "0"
+                    ],
+                    [
+                      1796230540.246,
+                      "0"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "hostMemory": {
+          "availablePhysicalGiB": 17.76,
+          "availableCommitGiB": 18.46
+        },
+        "sqlIo": {
+          "reads": 0,
+          "readBytes": 0,
+          "readStallMs": 0,
+          "writes": 113,
+          "writeStallMs": 48
+        },
+        "postRunContainers": [
+          {
+            "name": "fullnet-read-cal-1203-calibration",
+            "cpu": "0.49%",
+            "memory": "159.9MiB / 1GiB",
+            "memoryPercent": "15.61%",
+            "blockIo": "0B / 221MB"
+          },
+          {
+            "name": "fullnet-read-cal-1203-sql",
+            "cpu": "1.45%",
+            "memory": "1.628GiB / 3GiB",
+            "memoryPercent": "54.27%",
+            "blockIo": "1.15GB / 223MB"
+          }
+        ]
+      },
+      {
+        "key": "calibration-150rps",
+        "arm": "calibration",
+        "rate": 150,
+        "duration": 12,
+        "quota": 3000,
+        "vUs": 16,
+        "maxVUs": 64,
+        "exitCode": 0,
+        "requests": 1801,
+        "validResponses": 1801,
+        "successfulRpsOverPlannedWindow": 150.08333333333334,
+        "statusCounts": {
+          "200": 1801
+        },
+        "droppedIterations": 0,
+        "httpErrorRate": 0,
+        "latencyMs": {
+          "average": 1.946517601332593,
+          "p50": 1.7779,
+          "p95": 3.1591,
+          "p99": 4.0199
+        },
+        "generatorPlan": {
+          "requireTarget": false,
+          "executor": "constant-arrival-rate",
+          "rate": 150,
+          "timeUnit": "1s",
+          "preAllocatedVUs": 16,
+          "maxVUs": 64,
+          "duration": "12s"
+        },
+        "firstCompletionUtc": "2026-12-02T16:55:44.759Z",
+        "lastCompletionUtc": "2026-12-02T16:55:56.753Z",
+        "startMs": 1796230544758,
+        "endMs": 1796230556753,
+        "application": {
+          "exitCode": 1,
+          "scenario": "read-heavy",
+          "profile": "2k",
+          "provider": "SqlServer",
+          "model": "open_loop",
+          "targetInFlight": 2000,
+          "startUtc": "2026-12-02T16:55:44.758Z",
+          "endUtc": "2026-12-02T16:55:56.753Z",
+          "query": "http_server_active_requests{job=\"Full.NET.Host.Api.read-cal.calibration\",http_request_method=\"GET\",url_scheme=\"http\"}[11995ms]",
+          "apiInstances": [
+            "01a237ae-6e89-7294-8988-e80234813a83"
+          ],
+          "capacityStatus": "Capacity-not-verified",
+          "inFlightEvidence": "TargetNotObserved",
+          "highestSingleInstanceSample": {
+            "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+            "timestampUtc": "2026-12-02T16:55:45.247Z",
+            "count": 1
+          },
+          "alignedPeak": {
+            "timestampUtc": "2026-12-02T16:55:45.247Z",
+            "count": 1
+          },
+          "alignedSampleCount": 24,
+          "prometheusResponse": {
+            "status": "success",
+            "data": {
+              "resultType": "matrix",
+              "result": [
+                {
+                  "metric": {
+                    "__name__": "http_server_active_requests",
+                    "http_request_method": "GET",
+                    "instance": "01a237ae-6e89-7294-8988-e80234813a83",
+                    "job": "Full.NET.Host.Api.read-cal.calibration",
+                    "otel_scope_name": "Microsoft.AspNetCore.Hosting",
+                    "url_scheme": "http"
+                  },
+                  "values": [
+                    [
+                      1796230545.247,
+                      "1"
+                    ],
+                    [
+                      1796230545.747,
+                      "0"
+                    ],
+                    [
+                      1796230546.246,
+                      "1"
+                    ],
+                    [
+                      1796230546.746,
+                      "1"
+                    ],
+                    [
+                      1796230547.246,
+                      "1"
+                    ],
+                    [
+                      1796230547.746,
+                      "1"
+                    ],
+                    [
+                      1796230548.246,
+                      "1"
+                    ],
+                    [
+                      1796230548.746,
+                      "1"
+                    ],
+                    [
+                      1796230549.246,
+                      "0"
+                    ],
+                    [
+                      1796230549.746,
+                      "1"
+                    ],
+                    [
+                      1796230550.246,
+                      "1"
+                    ],
+                    [
+                      1796230550.747,
+                      "0"
+                    ],
+                    [
+                      1796230551.247,
+                      "1"
+                    ],
+                    [
+                      1796230551.746,
+                      "1"
+                    ],
+                    [
+                      1796230552.246,
+                      "1"
+                    ],
+                    [
+                      1796230552.746,
+                      "1"
+                    ],
+                    [
+                      1796230553.246,
+                      "1"
+                    ],
+                    [
+                      1796230553.746,
+                      "1"
+                    ],
+                    [
+                      1796230554.246,
+                      "1"
+                    ],
+                    [
+                      1796230554.746,
+                      "0"
+                    ],
+                    [
+                      1796230555.246,
+                      "1"
+                    ],
+                    [
+                      1796230555.746,
+                      "0"
+                    ],
+                    [
+                      1796230556.246,
+                      "0"
+                    ],
+                    [
+                      1796230556.746,
+                      "0"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "hostMemory": {
+          "availablePhysicalGiB": 17.92,
+          "availableCommitGiB": 18.59
+        },
+        "sqlIo": {
+          "reads": 0,
+          "readBytes": 0,
+          "readStallMs": 0,
+          "writes": 120,
+          "writeStallMs": 39
+        },
+        "postRunContainers": [
+          {
+            "name": "fullnet-read-cal-1203-calibration",
+            "cpu": "0.62%",
+            "memory": "160MiB / 1GiB",
+            "memoryPercent": "15.62%",
+            "blockIo": "0B / 221MB"
+          },
+          {
+            "name": "fullnet-read-cal-1203-sql",
+            "cpu": "1.11%",
+            "memory": "1.632GiB / 3GiB",
+            "memoryPercent": "54.39%",
+            "blockIo": "1.15GB / 226MB"
+          }
+        ]
+      }
+    ]
+  }
+}

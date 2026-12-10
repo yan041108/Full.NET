@@ -1,0 +1,39 @@
+{
+  "platform": "linux-x64",
+  "sdkImage": "sha256:ef3c9b76375b44dbeb000bca04c04d212994d44796c49bf2388dc4c09cd97c12",
+  "binaryHashesUnchanged": {
+    "controller": "7b721afb03ebecd4f7695ae30e711ed6a0f1630e53eac0522cfe529baf3a70b8",
+    "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f"
+  },
+  "topology": "two Native Host.Api processes sharing the test database and Redis; hub on the subscriber, HTTPS self-probe on the publisher",
+  "probePhases": [
+    "before-refresh",
+    "after-refresh"
+  ],
+  "distinctProbes": true,
+  "originalConnectionIdPreserved": true,
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "cases": [
+    {
+      "uid": "15bd0dc3-d047-8dd8-8cef-a42a157ccc1c",
+      "test": "Native_browser_callback_cookie_context_refresh_and_logout_preserve_authority (SqlServer)",
+      "outcome": "Passed",
+      "duration": "00:01:15.2519982"
+    },
+    {
+      "uid": "1003f486-d304-83c8-9ea2-809b52174909",
+      "test": "Native_browser_callback_cookie_context_refresh_and_logout_preserve_authority (MySql)",
+      "outcome": "Passed",
+      "duration": "00:01:26.3868494"
+    }
+  ],
+  "trxSha256": "82c3a6b223d3c529958c3f62bc361793717e0020aed6e9867eabbebb74692f20",
+  "controllerSourceSha256": "56bfe7ab60d5a243f837584f60ebec0ed12024535b5269780f13b2367255d6ca",
+  "resourcesRemaining": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  }
+}

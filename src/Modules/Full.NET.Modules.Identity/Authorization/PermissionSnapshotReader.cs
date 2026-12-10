@@ -51,6 +51,17 @@ internal sealed class PermissionSnapshotReader(
                 .Where(code => code is not null && knownCodes.Contains(code))
                 .Select(code => code!);
 
+        if (!isSuperAdministrator && tenantId is Guid tenant && scopeKey == "host"
+            && authorization.Any(item => item.AccountScopeKey == "host" && item.AccountTenantId is null))
+        {
+            var tenantGrants = await queryExecutor.QueryAsync<string>(IdentitySql.GetTenantMemberRolePermissions,
+                    IdentitySqlParameters.Create(("UserId", userId), ("TenantId", tenant),
+                        ("TenantScopeKey", $"tenant:{tenant:N}"), ("OwnerCode", TenantDefaultRoles.Owner),
+                        ("AdminCode", TenantDefaultRoles.Admin), ("MemberCode", TenantDefaultRoles.Member)), cancellationToken)
+                .ConfigureAwait(false);
+            permissions = permissions.Concat(tenantGrants.Where(knownCodes.Contains));
+        }
+
         // 统一账号可管理本人已授权的上下文；Host 租户目录与业务操作仍独立授权。
         if (authorization.Any(item => item.AccountScopeKey == "host" && item.AccountTenantId is null
             && item.AccountType is IdentityAccountTypes.NormalUser or IdentityAccountTypes.SysAdmin or IdentityAccountTypes.SuperAdmin))

@@ -1,0 +1,491 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "host": {
+    "os": "Microsoft Windows 11 专业版",
+    "logicalProcessors": 32,
+    "physicalMemoryBytes": 68388196352
+  },
+  "atUtc": "2026-12-02T22:51:29.657Z",
+  "sdk": "11.0.100",
+  "k6": "0.54.0",
+  "inputs": {
+    "api": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+    "migrator": "1cb680121619040307723c78cb4955d04537c11011eab895badca07cd4f00060",
+    "scenario": "1dfdb6064bdc6f8efb5a4b7290b3cb6ca87a7b1f481c98ead93ba768cd9c628f",
+    "spanAnalyzer": "c5331ff8d00a167fc56419c861e79392ec17a1435daf591108241b44e8cbe6eb"
+  },
+  "scope": {
+    "profile": "2k",
+    "provider": "SqlServer",
+    "model": "open_loop",
+    "job": "Full.NET.Host.Api.steady-span-lab",
+    "urlScheme": "http",
+    "apiInstances": [
+      "01a238f3-5197-76e8-b938-444970fc81b1",
+      "01a238f3-5200-7e81-abb8-328abfcb4d07"
+    ],
+    "startUtc": "2026-12-02T22:50:03.770Z",
+    "endUtc": "2026-12-02T22:51:29.518Z",
+    "clockEvidence": "Shared Linux guest realtime clock; same boot ID and equal monotonic and boot clock offsets; window bracketed by guest UTC."
+  },
+  "clocks": {
+    "sameKernel": true,
+    "sameOffsets": true,
+    "offsetValues": "monotonic           0         0\nboottime            0         0"
+  },
+  "environment": {
+    "apiReplicas": 2,
+    "apiCpuPerReplica": 1,
+    "apiMemoryMiBPerReplica": 1024,
+    "poolPerReplica": 40,
+    "sqlCpu": 2,
+    "sqlMemoryMiB": 3072,
+    "redisCacheAndRealtimeSeparate": true,
+    "sqlimage": "mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04",
+    "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+    "sampler": "always_on",
+    "proxy": "local per-account alternating route",
+    "quotasPerMinutePerAccountPerReplica": 100
+  },
+  "workload": {
+    "accountCount": 16,
+    "model": "open_loop",
+    "rate": 48,
+    "duration": 85,
+    "requests": 4080,
+    "successes": 4080,
+    "byStatus": {
+      "200": 4080
+    },
+    "k6ExitCode": 0,
+    "droppedIterations": 0,
+    "errorRate": 0,
+    "latencyMs": {
+      "p50": 3.63545,
+      "p95": 6.29238,
+      "p99": 7.264899
+    },
+    "perReplica": [
+      2048,
+      2032
+    ],
+    "byAccountAndReplica": [
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ],
+      [
+        128,
+        127
+      ]
+    ]
+  },
+  "traces": {
+    "expected": 4080,
+    "unique": 4080,
+    "missingFromCapture": 0,
+    "misrouted": 0,
+    "rawSha256": "0d948e0b80421d0ba37a0d84ae651d903d50e3ffe47354f898906eab3895a4ff",
+    "observations": [
+      {
+        "marginMs": 0,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "SqlServer",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T22:50:03.770Z",
+        "endUtc": "2026-12-02T22:51:29.518Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 2048,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 2032
+        },
+        "retainedIntervals": 4080,
+        "lowerBound": 3,
+        "peakAtUnixNano": "1796251808725651600",
+        "clockEvidence": "Shared Linux guest realtime clock; same boot ID and equal monotonic and boot clock offsets; window bracketed by guest UTC.",
+        "clockUncertaintyMs": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 0,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 0
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      },
+      {
+        "marginMs": 1,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "SqlServer",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T22:50:03.770Z",
+        "endUtc": "2026-12-02T22:51:29.518Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 2048,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 2032
+        },
+        "retainedIntervals": 2166,
+        "lowerBound": 2,
+        "peakAtUnixNano": "1796251808726651600",
+        "clockEvidence": "Shared Linux guest realtime clock; same boot ID and equal monotonic and boot clock offsets; window bracketed by guest UTC.",
+        "clockUncertaintyMs": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 1,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 1
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      },
+      {
+        "marginMs": 5,
+        "scenario": "read-heavy",
+        "profile": "2k",
+        "provider": "SqlServer",
+        "model": "open_loop",
+        "startUtc": "2026-12-02T22:50:03.770Z",
+        "endUtc": "2026-12-02T22:51:29.518Z",
+        "targetInFlight": 2000,
+        "successfulSpansByInstance": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 2048,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 2032
+        },
+        "retainedIntervals": 4,
+        "lowerBound": 2,
+        "peakAtUnixNano": "1796251808730651600",
+        "clockEvidence": "Shared Linux guest realtime clock; same boot ID and equal monotonic and boot clock offsets; window bracketed by guest UTC.",
+        "clockUncertaintyMs": {
+          "01a238f3-5197-76e8-b938-444970fc81b1": 5,
+          "01a238f3-5200-7e81-abb8-328abfcb4d07": 5
+        },
+        "inFlightEvidence": "TargetNotProven",
+        "capacityStatus": "Capacity-not-verified"
+      }
+    ],
+    "peakReplay": [
+      {
+        "resourceSpans": [
+          {
+            "resource": {
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "Full.NET.Host.Api.steady-span-lab"
+                  }
+                },
+                {
+                  "key": "service.instance.id",
+                  "value": {
+                    "stringValue": "01a238f3-5197-76e8-b938-444970fc81b1"
+                  }
+                }
+              ]
+            },
+            "scopeSpans": [
+              {
+                "scope": {
+                  "name": "Microsoft.AspNetCore"
+                },
+                "spans": [
+                  {
+                    "kind": 2,
+                    "traceId": "135e0f92a3a2b1312317e8d09ad1408d",
+                    "spanId": "c7d17ddbc51b75d3",
+                    "startTimeUnixNano": "1796251803830749900",
+                    "endTimeUnixNano": "1796251803832256000",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resourceSpans": [
+          {
+            "resource": {
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "Full.NET.Host.Api.steady-span-lab"
+                  }
+                },
+                {
+                  "key": "service.instance.id",
+                  "value": {
+                    "stringValue": "01a238f3-5200-7e81-abb8-328abfcb4d07"
+                  }
+                }
+              ]
+            },
+            "scopeSpans": [
+              {
+                "scope": {
+                  "name": "Microsoft.AspNetCore"
+                },
+                "spans": [
+                  {
+                    "kind": 2,
+                    "traceId": "5b4620133767ecfacfcd7684fedae678",
+                    "spanId": "27560babf35c1036",
+                    "startTimeUnixNano": "1796251804161433000",
+                    "endTimeUnixNano": "1796251804163200800",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resourceSpans": [
+          {
+            "resource": {
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "Full.NET.Host.Api.steady-span-lab"
+                  }
+                },
+                {
+                  "key": "service.instance.id",
+                  "value": {
+                    "stringValue": "01a238f3-5197-76e8-b938-444970fc81b1"
+                  }
+                }
+              ]
+            },
+            "scopeSpans": [
+              {
+                "scope": {
+                  "name": "Microsoft.AspNetCore"
+                },
+                "spans": [
+                  {
+                    "kind": 2,
+                    "traceId": "ed45a6c705d0a1c01fd17d5e2d73f87a",
+                    "spanId": "e01a94ec1811aff6",
+                    "startTimeUnixNano": "1796251808684226600",
+                    "endTimeUnixNano": "1796251808726328600",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": 2,
+                    "traceId": "b4fc00ac84e147f713f3e966fdd88d17",
+                    "spanId": "aab034b7bce87733",
+                    "startTimeUnixNano": "1796251808725308600",
+                    "endTimeUnixNano": "1796251808735951500",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": 2,
+                    "traceId": "d8ca777badad057e1350ce5c783f48f3",
+                    "spanId": "6087f3e2961a4b25",
+                    "startTimeUnixNano": "1796251808725651600",
+                    "endTimeUnixNano": "1796251808736616500",
+                    "attributes": [
+                      {
+                        "key": "http.request.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "url.scheme",
+                        "value": {
+                          "stringValue": "http"
+                        }
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "http.route",
+                        "value": {
+                          "stringValue": "/api/v1/me"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "snapshotBytes": 4029434,
+    "finalRawSha256": "0b371dfaa346a7b6afab5a78abec3fbe3d84d71cf0ca02e59cfd8a7659417144",
+    "finalBytes": 4030543
+  },
+  "sqlFileIoDelta": {
+    "reads": 0,
+    "readBytes": 0,
+    "readStallMs": 0,
+    "writes": 1011,
+    "writeStallMs": 503
+  },
+  "capacityStatus": "Capacity-not-verified"
+}

@@ -63,7 +63,7 @@ public sealed class WorkflowTodoReturnServiceTests
                 Guid.CreateVersion7(), Guid.CreateVersion7(), 1, f.ActorId, f.TodoId, "active", "before", Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), "active"));
         var result = await f.Service.ReturnAsync(f.TodoId, f.ActorId, new(Guid.CreateVersion7(), 3, JsonSerializer.SerializeToElement(new { }), "不能代原席退回", "supplemental-route", 2));
         Assert.AreEqual(WorkflowErrorCodes.TodoActionForbidden, result.Error?.Code);
-        var targets = await f.Service.ListReturnTargetsAsync(f.TodoId, f.ActorId, 1, 20);
+        var targets = await f.DetailQuery.ListReturnTargetsAsync(f.TodoId, f.ActorId, 1, 20);
         Assert.AreEqual(WorkflowErrorCodes.TodoActionForbidden, targets.Error?.Code);
         Assert.AreEqual(0, WorkflowTodoManagementTestDependencies.CountBusinessCommands(f.Command));
     }
@@ -375,7 +375,10 @@ public sealed class WorkflowTodoReturnServiceTests
             WorkflowTodoManagementTestDependencies.CreateStepResolution(query, command, ids, outbox),
             WorkflowTodoManagementTestDependencies.CreateTaskDecisions(query, command, ids, outbox),
             WorkflowTodoManagementTestDependencies.CreateResultCallbacks(query, command, ids), WorkflowTodoManagementTestDependencies.CreateActorAuthorization(tenant));
-        return new ReturnFixture(service, query, command, outbox, todoId, resolvedActorId);
+        var detailQuery = new WorkflowTodoDetailQueryService(query, tenant,
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
+            clock, new WorkflowBranchStateCoordinator(query, command));
+        return new ReturnFixture(service, detailQuery, query, command, outbox, todoId, resolvedActorId);
     }
 
     /// <summary>判断匿名 SQL 参数对象是否携带指定名称和值。</summary>
@@ -411,6 +414,7 @@ public sealed class WorkflowTodoReturnServiceTests
 
     /// <summary>保存退回测试需要的服务与替身。</summary>
     /// <param name="Service">待测服务。</param>
+    /// <param name="DetailQuery">退回候选查询服务。</param>
     /// <param name="Query">可观察查询执行器。</param>
     /// <param name="Command">可观察命令执行器。</param>
     /// <param name="Outbox">可观察 Outbox 写入器。</param>
@@ -418,6 +422,7 @@ public sealed class WorkflowTodoReturnServiceTests
     /// <param name="ActorId">当前办理人标识。</param>
     private sealed record ReturnFixture(
         WorkflowTodoManagementService Service,
+        WorkflowTodoDetailQueryService DetailQuery,
         IQueryExecutor Query,
         ICommandExecutor Command,
         IOutboxWriter Outbox,

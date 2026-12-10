@@ -16,7 +16,7 @@ namespace Full.NET.Modules.Workflow.Features.FormAttachments;
 /// <summary>先授权固定字段和当前资源，再上传到本地Files；客户端不能选择其他租户或所有者。</summary>
 internal sealed class WorkflowFormAttachmentUploadService(IQueryExecutor query, ICurrentTenant tenant, IClock clock,
     IDataTransactionState transaction, IActiveTenantContextResolver tenants, ITenantFeatureEntitlementPort entitlements,
-    IHostFileUploadWriter hostFiles, ITenantResourceFileStore tenantFiles, WorkflowTodoManagementService todos)
+    IHostFileUploadWriter hostFiles, ITenantResourceFileStore tenantFiles, WorkflowTodoDetailQueryService todos)
 {
     internal async Task<Result<WorkflowFormAttachmentUploadResponse>> ForStartAsync(Guid version, Guid actor, string fieldKey,
         string name, string contentType, Stream content, long length, CancellationToken token)

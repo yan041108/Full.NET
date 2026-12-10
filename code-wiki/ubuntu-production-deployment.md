@@ -1,5 +1,7 @@
 # Ubuntu 产品部署与数据保留
 
+2026-12-09 当前应用版本为 `20261209-net11`。API、Worker、Migrator 使用 .NET 11 Linux JIT 制品，常驻容器实际运行 .NET / ASP.NET Core 11.0.1；本轮发布与验收见第 10 节。
+
 本文记录项目所有者于 2026-11-07 批准的部署方案，以及实际完成的基础设施和内网应用发布。核心要求：**日常更新只更新程序和执行经审查的增量迁移，必须保留运行数据，不得重建业务库或重新初始化。** 公网域名尚未提供，本轮只开放内网 HTTPS。
 
 本文是部署知识入口，不代替迁移审查或生产上线批准。脚本位于 [`eng/deploy/ubuntu`](../eng/deploy/ubuntu/)。真实 IP、密码、连接串、私钥不进入仓库；操作时从受控机器清单与秘密文件取值。
@@ -299,3 +301,72 @@ SeaweedFS 4.52 预设预留 32 个卷槽，每卷增长阈值 1 GiB，文件大�
 5. 访问审计保持显式启用。选定部署可在 API 运行配置设置 `Auditing__AccessLogCapture__Enabled=true` 并按保留策略核对落库与工作台统计。关闭采集时仍可读有权限的操作活动，工作台将流量标记为不可用。
 
 参考：[宿主与部署](./hosts-and-deployment.md)、[生产 Baseline](../docs/operations/seed-production-baseline.md)、[应用升级](../docs/operations/application-upgrade.md)、[应用恢复](../docs/operations/application-recovery.md)、[ADR-0005](../docs/architecture/adr/ADR-0005-high-concurrency-modular-monolith-multi-instance-production-baseline.md)、[K3s 官方离线安装](https://docs.k3s.io/installation/airgap)、[MySQL APT 安装](https://dev.mysql.com/doc/refman/8.4/en/linux-installation-apt-repo.html)、[Redis Linux 安装](https://redis.io/docs/latest/operate/oss_and_stack/install/install-redis/install-redis-on-linux/)。
+
+## 10. 2026-12-09 .NET 11 发布
+
+发布标识为 `20261209-net11`，源码基线为 `f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf`。制品包含发布时当前工作区的未提交改动，任务快照为 `dotnet11-release-20261209`，源码记录和工作区差异保存在该发布目录。构建使用 SDK 11.0.100、`net11.0`、Release、Linux x64、框架依赖 JIT。三个角色均已发布，前端为同轮 Vue 生产构建。
+
+发布前发现辅助虚拟机关机，启动后两台 K3s 节点恢复 Ready，原 API/Worker 恢复各 2/2。完成本地备份后，停稳旧 API 和 Worker，确认没有 HPA 恢复副本，实际执行报表切版查询，阻断项与报表导出任务数量均为 0。
+
+按 Migrator → Worker → API 推进，批量发布核对 `expected-plan.json` 中的 Chart 内容、四份 values 和三个镜像摘要。Migrator 执行 0 条新脚本，账本保持 397 条；MySQL 临时 DDL 设置由发布脚本恢复。API 初次发布保持导出准入暂停，确认新宿主就绪及无存量报表结果待处理后，恢复准入并再次滚动 API。前端通过 `current-web` 链接切换，前一版本路径另行留存。
+
+镜像以摘要固定，并已导入两个节点。使用 `imagePullPolicy=Never` 时，containerd 还需将导入的标签注册为对应 `docker.io/library/fullnet-<role>@sha256:<digest>` 名称；本轮补齐该映射后 Migrator 正常运行。前端所在发布目录需允许 NGINX 穿越，前端文件可读；配置、工作区差异及回执使用受限文件权限。首次切换出现的目录权限 403 已修正并重跑访问验收。
+
+已完成的验证包括三个角色构建、Vue 类型检查与生产构建、4 项发布顺序契约测试，以及下列现场检查。
+
+- 四个常驻 API/Worker Pod 均通过健康采集，两个角色各 2/2 就绪，容器实际提供 Microsoft.NETCore.App 11.0.1 和 Microsoft.AspNetCore.App 11.0.1。
+- HTTPS CA/IP 校验、匿名访问拒绝、API 与真实 Edge 登录导航、桌面/移动布局、Secure Cookie、SignalR JSON 握手通过。两个跨节点 API 上游分别通过网关来源登录和受保护读取。
+- 两个 API Pod 内独立 .NET 11 SDK 验收进程完成双向缓存失效及通知丢失后的 TTL 收敛检查。结果存入 `verification/cache-backplane.json`。
+- 原有 S3 持久化探针文件内容读取一致；管理员及密码指纹、397 条迁移账本与历史 Key Ring 内容保持，基础设施持久化检查通过。发布完成后再次备份。
+
+当前发布目录为 `/srv/fullnet/releases/20261209-net11/`，保留 OCI、Chart、前端、源码摘要、预览/执行回执、数据保留检查与现场验收记录。日常更新继续使用现有持久数据根及独立 Migrator；首次 Baseline 与空库初始化入口不进入更新流程。
+
+本轮验收覆盖 .NET 11 JIT 发布及上述现场边界。完整业务回归、跨 .NET 10/11 的旧会话连续性、Native AOT 与容量认证未在本轮执行，容量标记保持 `Capacity-not-verified`。辅助节点应持续运行，以承载实时 Redis、对象存储和第二组应用副本。
+
+## 11. 2026-12-09 认证页面优化
+
+前端版本 `20261209-auth-ui` 已通过 `current-web` 原子切换上线，上一版本为 `20261209-net11/frontend`。本批复用当前 .NET 11 后端。
+
+恢复密码页补齐共享认证布局的主内容容器、语言栏和居中层，修复表单紧贴分栏顶部的问题。邮箱、验证码、新密码增加可见标签，验证码发送操作与输入并排，主提交按钮独占一行，补充密码规则提示与键盘可用的返回登录链接。中文、英文均有恢复流程说明。共享左侧空白长装饰替换为轻量 SVG 安全图形，并调整图形比例、背景和产品文案。
+
+相关登录及匿名认证回归测试 29/29、Vue 类型检查和生产构建通过。Edge 在预览及真实 HTTPS 页面分别验证 1920×1080、1440×900、390×844、320×740，未发现横向溢出或未处理页面异常。验收包含字段标签、空邮箱提示、密码规则提示、键盘返回登录，以及登录/注册页的移动布局。验证码请求使用模拟响应，真实邮件投递与密码重置不属于本批验收。
+
+发布后真实 API/UI 登录、导航、原 S3 文件读取、Secure Cookie 和 SignalR 检查通过。两个跨节点 API 上游均使用受限凭据文件中的现有管理员信息登录成功。浏览器页面验收使用本服务已核验的证书指纹例外；HTTPS 请求另通过实际 CA/IP 校验。
+
+发布目录 `/srv/fullnet/releases/20261209-auth-ui/` 保存前端及验收记录，`previous-frontend.txt` 保存前一个前端路径。回退时核对该路径后，通过同样的原子链接切换恢复页面。页面产物与前端入口版本独立记录，API/Worker 运行版本继续由 .NET 11 发布回执追踪。
+
+## 12. 2026-12-09 登录落到 404 的修复
+
+前端补丁 `20261209-login-fix` 已发布。现场复现表明，从 `#/login` 登录后，壳层把扁平菜单第一项作为默认目标。真实导航第一项是分组目录，其路径没有页面路由，最终进入 404；从根入口登录的旧验收路径未覆盖该情况。
+
+`App.vue` 将默认跳转交给现有根路由守卫，由其选择当前授权且匹配本地注册的页面。回归用例覆盖目录在前、存在工作台和无工作台时进入其他授权页面两种情况。壳层及路由回归测试 31/31、类型检查、生产构建通过。
+
+部署验收脚本现从明确的 `#/login` 入口开始，在导航完成后检查实际 URL 与状态页 DOM，避免只看到后台外壳就判定通过。线上 Edge 验证首次登录进入真实工作台、刷新后会话恢复及页面继续可用、404 页点击返回工作台均通过；过程中正常关闭系统更新说明提示后再检查返回操作。原文件读取和 SignalR 验证继续通过。
+
+前端目录为 `/srv/fullnet/releases/20261209-login-fix/frontend/`，前一个前端路径保存在同级 `previous-frontend.txt`。仍停在已有 `#/404` 地址的浏览器可点击“返回工作台”，或从 `/#/` 重新进入。验收记录、源码摘要与 31 项测试结果封存于本批发布目录。
+
+## 13. 2026-12-09 Vue 后台更新
+
+当前前端版本为 `20261209-vue-admin`，入口已原子切换至同名发布目录下的 `frontend/`。本批发布当前工作区的 Vue 后台，包括接入方应用权限搜索、多选界面，源码基线仍为 `f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf`，任务快照为 `vue-admin-release-20261209`。
+
+Vue 类型检查、生产构建及登录/路由相关 41 项回归测试通过。真实 HTTPS Edge 验收确认登录落到工作台、刷新后正常恢复、接入方列表返回 200、创建弹窗权限搜索及多选正常，收起下拉层后取消弹窗正常。权限选择在创建弹窗中验收，写入流程另行验证。原 S3 文件读取、Secure Cookie 和 SignalR 检查通过。
+
+部署及回退证据位于 `/srv/fullnet/releases/20261209-vue-admin/`。`previous-frontend.txt` 保存前一版本，`verification/` 保存测试与线上检查结果。后台 API、Worker 继续使用已发布的 .NET 11 角色镜像，其运行版本以对应后端回执为准。
+
+## 14. 2026-12-10 前后端联动更新
+
+当前发布版本为 `20261210-update-r2`。本次 Vue 包含租户身份初始化页面及配套响应字段，因此同步发布 .NET 11 API、Worker 与 Migrator。源码来自当前工作区，基线为 `f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf`，快照为 `vue-admin-release-20261210`。仍采用 Linux JIT 和已验收的 .NET 11.0.1 基础运行时。
+
+首轮 Migrator 在解析依赖时失败，发布门禁阻止 Worker/API 更新，旧应用继续提供服务。定位为新租户开通服务的默认角色初始化器、Host 租户查询服务缺少 Migrator 注册。Identity 与 Tenancy 迁移入口已补齐数据服务的最小闭包；新增单测直接解析完整的租户开通和 Seed 编排依赖，并异步释放数据库会话作用域。测试矩阵对应选择器最低数量更新为 3。本次仅运行迁移，未执行 Seed。
+
+修复后的三个角色以新标签和各自摘要导入两节点，按冻结预览执行 Migrator → Worker → API。Migrator 执行 0 条新脚本，账本保持 397 条。发布后发现 Worker 新副本落在同一节点，原因是分散约束同时统计滚动中的旧、新 ReplicaSet。API/Worker 模板加入 `matchLabelKeys: [pod-template-hash]`，让同批新副本独立分散。当前 K3s API 已确认支持该字段，补充模板约束检查后再次滚动两个角色，最终两节点各有一个 API、一个 Worker。
+
+验证结果如下。
+
+- Vue 类型检查、生产构建及 35 项相关前端测试通过。
+- Migrator 依赖解析与生命周期相关 17 项后端测试通过，另有 1 项选定 Helm 模板约束检查通过；没有执行全量测试。
+- 四个常驻宿主均通过健康封存，API/Worker 各 2/2 就绪并分布于不同节点。两个 API 上游的网关来源登录、Secure Cookie 与受保护读取均通过。
+- 真实浏览器验证登录落点、工作台刷新、新租户初始化权限进入当前权限目录、租户列表返回 200、页面正常渲染、原 S3 文件读取及 SignalR。租户身份初始化的实际写入和邀请邮件发送另做业务验收。
+- 原账号及密码指纹、397 条账本和所有历史 Key Ring 文件摘要保持一致。基础设施持久化检查、发布前后本地备份均通过。
+
+最终发布目录为 `/srv/fullnet/releases/20261210-update-r2/`，保留镜像、更新后的 Chart、前端、来源摘要、预览/执行回执、测试及数据保留记录。首次发布回执对应应用安装时的 Chart，后续副本分散修复属于两个角色的独立 Helm 更新，最终运行状态以 `runtime-evidence/` 为准。前端回退路径保存在 `previous-frontend.txt`；本批变更前的已用环境配置位于 `/etc/fullnet/release/history/20261210-update/`，不要把失败候选的配置当成已验证版本。容量继续保持 `Capacity-not-verified`。

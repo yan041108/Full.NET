@@ -14,11 +14,38 @@ CREATE TABLE IF NOT EXISTS fn_workflow_form_submission_attachment (
     CONSTRAINT FK_fn_workflow_form_submission_attachment_Instance
         FOREIGN KEY (InstanceId) REFERENCES fn_workflow_instance(Id),
     CONSTRAINT UX_fn_workflow_form_submission_attachment_SubmissionFieldFile
-        UNIQUE (SubmissionId, FieldKey, FileId)
+        UNIQUE (SubmissionId, FieldKey, FileId),
+    KEY IX_fn_workflow_form_submission_attachment_SubmissionId (SubmissionId),
+    KEY IX_fn_workflow_form_submission_attachment_FileId (FileId)
 ) COMMENT='工作流表单提交附件投影表' ENGINE=InnoDB;
 
-CREATE INDEX IX_fn_workflow_form_submission_attachment_SubmissionId
-    ON fn_workflow_form_submission_attachment (SubmissionId);
+-- 兼顾旧脚本在建表或建索引后中断。同名异构索引由 CREATE INDEX 明确拒绝。
+SET @IndexMatches = (
+    SELECT COUNT(*) = 1 AND MIN(NON_UNIQUE) = 1 AND MAX(NON_UNIQUE) = 1
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'SubmissionId:A'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_workflow_form_submission_attachment'
+      AND INDEX_NAME = 'IX_fn_workflow_form_submission_attachment_SubmissionId'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE INDEX IX_fn_workflow_form_submission_attachment_SubmissionId ON fn_workflow_form_submission_attachment (SubmissionId)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;
 
-CREATE INDEX IX_fn_workflow_form_submission_attachment_FileId
-    ON fn_workflow_form_submission_attachment (FileId);
+SET @IndexMatches = (
+    SELECT COUNT(*) = 1 AND MIN(NON_UNIQUE) = 1 AND MAX(NON_UNIQUE) = 1
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'FileId:A'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_workflow_form_submission_attachment'
+      AND INDEX_NAME = 'IX_fn_workflow_form_submission_attachment_FileId'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE INDEX IX_fn_workflow_form_submission_attachment_FileId ON fn_workflow_form_submission_attachment (FileId)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;

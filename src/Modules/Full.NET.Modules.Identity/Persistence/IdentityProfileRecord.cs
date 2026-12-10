@@ -1,14 +1,10 @@
 namespace Full.NET.Modules.Identity.Persistence;
 
 /// <summary>
-/// 当前用户资料查询只加载公开字段，避免在普通资料接口中接触密码哈希。
+/// 当前用户资料查询只加载响应和登录后账号状态检查所需的字段。
 /// </summary>
 internal sealed class IdentityProfileRecord
 {
-    public Guid Id { get; set; }
-
-    public string ScopeKey { get; set; } = string.Empty;
-
     public string Username { get; set; } = string.Empty;
 
     public string DisplayName { get; set; } = string.Empty;

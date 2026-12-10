@@ -43,11 +43,38 @@ CREATE TABLE IF NOT EXISTS fn_k3cloud_document_sync (
             'save_succeeded',
             'submitted',
             'save_failed',
-            'submit_failed'))
+            'submit_failed')),
+    UNIQUE KEY UX_fn_k3cloud_document_sync_Connection_BusinessKey (ConnectionConfigId, DocumentTypeKey, BusinessKey),
+    KEY IX_fn_k3cloud_document_sync_StatusKey (StatusKey, CreatedAtUtc, Id)
 ) COMMENT='金蝶云星空单据同步表' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE UNIQUE INDEX UX_fn_k3cloud_document_sync_Connection_BusinessKey
-    ON fn_k3cloud_document_sync (ConnectionConfigId, DocumentTypeKey, BusinessKey);
+-- 兼顾旧脚本在建表或建索引后中断。同名异构索引由 CREATE INDEX 明确拒绝。
+SET @IndexMatches = (
+    SELECT COUNT(*) = 3 AND MIN(NON_UNIQUE) = 0 AND MAX(NON_UNIQUE) = 0
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'ConnectionConfigId:A,DocumentTypeKey:A,BusinessKey:A'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_k3cloud_document_sync'
+      AND INDEX_NAME = 'UX_fn_k3cloud_document_sync_Connection_BusinessKey'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE UNIQUE INDEX UX_fn_k3cloud_document_sync_Connection_BusinessKey ON fn_k3cloud_document_sync (ConnectionConfigId, DocumentTypeKey, BusinessKey)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;
 
-CREATE INDEX IX_fn_k3cloud_document_sync_StatusKey
-    ON fn_k3cloud_document_sync (StatusKey, CreatedAtUtc, Id);
+SET @IndexMatches = (
+    SELECT COUNT(*) = 3 AND MIN(NON_UNIQUE) = 1 AND MAX(NON_UNIQUE) = 1
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'StatusKey:A,CreatedAtUtc:A,Id:A'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_k3cloud_document_sync'
+      AND INDEX_NAME = 'IX_fn_k3cloud_document_sync_StatusKey'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE INDEX IX_fn_k3cloud_document_sync_StatusKey ON fn_k3cloud_document_sync (StatusKey, CreatedAtUtc, Id)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;

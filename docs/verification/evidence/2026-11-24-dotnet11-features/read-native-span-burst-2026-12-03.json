@@ -1,0 +1,3160 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "atUtc": "2026-12-02T22:38:20.152Z",
+  "sdk": "11.0.100",
+  "inputs": {
+    "elf": "1715a707e06f09ac2d19435d1303d6dfd99b2e6eddfd4a04b141b655e433169f",
+    "migrator": "1cb680121619040307723c78cb4955d04537c11011eab895badca07cd4f00060",
+    "analyzer": "c5331ff8d00a167fc56419c861e79392ec17a1435daf591108241b44e8cbe6eb"
+  },
+  "collectorImage": "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806",
+  "sqlImage": "mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04",
+  "replicas": 2,
+  "accounts": 4,
+  "quotaPerSubjectPerReplicaPerMinute": 100,
+  "measurement": "Actual Native AOT server spans from direct loopback requests in three bounded client bursts, not a capacity rate run",
+  "sameKernel": true,
+  "sameTimeNamespace": false,
+  "timeNamespaces": [
+    "time:[4026532919]",
+    "time:[4026532996]"
+  ],
+  "monotonicOffsets": [
+    "monotonic           0         0\nboottime            0         0",
+    "monotonic           0         0\nboottime            0         0"
+  ],
+  "proof": [
+    {
+      "offered": 8,
+      "http200": 8,
+      "latencyMs": {
+        "p50": 2.6792999999997846,
+        "p95": 7.730299999999261,
+        "p99": 7.730299999999261
+      },
+      "results": [
+        {
+          "marginMs": 0,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:18.779Z",
+            "endUtc": "2026-12-02T22:38:18.856Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 4,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 4
+            },
+            "retainedIntervals": 8,
+            "lowerBound": 8,
+            "peakAtUnixNano": "1796251098789977300",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 0,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 0
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            4,
+            4
+          ]
+        },
+        {
+          "marginMs": 1,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:18.779Z",
+            "endUtc": "2026-12-02T22:38:18.856Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 4,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 4
+            },
+            "retainedIntervals": 4,
+            "lowerBound": 4,
+            "peakAtUnixNano": "1796251098790977300",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 1,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 1
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            2,
+            2
+          ]
+        },
+        {
+          "marginMs": 5,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:18.779Z",
+            "endUtc": "2026-12-02T22:38:18.856Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 4,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 4
+            },
+            "retainedIntervals": 0,
+            "lowerBound": 0,
+            "peakAtUnixNano": null,
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 5,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 5
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "offered": 24,
+      "http200": 24,
+      "latencyMs": {
+        "p50": 11.436799999999494,
+        "p95": 18.97200000000157,
+        "p99": 19.102900000001682
+      },
+      "results": [
+        {
+          "marginMs": 0,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.205Z",
+            "endUtc": "2026-12-02T22:38:19.300Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 12,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 12
+            },
+            "retainedIntervals": 24,
+            "lowerBound": 23,
+            "peakAtUnixNano": "1796251099216828400",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 0,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 0
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            12,
+            12
+          ]
+        },
+        {
+          "marginMs": 1,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.205Z",
+            "endUtc": "2026-12-02T22:38:19.300Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 12,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 12
+            },
+            "retainedIntervals": 21,
+            "lowerBound": 18,
+            "peakAtUnixNano": "1796251099218153500",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 1,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 1
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            9,
+            9
+          ]
+        },
+        {
+          "marginMs": 5,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.205Z",
+            "endUtc": "2026-12-02T22:38:19.300Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 12,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 12
+            },
+            "retainedIntervals": 10,
+            "lowerBound": 10,
+            "peakAtUnixNano": "1796251099222153500",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 5,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 5
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            5,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "offered": 48,
+      "http200": 48,
+      "latencyMs": {
+        "p50": 16.68199999999706,
+        "p95": 23.230999999999767,
+        "p99": 23.234700000000885
+      },
+      "results": [
+        {
+          "marginMs": 0,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.654Z",
+            "endUtc": "2026-12-02T22:38:19.747Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 24,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 24
+            },
+            "retainedIntervals": 48,
+            "lowerBound": 42,
+            "peakAtUnixNano": "1796251099668546000",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 0,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 0
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            24,
+            23
+          ]
+        },
+        {
+          "marginMs": 1,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.654Z",
+            "endUtc": "2026-12-02T22:38:19.747Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 24,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 24
+            },
+            "retainedIntervals": 43,
+            "lowerBound": 37,
+            "peakAtUnixNano": "1796251099669546000",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 1,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 1
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            19,
+            18
+          ]
+        },
+        {
+          "marginMs": 5,
+          "global": {
+            "scenario": "read-heavy",
+            "profile": "2k",
+            "provider": "SqlServer",
+            "model": "closed_loop",
+            "startUtc": "2026-12-02T22:38:19.654Z",
+            "endUtc": "2026-12-02T22:38:19.747Z",
+            "targetInFlight": 2000,
+            "successfulSpansByInstance": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 24,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 24
+            },
+            "retainedIntervals": 25,
+            "lowerBound": 25,
+            "peakAtUnixNano": "1796251099673546000",
+            "clockEvidence": "Same Linux guest boot ID and equal monotonic offsets; CLOCK_REALTIME is shared across time namespaces. Window endpoints read from guest UTC.",
+            "clockUncertaintyMs": {
+              "01a238e8-9475-7f1f-8664-c5183f11c0e9": 5,
+              "01a238e8-94e3-7c2b-b587-2b0c3b913443": 5
+            },
+            "inFlightEvidence": "TargetNotProven",
+            "capacityStatus": "Capacity-not-verified"
+          },
+          "perReplica": [
+            13,
+            12
+          ]
+        }
+      ]
+    }
+  ],
+  "originalReadSpanFields": [
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-9475-7f1f-8664-c5183f11c0e9"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "1f574bba163309f6ed4603487cb43574",
+                  "spanId": "391127a208fb934c",
+                  "startTimeUnixNano": "1796251098789448900",
+                  "endTimeUnixNano": "1796251098790626000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "dff6e3daa457b28ff5874598108867d0",
+                  "spanId": "30b3a80d9f9b767f",
+                  "startTimeUnixNano": "1796251098789021200",
+                  "endTimeUnixNano": "1796251098790737900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "3b6be2cce54511c2761c96699fde3852",
+                  "spanId": "a2595a116ad2441a",
+                  "startTimeUnixNano": "1796251098789692500",
+                  "endTimeUnixNano": "1796251098795462200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "9e176c0d175d8857dc7b6cf6432542ac",
+                  "spanId": "b1cf7af7064de537",
+                  "startTimeUnixNano": "1796251098789977300",
+                  "endTimeUnixNano": "1796251098795562500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-94e3-7c2b-b587-2b0c3b913443"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "6f9650948b3b78e17dc1986d7562b1ac",
+                  "spanId": "04a6e96e0d8d240a",
+                  "startTimeUnixNano": "1796251098789003700",
+                  "endTimeUnixNano": "1796251098790374000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "7a4e9908dbbbc618b0a1f0a82823cc5e",
+                  "spanId": "ffadbfe7380b69e0",
+                  "startTimeUnixNano": "1796251098789095900",
+                  "endTimeUnixNano": "1796251098790391100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "2ec4bc3395de4d28da2ec8530ea36d23",
+                  "spanId": "355fb38b51bb395d",
+                  "startTimeUnixNano": "1796251098789003700",
+                  "endTimeUnixNano": "1796251098795309900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "4e1ce0e364df35ab2daaf50c837c8681",
+                  "spanId": "bdee2966f8d4e39e",
+                  "startTimeUnixNano": "1796251098789267000",
+                  "endTimeUnixNano": "1796251098795388700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-9475-7f1f-8664-c5183f11c0e9"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "dfced06fedaebabdb99442694fad3b74",
+                  "spanId": "3fdc31371a90f8b2",
+                  "startTimeUnixNano": "1796251099215750800",
+                  "endTimeUnixNano": "1796251099217880400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "b699cd5a76931a8f3f79113b4cffe0ae",
+                  "spanId": "869d3ef651316dec",
+                  "startTimeUnixNano": "1796251099215304600",
+                  "endTimeUnixNano": "1796251099218010100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "423abf4bf3b72f2acc11666a610c4571",
+                  "spanId": "7c647bceb8971822",
+                  "startTimeUnixNano": "1796251099215954800",
+                  "endTimeUnixNano": "1796251099218108200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "3e4615cb0bc745529acdcee84261c95a",
+                  "spanId": "b01874e94d5e6dbb",
+                  "startTimeUnixNano": "1796251099216095000",
+                  "endTimeUnixNano": "1796251099223228500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "8a58027f873f0098ced63e6d12bcee0b",
+                  "spanId": "b1e26bba60e2747c",
+                  "startTimeUnixNano": "1796251099216377900",
+                  "endTimeUnixNano": "1796251099223635700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "2c7dd696df308354884f83b61ac29122",
+                  "spanId": "cb340fae0af54531",
+                  "startTimeUnixNano": "1796251099216252700",
+                  "endTimeUnixNano": "1796251099223940100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "a620c7b66e14b9225f42334bd7dd88f0",
+                  "spanId": "abf13eeb04728cd0",
+                  "startTimeUnixNano": "1796251099216465700",
+                  "endTimeUnixNano": "1796251099225368000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "db14d342cb0f604571830930e04c9f51",
+                  "spanId": "104d09670612462e",
+                  "startTimeUnixNano": "1796251099216560900",
+                  "endTimeUnixNano": "1796251099232789500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "fe3caeeac615c2104759a80b80ac619c",
+                  "spanId": "b293484de3e8acc2",
+                  "startTimeUnixNano": "1796251099216680300",
+                  "endTimeUnixNano": "1796251099232931400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e58ee3b25d4fd97cf65d97479e9ed743",
+                  "spanId": "0e5ad47fbd40cd39",
+                  "startTimeUnixNano": "1796251099216828400",
+                  "endTimeUnixNano": "1796251099233045300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "70e2094975bab012d073aadff24828a9",
+                  "spanId": "95a23b1f604b280a",
+                  "startTimeUnixNano": "1796251099217153500",
+                  "endTimeUnixNano": "1796251099233159300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "cfd7a063693308da4b4f663cf485be21",
+                  "spanId": "4ad7a9b57e13483e",
+                  "startTimeUnixNano": "1796251099216766400",
+                  "endTimeUnixNano": "1796251099233607300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-94e3-7c2b-b587-2b0c3b913443"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "865e20fea6829041e8e06788e0e74d36",
+                  "spanId": "7219faae3fd096b4",
+                  "startTimeUnixNano": "1796251099215315400",
+                  "endTimeUnixNano": "1796251099217041800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "d0f07b14dee6721fe6bcf2ca5b034d31",
+                  "spanId": "2a202f83c35e57b4",
+                  "startTimeUnixNano": "1796251099215473200",
+                  "endTimeUnixNano": "1796251099217379700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "7e89cf4a9fb0dc94ab657e4ba56d466f",
+                  "spanId": "e014b19697d5c818",
+                  "startTimeUnixNano": "1796251099215519700",
+                  "endTimeUnixNano": "1796251099217416700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "a3bd864e48c597ab934ee9a5c68a1f5f",
+                  "spanId": "344ad4481f14ad88",
+                  "startTimeUnixNano": "1796251099215741000",
+                  "endTimeUnixNano": "1796251099223525100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "af70c3834a98a4c8454ff0121ec2c0e1",
+                  "spanId": "db7cad5b4df988ef",
+                  "startTimeUnixNano": "1796251099215669300",
+                  "endTimeUnixNano": "1796251099224735900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "ea55a83f371fc130c100dfd3285ec9e0",
+                  "spanId": "9c8e3cee48c5f52c",
+                  "startTimeUnixNano": "1796251099215941900",
+                  "endTimeUnixNano": "1796251099225233900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "bd7564a6ab184746809c188236c1cfc5",
+                  "spanId": "066eb8fe4c6dc0b4",
+                  "startTimeUnixNano": "1796251099215648400",
+                  "endTimeUnixNano": "1796251099225519500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "3483e4c96bcdb6fd72b79a56915e0c96",
+                  "spanId": "6e0f9b1c7a29ff41",
+                  "startTimeUnixNano": "1796251099216165300",
+                  "endTimeUnixNano": "1796251099232581600",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "240931c004d97a2006e00b5bbfa4bceb",
+                  "spanId": "b8f91b7be8dcd56a",
+                  "startTimeUnixNano": "1796251099216188100",
+                  "endTimeUnixNano": "1796251099232586100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "d5a90aeaa80518838b40aabbc1ac866c",
+                  "spanId": "5853dddc6ef852b4",
+                  "startTimeUnixNano": "1796251099216311800",
+                  "endTimeUnixNano": "1796251099232730700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "eebacc949407da4763f52fb395ae645b",
+                  "spanId": "9f27e2c648966af9",
+                  "startTimeUnixNano": "1796251099216337800",
+                  "endTimeUnixNano": "1796251099233089100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "3224b3467fa4bb66a82f75c5cff1ee1c",
+                  "spanId": "4ae8e547c4d36e04",
+                  "startTimeUnixNano": "1796251099216311800",
+                  "endTimeUnixNano": "1796251099233158400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-9475-7f1f-8664-c5183f11c0e9"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "108f59f5cf4e61ea6f908e4a631fffb3",
+                  "spanId": "caaedf199a38f231",
+                  "startTimeUnixNano": "1796251099664583200",
+                  "endTimeUnixNano": "1796251099669003000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "63699911212cbef4c73578bf1e076707",
+                  "spanId": "dfbe797661399e6e",
+                  "startTimeUnixNano": "1796251099665386000",
+                  "endTimeUnixNano": "1796251099669055200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "80e838005605192514ae1ce1a612bfc8",
+                  "spanId": "e096d0c97d01f701",
+                  "startTimeUnixNano": "1796251099665060200",
+                  "endTimeUnixNano": "1796251099669092200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "f42f71acf4bac517e795d8a2c00e99e7",
+                  "spanId": "d393e1e496d3e94b",
+                  "startTimeUnixNano": "1796251099665631600",
+                  "endTimeUnixNano": "1796251099669257500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "d057ede3ef5080c0a0cb4dba10c8f56d",
+                  "spanId": "599c561013a0730b",
+                  "startTimeUnixNano": "1796251099665864400",
+                  "endTimeUnixNano": "1796251099669304000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e86290143364eaf2ae2fa6f308eab0be",
+                  "spanId": "2bb79f14bbac2e03",
+                  "startTimeUnixNano": "1796251099666412300",
+                  "endTimeUnixNano": "1796251099673817700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "66381ccae96fb216372a562014c30dda",
+                  "spanId": "6d1bf865f3e75e2e",
+                  "startTimeUnixNano": "1796251099666055500",
+                  "endTimeUnixNano": "1796251099673880000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "cf6542944274550bbe2e299f7e11b3a6",
+                  "spanId": "94110dd9d911f794",
+                  "startTimeUnixNano": "1796251099666270800",
+                  "endTimeUnixNano": "1796251099673995800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "31b2b8725b70f8c620f4f8b5422858a0",
+                  "spanId": "acb20a46c3465c79",
+                  "startTimeUnixNano": "1796251099666697600",
+                  "endTimeUnixNano": "1796251099674043100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "b6adea9551a2499860a518fb4c5dbf66",
+                  "spanId": "5bd5105c803c5c2d",
+                  "startTimeUnixNano": "1796251099666605800",
+                  "endTimeUnixNano": "1796251099674253400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "698e8f92009d504bd7a178badbc3356a",
+                  "spanId": "78600f3b85fb1bcb",
+                  "startTimeUnixNano": "1796251099666529000",
+                  "endTimeUnixNano": "1796251099674333900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "c00eeeb368f4d434ffe6f20f042b38c2",
+                  "spanId": "a8d6ae0e07b7c523",
+                  "startTimeUnixNano": "1796251099667194200",
+                  "endTimeUnixNano": "1796251099680008400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e50803664fdfc9e6067c216f569b405d",
+                  "spanId": "cddf7ab7ef4ef586",
+                  "startTimeUnixNano": "1796251099666779000",
+                  "endTimeUnixNano": "1796251099680369700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "a346a1e0b66975cefcc68d8105d12a34",
+                  "spanId": "f9513f0719c4902b",
+                  "startTimeUnixNano": "1796251099667329800",
+                  "endTimeUnixNano": "1796251099680424200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "064169549a1010c7c344e107f0aeaffe",
+                  "spanId": "43676c1b7f1337cd",
+                  "startTimeUnixNano": "1796251099667611900",
+                  "endTimeUnixNano": "1796251099680798900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "997ec1c44692346f9982dfc9750b7606",
+                  "spanId": "9101f44f09625711",
+                  "startTimeUnixNano": "1796251099667424000",
+                  "endTimeUnixNano": "1796251099680847800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "593ec6a6682e4921ff0276720080a5de",
+                  "spanId": "a3fd73850278795e",
+                  "startTimeUnixNano": "1796251099666867400",
+                  "endTimeUnixNano": "1796251099680901300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "02294a16778ac42abb5d74ccab587988",
+                  "spanId": "5c5a483704fa56e9",
+                  "startTimeUnixNano": "1796251099667511300",
+                  "endTimeUnixNano": "1796251099681062300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e66504083a83fcd61998e98403f08443",
+                  "spanId": "9a1edc967da09f0f",
+                  "startTimeUnixNano": "1796251099668052800",
+                  "endTimeUnixNano": "1796251099686141900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "d90a6f5f90221462e150eb43e8077291",
+                  "spanId": "acaa0cd439d0905e",
+                  "startTimeUnixNano": "1796251099668294100",
+                  "endTimeUnixNano": "1796251099686195600",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "187be9704735c3d38447aced799390a8",
+                  "spanId": "659712c9154c876c",
+                  "startTimeUnixNano": "1796251099668207300",
+                  "endTimeUnixNano": "1796251099686234200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "599f88500c0fa42b0c4e4f0ed92f696f",
+                  "spanId": "15f15f5f836ed9ae",
+                  "startTimeUnixNano": "1796251099667923600",
+                  "endTimeUnixNano": "1796251099686357200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e29af5f67ad5ffda0ef8fd89f714f9c8",
+                  "spanId": "e074f5df223f3cd9",
+                  "startTimeUnixNano": "1796251099668138300",
+                  "endTimeUnixNano": "1796251099686400800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "1ccab40ec5254778148b45b923e22996",
+                  "spanId": "00e0d34cc364a43d",
+                  "startTimeUnixNano": "1796251099668546000",
+                  "endTimeUnixNano": "1796251099686465200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resourceSpans": [
+        {
+          "resource": {
+            "attributes": [
+              {
+                "key": "service.name",
+                "value": {
+                  "stringValue": "Full.NET.Host.Api.native-span-evidence"
+                }
+              },
+              {
+                "key": "service.instance.id",
+                "value": {
+                  "stringValue": "01a238e8-94e3-7c2b-b587-2b0c3b913443"
+                }
+              }
+            ]
+          },
+          "scopeSpans": [
+            {
+              "scope": {
+                "name": "Microsoft.AspNetCore"
+              },
+              "spans": [
+                {
+                  "kind": 2,
+                  "traceId": "b6eafd896028e35877ad0fd81077c810",
+                  "spanId": "aa411764673aa039",
+                  "startTimeUnixNano": "1796251099664666800",
+                  "endTimeUnixNano": "1796251099666518800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "b1a7d7d10b78a8cd3230d8d0729509b2",
+                  "spanId": "f9add6d24b675aae",
+                  "startTimeUnixNano": "1796251099665056100",
+                  "endTimeUnixNano": "1796251099666993300",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "5cc4b8960676590a394e2df8b2031cbd",
+                  "spanId": "321c722cea5edbf1",
+                  "startTimeUnixNano": "1796251099666216600",
+                  "endTimeUnixNano": "1796251099667661100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "ca505700dbc6c1395f8eb978aab574e1",
+                  "spanId": "64ef13af37984c35",
+                  "startTimeUnixNano": "1796251099666319000",
+                  "endTimeUnixNano": "1796251099667847200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "d9ca49a11bca6897fdb4643537b9e862",
+                  "spanId": "bbfc3a4fd78158f0",
+                  "startTimeUnixNano": "1796251099665482200",
+                  "endTimeUnixNano": "1796251099667860600",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "c8147333baa15a5c0dbb53bdd6bf7cd0",
+                  "spanId": "8aff985fdd255c08",
+                  "startTimeUnixNano": "1796251099666410700",
+                  "endTimeUnixNano": "1796251099668052200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "ac70650ed09dfba39c9e3ac9d778e35a",
+                  "spanId": "92b3c39c05f761b9",
+                  "startTimeUnixNano": "1796251099665054000",
+                  "endTimeUnixNano": "1796251099673945100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e7bab405fff2888ade3c64d4d368205c",
+                  "spanId": "f0489f11ac84fceb",
+                  "startTimeUnixNano": "1796251099664831300",
+                  "endTimeUnixNano": "1796251099673945100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "80283e4f96164f400ccf9141aa179a09",
+                  "spanId": "821fb71948c48e3a",
+                  "startTimeUnixNano": "1796251099665047100",
+                  "endTimeUnixNano": "1796251099674175700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "07aa8cb1e7b169d82f533a021860b95f",
+                  "spanId": "fb84735dd166d0ea",
+                  "startTimeUnixNano": "1796251099665369000",
+                  "endTimeUnixNano": "1796251099674196000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "db3c646ce960627f4e75fa0d795141f0",
+                  "spanId": "1bda7578c2e8ed47",
+                  "startTimeUnixNano": "1796251099665302000",
+                  "endTimeUnixNano": "1796251099674240900",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "3b3c04b50d5dc2c0005b9ae36325001d",
+                  "spanId": "199f44ec7564175a",
+                  "startTimeUnixNano": "1796251099665393800",
+                  "endTimeUnixNano": "1796251099674458500",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "1580e3512cdf68643b3da6256963ef72",
+                  "spanId": "594ae5bb03706c41",
+                  "startTimeUnixNano": "1796251099664689200",
+                  "endTimeUnixNano": "1796251099679329700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "874c9db71a5de60d53ec30dfa369152e",
+                  "spanId": "25ca20d7c0e4d776",
+                  "startTimeUnixNano": "1796251099664671100",
+                  "endTimeUnixNano": "1796251099679637700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "60b8081e94b2887bc293679a8d58e34a",
+                  "spanId": "df1d104b13c30d81",
+                  "startTimeUnixNano": "1796251099664663500",
+                  "endTimeUnixNano": "1796251099679798800",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "1312803d948738e495b4195375635ff0",
+                  "spanId": "48358d49fba358ea",
+                  "startTimeUnixNano": "1796251099665974900",
+                  "endTimeUnixNano": "1796251099679905200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "8666ba7d841ccf10765eb8689711f600",
+                  "spanId": "5e8dda9291957c09",
+                  "startTimeUnixNano": "1796251099665802100",
+                  "endTimeUnixNano": "1796251099679962100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "a8bfc490de0b8fb0a25b19f60659f2e4",
+                  "spanId": "d1ee2b6d31c36506",
+                  "startTimeUnixNano": "1796251099665971000",
+                  "endTimeUnixNano": "1796251099680696400",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "b24bc38e9c5e4f57f79e487571a717bf",
+                  "spanId": "aed0b9569880b067",
+                  "startTimeUnixNano": "1796251099665821500",
+                  "endTimeUnixNano": "1796251099680703200",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "35684c31cf3b61d8b020bd888f6b200b",
+                  "spanId": "e9e1ad09eb90214a",
+                  "startTimeUnixNano": "1796251099665480900",
+                  "endTimeUnixNano": "1796251099685744100",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "b32e1591e36947c8dfc11056ff56c1db",
+                  "spanId": "ed8432906f104c4e",
+                  "startTimeUnixNano": "1796251099666486500",
+                  "endTimeUnixNano": "1796251099686434700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "7f368ba6c4b9e1f1457c06c4137c1e63",
+                  "spanId": "68cf899a6ea08c67",
+                  "startTimeUnixNano": "1796251099666619600",
+                  "endTimeUnixNano": "1796251099686454000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "5475f64a4617eeedbecaa7ce44171999",
+                  "spanId": "514ece1be9c618eb",
+                  "startTimeUnixNano": "1796251099666484500",
+                  "endTimeUnixNano": "1796251099686462000",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": 2,
+                  "traceId": "e4343dda67fde9b5e1ea084fc166635e",
+                  "spanId": "32aea848ddcbf739",
+                  "startTimeUnixNano": "1796251099666488700",
+                  "endTimeUnixNano": "1796251099686784700",
+                  "attributes": [
+                    {
+                      "key": "http.request.method",
+                      "value": {
+                        "stringValue": "GET"
+                      }
+                    },
+                    {
+                      "key": "url.scheme",
+                      "value": {
+                        "stringValue": "http"
+                      }
+                    },
+                    {
+                      "key": "http.response.status_code",
+                      "value": {
+                        "intValue": "200"
+                      }
+                    },
+                    {
+                      "key": "http.route",
+                      "value": {
+                        "stringValue": "/api/v1/me"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "capacityStatus": "Capacity-not-verified"
+}

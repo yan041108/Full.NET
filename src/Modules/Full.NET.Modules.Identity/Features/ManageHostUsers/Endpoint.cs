@@ -495,7 +495,7 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status409Conflict)
+        .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .RequireFullNetPermission(IdentityUserManagementPermissions.UnlockLogin);
 
         group.MapGet("/{userId:guid}/roles", async (

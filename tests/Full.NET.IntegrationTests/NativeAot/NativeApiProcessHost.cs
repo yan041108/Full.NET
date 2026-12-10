@@ -187,14 +187,14 @@ internal sealed class NativeApiProcessHost : IAsyncDisposable
         }
     }
 
-    public HttpClient CreateClient(string hostHeader = "localhost", string? certificateThumbprint = null)
+    public HttpClient CreateClient(string hostHeader = "localhost", string? certificateThumbprint = null, CookieContainer? cookies = null)
     {
         // 与 FullNetApiFactory 一致：OIDC 授权码流返回外部 redirect_uri，禁止自动跟跳。
         var handler = new HttpClientHandler
         {
             AllowAutoRedirect = false,
             UseCookies = true,
-            CookieContainer = new CookieContainer(),
+            CookieContainer = cookies ?? new CookieContainer(),
         };
         if (certificateThumbprint is not null)
         {

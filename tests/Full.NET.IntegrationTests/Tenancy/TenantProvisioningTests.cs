@@ -16,9 +16,11 @@ using Full.NET.Modularity.Modules;
 using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Identity;
 using Full.NET.Modules.Identity.Contracts;
+using Full.NET.Modules.Identity.Features.Bootstrap;
 using Full.NET.Modules.Organization.Contracts;
 using Full.NET.Modules.Tenancy;
 using Full.NET.Modules.Tenancy.Contracts;
+using Full.NET.Modules.Tenancy.Features.ManageHostTenants;
 using Full.NET.Realtime;
 using Full.NET.Serialization.MemoryPack;
 using Microsoft.AspNetCore.Http;
@@ -82,7 +84,7 @@ public sealed class TenantProvisioningTests
         await migrationRunner.MigrateAsync();
 
         var configuration = CreateConfiguration(options);
-        await using (var services = BuildServices(configuration))
+        await using (var services = BuildServices(configuration, failFirstIdentityInitialization: true))
         {
             await using var scope = services.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
@@ -97,11 +99,21 @@ public sealed class TenantProvisioningTests
             Assert.IsNotNull(invalid.Error.ValidationErrors);
             Assert.AreEqual(3, invalid.Error.ValidationErrors.Count);
 
-            var result = await provisioning.ProvisionAsync(
+            var interrupted = await provisioning.ProvisionAsync(
                 new ProvisionTenantRequest(
                     " ACME ",
                     " Acme Corporation ",
                     " ACME.LOCALHOST "));
+            Assert.IsFalse(interrupted.IsSuccess);
+            Assert.AreEqual("test.identity_setup_interrupted", interrupted.Error!.Code);
+            var tenants = scope.ServiceProvider.GetRequiredService<HostTenantQueryService>();
+            var pending = (await tenants.ListAsync(1, 20)).Value!.Items.Single();
+            Assert.IsFalse(pending.IsActive);
+            Assert.AreEqual(TenantProvisioningSteps.InitializingIdentity, pending.ProvisioningStep);
+            var resolver = scope.ServiceProvider.GetRequiredService<IActiveTenantContextResolver>();
+            Assert.IsNull(await resolver.ResolveActiveByIdAsync(pending.Id));
+
+            var result = await provisioning.ResumeIdentityAsync(pending.Id);
 
             Assert.IsTrue(result.IsSuccess);
             Assert.IsNotNull(result.Value);
@@ -109,6 +121,8 @@ public sealed class TenantProvisioningTests
             Assert.AreEqual("Acme Corporation", result.Value.Name);
             Assert.AreEqual("acme.localhost", result.Value.Domain);
             Assert.AreEqual("zh-CN", result.Value.DefaultLocale);
+            Assert.AreEqual(TenantProvisioningStatuses.Completed, result.Value.ProvisioningStatus);
+            Assert.AreEqual(result.Value, (await provisioning.ResumeIdentityAsync(pending.Id)).Value);
 
             var duplicate = await provisioning.ProvisionAsync(
                 new ProvisionTenantRequest(
@@ -136,6 +150,8 @@ public sealed class TenantProvisioningTests
         Assert.AreEqual(
             2L,
             await CountAsync(databaseProvider, connectionString, "fn_tenancy_quota_metric"));
+        Assert.AreEqual(3L, await CountAsync(databaseProvider, connectionString,
+            "fn_identity_role", "TenantId IS NOT NULL"));
         Assert.AreEqual(
             0L,
             await CountAsync(databaseProvider, connectionString, "fn_outbox_message"));
@@ -153,7 +169,7 @@ public sealed class TenantProvisioningTests
             })
             .Build();
 
-    private static ServiceProvider BuildServices(IConfiguration configuration)
+    private static ServiceProvider BuildServices(IConfiguration configuration, bool failFirstIdentityInitialization = false)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -194,12 +210,27 @@ public sealed class TenantProvisioningTests
         services.AddSingleton<IFullNetModuleSelectionPreview, EmptyModuleSelectionPreview>();
         services.AddFullNetModule<IdentityModule>(configuration);
         services.AddFullNetModule<TenancyModule>(configuration);
+        if (failFirstIdentityInitialization)
+            services.AddScoped<ITenantDefaultRoleInitializer, InterruptOnceRoleInitializer>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
             ValidateOnBuild = true,
             ValidateScopes = true,
         });
+    }
+
+    private sealed class InterruptOnceRoleInitializer(TenantDefaultRoleInitializer inner) : ITenantDefaultRoleInitializer
+    {
+        private bool interrupted;
+
+        public Task<Result<bool>> EnsureRolesAsync(Guid tenantId, CancellationToken cancellationToken)
+        {
+            if (interrupted) return inner.EnsureRolesAsync(tenantId, cancellationToken);
+            interrupted = true;
+            return Task.FromResult(Result<bool>.Failure(new Error("test.identity_setup_interrupted",
+                "The Identity write was interrupted.", ErrorType.Conflict)));
+        }
     }
 
     /// <summary>该夹具不启用 Files 对账；意外调用时失败，避免把未知用量伪报为零。</summary>

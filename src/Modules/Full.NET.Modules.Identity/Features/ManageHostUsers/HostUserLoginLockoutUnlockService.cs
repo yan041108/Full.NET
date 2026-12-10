@@ -115,22 +115,11 @@ internal sealed class HostUserLoginLockoutUnlockService(
             IpAddress: Truncate(ipAddress, 64),
             UserAgent: Truncate(userAgent, 512),
             ContextTenantId: null,
-            clock.UtcNow);
+            clock.UtcNow,
+            ActorUserId: actorUserId);
         await commandExecutor.ExecuteAsync(
                 IdentitySql.InsertAuthAudit,
-                IdentitySqlParameters.Create(
-                    ("CorrelationJson", Full.NET.Abstractions.Observability.LogCorrelationContext.Capture().ToJson()),
-                    ("Id", audit.Id),
-                    ("UserId", audit.UserId),
-                    ("SessionId", audit.SessionId),
-                    ("UsernameFingerprint", audit.UsernameFingerprint),
-                    ("EventType", audit.EventType),
-                    ("ResultCode", audit.ResultCode),
-                    ("Succeeded", audit.Succeeded),
-                    ("IpAddress", audit.IpAddress),
-                    ("UserAgent", audit.UserAgent),
-                    ("ContextTenantId", audit.ContextTenantId),
-                    ("OccurredAtUtc", audit.OccurredAtUtc)),
+                audit,
                 cancellationToken)
             .ConfigureAwait(false);
     }

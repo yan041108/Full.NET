@@ -328,7 +328,8 @@ watch(
       return;
     }
     if (!allowed.some(item => item.path === route.path)) {
-      void router.replace(allowed[0]?.path ?? '/403');
+      // 分组目录没有页面路由；统一交给根路由守卫选择已授权的真实页面。
+      void router.replace('/');
     }
   },
   { deep: true }

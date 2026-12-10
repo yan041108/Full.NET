@@ -16,6 +16,8 @@ metadata:
     # 仅 ingress-nginx 本地 limit-* 不能宣称全局额度；全局额度由 edgeProtection 声明。
     {{- if eq $affinity "true" }}
     nginx.ingress.kubernetes.io/affinity: "cookie"
+    # SignalR 续期依赖原 Pod 的连接状态，扩容时保持现有 Cookie 的后端归属。
+    nginx.ingress.kubernetes.io/affinity-mode: "persistent"
     nginx.ingress.kubernetes.io/session-cookie-name: "fullnet_affinity"
     nginx.ingress.kubernetes.io/session-cookie-path: "/"
     nginx.ingress.kubernetes.io/session-cookie-max-age: "3600"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import {
   ElAlert,
   ElButton,
@@ -14,6 +14,7 @@ import {
   ElTableColumn,
   ElTag
 } from 'element-plus';
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import type { FullNetProblemDetails, K3CloudConnectionConfig } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
@@ -21,6 +22,7 @@ import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue'
 import ArtTableActionButton from '../framework/art-design/components/ArtTableActionButton.vue';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
+import { httpUrlRule, integerRangeRule, maxLengthRule, requiredRule } from '../framework/art-design/validation/rules';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -53,6 +55,44 @@ const editorForm = reactive({
   isDefault: false,
   isEnabled: true,
   version: 0
+});
+const editorFormRef = ref<FormInstance>();
+
+const editorRules = computed<FormRules>(() => {
+  const passwordRule: FormItemRule = {
+    validator: (_rule, value, callback) => {
+      if (editorMode.value === 'create' && (typeof value !== 'string' || !value.trim())) {
+        callback(new Error(t('validation.required')));
+        return;
+      }
+      callback();
+    },
+    trigger: ['blur', 'change']
+  };
+  return {
+    name: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(128, t('validation.maxLength', { max: 128 }))
+    ],
+    baseUrl: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(512, t('validation.maxLength', { max: 512 })),
+      httpUrlRule(t('validation.invalidUrl'))
+    ],
+    acctId: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(64, t('validation.maxLength', { max: 64 }))
+    ],
+    username: [
+      requiredRule(t('validation.required')),
+      maxLengthRule(64, t('validation.maxLength', { max: 64 }))
+    ],
+    password: [passwordRule],
+    lcid: [
+      requiredRule(t('validation.required')),
+      integerRangeRule(1, 2147483647, t('validation.positiveInteger'))
+    ]
+  };
 });
 
 function toProblem(error: unknown, fallbackKey: Parameters<typeof t>[0]): FullNetProblemDetails {
@@ -104,9 +144,14 @@ function openEdit(item: K3CloudConnectionConfig): void {
 }
 
 async function submitEditor(): Promise<void> {
+  if (saving.value) return;
+  const form = editorFormRef.value;
+  if (!form) return;
   saving.value = true;
   problem.value = undefined;
   try {
+    const valid = await form.validate().catch(() => false);
+    if (!valid || !editorOpen.value) return;
     if (editorMode.value === 'create') {
       await createK3CloudConnectionConfig({
         name: editorForm.name,
@@ -212,26 +257,26 @@ onMounted(() => {
     <ArtFormDialog
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('k3cloudConnections.createTitle') : t('k3cloudConnections.editTitle')"
-      :confirm-loading="saving"
+      :saving="saving"
       @confirm="submitEditor"
     >
-      <ElForm label-width="120px">
-        <ElFormItem :label="t('k3cloudConnections.fieldName')" required>
-          <ElInput v-model="editorForm.name" />
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-width="120px" scroll-to-error>
+        <ElFormItem :label="t('k3cloudConnections.fieldName')" prop="name" required>
+          <ElInput v-model="editorForm.name" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldBaseUrl')" required>
-          <ElInput v-model="editorForm.baseUrl" />
+        <ElFormItem :label="t('k3cloudConnections.fieldBaseUrl')" prop="baseUrl" required>
+          <ElInput v-model="editorForm.baseUrl" maxlength="512" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldAcctId')" required>
-          <ElInput v-model="editorForm.acctId" />
+        <ElFormItem :label="t('k3cloudConnections.fieldAcctId')" prop="acctId" required>
+          <ElInput v-model="editorForm.acctId" maxlength="64" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldUsername')" required>
-          <ElInput v-model="editorForm.username" />
+        <ElFormItem :label="t('k3cloudConnections.fieldUsername')" prop="username" required>
+          <ElInput v-model="editorForm.username" maxlength="64" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldPassword')" :required="editorMode === 'create'">
-          <ElInput v-model="editorForm.password" type="password" show-password />
+        <ElFormItem :label="t('k3cloudConnections.fieldPassword')" prop="password" :required="editorMode === 'create'">
+          <ElInput v-model="editorForm.password" type="password" show-password autocomplete="new-password" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldLcid')">
+        <ElFormItem :label="t('k3cloudConnections.fieldLcid')" prop="lcid">
           <ElInputNumber v-model="editorForm.lcid" :min="1" />
         </ElFormItem>
         <ElFormItem :label="t('k3cloudConnections.fieldDefault')">

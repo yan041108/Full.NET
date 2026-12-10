@@ -1,0 +1,68 @@
+{
+  "baseGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "scenarioSha256": "801a33580276fad63f1ec3c467b1fb2302edb9179f9aa70605be32dbd247f1ad",
+  "capacityStatus": "Capacity-not-verified",
+  "runtime": {
+    "checkedAtUtc": "2026-12-02T16:45:38.346Z",
+    "k6": "0.54.0",
+    "scope": "Real k6 options and isolated loopback HTTP fixture",
+    "originalProfileInspectOnly": {
+      "closedVUs": 2300,
+      "openRate": 5000,
+      "openPreAllocatedVUs": 2000,
+      "openMaxVUs": 2400
+    },
+    "rejectedUnscaled": {
+      "closed_loop": 107,
+      "open_loop": 107
+    },
+    "unscaledRequestCount": 0,
+    "rejectedShortcut": {
+      "exitCode": 108,
+      "requestCount": 0,
+      "stoppedBy": "effective scenario validation"
+    },
+    "shortenedFixture": {
+      "targetInFlight": 3,
+      "durationSeconds": 2,
+      "closed": {
+        "exitCode": 0,
+        "pickedUpRequests": 30,
+        "plan": {
+          "requireTarget": true,
+          "executor": "constant-vus",
+          "vus": 3,
+          "duration": "2s"
+        },
+        "skippedSetup": true
+      },
+      "archivedOpen": {
+        "exitCode": 0,
+        "pickedUpRequests": 6,
+        "plan": {
+          "requireTarget": true,
+          "executor": "constant-arrival-rate",
+          "rate": 6,
+          "timeUnit": "1s",
+          "preAllocatedVUs": 3,
+          "maxVUs": 4,
+          "duration": "2s"
+        },
+        "executionSegment": "0:1/2",
+        "droppedIterations": 0
+      }
+    }
+  },
+  "archiveRoundTrip": {
+    "kind": "kubectl client-side ConfigMap round-trip",
+    "closedVUs": 2300,
+    "archiveSha256": "e02d4b793e226dcbee1162fc886f997290a059ee7e2964af486f6fe41f6bd9df",
+    "archivesCredential": false
+  },
+  "focusedContracts": {
+    "command": "pnpm test:load-profiles",
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0
+  }
+}

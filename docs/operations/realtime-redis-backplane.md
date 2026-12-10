@@ -9,9 +9,11 @@
 
 ## 配置与信号
 
-.NET 11 的 Hub 已启用 `/refresh` 认证续期，同时保持 `CloseOnAuthenticationExpiration`。续期仅接受用户、有效租户、会话、演员作用域和安全戳不变的新身份；请求必须再次通过认证与权威租约校验，不能用续期迁移分组。后台校验使用版本化身份快照，旧查询的迟到结果不能覆盖新身份，已关闭的租约也不能被续期复活。
+.NET 11 的 Hub 已启用 `/refresh` 认证续期，同时保持 `CloseOnAuthenticationExpiration`。用户、有效租户、演员作用域和安全戳必须一致，续期请求仍需通过认证和权威租约校验。OIDC 资源令牌按签发方、客户端、中心会话和应用会话绑定。密码会话按 `sid` 绑定，密码登录的刷新 Cookie 轮换会签发新的 `sid`，原连接须关闭，由新会话重新协商。后台校验使用版本化身份快照，旧查询的迟到结果不能覆盖新身份，已关闭的租约也不能被续期复活。
 
-共享客户端使用 SignalR 11，在令牌即将到期时复用现有会话续签与跨标签协调；续签期间切换上下文或注销会阻止旧连接继续读取新身份。续期失败后关闭连接，由既有状态机处理退避或退出。`/refresh` 与其他 Hub 请求使用相同的实例亲和、来源和认证边界；部署代理必须转发该子路径。协议及真实 WebSocket 验证见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。
+共享客户端使用 SignalR 11，在令牌即将到期时复用现有会话续签。BFF 在服务端 30 秒轮换窗口内发起 Hub 续期，客户端提前约 20 秒请求。BFF 会话恢复保留浏览器互斥，关闭刷新完成广播以维持其他标签的既有连接。注销继续广播，各标签清理本地会话。续签期间切换上下文或注销会阻止旧连接继续读取新身份。续期失败后关闭连接，由既有状态机处理退避或退出。`/refresh` 与其他 Hub 请求使用相同的实例亲和、来源和认证边界，部署代理必须转发该子路径。协议及真实 WebSocket 验证见 [.NET 11 特性验收](../verification/2026-11-24-dotnet11-feature-adoption.md)。
+
+启用 Ingress Cookie 亲和时，Chart 使用 `persistent`，让扩容后的续期请求继续由原 Pod 处理。SignalR 连接状态保存在建立连接的 Pod 内；已有连接仍在线时，续期请求被送到新增 Pod 会返回 404。[Ingress-NGINX 亲和模式](https://kubernetes.github.io/ingress-nginx/examples/affinity/cookie/)
 
 优先使用独立配置，避免把 Realtime 的发布拓扑与缓存连接生命周期隐式绑定：
 
@@ -183,3 +185,11 @@ Long Polling 客户端，覆盖故障前跨节点投递、Redis stop/start、双
 503→200 和无宿主重启恢复。该证据支持 `Build-verified`，但不代表生产编排器、网络抖动、
 Redis Cluster/Sentinel、TLS 或告警路由已经完成验收。低基数 ready 指标与告警基线
 已由 Unit 和 Release build 锁定，但生产 Collector、规则部署与通知升级仍需部署环境证据。
+
+.NET 11 的 Linux x64 原生产物已在 SQL Server 和 MySQL 分别完成双进程 BFF 续期验收。一个进程持有连接，另一个进程在续期前后分别经 Redis 投递唯一探针，两条均由同一个连接 ID 接收。目标 Kubernetes 集群仍需单独校验 Ingress 路由、实例亲和和跨 Pod 投递。[双进程运行证据](../verification/evidence/2026-11-24-dotnet11-features/native-bff-cross-process-2026-12-02.json)
+
+## 密码登录的多标签续期
+
+密码会话轮换时，服务端立即停止接受旧访问令牌。Vue 使用同源 BroadcastChannel 向持有上一 Cookie 代次的标签交接新访问令牌，凭据仅留在内存。接收端核对当前 CSRF Cookie 并重新加载权威身份、租户和权限，再建立通知连接。退出仍传播给同源标签。BFF 的续期由服务端协调。
+
+2026-12-03 本地 Edge、Redis 和独立 Worker 上，密码登录的单标签与双标签用例在 SQL Server 和 MySQL 各通过。单标签直接向 API 核对旧令牌在自身过期前即失效。双标签均在轮换后收到 Worker 通知，并通过切租户和跨标签注销检查。

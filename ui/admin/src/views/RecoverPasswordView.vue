@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import { ElButton, ElInput } from 'element-plus';
 import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
 import { confirmRecoverPassword, recoverPassword } from '../api/public-auth';
@@ -68,32 +68,52 @@ async function submit(): Promise<void> {
 <template>
   <div class="art-login-page">
     <ArtLoginLeftPanel />
-    <form class="recover-form" aria-labelledby="recover-title" @submit.prevent="submit">
-      <LocaleSelector id="recover-locale" compact />
-      <h1 id="recover-title">{{ t('accountChallenges.recoveryTitle') }}</h1>
-      <ElInput v-model="email" name="email" type="email" autocomplete="email" :disabled="submitting" :placeholder="t('accountChallenges.email')" :aria-label="t('accountChallenges.email')" />
-      <ElInput v-model="challengeCode" name="challengeCode" autocomplete="one-time-code" inputmode="numeric" :disabled="requesting || submitting" :placeholder="t('accountChallenges.recoveryCode')" :aria-label="t('accountChallenges.recoveryCode')" />
-      <ElInput v-model="newPassword" name="newPassword" type="password" autocomplete="new-password" :disabled="submitting" :placeholder="t('accountChallenges.newPassword')" :aria-label="t('accountChallenges.newPassword')" show-password />
-      <div class="actions">
-        <ElButton :loading="requesting" :disabled="submitting" @click="requestCode">{{ t('accountChallenges.sendCode') }}</ElButton>
-        <ElButton type="primary" :loading="submitting" :disabled="requesting" native-type="submit">{{ t('accountChallenges.updatePassword') }}</ElButton>
-        <ElButton link @click="router.replace('/login')">{{ t('accountChallenges.backToSignIn') }}</ElButton>
+    <main class="art-login-page__main">
+      <header class="art-login-page__topbar">
+        <LocaleSelector id="recover-locale" compact />
+      </header>
+      <div class="art-login-page__form-wrap">
+        <form class="art-login-form recover-form" aria-labelledby="recover-title" @submit.prevent="submit">
+          <h1 id="recover-title" class="art-login-form__title">{{ t('accountChallenges.recoveryTitle') }}</h1>
+          <p class="art-login-form__subtitle">{{ t('accountChallenges.recoveryDescription') }}</p>
+          <div class="art-login-form__field">
+            <label for="recover-email">{{ t('accountChallenges.email') }}</label>
+            <ElInput id="recover-email" v-model="email" name="email" type="email" autocomplete="email" :disabled="submitting" :placeholder="t('accountChallenges.email')" />
+          </div>
+          <div class="art-login-form__field">
+            <label for="recover-code">{{ t('accountChallenges.recoveryCode') }}</label>
+            <div class="recover-form__code">
+              <ElInput id="recover-code" v-model="challengeCode" name="challengeCode" autocomplete="one-time-code" inputmode="numeric" :disabled="requesting || submitting" :placeholder="t('accountChallenges.recoveryCode')" />
+              <ElButton :loading="requesting" :disabled="submitting" @click="requestCode">{{ t('accountChallenges.sendCode') }}</ElButton>
+            </div>
+          </div>
+          <div class="art-login-form__field">
+            <label for="recover-password">{{ t('accountChallenges.newPassword') }}</label>
+            <ElInput id="recover-password" v-model="newPassword" name="newPassword" type="password" autocomplete="new-password" :disabled="submitting" :placeholder="t('accountChallenges.newPassword')" aria-describedby="recover-password-hint" show-password />
+            <small id="recover-password-hint" class="recover-form__hint">{{ t('users.passwordInvalid') }}</small>
+          </div>
+          <ElButton class="art-login-form__submit" type="primary" size="large" :loading="submitting" :disabled="requesting" native-type="submit">{{ t('accountChallenges.updatePassword') }}</ElButton>
+          <div class="recover-form__back">
+            <RouterLink to="/login">{{ t('accountChallenges.backToSignIn') }}</RouterLink>
+          </div>
+        </form>
       </div>
-    </form>
+    </main>
   </div>
 </template>
 
 <style scoped>
-.recover-form {
-  display: flex;
-  flex-direction: column;
+.recover-form__code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
-  width: min(420px, 100%);
 }
-
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.recover-form__code .el-button { height: 40px; }
+.recover-form__hint { color: var(--art-gray-600); line-height: 1.6; }
+.recover-form__back { margin-top: 22px; text-align: center; }
+.recover-form__back a { color: var(--el-color-primary-dark-2); text-decoration: none; }
+.recover-form__back a:hover { text-decoration: underline; }
+@media (max-width: 380px) {
+  .recover-form__code { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

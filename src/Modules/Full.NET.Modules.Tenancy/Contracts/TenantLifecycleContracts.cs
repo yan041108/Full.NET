@@ -67,6 +67,9 @@ public static class TenantProvisioningSteps
     /// <summary>创建租户记录；写入 Identifier、Name、Domain 等不可变字段。</summary>
     public const string CreatingTenant = "CreatingTenant";
 
+    /// <summary>已写入租户与配额，等待默认角色初始化后开放租户准入。</summary>
+    public const string InitializingIdentity = "InitializingIdentity";
+
     /// <summary>绑定所有者；将初始所有者用户与租户关联。</summary>
     public const string BindingOwner = "BindingOwner";
 

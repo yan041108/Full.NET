@@ -42,7 +42,15 @@ onMounted(() => {
       <strong>{{ systemTitle ?? t('shell.systemName') }}</strong>
     </div>
 
-    <div class="art-login-left__visual" aria-hidden="true" />
+    <div class="art-login-left__visual" aria-hidden="true">
+      <svg viewBox="0 0 160 180" fill="none">
+        <path d="M80 12 140 36v48c0 40-28 65-60 82-32-17-60-42-60-82V36L80 12Z" fill="white" fill-opacity=".85" stroke="currentColor" stroke-width="3" />
+        <rect x="53" y="76" width="54" height="44" rx="10" fill="currentColor" />
+        <path d="M63 76V61a17 17 0 0 1 34 0v15" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+        <circle cx="80" cy="95" r="4" fill="white" />
+        <path d="M80 99v7" stroke="white" stroke-width="3" stroke-linecap="round" />
+      </svg>
+    </div>
 
     <div class="art-login-left__hero">
       <h1 data-route-heading tabindex="-1">

@@ -71,12 +71,6 @@ BEGIN
     )
         EXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'排序顺序', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'fn_notifications_intent_attachment', @level2type=N'COLUMN', @level2name=N'SortOrder';
 
-    CREATE CLUSTERED INDEX IX_fn_notifications_intent_attachment_IntentId
-        ON dbo.fn_notifications_intent_attachment (IntentId);
-
-    CREATE NONCLUSTERED INDEX IX_fn_notifications_intent_attachment_FileId
-        ON dbo.fn_notifications_intent_attachment (FileId);
-
     IF NOT EXISTS (
         SELECT 1
         FROM sys.extended_properties
@@ -90,3 +84,20 @@ BEGIN
             @level0type = N'SCHEMA', @level0name = N'dbo',
             @level1type = N'TABLE', @level1name = N'fn_notifications_intent_attachment';
 END
+
+-- 建表与索引可以分别提交，重跑时需独立检查两个索引。
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.fn_notifications_intent_attachment')
+      AND name = N'IX_fn_notifications_intent_attachment_IntentId')
+    CREATE CLUSTERED INDEX IX_fn_notifications_intent_attachment_IntentId
+        ON dbo.fn_notifications_intent_attachment (IntentId);
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.fn_notifications_intent_attachment')
+      AND name = N'IX_fn_notifications_intent_attachment_FileId')
+    CREATE NONCLUSTERED INDEX IX_fn_notifications_intent_attachment_FileId
+        ON dbo.fn_notifications_intent_attachment (FileId);

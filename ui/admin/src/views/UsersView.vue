@@ -175,8 +175,10 @@ const changing = ref(false);
 /** 初始 load 写入租户上下文时跳过 watch，避免与 load 内机构请求竞态并误报 common.unexpected。 */
 let suppressOrgTenantReload = false;
 const revealingProfileField = ref<string | null>(null);
+let profileRevealGeneration = 0;
 const selectedUsers = ref<HostUser[]>([]);
 const problem = ref<FullNetProblemDetails>();
+const statusBatchFailures = ref<{ userId: string; label: string; reason: string }[]>([]);
 const importResults = ref<ImportHostUserRowResult[]>([]);
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({
@@ -735,8 +737,12 @@ watch(
 watch(editorOpen, (open) => {
   if (!open) {
     resetEditorSubmitCheckpoint();
+    invalidateProfileReveal();
+    editorProfile.value = emptyProfile();
   }
-});
+}, { flush: 'sync' });
+
+onUnmounted(invalidateProfileReveal);
 
 function updateTableHeight(): void {
   const container = tableMainRef.value;
@@ -798,25 +804,36 @@ function profilePayloadForSubmit(): HostUserProfileWrite | undefined {
   };
 }
 
+function invalidateProfileReveal(): void {
+  ++profileRevealGeneration;
+  revealingProfileField.value = null;
+}
+
 async function revealProfileField(fieldKey: 'phone_number' | 'id_card_number'): Promise<void> {
   const user = editingUser.value;
-  if (!user) {
+  if (!editorOpen.value || !user || revealingProfileField.value) {
     return;
   }
 
+  // 弹窗复用表单状态，关闭或重新打开后旧请求不得回写明文。
+  const generation = ++profileRevealGeneration;
   revealingProfileField.value = fieldKey;
   try {
     const values = await revealHostUserProfileFields(user.id, [fieldKey]);
-    const revealedValue = values[fieldKey] ?? null;
-    if (fieldKey === 'phone_number') {
-      editorProfile.value = { ...editorProfile.value, phoneNumber: revealedValue };
-    } else {
-      editorProfile.value = { ...editorProfile.value, idCardNumber: revealedValue };
+    if (generation !== profileRevealGeneration || editingUser.value?.id !== user.id) {
+      return;
     }
+
+    const property = fieldKey === 'phone_number' ? 'phoneNumber' : 'idCardNumber';
+    editorProfile.value = { ...editorProfile.value, [property]: values[fieldKey] ?? null };
   } catch {
-    ElMessage.error(t('users.revealSensitiveFieldFailed'));
+    if (generation === profileRevealGeneration) {
+      ElMessage.error(t('users.revealSensitiveFieldFailed'));
+    }
   } finally {
-    revealingProfileField.value = null;
+    if (generation === profileRevealGeneration) {
+      revealingProfileField.value = null;
+    }
   }
 }
 
@@ -1168,6 +1185,7 @@ function handleOrgSelect(node: OrgTreeNode): void {
 }
 
 function openCreate(): void {
+  invalidateProfileReveal();
   resetEditorSubmitCheckpoint();
   editorMode.value = 'create';
   editorTab.value = 'basic';
@@ -1189,6 +1207,7 @@ async function openEdit(user: HostUser, tab: EditorTab = 'basic'): Promise<void>
 
   const freshUser = allUsers.value.find(item => item.id === user.id) ?? user;
 
+  invalidateProfileReveal();
   resetEditorSubmitCheckpoint();
   editorMode.value = 'edit';
   editorTab.value = tab;
@@ -1875,14 +1894,29 @@ function onUserSelectionChange(rows: HostUser[]): void {
   selectedUsers.value = rows;
 }
 
+function showStatusBatchResult(result: Awaited<ReturnType<typeof batchDisableHostUsers>>, users: readonly HostUser[]): void {
+  const labels = new Map(users.map(user => [user.id, user.username]));
+  statusBatchFailures.value = result.results.filter(item => !item.succeeded).map(item => ({
+    userId: item.userId,
+    label: labels.get(item.userId) ?? item.userId,
+    reason: item.message || item.errorCode || t('users.operationFailed')
+  }));
+  const failed = statusBatchFailures.value.length;
+  if (failed === 0) {
+    ElMessage.success(t('users.batchSuccess', { count: result.succeededCount }));
+  } else if (result.succeededCount === 0) {
+    ElMessage.error(t('users.batchAllFailed', { failed }));
+  } else {
+    ElMessage.warning(t('users.batchPartialSuccess', { count: result.succeededCount, failed }));
+  }
+}
+
 async function batchDisableSelected(): Promise<void> {
   if (changing.value) {
     return;
   }
-  const userIds = selectedUsers.value
-    .filter(user => user.isActive)
-    .map(user => user.id);
-  if (userIds.length === 0) {
+  const users = selectedUsers.value.filter(user => user.isActive);
+  if (users.length === 0) {
     ElMessage.warning(t('users.batchEmpty'));
     return;
   }
@@ -1898,8 +1932,9 @@ async function batchDisableSelected(): Promise<void> {
       }
     );
     changing.value = true;
-    const result = await batchDisableHostUsers(userIds);
-    ElMessage.success(t('users.batchSuccess', { count: result.succeededCount }));
+    statusBatchFailures.value = [];
+    const result = await batchDisableHostUsers(users.map(user => user.id));
+    showStatusBatchResult(result, users);
     await load();
   } catch (error: unknown) {
     if (error === 'cancel' || error === 'close') {
@@ -1915,10 +1950,8 @@ async function batchEnableSelected(): Promise<void> {
   if (changing.value) {
     return;
   }
-  const userIds = selectedUsers.value
-    .filter(canEnableUser)
-    .map(user => user.id);
-  if (userIds.length === 0) {
+  const users = selectedUsers.value.filter(canEnableUser);
+  if (users.length === 0) {
     ElMessage.warning(t('users.batchEmpty'));
     return;
   }
@@ -1933,8 +1966,9 @@ async function batchEnableSelected(): Promise<void> {
       }
     );
     changing.value = true;
-    const result = await batchEnableHostUsers(userIds);
-    ElMessage.success(t('users.batchSuccess', { count: result.succeededCount }));
+    statusBatchFailures.value = [];
+    const result = await batchEnableHostUsers(users.map(user => user.id));
+    showStatusBatchResult(result, users);
     await load();
   } catch (error: unknown) {
     if (error === 'cancel' || error === 'close') {
@@ -2438,6 +2472,15 @@ function toSubmitProblem(error: unknown): FullNetProblemDetails {
         </div>
       </div>
     </el-card>
+
+    <section v-if="statusBatchFailures.length" role="status" data-testid="users-status-batch-failures">
+      <strong>{{ t('users.batchFailedUsers') }}</strong>
+      <ul>
+        <li v-for="failure in statusBatchFailures" :key="failure.userId">
+          {{ failure.label }} — {{ failure.reason }}
+        </li>
+      </ul>
+    </section>
 
     <UserEditorDialog
       v-model:open="editorOpen"

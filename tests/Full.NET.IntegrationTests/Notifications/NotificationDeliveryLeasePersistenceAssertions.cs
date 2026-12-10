@@ -34,16 +34,21 @@ internal static class NotificationDeliveryLeasePersistenceAssertions
         var revision = owned.Revision + 1;
         Assert.AreEqual(0, await connection.ExecuteAsync(NotificationPlatformSql.CompleteDelivery.Text,
             new { Id = deliveryId, owned.Revision, owned.LeaseGeneration, owned.LeaseOwnerKey, Now = now,
-                StatusKey = "sent", NextAttemptAtUtc = (DateTime?)null }).ConfigureAwait(false));
+                StatusKey = "sent", NextAttemptAtUtc = (DateTime?)null, SuppressionReasonCode = (string?)null }).ConfigureAwait(false));
         if (operatorRetry)
         {
-            Assert.AreEqual(0, await connection.ExecuteAsync(NotificationPlatformSql.RetryDelivery.Text,
-                new { Id = deliveryId, Revision = revision, NextAttemptAtUtc = now, Now = now }).ConfigureAwait(false));
+            var reconcile = new { Id = deliveryId, Revision = revision, StatusKey = "failed", Now = now };
+            Assert.AreEqual(0, await RetryAsync(revision).ConfigureAwait(false));
+            Assert.AreEqual(0, await connection.ExecuteAsync(NotificationLifecycleSql.Reconcile.Text, reconcile).ConfigureAwait(false));
             await connection.ExecuteAsync(NotificationPlatformSql.ExpireDeliveryLease.Text,
                 new { Id = deliveryId, ExpiredAt = now.AddSeconds(-1) }).ConfigureAwait(false);
-            Assert.AreEqual(1, await connection.ExecuteAsync(NotificationPlatformSql.RetryDelivery.Text,
-                new { Id = deliveryId, Revision = revision, NextAttemptAtUtc = now, Now = now }).ConfigureAwait(false));
+            Assert.AreEqual(0, await RetryAsync(revision).ConfigureAwait(false));
+            Assert.AreEqual(1, await connection.ExecuteAsync(NotificationLifecycleSql.Reconcile.Text, reconcile).ConfigureAwait(false));
+            Assert.AreEqual(1, await RetryAsync(revision + 1).ConfigureAwait(false));
             Assert.IsNotNull(await ClaimAsync(provider, other, "operator-retry", now.AddSeconds(1)).ConfigureAwait(false));
+
+            Task<int> RetryAsync(long expectedRevision) => connection.ExecuteAsync(NotificationPlatformSql.RetryDelivery.Text,
+                new { Id = deliveryId, Revision = expectedRevision, NextAttemptAtUtc = now, Now = now });
         }
         else
         {

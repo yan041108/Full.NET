@@ -112,6 +112,7 @@ internal static class WorkflowRoleMemberSql
           AND ScopeKey = @TenantScopeKey
           AND IsActive = 1
           AND IsSuperAdministrator = 0
+          AND IsSystem = 0
         """,
         SqlDataScope.TenantRequired,
         SqlTenantBinding.CurrentTenantId);
@@ -125,6 +126,7 @@ internal static class WorkflowRoleMemberSql
           AND ScopeKey = @TenantScopeKey
           AND IsActive = 1
           AND IsSuperAdministrator = 0
+          AND IsSystem = 0
         ORDER BY Code
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         """,
@@ -140,6 +142,7 @@ internal static class WorkflowRoleMemberSql
           AND ScopeKey = @TenantScopeKey
           AND IsActive = 1
           AND IsSuperAdministrator = 0
+          AND IsSystem = 0
         ORDER BY Code
         LIMIT @PageSize OFFSET @Offset
         """,
@@ -156,6 +159,7 @@ internal static class WorkflowRoleMemberSql
           AND ScopeKey = @TenantScopeKey
           AND IsActive = 1
           AND IsSuperAdministrator = 0
+          AND IsSystem = 0
         ORDER BY Code
         """,
         SqlDataScope.TenantRequired,

@@ -1,0 +1,59 @@
+{
+  "baselineGitCommit": "f215aa5da03bf7e0ccab7ab9696dfbbef153d1bf",
+  "runtime": {
+    "atUtc": "2026-12-02T21:55:19.121Z",
+    "sdk": "11.0.100",
+    "k6": "0.54.0",
+    "environment": "ASP.NET Core loopback fixture; linked Full.NET GlobalApiRateLimiterConfigurator; synthetic credential mapping",
+    "quotaPerAccountAndMinute": 100,
+    "offeredRatePerSecond": 8,
+    "stageDurationSeconds": 15,
+    "scenarioSha256": "1dfdb6064bdc6f8efb5a4b7290b3cb6ca87a7b1f481c98ead93ba768cd9c628f",
+    "limiterSha256": "3102ca10b5687786897a58648125d3b3c4390d1af8219b8e86def629350eedb9",
+    "single": {
+      "code": 99,
+      "count": 120,
+      "errors": 0.16666666666666666,
+      "drops": 0,
+      "accountCount": 1,
+      "http200": 100,
+      "http429": 20
+    },
+    "pooled": {
+      "code": 0,
+      "count": 121,
+      "errors": 0,
+      "drops": 0,
+      "accountCount": 3,
+      "http200": 121,
+      "http429": 0,
+      "requestsPerAccount": [
+        41,
+        40,
+        40
+      ],
+      "archiveExcludesCredentials": true
+    },
+    "incorrectIdentity": {
+      "code": 99,
+      "count": 17,
+      "errors": 1,
+      "drops": 0,
+      "accountCount": 1,
+      "http200": 17
+    },
+    "capacityStatus": "Capacity-not-verified"
+  },
+  "combinedRunnerPreflight": {
+    "commandExitCode": 2,
+    "k6ExitCode": 107,
+    "applicationQuery": false,
+    "configuredBearerMode": "account-pool-only"
+  },
+  "focusedTests": {
+    "command": "pnpm test:load-profiles",
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0
+  }
+}

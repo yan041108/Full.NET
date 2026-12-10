@@ -1,6 +1,6 @@
 # Full.NET
 
-Full.NET 是面向产品研发和项目快速交付的 .NET 10 基础框架。项目以模块化单体作为默认部署形态，吸收 eShop 的边界与可观测性思路，并以 Admin.NET 的业务能力范围作为长期功能对标目标；底层实现保持独立、可测试和可逐步拆分。
+Full.NET 是面向产品研发和项目快速交付的 .NET 11 基础框架。项目以模块化单体作为默认部署形态，吸收 eShop 的边界与可观测性思路，并以 Admin.NET 的业务能力范围作为长期功能对标目标；底层实现保持独立、可测试和可逐步拆分。
 
 项目最终以 MIT 许可证发布。所使用的第三方组件及其许可证见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。
 
@@ -30,7 +30,7 @@ Full.NET 是面向产品研发和项目快速交付的 .NET 10 基础框架。�
 
 ## 环境要求
 
-- .NET 10 SDK
+- .NET 11 SDK，精确版本见 [global.json](global.json)
 - Node.js 24 与 pnpm 10.26.0（建议通过 Corepack 管理）
 - Docker Desktop（Windows 使用 Linux containers/WSL 2）或兼容 Docker Engine
 - Git
@@ -102,7 +102,7 @@ pnpm test:e2e:uniapp
 - `ui/admin`：Vue 3 + TypeScript + Vite + Element Plus **唯一持续交付**的后台管理端；已迁入 MIT Art Design Pro 管理壳层（见 `docs/verification/admin-art-design-pro.md`），ECharts 图表与 Tiptap Core 富文本基线按独立计划推进，保留 Full.NET 自有认证、租户、权限和 API 契约；
 - `ui/admin-layui`：自 2026-08-02 起 **Frozen**（停止新功能；仅授权安全修复/迁移/退役）；不再参与活动 CI/E2E/包体门禁；
 - `clients/uniapp`：一套代码覆盖 H5、微信小程序和支付宝小程序，已引入官方 uni-ui、easycom 与 Full.NET 主题令牌；
-- `clients/flutter`：原生 Android/iOS 与 Windows/macOS/Linux 桌面客户端，采用 Flutter 3.44 Material 3 + Cupertino；当前尚未创建工程；
+- `clients/flutter`：采用 Flutter 3.44 Material 3 + Cupertino，已提供 Workflow 待办审批、表单和附件切片。Windows 工程已入库，Android、iOS、macOS 和 Linux 工程按需生成；平台构建、系统文件对话框和真机运行分别验收，见 [Flutter 验证入口](clients/flutter/README.md#验证)。
 - .NET MAUI：仅在真实 C#/Windows 企业需求命中决策门禁后提供可选模板。
 
 Vue/Layui 的浏览器契约、原创管理壳、登录、启动恢复、刷新轮换、退出、当前用户、可信租户切换、Host 返回、动态权限导航、按钮可见性、标准错误展示与同场景双端 E2E 已经实现。两端当前共享 `zh-CN/en-US` 管理壳层契约；Element Plus/Day.js 与 Layui 2.13.8 组件语言会随账号偏好同步，每个 HTTP 请求在发送前读取活动语言并携带规范 `Accept-Language`。服务端 ProblemDetails 与 Admin.NET 兼容适配器按协商语言返回本地化错误标题，而稳定 `status/code/traceId/violations` 不随语言变化。账号语言偏好与租户默认语言已由 SQL Server/MySQL 双库持久化，`/api/v1/me` 是客户端偏好的唯一可信来源；认证切换通过 `PUT /api/v1/me/locale` 使用独立资料版本乐观并发，失败不会退出、改变租户或覆盖旧语言，偏好也不进入 JWT Claim。现有自动验收还覆盖无 axe 排除项的 WCAG 2.2 A/AA、键盘焦点、320 CSS px 重排和减弱动画。

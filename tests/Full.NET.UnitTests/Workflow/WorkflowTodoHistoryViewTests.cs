@@ -1,5 +1,3 @@
-using Full.NET.Abstractions.Ids;
-using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
@@ -45,17 +43,9 @@ public sealed class WorkflowTodoHistoryViewTests
         if (hasView) query.QuerySingleOrDefaultAsync<WorkflowTodoViewRecord>(WorkflowTodoViewSql.FindOwned, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(
             new WorkflowTodoViewRecord("""{"document":"seen-input"}""", 1, hasOutput ? """{"document":"own-output"}""" : null, hasOutput ? 2 : null));
         var tenant = new CurrentTenantAccessor(); tenant.SetHost();
-        var ids = Substitute.For<IIdGenerator>(); var outbox = Substitute.For<IOutboxWriter>();
-        var service = new WorkflowTodoManagementService(query, command, Substitute.For<ICommandTransaction>(), tenant,
-            Substitute.For<IClock>(), ids, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
-            new WorkflowHumanActivityPreparation(WorkflowTodoManagementTestDependencies.CreateAssigneeCoordinator(), query, WorkflowTodoManagementTestDependencies.CreateStarterSelectionPreparation()),
-            new WorkflowNotificationOutboxPublisher(outbox), WorkflowTodoManagementTestDependencies.CreateCountersignService(query, command, tenant),
-            WorkflowTodoManagementTestDependencies.CreateTransitionExecutor(query, command, ids, outbox),
-            WorkflowTodoManagementTestDependencies.CreateParallelJoinCoordinator(query, command), WorkflowTodoManagementTestDependencies.CreateAttachmentCoordinator(),
-            new WorkflowBranchStateCoordinator(query, command), WorkflowTodoManagementTestDependencies.CreateSignatureCoordinator(query, command),
-            WorkflowTodoManagementTestDependencies.CreateStepResolution(query, command, ids, outbox),
-            WorkflowTodoManagementTestDependencies.CreateTaskDecisions(query, command, ids, outbox),
-            WorkflowTodoManagementTestDependencies.CreateResultCallbacks(query, command, ids), WorkflowTodoManagementTestDependencies.CreateActorAuthorization(tenant));
+        var service = new WorkflowTodoDetailQueryService(query, tenant,
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
+            Substitute.For<IClock>(), new WorkflowBranchStateCoordinator(query, command));
         var result = await service.GetAsync(todo.Id, actor);
         Assert.AreEqual(hasView, result.IsSuccess);
         if (hasView)

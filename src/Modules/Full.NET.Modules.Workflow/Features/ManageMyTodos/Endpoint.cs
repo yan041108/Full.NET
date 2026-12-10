@@ -271,7 +271,7 @@ internal static class Endpoint
 
         endpoints.MapGet("/api/v1/workflow/todos/{todoId:guid}", async (
             Guid todoId,
-            WorkflowTodoManagementService service,
+            WorkflowTodoDetailQueryService service,
             IApiResultMapper mapper,
             HttpContext context,
             CancellationToken token) =>
@@ -295,7 +295,7 @@ internal static class Endpoint
             Guid todoId,
             int? page,
             int? pageSize,
-            WorkflowTodoManagementService service,
+            WorkflowTodoDetailQueryService service,
             IApiResultMapper mapper,
             HttpContext context,
             CancellationToken token) =>
@@ -401,7 +401,7 @@ internal static class Endpoint
 
         endpoints.MapGet("/api/v1/workflow/todos/{todoId:guid}/runtime", async (
             Guid todoId,
-            WorkflowTodoManagementService service,
+            WorkflowTodoDetailQueryService service,
             IApiResultMapper mapper,
             HttpContext context,
             CancellationToken token) =>

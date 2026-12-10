@@ -4,7 +4,7 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Migrations.DbUp;
-using Full.NET.Modules.Reporting;
+using Full.NET.Modules.Reporting.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -19,8 +19,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
     private static async Task CompletionLockWaitAsync(DatabaseProvider provider, DbConnection connection, DbConnection other,
         Guid tenantA, Guid tenantB, Guid taskA)
     {
-        var lockField = provider == DatabaseProvider.SqlServer ? "LockCompletionSqlServer" : "LockCompletionMySql";
-        Assert.IsNull(await other.QuerySingleOrDefaultAsync<CompletionRow>(Sql(lockField), new { TenantId = tenantB, Id = taskA }));
+        Assert.IsNull(await other.QuerySingleOrDefaultAsync<CompletionRow>(CompletionLockSql(provider), new { TenantId = tenantB, Id = taskA }));
         foreach (var failed in new[] { false, true })
         {
             var rowCount = provider == DatabaseProvider.SqlServer ? "[RowCount]" : "RowCount";
@@ -51,19 +50,29 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         Guid lease, bool failed, TaskCompletionSource started)
     {
         await using var transaction = await connection.BeginTransactionAsync();
-        var pending = connection.QuerySingleAsync<CompletionRow>(Sql(provider == DatabaseProvider.SqlServer ? "LockCompletionSqlServer" : "LockCompletionMySql"),
+        var pending = connection.QuerySingleAsync<CompletionRow>(CompletionLockSql(provider),
             new { TenantId = tenant, Id = task }, transaction, commandTimeout: 10);
         started.TrySetResult(); var row = await pending; var now = DateTime.UtcNow;
         var expiry = row.LeaseExpiresAtUtc switch { DateTimeOffset value => value.UtcDateTime,
             DateTime value => DateTime.SpecifyKind(value, DateTimeKind.Utc), _ => throw new InvalidDataException("导出租约时间类型不符。") };
-        var field = failed ? "CompleteFailed" : "CompleteSucceeded";
-        if (provider == DatabaseProvider.SqlServer) field += "SqlServer";
         var affected = row.TenantId == tenant && row.StatusKey == "processing" && row.LeaseId == lease && expiry > now
-            ? await connection.ExecuteAsync(Sql(field), new { TenantId = tenant, Id = task, LeaseId = lease, Now = now,
+            ? await connection.ExecuteAsync(CompletionSql(provider, failed), new { TenantId = tenant, Id = task, LeaseId = lease, NowUtc = now,
                 CompletedAtUtc = now, StatusKey = failed ? "failed" : "succeeded", OutputFileId = Guid.CreateVersion7(),
                 OutputFileName = "probe.xlsx", RowCount = 1, ErrorCode = "probe", ErrorMessage = "probe" }, transaction) : 0;
         await transaction.CommitAsync(); return affected;
     }
+
+    private static string CompletionLockSql(DatabaseProvider provider) => provider == DatabaseProvider.SqlServer
+        ? ReportingExportTaskSql.LockCompletionSqlServer.Text
+        : ReportingExportTaskSql.LockCompletionMySql.Text;
+
+    private static string CompletionSql(DatabaseProvider provider, bool failed) => (provider, failed) switch
+    {
+        (DatabaseProvider.SqlServer, true) => ReportingExportTaskSql.CompleteFailedSqlServer.Text,
+        (DatabaseProvider.SqlServer, false) => ReportingExportTaskSql.CompleteSucceededSqlServer.Text,
+        (_, true) => ReportingExportTaskSql.CompleteFailed.Text,
+        _ => ReportingExportTaskSql.CompleteSucceeded.Text,
+    };
 
     private sealed class CompletionRow
     {
@@ -85,7 +94,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         Assert.AreEqual(0, await CancelAsync(connection, tenantA, taskA, Guid.CreateVersion7(), 1, now));
         Assert.AreEqual(0, await CancelAsync(connection, tenantA, taskA, owner, 0, now));
         Assert.AreEqual(1, await CancelAsync(connection, tenantA, taskA, owner, 1, now));
-        Assert.AreEqual("cancelled", await StatusAsync(connection, taskA));
+        Assert.AreEqual("canceled", await StatusAsync(connection, taskA));
         Assert.AreEqual("queued", await StatusAsync(connection, taskB));
         Assert.IsNull(await ClaimAsync(provider, other, tenantA, now.AddSeconds(1)));
         Assert.AreEqual(0, await CancelAsync(connection, tenantA, taskA, owner, 1, now));
@@ -103,7 +112,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         var claim = ClaimAsync(provider, worker, tenantA, now);
         await Task.WhenAll(cancel, claim);
         Assert.AreEqual(1, cancel.Result + (claim.Result == taskA ? 1 : 0));
-        Assert.AreEqual(cancel.Result == 1 ? "cancelled" : "processing", await StatusAsync(connection, taskA));
+        Assert.AreEqual(cancel.Result == 1 ? "canceled" : "processing", await StatusAsync(connection, taskA));
     }
 
     /// <summary>已经领取的租约不得被取消请求清空或改变终态。</summary>
@@ -122,7 +131,8 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
     }
 
     private static Task<int> CancelAsync(DbConnection connection, Guid tenantId, Guid taskId, Guid owner, long version, DateTime now) =>
-        connection.ExecuteAsync(Sql("Cancel"), new { TenantId = tenantId, Id = taskId, RequestedByUserId = owner, ExpectedVersion = version, CompletedAtUtc = now });
+        connection.ExecuteAsync(ReportingExportTaskSql.CancelOwnedQueued.Text,
+            new { TenantId = tenantId, Id = taskId, UserId = owner, Version = version, Now = now });
 
     /// <summary>领取必须带可信 TenantId；租户 A 不能拿走租户 B 的排队导出。</summary>
     /// <param name="provider">正式支持的数据库提供程序。</param>
@@ -195,17 +205,17 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         // 同一数据库覆盖成功与失败完成语句，避免为每个边界重复迁移。
         async Task AssertWritesAsync(Guid leaseId, Guid tenantId, int expected)
         {
-            foreach (var statement in new[] { "CompleteSucceeded", "CompleteFailed" })
+            foreach (var failed in new[] { false, true })
             {
-                var field = provider == DatabaseProvider.SqlServer ? statement + "SqlServer" : statement;
+                var statement = CompletionSql(provider, failed);
                 var parameters = new
                 {
-                    Id = taskA, TenantId = tenantId, LeaseId = leaseId, Now = now,
-                    StatusKey = statement == "CompleteSucceeded" ? "succeeded" : "failed",
+                    Id = taskA, TenantId = tenantId, LeaseId = leaseId, NowUtc = now,
+                    StatusKey = failed ? "failed" : "succeeded",
                     OutputFileId = Guid.CreateVersion7(), OutputFileName = "probe.xlsx", RowCount = 1,
                     CompletedAtUtc = now, ErrorCode = "probe", ErrorMessage = "probe",
                 };
-                Assert.AreEqual(expected, await connection.ExecuteAsync(Sql(field), parameters).ConfigureAwait(false), $"{provider}/{statement}");
+                Assert.AreEqual(expected, await connection.ExecuteAsync(statement, parameters).ConfigureAwait(false), $"{provider}/{parameters.StatusKey}");
                 if (expected == 0)
                 {
                     Assert.AreEqual("processing", await StatusAsync(connection, taskA).ConfigureAwait(false));
@@ -215,7 +225,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
                 }
                 else
                 {
-                    Assert.AreEqual(0, await connection.ExecuteAsync(Sql(field), parameters).ConfigureAwait(false));
+                    Assert.AreEqual(0, await connection.ExecuteAsync(statement, parameters).ConfigureAwait(false));
                     await connection.ExecuteAsync("UPDATE fn_reporting_export_task SET StatusKey='processing', LeaseId=@LeaseId, LeaseExpiresAtUtc=@Expiry WHERE Id=@Id",
                         new { Id = taskA, LeaseId = currentLeaseId, Expiry = now.AddMinutes(1) }).ConfigureAwait(false);
                 }
@@ -258,7 +268,8 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         Guid id,
         Guid tenantId,
         DateTime createdAtUtc) =>
-        connection.ExecuteAsync(Sql(provider == DatabaseProvider.SqlServer ? "InsertSqlServer" : "Insert"), new
+        connection.ExecuteAsync((provider == DatabaseProvider.SqlServer
+            ? ReportingExportTaskSql.InsertSqlServer : ReportingExportTaskSql.Insert).Text, new
         {
             Id = id,
             TenantId = tenantId,
@@ -292,7 +303,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         if (provider == DatabaseProvider.SqlServer)
         {
             var rows = await connection.QueryAsync<ClaimedRow>(
-                Sql("ClaimQueuedSqlServer"),
+                ReportingExportTaskSql.ClaimQueuedSqlServer.Text,
                 new { TenantId = tenantId, Now = now, LeaseId = leaseId, LeaseExpiresAtUtc = leaseExpiresAtUtc }).ConfigureAwait(false);
             var list = rows.AsList();
             return list.Count == 0 ? null : list[0].Id;
@@ -300,7 +311,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
 
         await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
         var ids = (await connection.QueryAsync<Guid>(
-            Sql("SelectClaimableIdsMySql"),
+            ReportingExportTaskSql.SelectClaimableIdsMySql.Text,
             new { TenantId = tenantId, Now = now },
             transaction).ConfigureAwait(false)).AsList();
         if (ids.Count == 0)
@@ -310,7 +321,7 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
         }
 
         await connection.ExecuteAsync(
-            Sql("ClaimByIdsMySql"),
+            ReportingExportTaskSql.ClaimByIdsMySql.Text,
             new { Ids = ids, TenantId = tenantId, Now = now, LeaseId = leaseId, LeaseExpiresAtUtc = leaseExpiresAtUtc },
             transaction).ConfigureAwait(false);
         await transaction.CommitAsync().ConfigureAwait(false);
@@ -326,11 +337,6 @@ internal static class ReportingExportTaskClaimPersistenceAssertions
     {
         public Guid Id { get; set; }
     }
-
-    /// <summary>读取实际生产 SQL，避免复制一份实现使集成测试失去约束作用。</summary>
-    private static string Sql(string field) => ((SqlStatement)typeof(ReportingModule).Assembly
-        .GetType("Full.NET.Modules.Reporting.Persistence.ReportingExportTaskSql", true)!
-        .GetField(field)!.GetValue(null)!).Text;
 
     /// <summary>创建标准 UUID 字节序的独立测试连接。</summary>
     private static DbConnection Connection(DatabaseProvider provider, string connectionString) => provider == DatabaseProvider.SqlServer

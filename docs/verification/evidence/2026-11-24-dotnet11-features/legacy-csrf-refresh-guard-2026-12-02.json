@@ -1,0 +1,31 @@
+{
+  "environment": "Windows Edge / SQL Server / Redis / API / Worker",
+  "before": {
+    "status": 403,
+    "problemCode": "identity.csrf_validation_failed",
+    "hasCsrfHeader": false,
+    "csrfCookieCount": 0,
+    "reportSha256": "ec557785030619645695085aadc2ca7bc2b609677b2d35d259ee4035878fb306"
+  },
+  "after": {
+    "refreshFailuresAtCheckpoint": 0,
+    "cases": [
+      {
+        "name": "密码登录轮换凭据后以新 SignalR 连接继续接收通知",
+        "status": "passed",
+        "durationMs": 62642
+      },
+      {
+        "name": "短期访问令牌在真实浏览器多标签 SignalR 连接中自动续签并守住注销与切租户边界",
+        "status": "failed",
+        "durationMs": 91642
+      }
+    ],
+    "remainingFailure": "first tab did not receive unread badge update after refresh",
+    "reportSha256": "bcb62bfb0b4d63f7a5d5e0b6bfb9b2046bf8614e803c870766e6a131e7d1b112"
+  },
+  "unitCasesPassed": {
+    "sharedClient": 54,
+    "vue": 30
+  }
+}

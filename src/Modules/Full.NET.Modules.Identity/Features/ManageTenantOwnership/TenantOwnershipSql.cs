@@ -5,6 +5,10 @@ namespace Full.NET.Modules.Identity.Features.ManageTenantOwnership;
 /// <summary>所有者职责与回执只写 Identity 自有表；最多读取两名 Owner 以拒绝歧义，不猜测历史目录字段。</summary>
 internal static class TenantOwnershipSql
 {
+    internal static readonly SqlStatement CountOwners = new("identity.tenant_ownership.count_owners", """
+        SELECT COUNT(1) FROM fn_identity_tenant_member WHERE TenantId = @TenantId AND MemberRole = 'Owner'
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
     internal static readonly SqlStatement OwnersSqlServer = new("identity.tenant_ownership.owners_sqlserver", """
         SELECT TOP (2) Id,TenantId,UserId,MemberRole,Status,CreatedAtUtc,UpdatedAtUtc,Version
         FROM fn_identity_tenant_member

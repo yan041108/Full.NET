@@ -199,15 +199,13 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
     private static IdentityProfileRecord ReadIdentityProfileRecord(DbDataReader reader) =>
         new()
         {
-            Id = reader.GetGuid(0),
-            ScopeKey = reader.GetString(1),
-            Username = reader.GetString(2),
-            DisplayName = reader.GetString(3),
-            IsActive = AotDataReaderExtensions.ReadBoolean(reader, 4),
-            PreferredLocale = reader.GetString(5),
-            ProfileVersion = AotDataReaderExtensions.ReadInt32(reader, 6),
-            MustChangePassword = AotDataReaderExtensions.ReadBoolean(reader, 7),
-            PasswordChangedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 8),
+            Username = reader.GetString(0),
+            DisplayName = reader.GetString(1),
+            IsActive = AotDataReaderExtensions.ReadBoolean(reader, 2),
+            PreferredLocale = reader.GetString(3),
+            ProfileVersion = AotDataReaderExtensions.ReadInt32(reader, 4),
+            MustChangePassword = AotDataReaderExtensions.ReadBoolean(reader, 5),
+            PasswordChangedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 6),
         };
 
     private static AccessSessionValidationRecord ReadAccessSessionValidationRecord(DbDataReader reader) =>

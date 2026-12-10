@@ -24,11 +24,38 @@ CREATE TABLE IF NOT EXISTS fn_reporting_export_task (
         CHECK (StatusKey IN ('processing', 'succeeded', 'failed')),
     CONSTRAINT CK_fn_reporting_export_task_FormatKey
         CHECK (FormatKey IN ('excel')),
-    CONSTRAINT CK_fn_reporting_export_task_VersionNumber CHECK (VersionNumber > 0)
+    CONSTRAINT CK_fn_reporting_export_task_VersionNumber CHECK (VersionNumber > 0),
+    KEY IX_fn_reporting_export_task_TenantId_CreatedAtUtc (TenantId, CreatedAtUtc DESC, Id),
+    KEY IX_fn_reporting_export_task_DefinitionId (TenantId, DefinitionId, CreatedAtUtc DESC)
 ) COMMENT='报表导出任务表' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE INDEX IX_fn_reporting_export_task_TenantId_CreatedAtUtc
-    ON fn_reporting_export_task (TenantId, CreatedAtUtc DESC, Id);
+-- 兼顾旧脚本在建表或建索引后中断。同名异构索引由 CREATE INDEX 明确拒绝。
+SET @IndexMatches = (
+    SELECT COUNT(*) = 3 AND MIN(NON_UNIQUE) = 1 AND MAX(NON_UNIQUE) = 1
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'TenantId:A,CreatedAtUtc:D,Id:A'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_reporting_export_task'
+      AND INDEX_NAME = 'IX_fn_reporting_export_task_TenantId_CreatedAtUtc'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE INDEX IX_fn_reporting_export_task_TenantId_CreatedAtUtc ON fn_reporting_export_task (TenantId, CreatedAtUtc DESC, Id)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;
 
-CREATE INDEX IX_fn_reporting_export_task_DefinitionId
-    ON fn_reporting_export_task (TenantId, DefinitionId, CreatedAtUtc DESC);
+SET @IndexMatches = (
+    SELECT COUNT(*) = 3 AND MIN(NON_UNIQUE) = 1 AND MAX(NON_UNIQUE) = 1
+        AND SUM(SUB_PART IS NOT NULL OR INDEX_TYPE <> 'BTREE' OR IS_VISIBLE <> 'YES') = 0
+        AND GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', COLLATION) ORDER BY SEQ_IN_INDEX SEPARATOR ',') = 'TenantId:A,DefinitionId:A,CreatedAtUtc:D'
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_reporting_export_task'
+      AND INDEX_NAME = 'IX_fn_reporting_export_task_DefinitionId'
+);
+SET @EnsureIndex = IF(@IndexMatches,
+    'SELECT 1',
+    'CREATE INDEX IX_fn_reporting_export_task_DefinitionId ON fn_reporting_export_task (TenantId, DefinitionId, CreatedAtUtc DESC)');
+PREPARE EnsureMigrationIndex FROM @EnsureIndex;
+EXECUTE EnsureMigrationIndex;
+DEALLOCATE PREPARE EnsureMigrationIndex;

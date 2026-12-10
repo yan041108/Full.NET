@@ -4,7 +4,7 @@
     "unit": {
       "project": "tests/Full.NET.UnitTests/Full.NET.UnitTests.csproj",
       "assembly": "tests/Full.NET.UnitTests/bin/Release/net11.0/Full.NET.UnitTests.dll",
-      "minimum": 9772,
+      "minimum": 9773,
       "timeout": "10m",
       "selections": {
         "otlp-signal-host": {
@@ -94,7 +94,7 @@
         },
         "identity-migration-seed-registration": {
           "filter": "FullyQualifiedName~IdentityMigrationSeedRegistrationTests",
-          "minimum": 2,
+          "minimum": 3,
           "timeout": "3m"
         },
         "reporting-cell-key-serialization": {
@@ -1474,6 +1474,11 @@
           "filter": "FullyQualifiedName~WorkflowCollaborationRequestApiTests.Workflow_windows_release_client_with_native_sql_server",
           "minimum": 1
         },
+        "workflow-linux-desktop-client": {
+          "filter": "FullyQualifiedName~WorkflowCollaborationRequestApiTests.Workflow_linux_release_client_with_sql_server",
+          "minimum": 1,
+          "timeout": "24m"
+        },
         "workflow-resource-deep-links-sql-server": {
           "filter": "FullyQualifiedName~WorkflowResourceDeepLinkApiTests.Resource_message_lookup_with_sql_server",
           "minimum": 1
@@ -2135,8 +2140,11 @@
       "143": {
         "filter": "FullyQualifiedName~Migration143NotificationsAnnouncementReceiptPermissionsRecoveryTests.MySql_|FullyQualifiedName~Migration143NotificationsAnnouncementReceiptPermissionsRecoveryTests.SqlServer_"
       },
+      "127": {
+        "filter": "FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
+      },
       "144": {
-        "filter": "FullyQualifiedName~Migration144NotificationsIntentAttachmentRecoveryTests.MySql_|FullyQualifiedName~Migration144NotificationsIntentAttachmentRecoveryTests.SqlServer_"
+        "filter": "FullyQualifiedName~Migration144NotificationsIntentAttachmentRecoveryTests.MySql_|FullyQualifiedName~Migration144NotificationsIntentAttachmentRecoveryTests.SqlServer_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
       },
       "145": {
         "filter": "FullyQualifiedName~Migration145SerialNumberRuleDisableApprovalPermissionRecoveryTests.MySql_|FullyQualifiedName~Migration145SerialNumberRuleDisableApprovalPermissionRecoveryTests.SqlServer_"
@@ -2203,6 +2211,18 @@
       },
       "216": {
         "filter": "FullyQualifiedName~Migration216IdentityOidcRecoveryTests.MySql_|FullyQualifiedName~Migration216IdentityOidcRecoveryTests.SqlServer_"
+      },
+      "180": {
+        "filter": "FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
+      },
+      "182": {
+        "filter": "FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
+      },
+      "195": {
+        "filter": "FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
+      },
+      "197": {
+        "filter": "FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.MySql_|FullyQualifiedName~StandaloneIndexMigrationRecoveryTests.SqlServer_"
       },
       "217": {
         "filter": "FullyQualifiedName~Migration217IdentityOidcSessionTests.MySql_|FullyQualifiedName~Migration217IdentityOidcSessionTests.SqlServer_"
@@ -2687,7 +2707,7 @@
         "timeout": "120m"
       },
       "infrastructure": {
-        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
+        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
         "minimum": 1015,
         "timeout": "60m"
       },
@@ -2715,7 +2735,7 @@
         "timeout": "15m"
       },
       "full": {
-        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
+        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
         "minimum": 2231,
         "timeout": "90m"
       },
@@ -2875,8 +2895,8 @@
       },
       "identity-oidc-browser-ui": {
         "filter": "FullyQualifiedName~IdentityBrowserUiTests",
-        "minimum": 6,
-        "minimumPassedOnTestcontainers": 6,
+        "minimum": 7,
+        "minimumPassedOnTestcontainers": 7,
         "timeout": "8m"
       },
       "workflow-collaboration-grants-browser": {
