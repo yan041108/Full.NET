@@ -463,12 +463,13 @@ function toProblem(error: unknown, fallbackKey: Parameters<typeof t>[0]): FullNe
       :title="editorMode === 'create' ? t('reportingDataSources.createTitle') : t('reportingDataSources.editTitle')"
       :saving="changing"
       :show-confirm="!editorBlocked && (editorMode === 'create' || !!editing)"
+      width="min(760px, calc(100vw - 32px))"
       confirm-test-id="reporting-data-source-editor-submit" v-on="{ 'confirm': editorControls.submit, 'update:open': editorControls.update }">
       <el-alert v-if="editorProblem" type="error" :title="editorProblem.title" :description="editorProblem.detail ?? editorProblem.code" :closable="false" />
       <el-button v-if="editorMode === 'edit' && (!editing || editorBlocked || editorProblem)" :disabled="changing" data-testid="reporting-data-source-detail-retry" v-on="{ 'click': editorControls.retry }">{{ t('reportingDataSources.retryDetail') }}</el-button>
       <el-alert v-if="editorBlocked" type="warning" :title="t('reportingDataSources.recoveryHint')" :closable="false" />
       <el-button v-if="editorBlocked" :disabled="changing" data-testid="reporting-data-source-create-recover" v-on="{ 'click': editorControls.recover }">{{ t('reportingDataSources.recoveryTitle') }}</el-button>
-      <el-form ref="editorFormRef" :model="editorForm" :disabled="changing || editorMode === 'edit' && !editing" label-width="140px">
+      <el-form ref="editorFormRef" :model="editorForm" :disabled="changing || editorMode === 'edit' && !editing" label-position="top" class="art-dialog-form-grid">
         <el-form-item :label="t('reportingDataSources.fieldName')" prop="name" required>
           <el-input :model-value="editorForm.name" v-on="{ 'update:modelValue': editorControls.name }"/>
         </el-form-item>
@@ -494,7 +495,7 @@ function toProblem(error: unknown, fallbackKey: Parameters<typeof t>[0]): FullNe
         <el-form-item :label="t('reportingDataSources.fieldUsername')" prop="username" required>
           <el-input :model-value="editorForm.username" v-on="{ 'update:modelValue': editorControls.username }"/>
         </el-form-item>
-        <el-form-item :label="t('reportingDataSources.fieldPassword')" prop="password" :required="editorMode === 'create'">
+        <el-form-item :label="t('reportingDataSources.fieldPassword')" prop="password" :required="editorMode === 'create'" class="art-dialog-form-grid__full">
           <el-input :model-value="editorForm.password" type="password" show-password v-on="{ 'update:modelValue': editorControls.password }"/>
         </el-form-item>
         <el-form-item :label="t('reportingDataSources.fieldTrustServerCertificate')">

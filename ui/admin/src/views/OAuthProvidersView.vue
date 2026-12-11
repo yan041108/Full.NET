@@ -332,16 +332,17 @@ onMounted(() => {
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('oauthProviders.createTitle') : t('oauthProviders.editTitle')"
       :saving="changing"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-width="140px" scroll-to-error>
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="art-dialog-form-grid">
         <ElFormItem v-if="editorMode === 'create'" :label="t('oauthProviders.fieldProviderKey')" prop="providerKey" required>
           <ElInput v-model.trim="editorForm.providerKey" maxlength="64" />
         </ElFormItem>
         <ElFormItem :label="t('oauthProviders.fieldDisplayName')" prop="displayName" required>
           <ElInput v-model.trim="editorForm.displayName" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldAuthority')" prop="authority" required>
+        <ElFormItem :label="t('oauthProviders.fieldAuthority')" prop="authority" required class="art-dialog-form-grid__full">
           <ElInput v-model.trim="editorForm.authority" maxlength="512" />
         </ElFormItem>
         <ElFormItem :label="t('oauthProviders.fieldClientId')" prop="clientId" required>
@@ -354,7 +355,7 @@ onMounted(() => {
         >
           <ElInput v-model="editorForm.clientSecret" type="password" show-password maxlength="1024" />
         </ElFormItem>
-        <ElFormItem :label="t('oauthProviders.fieldScopes')" prop="scopes">
+        <ElFormItem :label="t('oauthProviders.fieldScopes')" prop="scopes" class="art-dialog-form-grid__full">
           <ElInput v-model.trim="editorForm.scopes" maxlength="512" />
         </ElFormItem>
         <ElFormItem :label="t('oauthProviders.fieldRedirectPath')" prop="redirectPath">

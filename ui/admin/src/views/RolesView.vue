@@ -1275,7 +1275,7 @@ function toProblem(
     <el-dialog
       v-model="permissionsVisible"
       :title="t('roles.permissionsTitle')"
-      width="560px"
+      width="min(720px, calc(100vw - 32px))"
       class="roles-permissions-dialog"
       align-center
       destroy-on-close
@@ -1549,6 +1549,8 @@ function toProblem(
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  max-height: calc(100vh - 280px);
+  max-height: calc(100dvh - 280px);
   overflow-y: auto;
   padding-right: 4px;
 }

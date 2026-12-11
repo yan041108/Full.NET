@@ -381,10 +381,10 @@ onBeforeUnmount(() => viewportQuery?.removeEventListener?.('change', updateViewp
       :title="editorMode === 'create' ? t('paymentMerchantConfigs.createTitle') : t('paymentMerchantConfigs.editTitle')"
       :saving="changing"
       :confirm-label="text('confirm')" :cancel-label="text('close')" :confirm-disabled="changing" confirm-test-id="merchant-editor-confirm" trap-focus
-      width="min(560px, calc(100vw - 32px))" @update:open="closeEditor"
+      width="min(860px, calc(100vw - 32px))" @update:open="closeEditor"
       @confirm="saveEditor"
     >
-      <el-form ref="editorFormRef" label-position="top" :disabled="changing">
+      <el-form ref="editorFormRef" label-position="top" :disabled="changing" class="art-dialog-form-grid">
         <el-form-item :label="t('paymentMerchantConfigs.fieldTenantId')">
           <el-input v-model="editorForm.tenantId" :readonly="editorMode === 'edit'" data-testid="merchant-editor-tenant" />
         </el-form-item>
@@ -406,16 +406,16 @@ onBeforeUnmount(() => viewportQuery?.removeEventListener?.('change', updateViewp
         <el-form-item v-if="!isAlipayPage" :label="t('paymentMerchantConfigs.fieldCertificateSerialNo')" required>
           <el-input v-model="editorForm.certificateSerialNo" />
         </el-form-item>
-        <el-form-item :label="t('paymentMerchantConfigs.fieldNotifyUrl')" required>
+        <el-form-item :label="t('paymentMerchantConfigs.fieldNotifyUrl')" required class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.notifyUrl" />
         </el-form-item>
-        <el-form-item v-if="isAlipayPage" :label="t('paymentMerchantConfigs.fieldReturnUrl')" required>
+        <el-form-item v-if="isAlipayPage" :label="t('paymentMerchantConfigs.fieldReturnUrl')" required class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.returnUrl" />
         </el-form-item>
-        <el-form-item v-if="!isAlipayPage" :label="t('paymentMerchantConfigs.fieldApiV3Key')">
+        <el-form-item v-if="!isAlipayPage" :label="t('paymentMerchantConfigs.fieldApiV3Key')" class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.apiV3Key" type="password" show-password data-testid="merchant-editor-secret" />
         </el-form-item>
-        <el-form-item :label="t('paymentMerchantConfigs.fieldPrivateKey')">
+        <el-form-item :label="t('paymentMerchantConfigs.fieldPrivateKey')" class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.privateKeyPem" type="textarea" :rows="4" />
         </el-form-item>
         <el-form-item :label="t('paymentMerchantConfigs.fieldDefault')">

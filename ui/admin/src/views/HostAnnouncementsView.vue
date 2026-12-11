@@ -995,19 +995,21 @@ function toProblem(
       :cancel-label="t('users.cancel')"
       confirm-test-id="host-announcements-editor-submit"
       :show-confirm="editorMode === 'create' ? canCreate : canUpdate"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
       <el-form
         ref="editorFormRef"
         data-testid="host-announcements-editor-form"
         :model="editorForm"
-        label-width="96px"
-        class="host-announcements-editor-form"
+        label-position="top"
+        class="host-announcements-editor-form art-dialog-form-grid"
       >
         <el-form-item
           :label="t('hostAnnouncements.fieldTitle')"
           prop="title"
           required
+          class="art-dialog-form-grid__full"
           :error="fieldErrors.title || undefined"
         >
           <el-input
@@ -1103,6 +1105,7 @@ function toProblem(
           :label="t('hostAnnouncements.fieldContent')"
           prop="content"
           required
+          class="art-dialog-form-grid__full"
           :error="fieldErrors.content || undefined"
         >
           <el-input

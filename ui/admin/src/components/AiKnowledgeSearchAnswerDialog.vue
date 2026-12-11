@@ -75,7 +75,7 @@ onUnmounted(clear);
     <ElAlert :title="tr('answerHint')" type="warning" :closable="false" />
     <p class="answer-question">{{ target.question }}</p>
     <label for="search-answer-session">{{ tr('answerSession') }}</label>
-    <ElSelect id="search-answer-session" v-model="sessionId" :teleported="false" :disabled="busy" :aria-label="tr('answerSession')" data-testid="answer-session">
+    <ElSelect id="search-answer-session" v-model="sessionId" :disabled="busy" :aria-label="tr('answerSession')" data-testid="answer-session">
       <ElOption v-for="row in rows" :key="row.id" :value="row.id" :label="row.title + ' · ' + row.modelName" />
     </ElSelect>
     <div class="answer-actions"><ElButton :disabled="busy || page <= 1" @click="load(page - 1)">{{ tr('answerPrevious') }}</ElButton>

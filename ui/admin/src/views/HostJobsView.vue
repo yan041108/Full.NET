@@ -891,14 +891,15 @@ function toProblem(
       :cancel-label="t('users.cancel')"
       confirm-test-id="host-jobs-editor-submit"
       :show-confirm="editorMode === 'create' ? canCreate : canUpdate"
+      width="min(880px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
       <el-form
         ref="editorFormRef"
         data-testid="host-jobs-editor-form"
         :model="editorForm"
-        label-width="120px"
-        class="host-jobs-editor-form"
+        label-position="top"
+        class="host-jobs-editor-form art-dialog-form-grid"
       >
         <!-- 任务键（创建时可输入） -->
         <el-form-item
@@ -932,7 +933,7 @@ function toProblem(
             </el-select>
           </el-form-item>
 
-          <el-form-item :label="t('hostJobs.fieldHttpHeaders')">
+          <el-form-item :label="t('hostJobs.fieldHttpHeaders')" class="art-dialog-form-grid__full">
             <div class="host-jobs-header-editor">
               <div
                 v-for="(row, index) in editorForm.httpHeaders"
@@ -959,7 +960,7 @@ function toProblem(
             </div>
           </el-form-item>
 
-          <el-form-item :label="t('hostJobs.fieldSecretHeaders')">
+          <el-form-item :label="t('hostJobs.fieldSecretHeaders')" class="art-dialog-form-grid__full">
             <p class="host-jobs-field-hint">{{ t('hostJobs.fieldSecretHeadersHint') }}</p>
             <div class="host-jobs-header-editor">
               <div
@@ -1004,7 +1005,7 @@ function toProblem(
         </el-form-item>
 
         <!-- 描述 -->
-        <el-form-item :label="t('hostJobs.fieldDescription')">
+        <el-form-item :label="t('hostJobs.fieldDescription')" class="art-dialog-form-grid__full">
           <el-input
             v-model="editorForm.description"
             :placeholder="t('hostJobs.fieldDescription')"

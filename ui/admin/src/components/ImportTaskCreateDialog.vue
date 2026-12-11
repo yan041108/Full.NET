@@ -158,6 +158,7 @@ function acknowledgeUnknown(): void {
 <template>
   <ArtFormDialog :open="open && !closed" :title="t('importExportTasks.addTask')" :saving="busy" :show-confirm="canCreate() && !requiresReview"
     :confirm-disabled="!selectedWorksheet || !selectedFile"
+    width="min(760px, calc(100vw - 32px))"
     :confirm-label="t('importCreate.submit')" :cancel-label="t('common.cancel')" confirm-test-id="import-create-submit"
     v-on="{ 'update:open': controls.close, confirm: controls.submit }">
     <ElAlert v-if="catalogProblem" data-testid="import-create-catalog-problem" type="error" :closable="false" :title="catalogProblem.title" :description="catalogProblem.code" />

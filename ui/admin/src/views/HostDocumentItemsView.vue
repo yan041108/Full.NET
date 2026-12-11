@@ -1226,13 +1226,15 @@ async function loadVersionHistory(): Promise<void> {
       :confirm-label="t('hostDocumentItems.save')"
       :cancel-label="t('hostDocumentItems.cancel')"
       confirm-test-id="host-document-item-save"
+      width="min(720px, calc(100vw - 32px))"
       @confirm="confirmEdit"
       @cancel="cancelEdit"
     >
-      <el-form label-width="96px" class="host-document-items-view__editor-form" @submit.prevent>
+      <el-form label-position="top" class="host-document-items-view__editor-form art-dialog-form-grid" @submit.prevent>
         <el-form-item
           :label="t('hostDocumentItems.titleLabel')"
           required
+          class="art-dialog-form-grid__full"
           :error="editTitleError || undefined"
         >
           <el-input
@@ -1241,10 +1243,10 @@ async function loadVersionHistory(): Promise<void> {
             @update:model-value="editTitleError = ''"
           />
         </el-form-item>
-        <el-form-item :label="t('hostDocumentItems.descriptionLabel')">
+        <el-form-item :label="t('hostDocumentItems.descriptionLabel')" class="art-dialog-form-grid__full">
           <el-input v-model="editDescription" data-testid="host-document-item-edit-description" type="textarea" :rows="3" />
         </el-form-item>
-        <el-alert :title="t('hostDocumentItems.clearMetadataHint')" type="info" :closable="false" />
+        <el-alert class="art-dialog-form-grid__full" :title="t('hostDocumentItems.clearMetadataHint')" type="info" :closable="false" />
         <el-form-item :label="t('hostDocumentItems.categoryLabel')">
           <el-select v-model="editCategoryId" clearable data-testid="host-document-item-edit-category" @clear="editCategoryId = null">
             <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.id" />
@@ -1252,7 +1254,7 @@ async function loadVersionHistory(): Promise<void> {
         </el-form-item>
         <el-form-item :label="t('hostDocumentItems.thumbnailLabel')"><el-input v-model="editThumbnail" clearable data-testid="host-document-item-edit-thumbnail" /></el-form-item>
         <el-form-item :label="t('hostDocumentItems.sortLabel')"><el-input-number v-model="editSort" :precision="0" :min="-2147483648" :max="2147483647" data-testid="host-document-item-edit-sort" /></el-form-item>
-        <el-form-item :label="t('hostDocumentItems.tagsLabel')">
+        <el-form-item :label="t('hostDocumentItems.tagsLabel')" class="art-dialog-form-grid__full">
           <el-select
             v-model="editTagIds"
             data-testid="host-document-item-edit-tags"

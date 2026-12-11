@@ -1,6 +1,6 @@
 # Ubuntu 产品部署与数据保留
 
-2026-12-09 当前应用版本为 `20261209-net11`。API、Worker、Migrator 使用 .NET 11 Linux JIT 制品，常驻容器实际运行 .NET / ASP.NET Core 11.0.1；本轮发布与验收见第 10 节。
+当前后端应用版本为 `20261211-update`，当前前端版本为 `20261211-form-validation`。API、Worker、Migrator 使用 .NET 11 Linux JIT 制品，常驻容器实际运行 .NET / ASP.NET Core 11.0.1；最近一轮发布与验收见第 16 节，.NET 11 首发见第 10 节。
 
 本文记录项目所有者于 2026-11-07 批准的部署方案，以及实际完成的基础设施和内网应用发布。核心要求：**日常更新只更新程序和执行经审查的增量迁移，必须保留运行数据，不得重建业务库或重新初始化。** 公网域名尚未提供，本轮只开放内网 HTTPS。
 
@@ -370,3 +370,37 @@ Vue 类型检查、生产构建及登录/路由相关 41 项回归测试通过�
 - 原账号及密码指纹、397 条账本和所有历史 Key Ring 文件摘要保持一致。基础设施持久化检查、发布前后本地备份均通过。
 
 最终发布目录为 `/srv/fullnet/releases/20261210-update-r2/`，保留镜像、更新后的 Chart、前端、来源摘要、预览/执行回执、测试及数据保留记录。首次发布回执对应应用安装时的 Chart，后续副本分散修复属于两个角色的独立 Helm 更新，最终运行状态以 `runtime-evidence/` 为准。前端回退路径保存在 `previous-frontend.txt`；本批变更前的已用环境配置位于 `/etc/fullnet/release/history/20261210-update/`，不要把失败候选的配置当成已验证版本。容量继续保持 `Capacity-not-verified`。
+
+## 15. 2026-12-11 正常更新发布
+
+当前发布版本为 `20261211-update`，源码基线为 `0d51e9a647b5bab10e03035011841358da310a17`，构建开始时工作区干净，任务快照为 `release-20261211`。本轮重新构建 Vue 与 .NET 11 API、Worker、Migrator，使用 SDK 11.0.100、Linux x64 框架依赖 JIT，以及已校验的 .NET 11.0.1 基础运行时。沿用现有数据目录、生产配置、证书和 Key Ring。
+
+发布步骤为：完成本地备份，构建并检查制品，将三个 OCI 镜像导入两节点并登记摘要别名，保存原 values，冻结 Chart/values/镜像摘要预览，按 Migrator → Worker → API 滚动更新，最后原子切换 Vue 的 `current-web`。发布执行与冻结预览一致；Migrator 执行 0 条新脚本，迁移账本仍为 397 条，未执行 Seed、建库或重新初始化。
+
+本轮验证结果如下。
+
+- Vue 类型检查、生产构建、35 项相关前端测试和 1 项选定 Helm 模板约束检查通过；三个 .NET 角色发布成功，未运行全量测试。
+- API/Worker 各 2/2 就绪，四个常驻宿主健康核验通过并封存；两个节点各有一个 API 和一个 Worker。两个节点均 Ready，系统无失败 unit。
+- 真实 Edge 验证 HTTPS CA/IP、匿名访问拒绝、登录落点、工作台刷新、租户列表读取、桌面与移动布局、Secure Cookie、SignalR JSON 握手及原 S3 探针文件读取通过，未进入 404 状态页。两个跨节点 API 上游分别通过网关登录和受保护读取。
+- 原账号及密码指纹、397 条迁移账本和所有历史 Key Ring 文件摘要与发布前一致，基础设施持久化检查通过。租户身份初始化写入、邮件发送及跨节点缓存失效实验未在本轮重跑，既有实验记录见前文。
+
+发布目录为 `/srv/fullnet/releases/20261211-update/`，保留三个 OCI、Chart、前端、`source-manifest.json`、冻结预览、执行回执、`verification/` 和封存的 `runtime-evidence/`。前端回退目标见 `previous-frontend.txt`，更新前配置见 `/etc/fullnet/release/history/20261211-update/`。回退应用时先核对迁移与契约影响，不恢复旧数据库覆盖新业务数据；本轮无新增迁移。冗余 publish tar 与镜像打包缓存已清理，恢复所需镜像保留。
+
+本轮发布前备份为 `/var/backups/fullnet/20261210T163354Z-7r2Iv8/`，发布后备份为 `/var/backups/fullnet/20261210T164205Z-DbccX8/`。目录时间使用 UTC，均对应北京时间 12 月 11 日。仍为同一物理宿主机上的本地备份，异地备份待接入；入口继续使用内网 HTTPS 和私有 CA，容量保持 `Capacity-not-verified`。
+
+## 16. 2026-12-11 前端表单校验与弹窗排版发布
+
+当前前端版本为 `20261211-form-validation`。本批仅发布 Vue 生产构建，后端源码相对已部署版本无变化，API、Worker、Migrator 继续使用 `20261211-update` 的 .NET 11 镜像，未重新构建、未执行迁移与 Seed。源码基线为 `0d51e9a647b5bab10e03035011841358da310a17`，构建开始时工作区含 19 个 `ui/admin` 改动（表单客户端校验补全、弹窗内容区最大高度与 1 行 2 列排版、租户身份初始化对话框），任务快照为 `frontend-form-validation-20261211`，改动清单写入发布目录 `source-manifest.json`。
+
+发布前的类型检查与生产构建通过；针对本次改动视图的 30 个测试文件共 370 项，336 项通过、34 项失败。用 HEAD 版本视图文件复跑同一批失败仍为 34 项，确认属预存失败（`RegistrationWaysView`、`RolesView.members`、`HostDocumentItemsShare.lifecycle`、`HostDocumentItemsView` 的既有用例），与本次改动无关；该结论不代表全量业务回归通过。
+
+发布步骤为：先完成本地备份并核对 `COMPLETE`，将 `ui/admin/dist` 打包（592 个文件、`frontend.tar.gz` SHA-256 已记录）传到主节点新目录，按目录 755、文件 644 解包，保存前一前端路径后原子切换 `current-web`。未调用首次安装、Migrator、Baseline 或服务重启。
+
+- 发布前备份 `/var/backups/fullnet/20261211T013541Z-buiima/` 含 `COMPLETE` 和 `SHA256SUMS`。
+- 前端目录为 `/srv/fullnet/releases/20261211-form-validation/frontend/`，`previous-frontend.txt` 指向 `/srv/fullnet/releases/20261211-update/frontend`。
+- 线上核对：HTTPS 经私有 CA 与 IP 校验返回 200，服务端实际 `index.html` 摘要与本地构建一致，匿名 `/api/v1/me` 返回 401，NGINX 配置检查通过。
+- Edge 真实验收完成登录落点、主导航、桌面 1440×900 与移动 390×844 布局、Secure Cookie、SignalR JSON 握手、新建 S3 探针文件上传与读取；未进入 404 状态页，无未处理页面异常。
+- 原 2026-11-07 上传的探针文件仍可读取（62 字节，内容前缀一致）；两个跨节点 API 上游分别通过网关来源登录、Secure 刷新 Cookie 与受保护读取。
+- 迁移账本保持 397 条，管理员账号及密码指纹、全部历史 Data Protection Key Ring 摘要与发布前一致；4 个常驻 Pod 1/1 就绪、两节点 Ready、`systemctl --failed` 为空。
+
+验收证据 `result-prepare.json`、`historical-file-check.json`、`gateway-upstreams.json`、`data-after.txt`、桌面/移动截图与 `SHA256SUMS` 封存于发布目录 `verification/`。回退时核对该目录 `previous-frontend.txt` 并再次原子切换；本轮无新增迁移，回退不涉及数据库。容量继续保持 `Capacity-not-verified`，公网入口、集中日志告警与异地备份仍未接入。

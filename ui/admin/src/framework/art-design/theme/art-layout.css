@@ -760,6 +760,67 @@
   user-select: none;
 }
 
+/* 弹层内容过多时在弹窗内部滚动，避免把页面撑破；同时保证窄屏不横向溢出 */
+.el-dialog {
+  max-width: calc(100vw - 32px);
+}
+
+.el-dialog .el-dialog__body {
+  max-height: calc(100vh - 220px);
+  max-height: calc(100dvh - 220px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 未居中的弹窗仍带 Element Plus 默认外边距（15vh 上边距 + 50px 下边距），
+   限高需额外扣除，否则页脚仍会落到视口之外 */
+.el-dialog:not(.is-align-center) .el-dialog__body {
+  max-height: calc(85vh - 170px);
+  max-height: calc(85dvh - 170px);
+}
+
+.el-dialog .el-dialog__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.el-dialog .el-dialog__body::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--el-border-color);
+}
+
+.el-dialog .el-dialog__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-height: 720px) {
+  .el-dialog .el-dialog__body {
+    max-height: calc(100vh - 150px);
+    max-height: calc(100dvh - 150px);
+  }
+}
+
+/* 弹窗内表单两列排版：字段成对展示，窄屏回退单列 */
+.art-dialog-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  align-items: start;
+}
+
+.art-dialog-form-grid > .el-form-item {
+  margin-bottom: 18px;
+}
+
+.art-dialog-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .art-dialog-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .users-editor-dialog.is-draggable .users-editor-dialog__header {
   cursor: move;
 }

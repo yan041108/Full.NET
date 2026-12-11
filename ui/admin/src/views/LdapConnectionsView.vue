@@ -539,9 +539,10 @@ onMounted(() => {
       :title="editorMode === 'create' ? t('ldapConnections.createTitle') : t('ldapConnections.editTitle')"
       :saving="changing"
       confirm-test-id="ldap-connections-editor-submit"
+      width="min(860px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error>
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="art-dialog-form-grid">
         <ElFormItem v-if="editorMode === 'create'" :label="t('ldapConnections.fieldTenantId')" prop="tenantId">
           <ElInput v-model="editorForm.tenantId" :placeholder="t('ldapConnections.hostScopeHint')" />
         </ElFormItem>
@@ -554,19 +555,17 @@ onMounted(() => {
         <ElFormItem :label="t('ldapConnections.fieldPort')" prop="port" required>
           <ElInput v-model="editorForm.port" maxlength="5" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldUseTls')">
-          <ElSwitch v-model="editorForm.useTls" />
-        </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldBaseDn')" prop="baseDn" required>
+        <ElFormItem :label="t('ldapConnections.fieldBaseDn')" prop="baseDn" required class="art-dialog-form-grid__full">
           <ElInput v-model="editorForm.baseDn" maxlength="512" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldBindDn')" prop="bindDn" required>
+        <ElFormItem :label="t('ldapConnections.fieldBindDn')" prop="bindDn" required class="art-dialog-form-grid__full">
           <ElInput v-model="editorForm.bindDn" maxlength="512" />
         </ElFormItem>
         <ElFormItem
           :label="editorMode === 'create' ? t('ldapConnections.fieldBindPassword') : t('ldapConnections.fieldBindPasswordOptional')"
           prop="bindPassword"
           :required="editorMode === 'create'"
+          class="art-dialog-form-grid__full"
         >
           <ElInput v-model="editorForm.bindPassword" type="password" show-password />
         </ElFormItem>
@@ -582,8 +581,11 @@ onMounted(() => {
         <ElFormItem :label="t('ldapConnections.fieldDepartmentCodeAttribute')" prop="departmentCodeAttribute">
           <ElInput v-model="editorForm.departmentCodeAttribute" maxlength="128" />
         </ElFormItem>
-        <ElFormItem :label="t('ldapConnections.fieldSyncSearchBaseDn')" prop="syncSearchBaseDn" required>
+        <ElFormItem :label="t('ldapConnections.fieldSyncSearchBaseDn')" prop="syncSearchBaseDn" required class="art-dialog-form-grid__full">
           <ElInput v-model="editorForm.syncSearchBaseDn" maxlength="512" />
+        </ElFormItem>
+        <ElFormItem :label="t('ldapConnections.fieldUseTls')">
+          <ElSwitch v-model="editorForm.useTls" />
         </ElFormItem>
         <ElFormItem :label="t('ldapConnections.status')">
           <ElSwitch v-model="editorForm.isEnabled" />

@@ -571,11 +571,12 @@ onMounted(async () => {
       :title="editorMode === 'create' ? t('registrationWays.createTitle') : t('registrationWays.editTitle')"
       :saving="changing"
       confirm-test-id="registration-ways-editor-submit"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="registration-ways-editor-form">
-        <ElAlert :title="t('registrationWays.dialogHelp')" type="info" :closable="false" show-icon class="registration-ways-editor-help" />
-        <ElFormItem :label="t('registrationWays.fieldTenantId')" prop="tenantId" required>
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="registration-ways-editor-form art-dialog-form-grid">
+        <ElAlert :title="t('registrationWays.dialogHelp')" type="info" :closable="false" show-icon class="registration-ways-editor-help art-dialog-form-grid__full" />
+        <ElFormItem :label="t('registrationWays.fieldTenantId')" prop="tenantId" required class="art-dialog-form-grid__full">
           <ElInput v-if="editorMode === 'create'" v-model="editorForm.tenantId" :placeholder="t('registrationWays.tenantIdPlaceholder')" autocomplete="off" />
           <ElInput v-else :model-value="editorForm.tenantId" disabled />
           <div v-if="editorMode === 'edit'" class="registration-ways-editor-hint">{{ t('registrationWays.tenantIdImmutable') }}</div>
@@ -600,10 +601,10 @@ onMounted(async () => {
         <ElFormItem :label="t('registrationWays.fieldSortOrder')" prop="sortOrder">
           <ElInputNumber v-model="editorForm.sortOrder" :min="0" step-strictly controls-position="right" />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.fieldRemark')" prop="remark">
+        <ElFormItem :label="t('registrationWays.fieldRemark')" prop="remark" class="art-dialog-form-grid__full">
           <ElInput v-model="editorForm.remark" type="textarea" :rows="3" :maxlength="maxRemarkLength" show-word-limit />
         </ElFormItem>
-        <ElFormItem :label="t('registrationWays.status')" prop="isEnabled">
+        <ElFormItem :label="t('registrationWays.status')" prop="isEnabled" class="art-dialog-form-grid__full">
           <ElSwitch v-model="editorForm.isEnabled" :active-text="t('registrationWays.statusEnabled')" :inactive-text="t('registrationWays.statusDisabled')" />
         </ElFormItem>
       </ElForm>

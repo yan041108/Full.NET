@@ -776,14 +776,15 @@ function toProblem(
       :cancel-label="t('users.cancel')"
       confirm-test-id="config-entries-editor-submit"
       :show-confirm="editorMode === 'create' ? canCreate : canUpdate"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
       <el-form
         ref="editorFormRef"
         data-testid="config-entries-editor-form"
         :model="editorForm"
-        label-width="96px"
-        class="config-entries-editor-form"
+        label-position="top"
+        class="config-entries-editor-form art-dialog-form-grid"
       >
         <el-form-item
           v-if="editorMode === 'create'"
@@ -843,6 +844,7 @@ function toProblem(
           :label="t('configEntries.valueLabel')"
           prop="value"
           required
+          class="art-dialog-form-grid__full"
           :error="fieldErrors.value || undefined"
         >
           <el-input
@@ -876,7 +878,7 @@ function toProblem(
         </el-form-item>
 
         <!-- 对齐 Admin.NET：备注（textarea） -->
-        <el-form-item :label="t('configEntries.remark')">
+        <el-form-item :label="t('configEntries.remark')" class="art-dialog-form-grid__full">
           <el-input
             v-model="editorForm.description"
             :placeholder="t('configEntries.remarkPlaceholder')"

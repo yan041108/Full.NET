@@ -258,9 +258,10 @@ onMounted(() => {
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('k3cloudConnections.createTitle') : t('k3cloudConnections.editTitle')"
       :saving="saving"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-width="120px" scroll-to-error>
+      <ElForm ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="art-dialog-form-grid">
         <ElFormItem :label="t('k3cloudConnections.fieldName')" prop="name" required>
           <ElInput v-model="editorForm.name" maxlength="128" />
         </ElFormItem>
@@ -273,7 +274,7 @@ onMounted(() => {
         <ElFormItem :label="t('k3cloudConnections.fieldUsername')" prop="username" required>
           <ElInput v-model="editorForm.username" maxlength="64" autocomplete="off" />
         </ElFormItem>
-        <ElFormItem :label="t('k3cloudConnections.fieldPassword')" prop="password" :required="editorMode === 'create'">
+        <ElFormItem :label="t('k3cloudConnections.fieldPassword')" prop="password" :required="editorMode === 'create'" class="art-dialog-form-grid__full">
           <ElInput v-model="editorForm.password" type="password" show-password autocomplete="new-password" />
         </ElFormItem>
         <ElFormItem :label="t('k3cloudConnections.fieldLcid')" prop="lcid">

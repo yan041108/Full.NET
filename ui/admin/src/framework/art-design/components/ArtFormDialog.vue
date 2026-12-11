@@ -131,5 +131,7 @@ function containTab(event: KeyboardEvent): void {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 </style>

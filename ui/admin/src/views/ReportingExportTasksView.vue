@@ -760,7 +760,7 @@ function markCancelUnconfirmed(): void {
       :model-value="createDialogVisible"
       v-on="{ 'update:modelValue': createControls.update }"
       :title="regeneration ? recoveryText('title') : t('reportingExportTasks.createTitle')"
-      width="min(520px, calc(100vw - 32px))"
+      width="min(720px, calc(100vw - 32px))"
     >
       <ElAlert v-if="definitionsProblem" data-testid="reporting-export-definitions-problem" type="error" :closable="false" :title="definitionsProblem.title" :description="definitionsProblem.code" />
       <PermissionGate v-if="!regeneration" code="reporting.published_definitions.read"><ElButton data-testid="reporting-export-definitions-refresh" :disabled="busy" v-on="{ click: createControls.refresh }">{{ t('reportingExportTasks.refreshDefinitions') }}</ElButton></PermissionGate>
@@ -773,8 +773,8 @@ function markCancelUnconfirmed(): void {
         <p>{{ recoveryText('version') }} {{ regeneration.versionNumber }}</p>
         <ElTable :data="[...regeneration.parameters]"><ElTableColumn prop="parameterKey" :label="t('reportingExportTasks.parameterKey')" /><ElTableColumn :label="t('reportingExportTasks.parameterValue')"><template #default="{ row }"><span class="regeneration-parameter-value">{{ row.value === null ? recoveryText('nullValue') : row.value === '' ? recoveryText('emptyValue') : row.value }}</span></template></ElTableColumn></ElTable>
       </div>
-      <ElForm v-else label-width="120px">
-        <ElFormItem :label="t('reportingExportTasks.fieldDefinition')" required>
+      <ElForm v-else label-position="top" class="art-dialog-form-grid">
+        <ElFormItem :label="t('reportingExportTasks.fieldDefinition')" required class="art-dialog-form-grid__full">
           <ElSelect
             :model-value="selectedDefinitionVersionKey"
             filterable remote :remote-method="loadDefinitions"

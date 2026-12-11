@@ -547,9 +547,10 @@ onMounted(load);
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('aiModelConfigs.createTitle') : t('aiModelConfigs.editTitle')"
       :confirm-loading="changing"
+      width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <el-form ref="editorFormRef" :model="editorForm" label-width="120px">
+      <el-form ref="editorFormRef" :model="editorForm" label-position="top" class="art-dialog-form-grid">
         <el-form-item :label="t('aiModelConfigs.fieldTenantId')">
           <el-input v-model="editorForm.tenantId" :disabled="editorMode === 'edit'" />
         </el-form-item>
@@ -566,13 +567,13 @@ onMounted(load);
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('aiModelConfigs.fieldEndpoint')" required>
-          <el-input v-model="editorForm.endpointBaseUrl" />
-        </el-form-item>
         <el-form-item :label="t('aiModelConfigs.fieldModelId')" required>
           <el-input v-model="editorForm.modelId" />
         </el-form-item>
-        <el-form-item :label="t('aiModelConfigs.fieldApiKey')">
+        <el-form-item :label="t('aiModelConfigs.fieldEndpoint')" required class="art-dialog-form-grid__full">
+          <el-input v-model="editorForm.endpointBaseUrl" />
+        </el-form-item>
+        <el-form-item :label="t('aiModelConfigs.fieldApiKey')" class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.apiKey" type="password" show-password autocomplete="new-password" />
         </el-form-item>
         <el-form-item
@@ -600,6 +601,7 @@ onMounted(load);
       v-model:open="quotaEditorOpen"
       :title="t('aiModelConfigs.quotaEditTitle')"
       :confirm-loading="changing"
+      width="min(640px, calc(100vw - 32px))"
       @confirm="submitQuotaEditor"
     >
       <el-form ref="quotaFormRef" :model="quotaForm" label-width="140px">

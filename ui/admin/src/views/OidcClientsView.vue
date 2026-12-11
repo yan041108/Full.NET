@@ -495,22 +495,23 @@ onMounted(() => {
       :confirm-label="editorMode === 'create' ? t('oidcClients.create') : t('oidcClients.save')"
       :saving="changing"
       confirm-test-id="oidc-clients-editor-submit"
+      width="min(860px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
-      <el-form ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="oidc-clients-editor-form">
+      <el-form ref="editorFormRef" :model="editorForm" :rules="editorRules" label-position="top" scroll-to-error class="oidc-clients-editor-form art-dialog-form-grid">
         <el-form-item v-if="editorMode === 'create'" :label="t('oidcClients.fieldClientId')" prop="clientId" required>
           <el-input v-model="editorForm.clientId" translate="no" maxlength="128" />
         </el-form-item>
         <el-form-item :label="t('oidcClients.fieldDisplayName')" prop="displayName" required>
           <el-input v-model="editorForm.displayName" maxlength="128" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldRedirectUris')" prop="redirectUrisText" required>
+        <el-form-item :label="t('oidcClients.fieldRedirectUris')" prop="redirectUrisText" required class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.redirectUrisText" type="textarea" :rows="3" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldPostLogoutRedirectUris')" prop="postLogoutRedirectUrisText">
+        <el-form-item :label="t('oidcClients.fieldPostLogoutRedirectUris')" prop="postLogoutRedirectUrisText" class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.postLogoutRedirectUrisText" type="textarea" :rows="2" />
         </el-form-item>
-        <el-form-item :label="t('oidcClients.fieldScopes')" prop="scopesText" required>
+        <el-form-item :label="t('oidcClients.fieldScopes')" prop="scopesText" required class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.scopesText" type="textarea" :rows="3" />
         </el-form-item>
         <el-form-item v-if="editorMode === 'create'" :label="t('oidcClients.fieldIsConfidential')">
@@ -521,7 +522,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item :label="t('oidcClients.requireMfa')"><el-switch v-model="editorForm.requireMfa" /></el-form-item>
         <el-form-item :label="t('oidcClients.backchannelLogoutUri')" prop="backchannelLogoutUri"><el-input v-model="editorForm.backchannelLogoutUri" translate="no" /></el-form-item>
-        <el-form-item :label="t('oidcClients.fieldResourceAudience')" prop="resourceAudience">
+        <el-form-item :label="t('oidcClients.fieldResourceAudience')" prop="resourceAudience" class="art-dialog-form-grid__full">
           <el-input v-model="editorForm.resourceAudience" translate="no" maxlength="256" />
         </el-form-item>
       </el-form>
