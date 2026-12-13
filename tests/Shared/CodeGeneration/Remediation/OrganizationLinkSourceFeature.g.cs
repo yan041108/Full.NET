@@ -60,7 +60,7 @@ internal sealed partial class OrganizationLinkSourceQueryService(
                     "AND TenantId = @TenantId");
                 var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                         countStatement,
-                        GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize), filter),
+                        GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize, databaseOptions.Value.Provider), filter),
                         cancellationToken)
                     .ConfigureAwait(false);
                 var baseStatement = databaseOptions.Value.Provider switch
@@ -80,7 +80,7 @@ internal sealed partial class OrganizationLinkSourceQueryService(
                     .QueryAsync<OrganizationLinkSourceRecord>(
                         listStatement,
                         GeneratedTenantDataScopeComposer.MergeParameters(
-                            query.Parameters(offset, pageSize),
+                            query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                             filter),
                         cancellationToken)
                     .ConfigureAwait(false);

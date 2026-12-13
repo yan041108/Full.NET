@@ -38,12 +38,15 @@ param(
 
     [switch] $ReportingOutputCutover,
 
-    [ValidateSet('SqlServer', 'MySql')] [string] $ReportingDatabaseProvider,
+    [ValidateSet('SqlServer', 'MySql', 'PostgreSql', 'Oracle')] [string] $ReportingDatabaseProvider,
     [string] $ReportingDatabaseServer,
     [string] $ReportingDatabaseName,
     [string] $ReportingMySqlLoginPath,
     [string] $ReportingMySqlCaFile,
-    [ValidateRange(1, 65535)] [int] $ReportingMySqlPort = 3306
+    [ValidateRange(1, 65535)] [int] $ReportingMySqlPort = 3306,
+    [string] $ReportingRelationalQueryTool,
+    [ValidateRange(0, 65535)] [int] $ReportingRelationalPort,
+    [string] $ReportingOracleSchema
 )
 
 Set-StrictMode -Version Latest
@@ -170,7 +173,8 @@ if ($ReportingOutputCutover) {
     & (Join-Path $PSScriptRoot 'reporting-cutover/Assert-ReportingCutover.ps1') `
         -Context $KubeContext -Namespace $Namespace -Provider $ReportingDatabaseProvider `
         -Server $ReportingDatabaseServer -Database $ReportingDatabaseName `
-        -MySqlLoginPath $ReportingMySqlLoginPath -MySqlCaFile $ReportingMySqlCaFile -MySqlPort $ReportingMySqlPort
+        -MySqlLoginPath $ReportingMySqlLoginPath -MySqlCaFile $ReportingMySqlCaFile -MySqlPort $ReportingMySqlPort `
+        -RelationalQueryTool $ReportingRelationalQueryTool -RelationalPort $ReportingRelationalPort -OracleSchema $ReportingOracleSchema
 }
 
 Write-Host 'Stage 1/3: Migrator Job (Expand/Contract gate)'

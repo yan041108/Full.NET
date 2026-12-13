@@ -3,12 +3,15 @@
 param(
     [Parameter(Mandatory)] [string] $Context,
     [Parameter(Mandatory)] [string] $Namespace,
-    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql')] [string] $Provider,
+    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql', 'PostgreSql', 'Oracle')] [string] $Provider,
     [Parameter(Mandatory)] [string] $Server,
     [Parameter(Mandatory)] [string] $Database,
     [string] $MySqlLoginPath,
     [string] $MySqlCaFile,
-    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306
+    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306,
+    [string] $RelationalQueryTool,
+    [ValidateRange(0, 65535)] [int] $RelationalPort,
+    [string] $OracleSchema
 )
 
 Set-StrictMode -Version Latest
@@ -98,7 +101,8 @@ function Assert-OldHostsStopped {
 $before = Assert-OldHostsStopped
 $queryFile = Join-Path $PSScriptRoot ($Provider.ToLowerInvariant() + '.sql')
 $count = Read-ReportingCutoverQuery -Provider $Provider -Server $Server -Database $Database `
-    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort -QueryFile $queryFile
+    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort `
+    -RelationalQueryTool $RelationalQueryTool -RelationalPort $RelationalPort -OracleSchema $OracleSchema -QueryFile $queryFile
 if ($count -eq '-1') { throw 'Reporting cutover requires a writable primary database endpoint.' }
 if ($count -cnotmatch '\A[0-9]+\z') { throw 'Invalid reporting cutover database result.' }
 if ($count -cne '0') { throw "Reporting cutover blocked by $count export resources with unfinished tasks, leases or unresolved files." }

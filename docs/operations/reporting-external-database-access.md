@@ -27,6 +27,12 @@
 
 PostgreSQL 外部连接固定使用 VerifyFull，数据库名填写目标数据库。Oracle 外部连接固定使用 TCPS 和 SSL_SERVER_DN_MATCH=YES，数据库名填写服务名，端口与监听器一致。只接受单一主机和端口，拒绝地址列表和自由连接描述符。两者均不允许跳过证书验证，连接池关闭。账号只授予报表所需查询权限，使用独立 TLS 环境验收出站连接。
 
+### 外部 TLS 数据源验收
+
+`ReportingTenantPublishedApiTests.Granted_version_uses_external_tls_database` 使用独立的 SQL Server 主库，分别连接 PostgreSQL 和 Oracle 外部报表库。测试账号只需登录并读取该库可见的 schema 清单。配置每种目标的 `HOST`、`PORT`、`DATABASE`、`USERNAME`、`PASSWORD`，变量前缀分别为 `FULLNET_TEST_REPORT_POSTGRESQL_` 和 `FULLNET_TEST_REPORT_ORACLE_`。Oracle 的 `DATABASE` 填写 TCPS 监听器上注册的服务名。
+
+用测试进程的信任配置加载隔离测试 CA。PostgreSQL 可用 `PGSSLROOTCERT` 指向 CA 证书，Oracle 可用独立客户端钱包。证书的主机名必须与 `HOST` 一致。目标未配置时对应测试显示跳过。[Npgsql TLS 配置](https://www.npgsql.org/doc/security.html) · [Oracle ODP.NET TLS 配置](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/featConnecting.html)
+
 MySQL 外部连接固定使用 `SslMode=VerifyFull`，要求 TLS、可信证书及主机名匹配；`AllowUntrustedCertificate` 不适用于 MySQL。目标库若使用私有 CA，应把 CA 纳入宿主信任链后再授权连接。
 
 连接失败、探活失败和查询失败只返回固定摘要，不返回驱动异常。测试摘要也只持久化固定消息。外部连接的每进程并发上限为 `MaxConcurrentSessions`（默认 16），超过 `AdmissionTimeoutSeconds`（默认 1 秒）仍无空位时快速失败。API 与 Worker 都要配置获准目标，配置变更后重启对应进程；两者共享报表密码保护使用的 Data Protection Key Ring 和应用名。

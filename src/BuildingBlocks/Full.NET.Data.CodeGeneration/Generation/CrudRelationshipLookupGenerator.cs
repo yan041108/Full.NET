@@ -44,10 +44,8 @@ internal static class CrudRelationshipLookupGenerator
         services.TryAddScoped<{{schema.ClrTypeName}}RelationLookupService>();
         services.TryAddScoped<{{schema.ClrTypeName}}SourceQueryService>();
         services.TryAddScoped<{{schema.ClrTypeName}}TargetQueryService>();
-        #if FULLNET_AOT_COMPILE
         {{schema.ClrTypeName}}SourceGeneratedMaterializer.Register();
         {{schema.ClrTypeName}}TargetGeneratedMaterializer.Register();
-        #endif
         """;
 
     internal static string Endpoint(FullNetCrudSchema schema)

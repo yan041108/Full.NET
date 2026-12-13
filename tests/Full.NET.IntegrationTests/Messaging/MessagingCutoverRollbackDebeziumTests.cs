@@ -12,7 +12,9 @@ using Full.NET.Abstractions.Auditing;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Data;
 using Full.NET.Messaging.Abstractions;
 using Full.NET.Messaging.Kafka;
 using Full.NET.Modules.Identity;
@@ -26,12 +28,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MySqlConnector;
+using Npgsql;
+using Oracle.ManagedDataAccess.Client;
 using Testcontainers.MsSql;
 using Worker = workerhost::Full.NET.Host.Worker;
 
 namespace Full.NET.IntegrationTests.Messaging;
 
-/// <summary>真实 HTTP、业务处理器、双库 CDC 和 Connect 完整切流/回退，禁止替换权威证明。</summary>
+/// <summary>通过真实 HTTP、业务处理器和 Connect 验证切流与回退。</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class MessagingCutoverRollbackDebeziumTests
@@ -60,6 +64,22 @@ public sealed class MessagingCutoverRollbackDebeziumTests
     }
 
     [TestMethod]
+    public async Task PostgreSql_business_http_cutover_and_rollback_use_real_pgoutput()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        await using var source = await AdditionalDatabaseFixture.StartPostgreSqlAsync(timeout.Token, "-c", "wal_level=logical");
+        await VerifyAsync(new() { Provider = DatabaseProvider.PostgreSql, ConnectionString = source.ConnectionString });
+    }
+
+    [TestMethod]
+    public async Task Oracle_business_http_cutover_and_rollback_use_real_logminer()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        await using var source = await OracleLogMinerCutoverFixture.StartAsync(timeout.Token);
+        await VerifyAsync(new() { Provider = DatabaseProvider.Oracle, ConnectionString = source.ConnectionString }, source);
+    }
+
+    [TestMethod]
     public async Task SqlServer_business_http_cutover_and_rollback_use_real_agent_and_recover_after_pause()
     {
         await using var server = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04")
@@ -80,13 +100,17 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         await VerifyAsync(new() { Provider = DatabaseProvider.SqlServer, ConnectionString = connection.ConnectionString });
     }
 
-    private async Task VerifyAsync(DatabaseOptions options)
+    private async Task VerifyAsync(DatabaseOptions options, OracleLogMinerCutoverFixture? oracle = null)
     {
         Step(options, "migrate");
         await MessagingOutboxTestSupport.MigrateAsync(options);
-        await using DbConnection database = options.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(options.ConnectionString) : new MySqlConnection(MySqlConnectionStringPolicy.Create(
-                options.ConnectionString, options.MySqlGuidStorageMode, allowUserVariables: false));
+        await using DbConnection database = options.Provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
+            DatabaseProvider.MySql => new MySqlConnection(MySqlConnectionStringPolicy.Create(
+                options.ConnectionString, options.MySqlGuidStorageMode, allowUserVariables: false)),
+            _ => RelationalProvider.Create(options.Provider, options.ConnectionString)
+        };
         await database.OpenAsync();
         if (options.Provider == DatabaseProvider.MySql)
         {
@@ -101,8 +125,23 @@ public sealed class MessagingCutoverRollbackDebeziumTests
             Assert.IsTrue(enabled.Succeeded, enabled.FailureReason);
             await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "deploy/messaging/sqlserver/enable-shadow-cdc.sql")));
         }
-        else Assert.IsTrue((await CdcShadowFixture.ReadMySqlBinlogStatusAsync(options.ConnectionString)).IsRowFullEnabled);
-        var pipeline = await CdcDebeziumPipelineFixture.GetOrStartAsync();
+        else if (options.Provider == DatabaseProvider.MySql)
+            Assert.IsTrue((await CdcShadowFixture.ReadMySqlBinlogStatusAsync(options.ConnectionString)).IsRowFullEnabled);
+        else if (options.Provider == DatabaseProvider.PostgreSql)
+            await database.ExecuteAsync("""
+                CREATE PUBLICATION fullnet_formal_pub FOR TABLE fn_messaging_outbox_event, fn_messaging_cdc_heartbeat;
+                CREATE PUBLICATION fullnet_shadow_pub FOR TABLE fn_messaging_shadow_event, fn_messaging_cdc_heartbeat;
+                """);
+        else if (oracle is not null)
+        {
+            await database.ExecuteAsync("ALTER TABLE fn_messaging_outbox_event ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS");
+            await database.ExecuteAsync("ALTER TABLE fn_messaging_shadow_event ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS");
+            await database.ExecuteAsync("ALTER TABLE fn_messaging_cdc_heartbeat ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS");
+            await using var adminSql = RelationalProvider.Create(DatabaseProvider.Oracle, options.ConnectionString, nativeSql: true);
+            await adminSql.ExecuteAsync($"GRANT UPDATE (UpdatedAtUtc) ON fn_messaging_cdc_heartbeat TO {OracleLogMinerCutoverFixture.CaptureUser}");
+        }
+        await using var oraclePipeline = oracle is null ? null : await CdcDebeziumPipelineEnvironment.StartAsync(compactResources: true);
+        var pipeline = oraclePipeline ?? await CdcDebeziumPipelineFixture.GetOrStartAsync();
         using var connect = pipeline.CreateConnectAdminClient();
         Assert.IsTrue(await connect.WaitUntilReadyAsync(TimeSpan.FromSeconds(90)));
         var name = "fullnet-control-" + Guid.NewGuid().ToString("N");
@@ -116,9 +155,18 @@ public sealed class MessagingCutoverRollbackDebeziumTests
             try { await broker.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }]); }
             catch (CreateTopicsException exception) when (exception.Results.All(result => result.Error.Code == ErrorCode.TopicAlreadyExists)) { }
         }
-        var source = options.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnectionStringBuilder(options.ConnectionString).InitialCatalog : new MySqlConnectionStringBuilder(options.ConnectionString).Database;
+        var source = options.Provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnectionStringBuilder(options.ConnectionString).InitialCatalog,
+            DatabaseProvider.MySql => new MySqlConnectionStringBuilder(options.ConnectionString).Database,
+            DatabaseProvider.Oracle => OracleLogMinerCutoverFixture.PluggableDatabase,
+            _ => new NpgsqlConnectionStringBuilder(options.ConnectionString).Database!,
+        };
         var settings = Settings(pipeline, source, name, shadowName, kafka.ClientId!);
+        if (options.Provider == DatabaseProvider.PostgreSql)
+            settings["Messaging:KafkaConnectRollback:Streams:0:SourceSchemaName"] = "public";
+        else if (oracle is not null)
+            settings["Messaging:KafkaConnectRollback:Streams:0:SourceSchemaName"] = new OracleConnectionStringBuilder(options.ConnectionString).UserID;
         var fault = new PauseAuditFault();
         await using var factory = new FullNetApiFactory(options.Provider, options.ConnectionString, settings,
             configureTestServices: services =>
@@ -154,12 +202,17 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         await legacy.StartAsync(default); await kafkaWorker.StartAsync(default);
         try
         {
-            var formal = await ConnectorAsync(options, pipeline, useFormal: true);
+            var formal = oracle is null ? await ConnectorAsync(options, pipeline, useFormal: true)
+                : await OracleConnectorAsync(oracle, pipeline, useFormal: true);
             formal["transforms.outbox.route.topic.replacement"] = Topic;
-            var diagnostic = await ConnectorAsync(options, pipeline, useFormal: false);
+            var diagnostic = oracle is null ? await ConnectorAsync(options, pipeline, useFormal: false)
+                : await OracleConnectorAsync(oracle, pipeline, useFormal: false);
             Assert.AreEqual(Shadow, diagnostic["transforms.outbox.route.topic.replacement"]);
+            var heartbeatBefore = oracle is null ? (DateTime?)null : await ReadOracleHeartbeatAsync();
             Step(options, "register real formal and shadow connectors");
             await RegisterAsync(name, formal); await RegisterAsync(shadowName, diagnostic);
+            if (heartbeatBefore is { } beforeHeartbeat)
+                await WaitAsync(async () => await ReadOracleHeartbeatAsync() > beforeHeartbeat, "Oracle PDB 固定行心跳实际提交");
             await WaitAsync(async () =>
             {
                 var description = await broker.DescribeConsumerGroupsAsync([Group]);
@@ -260,8 +313,22 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         async Task RegisterAsync(string connector, Dictionary<string, string> config)
         {
             // 正式/影子 Connector 并存时，测试内部 schema history 也按资源所有者隔离。
-            config["schema.history.internal.kafka.topic"] += "." + connector;
-            await connect.RegisterConnectorAsync(connector, CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connector, config));
+            if (config.TryGetValue("schema.history.internal.kafka.topic", out var history))
+                config["schema.history.internal.kafka.topic"] = history + "." + connector;
+            var isolated = new Dictionary<string, string>(
+                CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connector, config), StringComparer.Ordinal);
+            if (options.Provider == DatabaseProvider.PostgreSql)
+            {
+                isolated["transforms.fullnet_filter.source.topic"] = isolated["topic.prefix"] + "." + isolated["table.include.list"].Split(',')[0];
+                isolated["transforms.fullnet_filter.heartbeat.source.topic"] = isolated["topic.prefix"] + ".public.fn_messaging_cdc_heartbeat";
+            }
+            else if (oracle is not null)
+            {
+                isolated["transforms.fullnet_filter.source.topic"] = isolated["topic.prefix"] + "." + isolated["table.include.list"].Split(',')[0];
+                isolated["transforms.fullnet_filter.heartbeat.source.topic"] = isolated["topic.prefix"] + "."
+                    + isolated["schema.include.list"] + ".FN_MESSAGING_CDC_HEARTBEAT";
+            }
+            await connect.RegisterConnectorAsync(connector, isolated);
             Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(connector, TimeSpan.FromSeconds(120)), "真实 Connector 必须健康，不以环境跳过替代失败。");
             await WaitAsync(async () =>
             {
@@ -274,6 +341,7 @@ public sealed class MessagingCutoverRollbackDebeziumTests
                         if (task.GetProperty("state").GetString() != "FAILED") continue;
                         var trace = task.TryGetProperty("trace", out var value) ? value.GetString() ?? "" : "";
                         trace = trace.Replace(SharedDatabaseFixture.MySqlRootPassword, "[redacted]", StringComparison.Ordinal);
+                        if (oracle is not null) trace = trace.Replace(oracle.CapturePassword, "[redacted]", StringComparison.Ordinal);
                         Assert.Fail("Real Connector task failed: " + trace[..Math.Min(3000, trace.Length)]);
                     }
                 }
@@ -286,6 +354,8 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         Task<int> FormalCountAsync() => database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_outbox_event WHERE MessageType=@Type", new { Type = EventType });
         Task<int> InboxCountAsync() => database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_inbox_message WHERE ConsumerName=@Group", new { Group });
         Task<int> OwnerAsync() => database.ExecuteScalarAsync<int>("SELECT CurrentOwner FROM fn_messaging_stream_ownership WHERE MessageType=@Type AND SchemaVersion=1", new { Type = EventType });
+        Task<DateTime> ReadOracleHeartbeatAsync() => database.QuerySingleAsync<DateTime>(
+            "SELECT UpdatedAtUtc FROM fn_messaging_cdc_heartbeat WHERE Id=HEXTORAW('01941f297c0070008000000000000001')");
         async Task<long> FormalBrokerEndAsync()
         {
             var result = await broker.ListOffsetsAsync([new TopicPartitionOffsetSpec
@@ -306,10 +376,71 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
     private static ChangeDeliveryOwnerRequest Change(EventDeliveryOwner owner) => new(EventType, 1, owner, "real full-chain verification");
-    internal static async Task<Dictionary<string, string>> ConnectorAsync(DatabaseOptions options, CdcDebeziumPipelineEnvironment pipeline, bool useFormal) =>
-        new(options.Provider == DatabaseProvider.SqlServer
-            ? await DebeziumConnectorTemplateFactory.CreateSqlServerShadowConfigAsync(options.ConnectionString, pipeline.HostGateway, pipeline.InternalKafkaBootstrapServers, useFormalOutbox: useFormal)
-            : await DebeziumConnectorTemplateFactory.CreateMySqlShadowConfigAsync(options.ConnectionString, pipeline.HostGateway, pipeline.InternalKafkaBootstrapServers, useFormalOutbox: useFormal), StringComparer.Ordinal);
+    internal static async Task<Dictionary<string, string>> ConnectorAsync(DatabaseOptions options, CdcDebeziumPipelineEnvironment pipeline, bool useFormal)
+    {
+        if (options.Provider != DatabaseProvider.PostgreSql)
+            return new(options.Provider == DatabaseProvider.SqlServer
+                ? await DebeziumConnectorTemplateFactory.CreateSqlServerShadowConfigAsync(options.ConnectionString, pipeline.HostGateway, pipeline.InternalKafkaBootstrapServers, useFormalOutbox: useFormal)
+                : await DebeziumConnectorTemplateFactory.CreateMySqlShadowConfigAsync(options.ConnectionString, pipeline.HostGateway, pipeline.InternalKafkaBootstrapServers, useFormalOutbox: useFormal), StringComparer.Ordinal);
+
+        var connection = new NpgsqlConnectionStringBuilder(options.ConnectionString);
+        var stream = useFormal ? "formal" : "shadow";
+        var template = Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "deploy/messaging/connectors/postgresql-outbox-shadow.json");
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(template));
+        var config = document.RootElement.GetProperty("config").EnumerateObject()
+            .ToDictionary(property => property.Name,
+                property => property.Value.GetString()!.Replace("${FULLNET_POSTGRESQL_SCHEMA}", "public", StringComparison.Ordinal),
+                StringComparer.Ordinal);
+        config["database.hostname"] = pipeline.HostGateway;
+        config["database.port"] = connection.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        config["database.user"] = connection.Username!;
+        config["database.password"] = connection.Password!;
+        config["database.dbname"] = connection.Database!;
+        config["publication.name"] = $"fullnet_{stream}_pub";
+        config["slot.name"] = $"fullnet_{stream}_slot";
+        config["table.include.list"] = (useFormal ? "public.fn_messaging_outbox_event" : "public.fn_messaging_shadow_event")
+            + ",public.fn_messaging_cdc_heartbeat";
+        config["transforms"] = "fullnet_filter,outbox";
+        config["transforms.fullnet_filter.type"] = "net.full.connect.FullNetOutboxStreamFilter";
+        config["transforms.fullnet_filter.event.type"] = EventType;
+        config["transforms.fullnet_filter.schema.version"] = "1";
+        config["transforms.outbox.route.topic.replacement"] = useFormal ? Topic : Shadow;
+        if (useFormal)
+            config["transforms.outbox.table.fields.additional.placement"] =
+                config["transforms.outbox.table.fields.additional.placement"].Replace(",capturegeneration:header:capture_generation", "", StringComparison.Ordinal);
+        return config;
+    }
+    private static async Task<Dictionary<string, string>> OracleConnectorAsync(OracleLogMinerCutoverFixture oracle,
+        CdcDebeziumPipelineEnvironment pipeline, bool useFormal)
+    {
+        var connection = new OracleConnectionStringBuilder(oracle.ConnectionString);
+        var endpoint = new Uri("tcp://" + connection.DataSource);
+        var template = Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "deploy/messaging/connectors/oracle-outbox-shadow.json");
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(template));
+        var config = document.RootElement.GetProperty("config").EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.GetString()!, StringComparer.Ordinal);
+        config["database.hostname"] = pipeline.HostGateway;
+        config["database.port"] = endpoint.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        config["database.user"] = OracleLogMinerCutoverFixture.CaptureUser;
+        config["database.password"] = oracle.CapturePassword;
+        config["database.dbname"] = OracleLogMinerCutoverFixture.ContainerDatabase;
+        config["database.pdb.name"] = OracleLogMinerCutoverFixture.PluggableDatabase;
+        config["schema.include.list"] = connection.UserID;
+        config["schema.history.internal.kafka.bootstrap.servers"] = pipeline.InternalKafkaBootstrapServers;
+        config["table.include.list"] = connection.UserID + (useFormal ? ".FN_MESSAGING_OUTBOX_EVENT" : ".FN_MESSAGING_SHADOW_EVENT")
+            + "," + connection.UserID + ".FN_MESSAGING_CDC_HEARTBEAT";
+        config["heartbeat.action.query"] = $"UPDATE {connection.UserID}.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')";
+        config["transforms"] = "fullnet_filter,outbox";
+        config["transforms.fullnet_filter.type"] = "net.full.connect.FullNetOutboxStreamFilter";
+        config["transforms.fullnet_filter.event.type"] = EventType;
+        config["transforms.fullnet_filter.schema.version"] = "1";
+        config["transforms.outbox.route.topic.replacement"] = useFormal ? Topic : Shadow;
+        if (useFormal)
+            config["transforms.outbox.table.fields.additional.placement"] =
+                config["transforms.outbox.table.fields.additional.placement"].Replace(",CAPTUREGENERATION:header:capture_generation", "", StringComparison.Ordinal);
+        return config;
+    }
+
     internal static Dictionary<string, string?> Settings(CdcDebeziumPipelineEnvironment pipeline, string source, string formal, string shadow, string worker) => new()
     {
         // 控制端与租户业务端各持有真实会话；第二次登录不能按默认单会话策略撤销第一个令牌。

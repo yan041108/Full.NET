@@ -27,9 +27,11 @@ public sealed class KafkaConnectorDeploymentContractTests
             : KafkaConnectResourceIdentity.IsTargetRoute(config, binding));
         // 非二进制元数据也必须有受控编码，不能直到真实 Connector 启动后才失败。
         var requiredKeys = new List<string> { "value.converter", "value.converter.delegate.converter.type", "value.converter.delegate.converter.type.schemas.enable", "topic.heartbeat.prefix", "heartbeat.interval.ms" };
-        if (provider is "sqlserver" or "postgresql") requiredKeys.Add("heartbeat.action.query");
-        if (provider == "postgresql") requiredKeys.AddRange(["database.dbname", "schema.include.list", "slot.name", "plugin.name", "publication.name"]);
-        if (provider == "oracle") requiredKeys.AddRange(["database.pdb.name", "schema.include.list", "database.connection.adapter", "lob.enabled"]);
+        if (provider is "sqlserver" or "postgresql" or "oracle") requiredKeys.Add("heartbeat.action.query");
+        if (provider == "postgresql") requiredKeys.AddRange(["database.dbname", "schema.include.list", "slot.name",
+            "plugin.name", "publication.name", "transforms.fullnet_filter.heartbeat.source.topic"]);
+        if (provider == "oracle") requiredKeys.AddRange(["database.pdb.name", "schema.include.list", "database.connection.adapter", "lob.enabled",
+            "transforms.fullnet_filter.heartbeat.source.topic"]);
         if (provider == "mysql")
         {
             if (profile == "shadow") requiredKeys.Add("transforms.outbox.table.field.event.timestamp");
@@ -287,6 +289,17 @@ public sealed class KafkaConnectorDeploymentContractTests
         config["transforms.fullnet_filter.event.type"] = binding.EventType;
         config["transforms.fullnet_filter.schema.version"] = "1";
         config["transforms.fullnet_filter.source.topic"] = config["topic.prefix"] + "." + (provider == "sqlserver" ? binding.SourceDatabaseName + "." : "") + config["table.include.list"];
+        if (provider == "postgresql")
+        {
+            config["table.include.list"] += ",public.fn_messaging_cdc_heartbeat";
+            config["transforms.fullnet_filter.heartbeat.source.topic"] = config["topic.prefix"] + ".public.fn_messaging_cdc_heartbeat";
+        }
+        else if (provider == "oracle")
+        {
+            config["table.include.list"] += ",TEST_OWNER.FN_MESSAGING_CDC_HEARTBEAT";
+            config["transforms.fullnet_filter.heartbeat.source.topic"] = config["topic.prefix"] + ".TEST_OWNER.FN_MESSAGING_CDC_HEARTBEAT";
+            config["heartbeat.action.query"] = "UPDATE TEST_OWNER.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')";
+        }
         config["transforms.outbox.route.topic.replacement"] = profile == "shadow" ? binding.ShadowTopicName : binding.TopicName;
         return (config, binding);
     }

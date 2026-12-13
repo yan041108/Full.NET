@@ -354,6 +354,17 @@ public sealed class FullNetCrudSchemaTests
     }
 
     [TestMethod]
+    [DataRow("Number", "ProductNumber")]
+    [DataRow("ProductNumber", "Number")]
+    public void CreateProject_rejects_oracle_reserved_columns_and_projection_aliases(string databaseName, string clrName)
+    {
+        var exception = Assert.ThrowsExactly<ArgumentException>(() => CreateCapabilitySchema(
+            new FullNetCrudEntityCapabilities(FullNetCrudDeleteMode.HardDelete, false, false, false, false, FullNetCrudOwnershipMode.None),
+            [.. ProductColumns(), new FullNetColumn(databaseName, clrName, "productNumber", FullNetScalarType.Int32)]));
+        StringAssert.Contains(exception.Message, "Number 是 Oracle 保留字");
+    }
+
+    [TestMethod]
     public void CreateProject_rejects_reserved_columns_disabled_by_explicit_capabilities()
     {
         var hardDelete = new FullNetCrudEntityCapabilities(

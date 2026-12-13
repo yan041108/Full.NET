@@ -3,7 +3,7 @@
 本流程适用于使用 `fullnet-api` 和 `fullnet-worker` Helm Release 的部署。`Invoke-FullNetRelease.ps1 -ReportingOutputCutover` 在任何 Helm 发布阶段前核对旧宿主和目标数据库。
 
 1. 核对候选镜像、实际 Helm values、集群 context、命名空间和发布使用的主库。为检查命令准备仅能读取报表导出任务表和租户资源文件元数据表的账号。执行期间暂停会恢复副本的 GitOps、伸缩器和外部发布流程。其他命名空间、独立宿主和外部生产者如连接同库，也须先停稳。
-2. 在入口停止新导出准入，等待已进入的请求结束。支持导出准入开关的旧版可将 Helm `api.reportingExportAdmissionEnabled` 设为 `false`，先以相同镜像更新 API，并在滚动完成后核对所有实例的导出 POST 均返回 503 和 `reporting.export_task.admission_paused`。独立部署可设置 `FullNet__Reporting__Export__AdmissionEnabled=false`。此前仍在运行的请求须等待结束，旧版不支持该开关时继续从入口阻止请求。保持旧 Worker 的 `ExecutionEnabled` 启用，用原任务查询、取消或下载核对进度和结果。将旧 API 副本降为零后等待 Pod 正常终止，再用同一主库检查全部存量。两库的只读查询位于 `eng/deploy/reporting-cutover/`。未知状态及残留租约也阻断切版。
+2. 在入口停止新导出准入，等待已进入的请求结束。支持导出准入开关的旧版可将 Helm `api.reportingExportAdmissionEnabled` 设为 `false`，先以相同镜像更新 API，并在滚动完成后核对所有实例的导出 POST 均返回 503 和 `reporting.export_task.admission_paused`。独立部署可设置 `FullNet__Reporting__Export__AdmissionEnabled=false`。此前仍在运行的请求须等待结束，旧版不支持该开关时继续从入口阻止请求。保持旧 Worker 的 `ExecutionEnabled` 启用，用原任务查询、取消或下载核对进度和结果。将旧 API 副本降为零后等待 Pod 正常终止，再用同一主库检查全部存量。四库的只读查询位于 `eng/deploy/reporting-cutover/`。未知状态及残留租约也阻断切版。
 3. 排空后将旧 Worker 副本降为零，等待 Pod 正常终止，移除两套旧 Deployment 的 HPA。节点失联或无法证明旧进程退出时暂停切版。遇到旧格式文件上传结果未知的任务，保留任务、原文件和相关证据，暂缓切版并结合[升级说明](application-upgrade.md)核对处置范围。
 4. 使用支持导出准入开关的候选镜像及 Chart 执行发布。`KubeContext` 同时用于门禁和 Helm，数据库参数须指向该部署实际使用的主库。SQL Server 使用 ODBC `sqlcmd`，按环境提供集成认证或受控的 `SQLCMDUSER`、`SQLCMDPASSWORD`。MySQL 使用受控 login path 及服务器 CA。两种客户端均验证数据库服务器证书。
 
@@ -20,7 +20,7 @@
        WorkerDatabaseSecretName = $WorkerDatabaseSecret
        MigratorDatabaseSecretName = $MigratorDatabaseSecret
        ReportingOutputCutover = $true
-       ReportingDatabaseProvider = $ActualProvider # SqlServer 或 MySql
+       ReportingDatabaseProvider = $ActualProvider # SqlServer、MySql、PostgreSql 或 Oracle
        ReportingDatabaseServer = $ReportingPrimary
        ReportingDatabaseName = $ApplicationDatabase
    }
@@ -28,6 +28,11 @@
        $release.ReportingMySqlLoginPath = $ReaderLoginPath
        $release.ReportingMySqlCaFile = $DatabaseCaFile
        $release.ReportingMySqlPort = $DatabasePort
+   }
+   if ($ActualProvider -in 'PostgreSql', 'Oracle') {
+       $release.ReportingRelationalQueryTool = $QueryToolDll
+       $release.ReportingRelationalPort = $DatabasePort
+       if ($ActualProvider -eq 'Oracle') { $release.ReportingOracleSchema = $ApplicationSchema }
    }
    ./eng/deploy/Invoke-FullNetRelease.ps1 @release
    ```
@@ -39,6 +44,19 @@
 Migrator 每次发布创建带 Helm 修订号的 Job，与其 ConfigMap 和 ServiceAccount 一起由 Helm 创建。发布脚本等待本次 Job 完成才启动 Worker 阶段，随后将 API 以 `api.reportingExportAdmissionEnabled=false` 发布并等待就绪。单独调用 Helm 时，Migrator 阶段也须传入 `--wait --wait-for-jobs`，API 阶段须显式暂停导出准入。
 
 三个数据库 Secret 须指向同一业务主库，分别使用宿主所需权限及与 Chart 预算一致的最大连接池大小。预检核对清单中的连接配置引用唯一的 Secret 和键。传入角色专用参数时，清单必须引用指定 Secret。未传角色专用参数时，该角色使用 values 中的 `database.connectionSecretName`。预检只读取渲染后的引用，发布负责人仍须核对实际数据库目标。
+
+## PostgreSQL 和 Oracle 查询工具
+
+用候选版本源码发布查询工具，发布目录中的 DLL、依赖和运行时配置须一起分发。将 `Full.NET.ReportingCutover.Query.dll` 的路径传给发布参数 `ReportingRelationalQueryTool`，或传给取证命令的 `RelationalQueryTool`。
+
+```powershell
+dotnet publish ./eng/deploy/reporting-cutover/Full.NET.ReportingCutover.Query.csproj -c Release -o $QueryToolDirectory
+$QueryToolDll = Join-Path $QueryToolDirectory 'Full.NET.ReportingCutover.Query.dll'
+```
+
+在受控的发布进程环境中注入 `FULLNET_REPORTING_CUTOVER_USER` 和 `FULLNET_REPORTING_CUTOVER_PASSWORD`。连接使用已配置的受信任 CA 并校验证书名称。探测账号只需读取文末列出的两张应用表。PostgreSQL 使用 PostgreSQL 驱动的 `VerifyFull`，默认端口为 5432，账号的 search path 必须解析到应用表，探测同时检查是否处于恢复模式以及会话是否只读。
+
+Oracle 使用 TCPS 和服务端证书名称验证，默认端口为 2484。数据库名称参数填写目标 PDB 服务名，`ReportingOracleSchema` 或 `OracleSchema` 填写应用 schema 的大写名称。由 PDB 管理员为只读探测账号授予读取 `SYS.V_$PDBS` 的权限，用于同时确认主库角色和当前 PDB 为 `READ WRITE`。查询工具在每次连接选择指定 schema。集群发布仍须使用支持 Oracle 的 JIT 镜像。[Oracle PDB 状态](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-PDBS.html)
 
 ## 已完成导出的复核
 
@@ -79,7 +97,7 @@ if ($page.hasMore) {
 }
 ```
 
-保持发布暂停，停止该库的旧写入方，记录已知的租户 UUID、任务 UUID 与故障时间。使用受控的数据库只读账号，在同一可写主库上核对一个任务。命令会拒绝只读数据库实例。SQL Server 与 MySQL 沿用上面的 TLS 及认证配置，MySQL 额外传入 `MySqlLoginPath`、`MySqlCaFile` 和实际端口。
+保持发布暂停，停止该库的旧写入方，记录已知的租户 UUID、任务 UUID 与故障时间。使用受控的数据库只读账号，在同一可写主库上核对一个任务。命令会拒绝只读数据库实例。SQL Server 与 MySQL 沿用上面的 TLS 及认证配置，MySQL 额外传入 `MySqlLoginPath`、`MySqlCaFile` 和实际端口。PostgreSQL 和 Oracle 额外传入 `RelationalQueryTool` 和实际 `RelationalPort`，Oracle 还需提供 `OracleSchema`。
 
 ```powershell
 ./eng/deploy/reporting-cutover/Get-ReportingCutoverEvidence.ps1 `

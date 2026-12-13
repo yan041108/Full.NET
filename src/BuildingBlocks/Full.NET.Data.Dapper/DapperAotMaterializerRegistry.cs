@@ -1,14 +1,14 @@
-#if FULLNET_AOT_COMPILE
+using System.Collections.Concurrent;
 using System.Data.Common;
 
 namespace Full.NET.Data.Dapper;
 
 /// <summary>
-/// Native AOT 行物化注册表；弥补泛型执行器无法被 Dapper.AOT 拦截器闭包化的路径。
+/// 显式行物化注册表，供原生宿主及需要跨库类型转换的生成查询使用。
 /// </summary>
 public static class DapperAotMaterializerRegistry
 {
-    private static readonly Dictionary<Type, object> Readers = new();
+    private static readonly ConcurrentDictionary<Type, object> Readers = new();
 
     /// <summary>登记指定行类型的物化读取器，覆盖同类型的既有登记。</summary>
     /// <typeparam name="T">需要物化的行类型。</typeparam>
@@ -32,4 +32,3 @@ public static class DapperAotMaterializerRegistry
         return false;
     }
 }
-#endif

@@ -16,7 +16,8 @@ public final class FullNetOutboxStreamFilterTest {
 
     public static void main(String[] args) {
         var filter = new FullNetOutboxStreamFilter<SourceRecord>();
-        filter.configure(Map.of("source.topic", SOURCE, "event.type", "fullnet.order.changed", "schema.version", 1));
+        filter.configure(Map.of("source.topic", SOURCE, "event.type", "fullnet.order.changed", "schema.version", 1,
+            "heartbeat.source.topic", "source.database.fn_messaging_cdc_heartbeat"));
         var accepted = event("fullnet.order.changed", 1);
         require(filter.apply(accepted) == accepted, "指定事件必须保留");
         require(filter.apply(event("fullnet.order.changed", 2)) == null, "不同版本必须过滤");
@@ -35,6 +36,8 @@ public final class FullNetOutboxStreamFilterTest {
         }
         var heartbeat = new SourceRecord(Map.of(), Map.of(), "heartbeat", Schema.STRING_SCHEMA, "heartbeat");
         require(filter.apply(heartbeat) == heartbeat, "心跳必须原样保留");
+        var heartbeatRow = new SourceRecord(Map.of(), Map.of(), "source.database.fn_messaging_cdc_heartbeat", Schema.STRING_SCHEMA, "row");
+        require(filter.apply(heartbeatRow) == null, "心跳表原始记录不得进入 EventRouter");
         var deletion = new SourceRecord(Map.of(), Map.of(), SOURCE, ENVELOPE, new Struct(ENVELOPE).put("after", null));
         require(filter.apply(deletion) == deletion, "异常源操作由后续 EventRouter 处理");
         var invalid = new SourceRecord(Map.of(), Map.of(), SOURCE, Schema.STRING_SCHEMA, "invalid");

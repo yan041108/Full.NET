@@ -303,7 +303,7 @@ public sealed class CrudArtifactGeneratorTests
     }
 
     [TestMethod]
-    public void Generate_integration_template_targets_both_providers_and_exact_shape()
+    public void Generate_integration_template_targets_four_providers_and_exact_shape()
     {
         var artifacts = GenerateWithLayui(
             FullNetCrudSchemaTests.CreateProductSchema());
@@ -313,6 +313,10 @@ public sealed class CrudArtifactGeneratorTests
 
         StringAssert.Contains(template, "CreateSqlServerDatabaseAsync()");
         StringAssert.Contains(template, "CreateMySqlDatabaseAsync()");
+        StringAssert.Contains(template, "[DataRow(DatabaseProvider.PostgreSql)]");
+        StringAssert.Contains(template, "[DataRow(DatabaseProvider.Oracle)]");
+        StringAssert.Contains(template, "table_schema = current_schema()");
+        StringAssert.Contains(template, "FROM user_tab_columns");
         StringAssert.Contains(
             template,
             "TABLE_NAME = 'acme_catalog_product'");
@@ -1127,7 +1131,7 @@ public sealed class CrudArtifactGeneratorTests
         StringAssert.Contains(feature, "[\"OrganizationUnitId\"] = organizationUnitId");
         StringAssert.Contains(feature, "BuildOrganizationUnitFilter");
         Assert.IsFalse(feature.Contains("GetProperties()", StringComparison.Ordinal));
-        StringAssert.Contains(feature, "query.Parameters(offset, pageSize)");
+        StringAssert.Contains(feature, "query.Parameters(offset, pageSize, databaseOptions.Value.Provider)");
         StringAssert.Contains(sql, "CountStatement");
         StringAssert.Contains(sql, "ListSqlServerStatement");
         StringAssert.Contains(endpoint, "OrganizationRequestHeaders.OrganizationUnitId");

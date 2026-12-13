@@ -45,7 +45,7 @@ internal sealed partial class ProductQueryService(
                 };
                 var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                         statement,
-                        query.Parameters(offset, pageSize),
+                        query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                         async (reader, _) =>
                         {
                             var total = await reader.ReadSingleOrDefaultAsync<long>()
@@ -91,7 +91,7 @@ internal sealed partial class ProductQueryService(
             record.Id,
             record.TenantId,
             record.Name,
-            record.Number,
+            record.ProductNumber,
             record.Price,
             record.OptionalCode,
             record.Version,
@@ -170,14 +170,14 @@ CancellationToken cancellationToken = default)
             return nameUniqueError;
         }
 
-        var numberUniqueError = await EnsureUniqueNumberAsync(
+        var productNumberUniqueError = await EnsureUniqueProductNumberAsync(
             productId,
-            request.Number,
+            request.ProductNumber,
             cancellationToken)
             .ConfigureAwait(false);
-        if (numberUniqueError is not null)
+        if (productNumberUniqueError is not null)
         {
-            return numberUniqueError;
+            return productNumberUniqueError;
         }
 
         var optionalCodeUniqueError = await EnsureUniqueOptionalCodeAsync(
@@ -196,7 +196,7 @@ CancellationToken cancellationToken = default)
                 {
                     ["Id"] = productId,
                     ["Name"] = request.Name,
-                    ["Number"] = request.Number,
+                    ["ProductNumber"] = request.ProductNumber,
                     ["Price"] = request.Price,
                     ["OptionalCode"] = request.OptionalCode,
                     ["Version"] = 1L,
@@ -262,14 +262,14 @@ CancellationToken cancellationToken = default)
             return nameUniqueError;
         }
 
-        var numberUniqueError = await EnsureUniqueNumberAsync(
+        var productNumberUniqueError = await EnsureUniqueProductNumberAsync(
             productId,
-            request.Number,
+            request.ProductNumber,
             cancellationToken)
             .ConfigureAwait(false);
-        if (numberUniqueError is not null)
+        if (productNumberUniqueError is not null)
         {
-            return numberUniqueError;
+            return productNumberUniqueError;
         }
 
         var optionalCodeUniqueError = await EnsureUniqueOptionalCodeAsync(
@@ -299,7 +299,7 @@ CancellationToken cancellationToken = default)
                 {
                     ["Id"] = productId,
                     ["Name"] = request.Name,
-                    ["Number"] = request.Number,
+                    ["ProductNumber"] = request.ProductNumber,
                     ["Price"] = request.Price,
                     ["OptionalCode"] = request.OptionalCode,
                     ["Version"] = request.Version
@@ -476,7 +476,7 @@ private async Task<Result<ProductResponse>?> EnsureUniqueNameAsync(
         : ProductFeatureErrors.UniqueConflict();
 }
 
-private async Task<Result<ProductResponse>?> EnsureUniqueNumberAsync(
+private async Task<Result<ProductResponse>?> EnsureUniqueProductNumberAsync(
     Guid productId,
     int value,
     CancellationToken cancellationToken)
@@ -485,8 +485,8 @@ private async Task<Result<ProductResponse>?> EnsureUniqueNumberAsync(
     var existingId = await queryExecutor
         .QuerySingleOrDefaultAsync<Guid?>(
             new SqlStatement(
-                "catalog.find_product_by_number",
-                "SELECT Id FROM acme_catalog_product WHERE Number = @Value AND Id <> @Id AND TenantId = @TenantId",
+                "catalog.find_product_by_productNumber",
+                "SELECT Id FROM acme_catalog_product WHERE ProductNumber = @Value AND Id <> @Id AND TenantId = @TenantId",
                 SqlDataScope.TenantRequired,
                 SqlTenantBinding.CurrentTenantId),
             new Dictionary<string, object?>

@@ -27,7 +27,7 @@ public interface ICdcPlatformHealthReader
 
 /// <summary>实际源日志有效区间的只读判断，不执行清理、重置或位点变更。</summary>
 /// <param name="Recoverable">坐标处于当前可读源日志窗口；无法证明时为 null。</param>
-/// <param name="SourceLagSeconds">当前源高水位与 Connector 坐标的提交时间差；不是距最近一条业务事件的墙钟年龄。</param>
+/// <param name="SourceLagSeconds">当前源高水位与 Connector 坐标的源端时间差。Oracle 的 SCN 时间映射为估算值。</param>
 public sealed record CdcSourcePositionHealthSnapshot(bool? Recoverable, double? SourceLagSeconds);
 
 /// <summary>单次数据库平台观测；未知与不适用均不提供数值，调用方按 Provider 区分。</summary>

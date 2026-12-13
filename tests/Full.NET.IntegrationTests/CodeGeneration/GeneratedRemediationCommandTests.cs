@@ -7,6 +7,8 @@ using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.CodeGeneration.Generation;
 using Full.NET.Data.Dapper;
+using Full.NET.Data.Providers;
+using Full.NET.IntegrationTests.Data;
 using Full.NET.Tests.CodeGeneration;
 using Full.NET.Abstractions.Results;
 using Full.NET.Modules.Identity.Contracts;
@@ -18,7 +20,7 @@ using MySqlConnector;
 
 namespace Full.NET.IntegrationTests.CodeGeneration;
 
-/// <summary>双库调用实际生成的管理服务及 Full.NET 执行器，验证约束与失败事务。</summary>
+/// <summary>在真实数据库调用生成的管理服务及 Full.NET 执行器，验证约束与失败事务。</summary>
 [TestClass]
 public sealed class GeneratedRemediationCommandTests
 {
@@ -37,6 +39,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Relation_options_use_real_scoped_queries_and_return_only_keys_and_labels(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -68,6 +72,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Aggregate_create_and_edit_are_atomic_and_foreign_or_stale_details_cannot_change_the_master(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -105,6 +111,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Tree_writes_serialize_opposite_reparents_and_parent_deletion_on_real_connections(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -138,6 +146,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Organization_relationships_tree_and_cascade_remain_inside_the_authorized_unit(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -167,6 +177,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Generated_workbench_filters_sort_precision_nulls_and_scope_execute_on_the_real_provider(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -213,6 +225,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Generated_version_conflict_preserves_children_then_soft_delete_audits_them(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -246,6 +260,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Generated_unique_indexes_recover_and_enforce_nullable_and_tenant_semantics(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -257,7 +273,7 @@ public sealed class GeneratedRemediationCommandTests
         var conflict = await service.CreateAsync(new CreateProductRequest("third", 2, 1m, null), actor);
         Assert.AreEqual("catalog.products.unique_conflict", conflict.Error!.Code);
         var insert = """
-            INSERT INTO acme_catalog_product (Id, TenantId, Name, Number, Price, OptionalCode, Version, IsDeleted)
+            INSERT INTO acme_catalog_product (Id, TenantId, Name, ProductNumber, Price, OptionalCode, Version, IsDeleted)
             VALUES (@Id, @TenantId, @Name, @Number, @Price, NULL, 1, 0)
             """;
         // 绕过预检查仍须由数据库约束阻断，不能把串行应用检查当并发唯一性保证。
@@ -277,6 +293,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Generated_many_to_many_checks_both_principals_and_rejects_duplicate_pair(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -315,6 +333,8 @@ public sealed class GeneratedRemediationCommandTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Generated_concurrent_creates_converge_to_one_row_and_one_conflict(DatabaseProvider provider)
     {
         await using var runtime = await Runtime.CreateAsync(provider);
@@ -332,13 +352,20 @@ public sealed class GeneratedRemediationCommandTests
         Assert.AreEqual(1, await runtime.Connection.QuerySingleAsync<int>("SELECT COUNT(*) FROM acme_catalog_product"));
     }
 
-    private sealed record Runtime(ServiceProvider Services, AsyncServiceScope Scope, DbConnection Connection, Guid TenantId) : IAsyncDisposable
+    private sealed record Runtime(ServiceProvider Services, AsyncServiceScope Scope, DbConnection Connection, Guid TenantId,
+        AdditionalDatabaseFixture? Fixture) : IAsyncDisposable
     {
         internal static async Task<Runtime> CreateAsync(DatabaseProvider provider)
         {
-            var connectionString = provider == DatabaseProvider.SqlServer
-                ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
-                : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+            var fixture = provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                ? await AdditionalDatabaseFixture.StartAsync(provider, CancellationToken.None)
+                : null;
+            var connectionString = provider switch
+            {
+                DatabaseProvider.SqlServer => await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+                DatabaseProvider.MySql => await SharedDatabaseFixture.CreateMySqlDatabaseAsync(),
+                _ => fixture!.ConnectionString,
+            };
             if (provider == DatabaseProvider.MySql)
                 connectionString = new MySqlConnectionStringBuilder(connectionString)
                 {
@@ -346,7 +373,12 @@ public sealed class GeneratedRemediationCommandTests
                     // 与 DbUp 执行草案一致，允许迁移内用于幂等探测的会话变量。
                     AllowUserVariables = true,
                 }.ConnectionString;
-            DbConnection connection = provider == DatabaseProvider.SqlServer ? new SqlConnection(connectionString) : new MySqlConnection(connectionString);
+            DbConnection connection = provider switch
+            {
+                DatabaseProvider.SqlServer => new SqlConnection(connectionString),
+                DatabaseProvider.MySql => new MySqlConnection(connectionString),
+                _ => RelationalProvider.Create(provider, connectionString),
+            };
             await connection.OpenAsync();
             var schema = CodeGenerationRemediationSchemas.ProductTag();
             foreach (var entity in new[] { CodeGenerationRemediationSchemas.Product(), CodeGenerationRemediationSchemas.ProductItem(),
@@ -355,11 +387,24 @@ public sealed class GeneratedRemediationCommandTests
                 CodeGenerationRemediationSchemas.OrganizationParent().Relationships[0].DependentSchema!, CodeGenerationRemediationSchemas.OrganizationLink(),
                 CodeGenerationRemediationSchemas.OrganizationLink().Relationships[0].PrincipalSchema!, CodeGenerationRemediationSchemas.OrganizationLink().Relationships[1].PrincipalSchema! })
             {
-                var suffix = provider == DatabaseProvider.SqlServer ? "SqlServer" : "MySql";
-                var script = CrudArtifactGenerator.Generate(entity).Single(artifact => artifact.RelativePath == $"templates/migrations/{suffix}/Create{entity.ClrTypeName}.sql.template").Content;
+                var script = CrudArtifactGenerator.Generate(entity).Single(artifact =>
+                    artifact.RelativePath == $"templates/migrations/{provider}/Create{entity.ClrTypeName}.sql.template").Content;
                 // 独立索引可能在建表后失败；重跑整个草案须幂等收敛。
-                await connection.ExecuteAsync(script);
-                await connection.ExecuteAsync(script);
+                if (fixture is null)
+                {
+                    await connection.ExecuteAsync(script);
+                    await connection.ExecuteAsync(script);
+                }
+                else
+                {
+                    await using var ddl = RelationalProvider.Create(provider, connectionString, nativeSql: true);
+                    await ddl.OpenAsync();
+                    foreach (var statement in script.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        await ddl.ExecuteAsync(statement);
+                        await ddl.ExecuteAsync(statement);
+                    }
+                }
             }
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -394,11 +439,28 @@ public sealed class GeneratedRemediationCommandTests
             collection.AddSingleton<IOrganizationOwnedEntityWriteAuthorizer, AllowedTestAuthorizer>();
             collection.AddSingleton<IUserDataScopeResolver, TestScopeResolver>();
             collection.AddSingleton<IDataScopeSqlFilterBuilder, TestScopeFilter>();
+            ProductGeneratedMaterializer.Register();
+            ProductItemGeneratedMaterializer.Register();
+            ProductDetailGeneratedMaterializer.Register();
+            ProductTagGeneratedMaterializer.Register();
+            ProductTagSourceGeneratedMaterializer.Register();
+            ProductTagTargetGeneratedMaterializer.Register();
+            WorkbenchGeneratedMaterializer.Register();
+            TreeNodeGeneratedMaterializer.Register();
+            OrganizationTreeNodeGeneratedMaterializer.Register();
+            OrganizationParentGeneratedMaterializer.Register();
+            OrganizationParentDetailGeneratedMaterializer.Register();
+            OrganizationChildGeneratedMaterializer.Register();
+            OrganizationSourceGeneratedMaterializer.Register();
+            OrganizationTargetGeneratedMaterializer.Register();
+            OrganizationLinkGeneratedMaterializer.Register();
+            OrganizationLinkSourceGeneratedMaterializer.Register();
+            OrganizationLinkTargetGeneratedMaterializer.Register();
             var services = collection.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             var scope = services.CreateAsyncScope();
             var tenantId = Guid.NewGuid();
             ((ICurrentTenantContextWriter)scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>()).SetTenant(new TenantContext(tenantId, "test", "Test"));
-            return new Runtime(services, scope, connection, tenantId);
+            return new Runtime(services, scope, connection, tenantId, fixture);
         }
 
         public async ValueTask DisposeAsync()
@@ -406,6 +468,7 @@ public sealed class GeneratedRemediationCommandTests
             await Scope.DisposeAsync();
             await Services.DisposeAsync();
             await Connection.DisposeAsync();
+            if (Fixture is not null) await Fixture.DisposeAsync();
         }
     }
 

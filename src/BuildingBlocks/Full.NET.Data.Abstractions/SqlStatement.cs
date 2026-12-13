@@ -47,6 +47,9 @@ public sealed record SqlStatement(
     /// </summary>
     SqlTenantBinding TenantBinding)
 {
+    /// <summary>生成的多结果查询在 PostgreSQL 和 Oracle 使用已登记的静态行读取器。</summary>
+    public bool UseStaticRowMaterializers { get; init; }
+
     /// <summary>
     /// 使用默认 None 绑定构造语句，适用于 Global 或 HostOnly Scope。
     /// </summary>

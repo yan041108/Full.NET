@@ -105,10 +105,22 @@ internal static class CrudTreeGenerator
             private async Task AcquireTreeWriteLockAsync(CancellationToken cancellationToken)
             {
                 // 锁行唯一键使不同节点的写操作共用同一事务互斥；在环检查和结构修改前取得。
-                var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                var provider = databaseOptions.Value.Provider;
+                var sql = provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? "{{mysqlSql}}" : "{{serverSql}}";
+                var parameters = new { Id = {{(tenant ? "idGenerator.NewId()" : "Guid.Parse(\"01900000-0000-7000-8000-000000000001\")")}}{{(tenant ? ", TenantId = currentTenant.Id!.Value" : string.Empty)}} };
                 await commandExecutor.ExecuteAsync(new SqlStatement("{{schema.ModuleKey}}.{{schema.EntityKey}}.tree_write_lock", sql, {{scope}}, {{binding}}),
-                    new { Id = {{(tenant ? "idGenerator.NewId()" : "Guid.Parse(\"01900000-0000-7000-8000-000000000001\")")}}{{(tenant ? ", TenantId = currentTenant.Id!.Value" : string.Empty)}} }, cancellationToken).ConfigureAwait(false);
+                    parameters, cancellationToken).ConfigureAwait(false);
+                if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+                {
+                    // 忽略重复插入不会锁住既有行。在同一个事务中显式锁定所选树的守卫行。
+                    var guardId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(new SqlStatement(
+                        "{{schema.ModuleKey}}.{{schema.EntityKey}}.tree_write_guard",
+                        "SELECT Id FROM {{table}} WHERE {{predicate}} FOR UPDATE", {{scope}}, {{binding}}),
+                        parameters, cancellationToken).ConfigureAwait(false);
+                    if (guardId == Guid.Empty)
+                        throw new InvalidOperationException("The tree write guard row is missing.");
+                }
             }
 
             private async Task<Result<{{schema.ClrTypeName}}Response>?> EnsureTreeHasNoChildrenAsync(Guid id, CancellationToken cancellationToken)

@@ -148,7 +148,7 @@ internal sealed class MinioTestEnvironment : IAsyncDisposable
         await client.DeleteBucketAsync(BucketName).ConfigureAwait(false);
     }
 
-    private AmazonS3Client CreateAdminClient()
+    internal AmazonS3Client CreateAdminClient()
     {
         var config = new AmazonS3Config
         {

@@ -171,10 +171,26 @@ internal static class ProviderSql
         }
         if (sql.StartsWith("BEGIN ", StringComparison.Ordinal)) return;
         if (!sql.Contains(';') && !sql.Contains("/*ignore_duplicate*/", StringComparison.Ordinal)) return;
-        var batch = new System.Text.StringBuilder("BEGIN ");
+        const string affectedMarker = "/* fullnet_count_affected */";
+        var countAffected = sql.StartsWith(affectedMarker, StringComparison.Ordinal);
+        if (countAffected)
+        {
+            sql = sql[affectedMarker.Length..].TrimStart();
+            command.Parameters.Add("fn_count", OracleDbType.Int32, ParameterDirection.Output);
+        }
+        // Oracle 的匿名块返回 -1。显式要求影响行数的纯 DML 批次使用同一事务内各语句的 SQL%ROWCOUNT。
+        var batch = new System.Text.StringBuilder(countAffected ? "DECLARE n PLS_INTEGER := 0; BEGIN " : "BEGIN ");
         var index = 0;
         foreach (var part in Regex.Split(sql, @";(?=(?:[^']*'[^']*')*[^']*$)").Select(x => x.Trim()).Where(x => x.Length > 0))
         {
+            if (countAffected)
+            {
+                if (!Regex.IsMatch(part, @"^(INSERT|UPDATE|DELETE|MERGE)\s", Flags)
+                    || part.EndsWith("/*ignore_duplicate*/", StringComparison.Ordinal))
+                    throw new InvalidOperationException("影响行数批次只接受普通 DML。");
+                batch.Append(part).Append("; n := n + SQL%ROWCOUNT; ");
+                continue;
+            }
             if (part.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) || part.StartsWith("WITH ", StringComparison.OrdinalIgnoreCase))
             {
                 var name = $"fn_result{index++}";
@@ -185,6 +201,7 @@ internal static class ProviderSql
                 batch.Append($"BEGIN {part}; EXCEPTION WHEN DUP_VAL_ON_INDEX THEN NULL; END; ");
             else batch.Append(part).Append("; ");
         }
+        if (countAffected) batch.Append(":fn_count := n; ");
         command.CommandText = batch.Append("END;").ToString();
     }
 #endif

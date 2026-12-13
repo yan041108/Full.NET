@@ -40,21 +40,49 @@ public sealed class ReportingTenantPublishedApiTests
         // 四种主库共用同一真实报表目标，隔离主库方言与外部驱动的差异。
         var external = new SqlConnectionStringBuilder(await SharedDatabaseFixture.CreateSqlServerDatabaseAsync());
         var target = external.DataSource.Split(','); Assert.AreEqual(2, target.Length);
-        var host = target[0]; var port = int.Parse(target[1], System.Globalization.CultureInfo.InvariantCulture);
-        using var api = new FullNetApiFactory(provider, cs, new Dictionary<string, string?>
+        await VerifyAsync(provider, cs, isolated is null,
+            new ExternalTarget(DatabaseProvider.SqlServer, ReportingDataSourceProviderKeys.SqlServer,
+                target[0], int.Parse(target[1], System.Globalization.CultureInfo.InvariantCulture),
+                external.InitialCatalog, external.UserID, external.Password, true), timeout.Token);
+    }
+
+    /// <summary>使用测试环境中独立的只读 TLS 目标执行发布、查询、导出、下载和撤权。</summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(DatabaseProvider.PostgreSql, ReportingDataSourceProviderKeys.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle, ReportingDataSourceProviderKeys.Oracle)]
+    public async Task Granted_version_uses_external_tls_database(DatabaseProvider provider, string providerKey)
+    {
+        var prefix = $"FULLNET_TEST_REPORT_{provider.ToString().ToUpperInvariant()}_";
+        var host = Environment.GetEnvironmentVariable(prefix + "HOST");
+        if (host is null) Assert.Inconclusive("未配置独立的报表 TLS 测试库。");
+        string Setting(string key) => Environment.GetEnvironmentVariable(prefix + key)
+            ?? throw new InvalidOperationException($"缺少报表测试配置 {prefix}{key}。");
+        var target = new ExternalTarget(provider, providerKey, host!,
+            int.Parse(Setting("PORT"), System.Globalization.CultureInfo.InvariantCulture),
+            Setting("DATABASE"), Setting("USERNAME"), Setting("PASSWORD"), false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var connection = await SharedDatabaseFixture.CreateSqlServerDatabaseAsync();
+        await VerifyAsync(DatabaseProvider.SqlServer, connection, true, target, timeout.Token);
+    }
+
+    private static async Task VerifyAsync(DatabaseProvider provider, string connection, bool useSchemaTemplate,
+        ExternalTarget target, CancellationToken cancellationToken)
+    {
+        using var api = new FullNetApiFactory(provider, connection, new Dictionary<string, string?>
         {
-            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Provider"] = "SqlServer",
-            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Host"] = host,
-            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Port"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:AllowUntrustedCertificate"] = "true",
+            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Provider"] = target.Provider.ToString(),
+            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Host"] = target.Host,
+            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Port"] = target.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:AllowUntrustedCertificate"] = target.AllowUntrustedCertificate.ToString(),
         });
-        await api.InitializeAsync(timeout.Token, useSchemaTemplate: isolated is null);
+        await api.InitializeAsync(cancellationToken, useSchemaTemplate);
         using var client = api.CreateClientForHost("localhost");
         var tenantToken = await ImportExportTaskAssertions.LoginAndEnterAcmeTenantAsync(client, default);
         var hostToken = await api.CreateHostAccessTokenAsync([ReportingDefinitionPermissions.GrantTenants]);
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(tenantToken);
         var tenantId = Guid.Parse(jwt.Claims.Single(c => c.Type == FullNetIdentityClaimTypes.TenantId).Value);
-        var definition = await SeedPublishedAsync(api, external, host, port, Guid.Parse(jwt.Subject));
+        var definition = await SeedPublishedAsync(api, target, Guid.Parse(jwt.Subject));
         var grants = $"/api/v1/reporting/definitions/{definition:D}/versions/1/tenant-grants";
         using (var initial = await SendAsync(client, HttpMethod.Get, grants, hostToken))
         {
@@ -158,8 +186,10 @@ public sealed class ReportingTenantPublishedApiTests
             Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
     }
 
-    private static async Task<Guid> SeedPublishedAsync(FullNetApiFactory api, SqlConnectionStringBuilder external,
-        string host, int port, Guid actor)
+    private sealed record ExternalTarget(DatabaseProvider Provider, string ProviderKey, string Host, int Port,
+        string Database, string Username, string Password, bool AllowUntrustedCertificate);
+
+    private static async Task<Guid> SeedPublishedAsync(FullNetApiFactory api, ExternalTarget external, Guid actor)
     {
         await using var scope = api.Services.CreateAsyncScope();
         var tenant = scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>(); tenant.SetHost();
@@ -172,10 +202,10 @@ public sealed class ReportingTenantPublishedApiTests
                 { Id = group, Name = "Tenant runtime fixture", IsEnabled = true, CreatedAtUtc = now, Version = 1 });
             await command.ExecuteAsync(ReportingDataSourceSql.Insert, new ReportingDataSourceRecord
             {
-                Id = source, Name = "Real SQL Server fixture", ProviderKey = ReportingDataSourceProviderKeys.SqlServer,
-                ServerHost = host, Port = port, DatabaseName = external.InitialCatalog, Username = external.UserID,
+                Id = source, Name = $"Real {external.Provider} fixture", ProviderKey = external.ProviderKey,
+                ServerHost = external.Host, Port = external.Port, DatabaseName = external.Database, Username = external.Username,
                 PasswordProtected = scope.ServiceProvider.GetRequiredService<ReportingDataSourceSecretProtector>().Protect(external.Password),
-                TrustServerCertificate = true, IsEnabled = true, CreatedAtUtc = now, Version = 1,
+                TrustServerCertificate = external.AllowUntrustedCertificate, IsEnabled = true, CreatedAtUtc = now, Version = 1,
             });
             const string layout = "{\"columns\":[{\"key\":\"SchemaName\",\"requiredPermission\":\"reporting.executions.columns.schema_name\"}]}";
             await command.ExecuteAsync(ReportingDefinitionSql.InsertDefinition, new ReportingDefinitionRecord

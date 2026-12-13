@@ -2,14 +2,17 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql')] [string] $Provider,
+    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql', 'PostgreSql', 'Oracle')] [string] $Provider,
     [Parameter(Mandatory)] [string] $Server,
     [Parameter(Mandatory)] [string] $Database,
     [Parameter(Mandatory)] [guid] $TenantId,
     [Parameter(Mandatory)] [guid] $TaskId,
     [string] $MySqlLoginPath,
     [string] $MySqlCaFile,
-    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306
+    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306,
+    [string] $RelationalQueryTool,
+    [ValidateRange(0, 65535)] [int] $RelationalPort,
+    [string] $OracleSchema
 )
 
 Set-StrictMode -Version Latest
@@ -21,7 +24,8 @@ $queryFile = Join-Path $PSScriptRoot ($Provider.ToLowerInvariant() + '-evidence.
 # 仅将经过类型绑定的标准 UUID 传给静态脚本的数据库变量，避免命令行传入任意 SQL 文本。
 $query = (Get-Content -LiteralPath $queryFile -Raw).Replace('{{TENANT_ID}}', $TenantId.ToString('D')).Replace('{{TASK_ID}}', $TaskId.ToString('D'))
 $result = Read-ReportingCutoverQuery -Provider $Provider -Server $Server -Database $Database `
-    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort -EvidenceQuery $query
+    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort `
+    -RelationalQueryTool $RelationalQueryTool -RelationalPort $RelationalPort -OracleSchema $OracleSchema -EvidenceQuery $query
 if ($result -ceq '-1') { throw 'Reporting cutover requires a writable primary database endpoint.' }
 if ($result -ceq 'null') { throw 'No reporting task or owned files found for the specified tenant and task.' }
 try { $evidence = $result | ConvertFrom-Json -AsHashtable -NoEnumerate }
@@ -30,7 +34,7 @@ if ($evidence -isnot [System.Collections.IDictionary] -or $evidence['tenantId'] 
     -or $evidence['taskId'] -ne $TaskId.ToString('D')) {
     throw 'Invalid reporting cutover evidence result.'
 }
-# MySQL 的条件结果为整数，SQL Server 的 bit 结果为布尔值。
+# 各实现返回整数或原生布尔值，统一为 JSON 布尔值。
 $evidence['taskExists'] = [bool] $evidence['taskExists']
 $evidence['hasLease'] = [bool] $evidence['hasLease']
 if ($null -ne $evidence['hasRowIdentityPrefix']) { $evidence['hasRowIdentityPrefix'] = [bool] $evidence['hasRowIdentityPrefix'] }

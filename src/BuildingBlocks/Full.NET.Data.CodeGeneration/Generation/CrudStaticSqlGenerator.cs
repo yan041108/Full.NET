@@ -28,10 +28,8 @@ internal static class CrudStaticSqlGenerator
         // 物化器在模块注册时同步安装，禁止首个请求依赖反射推导 Record 构造函数。
         internal static class {{schema.ClrTypeName}}GeneratedMaterializer
         {
-        #if FULLNET_AOT_COMPILE
             internal static void Register() =>
                 Full.NET.Data.Dapper.DapperAotMaterializerRegistry.Register<{{schema.ClrTypeName}}Record>(Read);
-        #endif
 
             internal static {{schema.ClrTypeName}}Record Read(System.Data.Common.DbDataReader reader) => new(
         {{string.Join(",\n", schema.Columns.Select(column => "        " + Read(column)))}});

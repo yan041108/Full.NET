@@ -1,14 +1,23 @@
+using System.Data.Common;
+using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Xml.Linq;
 using Dapper;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Data;
+using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Payments.Connectivity;
 using Full.NET.Modules.Payments.Contracts;
 using Full.NET.Modules.Payments.Features.SubscriptionBilling;
 using Full.NET.Modules.Payments.Persistence;
+using Full.NET.Modules.Payments.Security;
 using Full.NET.Modules.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,18 +32,39 @@ public sealed class PaymentRefundBackupRecoveryApiTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Restoring_preserves_original_refund_and_reconciles_without_resubmitting(DatabaseProvider provider)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var token = deadline.Token;
-        var sourceConnection = provider == DatabaseProvider.SqlServer
-            ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
-            : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+        await using var fixture = provider switch
+        {
+            DatabaseProvider.PostgreSql => await AdditionalDatabaseFixture.StartPostgreSqlAsync(token),
+            DatabaseProvider.Oracle => await AdditionalDatabaseFixture.StartAsync(provider, token),
+            _ => null
+        };
+        var sourceConnection = provider switch
+        {
+            DatabaseProvider.SqlServer => await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+            DatabaseProvider.MySql => await SharedDatabaseFixture.CreateMySqlDatabaseAsync(),
+            _ => fixture!.ConnectionString
+        };
+        using var media = new ApplicationRecoveryMedia();
         var channel = new ControlledRefundChannel();
-        using var source = BuildApi(sourceConnection);
+        using var source = BuildApi(sourceConnection, media.SourceSettings);
         await source.InitializeAsync(token, useSchemaTemplate: false);
         using var client = source.CreateClientForHost("localhost");
         await AuthenticateAsync(client);
+        var payload = "联合恢复验证"u8.ToArray();
+        using var upload = new MultipartFormDataContent();
+        var content = new ByteArrayContent(payload);
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        upload.Add(content, "file", "recovery.txt");
+        using var uploadResponse = await client.PostAsync("/api/v1/files/host-files", upload, token);
+        Assert.AreEqual(HttpStatusCode.Created, uploadResponse.StatusCode, await uploadResponse.Content.ReadAsStringAsync(token));
+        var file = (await uploadResponse.Content.ReadFromJsonAsync<HostFileResponse>(token))!;
+        Assert.AreEqual(Convert.ToHexStringLower(SHA256.HashData(payload)), file.ContentHash);
         var tenant = (await client.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available", token))!
             .Single(item => item.Identifier == "acme").Id;
         var merchant = Guid.CreateVersion7();
@@ -42,6 +72,8 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         var originalOrderNumber = order.ToString("N");
         var creationKey = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
+        var credential = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        var protector = source.Services.GetRequiredService<PaymentSecretProtector>();
         await using (var scope = source.Services.CreateAsyncScope())
         {
             scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
@@ -50,7 +82,8 @@ public sealed class PaymentRefundBackupRecoveryApiTests
                 ("Id", merchant), ("TenantId", tenant), ("Name", "backup-recovery"),
                 ("ChannelKey", PaymentChannelKeys.WeChatNative), ("AppId", "test"), ("MerchantId", "test"),
                 ("CertificateSerialNo", "test"), ("NotifyUrl", "https://example.test/notify"), ("ReturnUrl", null),
-                ("ApiV3KeyProtected", "test-only"), ("PrivateKeyProtected", "test-only"), ("IsDefault", false),
+                ("ApiV3KeyProtected", protector.ProtectApiV3Key(credential)),
+                ("PrivateKeyProtected", protector.ProtectPrivateKey("synthetic private key")), ("IsDefault", false),
                 ("IsEnabled", true), ("CreatedAtUtc", now), ("UpdatedAtUtc", now), ("Version", 1)), token);
             await commands.ExecuteAsync(PaymentOrderSql.Insert, PaymentSqlParameters.Create(
                 ("Id", order), ("TenantId", tenant), ("MerchantConfigId", merchant), ("ChannelKey", PaymentChannelKeys.WeChatNative),
@@ -71,18 +104,43 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         var sourceSerializer = source.Services.GetRequiredService<IIntegrationEventSerializer>();
         Assert.HasCount(0, await ReadFactsAsync(sourceConnection));
 
-        var restoredConnection = await DatabaseRecoveryBackup.RestoreAsync(provider, sourceConnection, async () =>
+        async Task AfterBackupAsync()
         {
+            // 冻结点后推进模拟渠道和源库；恢复端需读取旧记录并按原编号对账。
+            media.Capture();
             channel.Settled = true;
             await ReconcileAsync(client, HttpStatusCode.OK);
             var settled = await client.GetFromJsonAsync<PaymentRefundResponse>(refundPath, token);
             Assert.AreEqual(PaymentRefundStateKeys.Succeeded, settled!.RefundStateKey);
             Assert.HasCount(1, await ReadFactsAsync(sourceConnection));
-        }, token);
+        }
+        var restoredConnection = fixture is null
+            ? await DatabaseRecoveryBackup.RestoreAsync(provider, sourceConnection, AfterBackupAsync, token)
+            : await DatabaseRecoveryBackup.RestoreAsync(provider, fixture, AfterBackupAsync, token);
 
-        using var restored = BuildApi(restoredConnection);
+        using var restored = BuildApi(restoredConnection, media.Restore());
         using var recovered = restored.CreateClientForHost("localhost");
+        using var readiness = await recovered.GetAsync("/health/ready", token);
+        Assert.AreEqual(HttpStatusCode.OK, readiness.StatusCode, await readiness.Content.ReadAsStringAsync(token));
         await AuthenticateAsync(recovered);
+        var filePath = $"/api/v1/files/host-files/{file.Id:D}/content";
+        Assert.AreEqual(file, await recovered.GetFromJsonAsync<HostFileResponse>($"/api/v1/files/host-files/{file.Id:D}", token));
+        CollectionAssert.AreEqual(payload, await recovered.GetByteArrayAsync(filePath, token));
+        using var denied = restored.CreateClientForHost("localhost");
+        denied.DefaultRequestHeaders.Authorization = new("Bearer", await restored.CreateHostAccessTokenAsync([], token));
+        using var deniedResponse = await denied.GetAsync(filePath, token);
+        Assert.AreEqual(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
+        await using (var scope = restored.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
+            var merchantConfig = await scope.ServiceProvider.GetRequiredService<IQueryExecutor>()
+                .QuerySingleOrDefaultAsync<PaymentMerchantConfigRecord>(PaymentMerchantConfigSql.FindById,
+                    PaymentSqlParameters.Create(("MerchantConfigId", merchant)), token);
+            Assert.IsNotNull(merchantConfig);
+            Assert.AreEqual(tenant, merchantConfig.TenantId);
+            Assert.IsTrue(credential == restored.Services.GetRequiredService<PaymentSecretProtector>()
+                .UnprotectApiV3Key(merchantConfig.ApiV3KeyProtected!), "恢复密钥环应能解密原商户凭据。");
+        }
         var pending = await recovered.GetFromJsonAsync<PaymentRefundResponse>(refundPath, token);
         Assert.AreEqual(original, pending);
         var pendingOrder = await recovered.GetFromJsonAsync<PaymentOrderResponse>(orderPath, token);
@@ -111,7 +169,8 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         Assert.AreEqual(creationKey, recoveredFact.Payment.CreationKey);
         Assert.AreEqual(29L, recoveredFact.RefundAmountMinor);
 
-        FullNetApiFactory BuildApi(string connection) => new(provider, connection, configureTestServices: services =>
+        FullNetApiFactory BuildApi(string connection, IReadOnlyDictionary<string, string?> settings) => new(provider, connection, settings,
+            configureTestServices: services =>
             services.Replace(ServiceDescriptor.Singleton<IWeChatNativePayClient>(channel)));
 
         async Task AuthenticateAsync(HttpClient caller) => caller.DefaultRequestHeaders.Authorization = new("Bearer",
@@ -125,13 +184,63 @@ public sealed class PaymentRefundBackupRecoveryApiTests
 
         async Task<byte[][]> ReadFactsAsync(string connection)
         {
-            await using var observer = MyTasksApiTests.Open(provider, connection);
+            await using var observer = Open(connection);
             await observer.OpenAsync(token);
             var messages = await observer.QueryAsync<byte[]>(new CommandDefinition(
                 "SELECT Payload FROM fn_outbox_message WHERE MessageType = @Type",
                 new { Type = PaymentRefundSucceededFact.EventType }, cancellationToken: token));
             return messages.ToArray();
         }
+
+        DbConnection Open(string connection) => fixture is null ? MyTasksApiTests.Open(provider, connection)
+            : RelationalProvider.Create(provider, connection);
+    }
+
+    private sealed class ApplicationRecoveryMedia : IDisposable
+    {
+        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("fullnet-payment-application-recovery-");
+        private readonly string _password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        private readonly string _source;
+        private readonly string _archive;
+
+        internal ApplicationRecoveryMedia()
+        {
+            _source = _root.CreateSubdirectory("source").FullName;
+            _archive = Path.Combine(_root.FullName, "application.zip");
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest("CN=Full.NET Recovery Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment, true));
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+            File.WriteAllBytes(Path.Combine(_source, "active.pfx"), certificate.Export(X509ContentType.Pfx, _password));
+        }
+
+        internal Dictionary<string, string?> SourceSettings => Settings(_source);
+
+        internal void Capture()
+        {
+            var keys = Directory.GetFiles(Path.Combine(_source, "keys"), "key-*.xml");
+            Assert.IsGreaterThan(0, keys.Length);
+            Assert.IsTrue(keys.All(key => XDocument.Load(key).Descendants().Any(element => element.Name.LocalName == "encryptedSecret")));
+            ZipFile.CreateFromDirectory(_source, _archive);
+        }
+
+        internal Dictionary<string, string?> Restore()
+        {
+            var target = Path.Combine(_root.FullName, "restored");
+            ZipFile.ExtractToDirectory(_archive, target);
+            return Settings(target);
+        }
+
+        public void Dispose() => _root.Delete(recursive: true);
+
+        private Dictionary<string, string?> Settings(string directory) => new()
+        {
+            ["DataProtection:ApplicationName"] = "Full.NET.PaymentApplicationRecovery",
+            ["DataProtection:KeyRingPath"] = Path.Combine(directory, "keys"),
+            ["DataProtection:CertificatePath"] = Path.Combine(directory, "active.pfx"),
+            ["DataProtection:CertificatePassword"] = _password,
+            ["Files:Local:RootPath"] = Path.Combine(directory, "files")
+        };
     }
 
     private sealed class ControlledRefundChannel : IWeChatNativePayClient

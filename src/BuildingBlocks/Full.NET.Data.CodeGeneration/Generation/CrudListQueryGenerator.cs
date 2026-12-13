@@ -49,15 +49,23 @@ internal static class CrudListQueryGenerator
                     _ => true,
                 };
 
-                internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize) => new()
+                internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize,
+                    Full.NET.Data.Abstractions.DatabaseProvider provider) => new()
                 {
                     ["Offset"] = offset, ["PageSize"] = pageSize, ["CodegenSortBy"] = SortBy ?? "{{id}}", ["CodegenDescending"] = Descending ?? false{{(parameters.Length == 0 ? string.Empty : ",")}}
             {{parameters}}
                 };
 
-                // LIKE 转义同时覆盖两库通配符与 SQL Server 方括号，用户输入始终是字面量。
-                private static string? Pattern(string? value) => value is null ? null : "%" + value.Replace("~", "~~", StringComparison.Ordinal)
-                    .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
+                // 方括号只在 SQL Server 中需要转义。Oracle 拒绝转义普通字符。
+                private static string? Pattern(string? value, Full.NET.Data.Abstractions.DatabaseProvider provider)
+                {
+                    if (value is null) return null;
+                    var literal = value.Replace("~", "~~", StringComparison.Ordinal)
+                        .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal);
+                    if (provider == Full.NET.Data.Abstractions.DatabaseProvider.SqlServer)
+                        literal = literal.Replace("[", "~[", StringComparison.Ordinal);
+                    return "%" + literal + "%";
+                }
             }
             """;
     }
@@ -145,7 +153,7 @@ internal static class CrudListQueryGenerator
         FullNetScalarType.Int32 => "number", FullNetScalarType.Boolean => "boolean", _ => "string",
     };
     private static string ParameterValue(FullNetCrudQueryDefinition.Field field) => field.Column.ResolvedUi.QueryKind == FullNetColumnQueryKind.Contains
-        ? $"Pattern({field.ClrName})" : field.Column.ScalarType == FullNetScalarType.DateTimeUtc ? $"{field.ClrName}?.ToUniversalTime()" : field.ClrName;
+        ? $"Pattern({field.ClrName}, provider)" : field.Column.ScalarType == FullNetScalarType.DateTimeUtc ? $"{field.ClrName}?.ToUniversalTime()" : field.ClrName;
     private static string QueryAttribute(FullNetCrudSchema schema, string name) => schema.DataScope == FullNetCrudDataScope.Unspecified
         ? string.Empty : $"[Microsoft.AspNetCore.Mvc.FromQuery(Name = \"{name}\")] ";
     private static string SqlColumn(FullNetColumn column, string provider) => column.DatabaseName + (column.ScalarType == FullNetScalarType.String

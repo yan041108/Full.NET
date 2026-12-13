@@ -271,13 +271,13 @@ public static class WorkbenchSql
         "catalog.list_workbenches.sql_server",
         QueryCountSqlServer + "\n" + QueryListSqlServer,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement PageMySqlStatement = new(
         "catalog.list_workbenches.my_sql",
         QueryCountMySql + "\n" + QueryListMySql,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement InsertStatement = new(
         "catalog.insert_workbench",

@@ -151,9 +151,7 @@ public static class ProductGeneratedFeatureExtensions
         this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-#if FULLNET_AOT_COMPILE
         ProductGeneratedMaterializer.Register();
-#endif
         services.TryAddSingleton<IClock, SystemClock>();
         services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
         if (!System.Linq.Enumerable.Any(services, descriptor => descriptor.ImplementationInstance is GeneratedCrudErrorResourceSource source && source.Prefix == "catalog.products."))

@@ -207,13 +207,13 @@ public static class ProductDetailSql
         "catalog.list_product_items.sql_server",
         QueryCountSqlServer + "\n" + QueryListSqlServer,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement PageMySqlStatement = new(
         "catalog.list_product_items.my_sql",
         QueryCountMySql + "\n" + QueryListMySql,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement InsertStatement = new(
         "catalog.insert_product_item",

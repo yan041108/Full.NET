@@ -1,4 +1,3 @@
-#if FULLNET_AOT_COMPILE
 using System.Data.Common;
 
 namespace Full.NET.Data.Dapper;
@@ -67,4 +66,3 @@ public static class AotDataReaderExtensions
             ? null
             : Convert.ToDecimal(reader.GetValue(ordinal), System.Globalization.CultureInfo.InvariantCulture);
 }
-#endif

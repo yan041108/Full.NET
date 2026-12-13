@@ -60,7 +60,7 @@ internal sealed partial class OrganizationTreeNodeQueryService(
                     "AND TenantId = @TenantId");
                 var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                         countStatement,
-                        GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize), filter),
+                        GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize, databaseOptions.Value.Provider), filter),
                         cancellationToken)
                     .ConfigureAwait(false);
                 var baseStatement = databaseOptions.Value.Provider switch
@@ -80,7 +80,7 @@ internal sealed partial class OrganizationTreeNodeQueryService(
                     .QueryAsync<OrganizationTreeNodeRecord>(
                         listStatement,
                         GeneratedTenantDataScopeComposer.MergeParameters(
-                            query.Parameters(offset, pageSize),
+                            query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                             filter),
                         cancellationToken)
                     .ConfigureAwait(false);
@@ -582,10 +582,22 @@ CancellationToken cancellationToken = default)
 private async Task AcquireTreeWriteLockAsync(CancellationToken cancellationToken)
 {
     // 锁行唯一键使不同节点的写操作共用同一事务互斥；在环检查和结构修改前取得。
-    var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+    var provider = databaseOptions.Value.Provider;
+    var sql = provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? "INSERT INTO acme_catalog_organization_tree_node_tree_guard (Id, TenantId) VALUES (@Id, @TenantId) ON DUPLICATE KEY UPDATE Id = Id;" : "IF NOT EXISTS (SELECT Id FROM acme_catalog_organization_tree_node_tree_guard WITH (UPDLOCK, HOLDLOCK) WHERE TenantId = @TenantId) INSERT INTO acme_catalog_organization_tree_node_tree_guard (Id, TenantId) VALUES (@Id, @TenantId);";
+    var parameters = new Dictionary<string, object?> { ["Id"] = idGenerator.NewId(), ["TenantId"] = currentTenant.Id!.Value };
     await commandExecutor.ExecuteAsync(new SqlStatement("catalog.organization_tree_node.tree_write_lock", sql, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),
-        new Dictionary<string, object?> { ["Id"] = idGenerator.NewId(), ["TenantId"] = currentTenant.Id!.Value }, cancellationToken).ConfigureAwait(false);
+        parameters, cancellationToken).ConfigureAwait(false);
+    if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+    {
+        // 忽略重复插入不会锁住既有行。在同一个事务中显式锁定所选树的守卫行。
+        var guardId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(new SqlStatement(
+            "catalog.organization_tree_node.tree_write_guard",
+            "SELECT Id FROM acme_catalog_organization_tree_node_tree_guard WHERE TenantId = @TenantId FOR UPDATE", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),
+            parameters, cancellationToken).ConfigureAwait(false);
+        if (guardId == Guid.Empty)
+            throw new InvalidOperationException("The tree write guard row is missing.");
+    }
 }
 
 private async Task<Result<OrganizationTreeNodeResponse>?> EnsureTreeHasNoChildrenAsync(Guid id, CancellationToken cancellationToken)

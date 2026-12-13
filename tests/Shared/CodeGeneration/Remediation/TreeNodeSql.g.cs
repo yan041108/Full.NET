@@ -207,13 +207,13 @@ public static class TreeNodeSql
         "catalog.list_tree_nodes.sql_server",
         QueryCountSqlServer + "\n" + QueryListSqlServer,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement PageMySqlStatement = new(
         "catalog.list_tree_nodes.my_sql",
         QueryCountMySql + "\n" + QueryListMySql,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement InsertStatement = new(
         "catalog.insert_tree_node",

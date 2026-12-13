@@ -132,7 +132,7 @@ internal static class CrudMigrationTemplateGenerator
         return Normalize(sql.ToString());
     }
 
-    /// <summary>生成采用现有共享数据库夹具的最小双 Provider 集成测试草案。</summary>
+    /// <summary>生成使用现有数据库夹具的四库结构验收草案。</summary>
     internal static string GenerateIntegrationTest(FullNetCrudSchema schema)
     {
         EnsureExplicitScope(schema);
@@ -142,14 +142,17 @@ internal static class CrudMigrationTemplateGenerator
             #nullable enable
 
             using Dapper;
+            using Full.NET.Data.Abstractions;
+            using Full.NET.Data.Providers;
             using Full.NET.IntegrationTests;
+            using Full.NET.IntegrationTests.Data;
             using Microsoft.Data.SqlClient;
             using Microsoft.VisualStudio.TestTools.UnitTesting;
             using MySqlConnector;
 
             namespace {{schema.RootNamespace}}.Generated.Tests;
 
-            // 采用说明：先为成对 SQL 草案分配同一迁移编号并移入正式目录，再移除 .template 后缀。
+            // 采用说明：先按各库迁移规则登记已评审的 SQL，再移除 .template 后缀。
             [TestClass]
             public sealed class {{schema.ClrTypeName}}MigrationIntegrationTests
             {
@@ -184,6 +187,21 @@ internal static class CrudMigrationTemplateGenerator
                           AND TABLE_NAME = '{{schema.DatabaseTableName}}'
                         """);
 
+                    Assert.AreEqual({{schema.Columns.Count}}, columnCount);
+                }
+
+                [TestMethod]
+                [DataRow(DatabaseProvider.PostgreSql)]
+                [DataRow(DatabaseProvider.Oracle)]
+                public async Task Relational_migration_exposes_the_expected_table_shape(DatabaseProvider provider)
+                {
+                    await using var fixture = await AdditionalDatabaseFixture.StartAsync(provider, System.Threading.CancellationToken.None);
+                    // 采用时通过应用 Migrator 应用本模块已登记的迁移，再执行下方断言。
+                    await using var connection = RelationalProvider.Create(provider, fixture.ConnectionString, nativeSql: true);
+                    var sql = provider == DatabaseProvider.PostgreSql
+                        ? "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '{{schema.DatabaseTableName}}'"
+                        : "SELECT COUNT(*) FROM user_tab_columns WHERE table_name = UPPER('{{schema.DatabaseTableName}}')";
+                    var columnCount = await connection.ExecuteScalarAsync<int>(sql);
                     Assert.AreEqual({{schema.Columns.Count}}, columnCount);
                 }
             }

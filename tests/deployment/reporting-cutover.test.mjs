@@ -4,12 +4,30 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+const providers = ['SqlServer', 'MySql', 'PostgreSql', 'Oracle'];
+const fixtureQueryTool = './eng/deploy/reporting-cutover/Full.NET.ReportingCutover.Query.csproj';
+
+function relationalProbe(handler, server = 'fixture.invalid') {
+  return String.raw`
+function dotnet {
+    $provider = $env:FULLNET_CUTOVER_TEST_PROVIDER
+    $port = if ($provider -eq 'Oracle') { 2484 } else { 5432 }
+    $schema = if ($provider -eq 'Oracle') { 'FULLNET_APP' } else { '-' }
+    if ($args.Count -ne 6 -or $args[0] -notlike '*Full.NET.ReportingCutover.Query.csproj' -or
+        $args[1] -cne $provider -or $args[2] -ne '${server}' -or $args[3] -ne 'fixture' -or
+        $args[4] -ne $port -or $args[5] -cne $schema) { throw 'Unexpected relational transport.' }
+    $sql = @($input) -join [Environment]::NewLine
+    if ($sql -notmatch '^([\s\S]*)primary_state AS' -or $sql -like '*{{*') { throw 'Unexpected relational SQL.' }
+    ${handler} $sql
+}
+`;
+}
 
 function runBlockers(scenario, provider) {
   const script = String.raw`
 $scenario = $env:FULLNET_CUTOVER_TEST_CASE
 function Probe([string]$query) {
-    if ($query -notmatch 'blocking_resources AS' -or $query -notmatch 'TOP \(2\)|LIMIT 2' -or $query -notmatch 'b.HasUnboundReadyFile') { throw 'Unexpected blocker query.' }
+    if ($query -notmatch 'blocking_resources AS' -or $query -notmatch 'TOP \(2\)|LIMIT 2|FETCH FIRST 2 ROWS ONLY' -or $query -notmatch 'b.HasUnboundReadyFile') { throw 'Unexpected blocker query.' }
     if ($scenario -in @('half-cursor', 'empty-cursor')) { throw 'Database must not be called.' }
     $global:LASTEXITCODE = 0
     $first = '00000000-0000-7000-8000-00000000000a'
@@ -33,7 +51,8 @@ function Probe([string]$query) {
 }
 function sqlcmd { Probe $args[-1] }
 function mysql { Probe $args[-1] }
-$parameters = @{ Provider=$env:FULLNET_CUTOVER_TEST_PROVIDER;Server='fixture.invalid';Database='fixture';Limit=1;MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql' }
+${relationalProbe('Probe')}
+$parameters = @{ Provider=$env:FULLNET_CUTOVER_TEST_PROVIDER;Server='fixture.invalid';Database='fixture';Limit=1;MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql';RelationalQueryTool='${fixtureQueryTool}';OracleSchema='FULLNET_APP' }
 if ($scenario -in @('next-page', 'half-cursor')) { $parameters.AfterTenantId = '00000000-0000-7000-8000-00000000000a' }
 if ($scenario -eq 'next-page') { $parameters.AfterTaskId = $parameters.AfterTenantId }
 if ($scenario -eq 'empty-cursor') { $parameters.AfterTenantId = [guid]::Empty; $parameters.AfterTaskId = [guid]::Empty }
@@ -47,7 +66,7 @@ if ($scenario -eq 'empty-cursor') { $parameters.AfterTenantId = [guid]::Empty; $
   return result;
 }
 
-for (const provider of ['SqlServer', 'MySql']) {
+for (const provider of providers) {
   test(`${provider} blocker lookup continues after a tenant and task cursor`, () => {
     const { status, stdout, stderr } = runBlockers('next-page', provider);
     assert.equal(status, 0, stderr);
@@ -126,8 +145,9 @@ function mysql {
     Reply $args[-1]
 }
 function helm { throw 'Evidence must not call Helm.' }
+${relationalProbe('Reply')}
 $parameters = @{Provider=$env:FULLNET_CUTOVER_TEST_PROVIDER;Server='fixture.invalid';Database='fixture';TenantId=$tenant;TaskId=$task;
-    MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql'}
+    MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql';RelationalQueryTool='${fixtureQueryTool}';OracleSchema='FULLNET_APP'}
 if ($scenario -eq 'invalid-id') { $parameters.TaskId = 'invalid-id' }
 & './eng/deploy/reporting-cutover/Get-ReportingCutoverEvidence.ps1' @parameters
 `;
@@ -139,7 +159,7 @@ if ($scenario -eq 'invalid-id') { $parameters.TaskId = 'invalid-id' }
   return result;
 }
 
-for (const provider of ['SqlServer', 'MySql']) {
+for (const provider of providers) {
   test(`${provider} evidence returns the requested task without invoking deployment`, () => {
     const { status, stdout, stderr } = runEvidence('ready', provider);
     assert.equal(status, 0, stderr);
@@ -193,8 +213,8 @@ $scenario = $env:FULLNET_CUTOVER_TEST_CASE
 function ReadCandidates([string] $Query) {
     if ($scenario -eq 'empty-cursor') { throw 'Database must not be called.' }
     if ($Query -notlike "*$tenant*" -or $Query -notlike "*$task*" -or $Query -like '*{{*' -or
-        $Query -notmatch 'f.TenantId = @TenantId AND f.ResourceId = @TaskId' -or
-        $Query -notmatch "f.OwnerModuleKey = 'reporting'" -or $Query -notmatch 'TOP \(2\)|LIMIT 2') {
+        $Query -notmatch 'f.TenantId = (@TenantId|r.TenantId) AND f.ResourceId = (@TaskId|r.TaskId)' -or
+        $Query -notmatch "f.OwnerModuleKey = 'reporting'" -or $Query -notmatch 'TOP \(2\)|LIMIT 2|FETCH FIRST 2 ROWS ONLY') {
         throw 'Unexpected candidate query.'
     }
     $global:LASTEXITCODE = 0
@@ -206,7 +226,7 @@ function ReadCandidates([string] $Query) {
         'malformed' { $first; $second.Replace(('b' * 64), 'not-a-hash') }
         'duplicate' { $first; $first.ToUpperInvariant() }
         'next' {
-            if ($Query -notlike "*$fileA*" -or $Query -notmatch 'f.Id > @AfterFileId') { throw 'Missing file cursor.' }
+            if ($Query -notlike "*$fileA*" -or $Query -notmatch 'f.Id > (@AfterFileId|r.AfterFileId)') { throw 'Missing file cursor.' }
             $second
         }
         default { $first; $second }
@@ -220,8 +240,9 @@ function mysql {
     if ('--ssl-mode=VERIFY_IDENTITY' -notin $args -or '--raw' -notin $args) { throw 'Unexpected MySQL transport.' }
     ReadCandidates $args[-1]
 }
+${relationalProbe('ReadCandidates')}
 $parameters = @{Provider=$env:FULLNET_CUTOVER_TEST_PROVIDER;Server='fixture.invalid';Database='fixture';TenantId=$tenant;TaskId=$task;Limit=1;
-    MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql'}
+    MySqlLoginPath='fixture-reader';MySqlCaFile='./eng/deploy/reporting-cutover/mysql.sql';RelationalQueryTool='${fixtureQueryTool}';OracleSchema='FULLNET_APP'}
 if ($scenario -eq 'next') { $parameters.AfterFileId = $fileA }
 if ($scenario -eq 'empty-cursor') { $parameters.AfterFileId = [guid]::Empty }
 & './eng/deploy/reporting-cutover/Get-ReportingCutoverFiles.ps1' @parameters
@@ -234,7 +255,7 @@ if ($scenario -eq 'empty-cursor') { $parameters.AfterFileId = [guid]::Empty }
   return result;
 }
 
-for (const provider of ['SqlServer', 'MySql']) {
+for (const provider of providers) {
   test(`${provider} file candidates return bounded data and continue from the last file`, () => {
     const first = runFileCandidates('first', provider);
     assert.equal(first.status, 0, first.stderr);
@@ -340,6 +361,7 @@ function mysql {
     if ('--ssl-mode=VERIFY_IDENTITY' -notin $args -or '--login-path=fixture-reader' -notin $args) { throw 'Unexpected MySQL transport.' }
     Invoke-TestDatabaseProbe
 }
+${relationalProbe('Invoke-TestDatabaseProbe', 'db.example.invalid')}
 function helm {
     if ($args[0] -eq 'template') {
         $release = $args[1]
@@ -424,6 +446,11 @@ if ($scenario -notin 'normal', 'role-secrets', 'invalid-role-secret') {
         $parameters.ReportingMySqlCaFile = './eng/deploy/reporting-cutover/mysql.sql'
         $parameters.ProviderValuesFile = './deploy/helm/fullnet/ci/values-provider-mysql.yaml'
     }
+    if ($provider -in 'PostgreSql', 'Oracle') {
+        $parameters.ReportingRelationalQueryTool = '${fixtureQueryTool}'
+        $parameters.ReportingOracleSchema = 'FULLNET_APP'
+        $parameters.ProviderValuesFile = "./deploy/helm/fullnet/ci/values-provider-$($provider.ToLowerInvariant()).yaml"
+    }
     if ($env:FULLNET_CUTOVER_REAL_HELM -and $scenario -eq 'provider-mismatch') {
         $parameters.ProviderValuesFile = './deploy/helm/fullnet/ci/values-provider-mysql.yaml'
     }
@@ -439,7 +466,7 @@ if ($scenario -notin 'normal', 'role-secrets', 'invalid-role-secret') {
   return result;
 }
 
-for (const provider of ['SqlServer', 'MySql']) {
+for (const provider of providers) {
   test(`${provider} zero pending allows the exact three release stages and publishes the API paused`, () => {
     const { status, stdout, stderr } = run('ready', provider);
     assert.equal(status, 0, stderr);
@@ -503,6 +530,22 @@ test('ordinary release keeps the stage order without probing reporting', () => {
   assert.doesNotMatch(stdout, /database-probed|chart-preview/);
   assert.match(stdout, /helm-stage=fullnet-migrator[\s\S]+helm-stage=fullnet-worker[\s\S]+helm-stage=fullnet-api/);
 });
+
+for (const provider of ['PostgreSql', 'Oracle']) {
+  for (const [scenario, error] of [
+    ['pending', /blocked by 2 export resources/],
+    ['readonly', /writable primary/],
+    ['db-error', /could not read the export state/]
+  ]) {
+    test(`${provider} ${scenario} blocks all Helm mutations`, () => {
+      const { status, stdout, stderr } = run(scenario, provider);
+      assert.notEqual(status, 0, stdout);
+      assert.match(stderr, error);
+      assert.match(stdout, /database-probed/);
+      assert.doesNotMatch(stdout, /helm-stage/);
+    });
+  }
+}
 
 test('each Helm stage can select its database Secret and invalid values fail before mutation', () => {
   const accepted = run('role-secrets');

@@ -21,7 +21,7 @@ public sealed record ProductTagSourceResponse(
     [property: JsonPropertyName("id"), JsonRequired] Guid Id,
     [property: JsonPropertyName("tenantId"), JsonRequired] Guid TenantId,
     [property: JsonPropertyName("name"), JsonRequired] string Name,
-    [property: JsonPropertyName("number"), JsonRequired] int Number,
+    [property: JsonPropertyName("number"), JsonRequired] int ProductNumber,
     [property: JsonPropertyName("price"), JsonRequired, JsonConverter(typeof(Full.NET.Hosting.Serialization.StringDecimalJsonConverter))] decimal Price,
     [property: JsonPropertyName("optionalCode")] string? OptionalCode,
     [property: JsonPropertyName("version"), JsonRequired, JsonConverter(typeof(Full.NET.Hosting.Serialization.StringInt64JsonConverter))] long Version,
@@ -31,13 +31,13 @@ public sealed record ProductTagSourceResponse(
 
 public sealed record CreateProductTagSourceRequest(
     [property: JsonPropertyName("name"), JsonRequired] string Name,
-    [property: JsonPropertyName("number"), JsonRequired] int Number,
+    [property: JsonPropertyName("number"), JsonRequired] int ProductNumber,
     [property: JsonPropertyName("price"), JsonRequired, JsonConverter(typeof(Full.NET.Hosting.Serialization.StringDecimalJsonConverter))] decimal Price,
     [property: JsonPropertyName("optionalCode")] string? OptionalCode);
 
 public sealed record UpdateProductTagSourceRequest(
     [property: JsonPropertyName("name"), JsonRequired] string Name,
-    [property: JsonPropertyName("number"), JsonRequired] int Number,
+    [property: JsonPropertyName("number"), JsonRequired] int ProductNumber,
     [property: JsonPropertyName("price"), JsonRequired, JsonConverter(typeof(Full.NET.Hosting.Serialization.StringDecimalJsonConverter))] decimal Price,
     [property: JsonPropertyName("optionalCode")] string? OptionalCode,
     [property: JsonPropertyName("version"), JsonRequired, JsonConverter(typeof(Full.NET.Hosting.Serialization.StringInt64JsonConverter))] long Version);
@@ -65,12 +65,12 @@ public sealed class ProductTagSourceListQuery
     [Microsoft.AspNetCore.Mvc.FromQuery(Name = "descending")] public bool? Descending { get; init; }
     [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterId")] public Guid? FilterId { get; init; }
     [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterName")] public string? FilterName { get; init; }
-    [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterNumber")] public int? FilterNumber { get; init; }
+    [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterProductNumber")] public int? FilterProductNumber { get; init; }
     [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterPrice")] public decimal? FilterPrice { get; init; }
     [Microsoft.AspNetCore.Mvc.FromQuery(Name = "filterOptionalCode")] public string? FilterOptionalCode { get; init; }
 
     internal static readonly System.Collections.Generic.HashSet<string> QueryNames = new(System.StringComparer.Ordinal)
-    { "page", "pageSize", "sortBy", "descending", "filterId", "filterName", "filterNumber", "filterPrice", "filterOptionalCode" };
+    { "page", "pageSize", "sortBy", "descending", "filterId", "filterName", "filterProductNumber", "filterPrice", "filterOptionalCode" };
 
     internal Full.NET.Abstractions.Results.Error? Validate() =>
         SortBy is not null && SortBy is not ("id" or "name" or "number" or "price" or "optionalCode")
@@ -87,17 +87,25 @@ public sealed class ProductTagSourceListQuery
         _ => true,
     };
 
-    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize) => new()
+    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize,
+        Full.NET.Data.Abstractions.DatabaseProvider provider) => new()
     {
         ["Offset"] = offset, ["PageSize"] = pageSize, ["CodegenSortBy"] = SortBy ?? "id", ["CodegenDescending"] = Descending ?? false,
             ["Query_Id"] = FilterId,
-            ["Query_Name"] = Pattern(FilterName),
-            ["Query_Number"] = FilterNumber,
+            ["Query_Name"] = Pattern(FilterName, provider),
+            ["Query_ProductNumber"] = FilterProductNumber,
             ["Query_Price"] = FilterPrice,
-            ["Query_OptionalCode"] = Pattern(FilterOptionalCode)
+            ["Query_OptionalCode"] = Pattern(FilterOptionalCode, provider)
     };
 
-    // LIKE 转义同时覆盖两库通配符与 SQL Server 方括号，用户输入始终是字面量。
-    private static string? Pattern(string? value) => value is null ? null : "%" + value.Replace("~", "~~", StringComparison.Ordinal)
-        .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
+    // 方括号只在 SQL Server 中需要转义。Oracle 拒绝转义普通字符。
+    private static string? Pattern(string? value, Full.NET.Data.Abstractions.DatabaseProvider provider)
+    {
+        if (value is null) return null;
+        var literal = value.Replace("~", "~~", StringComparison.Ordinal)
+            .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal);
+        if (provider == Full.NET.Data.Abstractions.DatabaseProvider.SqlServer)
+            literal = literal.Replace("[", "~[", StringComparison.Ordinal);
+        return "%" + literal + "%";
+    }
 }

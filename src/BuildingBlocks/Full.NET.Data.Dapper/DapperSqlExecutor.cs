@@ -28,6 +28,9 @@ internal sealed class DapperSqlExecutor(
     : IQueryExecutor, ICommandExecutor, IMultiResultQueryExecutor
 {
     private readonly DatabaseOptions _options = options.Value;
+#if !FULLNET_AOT_COMPILE
+    private bool UsesAdditionalProvider => _options.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
+#endif
 
     /// <summary>
     /// 仅为显式候选的固定强类型 Plan 执行非查询命令，保留通用执行器的会话、事务和可观测边界。
@@ -141,6 +144,10 @@ internal sealed class DapperSqlExecutor(
                 _options.CommandTimeoutSeconds,
                 cancellationToken).ConfigureAwait(false);
 #else
+            if (UsesAdditionalProvider && DapperAotMaterializerRegistry.TryGetReader<T>(out _))
+                return await DapperAotSqlExecution.QuerySingleOrDefaultAsync<T>(connection, statement.Name, _options.Provider,
+                    statement.Text, commandParameters, connectionLease.Transaction, _options.CommandTimeoutSeconds, cancellationToken)
+                    .ConfigureAwait(false);
             return await connection.QuerySingleOrDefaultAsync<T>(command).ConfigureAwait(false);
 #endif
         }
@@ -209,6 +216,10 @@ internal sealed class DapperSqlExecutor(
                 _options.CommandTimeoutSeconds,
                 cancellationToken).ConfigureAwait(false);
 #else
+            if (UsesAdditionalProvider && DapperAotMaterializerRegistry.TryGetReader<T>(out _))
+                return await DapperAotSqlExecution.QueryAsync<T>(connection, statement.Name, _options.Provider,
+                    statement.Text, commandParameters, connectionLease.Transaction, _options.CommandTimeoutSeconds, cancellationToken)
+                    .ConfigureAwait(false);
             var rows = await connection.QueryAsync<T>(command).ConfigureAwait(false);
             return rows.AsList();
 #endif
@@ -342,6 +353,10 @@ internal sealed class DapperSqlExecutor(
                     cancellationToken)
                 .ConfigureAwait(false);
 #else
+            if (UsesAdditionalProvider && statement.UseStaticRowMaterializers)
+                return await DapperAotSqlExecution.QueryMultipleAsync(connection, statement.Name, _options.Provider,
+                    statement.Text, commandParameters, connectionLease.Transaction, _options.CommandTimeoutSeconds, projector, cancellationToken)
+                    .ConfigureAwait(false);
             var command = CreateCommand(
                 statement,
                 commandParameters,

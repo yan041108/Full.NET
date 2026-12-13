@@ -114,8 +114,16 @@ public sealed class AdditionalDatabaseProviderTests
         var position = oracle ? CdcDeliveryPosition.ForOracle(null, high) : CdcDeliveryPosition.ForPostgreSql(null, high);
         // 位点按真实源库校验。本机隔离库具有随机库名，不能使用容器的默认库名。
         var sourceDatabase = oracle ? "FREEPDB1" : new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Database!;
-        Assert.IsTrue((await cdc.ReadSourcePositionAsync(sourceDatabase, position, token)).Recoverable);
+        var positionHealth = await cdc.ReadSourcePositionAsync(sourceDatabase, position, token);
+        Assert.IsTrue(positionHealth.Recoverable);
+        if (oracle)
+        {
+            Assert.IsTrue(await cdc.ReadSourceTimeLagAsync(sourceDatabase, position, token) is >= 0);
+            var future = CdcDeliveryPosition.ForOracle(null, long.MaxValue);
+            Assert.IsNull(await cdc.ReadSourceTimeLagAsync(sourceDatabase, future, token));
+        }
         Assert.IsNull((await cdc.ReadSourcePositionAsync("another_db", position, token)).Recoverable);
+        Assert.IsNull(await cdc.ReadSourceTimeLagAsync("another_db", position, token));
         var guard = new SqlStatement("test.provider.item_guard",
             "SELECT 1 FROM fn_document_item_write_guard WHERE Id=@Id AND TenantId IS NULL FOR UPDATE",
             SqlDataScope.HostOnly);

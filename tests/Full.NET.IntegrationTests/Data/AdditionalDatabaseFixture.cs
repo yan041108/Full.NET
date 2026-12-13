@@ -6,7 +6,8 @@ using Npgsql;
 namespace Full.NET.IntegrationTests.Data;
 
 /// <summary>PostgreSQL 每例独立库，Oracle 在本测试程序集的临时 PDB 内每例独立用户。</summary>
-internal sealed class AdditionalDatabaseFixture(IContainer? container, string connectionString) : IAsyncDisposable
+internal sealed class AdditionalDatabaseFixture(
+    IContainer? container, string connectionString, IContainer? sharedContainer = null) : IAsyncDisposable
 {
     private static readonly SemaphoreSlim OracleStartLock = new(1, 1);
     private static readonly OwnedTestDatabases LocalPostgresDatabases = new();
@@ -15,6 +16,11 @@ internal sealed class AdditionalDatabaseFixture(IContainer? container, string co
 
     public string ConnectionString { get; } = connectionString;
 
+    /// <summary>只在夹具创建的容器中执行备份和恢复工具。</summary>
+    internal Task<ExecResult> ExecuteInContainerAsync(IList<string> arguments, CancellationToken cancellationToken) =>
+        (container ?? sharedContainer ?? throw new InvalidOperationException("当前测试库没有独立容器。"))
+            .ExecAsync(arguments, cancellationToken);
+
     public static async Task<AdditionalDatabaseFixture> StartAsync(DatabaseProvider provider, CancellationToken token)
     {
         if (provider == DatabaseProvider.Oracle) return await CreateOracleSchemaAsync(token);
@@ -22,10 +28,15 @@ internal sealed class AdditionalDatabaseFixture(IContainer? container, string co
 
         if (Environment.GetEnvironmentVariable("FULLNET_TEST_POSTGRES_PORT") is { } port)
             return await CreateLocalPostgresDatabaseAsync(port, token);
+        return await StartPostgreSqlAsync(token);
+    }
 
+    internal static async Task<AdditionalDatabaseFixture> StartPostgreSqlAsync(CancellationToken token, params string[] options)
+    {
         var password = "Fn" + Guid.NewGuid().ToString("N");
         var db = new ContainerBuilder("postgres:17-alpine")
             .WithPortBinding(5432, true)
+            .WithCommand(options)
             .WithEnvironment("POSTGRES_PASSWORD", password)
             // 初始化进程退出后正式服务才会监听 TCP，不能只凭初始化日志立即开始测试。
             .WithWaitStrategy(Wait.ForUnixContainer()
@@ -77,51 +88,57 @@ internal sealed class AdditionalDatabaseFixture(IContainer? container, string co
         try
         {
             ObjectDisposedException.ThrowIf(_closing, typeof(AdditionalDatabaseFixture));
-            if (_oracle is null)
-            {
-                // 离线 CI 可指定同版本镜像。只允许对本次创建的容器执行管理命令。
-                var image = Environment.GetEnvironmentVariable("FULLNET_TEST_ORACLE_FREE_IMAGE")
-                    ?? "gvenzl/oracle-free:23-slim-faststart";
-                var db = new ContainerBuilder(image)
-                    .WithPortBinding(1521, true)
-                    .WithEnvironment("ORACLE_PASSWORD", "Fn" + Guid.NewGuid().ToString("N")[..24])
-                    .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("DATABASE IS READY TO USE"))
-                    .Build();
-                try
-                {
-                    await db.StartAsync(token);
-                    _oracle = db;
-                }
-                catch
-                {
-                    await db.DisposeAsync();
-                    throw;
-                }
-            }
-
-            // 标识符和口令只含本地生成的字母数字，不允许来自配置或用例输入。
-            var owner = "FN" + Guid.NewGuid().ToString("N")[..20].ToUpperInvariant();
-            var password = "Fn" + Guid.NewGuid().ToString("N")[..24];
-            var grant = await _oracle.ExecAsync(["sh", "-c",
-                $"""
-                sqlplus -s '/ as sysdba' <<'SQL'
-                whenever sqlerror exit failure
-                alter session set container=FREEPDB1;
-                create user {owner} identified by "{password}" quota unlimited on users;
-                grant create session, create table, create view, create sequence, create procedure to {owner};
-                grant execute on sys.dbms_lock to {owner};
-                grant execute on sys.dbms_crypto to {owner};
-                grant execute on sys.dbms_flashback to {owner};
-                grant select on sys.v_$database to {owner};
-                grant select on sys.v_$log to {owner};
-                grant select on sys.v_$archived_log to {owner};
-                exit
-                SQL
-                """], token);
-            Assert.AreEqual(0L, grant.ExitCode, "创建 Oracle 隔离用户失败。");
-            return new(null, $"User Id={owner};Password={password};Data Source={_oracle.Hostname}:{_oracle.GetMappedPublicPort(1521)}/FREEPDB1");
+            _oracle ??= await StartOracleContainerAsync(token);
+            var connection = await CreateOracleSchemaAsync(_oracle, token);
+            return new(null, connection, _oracle);
         }
         finally { OracleStartLock.Release(); }
+    }
+
+    internal static async Task<AdditionalDatabaseFixture> StartDedicatedOracleAsync(CancellationToken token)
+    {
+        var database = await StartOracleContainerAsync(token);
+        try { return new(database, await CreateOracleSchemaAsync(database, token)); }
+        catch { await database.DisposeAsync(); throw; }
+    }
+
+    private static async Task<IContainer> StartOracleContainerAsync(CancellationToken token)
+    {
+        // 离线 CI 可指定同版本镜像。只允许对本次创建的容器执行管理命令。
+        var image = Environment.GetEnvironmentVariable("FULLNET_TEST_ORACLE_FREE_IMAGE")
+            ?? "gvenzl/oracle-free:23-slim-faststart";
+        var db = new ContainerBuilder(image)
+            .WithPortBinding(1521, true)
+            .WithEnvironment("ORACLE_PASSWORD", "Fn" + Guid.NewGuid().ToString("N")[..24])
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("DATABASE IS READY TO USE"))
+            .Build();
+        try { await db.StartAsync(token); return db; }
+        catch { await db.DisposeAsync(); throw; }
+    }
+
+    private static async Task<string> CreateOracleSchemaAsync(IContainer database, CancellationToken token)
+    {
+        // 标识符和口令只含本地生成的字母数字，不允许来自配置或用例输入。
+        var owner = "FN" + Guid.NewGuid().ToString("N")[..20].ToUpperInvariant();
+        var password = "Fn" + Guid.NewGuid().ToString("N")[..24];
+        var grant = await database.ExecAsync(["sh", "-c",
+            $"""
+            sqlplus -s '/ as sysdba' <<'SQL'
+            whenever sqlerror exit failure
+            alter session set container=FREEPDB1;
+            create user {owner} identified by "{password}" quota unlimited on users;
+            grant create session, create table, create view, create sequence, create procedure to {owner};
+            grant execute on sys.dbms_lock to {owner};
+            grant execute on sys.dbms_crypto to {owner};
+            grant execute on sys.dbms_flashback to {owner};
+            grant select on sys.v_$database to {owner};
+            grant select on sys.v_$log to {owner};
+            grant select on sys.v_$archived_log to {owner};
+            exit
+            SQL
+            """], token);
+        Assert.AreEqual(0L, grant.ExitCode, "创建 Oracle 隔离用户失败。");
+        return $"User Id={owner};Password={password};Data Source={database.Hostname}:{database.GetMappedPublicPort(1521)}/FREEPDB1";
     }
 
     // Oracle 所有用例使用不同 schema，结束时统一释放实例和专用数据卷。

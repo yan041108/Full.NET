@@ -1,4 +1,5 @@
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.Messaging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Globalization;
@@ -15,6 +16,10 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
         ArgumentNullException.ThrowIfNull(position);
         if (database.Value.Provider == DatabaseProvider.SqlServer)
             return (await ReadSourcePositionAsync(sourceDatabaseName, position, cancellationToken).ConfigureAwait(false)).SourceLagSeconds;
+        if (database.Value.Provider == DatabaseProvider.Oracle)
+            return await ReadOracleTimeLagAsync(sourceDatabaseName, position, cancellationToken).ConfigureAwait(false);
+        if (database.Value.Provider == DatabaseProvider.PostgreSql)
+            return await ReadPostgreSqlTimeLagAsync(sourceDatabaseName, position, cancellationToken).ConfigureAwait(false);
         if (database.Value.Provider != DatabaseProvider.MySql || !position.IsValid()
             || position.Provider != CdcDeliveryPosition.MySqlProvider
             || !TryReadPrefix(position.Binlog?.CompletedGtidSet, out var source, out var captured)) return null;
@@ -93,6 +98,38 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
         return new(null, null);
     }
 
+    private async Task<double?> ReadPostgreSqlTimeLagAsync(string sourceDatabaseName, CdcDeliveryPosition position,
+        CancellationToken cancellationToken)
+    {
+        if (position.Provider != CdcDeliveryPosition.PostgreSqlProvider || !position.IsValid()
+            || string.IsNullOrWhiteSpace(sourceDatabaseName))
+            return null;
+        var enabled = await query.QuerySingleOrDefaultAsync<int>(PgLagAvailable,
+            DapperSqlParameters.Create(("Database", sourceDatabaseName)), cancellationToken).ConfigureAwait(false);
+        if (enabled != 1) return null;
+        var lag = await query.QuerySingleOrDefaultAsync<double?>(PgPositionLag,
+            DapperSqlParameters.Create(("Position", position.LogPosition)), cancellationToken).ConfigureAwait(false);
+        return lag is >= 0 && double.IsFinite(lag.Value) ? lag : null;
+    }
+
+    private async Task<double?> ReadOracleTimeLagAsync(string sourceDatabaseName, CdcDeliveryPosition position,
+        CancellationToken cancellationToken)
+    {
+        if ((await ReadSourcePositionAsync(sourceDatabaseName, position, cancellationToken).ConfigureAwait(false)).Recoverable != true)
+            return null;
+        try
+        {
+            var lag = await query.QuerySingleOrDefaultAsync<double?>(OraclePositionLag,
+                DapperSqlParameters.Create(("Position", position.LogPosition)), cancellationToken).ConfigureAwait(false);
+            return lag is >= 0 && double.IsFinite(lag.Value) ? lag : null;
+        }
+        catch (Exception exception) when (RelationalProvider.IsOracleScnTimestampUnavailable(exception))
+        {
+            // 归档日志和 SCN 时间映射有独立的保留周期。映射过期时延迟未知。
+            return null;
+        }
+    }
+
     public async Task<CdcPlatformHealthSnapshot> ReadAsync(CancellationToken cancellationToken = default)
     {
         var fenced = await query.QuerySingleOrDefaultAsync<int>(ProducerFence, cancellationToken: cancellationToken).ConfigureAwait(false) != 0;
@@ -153,6 +190,17 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
           AND EXISTS (SELECT 1 FROM pg_ls_waldir() WHERE name=pg_walfile_name('0/0'::pg_lsn + CAST(@Position AS numeric)))
           THEN 1 ELSE 0 END
         """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement PgLagAvailable = new("messaging.cdc_health.source_lag_available.postgresql",
+        """
+        SELECT CASE WHEN current_database() = @Database
+            AND has_schema_privilege(to_regnamespace('fullnet_cdc_monitor'), 'USAGE')
+            AND has_function_privilege(to_regprocedure('fullnet_cdc_monitor.source_lag_seconds(bigint)'), 'EXECUTE')
+          THEN 1 ELSE 0 END
+        """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement PgPositionLag = new("messaging.cdc_health.source_lag.postgresql",
+        "SELECT fullnet_cdc_monitor.source_lag_seconds(@Position)", SqlDataScope.HostOnly);
     private static readonly SqlStatement OraclePosition = new("messaging.cdc_health.position.oracle",
         """
         SELECT CASE WHEN @Position BETWEEN db.resetlogs_change# AND db.current_scn
@@ -160,6 +208,20 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
             OR EXISTS (SELECT 1 FROM v$archived_log a WHERE a.first_change#<=@Position AND a.next_change#>@Position
               AND a.resetlogs_change#=db.resetlogs_change# AND a.deleted='NO' AND a.status='A' AND a.name IS NOT NULL))
           THEN 1 ELSE 0 END FROM v$database db
+        """, SqlDataScope.HostOnly);
+
+    // 使用同一 Oracle 实例上的两个 SCN 时间，避免用应用服务器时钟计算。
+    private static readonly SqlStatement OraclePositionLag = new("messaging.cdc_health.source_lag.oracle",
+        """
+        SELECT CASE WHEN @Position = current_scn THEN 0 WHEN @Position < current_scn THEN
+            EXTRACT(DAY FROM elapsed) * 86400 + EXTRACT(HOUR FROM elapsed) * 3600
+            + EXTRACT(MINUTE FROM elapsed) * 60 + EXTRACT(SECOND FROM elapsed)
+          ELSE NULL END
+        FROM (
+            SELECT current_scn, CASE WHEN @Position < current_scn AND @Position >= resetlogs_change#
+                THEN SCN_TO_TIMESTAMP(current_scn) - SCN_TO_TIMESTAMP(@Position) END AS elapsed
+            FROM v$database
+        ) lag
         """, SqlDataScope.HostOnly);
 
     private static readonly SqlStatement MySqlDatabase = new("messaging.cdc_health.database.mysql", "SELECT DATABASE()", SqlDataScope.HostOnly);

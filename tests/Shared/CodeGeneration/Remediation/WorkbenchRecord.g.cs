@@ -21,10 +21,8 @@ internal sealed record WorkbenchRecord(
 // 物化器在模块注册时同步安装，禁止首个请求依赖反射推导 Record 构造函数。
 internal static class WorkbenchGeneratedMaterializer
 {
-#if FULLNET_AOT_COMPILE
     internal static void Register() =>
         Full.NET.Data.Dapper.DapperAotMaterializerRegistry.Register<WorkbenchRecord>(Read);
-#endif
 
     internal static WorkbenchRecord Read(System.Data.Common.DbDataReader reader) => new(
         reader.GetGuid(reader.GetOrdinal("Id")),

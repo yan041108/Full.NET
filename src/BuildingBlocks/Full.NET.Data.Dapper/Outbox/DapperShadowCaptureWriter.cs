@@ -40,6 +40,7 @@ internal sealed class DapperShadowCaptureWriter(ICommandExecutor command, IClock
 internal static class ShadowCaptureWriteSql
 {
     internal static readonly SqlStatement ReserveAndInsert = new("messaging.shadow_capture.reserve_and_insert", """
+        /* fullnet_count_affected */
         UPDATE fn_messaging_shadow_capture
         SET State = CASE WHEN CapturedCount + 1 >= MaxEvents THEN 'closed' ELSE 'active' END,
             ClosedAtUtc = CASE WHEN CapturedCount + 1 >= MaxEvents THEN @NowUtc ELSE ClosedAtUtc END,

@@ -155,7 +155,7 @@ internal static class CrudOrganizationOwnershipGenerator
                         "AND TenantId = @TenantId");
                     var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                             countStatement,
-                            GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize), filter),
+                            GeneratedTenantDataScopeComposer.MergeParameters(query.Parameters(offset, pageSize, databaseOptions.Value.Provider), filter),
                             cancellationToken)
                         .ConfigureAwait(false);
                     var baseStatement = databaseOptions.Value.Provider switch
@@ -175,7 +175,7 @@ internal static class CrudOrganizationOwnershipGenerator
                         .QueryAsync<{{schema.ClrTypeName}}Record>(
                             listStatement,
                             GeneratedTenantDataScopeComposer.MergeParameters(
-                                query.Parameters(offset, pageSize),
+                                query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                                 filter),
                             cancellationToken)
                         .ConfigureAwait(false);

@@ -81,8 +81,8 @@ public static class CodeGenerationRemediationSchemas
     {
         var child = Entity("product_item", "ProductItem", [Uuid("ProductId"), Text("Description")]);
         return Entity("product", "Product",
-            [Text("Name", unique: true), new("Number", "Number", "number", FullNetScalarType.Int32,
-                Ui: FullNetColumnUi.DefaultFor("Number", FullNetScalarType.Int32, false) with { Unique = true }),
+            [Text("Name", unique: true), new("ProductNumber", "ProductNumber", "number", FullNetScalarType.Int32,
+                Ui: FullNetColumnUi.DefaultFor("ProductNumber", FullNetScalarType.Int32, false) with { Unique = true }),
              new("Price", "Price", "price", FullNetScalarType.Decimal, NumericPrecision: 8, NumericScale: 2),
              new("OptionalCode", "OptionalCode", "optionalCode", FullNetScalarType.String, IsNullable: true, MaxLength: 64,
                 Ui: FullNetColumnUi.DefaultFor("OptionalCode", FullNetScalarType.String, true) with { Unique = true })],

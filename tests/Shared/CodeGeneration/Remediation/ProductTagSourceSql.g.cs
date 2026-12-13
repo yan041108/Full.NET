@@ -10,7 +10,7 @@ public static class ProductTagSourceSql
             Id,
             TenantId,
             Name,
-            Number,
+            ProductNumber,
             Price,
             OptionalCode,
             Version,
@@ -37,7 +37,7 @@ public static class ProductTagSourceSql
             Id,
             TenantId,
             Name,
-            Number,
+            ProductNumber,
             Price,
             OptionalCode,
             Version,
@@ -59,7 +59,7 @@ public static class ProductTagSourceSql
             Id,
             TenantId,
             Name,
-            Number,
+            ProductNumber,
             Price,
             OptionalCode,
             Version,
@@ -77,16 +77,16 @@ public static class ProductTagSourceSql
     /// <summary>插入实体记录。</summary>
     public const string Insert = """
         INSERT INTO acme_catalog_product (
-            Id, TenantId, Name, Number, Price, OptionalCode, Version, IsDeleted, DeletedAtUtc, DeletedById)
+            Id, TenantId, Name, ProductNumber, Price, OptionalCode, Version, IsDeleted, DeletedAtUtc, DeletedById)
         VALUES (
-            @Id, @TenantId, @Name, @Number, @Price, @OptionalCode, @Version, @IsDeleted, @DeletedAtUtc, @DeletedById);
+            @Id, @TenantId, @Name, @ProductNumber, @Price, @OptionalCode, @Version, @IsDeleted, @DeletedAtUtc, @DeletedById);
         """;
 
     /// <summary>更新实体字段，含租户、乐观锁版本与软删除过滤。</summary>
     public const string Update = """
         UPDATE acme_catalog_product
         SET Name = @Name,
-            Number = @Number,
+            ProductNumber = @ProductNumber,
             Price = @Price,
             OptionalCode = @OptionalCode,
             Version = Version + 1
@@ -117,7 +117,7 @@ public static class ProductTagSourceSql
             AND IsDeleted = 0
             AND (@Query_Id IS NULL OR Id = @Query_Id)
             AND (@Query_Name IS NULL OR Name COLLATE Latin1_General_100_BIN2 LIKE @Query_Name ESCAPE '~')
-            AND (@Query_Number IS NULL OR Number = @Query_Number)
+            AND (@Query_ProductNumber IS NULL OR ProductNumber = @Query_ProductNumber)
             AND (@Query_Price IS NULL OR Price = @Query_Price)
             AND (@Query_OptionalCode IS NULL OR OptionalCode COLLATE Latin1_General_100_BIN2 LIKE @Query_OptionalCode ESCAPE '~');
         """;
@@ -126,7 +126,7 @@ public static class ProductTagSourceSql
             Id,
             TenantId,
             Name,
-            Number,
+            ProductNumber,
             Price,
             OptionalCode,
             Version,
@@ -139,15 +139,15 @@ public static class ProductTagSourceSql
             AND IsDeleted = 0
             AND (@Query_Id IS NULL OR Id = @Query_Id)
             AND (@Query_Name IS NULL OR Name COLLATE Latin1_General_100_BIN2 LIKE @Query_Name ESCAPE '~')
-            AND (@Query_Number IS NULL OR Number = @Query_Number)
+            AND (@Query_ProductNumber IS NULL OR ProductNumber = @Query_ProductNumber)
             AND (@Query_Price IS NULL OR Price = @Query_Price)
             AND (@Query_OptionalCode IS NULL OR OptionalCode COLLATE Latin1_General_100_BIN2 LIKE @Query_OptionalCode ESCAPE '~')
         ORDER BY CASE WHEN @CodegenSortBy = 'id' AND @CodegenDescending = 0 THEN Id END ASC,
             CASE WHEN @CodegenSortBy = 'id' AND @CodegenDescending = 1 THEN Id END DESC,
             CASE WHEN @CodegenSortBy = 'name' AND @CodegenDescending = 0 THEN Name COLLATE Latin1_General_100_BIN2 END ASC,
             CASE WHEN @CodegenSortBy = 'name' AND @CodegenDescending = 1 THEN Name COLLATE Latin1_General_100_BIN2 END DESC,
-            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 0 THEN Number END ASC,
-            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 1 THEN Number END DESC,
+            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 0 THEN ProductNumber END ASC,
+            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 1 THEN ProductNumber END DESC,
             CASE WHEN @CodegenSortBy = 'price' AND @CodegenDescending = 0 THEN Price END ASC,
             CASE WHEN @CodegenSortBy = 'price' AND @CodegenDescending = 1 THEN Price END DESC,
             CASE WHEN @CodegenSortBy = 'optionalCode' AND @CodegenDescending = 0 THEN OptionalCode COLLATE Latin1_General_100_BIN2 END ASC,
@@ -168,7 +168,7 @@ public static class ProductTagSourceSql
             AND IsDeleted = 0
             AND (@Query_Id IS NULL OR Id = @Query_Id)
             AND (@Query_Name IS NULL OR Name COLLATE utf8mb4_bin LIKE @Query_Name ESCAPE '~')
-            AND (@Query_Number IS NULL OR Number = @Query_Number)
+            AND (@Query_ProductNumber IS NULL OR ProductNumber = @Query_ProductNumber)
             AND (@Query_Price IS NULL OR Price = @Query_Price)
             AND (@Query_OptionalCode IS NULL OR OptionalCode COLLATE utf8mb4_bin LIKE @Query_OptionalCode ESCAPE '~');
         """;
@@ -177,7 +177,7 @@ public static class ProductTagSourceSql
             Id,
             TenantId,
             Name,
-            Number,
+            ProductNumber,
             Price,
             OptionalCode,
             Version,
@@ -190,15 +190,15 @@ public static class ProductTagSourceSql
             AND IsDeleted = 0
             AND (@Query_Id IS NULL OR Id = @Query_Id)
             AND (@Query_Name IS NULL OR Name COLLATE utf8mb4_bin LIKE @Query_Name ESCAPE '~')
-            AND (@Query_Number IS NULL OR Number = @Query_Number)
+            AND (@Query_ProductNumber IS NULL OR ProductNumber = @Query_ProductNumber)
             AND (@Query_Price IS NULL OR Price = @Query_Price)
             AND (@Query_OptionalCode IS NULL OR OptionalCode COLLATE utf8mb4_bin LIKE @Query_OptionalCode ESCAPE '~')
         ORDER BY CASE WHEN @CodegenSortBy = 'id' AND @CodegenDescending = 0 THEN Id END ASC,
             CASE WHEN @CodegenSortBy = 'id' AND @CodegenDescending = 1 THEN Id END DESC,
             CASE WHEN @CodegenSortBy = 'name' AND @CodegenDescending = 0 THEN Name COLLATE utf8mb4_bin END ASC,
             CASE WHEN @CodegenSortBy = 'name' AND @CodegenDescending = 1 THEN Name COLLATE utf8mb4_bin END DESC,
-            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 0 THEN Number END ASC,
-            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 1 THEN Number END DESC,
+            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 0 THEN ProductNumber END ASC,
+            CASE WHEN @CodegenSortBy = 'number' AND @CodegenDescending = 1 THEN ProductNumber END DESC,
             CASE WHEN @CodegenSortBy = 'price' AND @CodegenDescending = 0 THEN Price END ASC,
             CASE WHEN @CodegenSortBy = 'price' AND @CodegenDescending = 1 THEN Price END DESC,
             CASE WHEN @CodegenSortBy = 'optionalCode' AND @CodegenDescending = 0 THEN OptionalCode COLLATE utf8mb4_bin END ASC,
@@ -239,13 +239,13 @@ public static class ProductTagSourceSql
         "catalog.list_products.sql_server",
         QueryCountSqlServer + "\n" + QueryListSqlServer,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement PageMySqlStatement = new(
         "catalog.list_products.my_sql",
         QueryCountMySql + "\n" + QueryListMySql,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement InsertStatement = new(
         "catalog.insert_product",

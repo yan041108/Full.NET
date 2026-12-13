@@ -1,4 +1,3 @@
-#if FULLNET_AOT_COMPILE
 using System.Data;
 using System.Data.Common;
 using Full.NET.Data.Abstractions;
@@ -7,7 +6,7 @@ using global::Dapper;
 namespace Full.NET.Data.Dapper;
 
 /// <summary>
-/// Native AOT 下绕过 SqlMapper POCO 反射物化的 ADO.NET 查询执行。
+/// 以显式行读取器执行 ADO.NET 查询，在原生宿主及跨库生成查询中共享。
 /// </summary>
 internal static class DapperAotSqlExecution
 {
@@ -443,4 +442,3 @@ internal static class DapperAotSqlExecution
         private void ExitRead() => Volatile.Write(ref _reading, 0);
     }
 }
-#endif

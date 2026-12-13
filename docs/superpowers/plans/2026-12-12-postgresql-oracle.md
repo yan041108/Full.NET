@@ -4,7 +4,7 @@
 
 ## 当前验收结论
 
-四库集中复验已通过，结果见[四库定向集成验收](#四库定向集成验收)。PostgreSQL 17 与 Oracle Free 23 系列均可使用 JIT 宿主。启用 Oracle 驱动的 Linux 原生宿主已通过两种新库的登录和业务写入测试，Oracle 正式原生发布仍受 ODP.NET 的未登记警告限制。下文各阶段的失败与中断记录用于复盘，未将分批成功相加作为本次验收依据。
+四库集中复验已通过，结果见[四库定向集成验收](#四库定向集成验收)。PostgreSQL 17 与 Oracle Free 23 系列均可使用 JIT 宿主，已分别通过隔离环境的真实 CDC 切流和回退验证。启用 Oracle 驱动的 Linux 原生宿主已通过两种新库的登录和业务写入测试，Oracle 正式原生发布仍受 ODP.NET 的未登记警告限制。下文各批次结果对应各自的验收范围。
 
 ## 交付顺序与验收
 
@@ -242,6 +242,88 @@ GROUP BY TenantId, ParentId, Name HAVING COUNT(*) > 1;
 | PostgreSQL、Oracle | AdditionalDatabaseActiveNameTests 与 AdditionalDatabaseConflictTests，覆盖文档及目录名称、目录树、更新日志与 AI 任务 | 每库 3 项通过 |
 | SQL Server、MySQL | FilesApi 的 Host_file_management、PlatformApi 的 Release_note_lifecycle、AiAgentRunLeasePersistence 的 Agent_run_lease_preserves_single_owner_and_fencing_async | 每库 3 项通过 |
 
+### Oracle CDC 源端延迟
+
+Oracle 使用当前 PDB 的 SCN 时间映射估算源端延迟。源库名称与日志可恢复性检查通过后才读取延迟。SCN 时间映射过期时，延迟为未知，切流和回退继续独立判断日志可恢复性。[Oracle SCN_TO_TIMESTAMP](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SCN_TO_TIMESTAMP.html)
+
+基线 main 0f11a5083，任务快照 postgres-oracle-remaining-1213。集成测试项目构建无警告和错误。真实 Oracle 与 PostgreSQL 的 AdditionalDatabaseProviderTests 共 5 项通过，耗时 1 分 29.530 秒。覆盖 Oracle 可计算的 SCN、未来 SCN、源库不匹配，以及两库完整部署、精简部署和重复迁移。未模拟超过 Oracle SCN 时间映射保留期限的日志。
+
+### PostgreSQL CDC 源端延迟
+
+任务快照 postgres-cdc-lag-1213。监控在已刷盘 WAL 中按 pgoutput 的普通 COMMIT 结束位置匹配捕获事务，再比较该事务和读取范围内最新已刷盘提交的时间。函数单次最多扫描 1 MiB，从同一 PostgreSQL 实例读取时间。[PostgreSQL 17 pg_walinspect](https://www.postgresql.org/docs/17/pgwalinspect.html) · [Debezium PostgreSQL 提交位点处理](https://github.com/debezium/debezium/blob/v3.4.3.Final/debezium-connector-postgres/src/main/java/io/debezium/connector/postgresql/PostgresStreamingChangeEventSource.java)
+
+启用时由管理员配置提交时间跟踪、安装 SQL 脚本并向监控角色授权仅返回秒数的函数。无有效提交时间、位置不匹配、权限未配置或 WAL 超出读取范围时为未知。已刷盘 WAL 的可恢复性检查独立。详见[部署配置](../../../deploy/messaging/README.md#postgresql-源端延迟监控)。
+
+真实 pgoutput 测试验证有积压、最新位点、非提交位点、未来位点、错误源库及最小函数权限。独立 SQL 探针在同一实例观测到旧位点约 1.10 秒和最新位点 0 秒。首次集成构建 0 警告、0 错误，PostgreSqlCdcTimeLagTests 与 AdditionalDatabaseProviderTests 共 6 项通过，0 失败、0 跳过。增加未安装函数与跨 WAL 段超预算断言后，重新构建并单独复验 PostgreSqlCdcTimeLagTests，1 项通过。正式连接器切流、回退及生产容量仍待验证。
+
+### PostgreSQL 与 Oracle 外部报表全链路
+
+任务快照 postgres-oracle-report-1213，基线 main 0f11a5083。复用报表发布版本的租户验收流程，以独立 SQL Server 主库分别访问 PostgreSQL 和 Oracle TLS 报表目标。连接使用测试 CA 签发并验证主机名的证书，两个目标均使用只读账号。Oracle 首次运行时 TCPS 监听器尚未注册 PDB 服务。将 TCP 与 TCPS 放在同一监听器、重新注册服务后复验通过。
+
+同一批次通过 6 项，0 失败、0 跳过，耗时 1 分 23.393 秒，构建 0 警告、0 错误。两项使用真实 PostgreSQL 和 Oracle TLS 目标，其余四项使用相同隔离 SQL Server 目标复验四种主库。用例核对租户授权、参数化 schema 查询、Excel 任务和下载、撤权后禁止查询与下载。配置和复验入口见[外部报表授权](../../operations/reporting-external-database-access.md#外部-tls-数据源验收)。
+
+### PostgreSQL 与 Oracle 数据库备份恢复
+
+任务快照 postgres-oracle-backup-1213，基线 main 0f11a5083。PostgreSQL 17 使用 pg_dump 自定义格式，在同一个隔离实例的空目标库执行 pg_restore。Oracle Free 使用 Data Pump 导出应用 schema，通过 REMAP_SCHEMA 导入同一隔离 PDB 的空用户。两种路径均使用真实原生工具和临时转储文件。
+
+AdditionalDatabaseBackupRestoreTests 两项通过，0 失败、0 跳过，总耗时 1 分 38.084 秒，构建 0 警告、0 错误。恢复后核对迁移摘要逐项一致、Migrator 执行 0 个脚本，以及带租户键的 Outbox 记录、二进制载荷、中文文本和 UTC 时间。更新恢复库后复查源库记录。
+
+本轮验证数据库逻辑备份和恢复。生产备份调度、对象存储和密钥的联合恢复、外部回执对账、RPO/RTO 待部署环境验收。[应用恢复说明](../../operations/application-recovery.md#postgresql-与-oracle-数据库恢复)
+
+### 应用联合恢复定向验收
+
+任务快照 postgres-oracle-joint-recovery-1213，基线 main 0f11a5083。数据库恢复夹具统一接入四库的原生备份工具。PostgreSQL 和 Oracle 可在备份完成、恢复开始前演进源库状态，用来验证目标恢复点和源库隔离。
+
+以数据库备份、独立恢复的本地文件、证书及 Data Protection Key Ring 启动隔离 API，核对数据库就绪、管理员登录、原文件元数据与字节、无权限账号被拒绝下载，以及原商户凭据可解密。模拟渠道在备份后确认原退款，恢复库随后按原商户退款编号对账，无重复提交，只产生一条退款成功事实，内容与源库一致。
+
+两种新库的基础数据库恢复及四库应用联合恢复用例共通过 6 项，0 失败、0 跳过，耗时 4 分 34.577 秒，构建 0 警告、0 错误。本轮证据限隔离环境、本地文件和模拟支付渠道，生产对象存储、OIDC 签名密钥、备份后撤权、真实外部回执和目标 RPO/RTO 仍待部署验收。[应用恢复说明](../../operations/application-recovery.md#postgresql-与-oracle-数据库恢复)
+
+### OIDC 签名与备份点后撤权
+
+任务快照 postgres-oracle-identity-recovery-1213，基线 main 0f11a5083。使用 PostgreSQL 原生归档或 Oracle Data Pump 恢复真实 OIDC 数据。两个测试签名密钥从独立的加密 PKCS#8 文件重新导入，OIDC 对称加密配置由同一测试夹具提供。恢复宿主使用轮转前的启动配置，按备份中已提交的活动策略选择签名密钥。通过恢复后的 JWKS 验证旧 ID Token，另核对刷新后新访问令牌的签名标识和实际访问。
+
+源应用在备份完成后通过在线会话管理入口撤销一个 OIDC 应用会话。隔离恢复端使用源端确认过的原会话 ID 重放同一操作，验证原访问令牌被拒绝、原刷新令牌返回 `invalid_grant`，且同一用户的另一客户端仍可访问和刷新。演练使用测试证据，生产仍须使用各自受控的签名材料与覆盖至故障时间的可信撤权来源。[应用恢复与回执复核](../../operations/application-recovery.md#联合演练回执复核)
+
+PostgreSQL 和 Oracle 的定向集成测试通过 2 项，0 失败、0 跳过，耗时 1 分 44.009 秒。两库均验证缺少活动签名密钥时策略同步失败，构建 0 警告、0 错误。
+
+### S3 兼容对象与数据库恢复
+
+任务快照 postgres-oracle-s3-recovery-1213，基线 main 0f11a5083。使用独立的源、目标 MinIO 实例。经 Files HTTP 接口上传源对象后执行原生数据库备份，保存对象归档并核对记录的大小和 SHA-256，再在源环境提交另一份文件以标记备份点之后的数据。
+
+隔离恢复端使用目标桶及本地默认上传 Provider。已恢复元数据的原 S3 对象缺失时，下载返回稳定的文件不存在错误，即使本地存储存在同键对象也如此。向目标桶恢复归档后，HTTP 下载字节与原对象一致，只有列表权限的账号仍无权下载，备份点之后的文件对象和元数据不在目标环境。[对象恢复约束](../../operations/files-local-storage.md#备份与恢复)
+
+PostgreSQL 和 Oracle 的定向集成测试通过 2 项，0 失败、0 跳过，耗时 1 分 47.400 秒，构建 0 警告、0 错误。证据覆盖真实 MinIO，生产桶的版本、加密、访问策略和目标集群恢复时间仍须现场核对。
+
+### 代码生成运行时四库验收
+
+任务快照 postgres-oracle-parity-final-1213，基线 main 0f11a5083。采用生成的 CRUD 代码和真实数据库验收，覆盖主从原子写入、关联候选、组织隔离、树结构并发、版本冲突、软删除、可空唯一键、并发创建，以及小数、微秒 UTC 日期和布尔值的筛选与稳定分页。
+
+Oracle 保留列名和投影别名在生成阶段报错。查询复用静态行物化器读取两种新库的自定义布尔字段、时间和其他类型，按提供程序处理 LIKE 转义。PostgreSQL 与 Oracle 在相同事务中显式锁住树守卫行，两个相反方向的并发移动只允许一个成功。生成的数据库结构测试草案现覆盖四库。[Oracle SQL 保留字](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Oracle-SQL-Reserved-Words.html)
+
+四库生成运行时定向集成验收通过 38 项，0 失败、0 跳过。其中 PostgreSQL 和 Oracle 各通过 9 项，既有两库各通过 10 项。代码生成定向单元测试通过 96 项，静态行物化和跨库时间标量的定向架构检查通过 2 项。构建和默认 Host.Api Native AOT 分析均为 0 警告、0 错误。Oracle 的正式原生发布仍受下文第三方驱动告警限制。
+
+### 报表导出切版发布预检与取证
+
+任务快照 oracle-native-release-1213，基线 main 0f11a5083。将报表输出格式切版的发布预检、阻断项分页、任务证据和候选文件分页扩展到 PostgreSQL 与 Oracle。部署脚本调用独立的 .NET 查询工具，沿用证书校验和只读账号。探测要求可写 PostgreSQL 主库，或处于主库角色且以读写方式打开的 Oracle PDB。Oracle 探测可使用与应用 schema 分离的只读用户。[发布和取证说明](../../operations/reporting-output-cutover.md)
+
+在执行了实际迁移的两库中验证阻断项去重、复合及文件游标、孤立文件、记录哈希、UTC 时间和就绪文件前缀。真实数据库定向测试 2 项通过，0 失败、0 跳过。用 Release 查询工具和独立只读账号通过两库的真实 TLS 连接，证书名称不符时均拒绝，Oracle 以只读方式重新打开同一测试 PDB 后返回只读阻断状态。发布脚本 84 项定向测试通过，其中四库的发布顺序使用 Helm 3.16.4 本地渲染三角色清单，确认新 API 保持暂停。门禁失败场景确认未调用 Helm 发布操作。实际 Kubernetes 发布仍需目标环境验收。
+
+### PostgreSQL CDC 切流与回退
+
+任务快照 postgres-oracle-cutover-1213，基线 main 0f11a5083。本轮复用业务 HTTP 切流用例并增加 PostgreSQL 17 的正式和影子连接器。首轮测试可以切流并消费业务事件，但应用写入暂停后，连接器位点停在围栏之前，尽管数据库心跳行仍在更新。原因是受控 Connector 的表过滤清单排除了心跳表。
+
+受控 PostgreSQL 路由现在要求同时捕获事件表和固定的心跳表。Java 过滤器在 EventRouter 前丢弃心跳表原始记录，保留 Connect 心跳。控制面核对精确的表、过滤 Topic 和原固定单行更新 SQL。正式和影子连接器各用独立复制槽及 publication。[部署配置](../../../deploy/messaging/README.md#postgresql-和-oracle-的捕获配置)
+
+使用真实 PostgreSQL、Kafka 4.1.2 和 Debezium 3.4.3.Final 完成 1 项全链路用例，0 失败、0 跳过，耗时 4 分 52.263 秒。验证 HTTP 切流、业务事件经 Kafka 与 Inbox 到达投影、暂停期间业务写入回滚、模拟审计失败后的连接器恢复、正常回退和轮询接续、终态重试。Java 过滤器测试通过，KafkaConnectorDeploymentContractTests 通过 28 项，编译无警告和错误。
+
+### Oracle CDC 切流与回退
+
+任务快照 oracle-cdc-cutover-1213，基线 main 0f11a5083。使用隔离的 Oracle Free 23 实例启用归档和补充日志，以两个独立的 Debezium LogMiner 连接器验证正式和影子路由。控制面核对心跳表、固定单行更新语句及原始心跳 Topic，Kafka 事件路由过滤心跳表记录。测试在业务写入前确认连接器已更新数据库心跳行。[部署配置](../../../deploy/messaging/README.md#postgresql-和-oracle-的捕获配置)
+
+首次端到端测试在影子采集写入处发现 ODP.NET 对匿名 PL/SQL 批处理返回 -1。影子采集现在通过 PL/SQL 输出参数读取实际受影响的行数，使写入结果能在原事务中准确校验。
+
+最终版本使用真实 Oracle、Kafka 4.1.2 和 Debezium 3.4.3.Final 完成 1 项全链路用例，0 失败、0 跳过，耗时 2 分 30.026 秒。覆盖权限和回退证据检查、原有轮询、影子采集、HTTP 切流、Kafka 与 Inbox 投递、围栏写入回滚、审计失败后的连接器恢复，以及正常回退后正式连接器暂停、轮询接续和终态幂等。相关 .NET 单元测试通过 34 项，Java 过滤器测试通过，构建 0 警告、0 错误。实际生产拓扑的切流、回退和容量仍待部署验收。
+
 ### Linux 原生宿主专项复查
 
 任务快照 postgres-oracle-native-1213。当前验证针对 linux-x64 的 Host.Api。测试使用 JIT Migrator 创建并播种空库，随后从 FULLNET_NATIVE_AOT_PUBLISH_DIR 加载原生可执行文件。测试按独立数据库或独立用户运行。默认原生包的新增用例为 PostgreSQL，Oracle 验证要求宿主和测试项目同时传入 -p:FullNetOracleNative=true。显式启用时应发现两个用例，不能以只发现 PostgreSQL 代替。Linux 需要 Docker、仓库根目录和测试项目的可移植构建输出。
@@ -264,5 +346,7 @@ work 为本次独占的系统临时目录，完成验收后应清理该目录。
 - 对完整构建日志执行 scripts/testing/api-native-aot-publish-warnings.mjs 的 validatePublishWarnings，共有 14 条 IL 告警。其中 7 条已登记，7 条 Oracle 驱动告警被拒绝。正式发布检查仍未通过，默认原生包仍不含 Oracle 驱动。
 
 用相同版本 ODP.NET 独立编译连接、执行查询及读取值的最小程序，设置 TrimmerSingleWarn=false 后，IL3050 涉及向量及游标 JSON 转换、通知和 TCPS 客户端证书处理。证书处理调用需要动态代码的 Enum.GetValues(Type)。裁剪警告还涉及 UDT、配置和读取器类型元数据。IL3000 指向 ProviderConfig.TraceConfigAndEnvParams 与 OracleUdt.GetAllReferencedAssemblies 的 Assembly.Location 调用。普通用户名和密码的主库测试不能证明上述动态路径可用。未扩大第三方告警白名单，外部报表的 TCPS 验证证据限于托管驱动。
+
+2026-12-13 再次核对发行版本。当前依赖 23.26.401 已是 NuGet 发布的最新 ODP.NET Core 23 系列版本，Oracle 的变更说明确认支持 .NET 11 运行时。Oracle 正式原生发布仍有上述裁剪和动态代码问题，当前发布范围使用 JIT。[NuGet 版本记录](https://www.nuget.org/packages/Oracle.ManagedDataAccess.Core) [Oracle 版本说明](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/release_changes.html)
 
 未执行全量回归、生产发布、跨库搬迁、真实容灾恢复或容量压测。当前状态为 Capacity-not-verified。切流和上线仍需目标环境授权、可恢复备份和模块业务验收。

@@ -45,7 +45,7 @@ internal sealed partial class WorkbenchQueryService(
                 };
                 var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                         statement,
-                        query.Parameters(offset, pageSize),
+                        query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                         async (reader, _) =>
                         {
                             var total = await reader.ReadSingleOrDefaultAsync<long>()

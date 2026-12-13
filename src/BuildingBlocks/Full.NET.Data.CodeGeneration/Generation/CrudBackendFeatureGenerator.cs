@@ -211,7 +211,7 @@ internal static class CrudBackendFeatureGenerator
                     };
                     var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                             statement,
-                            query.Parameters(offset, pageSize),
+                            query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                             async (reader, _) =>
                             {
                                 var total = await reader.ReadSingleOrDefaultAsync<long>()
@@ -565,9 +565,7 @@ internal static class CrudBackendFeatureGenerator
                     this IServiceCollection services)
                 {
                     ArgumentNullException.ThrowIfNull(services);
-            #if FULLNET_AOT_COMPILE
                     {{schema.ClrTypeName}}GeneratedMaterializer.Register();
-            #endif
                     services.TryAddSingleton<IClock, SystemClock>();
                     services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
                     if (!System.Linq.Enumerable.Any(services, descriptor => descriptor.ImplementationInstance is GeneratedCrudErrorResourceSource source && source.Prefix == "{{schema.ModuleKey}}.{{schema.PermissionResourceName}}."))
@@ -647,13 +645,13 @@ internal static class CrudBackendFeatureGenerator
                 "{{module}}.list_{{resources}}.sql_server",
                 QueryCountSqlServer + "\n" + QueryListSqlServer,
                 {{statementScope}},
-                {{tenantBinding}});
+                {{tenantBinding}}) { UseStaticRowMaterializers = true };
 
             public static readonly SqlStatement PageMySqlStatement = new(
                 "{{module}}.list_{{resources}}.my_sql",
                 QueryCountMySql + "\n" + QueryListMySql,
                 {{statementScope}},
-                {{tenantBinding}});
+                {{tenantBinding}}) { UseStaticRowMaterializers = true };
 
             public static readonly SqlStatement InsertStatement = new(
                 "{{module}}.insert_{{entity}}",
@@ -1052,7 +1050,7 @@ internal static class CrudBackendFeatureGenerator
                     };
                     var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                             statement,
-                            query.Parameters(offset, pageSize),
+                            query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
                             async (reader, _) =>
                             {
                                 var total = await reader.ReadSingleOrDefaultAsync<long>()
@@ -1544,9 +1542,7 @@ internal static class CrudBackendFeatureGenerator
                     this IServiceCollection services)
                 {
                     ArgumentNullException.ThrowIfNull(services);
-            #if FULLNET_AOT_COMPILE
                     {{schema.ClrTypeName}}GeneratedMaterializer.Register();
-            #endif
                     services.TryAddSingleton<IClock, SystemClock>();
                     services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
                     services.TryAddScoped<{{schema.ClrTypeName}}QueryService>();
@@ -1697,14 +1693,14 @@ internal static class CrudBackendFeatureGenerator
                 "{{schema.ModuleKey}}.list_{{schema.PermissionResourceName}}.sql_server",
                 QueryCountSqlServer + "\n" + QueryListSqlServer,
                 {{statementScope}},
-                {{tenantBinding}});
+                {{tenantBinding}}) { UseStaticRowMaterializers = true };
             """,
             $$"""
             public static readonly SqlStatement PageMySqlStatement = new(
                 "{{schema.ModuleKey}}.list_{{schema.PermissionResourceName}}.my_sql",
                 QueryCountMySql + "\n" + QueryListMySql,
                 {{statementScope}},
-                {{tenantBinding}});
+                {{tenantBinding}}) { UseStaticRowMaterializers = true };
             """,
             $$"""
             public static readonly SqlStatement InsertStatement = new(

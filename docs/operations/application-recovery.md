@@ -40,6 +40,14 @@ sudo /usr/local/lib/fullnet/Verify-ObjectRestore.sh 192.0.2.20 /var/backups/full
 
 定向入口 helm-runtime-focused / object-restore 在一次性禁网容器中执行真实 Bash、归档/摘要/锁/文件权限与清理，systemd、网络命名空间和 SeaweedFS 为受控替身，不代表目标实际恢复、真实 S3、RPO/RTO 或容量已通过。完整应用仍须按下文恢复数据库、密钥、授权和外部回执。
 
+## PostgreSQL 与 Oracle 数据库恢复
+
+在隔离环境为 PostgreSQL 生成 `pg_dump --format=custom` 归档。使用与源库版本匹配的工具执行 `pg_restore --exit-on-error --single-transaction`，目标使用独立空库。恢复前配置角色、权限和需要由管理员安装的扩展。[PostgreSQL 备份与恢复](https://www.postgresql.org/docs/17/backup-dump.html)
+
+Oracle 使用 Data Pump 的 schema 模式导出，用 `REMAP_SCHEMA` 导入恢复 PDB 的独立空用户。恢复前核对目标用户的表空间、必需系统对象权限和数据库目录权限。单独保存部署侧的用户授权和目录配置。导入日志中出现错误时先核清受影响对象再开放访问。[Oracle Data Pump 导入](https://docs.oracle.com/en/database/oracle/oracle-database/23/sutil/oracle-data-pump-import-utility.html)
+
+仓库的 `AdditionalDatabaseBackupRestoreTests` 在专用容器内生成归档并实际恢复，核对迁移摘要及 Outbox 数据。`PaymentRefundBackupRecoveryApiTests` 在四库的隔离恢复环境以归档中的本地文件、证书和 Data Protection Key Ring 启动 API，验证就绪、登录、文件字节、下载权限和商户凭据解密。模拟渠道用原退款编号完成对账，并验证只提交一次退款、恢复库仅落账一次。生产对象存储、OIDC 签名密钥、恢复点后的撤权、真实渠道回执和 RPO/RTO 仍按下文在目标环境验收。
+
 ## 场景
 
 | 场景 | 首要动作 |
@@ -67,6 +75,8 @@ sudo /usr/local/lib/fullnet/Verify-ObjectRestore.sh 192.0.2.20 /var/backups/full
 
 常规发布脚本 `eng/deploy/Invoke-FullNetRelease.ps1` 会依次启动 Migrator、Worker 和 API，**不会**执行上述联合恢复、外发隔离或逐项对账门禁；不得把它直接作为灾难恢复编排器。正常升级与联合恢复的启动约束不同。
 
+`S3DatabaseRecoveryTests` 已使用 PostgreSQL、Oracle 和独立的源、目标 MinIO 实例验证对象归档恢复。验证范围包括原存储 Provider、对象大小与 SHA-256、下载权限、缺失对象和恢复点后的文件。生产对象存储仍应按实际桶策略、版本和加密材料验收。
+
 ## 验证与计时
 
 - 演练前冻结每项数据和业务的 RPO/RTO 目标、时钟来源与成功标准；记录故障发生、最后可信提交、实际恢复点、隔离开始、关键业务及外部副作用受控恢复的时间。
@@ -91,6 +101,10 @@ sudo /usr/local/lib/fullnet/Verify-ObjectRestore.sh 192.0.2.20 /var/backups/full
 同目录的 `recovery.json` 使用相同的 `schemaVersion`、`drillId` 和 `candidateSha256`。`receipts` 按 `check` 保存各回执文件原始字节的 SHA-256。另记录 `rpoTargetSeconds`、`rtoTargetSeconds` 两个演练前冻结的整数秒目标，以及 `drillStartedAtUtc`、`faultAtUtc`、`isolatedAtUtc`、`lastTrustedCommitAtUtc`、`verifiedRecoveryPointAtUtc` 和 `businessRecoveredAtUtc`。所有时间使用 UTC `Z` 格式，支持毫秒。联合恢复点须已对账，且不晚于数据库或文件的已证实上界。
 
 `access.json` 另须记录 `revocationsComparedThroughUtc` 和 `unresolvedRevocations`。可信撤权来源至少覆盖到故障时刻，再按原用户、租户和资源身份通过正式管理入口重放所需撤销，并验证原凭据和资源访问被拒绝。核对上界不能晚于实际检查时间，未解决数量须为 0。`dispatch.json` 的 `unresolvedExternalOutcomes` 同样须为 0。缺少可信来源、未解决项尚存或只核对到旧备份时，不签发通过回执。
+
+OIDC 应用会话核对可在保持对外隔离时，使用现有在线会话管理入口按原应用会话 ID 重放。重放后分别验证旧访问令牌请求受保护资源被拒绝，旧刷新令牌无法换取新令牌。同一用户在其他客户端仍可进行独立的访问和刷新验证。恢复后的签发密钥以数据库中的活动策略和受控密钥材料为准，并通过 JWKS、已签发令牌和新签发令牌核对。
+
+`IdentityOidcBackupRecoveryTests` 已在 PostgreSQL 和 Oracle 的隔离恢复环境验证上述流程，含活动签名密钥缺失时拒绝同步策略。目标环境仍须核对实际密钥、签名配置和可信撤权来源。
 
 账号与会话撤销对账时，按可信撤销记录中的用户 UUID，在恢复环境调用 `POST /api/v1/identity/online-sessions/users/{userId}/revoke-all`，并用原会话确认受保护入口返回 401。该操作需要 `identity.sessions.revoke`。若该账号还应保持禁用，再调用 `POST /api/v1/identity/users/{userId}/disable`，核对账号状态及新登录被拒绝。该操作需要 `identity.users.disable`。保留接口回执及拒绝结果，处理失败时继续隔离。
 

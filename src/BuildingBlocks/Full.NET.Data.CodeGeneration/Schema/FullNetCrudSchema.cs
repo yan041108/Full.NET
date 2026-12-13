@@ -7,6 +7,22 @@ namespace Full.NET.Data.CodeGeneration.Schema;
 /// </summary>
 public sealed class FullNetCrudSchema
 {
+    // 物理列名和投影别名均作为未引用标识符生成。Oracle 保留词必须在生成前拒绝。
+    private static readonly HashSet<string> OracleReservedIdentifiers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Access", "Add", "All", "Alter", "And", "Any", "As", "Asc", "Audit", "Between", "By", "Char",
+        "Check", "Cluster", "Column", "Column_Value", "Comment", "Compress", "Connect", "Create", "Current",
+        "Date", "Decimal", "Default", "Delete", "Desc", "Distinct", "Drop", "Else", "Exclusive", "Exists",
+        "File", "Float", "For", "From", "Grant", "Group", "Having", "Identified", "Immediate", "In", "Increment",
+        "Index", "Initial", "Insert", "Integer", "Intersect", "Into", "Is", "Level", "Like", "Lock", "Long",
+        "MaxExtents", "Minus", "MlsLabel", "Mode", "Modify", "Nested_Table_Id", "NoAudit", "NoCompress",
+        "Not", "Nowait", "Null", "Number", "Of", "Offline", "On", "Online", "Option", "Or", "Order",
+        "PctFree", "Prior", "Privileges", "Public", "Raw", "Rename", "Resource", "Revoke", "Row", "RowId",
+        "RowNum", "Rows", "Select", "Session", "Set", "Share", "Size", "SmallInt", "Start", "Successful",
+        "Synonym", "SysDate", "Table", "Then", "To", "Trigger", "Uid", "Union", "Unique", "Update", "User",
+        "Validate", "Values", "Varchar", "Varchar2", "View", "Whenever", "Where", "With"
+    };
+
     private FullNetCrudSchema(
         string ownerKey,
         string moduleKey,
@@ -368,6 +384,9 @@ public sealed class FullNetCrudSchema
                 ContractNameValidator.IsValidColumn(column.DatabaseName),
                 "数据库列名不符合 Naming Profile。",
                 nameof(columns));
+            var reservedIdentifier = OracleReservedIdentifiers.Contains(column.DatabaseName) ? column.DatabaseName
+                : OracleReservedIdentifiers.Contains(column.ClrPropertyName) ? column.ClrPropertyName : null;
+            Ensure(reservedIdentifier is null, $"列名或投影名 {reservedIdentifier} 是 Oracle 保留字。", nameof(columns));
             Ensure(
                 ContractNameValidator.IsValidDotNetType(column.ClrPropertyName),
                 "CLR 属性名不符合 Naming Profile。",

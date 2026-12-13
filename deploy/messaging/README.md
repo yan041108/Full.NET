@@ -168,7 +168,18 @@ Connect REST 不接受数据库 fencing token，客户端取消也不能撤销�
 - PostgreSQL 使用 pgoutput，启用逻辑复制并预建包含目标表和 fn_messaging_cdc_heartbeat 的 publication，使用专属 slot。FULLNET_POSTGRESQL_DATABASE 指数据库，SCHEMA 使用实际小写名称。捕获账号需要读取心跳行并更新 UpdatedAtUtc 的权限，固定心跳行由迁移提供。心跳表不进入事件路由。容量工具读取 Connect 下的 PostgreSqlSlot、PostgreSqlPublication，业务连接 Search Path 只允许单个 schema，默认 public。
 - Oracle 使用 LogMiner，配置归档和补充日志、专用捕获用户、LOB 读取及对应 JDBC 驱动。FULLNET_ORACLE_DATABASE 是 CDB，PDB 是源容器，SCHEMA 是大写表所有者。容量工具读取 OracleContainerDatabase 和指向独立 PDB 的 Easy Connect 地址。两种新库的容量工具都要求显式配置 CaptureUser 和 CapturePassword。
 - 正式和影子流使用不同连接器、复制资源、心跳、历史和目标 Topic。受控切流还需为每条流设置 SourceDatabaseName、SourceSchemaName，转换顺序为 fullnet_filter,outbox。为 fullnet_filter 指定 net.full.connect.FullNetOutboxStreamFilter、source.topic、event.type 和 schema.version。源 Topic 为前缀、schema 和物理表名用点连接，目标为绑定的固定 Topic。通用容量模板的动态路由不可直接用于切流。
+- PostgreSQL 受控流的 `table.include.list` 须按顺序包含该流的事件表和同一 schema 的 `fn_messaging_cdc_heartbeat`。将 `transforms.fullnet_filter.heartbeat.source.topic` 设为 `<topic.prefix>.<schema>.fn_messaging_cdc_heartbeat`。连接器据心跳表事务推进空闲位点，过滤器丢弃该表的原始记录并保留 Connect 心跳。正式和影子流各使用自己的 replication slot 和 publication。
+- Oracle 受控流也须在 `table.include.list` 按顺序写入事件表和同一所有者的 `FN_MESSAGING_CDC_HEARTBEAT`，并将 `transforms.fullnet_filter.heartbeat.source.topic` 设为 `<topic.prefix>.<OWNER>.FN_MESSAGING_CDC_HEARTBEAT`。心跳表启用补充日志，并向捕获账号授予读取该表及更新 `UpdatedAtUtc` 的权限。从受控 PDB 固定更新迁移提供的心跳行，语句为 `UPDATE <OWNER>.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')`。[Debezium Oracle 空闲位点管理](https://debezium.io/documentation/reference/3.4/connectors/oracle.html#oracle-low-change-frequency-offset-management)
 - 监控需能读取 PostgreSQL 的 WAL 状态或 Oracle 的 DBMS_FLASHBACK 和 V_$LOG、V_$DATABASE、V_$ARCHIVED_LOG。按职责最小授权。切流前必须完成真实捕获、位点推进、二进制消息和回退演练，遵循 ADR-0006。
+- Oracle 监控按同一 PDB 的已捕获 SCN 与当前 SCN 估算延迟。时间映射已过期或位点无法核实时，延迟显示为未知，日志可恢复性仍独立检查。[Oracle SCN_TO_TIMESTAMP](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SCN_TO_TIMESTAMP.html)
+
+### PostgreSQL 源端延迟监控
+
+由数据库管理员启用 `track_commit_timestamp`，重启实例后在 CDC 源库执行 [postgresql-cdc-source-lag.sql](postgresql-cdc-source-lag.sql)。脚本在独立的 `fullnet_cdc_monitor` schema 安装 `pg_walinspect`。如果扩展已经安装在其他 schema，先由管理员核对依赖。部署脚本遇到这种情况会回滚。
+
+对部署使用的监控角色授予 `USAGE ON SCHEMA fullnet_cdc_monitor` 和 `EXECUTE ON FUNCTION fullnet_cdc_monitor.source_lag_seconds(bigint)`。角色通过此函数只读取秒数。原有 WAL 位点可恢复性检查仍使用现有权限。
+
+函数对照已刷盘 WAL 中的 COMMIT 结束位点和最新的 COMMIT 时间，单次读取范围限制在 1 MiB。位点过旧、提交时间已清理、WAL 回收、位点未落在普通 COMMIT 的末尾或函数尚不可调用时，监控显示未知。[PostgreSQL 17 pg_walinspect](https://www.postgresql.org/docs/17/pgwalinspect.html) · [PostgreSQL 17 提交时间函数](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-COMMIT-TIMESTAMP)
 
 ### 隔离环境复核
 

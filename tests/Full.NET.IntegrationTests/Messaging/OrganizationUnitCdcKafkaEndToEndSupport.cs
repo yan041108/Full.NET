@@ -145,13 +145,16 @@ internal static class OrganizationUnitCdcKafkaEndToEndSupport
     }
 
     private static DbConnection OpenConnection(DatabaseOptions options) =>
-        options.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(options.ConnectionString)
-            : new MySqlConnection(
+        options.Provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
+            DatabaseProvider.MySql => new MySqlConnection(
                 MySqlConnectionStringPolicy.Create(
                     options.ConnectionString,
                     options.MySqlGuidStorageMode,
-                    allowUserVariables: false));
+                    allowUserVariables: false)),
+            _ => Full.NET.Data.Providers.RelationalProvider.Create(options.Provider, options.ConnectionString)
+        };
 
     private static object CreateEventTypeParameters() => new
     {

@@ -428,17 +428,25 @@ internal static class KafkaConnectResourceIdentity
             if (oracle && (config.GetValueOrDefault("database.connection.adapter") != "logminer"
                 || config.GetValueOrDefault("lob.enabled") != "true")) return false;
         }
-        // SQL Server 与 PostgreSQL 空闲时仅允许受控单行心跳事务；禁止通过 Connector 配置执行任意 SQL。
+        // 仅允许受控单行心跳，Oracle CDB 的连接器必须由 PDB 内的事务推进位点。
         const string sqlServerHeartbeat = "UPDATE dbo.fn_messaging_cdc_heartbeat SET UpdatedAtUtc = SYSUTCDATETIME() WHERE Id = '01941f29-7c00-7000-8000-000000000001'";
         var action = config.GetValueOrDefault("heartbeat.action.query");
         var pgHeartbeat = $"UPDATE {binding.SourceSchemaName}.fn_messaging_cdc_heartbeat SET UpdatedAtUtc = clock_timestamp() WHERE Id = '01941f29-7c00-7000-8000-000000000001'";
-        if (sqlServer ? action != sqlServerHeartbeat : pg ? action != pgHeartbeat : !string.IsNullOrWhiteSpace(action)) return false;
+        var oracleHeartbeat = $"UPDATE {binding.SourceSchemaName}.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')";
+        if (sqlServer ? action != sqlServerHeartbeat : pg ? action != pgHeartbeat
+            : oracle ? action != oracleHeartbeat : !string.IsNullOrWhiteSpace(action)) return false;
         // 仅设置心跳 Topic 不能保证源位点推进。
         if (config.GetValueOrDefault("heartbeat.interval.ms") != "1000") return false;
         var schemaName = sqlServer ? "dbo" : mySql ? binding.SourceDatabaseName : binding.SourceSchemaName;
+        var outboxTable = schemaName + Column(shadow ? ".fn_messaging_shadow_event" : ".fn_messaging_outbox_event");
+        var heartbeatTable = schemaName + Column(".fn_messaging_cdc_heartbeat");
+        var capturedHeartbeat = pg || oracle;
+        var expectedTables = capturedHeartbeat ? outboxTable + "," + heartbeatTable : outboxTable;
         if ((!sqlServer && !mySql && !pg && !oracle) || SourceDatabase(config) != binding.SourceDatabaseName
-            || config.GetValueOrDefault("table.include.list") != schemaName
-                + Column(shadow ? ".fn_messaging_shadow_event" : ".fn_messaging_outbox_event")) return false;
+            || config.GetValueOrDefault("table.include.list") != expectedTables) return false;
+        var heartbeatSource = config.GetValueOrDefault("transforms.fullnet_filter.heartbeat.source.topic");
+        if (capturedHeartbeat ? heartbeatSource != config.GetValueOrDefault("topic.prefix") + "." + heartbeatTable
+            : !string.IsNullOrEmpty(heartbeatSource)) return false;
         // 业务字节原样传输，结构化元数据交给显式 delegate；两种编码均参与就绪和资源身份校验。
         var required = new Dictionary<string, string>
         {

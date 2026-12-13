@@ -86,7 +86,7 @@ public sealed class GeneratedRemediationRuntimeTests
             Arg.Is<SqlStatement>(statement => statement != null && statement.Text.Contains("WHERE Name = @Value", StringComparison.Ordinal)),
             Arg.Is<object>(parameters => HasValue(parameters, "valid")), Arg.Any<CancellationToken>());
         await fixture.Query.Received(1).QuerySingleOrDefaultAsync<Guid?>(
-            Arg.Is<SqlStatement>(statement => statement != null && statement.Text.Contains("WHERE Number = @Value", StringComparison.Ordinal)),
+            Arg.Is<SqlStatement>(statement => statement != null && statement.Text.Contains("WHERE ProductNumber = @Value", StringComparison.Ordinal)),
             Arg.Is<object>(parameters => HasValue(parameters, 9)), Arg.Any<CancellationToken>());
         await fixture.Query.DidNotReceive().QuerySingleOrDefaultAsync<Guid?>(
             Arg.Is<SqlStatement>(statement => statement != null && statement.Text.Contains("OptionalCode = @Value", StringComparison.Ordinal)),
@@ -155,7 +155,7 @@ public sealed class GeneratedRemediationRuntimeTests
         using var table = new System.Data.DataTable();
         foreach (var item in new (string Name, Type Type)[]
         {
-            ("Id", typeof(Guid)), ("TenantId", typeof(Guid)), ("Name", typeof(string)), ("Number", typeof(int)),
+            ("Id", typeof(Guid)), ("TenantId", typeof(Guid)), ("Name", typeof(string)), ("ProductNumber", typeof(int)),
             ("Price", typeof(decimal)), ("OptionalCode", typeof(string)), ("Version", typeof(decimal)),
             ("IsDeleted", typeof(int)), ("DeletedAtUtc", sqlServerTime ? typeof(DateTimeOffset) : typeof(DateTime)), ("DeletedById", typeof(Guid)),
         }) table.Columns.Add(item.Name, item.Type);

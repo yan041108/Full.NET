@@ -95,6 +95,16 @@ public static class RelationalProvider
         return exception is PostgresException { SqlState: "57014" };
     }
 
+    /// <summary>SCN 已超出实例保留的时间映射，日志位置的可恢复性须独立判断。</summary>
+    public static bool IsOracleScnTimestampUnavailable(Exception exception)
+    {
+#if FULLNET_ORACLE
+        return exception is OracleException { Number: 8181 };
+#else
+        return false;
+#endif
+    }
+
     /// <summary>只映射明确的约束和死锁错误，连接故障保留原始诊断。</summary>
     public static DataCommandFailureKind? Classify(Exception exception) => exception switch
     {

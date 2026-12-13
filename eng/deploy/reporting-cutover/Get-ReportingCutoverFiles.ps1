@@ -2,7 +2,7 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql')] [string] $Provider,
+    [Parameter(Mandatory)] [ValidateSet('SqlServer', 'MySql', 'PostgreSql', 'Oracle')] [string] $Provider,
     [Parameter(Mandatory)] [string] $Server,
     [Parameter(Mandatory)] [string] $Database,
     [Parameter(Mandatory)] [guid] $TenantId,
@@ -11,7 +11,10 @@ param(
     [guid] $AfterFileId,
     [string] $MySqlLoginPath,
     [string] $MySqlCaFile,
-    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306
+    [ValidateRange(1, 65535)] [int] $MySqlPort = 3306,
+    [string] $RelationalQueryTool,
+    [ValidateRange(0, 65535)] [int] $RelationalPort,
+    [string] $OracleSchema
 )
 
 Set-StrictMode -Version Latest
@@ -32,7 +35,8 @@ $query = (Get-Content -LiteralPath $queryFile -Raw).Replace('{{TENANT_ID}}', $Te
     Replace('{{TASK_ID}}', $TaskId.ToString('D')).Replace('{{AFTER_FILE_ID}}', $cursor).
     Replace('{{TAKE}}', $take.ToString([Globalization.CultureInfo]::InvariantCulture))
 $result = Read-ReportingCutoverQuery -Provider $Provider -Server $Server -Database $Database `
-    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort -EvidenceQuery $query
+    -MySqlLoginPath $MySqlLoginPath -MySqlCaFile $MySqlCaFile -MySqlPort $MySqlPort `
+    -RelationalQueryTool $RelationalQueryTool -RelationalPort $RelationalPort -OracleSchema $OracleSchema -EvidenceQuery $query
 if ($result -ceq '-1') { throw 'Reporting cutover requires a writable primary database endpoint.' }
 
 $rows = @()
