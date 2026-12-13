@@ -140,6 +140,49 @@ class GatewayConfigurationAdmissionTests(unittest.TestCase):
         self.paths['CURRENT'].symlink_to(self.root / 'outside')
         self.failed('frontend_pointer_outside_releases')
 
+    def test_asset_history_keeps_lazy_modules_across_multiple_releases(self):
+        assets = self.index.parent / 'assets'
+        assets.mkdir()
+        self.paths['CURRENT'].symlink_to(self.index.parent)
+        old = assets / 'MenusView-DxoybQIe.js'
+        old.write_bytes(b'old menu')
+        (assets / 'menu-A_B-c123.css').write_bytes(b'old css')
+        (assets / 'settings.json').write_bytes(b'private')
+        (assets / 'index.html').write_bytes(b'old index')
+        with patch.object(EDGE.time, 'time', return_value=1000000):
+            EDGE.retain_previous_assets()
+        history = EDGE.asset_history()
+        self.assertEqual({p.name for p in history.iterdir()}, {old.name, 'menu-A_B-c123.css'})
+        self.assertNotEqual(old.stat().st_ino, (history / old.name).stat().st_ino)
+        old.unlink()
+        (assets / 'MenusView-fresh123.js').write_bytes(b'new menu')
+        with patch.object(EDGE.time, 'time', return_value=1000000 + EDGE.ASSET_RETENTION_SECONDS):
+            EDGE.retain_previous_assets()
+        self.assertEqual((history / old.name).read_bytes(), b'old menu')
+        with patch.object(EDGE.time, 'time', return_value=1000001 + EDGE.ASSET_RETENTION_SECONDS):
+            EDGE.retain_previous_assets()
+        self.assertFalse((history / old.name).exists())
+        self.assertTrue((history / 'menu-A_B-c123.css').exists())
+        config = EDGE.render_configuration(self.arguments[0])
+        self.assertIn('location ^~ /assets/ { try_files $uri @previous_frontend_asset;', config)
+        self.assertIn('root /srv/fullnet/web-asset-history; try_files $uri =404;', config)
+
+    def test_asset_history_refuses_links_and_changed_content_at_same_hash(self):
+        assets = self.index.parent / 'assets'
+        assets.mkdir()
+        self.paths['CURRENT'].symlink_to(self.index.parent)
+        item = assets / 'MenusView-DxoybQIe.js'
+        item.symlink_to(self.index)
+        with self.assertRaisesRegex(EDGE.AdmissionFailure, 'frontend_asset_invalid'):
+            EDGE.retain_previous_assets()
+        item.unlink()
+        item.write_bytes(b'first')
+        EDGE.retain_previous_assets()
+        item.write_bytes(b'second')
+        with self.assertRaisesRegex(EDGE.AdmissionFailure, 'frontend_asset_collision'):
+            EDGE.retain_previous_assets()
+        self.assertEqual((EDGE.asset_history() / item.name).read_bytes(), b'first')
+
     def test_missing_frontend_index_is_rejected(self):
         self.index.unlink()
         self.failed('gateway_configuration_failed')

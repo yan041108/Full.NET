@@ -48,6 +48,7 @@ import '@fullnet/design-tokens/tokens.css';
 import './styles/app.css';
 import App from './App.vue';
 import { createAppRouter } from './router';
+import { installRouteLoadRecovery, isRouteAssetError } from './router/routeLoadRecovery';
 
 // IdP 回跳到站点根 query 时先提升到 hash 回调路由；同文档内 replace 不会重载脚本，仍需挂载应用。
 void bootstrapAdminApp();
@@ -55,6 +56,7 @@ void bootstrapAdminApp();
 async function bootstrapAdminApp(): Promise<void> {
   const pinia = createPinia();
   const router = createAppRouter(undefined, pinia);
+  installRouteLoadRecovery(router);
   const app = createApp(App)
     // 页面统一使用加载遮罩指令，按需注册，避免静默失效及重复告警。
     .directive('loading', ElLoading.directive)
@@ -62,6 +64,12 @@ async function bootstrapAdminApp(): Promise<void> {
     .use(router);
 
   // 初始异步路由先完成，再挂载并恢复会话，避免导航校验把深链接误判为根路径。
-  await router.isReady();
+  try {
+    await router.isReady();
+  } catch (error) {
+    // 首次打开深链接时，路由错误处理器已独立显示恢复提示。
+    if (isRouteAssetError(error)) return;
+    throw error;
+  }
   app.mount('#app');
 }

@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """配置单入口 HTTPS 网关、全局额度与代理信任边界；只更新入口，不处理业务数据。"""
 import argparse
+import filecmp
 import ipaddress
 import json
 import os
 import pathlib
+import re
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile
+import time
 
 RELEASES = pathlib.Path("/srv/fullnet/releases")
 CURRENT = pathlib.Path("/srv/fullnet/current-web")
@@ -15,6 +20,8 @@ PENDING = pathlib.Path("/srv/fullnet/.next-web")
 CONFIGURATION = pathlib.Path("/etc/nginx/conf.d/fullnet.conf")
 WEB_CERTIFICATE = pathlib.Path("/etc/fullnet/certificates/web.pem")
 WEB_KEY = pathlib.Path("/etc/fullnet/certificates/web.key")
+HASHED_ASSET = re.compile(r"[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(?:m?js|css|woff2?|ttf|pfb|png|gif|svg|webp|bcmap|wasm)")
+ASSET_RETENTION_SECONDS = 7 * 24 * 60 * 60
 
 
 class AdmissionFailure(Exception):
@@ -52,6 +59,61 @@ def check_pointer():
     require(not PENDING.exists() and not PENDING.is_symlink(), "frontend_pending_conflict")
 
 
+def asset_history():
+    # 历史目录独立于每次验收清单，避免向新发布包递归混入所有旧资源。
+    return CURRENT.parent / "web-asset-history" / "assets"
+
+
+def check_history():
+    history = asset_history()
+    for folder in (history.parent, history):
+        if folder.exists() or folder.is_symlink():
+            trusted(folder, directory=True)
+
+
+def retain_previous_assets():
+    """切换入口之前保存上一个版本的哈希文件，旧标签页仍可懒加载，历史入口和配置不公开。"""
+    check_pointer()
+    check_history()
+    if not CURRENT.exists():
+        return
+    source = CURRENT.resolve() / "assets"
+    if not source.exists():
+        return
+    for folder in (source.parent.parent, source.parent, source):
+        trusted(folder, directory=True)
+    history = asset_history()
+    for directory in (history.parent, history):
+        if not directory.exists():
+            directory.mkdir()
+            directory.chmod(0o755)
+    now = time.time()
+    for item in source.iterdir():
+        if not HASHED_ASSET.fullmatch(item.name):
+            continue
+        # 历史版本间可能已经硬链接，归档必须独立复制，不能改变原始文件的时间和内容。
+        info = item.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_mode & 0o022 == 0,
+                "frontend_asset_invalid")
+        dest = history / item.name
+        if dest.exists() or dest.is_symlink():
+            trusted(dest)
+            require(filecmp.cmp(item, dest, shallow=False), "frontend_asset_collision")
+        else:
+            with tempfile.NamedTemporaryFile(dir=history.parent) as tmp:
+                with item.open("rb") as src:
+                    shutil.copyfileobj(src, tmp)
+                tmp.flush()
+                os.fchmod(tmp.fileno(), 0o644)
+                os.link(tmp.name, dest)
+        os.utime(dest, (now, now))
+    # 仅回收独立缓存。按最后一次退出服务的时间计龄，频繁发布不缩短旧标签页的使用窗口。
+    for item in history.iterdir():
+        if HASHED_ASSET.fullmatch(item.name) and item.lstat().st_mtime < now - ASSET_RETENTION_SECONDS:
+            trusted(item)
+            item.unlink()
+
+
 def preflight(primary, secondary, management, release):
     # 所有准入都在集群、包管理器、服务与文件修改之前执行，不能使用可被 -O 删除的 assert。
     require(os.geteuid() == 0, "root_required")
@@ -69,6 +131,7 @@ def preflight(primary, secondary, management, release):
     trusted(frontend, directory=True)
     trusted(frontend / "index.html")
     check_pointer()
+    check_history()
     parent = CONFIGURATION.parent
     while not parent.exists() and not parent.is_symlink():
         parent = parent.parent
@@ -143,6 +206,9 @@ server {{
   add_header Strict-Transport-Security "max-age=86400" always;
   add_header Content-Security-Policy $fullnet_csp always;
   location / {{ try_files $uri $uri/ /index.html; }}
+  # 旧页签按原始哈希请求未打开过的页面。两处均缺失时必须返回 404，不能返回 SPA 入口。
+  location ^~ /assets/ {{ try_files $uri @previous_frontend_asset; expires 7d; }}
+  location @previous_frontend_asset {{ root /srv/fullnet/web-asset-history; try_files $uri =404; expires 7d; }}
   location = /index.html {{ expires -1; }}
   location ~* \\.(?:js|css|woff2?|png|svg|bcmap)$ {{ try_files $uri =404; expires 7d; }}
   location ~ ^/(api|hubs|connect|identity|\\.well-known|openapi|scalar|health)(/|$) {{
@@ -180,6 +246,7 @@ def configure(primary, secondary, management, release_path):
     run(["python3", "/usr/local/lib/fullnet/Configure-GatewayTrust.py", primary])
     environment = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
     run(["apt-get", "install", "-y", "--no-install-recommends", "nginx"], env=environment)
+    retain_previous_assets()
     run(["systemctl", "stop", "nginx"])
     default = pathlib.Path("/etc/nginx/sites-enabled/default")
     if default.is_symlink():
