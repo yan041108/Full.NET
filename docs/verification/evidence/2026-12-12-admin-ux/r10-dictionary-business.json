@@ -1,0 +1,50 @@
+[
+  {
+    "scope": "host",
+    "code": "qa_r10_host",
+    "mobileItemVisible": true,
+    "notFoundAfterDelete": true,
+    "requests": [
+      [
+        "POST",
+        "/api/v1/settings/dict-types",
+        201
+      ],
+      [
+        "PUT",
+        "/api/v1/settings/dict-types/01a269a9-8dd7-7d99-aab6-e1ca128bbd73",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/settings/dict-types/01a269a9-8dd7-7d99-aab6-e1ca128bbd73/items",
+        201
+      ],
+      [
+        "PUT",
+        "/api/v1/settings/dict-items/01a269a9-952b-7597-a43a-44e71f8a7e91",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/settings/dict-items/01a269a9-952b-7597-a43a-44e71f8a7e91/disable",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/settings/dict-items/01a269a9-952b-7597-a43a-44e71f8a7e91/delete",
+        204
+      ],
+      [
+        "POST",
+        "/api/v1/settings/dict-types/01a269a9-8dd7-7d99-aab6-e1ca128bbd73/disable",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/settings/dict-types/01a269a9-8dd7-7d99-aab6-e1ca128bbd73/delete",
+        204
+      ]
+    ]
+  }
+]

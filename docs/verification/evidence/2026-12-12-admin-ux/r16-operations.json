@@ -1,0 +1,231 @@
+{
+  "profile": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/me/profile",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/me/profile",
+        200
+      ]
+    ],
+    "errors": 0,
+    "readOnly": [
+      true,
+      true
+    ],
+    "unsavedDiscarded": true,
+    "done": true
+  },
+  "knowledge": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/ai/knowledge-bases",
+        201
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "PUT",
+        "/api/v1/ai/knowledge-bases/:id",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ]
+    ],
+    "errors": 0,
+    "created": true,
+    "readback": true,
+    "done": true
+  },
+  "branding": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/tenancy/branding",
+        200
+      ],
+      [
+        "PUT",
+        "/api/v1/tenancy/branding",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/tenancy/branding",
+        200
+      ],
+      [
+        "PUT",
+        "/api/v1/tenancy/branding",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/tenancy/branding",
+        200
+      ]
+    ],
+    "errors": 0,
+    "readback": true,
+    "restored": true,
+    "done": true
+  },
+  "search": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/documents",
+        200
+      ]
+    ],
+    "errors": 0,
+    "queryDisabled": true,
+    "done": true
+  },
+  "faq": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/faq-drafts",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/ai/knowledge-bases/:id/faq-drafts/independent",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/faq-drafts",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/faq-drafts/:id",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/faq-drafts/:id/revisions",
+        200
+      ]
+    ],
+    "errors": 0,
+    "readback": true,
+    "revisions": 1,
+    "done": true
+  },
+  "documents": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/documents",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/ai/knowledge-bases/:id/documents",
+        201
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/documents",
+        200
+      ]
+    ],
+    "errors": 0,
+    "readback": true,
+    "done": true
+  }
+}

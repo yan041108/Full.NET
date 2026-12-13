@@ -1,0 +1,646 @@
+{
+  "scope": "本地 Vue 管理端，Playwright 通过受控 HTTP 响应测试交互，复测为独立运行。四项跳过均限定于 Layui。",
+  "firstRun": {
+    "startTime": "2026-12-12T10:53:21.734Z",
+    "duration": 473783.75,
+    "expected": 464,
+    "skipped": 4,
+    "unexpected": 11,
+    "flaky": 0
+  },
+  "rerunBatches": {
+    "r15-small": {
+      "startTime": "2026-12-12T11:01:46.344Z",
+      "duration": 53017.081999999995,
+      "expected": 22,
+      "skipped": 0,
+      "unexpected": 2,
+      "flaky": 0
+    },
+    "r15-doc": {
+      "startTime": "2026-12-12T11:03:38.652Z",
+      "duration": 104200.251,
+      "expected": 55,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "r15-menu2": {
+      "startTime": "2026-12-12T11:08:02.441Z",
+      "duration": 29985.791,
+      "expected": 8,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "r15-workflow": {
+      "startTime": "2026-12-12T11:09:46.221Z",
+      "duration": 28136.003,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "exceptions": [
+    {
+      "file": "account-self-service.spec.mjs",
+      "title": "同一标签页切换邀请后，旧验证响应不能覆盖新目标或凭据",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "ai-agent-reconciliation.spec.mjs",
+      "title": "resume 等待期间禁用重复派发，明确确认后恢复操作",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "ai-agui-admission.spec.mjs",
+      "title": "流内撤权清空运行及事件 1440",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "ai-agui-admission.spec.mjs",
+      "title": "流内撤权清空运行及事件 390",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "document-batch-one.spec.mjs",
+      "title": "第一批文档状态与完整编辑 390",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-doc",
+        "r15-menu2",
+        "r15-workflow"
+      ]
+    },
+    {
+      "file": "document-preview-share-ownership.spec.mjs",
+      "title": "后台结果丢失后确认重新生成固定版本，保留原任务",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small",
+        "r15-doc"
+      ]
+    },
+    {
+      "file": "menu-layout.spec.mjs",
+      "title": "Layui 管理端可在设置中切换菜单布局",
+      "passed": true,
+      "skipped": true,
+      "runs": 1,
+      "verifiedBy": []
+    },
+    {
+      "file": "menu-layout.spec.mjs",
+      "title": "Layui 管理端多标签页与面包屑随路由更新",
+      "passed": true,
+      "skipped": true,
+      "runs": 1,
+      "verifiedBy": []
+    },
+    {
+      "file": "menu-layout.spec.mjs",
+      "title": "Layui 管理端移动端回退左侧菜单布局",
+      "passed": true,
+      "skipped": true,
+      "runs": 1,
+      "verifiedBy": []
+    },
+    {
+      "file": "menu-layout.spec.mjs",
+      "title": "Layui 管理端顶栏折叠与刷新控件",
+      "passed": true,
+      "skipped": true,
+      "runs": 1,
+      "verifiedBy": []
+    },
+    {
+      "file": "printing-published-templates.spec.mjs",
+      "title": "租户浏览器精确选择旧版、净化预览、打印重验及撤权清空",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "reporting-export-recovery.spec.mjs",
+      "title": "最小目录按需加载，未知创建核对后只解锁人工提交",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "shell-parity.spec.mjs",
+      "title": "消息中心列表与发信在两端保持一致",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small"
+      ]
+    },
+    {
+      "file": "webhook-subscriptions.spec.mjs",
+      "title": "订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-doc"
+      ]
+    },
+    {
+      "file": "webhook-subscriptions.spec.mjs",
+      "title": "历史分页筛选与详情只读取原订阅，独立读取权限可用",
+      "passed": false,
+      "skipped": false,
+      "runs": 1,
+      "verifiedBy": [
+        "r15-small",
+        "r15-doc"
+      ]
+    }
+  ],
+  "previous40": [
+    {
+      "file": "ai-prompts.spec.mjs",
+      "original": "显式工作流版本锁定静态定义并提交空文本输入",
+      "title": "显式工作流版本锁定静态定义并提交空文本输入",
+      "passed": true
+    },
+    {
+      "file": "auth-flow-lifecycle.spec.mjs",
+      "original": "OAuth 真实 App 状态转换只恢复一次并离开回调页",
+      "title": "OAuth 真实 App 状态转换只恢复一次并离开回调页",
+      "passed": true
+    },
+    {
+      "file": "auth-flow-lifecycle.spec.mjs",
+      "original": "跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签",
+      "title": "跨标签完成广播不会触发重复刷新或回传，退出同步到另一标签",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "打印只读用户可以加载目录，但没有预览和创建入口",
+      "title": "打印只读用户可以加载目录，但没有预览和创建入口",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "打印切换模板取消旧预览，新预览在真实 DOM 中净化",
+      "title": "打印切换模板取消旧预览，新预览在真实 DOM 中净化",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "执行期间禁止切换，离页取消旧查询后只展示新报表结果",
+      "title": "执行期间禁止切换，离页取消旧查询后只展示新报表结果",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "导入在途任务自动刷新到终态，随后停止读取",
+      "title": "导入在途任务自动刷新到终态，随后停止读取",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖",
+      "title": "导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "导入错误回执实际下载保留派生文件名与字节",
+      "title": "导入错误回执实际下载保留派生文件名与字节",
+      "passed": true
+    },
+    {
+      "file": "data-output-lifecycle.spec.mjs",
+      "original": "导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通",
+      "title": "导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通",
+      "passed": true
+    },
+    {
+      "file": "document-administration-ownership.spec.mjs",
+      "original": "授权冲突阻止旧快照提交，重读后保留另一管理员的授权",
+      "title": "授权冲突阻止旧快照提交，重读后保留另一管理员的授权",
+      "passed": true
+    },
+    {
+      "file": "document-batch-one.spec.mjs",
+      "original": "第一批文档状态与完整编辑 1440",
+      "title": "第一批文档状态与完整编辑 1440",
+      "passed": true
+    },
+    {
+      "file": "document-batch-three.spec.mjs",
+      "original": "第三批能力关闭、取消及人工重试 1440",
+      "title": "第三批能力关闭、取消及人工重试 1440",
+      "passed": true
+    },
+    {
+      "file": "document-batch-three.spec.mjs",
+      "original": "第三批能力关闭、取消及人工重试 390",
+      "title": "第三批能力关闭、取消及人工重试 390",
+      "passed": true
+    },
+    {
+      "file": "document-preview-share-ownership.spec.mjs",
+      "original": "公开分享输错密码后仍能输入正确密码完成预览",
+      "title": "公开分享输错密码后仍能输入正确密码完成预览",
+      "passed": true
+    },
+    {
+      "file": "document-three-batch-review.spec.mjs",
+      "original": "三批复审：安全文本预览与超限下载 1440",
+      "title": "三批复审：安全文本预览与超限下载 1440",
+      "passed": true
+    },
+    {
+      "file": "document-three-batch-review.spec.mjs",
+      "original": "三批复审：安全文本预览与超限下载 390",
+      "title": "三批复审：安全文本预览与超限下载 390",
+      "passed": true
+    },
+    {
+      "file": "import-task-create.spec.mjs",
+      "original": "导入创建：模板下载、拒绝恢复与预校验结果 1440",
+      "title": "导入创建：模板下载、拒绝恢复与预校验结果 1440",
+      "passed": true
+    },
+    {
+      "file": "import-task-create.spec.mjs",
+      "original": "导入创建：模板下载、拒绝恢复与预校验结果 390",
+      "title": "导入创建：模板下载、拒绝恢复与预校验结果 390",
+      "passed": true
+    },
+    {
+      "file": "import-task-result-ownership.spec.mjs",
+      "original": "来源失效阻止反复恢复，核对已成功行后可重新上传创建任务",
+      "title": "来源失效阻止反复恢复，核对已成功行后可重新上传创建任务",
+      "passed": true
+    },
+    {
+      "file": "import-task-result-ownership.spec.mjs",
+      "original": "创建拒绝错配schemaKey且可重试，不误开详情",
+      "title": "创建拒绝错配schemaKey且可重试，不误开详情",
+      "passed": true
+    },
+    {
+      "file": "import-task-result-ownership.spec.mjs",
+      "original": "创建拒绝错配worksheetKey且可重试，不误开详情",
+      "title": "创建拒绝错配worksheetKey且可重试，不误开详情",
+      "passed": true
+    },
+    {
+      "file": "import-task-result-ownership.spec.mjs",
+      "original": "详情拒绝其他任务ID，原任务重新读取后仍可操作",
+      "title": "详情拒绝其他任务ID，原任务重新读取后仍可操作",
+      "passed": true
+    },
+    {
+      "file": "import-task-result-ownership.spec.mjs",
+      "original": "执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务",
+      "title": "执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务",
+      "passed": true
+    },
+    {
+      "file": "printing-tenant-grants.spec.mjs",
+      "original": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+      "title": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+      "passed": true
+    },
+    {
+      "file": "registration-entry.spec.mjs",
+      "original": "注册入口链接到公开表单 1440",
+      "title": "注册入口链接到公开表单 1440",
+      "passed": true
+    },
+    {
+      "file": "registration-entry.spec.mjs",
+      "original": "注册入口链接到公开表单 390",
+      "title": "注册入口链接到公开表单 390",
+      "passed": true
+    },
+    {
+      "file": "registration-policy-mode.spec.mjs",
+      "original": "注册策略三态与冲突恢复 390",
+      "title": "注册策略三态与冲突恢复 390",
+      "passed": true
+    },
+    {
+      "file": "reporting-export-regeneration.spec.mjs",
+      "original": "独立重生成响应未知后关闭重开仍需核对，不自动再发 390",
+      "title": "独立重生成响应未知后关闭重开仍需核对，不自动再发 390",
+      "passed": true
+    },
+    {
+      "file": "reporting-management-lifecycle.spec.mjs",
+      "original": "报表发布防重、版本错误可见、关闭编辑清除发布备注",
+      "title": "报表发布防重、版本错误可见、关闭发布窗口清除发布备注",
+      "passed": true
+    },
+    {
+      "file": "reporting-published-versions.spec.mjs",
+      "original": "浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果",
+      "title": "浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果",
+      "passed": true
+    },
+    {
+      "file": "reporting-published-versions.spec.mjs",
+      "original": "浏览器创建指定旧版导出，错任务不关弹窗，下载定位当前任务",
+      "title": "浏览器创建指定获授版本导出，错任务不关弹窗，下载定位当前任务",
+      "passed": true
+    },
+    {
+      "file": "reporting-tenant-grants.spec.mjs",
+      "original": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+      "title": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+      "passed": true
+    },
+    {
+      "file": "shell-parity.spec.mjs",
+      "original": "子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显",
+      "title": "子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显",
+      "passed": true
+    },
+    {
+      "file": "tenant-subscription-operations.spec.mjs",
+      "original": "到期原套餐按当前报价创建独立新周期 1440",
+      "title": "到期原套餐按当前报价创建独立新周期 1440",
+      "passed": true
+    },
+    {
+      "file": "tenant-subscription-operations.spec.mjs",
+      "original": "到期原套餐按当前报价创建独立新周期 390",
+      "title": "到期原套餐按当前报价创建独立新周期 390",
+      "passed": true
+    },
+    {
+      "file": "version-grants-lifecycle.spec.mjs",
+      "original": "reporting 冻结版本撤销确认可取消，重复确认只发送一次",
+      "title": "reporting 冻结版本撤销确认可取消，重复确认只发送一次",
+      "passed": true
+    },
+    {
+      "file": "version-grants-lifecycle.spec.mjs",
+      "original": "reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+      "title": "reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+      "passed": true
+    },
+    {
+      "file": "version-grants-lifecycle.spec.mjs",
+      "original": "printing 冻结版本撤销确认可取消，重复确认只发送一次",
+      "title": "printing 冻结版本撤销确认可取消，重复确认只发送一次",
+      "passed": true
+    },
+    {
+      "file": "version-grants-lifecycle.spec.mjs",
+      "original": "printing 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+      "title": "printing 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+      "passed": true
+    }
+  ],
+  "focused": {
+    "total": 555,
+    "passed": 555,
+    "files": [
+      {
+        "name": "workflow-definitions.identity.test.ts",
+        "tests": 23,
+        "passed": true
+      },
+      {
+        "name": "workflow-definitions.test.ts",
+        "tests": 5,
+        "passed": true
+      },
+      {
+        "name": "workflow-forms.identity.test.ts",
+        "tests": 25,
+        "passed": true
+      },
+      {
+        "name": "workflow-forms.test.ts",
+        "tests": 17,
+        "passed": true
+      },
+      {
+        "name": "ImportTaskCreateDialog.lifecycle.test.ts",
+        "tests": 6,
+        "passed": true
+      },
+      {
+        "name": "ImportTaskCreateDialog.recovery.test.ts",
+        "tests": 28,
+        "passed": true
+      },
+      {
+        "name": "ImportTaskCreateDialog.schema.test.ts",
+        "tests": 7,
+        "passed": true
+      },
+      {
+        "name": "ImportTaskCreateDialog.test.ts",
+        "tests": 6,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.intent.test.ts",
+        "tests": 18,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.lifecycle.test.ts",
+        "tests": 18,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.link.test.ts",
+        "tests": 28,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.lookup.test.ts",
+        "tests": 18,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.recovery.test.ts",
+        "tests": 29,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.regeneration.test.ts",
+        "tests": 10,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.status.test.ts",
+        "tests": 10,
+        "passed": true
+      },
+      {
+        "name": "DocumentPreviewTasksView.test.ts",
+        "tests": 12,
+        "passed": true
+      },
+      {
+        "name": "DocumentPublicShareView.lifecycle.test.ts",
+        "tests": 12,
+        "passed": true
+      },
+      {
+        "name": "DocumentPublicShareView.presentation.test.ts",
+        "tests": 8,
+        "passed": true
+      },
+      {
+        "name": "DocumentPublicShareView.recovery.test.ts",
+        "tests": 17,
+        "passed": true
+      },
+      {
+        "name": "DocumentPublicShareView.test.ts",
+        "tests": 9,
+        "passed": true
+      },
+      {
+        "name": "RegistrationWaysView.recovery.test.ts",
+        "tests": 12,
+        "passed": true
+      },
+      {
+        "name": "RegistrationWaysView.test.ts",
+        "tests": 7,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.intent.test.ts",
+        "tests": 22,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.lifecycle.test.ts",
+        "tests": 23,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.link.test.ts",
+        "tests": 10,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.lookup.test.ts",
+        "tests": 11,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.recovery.test.ts",
+        "tests": 32,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.regeneration.test.ts",
+        "tests": 20,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.status.test.ts",
+        "tests": 9,
+        "passed": true
+      },
+      {
+        "name": "ReportingExportTasksView.test.ts",
+        "tests": 13,
+        "passed": true
+      },
+      {
+        "name": "WorkflowDefinitionsView.recovery.test.ts",
+        "tests": 29,
+        "passed": true
+      },
+      {
+        "name": "WorkflowDefinitionsView.test.ts",
+        "tests": 10,
+        "passed": true
+      },
+      {
+        "name": "WorkflowFormsView.recovery.test.ts",
+        "tests": 30,
+        "passed": true
+      },
+      {
+        "name": "WorkflowFormsView.test.ts",
+        "tests": 21,
+        "passed": true
+      }
+    ]
+  },
+  "staticCandidate": {
+    "startTime": "2026-12-12T11:17:51.043Z",
+    "duration": 76120.00300000001,
+    "expected": 53,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "deployedEntry": "1dabb8e3232ec45bd04120de3172b278e1809521d067c14ce28a4d13f4a611e5",
+  "enterpriseBrowser": [
+    {
+      "runner": "Real_browser_application_crud_with_sql_server",
+      "expectedBrowserCases": 2,
+      "passed": true,
+      "db": "SQL Server",
+      "host": "EnterpriseRequestFoundationBrowserUiTests",
+      "duration": "1m 33s 775ms"
+    },
+    {
+      "runner": "Real_browser_aggregate_submit_and_xlsx_import_with_sql_server",
+      "expectedBrowserCases": 3,
+      "passed": true,
+      "db": "SQL Server",
+      "host": "EnterpriseRequestFoundationBrowserUiTests",
+      "duration": "2m 40s 689ms"
+    },
+    {
+      "runner": "Real_browser_return_round_replays_and_completes_business_with_sql_server",
+      "expectedBrowserCases": 1,
+      "passed": true,
+      "db": "SQL Server",
+      "host": "EnterpriseRequestFoundationBrowserUiTests",
+      "duration": "1m 41s 618ms"
+    }
+  ]
+}

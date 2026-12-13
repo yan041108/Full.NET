@@ -1,0 +1,1880 @@
+[
+  {
+    "path": "/",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "检查会话",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "查看全部",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/settings/tenant-branding",
+    "scope": "宿主",
+    "requests": [],
+    "actions": [],
+    "errors": 0,
+    "landing": "/settings/tenant-branding",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  },
+  {
+    "path": "/data-approvals/requests",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/data-approvals/requests",
+    "disabled": 0,
+    "controls": 5,
+    "tabs": 0
+  },
+  {
+    "path": "/data-approvals/scenarios",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/data-approvals/scenarios",
+    "disabled": 0,
+    "controls": 6,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/templates",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "新建模板",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "添加参数",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/templates",
+    "disabled": 2,
+    "controls": 18,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/provider-profiles",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/notifications/provider-profiles",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/bindings",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "新建",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "添加目标",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/bindings",
+    "disabled": 0,
+    "controls": 10,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/deliveries",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新汇总",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/deliveries",
+    "disabled": 1,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/preferences",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/preferences",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/producer-scenes",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/producer-scenes",
+    "disabled": 2,
+    "controls": 8,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/quotas",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/quotas",
+    "disabled": 2,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/recipient-endpoints",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/recipient-endpoints",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/calendars",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建日历",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/calendars",
+    "disabled": 2,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/claim-pools",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/claim-pools",
+    "disabled": 2,
+    "controls": 3,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/cc",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/cc",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/recovery-tasks",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/recovery-tasks",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/collaboration-grants",
+    "scope": "宿主",
+    "requests": [],
+    "actions": [
+      {
+        "name": "读取授权",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "提出授权",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/collaboration-grants",
+    "disabled": 0,
+    "controls": 12,
+    "tabs": 0
+  },
+  {
+    "path": "/document/permissions",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        404
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "查询",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "重置",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "加载权限",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/document/permissions",
+    "disabled": 2,
+    "controls": 12,
+    "tabs": 0
+  },
+  {
+    "path": "/document/statistics",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/document/statistics",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 3
+  },
+  {
+    "path": "/ai/knowledge-bases",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-bases",
+    "disabled": 2,
+    "controls": 8,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-documents",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-documents",
+    "disabled": 8,
+    "controls": 10,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-search",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/knowledge-search",
+    "disabled": 5,
+    "controls": 8,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-faqs",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/knowledge-faqs",
+    "disabled": 6,
+    "controls": 7,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-operations",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "读取范围财务",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-operations",
+    "disabled": 3,
+    "controls": 11,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-evaluation-sets",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "管理评估集",
+        "dialog": true,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-evaluation-sets",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-finance",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "读取范围财务",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-finance",
+    "disabled": 0,
+    "controls": 3,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/agent-tools",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        500
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/agent-tools",
+    "disabled": 0,
+    "controls": 2,
+    "tabs": 2
+  },
+  {
+    "path": "/ai/agent-runs",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "加载运行",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "刷新目录",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/agent-runs",
+    "disabled": 2,
+    "controls": 16,
+    "tabs": 0
+  },
+  {
+    "path": "/ocr/provider-config",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ocr/provider-config",
+    "disabled": 0,
+    "controls": 6,
+    "tabs": 0
+  },
+  {
+    "path": "/messaging/operations",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/messaging/operations",
+    "disabled": 22,
+    "controls": 51,
+    "tabs": 4
+  },
+  {
+    "path": "/code-generation/templates",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "查询",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "重置",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建模板",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/code-generation/templates",
+    "disabled": 3,
+    "controls": 29,
+    "tabs": 4
+  },
+  {
+    "path": "/webhooks/subscriptions",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/webhooks/subscriptions",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  },
+  {
+    "path": "/settings/diagnostic-policy",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/settings/diagnostic-policy",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/jobs/host-schedules",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "POST",
+        201
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "应用筛选",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "创建计划",
+        "dialog": false,
+        "requests": 3
+      }
+    ],
+    "errors": 0,
+    "landing": "/jobs/host-schedules",
+    "disabled": 0,
+    "controls": 14,
+    "tabs": 0
+  },
+  {
+    "path": "/jobs/host-executions",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "查询",
+        "failed": true
+      },
+      {
+        "name": "重置",
+        "failed": true
+      }
+    ],
+    "errors": 0,
+    "landing": "/jobs/host-executions",
+    "disabled": 2,
+    "controls": 9,
+    "tabs": 0
+  },
+  {
+    "path": "/jobs/host-health",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/jobs/host-health",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  },
+  {
+    "path": "/observability/elasticsearch-health",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/observability/elasticsearch-health",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/observability/cache-policies",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "POST",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "刷新本机快照",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/observability/cache-policies",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/observability/server-monitor",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/observability/server-monitor",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/observability/log-files",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/observability/log-files",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/account/profile",
+    "scope": "宿主",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/account/profile",
+    "disabled": 0,
+    "controls": 12,
+    "tabs": 0
+  },
+  {
+    "path": "/",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "检查会话",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "查看全部",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/platform/my-tasks",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/platform/my-tasks",
+    "disabled": 6,
+    "controls": 12,
+    "tabs": 0
+  },
+  {
+    "path": "/settings/tenant-branding",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/settings/tenant-branding",
+    "disabled": 0,
+    "controls": 7,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/templates",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "新建模板",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "添加参数",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/templates",
+    "disabled": 2,
+    "controls": 18,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/provider-profiles",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/notifications/provider-profiles",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/bindings",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "新建",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "添加目标",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/bindings",
+    "disabled": 0,
+    "controls": 10,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/deliveries",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新汇总",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/deliveries",
+    "disabled": 1,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/preferences",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/preferences",
+    "disabled": 0,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/producer-scenes",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/producer-scenes",
+    "disabled": 2,
+    "controls": 8,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/quotas",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/quotas",
+    "disabled": 2,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/notifications/recipient-endpoints",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/notifications/recipient-endpoints",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/calendars",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建日历",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/calendars",
+    "disabled": 2,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/claim-pools",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/claim-pools",
+    "disabled": 2,
+    "controls": 3,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/cc",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/cc",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/recovery-tasks",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/recovery-tasks",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/workflow/collaboration-grants",
+    "scope": "租户",
+    "requests": [],
+    "actions": [
+      {
+        "name": "读取授权",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "提出授权",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/workflow/collaboration-grants",
+    "disabled": 0,
+    "controls": 12,
+    "tabs": 0
+  },
+  {
+    "path": "/printing/published-templates",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/printing/published-templates",
+    "disabled": 1,
+    "controls": 6,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-bases",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "新建",
+        "dialog": true,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-bases",
+    "disabled": 2,
+    "controls": 4,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-documents",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "刷新",
+        "dialog": false,
+        "requests": 0
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-documents",
+    "disabled": 8,
+    "controls": 10,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-search",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/knowledge-search",
+    "disabled": 5,
+    "controls": 8,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-faqs",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/knowledge-faqs",
+    "disabled": 6,
+    "controls": 7,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-operations",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "重新读取",
+        "dialog": false,
+        "requests": 1
+      },
+      {
+        "name": "读取范围财务",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-operations",
+    "disabled": 3,
+    "controls": 11,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-evaluation-sets",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "管理评估集",
+        "dialog": true,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-evaluation-sets",
+    "disabled": 0,
+    "controls": 1,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/knowledge-finance",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "读取范围财务",
+        "dialog": false,
+        "requests": 1
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/knowledge-finance",
+    "disabled": 0,
+    "controls": 3,
+    "tabs": 0
+  },
+  {
+    "path": "/ai/agent-tools",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        403
+      ]
+    ],
+    "actions": [],
+    "errors": 0,
+    "landing": "/ai/agent-tools",
+    "disabled": 0,
+    "controls": 2,
+    "tabs": 2
+  },
+  {
+    "path": "/ai/agent-runs",
+    "scope": "租户",
+    "requests": [
+      [
+        "GET",
+        200
+      ],
+      [
+        "GET",
+        200
+      ]
+    ],
+    "actions": [
+      {
+        "name": "加载运行",
+        "dialog": false,
+        "requests": 0
+      },
+      {
+        "name": "刷新目录",
+        "dialog": false,
+        "requests": 2
+      }
+    ],
+    "errors": 0,
+    "landing": "/ai/agent-runs",
+    "disabled": 2,
+    "controls": 16,
+    "tabs": 0
+  },
+  {
+    "path": "/webhooks/subscriptions",
+    "scope": "租户",
+    "requests": [],
+    "actions": [],
+    "errors": 0,
+    "landing": "/webhooks/subscriptions",
+    "disabled": 0,
+    "controls": 0,
+    "tabs": 0
+  }
+]

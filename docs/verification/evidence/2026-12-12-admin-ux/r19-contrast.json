@@ -1,0 +1,1588 @@
+{
+  "method": "浅色主题下，以浏览器计算的前景与祖先纯色背景估算对比度，按常规文字 4.5、大字 3 阈值检查。仅计可见文本节点，排除禁用、裁剪、遮挡、渐变和透明度无法确认的情况。计数包含跨页重复文本。",
+  "axeRecheck": {
+    "visits": 123,
+    "reasons": {
+      "Element's background color could not be determined due to a pseudo element": 1343,
+      "Element's background color could not be determined because it is overlapped by another element": 146,
+      "Element content is too short to determine if it is actual text content": 1,
+      "Element's background color could not be determined due to a background gradient": 3,
+      "Unable to determine contrast ratio": 4
+    }
+  },
+  "total": 3261,
+  "low": 59,
+  "affected": 40,
+  "visits": [
+    {
+      "scope": "宿主",
+      "path": "/",
+      "counts": {
+        "checked": 28,
+        "bgUnknown": 0,
+        "clipped": 3,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/online-sessions",
+      "counts": {
+        "checked": 33,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 2
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/users",
+      "counts": {
+        "checked": 58,
+        "bgUnknown": 4,
+        "clipped": 31,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/api-keys",
+      "counts": {
+        "checked": 43,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/roles",
+      "counts": {
+        "checked": 29,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 3
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/menus",
+      "counts": {
+        "checked": 20,
+        "bgUnknown": 0,
+        "clipped": 4937,
+        "low": 3
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/open-access-clients",
+      "counts": {
+        "checked": 21,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/modules",
+      "counts": {
+        "checked": 67,
+        "bgUnknown": 0,
+        "clipped": 67,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/registration-ways",
+      "counts": {
+        "checked": 19,
+        "bgUnknown": 0,
+        "clipped": 2,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/ldap-connections",
+      "counts": {
+        "checked": 14,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/oauth-providers",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/super-administrators",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/platform/host-release-notes",
+      "counts": {
+        "checked": 24,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/platform/my-release-notes",
+      "counts": {
+        "checked": 14,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/platform/backup-executor",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 14,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/regions/administrative-regions",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/tenant-context",
+      "counts": {
+        "checked": 24,
+        "bgUnknown": 0,
+        "clipped": 17,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/tenants",
+      "counts": {
+        "checked": 42,
+        "bgUnknown": 0,
+        "clipped": 2,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/tenant-packages",
+      "counts": {
+        "checked": 30,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/settings/tenant-branding",
+      "counts": {
+        "checked": 3,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/tenant-onboarding",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/data-approvals/requests",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/data-approvals/scenarios",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/payments/merchant-configs",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/payments/orders",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/payments/refunds",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/files/host-files",
+      "counts": {
+        "checked": 56,
+        "bgUnknown": 0,
+        "clipped": 27,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/files/storage-providers",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/my-host-announcements",
+      "counts": {
+        "checked": 23,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/host-announcements",
+      "counts": {
+        "checked": 37,
+        "bgUnknown": 0,
+        "clipped": 3,
+        "low": 2
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/inbox-messages",
+      "counts": {
+        "checked": 43,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 3
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/templates",
+      "counts": {
+        "checked": 45,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/provider-profiles",
+      "counts": {
+        "checked": 6,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/bindings",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/deliveries",
+      "counts": {
+        "checked": 19,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/preferences",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/dingtalk-approval-sync",
+      "counts": {
+        "checked": 3,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/wechat-miniprogram-bindings",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/producer-scenes",
+      "counts": {
+        "checked": 14,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/quotas",
+      "counts": {
+        "checked": 10,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/notifications/recipient-endpoints",
+      "counts": {
+        "checked": 12,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/calendar/personal-schedules",
+      "counts": {
+        "checked": 52,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/definitions",
+      "counts": {
+        "checked": 48,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/forms",
+      "counts": {
+        "checked": 48,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/calendars",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/instances",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/todos",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/claim-pools",
+      "counts": {
+        "checked": 6,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/cc",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/recovery-tasks",
+      "counts": {
+        "checked": 8,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/workflow/collaboration-grants",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/host-items",
+      "counts": {
+        "checked": 37,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 2
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/categories",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/tags",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/recycle-bin",
+      "counts": {
+        "checked": 16,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/shares",
+      "counts": {
+        "checked": 46,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/permissions",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/statistics",
+      "counts": {
+        "checked": 29,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/document/preview-tasks",
+      "counts": {
+        "checked": 21,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/serial-numbers/rules",
+      "counts": {
+        "checked": 33,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/reporting/data-sources",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/reporting/definitions",
+      "counts": {
+        "checked": 21,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/reporting/execute",
+      "counts": {
+        "checked": 2,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/printing/preview",
+      "counts": {
+        "checked": 5,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/model-configs",
+      "counts": {
+        "checked": 16,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/chat",
+      "counts": {
+        "checked": 5,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-bases",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-documents",
+      "counts": {
+        "checked": 10,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-search",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-faqs",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-operations",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-evaluation-sets",
+      "counts": {
+        "checked": 2,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/knowledge-finance",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/agent-tools",
+      "counts": {
+        "checked": 38,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/mcp-remote-connections",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ai/agent-runs",
+      "counts": {
+        "checked": 11,
+        "bgUnknown": 0,
+        "clipped": 7,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/goview/projects",
+      "counts": {
+        "checked": 12,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ocr/provider-config",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/ocr/id-card-tasks",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/messaging/operations",
+      "counts": {
+        "checked": 75,
+        "bgUnknown": 0,
+        "clipped": 142,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/code-generation/catalog",
+      "counts": {
+        "checked": 33,
+        "bgUnknown": 0,
+        "clipped": 665,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/code-generation/templates",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/code-generation/previews",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 2,
+        "clipped": 10,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/mqtt/control-plane",
+      "counts": {
+        "checked": 20,
+        "bgUnknown": 0,
+        "clipped": 19,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/webhooks/subscriptions",
+      "counts": {
+        "checked": 1,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/k3cloud/connection-configs",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/k3cloud/document-syncs",
+      "counts": {
+        "checked": 10,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/settings/dict-types",
+      "counts": {
+        "checked": 62,
+        "bgUnknown": 0,
+        "clipped": 25,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/settings/config-entries",
+      "counts": {
+        "checked": 28,
+        "bgUnknown": 0,
+        "clipped": 3,
+        "low": 3
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/settings/enum-catalogs",
+      "counts": {
+        "checked": 23,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/settings/diagnostic-policy",
+      "counts": {
+        "checked": 11,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/jobs/host-definitions",
+      "counts": {
+        "checked": 28,
+        "bgUnknown": 0,
+        "clipped": 2,
+        "low": 2
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/jobs/host-schedules",
+      "counts": {
+        "checked": 55,
+        "bgUnknown": 22,
+        "clipped": 6,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/jobs/host-executions",
+      "counts": {
+        "checked": 21,
+        "bgUnknown": 0,
+        "clipped": 2,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/jobs/host-health",
+      "counts": {
+        "checked": 24,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 2
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/cryptography/gm-keys",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/observability/elasticsearch-health",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/observability/cache-policies",
+      "counts": {
+        "checked": 50,
+        "bgUnknown": 0,
+        "clipped": 3,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/observability/server-monitor",
+      "counts": {
+        "checked": 50,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/observability/log-files",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/log-timeline",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 7,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/authentication-events",
+      "counts": {
+        "checked": 64,
+        "bgUnknown": 0,
+        "clipped": 92,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/access-logs",
+      "counts": {
+        "checked": 17,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/operation-logs",
+      "counts": {
+        "checked": 59,
+        "bgUnknown": 0,
+        "clipped": 164,
+        "low": 6
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/exception-logs",
+      "counts": {
+        "checked": 36,
+        "bgUnknown": 0,
+        "clipped": 22,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/auditing/outbound-call-logs",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/identity/module-selection",
+      "counts": {
+        "checked": 60,
+        "bgUnknown": 0,
+        "clipped": 76,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/account/security",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 7,
+        "low": 0
+      }
+    },
+    {
+      "scope": "宿主",
+      "path": "/account/profile",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/identity/tenant-members",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/organization/units",
+      "counts": {
+        "checked": 29,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/organization/user-units",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/organization/positions",
+      "counts": {
+        "checked": 30,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/organization/position-levels",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/organization/user-positions",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/platform/my-tasks",
+      "counts": {
+        "checked": 27,
+        "bgUnknown": 0,
+        "clipped": 13,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/platform/my-release-notes",
+      "counts": {
+        "checked": 14,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/tenant-context",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 16,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/settings/tenant-branding",
+      "counts": {
+        "checked": 11,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/inbox-messages",
+      "counts": {
+        "checked": 26,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/templates",
+      "counts": {
+        "checked": 45,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/provider-profiles",
+      "counts": {
+        "checked": 6,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/bindings",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/deliveries",
+      "counts": {
+        "checked": 19,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/preferences",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/dingtalk-approval-sync",
+      "counts": {
+        "checked": 3,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/wechat-miniprogram-bindings",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/producer-scenes",
+      "counts": {
+        "checked": 14,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/quotas",
+      "counts": {
+        "checked": 10,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/notifications/recipient-endpoints",
+      "counts": {
+        "checked": 12,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/calendar/personal-schedules",
+      "counts": {
+        "checked": 50,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/definitions",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/forms",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/calendars",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/instances",
+      "counts": {
+        "checked": 18,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 2
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/todos",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/claim-pools",
+      "counts": {
+        "checked": 6,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/cc",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/recovery-tasks",
+      "counts": {
+        "checked": 8,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/workflow/collaboration-grants",
+      "counts": {
+        "checked": 13,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/import-export/tasks",
+      "counts": {
+        "checked": 20,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/reporting/execute",
+      "counts": {
+        "checked": 2,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/reporting/export-tasks",
+      "counts": {
+        "checked": 22,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/printing/published-templates",
+      "counts": {
+        "checked": 2,
+        "bgUnknown": 0,
+        "clipped": 3,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/chat",
+      "counts": {
+        "checked": 3,
+        "bgUnknown": 0,
+        "clipped": 1,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-bases",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-documents",
+      "counts": {
+        "checked": 10,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-search",
+      "counts": {
+        "checked": 9,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-faqs",
+      "counts": {
+        "checked": 4,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-operations",
+      "counts": {
+        "checked": 15,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 1
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-evaluation-sets",
+      "counts": {
+        "checked": 2,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/knowledge-finance",
+      "counts": {
+        "checked": 7,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/agent-tools",
+      "counts": {
+        "checked": 30,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/ai/agent-runs",
+      "counts": {
+        "checked": 11,
+        "bgUnknown": 0,
+        "clipped": 7,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/webhooks/subscriptions",
+      "counts": {
+        "checked": 1,
+        "bgUnknown": 0,
+        "clipped": 0,
+        "low": 0
+      }
+    },
+    {
+      "scope": "租户",
+      "path": "/cryptography/gm-keys",
+      "counts": {
+        "checked": 25,
+        "bgUnknown": 0,
+        "clipped": 4,
+        "low": 1
+      }
+    }
+  ]
+}

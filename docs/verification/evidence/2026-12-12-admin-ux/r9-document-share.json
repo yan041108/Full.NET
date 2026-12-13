@@ -1,0 +1,70 @@
+{
+  "release": "20261212-admin-ux-r9",
+  "singleSelectionLocked": true,
+  "batchCount": 2,
+  "receiptNavigation": "/document/shares",
+  "enabledTestSharesAfterReload": 0,
+  "documentsRestoredToRecycleBin": 2,
+  "requests": [
+    [
+      "POST",
+      "/api/v1/document/host/recycle-bin/01a26926-4760-7d39-9e2e-34b2b9297f99/restore",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26926-4760-7d39-9e2e-34b2b9297f99/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items",
+      201
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26983-bce6-7208-b6c9-423974da809a/versions/upload",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26983-bce6-7208-b6c9-423974da809a/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/shares/batch",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/shares/01a26984-85f1-73c2-8027-6a153c2304fa/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/shares/01a26984-85e8-79a8-b6b5-19979cab6059/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26926-4760-7d39-9e2e-34b2b9297f99/archive",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26983-bce6-7208-b6c9-423974da809a/archive",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26983-bce6-7208-b6c9-423974da809a/delete",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/document/host/items/01a26926-4760-7d39-9e2e-34b2b9297f99/delete",
+      200
+    ]
+  ]
+}

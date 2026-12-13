@@ -1,0 +1,186 @@
+[
+  {
+    "path": "/identity/users",
+    "title": "新增用户",
+    "dialog": "",
+    "inputs": 17,
+    "dismissed": false
+  },
+  {
+    "path": "/identity/api-keys",
+    "title": "新增 API Key",
+    "dialog": "",
+    "inputs": 4,
+    "dismissed": false
+  },
+  {
+    "path": "/identity/roles",
+    "title": "新增角色",
+    "dialog": "",
+    "inputs": 2,
+    "dismissed": false
+  },
+  {
+    "path": "/platform/host-release-notes",
+    "title": "新建更新日志",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/regions/administrative-regions",
+    "title": "新建区域",
+    "dialog": "",
+    "inputs": 6,
+    "dismissed": false
+  },
+  {
+    "path": "/tenant-packages",
+    "title": "新建套餐",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/payments/merchant-configs",
+    "title": "新建商户配置",
+    "dialog": "",
+    "inputs": 11
+  },
+  {
+    "path": "/files/host-files",
+    "title": "新建目录",
+    "inline": true
+  },
+  {
+    "path": "/notifications/host-announcements",
+    "title": "新建公告",
+    "dialog": "",
+    "inputs": 4,
+    "dismissed": false
+  },
+  {
+    "path": "/notifications/templates",
+    "title": "新建模板",
+    "inline": true
+  },
+  {
+    "path": "/calendar/personal-schedules",
+    "title": "新建日程",
+    "dialog": "新建个人日程",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/workflow/definitions",
+    "title": "新建定义",
+    "dialog": "新建工作流定义",
+    "inputs": 1
+  },
+  {
+    "path": "/workflow/forms",
+    "title": "新建表单",
+    "dialog": "创建安全表单",
+    "inputs": 1
+  },
+  {
+    "path": "/workflow/calendars",
+    "title": "新建日历",
+    "dialog": "",
+    "inputs": 13,
+    "dismissed": false
+  },
+  {
+    "path": "/document/host-items",
+    "title": "创建文档",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/document/categories",
+    "title": "新建分类",
+    "dialog": "",
+    "inputs": 2,
+    "dismissed": false
+  },
+  {
+    "path": "/document/tags",
+    "title": "新建标签",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/serial-numbers/rules",
+    "title": "创建规则",
+    "inline": true
+  },
+  {
+    "path": "/reporting/data-sources",
+    "title": "新建数据源",
+    "dialog": "",
+    "inputs": 9,
+    "dismissed": false
+  },
+  {
+    "path": "/reporting/definitions",
+    "title": "新建分组",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/printing/preview",
+    "title": "新建模板",
+    "dialog": "新建模板草稿",
+    "inputs": 5
+  },
+  {
+    "path": "/ai/model-configs",
+    "title": "新建模型",
+    "dialog": "",
+    "inputs": 9,
+    "dismissed": false
+  },
+  {
+    "path": "/ai/mcp-remote-connections",
+    "title": "新建远端连接",
+    "dialog": "新建 MCP 远端连接",
+    "inputs": 4,
+    "dismissed": false
+  },
+  {
+    "path": "/goview/projects",
+    "title": "新建项目",
+    "dialog": "",
+    "inputs": 3,
+    "dismissed": false
+  },
+  {
+    "path": "/code-generation/templates",
+    "title": "新建模板",
+    "inline": true
+  },
+  {
+    "path": "/k3cloud/connection-configs",
+    "title": "新建连接",
+    "dialog": "",
+    "inputs": 8,
+    "dismissed": false
+  },
+  {
+    "path": "/settings/dict-types",
+    "title": "新增字典类型",
+    "dialog": "",
+    "inputs": 4,
+    "dismissed": false
+  },
+  {
+    "path": "/settings/config-entries",
+    "title": "新增配置项",
+    "dialog": "",
+    "inputs": 9,
+    "dismissed": false
+  }
+]

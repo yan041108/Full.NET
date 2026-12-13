@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r18",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r17/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "1e0f42d70dba0860417fe6a2195b6e1d6771717da9bdf65edaaaa4e979a06539",
+    "archiveSha256": "553bd30d5bb0303e461975181a2e25bbf90c58c401bdd27768b260ddcefa3b6c",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "frozenViews": [
+      "ConfigEntriesView.vue",
+      "HostJobSchedulesView.vue (only label added)"
+    ],
+    "changesSincePrior": {
+      "ui/admin/src/views/AdministrativeRegionsView.vue": "f069dfc23d999fcfb28de823ad9eda7364da7d3587a80ef24ef464000cf0bfff",
+      "packages/admin-i18n/src/messages.ts": "f568761a81d9b76ad9de29a3d215a4336dab4c64229ea4438497eaf478117a84",
+      "ui/admin/src/views/HostJobSchedulesView.vue": "f6a8b31996ad35f720151efb77df801abcd168b831d64511489dd45e797bfc73",
+      "ui/admin/src/views/UsersView.vue": "a8295ee4c5be19d7facdfae6a8742d22267b0079e1f627d21361a484a0412049",
+      "ui/admin/src/views/MenusView.vue": "f5116f5ba120aaefeee0c89de9b0038db9c57935f11538089a479c8094eccc8b",
+      "ui/admin/src/views/HostReleaseNotesView.vue": "3dda34985a7c4260d4e3b8aa5fe0a95eb33603702e15bc40d584176c6df9604d",
+      "ui/admin/src/views/BackupExecutorView.vue": "842d529fc4b765cac55bfb348ff4527347ccd89d3a2d5b2296fb2ce17a19e813",
+      "ui/admin/src/views/TenantsView.vue": "4dc8f8629db7e3ac9299518383b38d78b372ded2e90b57defb91519c96b3a83e",
+      "ui/admin/src/views/StorageProvidersView.vue": "223d337baed98e61377b9091e18c3bcd88e58f1b8fc500bd05ea2816ff52f495",
+      "ui/admin/src/views/NotificationTemplatesView.vue": "8ed4859bca45ec7c5850c7d40711e7111ff43f959979a9aea39a7678bcbf246e",
+      "ui/admin/src/views/WorkflowInstancesView.vue": "8a918322a7607c1560c743c9a5cecb2180263687493ae9ffd3c71a84b93b029f",
+      "ui/admin/src/views/DocumentSharesView.vue": "cace8772aba57ba4e255b8fad2f715a88ace5912144b70a7c43efa01d49f9f46",
+      "ui/admin/src/views/SerialNumberRulesView.vue": "a7212609d17983c015a9193023c17355187bf80dac0a09539ce1a0ea5b6392f8",
+      "ui/admin/src/views/AiChatView.vue": "a0064b423e4281ca69f56786db40ed3cd10d875038e230b4b704124c852b222a",
+      "ui/admin/src/views/AiAgentRunsView.vue": "7a5705c203509f77e2bbb2f71f42d6939fe96a0db9e8ed4ca73866a7f469dbd6",
+      "ui/admin/src/views/GoViewProjectsView.vue": "0e974eee216d34f04fb7132409dc06e4ebf52c5984c79eb8d9f2de3ef6297042",
+      "ui/admin/src/views/CodeGenerationCatalogView.vue": "fb72ea040d9334a5fa0f3e9dd8ed87c98d6617c032dc99d620e70cd510bc0cd8",
+      "ui/admin/src/views/CodeGenerationTemplatesView.vue": "af367f1f485552842f409e1eebeafdcba4e0879487ca7755f96bfed843446095",
+      "ui/admin/src/views/ModuleSelectionPreviewView.vue": "e81c8dc03dc9d5a122356ea0df4939617f7dea5ef6be4b4bb88172906a3bda7e",
+      "ui/admin/src/main.ts": "53800f47dfc1e74cf515a52b9694dc60d59ee2a118fa0ee9913165b50a82967e",
+      "ui/admin/src/styles/app.css": "5427cbe707f35780304f58d9bc2ecd272e7ff986e38f0035a9d0b9cd7568e9c1"
+    },
+    "staticTestsPassed": 62,
+    "componentAndApiTestsPassed": 213
+  },
+  "api": {
+    "status": "packed",
+    "role": "api",
+    "manifestDigest": "sha256:7de73fc5404951bc1c572b533668d977d074d9a660bd88c924a73cc8783ef39f",
+    "baseManifestDigest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "archiveSha256": "sha256:dd650dcf9ff2fa945cddda46424f6a9c23f30bf85912b3d7cb5a546d7a56fe5d",
+    "release": "20261212-agent-audit-r1",
+    "previous": "20261212-public-key-r1",
+    "backup": "20261212T113103Z-5nwCp1/COMPLETE",
+    "ready": 2,
+    "desired": 2,
+    "sqlSourceSha256": "cce1766bebe297cc08b4d684101bb8b73aed1ec76742a1300678cac67d550e1c",
+    "migration": false
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "release": "20261212-admin-ux-r16",
+  "pages": {
+    "access": {
+      "宿主": 109,
+      "租户": 48
+    },
+    "distinct": 119,
+    "landingOrRenderFailed": 0,
+    "standard": {
+      "pages": 63,
+      "actions": {
+        "查询": 43,
+        "重置": 43,
+        "刷新": 65
+      },
+      "responses": {
+        "200": 162,
+        "404": 1
+      },
+      "noResponseDuringObservation": 41
+    },
+    "supplement": {
+      "visits": 68,
+      "pages": 43,
+      "interacted": 32,
+      "buttons": 77,
+      "tabs": 14,
+      "failed": 0
+    }
+  },
+  "staticCandidate": {
+    "startTime": "2026-12-12T11:41:27.631Z",
+    "duration": 83115.163,
+    "expected": 62,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "viewsInitial": {
+    "passed": 2508,
+    "failed": 0,
+    "skipped": 0,
+    "files": 188,
+    "success": true,
+    "exitCode": 1,
+    "unhandled": "WorkflowCcView.recovery.test.ts: late navigation"
+  },
+  "viewsRerun": {
+    "passed": 2508,
+    "failed": 0,
+    "skipped": 0,
+    "files": 188,
+    "success": true,
+    "exitCode": 0
+  },
+  "focused": {
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0,
+    "files": 5,
+    "success": true
+  },
+  "typecheckExitCode": 0,
+  "audit": {
+    "suite": "AiAgentToolAuditApiTests",
+    "before": {
+      "MySQL": "HTTP 500",
+      "SQLServer": "pass"
+    },
+    "after": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "testBuild": "IntegrationTests Nullable=annotations; reused test assembly with refreshed Debug AI module"
+  },
+  "login": [
+    {
+      "width": 390,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "release": "20261212-workflow-publish-r1",
+  "frontend": "20261212-admin-ux-r10",
+  "identicalGraphAndForm": true,
+  "versions": [
+    {
+      "id": "01a269a2-de1b-7ff0-bc21-838c0925126f",
+      "versionNumber": 1,
+      "businessTitleTemplate": "QA 标题初稿",
+      "formVersionId": "01a269a2-dc2a-7421-a495-2e5c1fbd49e5",
+      "contentHash": "2a531846613f332f9fb359f38e243ed5e519547e112126f2f11ae00d4855364c"
+    },
+    {
+      "id": "01a269a2-dfc5-7a49-974c-b79b9eb1ba75",
+      "versionNumber": 2,
+      "businessTitleTemplate": "QA 仅修改业务标题",
+      "formVersionId": "01a269a2-dc2a-7421-a495-2e5c1fbd49e5",
+      "contentHash": "2a531846613f332f9fb359f38e243ed5e519547e112126f2f11ae00d4855364c"
+    }
+  ],
+  "archiveConfirmed": true,
+  "writes": [
+    [
+      "POST",
+      "/api/v1/workflow/forms",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/01a269a2-d603-7a65-b6ee-a2bf8858c26e/design-asset",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/01a269a2-d603-7a65-b6ee-a2bf8858c26e/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/01a269a2-dcf0-7de7-a13d-56627a50c68a/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a269a2-dcf0-7de7-a13d-56627a50c68a/publish",
+      200
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/01a269a2-dcf0-7de7-a13d-56627a50c68a/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a269a2-dcf0-7de7-a13d-56627a50c68a/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a269a2-dcf0-7de7-a13d-56627a50c68a/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/01a269a2-d603-7a65-b6ee-a2bf8858c26e/status",
+      200
+    ]
+  ]
+}

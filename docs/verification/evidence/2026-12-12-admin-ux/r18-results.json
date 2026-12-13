@@ -1,0 +1,206 @@
+{
+  "release": "20261212-admin-ux-r18",
+  "pages": {
+    "access": {
+      "宿主": 109,
+      "租户": 48
+    },
+    "distinct": 119,
+    "landingOrRenderFailed": 0,
+    "standard": {
+      "pages": 63,
+      "actions": {
+        "查询": 43,
+        "重置": 43,
+        "刷新": 65
+      },
+      "responses": {
+        "200": 162,
+        "404": 1
+      },
+      "noResponseDuringObservation": 41
+    }
+  },
+  "staticCandidate": {
+    "startTime": "2026-12-12T12:18:34.565Z",
+    "duration": 78117.863,
+    "expected": 62,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "focused": {
+    "passed": 213,
+    "failed": 0,
+    "skipped": 0,
+    "files": 17,
+    "success": true
+  },
+  "typecheckExitCode": 0,
+  "login": [
+    {
+      "width": 390,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    }
+  ],
+  "accessibility": {
+    "rules": [
+      "color-contrast",
+      "button-name",
+      "label",
+      "link-name",
+      "image-alt",
+      "select-name"
+    ],
+    "r17": {
+      "visits": 157,
+      "visitsWithViolations": 65,
+      "pagesWithViolations": 48,
+      "visitsWithIncompleteRules": 122
+    },
+    "r18": {
+      "visits": 157,
+      "visitsWithViolations": 3,
+      "pagesWithViolations": 3,
+      "visitsWithIncompleteRules": 121
+    }
+  },
+  "regionAndMenu": {
+    "events": [
+      [
+        "preview",
+        200
+      ]
+    ],
+    "hiddenInput": true,
+    "versionHint": true,
+    "invalidRequests": 0,
+    "preview": true,
+    "cancelled": true,
+    "switches": 529,
+    "named": 529
+  },
+  "oidc": {
+    "providers": [
+      "SQL Server",
+      "MySQL"
+    ],
+    "isolated": true,
+    "consentAndKeyManagementPassed": 6,
+    "authorizationFlowAndAdminClientsAndGrantsPassed": 6,
+    "skipped": 0
+  },
+  "targeted": {
+    "search": {
+      "events": [
+        [
+          "GET",
+          "/api/v1/platform/host-dashboard-summary",
+          200
+        ],
+        [
+          "GET",
+          "/api/v1/ai/knowledge-bases",
+          200
+        ],
+        [
+          "GET",
+          "/api/v1/ai/knowledge-bases/:id",
+          200
+        ],
+        [
+          "GET",
+          "/api/v1/ai/knowledge-bases/:id/documents",
+          200
+        ]
+      ],
+      "errors": 0,
+      "disabled": true,
+      "checks": [
+        {
+          "width": 390,
+          "overflow": 0,
+          "hintVisible": true
+        },
+        {
+          "width": 1440,
+          "overflow": 0,
+          "hintVisible": true
+        }
+      ],
+      "violations": [],
+      "done": true
+    },
+    "requests": {
+      "events": [
+        [
+          "GET",
+          "/api/v1/data-approvals/scenarios",
+          200
+        ],
+        [
+          "GET",
+          "/api/v1/data-approvals/requests",
+          200
+        ]
+      ],
+      "errors": 0,
+      "disabled": true,
+      "checks": [
+        {
+          "width": 390,
+          "overflow": 0,
+          "hintVisible": true
+        },
+        {
+          "width": 1440,
+          "overflow": 0,
+          "hintVisible": true
+        }
+      ],
+      "violations": [],
+      "staleFieldCount": 0,
+      "done": true
+    },
+    "scenarios": {
+      "events": [
+        [
+          "GET",
+          "/api/v1/data-approvals/scenarios",
+          200
+        ],
+        [
+          "GET",
+          "/api/v1/workflow/definitions",
+          200
+        ]
+      ],
+      "errors": 0,
+      "count": 2,
+      "checks": [
+        {
+          "width": 390,
+          "overflow": 0,
+          "hintVisible": true
+        },
+        {
+          "width": 1440,
+          "overflow": 0,
+          "hintVisible": true
+        }
+      ],
+      "violations": [],
+      "disabled": true,
+      "resetOnSwitch": true,
+      "done": true
+    }
+  }
+}

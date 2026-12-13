@@ -1,0 +1,48 @@
+{
+  "release": "20261212-admin-ux-r8",
+  "regionalCrudOn": "20261212-admin-ux-r7",
+  "region": {
+    "code": "998712",
+    "writes": [
+      [
+        "POST",
+        "/api/v1/regions/administrative-regions",
+        201
+      ],
+      [
+        "PUT",
+        "/api/v1/regions/administrative-regions/01a26971-ac93-72a8-a556-566e67f63010",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/regions/administrative-regions/01a26971-ac93-72a8-a556-566e67f63010/delete",
+        204
+      ]
+    ],
+    "readAfterUpdate": true,
+    "rowsAfterDelete": 0,
+    "languageButtonMatches": {
+      "en": [
+        1,
+        1,
+        1
+      ],
+      "zh": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "disabledMerchantOn": "20261212-admin-ux-r7",
+  "merchant": {
+    "code": "qa-ux-wx-1212",
+    "provider": "WeChat",
+    "created": 201,
+    "detail": 200,
+    "enabled": false,
+    "isDefault": false,
+    "credentialsReturned": false
+  }
+}

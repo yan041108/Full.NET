@@ -1,0 +1,1283 @@
+[
+  {
+    "scope": "宿主",
+    "path": "/",
+    "landing": "/",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/online-sessions",
+    "landing": "/identity/online-sessions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/users",
+    "landing": "/identity/users",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/api-keys",
+    "landing": "/identity/api-keys",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/roles",
+    "landing": "/identity/roles",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/menus",
+    "landing": "/identity/menus",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/open-access-clients",
+    "landing": "/identity/open-access-clients",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/modules",
+    "landing": "/identity/modules",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/registration-ways",
+    "landing": "/identity/registration-ways",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/ldap-connections",
+    "landing": "/identity/ldap-connections",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/oauth-providers",
+    "landing": "/identity/oauth-providers",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/super-administrators",
+    "landing": "/identity/super-administrators",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/host-release-notes",
+    "landing": "/platform/host-release-notes",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/my-release-notes",
+    "landing": "/platform/my-release-notes",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/backup-executor",
+    "landing": "/platform/backup-executor",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/regions/administrative-regions",
+    "landing": "/regions/administrative-regions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-context",
+    "landing": "/tenant-context",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenants",
+    "landing": "/tenants",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-packages",
+    "landing": "/tenant-packages",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/tenant-branding",
+    "landing": "/settings/tenant-branding",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-onboarding",
+    "landing": "/tenant-onboarding",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/data-approvals/requests",
+    "landing": "/data-approvals/requests",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/data-approvals/scenarios",
+    "landing": "/data-approvals/scenarios",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/merchant-configs",
+    "landing": "/payments/merchant-configs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/orders",
+    "landing": "/payments/orders",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/refunds",
+    "landing": "/payments/refunds",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/files/host-files",
+    "landing": "/files/host-files",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/files/storage-providers",
+    "landing": "/files/storage-providers",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/my-host-announcements",
+    "landing": "/notifications/my-host-announcements",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/host-announcements",
+    "landing": "/notifications/host-announcements",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/inbox-messages",
+    "landing": "/notifications/inbox-messages",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/templates",
+    "landing": "/notifications/templates",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/provider-profiles",
+    "landing": "/notifications/provider-profiles",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/bindings",
+    "landing": "/notifications/bindings",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/deliveries",
+    "landing": "/notifications/deliveries",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/preferences",
+    "landing": "/notifications/preferences",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/dingtalk-approval-sync",
+    "landing": "/notifications/dingtalk-approval-sync",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": [
+      [
+        "/api/v1/notifications/dingtalk/approval-sync",
+        404
+      ]
+    ]
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/wechat-miniprogram-bindings",
+    "landing": "/notifications/wechat-miniprogram-bindings",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": [
+      [
+        "/api/v1/notifications/wechat-miniprogram/bindings",
+        404
+      ]
+    ]
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/producer-scenes",
+    "landing": "/notifications/producer-scenes",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/quotas",
+    "landing": "/notifications/quotas",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/recipient-endpoints",
+    "landing": "/notifications/recipient-endpoints",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/calendar/personal-schedules",
+    "landing": "/calendar/personal-schedules",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/definitions",
+    "landing": "/workflow/definitions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/forms",
+    "landing": "/workflow/forms",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/calendars",
+    "landing": "/workflow/calendars",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/instances",
+    "landing": "/workflow/instances",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/todos",
+    "landing": "/workflow/todos",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/claim-pools",
+    "landing": "/workflow/claim-pools",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/cc",
+    "landing": "/workflow/cc",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/recovery-tasks",
+    "landing": "/workflow/recovery-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/collaboration-grants",
+    "landing": "/workflow/collaboration-grants",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/host-items",
+    "landing": "/document/host-items",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/categories",
+    "landing": "/document/categories",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/tags",
+    "landing": "/document/tags",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/recycle-bin",
+    "landing": "/document/recycle-bin",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/shares",
+    "landing": "/document/shares",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/permissions",
+    "landing": "/document/permissions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/statistics",
+    "landing": "/document/statistics",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/preview-tasks",
+    "landing": "/document/preview-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/serial-numbers/rules",
+    "landing": "/serial-numbers/rules",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/data-sources",
+    "landing": "/reporting/data-sources",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/definitions",
+    "landing": "/reporting/definitions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/execute",
+    "landing": "/reporting/execute",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/printing/preview",
+    "landing": "/printing/preview",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/model-configs",
+    "landing": "/ai/model-configs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/chat",
+    "landing": "/ai/chat",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-bases",
+    "landing": "/ai/knowledge-bases",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-documents",
+    "landing": "/ai/knowledge-documents",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-search",
+    "landing": "/ai/knowledge-search",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-faqs",
+    "landing": "/ai/knowledge-faqs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-operations",
+    "landing": "/ai/knowledge-operations",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-evaluation-sets",
+    "landing": "/ai/knowledge-evaluation-sets",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-finance",
+    "landing": "/ai/knowledge-finance",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/agent-tools",
+    "landing": "/ai/agent-tools",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/mcp-remote-connections",
+    "landing": "/ai/mcp-remote-connections",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/agent-runs",
+    "landing": "/ai/agent-runs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/goview/projects",
+    "landing": "/goview/projects",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ocr/provider-config",
+    "landing": "/ocr/provider-config",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/ocr/id-card-tasks",
+    "landing": "/ocr/id-card-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/messaging/operations",
+    "landing": "/messaging/operations",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/catalog",
+    "landing": "/code-generation/catalog",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/templates",
+    "landing": "/code-generation/templates",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/previews",
+    "landing": "/code-generation/previews",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": [
+      [
+        "/api/v1/code-generation/runs/workspace",
+        409
+      ]
+    ]
+  },
+  {
+    "scope": "宿主",
+    "path": "/mqtt/control-plane",
+    "landing": "/mqtt/control-plane",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/webhooks/subscriptions",
+    "landing": "/webhooks/subscriptions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/k3cloud/connection-configs",
+    "landing": "/k3cloud/connection-configs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/k3cloud/document-syncs",
+    "landing": "/k3cloud/document-syncs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/dict-types",
+    "landing": "/settings/dict-types",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/config-entries",
+    "landing": "/settings/config-entries",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/enum-catalogs",
+    "landing": "/settings/enum-catalogs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/diagnostic-policy",
+    "landing": "/settings/diagnostic-policy",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-definitions",
+    "landing": "/jobs/host-definitions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-schedules",
+    "landing": "/jobs/host-schedules",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-executions",
+    "landing": "/jobs/host-executions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-health",
+    "landing": "/jobs/host-health",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/cryptography/gm-keys",
+    "landing": "/cryptography/gm-keys",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/elasticsearch-health",
+    "landing": "/observability/elasticsearch-health",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/cache-policies",
+    "landing": "/observability/cache-policies",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/server-monitor",
+    "landing": "/observability/server-monitor",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/log-files",
+    "landing": "/observability/log-files",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/log-timeline",
+    "landing": "/auditing/log-timeline",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/authentication-events",
+    "landing": "/auditing/authentication-events",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/access-logs",
+    "landing": "/auditing/access-logs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/operation-logs",
+    "landing": "/auditing/operation-logs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/exception-logs",
+    "landing": "/auditing/exception-logs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/outbound-call-logs",
+    "landing": "/auditing/outbound-call-logs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/module-selection",
+    "landing": "/identity/module-selection",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/account/security",
+    "landing": "/account/security",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "宿主",
+    "path": "/account/profile",
+    "landing": "/account/profile",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/",
+    "landing": "/",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/identity/tenant-members",
+    "landing": "/identity/tenant-members",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/units",
+    "landing": "/organization/units",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/user-units",
+    "landing": "/organization/user-units",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/positions",
+    "landing": "/organization/positions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/position-levels",
+    "landing": "/organization/position-levels",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/user-positions",
+    "landing": "/organization/user-positions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/platform/my-tasks",
+    "landing": "/platform/my-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/platform/my-release-notes",
+    "landing": "/platform/my-release-notes",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/tenant-context",
+    "landing": "/tenant-context",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/settings/tenant-branding",
+    "landing": "/settings/tenant-branding",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/inbox-messages",
+    "landing": "/notifications/inbox-messages",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/templates",
+    "landing": "/notifications/templates",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/provider-profiles",
+    "landing": "/notifications/provider-profiles",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/bindings",
+    "landing": "/notifications/bindings",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/deliveries",
+    "landing": "/notifications/deliveries",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/preferences",
+    "landing": "/notifications/preferences",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/dingtalk-approval-sync",
+    "landing": "/notifications/dingtalk-approval-sync",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": [
+      [
+        "/api/v1/notifications/dingtalk/approval-sync",
+        404
+      ]
+    ]
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/wechat-miniprogram-bindings",
+    "landing": "/notifications/wechat-miniprogram-bindings",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": [
+      [
+        "/api/v1/notifications/wechat-miniprogram/bindings",
+        404
+      ]
+    ]
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/producer-scenes",
+    "landing": "/notifications/producer-scenes",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/quotas",
+    "landing": "/notifications/quotas",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/recipient-endpoints",
+    "landing": "/notifications/recipient-endpoints",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/calendar/personal-schedules",
+    "landing": "/calendar/personal-schedules",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/definitions",
+    "landing": "/workflow/definitions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/forms",
+    "landing": "/workflow/forms",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/calendars",
+    "landing": "/workflow/calendars",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/instances",
+    "landing": "/workflow/instances",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/todos",
+    "landing": "/workflow/todos",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/claim-pools",
+    "landing": "/workflow/claim-pools",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/cc",
+    "landing": "/workflow/cc",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/recovery-tasks",
+    "landing": "/workflow/recovery-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/collaboration-grants",
+    "landing": "/workflow/collaboration-grants",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/import-export/tasks",
+    "landing": "/import-export/tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/reporting/execute",
+    "landing": "/reporting/execute",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/reporting/export-tasks",
+    "landing": "/reporting/export-tasks",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/printing/published-templates",
+    "landing": "/printing/published-templates",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/chat",
+    "landing": "/ai/chat",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-bases",
+    "landing": "/ai/knowledge-bases",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-documents",
+    "landing": "/ai/knowledge-documents",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-search",
+    "landing": "/ai/knowledge-search",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-faqs",
+    "landing": "/ai/knowledge-faqs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-operations",
+    "landing": "/ai/knowledge-operations",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-evaluation-sets",
+    "landing": "/ai/knowledge-evaluation-sets",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-finance",
+    "landing": "/ai/knowledge-finance",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/agent-tools",
+    "landing": "/ai/agent-tools",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/agent-runs",
+    "landing": "/ai/agent-runs",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/webhooks/subscriptions",
+    "landing": "/webhooks/subscriptions",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  },
+  {
+    "scope": "租户",
+    "path": "/cryptography/gm-keys",
+    "landing": "/cryptography/gm-keys",
+    "mainVisible": true,
+    "pageErrors": 0,
+    "responses": []
+  }
+]

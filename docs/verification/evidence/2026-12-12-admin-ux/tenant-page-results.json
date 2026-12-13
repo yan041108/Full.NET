@@ -1,0 +1,1433 @@
+{
+  "scope": "管理员切换租户",
+  "results": [
+    {
+      "path": "/",
+      "title": "工作台",
+      "landing": "/",
+      "heading": "早上好，系统管理员",
+      "controls": [
+        "检查会话",
+        "查看全部",
+        "工作流待办\n0",
+        "我发起的流程\n0"
+      ],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/identity/tenant-members",
+      "title": "租户成员",
+      "landing": "/identity/tenant-members",
+      "heading": "租户成员",
+      "controls": [
+        "重置",
+        "查询",
+        "创建成员",
+        "邀请成员",
+        "刷新",
+        "全屏",
+        "表格设置",
+        "调整角色",
+        "移除成员",
+        "交接所有者",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/identity/tenant-members/invitations",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/identity/tenant-members",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/identity/tenant-members",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/organization/units",
+      "title": "机构管理",
+      "landing": "/organization/units",
+      "heading": "机构管理",
+      "controls": [
+        "重置",
+        "查询",
+        "新增机构",
+        "刷新",
+        "全屏",
+        "列设置",
+        "表格设置",
+        "新增子机构",
+        "编辑",
+        "禁用",
+        "机构负责人",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/units",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/organization/user-units",
+      "title": "用户机构隶属",
+      "landing": "/organization/user-units",
+      "heading": "用户机构隶属",
+      "controls": [
+        "重置",
+        "查询",
+        "分配用户到机构",
+        "刷新",
+        "全屏",
+        "列设置",
+        "表格设置",
+        "直属上级",
+        "取消隶属",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-units/assignable-users",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/units",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-units",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-units",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/organization/positions",
+      "title": "职位管理",
+      "landing": "/organization/positions",
+      "heading": "职位管理",
+      "controls": [
+        "重置",
+        "查询",
+        "新增职位",
+        "导出职位",
+        "下载模板",
+        "导入职位",
+        "刷新",
+        "全屏",
+        "列设置",
+        "表格设置",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/units",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/position-levels",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/positions",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/organization/position-levels",
+      "title": "职级管理",
+      "landing": "/organization/position-levels",
+      "heading": "职级管理",
+      "controls": [
+        "重置",
+        "查询",
+        "新增职级",
+        "刷新",
+        "全屏",
+        "列设置",
+        "表格设置",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/position-levels",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/organization/user-positions",
+      "title": "用户职位隶属",
+      "landing": "/organization/user-positions",
+      "heading": "用户职位隶属",
+      "controls": [
+        "重置",
+        "查询",
+        "分配用户到职位",
+        "刷新",
+        "全屏",
+        "列设置",
+        "表格设置",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/positions",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-positions/assignable-users",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-positions",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/organization/user-positions",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/platform/my-tasks",
+      "title": "我的任务",
+      "landing": "/platform/my-tasks",
+      "heading": "我的任务",
+      "controls": [
+        "刷新",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/import-export/tasks/mine",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/reporting/export-tasks/mine",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/agent/runs/mine",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/import-export/tasks/mine",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/platform/my-release-notes",
+      "title": "我的更新",
+      "landing": "/platform/my-release-notes",
+      "heading": "我的更新",
+      "controls": [
+        "刷新",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/platform/my-release-notes",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/platform/my-release-notes",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/tenant-context",
+      "title": "租户上下文",
+      "landing": "/tenant-context",
+      "heading": "租户上下文",
+      "controls": [
+        "返回 Host",
+        "退出当前租户",
+        "刷新进度",
+        "上一页",
+        "下一页",
+        "刷新邀请与企业",
+        "凭令牌接受",
+        "重置",
+        "查询",
+        "全屏",
+        "表格设置"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/me/tenant-registrations",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/settings/tenant-branding",
+      "title": "租户品牌",
+      "landing": "/settings/tenant-branding",
+      "heading": "租户品牌",
+      "controls": [
+        "上传 Logo",
+        "确定"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/tenancy/branding",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/inbox-messages",
+      "title": "消息中心",
+      "landing": "/notifications/inbox-messages",
+      "heading": "消息中心",
+      "controls": [
+        "公告",
+        "写信",
+        "收件箱",
+        "发件箱",
+        "重置",
+        "查询",
+        "全部已读",
+        "批量归档",
+        "已归档",
+        "刷新",
+        "全屏",
+        "表格设置",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "查询",
+          "responses": [
+            200,
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-host-announcements",
+          "status": 403
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/identity/users",
+          "status": 403
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/todos/mine",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-inbox-messages/unread-count",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-inbox-messages",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-inbox-messages/unread-count",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-inbox-messages",
+          "status": 200
+        }
+      ],
+      "errors": [
+        ": Object"
+      ],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/templates",
+      "title": "通知模板",
+      "landing": "/notifications/templates",
+      "heading": "通知模板",
+      "controls": [
+        "新建模板",
+        "添加参数",
+        "创建草稿"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-types",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/templates",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/provider-profiles",
+      "title": "渠道配置",
+      "landing": "/notifications/provider-profiles",
+      "heading": "渠道配置",
+      "controls": [],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-types",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-profiles",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/bindings",
+      "title": "场景绑定",
+      "landing": "/notifications/bindings",
+      "heading": "场景绑定",
+      "controls": [
+        "新建",
+        "添加目标",
+        "创建"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/bindings",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-profiles",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/deliveries",
+      "title": "投递运维",
+      "landing": "/notifications/deliveries",
+      "heading": "投递运维",
+      "controls": [
+        "刷新汇总",
+        "读取撤回目标",
+        "撤回业务通知"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/deliveries/summary",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/deliveries",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/preferences",
+      "title": "通知偏好",
+      "landing": "/notifications/preferences",
+      "heading": "通知发送偏好",
+      "controls": [
+        "刷新",
+        "保存发送偏好"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200,
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-preferences/channels",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-preferences",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-preferences/channels",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-preferences",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/dingtalk-approval-sync",
+      "title": "钉钉审批同步",
+      "landing": "/notifications/dingtalk-approval-sync",
+      "heading": "钉钉审批同步记录",
+      "controls": [
+        "刷新",
+        "登记同步"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            404
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/dingtalk/approval-sync",
+          "status": 404
+        }
+      ],
+      "errors": [],
+      "alerts": [
+        "Full.NET"
+      ]
+    },
+    {
+      "path": "/notifications/wechat-miniprogram-bindings",
+      "title": "微信小程序绑定",
+      "landing": "/notifications/wechat-miniprogram-bindings",
+      "heading": "微信小程序绑定",
+      "controls": [],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/producer-scenes",
+      "title": "通知场景目录",
+      "landing": "/notifications/producer-scenes",
+      "heading": "通知场景目录",
+      "controls": [
+        "刷新",
+        "新建",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/producer-scenes",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/producer-scenes",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/quotas",
+      "title": "发送配额",
+      "landing": "/notifications/quotas",
+      "heading": "通知发送配额",
+      "controls": [
+        "刷新",
+        "新建",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200,
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/quotas/outstanding",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/quotas",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/quotas/outstanding",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/quotas",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/notifications/recipient-endpoints",
+      "title": "收件端点",
+      "landing": "/notifications/recipient-endpoints",
+      "heading": "收件端点",
+      "controls": [
+        "刷新"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200,
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-recipient-endpoints",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-profiles",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/my-recipient-endpoints",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/notifications/provider-profiles",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/calendar/personal-schedules",
+      "title": "个人日程",
+      "landing": "/calendar/personal-schedules",
+      "heading": "个人日程",
+      "controls": [
+        "上月",
+        "下月",
+        "今天",
+        "新建日程",
+        "30",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "31"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/calendar/my-personal-schedules",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/definitions",
+      "title": "工作流定义",
+      "landing": "/workflow/definitions",
+      "heading": "工作流定义",
+      "controls": [
+        "新建定义"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/definitions",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/forms",
+      "title": "工作流表单",
+      "landing": "/workflow/forms",
+      "heading": "工作流表单",
+      "controls": [
+        "新建表单"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/forms",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/calendars",
+      "title": "工作日历",
+      "landing": "/workflow/calendars",
+      "heading": "工作日历",
+      "controls": [
+        "刷新",
+        "新建日历",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/work-calendars",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/work-calendars",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/instances",
+      "title": "工作流实例",
+      "landing": "/workflow/instances",
+      "heading": "工作流实例",
+      "controls": [
+        "节点停留与运营状态",
+        "应用筛选",
+        "查询实例"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/instances/mine",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/todos",
+      "title": "我的待办",
+      "landing": "/workflow/todos",
+      "heading": "我的工作流待办",
+      "controls": [
+        "筛选"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/todos/mine",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/claim-pools",
+      "title": "待领取任务",
+      "landing": "/workflow/claim-pools",
+      "heading": "待领取任务",
+      "controls": [
+        "刷新",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/claim-pools",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/claim-pools",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/cc",
+      "title": "我的抄送",
+      "landing": "/workflow/cc",
+      "heading": "我的工作流抄送",
+      "controls": [
+        "重新读取"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/cc/mine",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/recovery-tasks",
+      "title": "恢复任务",
+      "landing": "/workflow/recovery-tasks",
+      "heading": "恢复任务",
+      "controls": [
+        "重新读取"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/workflow/recovery-tasks",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/workflow/collaboration-grants",
+      "title": "协作授权",
+      "landing": "/workflow/collaboration-grants",
+      "heading": "协作授权",
+      "controls": [
+        "读取授权",
+        "提出授权"
+      ],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/import-export/tasks",
+      "title": "导入任务",
+      "landing": "/import-export/tasks",
+      "heading": "导入任务",
+      "controls": [
+        "应用筛选",
+        "按 ID 读取",
+        "提交导入",
+        "刷新",
+        "全屏",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/import-export/tasks",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/import-export/tasks",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/reporting/execute",
+      "title": "报表执行",
+      "landing": "/reporting/execute",
+      "heading": "",
+      "controls": [
+        "刷新",
+        "全屏",
+        "表格设置",
+        "重新读取报表目录",
+        "执行查询",
+        "导出 Excel"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/reporting/published-definition-versions",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/reporting/export-tasks",
+      "title": "报表导出",
+      "landing": "/reporting/export-tasks",
+      "heading": "报表导出任务",
+      "controls": [
+        "应用状态",
+        "重置筛选",
+        "按 ID 读取",
+        "新建导出",
+        "刷新",
+        "全屏",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/reporting/export-tasks",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/reporting/export-tasks",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/printing/published-templates",
+      "title": "已授权打印",
+      "landing": "/printing/published-templates",
+      "heading": "",
+      "controls": [
+        "刷新",
+        "全屏",
+        "表格设置",
+        "生成预览"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/printing/published-templates",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/chat",
+      "title": "AI 对话",
+      "landing": "/ai/chat",
+      "heading": "AI 对话",
+      "controls": [
+        "反馈审核",
+        "新建会话"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/model-configs",
+          "status": 403
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/chat/sessions",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-bases",
+      "title": "知识库",
+      "landing": "/ai/knowledge-bases",
+      "heading": "知识库",
+      "controls": [
+        "刷新",
+        "新建",
+        "上一页",
+        "下一页"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": [
+            200
+          ]
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-documents",
+      "title": "知识库文档",
+      "landing": "/ai/knowledge-documents",
+      "heading": "知识库文档",
+      "controls": [
+        "上一页",
+        "下一页",
+        "知识组织与发布",
+        "刷新",
+        "已确认来源",
+        "恢复增量意图",
+        "新建"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-search",
+      "title": "知识搜索",
+      "landing": "/ai/knowledge-search",
+      "heading": "知识搜索",
+      "controls": [
+        "上一页",
+        "下一页",
+        "上一页文档",
+        "下一页文档",
+        "搜索已发布内容"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-faqs",
+      "title": "FAQ 维护",
+      "landing": "/ai/knowledge-faqs",
+      "heading": "",
+      "controls": [
+        "上一页",
+        "下一页",
+        "独立编写草稿",
+        "重新读取",
+        "导入 FAQ 包",
+        "导出 FAQ 包"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-operations",
+      "title": "知识运营",
+      "landing": "/ai/knowledge-operations",
+      "heading": "知识运营",
+      "controls": [
+        "读取范围财务",
+        "上一页",
+        "下一页",
+        "全部管理库",
+        "重新读取"
+      ],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/knowledge-bases",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-evaluation-sets",
+      "title": "冻结评估集",
+      "landing": "/ai/knowledge-evaluation-sets",
+      "heading": "",
+      "controls": [
+        "管理评估集"
+      ],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/knowledge-finance",
+      "title": "知识费用",
+      "landing": "/ai/knowledge-finance",
+      "heading": "费用与结果观测",
+      "controls": [
+        "读取范围财务"
+      ],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/agent-tools",
+      "title": "Agent 工具",
+      "landing": "/ai/agent-tools",
+      "heading": "Agent 工具",
+      "controls": [],
+      "exercised": [],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/ai/agent-tools",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/ai/agent-runs",
+      "title": "Agent 运行",
+      "landing": "/ai/agent-runs",
+      "heading": "Agent 运行",
+      "controls": [
+        "加载运行",
+        "刷新目录",
+        "创建草稿",
+        "读取审批",
+        "提交运行"
+      ],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/webhooks/subscriptions",
+      "title": "Webhook 订阅",
+      "landing": "/webhooks/subscriptions",
+      "heading": "Webhook 订阅",
+      "controls": [],
+      "exercised": [],
+      "http": [],
+      "errors": [],
+      "alerts": []
+    },
+    {
+      "path": "/cryptography/gm-keys",
+      "title": "国密密钥",
+      "landing": "/cryptography/gm-keys",
+      "heading": "",
+      "controls": [
+        "刷新",
+        "全屏",
+        "表格设置",
+        "签名",
+        "验签"
+      ],
+      "exercised": [
+        {
+          "name": "刷新",
+          "responses": []
+        }
+      ],
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/v1/cryptography/status",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/cryptography/keys",
+          "status": 500
+        }
+      ],
+      "errors": [],
+      "alerts": [
+        "common.unexpected"
+      ]
+    }
+  ]
+}

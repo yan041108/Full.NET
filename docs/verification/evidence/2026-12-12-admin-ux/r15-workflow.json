@@ -1,0 +1,78 @@
+[
+  {
+    "kind": "form",
+    "key": "qa.ux.r15mxkbrfijform",
+    "events": [
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/forms",
+        "status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/forms/:id/status",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/forms/:id/status",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/forms/:id/status",
+        "status": 200
+      }
+    ],
+    "steps": [
+      "创建成功",
+      "打开设计器",
+      "读取及刷新版本",
+      "停用",
+      "启用"
+    ],
+    "archived": true,
+    "afterReload": "archived"
+  },
+  {
+    "kind": "definition",
+    "key": "qa.ux.r15mxkbrfijdefinition",
+    "events": [
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/definitions",
+        "status": 201
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/workflow/definitions/:id/draft",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/definitions/:id/status",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/definitions/:id/status",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/workflow/definitions/:id/status",
+        "status": 200
+      }
+    ],
+    "steps": [
+      "创建成功",
+      "保存草稿",
+      "重新打开核对标题",
+      "读取及刷新版本",
+      "停用",
+      "启用"
+    ],
+    "archived": true,
+    "afterReload": "archived"
+  }
+]

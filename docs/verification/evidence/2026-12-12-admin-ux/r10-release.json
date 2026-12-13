@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r10",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r9/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "eba3c5184f1184c7ab4aa129355ddbbafcbad6afb73d99b2740c4c30e53865ca",
+    "archiveSha256": "e5d3ca654acb2bb50aa6a93ff35bf16a4b0be41b4c0771d6e42efb72da6ea21e",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "changesSincePrior": {
+      "ui/admin/src/views/WorkflowDefinitionsView.vue": "ac8308765d3e50f223746abd35e4a0f9d0ffc7930cd760bd880aa3d4eed40e34",
+      "ui/admin/src/views/WorkflowFormsView.vue": "f697280a9e5c25d6231b557bd538a6e61585e72f8f9d3e0626636165b41fe811",
+      "ui/admin/src/auth/tenant-session-context.ts": "4bc1a06f6458683a5c1e025c64c336ab0e5b23243714e53a1d31aacecf37e902"
+    },
+    "workflowPageTestsPassed": 30,
+    "candidateUnsavedBlocked": true,
+    "candidateDraftWrite": 200,
+    "candidatePublish": 200
+  },
+  "api": {
+    "release": "20261212-public-key-r1",
+    "digest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "ready": 2,
+    "desired": 2
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

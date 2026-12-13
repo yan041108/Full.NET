@@ -1,0 +1,12 @@
+[
+  {
+    "route": "/organization/user-positions",
+    "destination": "/organization/positions",
+    "dialogStillVisible": false
+  },
+  {
+    "route": "/organization/user-units",
+    "destination": "/organization/units",
+    "dialogStillVisible": false
+  }
+]

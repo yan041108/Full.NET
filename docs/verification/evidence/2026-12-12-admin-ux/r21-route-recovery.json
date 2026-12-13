@@ -1,0 +1,637 @@
+{
+  "date": "2026-12-12",
+  "browser": "Microsoft Edge 1440×900",
+  "release": "20261212-admin-ux-r21",
+  "entrySha256": "5b63044d62f83444d62493a581513b909b294ef439901f485346547aaaf580fe",
+  "archiveSha256": "d8f51b44846f0243b61aacef28b67017a9f746349660e456743185c86d678bbd",
+  "previous": "20261212-admin-ux-r20",
+  "frontendSourceChanges": {
+    "ui/admin/src/views/CodeGenerationPreviewsView.vue": "c2a31e58991d45d625ec0b279826fcc392975b5dfe62c917045c385ee069b4c2",
+    "packages/admin-i18n/src/messages.ts": "e3daf49c0429e08ddd0dc156995344cd036f0bd653f890cb8ee5aa5e68716d5e",
+    "ui/admin/src/main.ts": "cdfb07dfabb48e9790a6987bb095780f170a5edf2ac900e4720679de8b362707",
+    "ui/admin/src/router/routeLoadRecovery.ts": "8a2c9075e9690e7b133b8bb70bd36e585a20799b8ceb4e07eb6d4388061546e9"
+  },
+  "restore": {
+    "from": "20261211-form-validation",
+    "archiveSha256": "b54cb9666acacbc283f30449b574c4f801bfac35ec9cc6345e3db0f1bb3c5c1f",
+    "missing": 262,
+    "verified": 558
+  },
+  "history": {
+    "verifiedBeforeSwitch": 2167,
+    "retentionDays": 7,
+    "verification": "逐个 HTTPS GET，响应内容 SHA-256 与对应发布压缩包比较。current 为当前目录，history 为历史目录。",
+    "results": {
+      "20261211-form-validation": {
+        "current": 259,
+        "history": 299
+      },
+      "20261212-admin-ux-r20": {
+        "history": 174,
+        "current": 384
+      },
+      "20261212-admin-ux-r21": {
+        "current": 558
+      },
+      "missing": 404,
+      "htmlCache": "no-cache"
+    }
+  },
+  "steps": "before 与 restored 使用旧版入口和启动依赖，登录后全部请求访问站点。r21 发布后用 dec11 与 r20 的原始 HTML 启动，全部脚本由站点提供。current 直接访问站点。landed 为点击后实际 hash 与链接一致，visible 和 hasBody 为主区域可见且有文字。",
+  "menu": [
+    {
+      "version": "before",
+      "errors": [],
+      "resp": [
+        [
+          "MenusView-BVbP1Sit.css",
+          200
+        ],
+        [
+          "MenusView-DxoybQIe.js",
+          404
+        ],
+        [
+          "table-CNwFyxC9.js",
+          404
+        ],
+        [
+          "checkbox-zznHfQce.js",
+          404
+        ],
+        [
+          "tabs-DOdvEtGH.js",
+          404
+        ],
+        [
+          "message-box-jp6jpSRP.js",
+          404
+        ],
+        [
+          "radio-DSjgwp7T.js",
+          404
+        ],
+        [
+          "switch-D4AFSraN.js",
+          404
+        ],
+        [
+          "tree-select-CgxldTQR.js",
+          404
+        ],
+        [
+          "ArtFormDialog-Dq9-X6sh.js",
+          404
+        ],
+        [
+          "operations.generated-DKr-_hVV.js",
+          404
+        ],
+        [
+          "tree-B18tpQUe.js",
+          404
+        ],
+        [
+          "ArtSearchBar-0AiuNwOP.js",
+          404
+        ],
+        [
+          "ArtTableHeader-BSqjVWAv.js",
+          404
+        ],
+        [
+          "useArtCrudTableLayout-0_ZJ5119.js",
+          404
+        ],
+        [
+          "permission-CYt05V2S.js",
+          404
+        ],
+        [
+          "PermissionGate-_PVPzfX9.js",
+          404
+        ],
+        [
+          "MenusView-DxoybQIe.js",
+          404
+        ],
+        [
+          "OnlineSessionsView-DGFbdiP0.css",
+          200
+        ],
+        [
+          "OnlineSessionsView-BdZ9OmGP.js",
+          404
+        ],
+        [
+          "pagination-BjQYx48G.js",
+          404
+        ],
+        [
+          "OnlineSessionsView-BdZ9OmGP.js",
+          404
+        ],
+        [
+          "ModuleCatalogView-D9DC_bCE.css",
+          200
+        ],
+        [
+          "ModuleCatalogView-YIAaloV8.js",
+          404
+        ],
+        [
+          "ModuleCatalogView-YIAaloV8.js",
+          404
+        ]
+      ],
+      "attempts": [
+        {
+          "label": "菜单管理",
+          "landed": false,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "在线用户",
+          "landed": false,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "模块清单",
+          "landed": false,
+          "visible": true,
+          "hasBody": true
+        }
+      ]
+    },
+    {
+      "version": "restored",
+      "errors": [],
+      "resp": [
+        [
+          "MenusView-BVbP1Sit.css",
+          200
+        ],
+        [
+          "MenusView-DxoybQIe.js",
+          200
+        ],
+        [
+          "OpenAccessClientsView-DDv-N9qL.css",
+          200
+        ],
+        [
+          "OpenAccessClientsView-D7ufEwfd.js",
+          200
+        ],
+        [
+          "OnlineSessionsView-DGFbdiP0.css",
+          200
+        ],
+        [
+          "OnlineSessionsView-BdZ9OmGP.js",
+          200
+        ],
+        [
+          "ModuleCatalogView-D9DC_bCE.css",
+          200
+        ],
+        [
+          "ModuleCatalogView-YIAaloV8.js",
+          200
+        ],
+        [
+          "OAuthProvidersView-DHmDY7TC.js",
+          200
+        ],
+        [
+          "SuperAdministratorsView-LLp-kjZp.css",
+          200
+        ],
+        [
+          "SuperAdministratorsView-4a9Aink8.js",
+          200
+        ],
+        [
+          "HostReleaseNotesView-hi6ac3rF.js",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DwWCEx6v.css",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DDmF-Vjd.js",
+          200
+        ]
+      ],
+      "attempts": [
+        {
+          "label": "菜单管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "接入应用",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "在线用户",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "模块清单",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "OAuth 提供程序",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "超级管理员",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "更新日志管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "我的更新",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        }
+      ]
+    },
+    {
+      "version": "dec11",
+      "errors": [],
+      "resp": [
+        [
+          "MenusView-BVbP1Sit.css",
+          200
+        ],
+        [
+          "MenusView-DxoybQIe.js",
+          200
+        ],
+        [
+          "OpenAccessClientsView-DDv-N9qL.css",
+          200
+        ],
+        [
+          "OpenAccessClientsView-D7ufEwfd.js",
+          200
+        ],
+        [
+          "OnlineSessionsView-DGFbdiP0.css",
+          200
+        ],
+        [
+          "OnlineSessionsView-BdZ9OmGP.js",
+          200
+        ],
+        [
+          "ModuleCatalogView-D9DC_bCE.css",
+          200
+        ],
+        [
+          "ModuleCatalogView-YIAaloV8.js",
+          200
+        ],
+        [
+          "OAuthProvidersView-DHmDY7TC.js",
+          200
+        ],
+        [
+          "SuperAdministratorsView-LLp-kjZp.css",
+          200
+        ],
+        [
+          "SuperAdministratorsView-4a9Aink8.js",
+          200
+        ],
+        [
+          "HostReleaseNotesView-hi6ac3rF.js",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DwWCEx6v.css",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DDmF-Vjd.js",
+          200
+        ]
+      ],
+      "attempts": [
+        {
+          "label": "菜单管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "接入应用",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "在线用户",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "模块清单",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "OAuth 提供程序",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "超级管理员",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "更新日志管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "我的更新",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        }
+      ]
+    },
+    {
+      "version": "r20",
+      "errors": [],
+      "resp": [
+        [
+          "MenusView-DTNuRZot.css",
+          200
+        ],
+        [
+          "MenusView-eVyrUmKp.js",
+          200
+        ],
+        [
+          "OpenAccessClientsView-DDv-N9qL.css",
+          200
+        ],
+        [
+          "OpenAccessClientsView-DrHHxGVM.js",
+          200
+        ],
+        [
+          "OnlineSessionsView-DGFbdiP0.css",
+          200
+        ],
+        [
+          "OnlineSessionsView-ipImjMrl.js",
+          200
+        ],
+        [
+          "ModuleCatalogView-D9DC_bCE.css",
+          200
+        ],
+        [
+          "ModuleCatalogView-ElMAeWMP.js",
+          200
+        ],
+        [
+          "OAuthProvidersView-CMDY9HXV.js",
+          200
+        ],
+        [
+          "SuperAdministratorsView-DlcxMaXD.css",
+          200
+        ],
+        [
+          "SuperAdministratorsView-BYakR2CJ.js",
+          200
+        ],
+        [
+          "HostReleaseNotesView-DjbWbAqf.js",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DwWCEx6v.css",
+          200
+        ],
+        [
+          "MyReleaseNotesView-BrsBoFwH.js",
+          200
+        ]
+      ],
+      "attempts": [
+        {
+          "label": "菜单管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "接入应用",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "在线用户",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "模块清单",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "OAuth 提供程序",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "超级管理员",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "更新日志管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "我的更新",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        }
+      ]
+    },
+    {
+      "version": "current",
+      "errors": [],
+      "resp": [
+        [
+          "MenusView-DTNuRZot.css",
+          200
+        ],
+        [
+          "MenusView-H5jILnD4.js",
+          200
+        ],
+        [
+          "OpenAccessClientsView-DDv-N9qL.css",
+          200
+        ],
+        [
+          "OpenAccessClientsView-VyCLEdRH.js",
+          200
+        ],
+        [
+          "OnlineSessionsView-DGFbdiP0.css",
+          200
+        ],
+        [
+          "OnlineSessionsView-D9baP_Zb.js",
+          200
+        ],
+        [
+          "ModuleCatalogView-D9DC_bCE.css",
+          200
+        ],
+        [
+          "ModuleCatalogView-DjCj21S2.js",
+          200
+        ],
+        [
+          "OAuthProvidersView-BJMyL_5Y.js",
+          200
+        ],
+        [
+          "SuperAdministratorsView-DlcxMaXD.css",
+          200
+        ],
+        [
+          "SuperAdministratorsView-DRzJyr4t.js",
+          200
+        ],
+        [
+          "HostReleaseNotesView-DeL8NjJ8.js",
+          200
+        ],
+        [
+          "MyReleaseNotesView-DwWCEx6v.css",
+          200
+        ],
+        [
+          "MyReleaseNotesView-Dl5mF8VG.js",
+          200
+        ]
+      ],
+      "attempts": [
+        {
+          "label": "菜单管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "接入应用",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "在线用户",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "模块清单",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "OAuth 提供程序",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "超级管理员",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "更新日志管理",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        },
+        {
+          "label": "我的更新",
+          "landed": true,
+          "visible": true,
+          "hasBody": true
+        }
+      ]
+    }
+  ],
+  "recovery": {
+    "mode": "live",
+    "checks": [
+      "cancel preserves page",
+      "confirm opens selected page",
+      "deep link no loop",
+      "retry deep link",
+      "preview view mounted"
+    ],
+    "docs": 3,
+    "simulated": 5,
+    "errors": []
+  },
+  "tests": {
+    "frontendPassed": 66,
+    "frontendFailed": 0,
+    "i18nPassed": 14,
+    "gatewayPassed": 23,
+    "typecheck": true
+  }
+}

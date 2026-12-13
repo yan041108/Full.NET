@@ -1,0 +1,72 @@
+[
+  {
+    "route": "/identity/registration-ways",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 276
+    },
+    "rules": 14,
+    "violations": []
+  },
+  {
+    "route": "/document/preview-tasks",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 674
+    },
+    "rules": 21,
+    "violations": []
+  },
+  {
+    "route": "/reporting/export-tasks",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 674
+    },
+    "rules": 22,
+    "violations": []
+  },
+  {
+    "route": "/reporting/export-tasks",
+    "width": 390,
+    "dialog": true,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844
+    },
+    "rules": 17,
+    "violations": []
+  },
+  {
+    "route": "/import-export/tasks",
+    "width": 390,
+    "dialog": true,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844
+    },
+    "rules": 17,
+    "violations": []
+  }
+]

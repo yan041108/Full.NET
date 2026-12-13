@@ -1,0 +1,72 @@
+{
+  "release": "20261212-admin-ux-r17",
+  "pages": {
+    "access": {
+      "宿主": 109,
+      "租户": 48
+    },
+    "distinct": 119,
+    "landingOrRenderFailed": 0,
+    "standard": {
+      "pages": 63,
+      "actions": {
+        "查询": 43,
+        "重置": 43,
+        "刷新": 65
+      },
+      "responses": {
+        "200": 162,
+        "404": 1
+      },
+      "noResponseDuringObservation": 41
+    }
+  },
+  "staticCandidate": {
+    "startTime": "2026-12-12T12:01:38.775Z",
+    "duration": 87294.87,
+    "expected": 62,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "views": {
+    "passed": 2518,
+    "failed": 0,
+    "skipped": 0,
+    "files": 188,
+    "success": true,
+    "exitCode": 0,
+    "scope": "working tree"
+  },
+  "focused": {
+    "passed": 118,
+    "failed": 0,
+    "skipped": 0,
+    "files": 9,
+    "success": true
+  },
+  "typecheckExitCode": 0,
+  "approvalApi": {
+    "providers": [
+      "SQL Server",
+      "MySQL"
+    ],
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "login": [
+    {
+      "width": 390,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    }
+  ]
+}

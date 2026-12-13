@@ -1,0 +1,159 @@
+[
+  {
+    "path": "/login",
+    "scope": "匿名",
+    "landing": "/login",
+    "headings": [
+      "进入你的交付控制面",
+      "管理员登录"
+    ],
+    "firstText": "管理员登录\n\n宿主控制面 · 第一方管理端\n\n账号\n密码\n进入控制台\n注册账号\n忘记密码\n系统不会在浏览器持久化 Access Token"
+  },
+  {
+    "path": "/register",
+    "scope": "匿名",
+    "landing": "/register",
+    "headings": [
+      "进入你的交付控制面",
+      "创建账号"
+    ],
+    "firstText": "创建账号\n请使用企业提供的有效注册链接，或重新打开邀请链接。\n发送验证码\n注册\n返回登录"
+  },
+  {
+    "path": "/recover-password",
+    "scope": "匿名",
+    "landing": "/recover-password",
+    "headings": [
+      "进入你的交付控制面",
+      "恢复密码"
+    ],
+    "firstText": "语言\n简体中文\nEnglish\n恢复密码\n\n通过账户邮箱验证身份，为你的账户设置新密码。\n\n邮箱\n恢复验证码\n发送验证码\n新密码\n密码须至少 12 位，并包含大写字母、小写字母、数字和非字母数字字符。\n更新密码\n返回登录"
+  },
+  {
+    "path": "/oauth/callback",
+    "scope": "匿名",
+    "landing": "/",
+    "headings": [
+      "进入你的交付控制面",
+      "管理员登录"
+    ],
+    "firstText": "管理员登录\n\n宿主控制面 · 第一方管理端\n\n账号\n密码\n进入控制台\n注册账号\n忘记密码\n系统不会在浏览器持久化 Access Token"
+  },
+  {
+    "path": "/identity/oidc/callback",
+    "scope": "匿名",
+    "landing": "/",
+    "headings": [
+      "进入你的交付控制面",
+      "管理员登录"
+    ],
+    "firstText": "管理员登录\n\n宿主控制面 · 第一方管理端\n\n账号\n密码\n进入控制台\n注册账号\n忘记密码\n系统不会在浏览器持久化 Access Token"
+  },
+  {
+    "path": "/enterprise-requests",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/tenancy/tenant-subscriptions",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/identity/oidc-clients",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/identity/oidc-authorizations",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/identity/oidc-signing-keys",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/settings/tenant-dict-types",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/403",
+    "scope": "测试租户",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ],
+    "firstText": "403\n\nFULL.NET / 路由状态\n\n没有访问权限\n\n当前账号缺少访问此功能所需的权限，请联系管理员完成授权。\n\n返回工作台"
+  },
+  {
+    "path": "/404",
+    "scope": "测试租户",
+    "landing": "/404",
+    "headings": [
+      "页面没有找到"
+    ],
+    "firstText": "404\n\nFULL.NET / 路由状态\n\n页面没有找到\n\n目标地址可能已调整，请从左侧导航重新进入功能。\n\n返回工作台"
+  },
+  {
+    "path": "/500",
+    "scope": "测试租户",
+    "landing": "/500",
+    "headings": [
+      "服务暂时不可用"
+    ],
+    "firstText": "500\n\nFULL.NET / 路由状态\n\n服务暂时不可用\n\n系统已记录本次异常，请稍后重试并向运维人员提供 TraceId。\n\n返回工作台"
+  },
+  {
+    "path": "/:pathMatch(.*)*",
+    "scope": "测试租户",
+    "landing": "/404",
+    "headings": [
+      "页面没有找到"
+    ],
+    "firstText": "404\n\nFULL.NET / 路由状态\n\n页面没有找到\n\n目标地址可能已调整，请从左侧导航重新进入功能。\n\n返回工作台"
+  },
+  {
+    "path": "/goview/projects/:projectId/edit",
+    "scope": "宿主管理员",
+    "result": "创建项目 201、读取和保存草稿 200，重新加载确认项目最终已停用",
+    "fixture": "qa-ux-goview-20261212-p8we"
+  },
+  {
+    "path": "/goview/projects/:projectId/preview",
+    "scope": "宿主管理员",
+    "result": "发布版本和预览均返回 200，页面显示 v1 和独立测试项目名称",
+    "fixture": "qa-ux-goview-20261212-p8we"
+  },
+  {
+    "path": "/document/share/:shareCode",
+    "scope": "匿名",
+    "result": "先验证无效分享码；再以匿名身份打开一天有效的测试分享，读取原文件名，下载文件逐字节匹配。关闭分享并重新访问可见中文拒绝说明。"
+  }
+]

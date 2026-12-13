@@ -1,0 +1,1855 @@
+[
+  {
+    "scope": "宿主",
+    "path": "/data-approvals/scenarios",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/online-sessions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/users",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      },
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/api-keys",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/roles",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/menus",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 529
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/open-access-clients",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/modules",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/registration-ways",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/ldap-connections",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/oauth-providers",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/super-administrators",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/host-release-notes",
+    "landed": true,
+    "violations": [
+      {
+        "id": "button-name",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/my-release-notes",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/platform/backup-executor",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/regions/administrative-regions",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-context",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenants",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-packages",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/tenant-branding",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 1
+  },
+  {
+    "scope": "宿主",
+    "path": "/tenant-onboarding",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/data-approvals/requests",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/merchant-configs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/orders",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/payments/refunds",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/files/host-files",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/files/storage-providers",
+    "landed": true,
+    "violations": [
+      {
+        "id": "button-name",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 1
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/my-host-announcements",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/host-announcements",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/inbox-messages",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/templates",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/provider-profiles",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 1
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/bindings",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/deliveries",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/preferences",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/dingtalk-approval-sync",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/wechat-miniprogram-bindings",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/producer-scenes",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/quotas",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/notifications/recipient-endpoints",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/calendar/personal-schedules",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/definitions",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/forms",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/calendars",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/instances",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 3
+      },
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/todos",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/claim-pools",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/cc",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/recovery-tasks",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/workflow/collaboration-grants",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/host-items",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/categories",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/tags",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/recycle-bin",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/shares",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 8
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/permissions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/statistics",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/document/preview-tasks",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/serial-numbers/rules",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      },
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/data-sources",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/definitions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/reporting/execute",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/printing/preview",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/model-configs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/chat",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      },
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-bases",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-documents",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-search",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-faqs",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-operations",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-evaluation-sets",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/knowledge-finance",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/agent-tools",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/mcp-remote-connections",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/ai/agent-runs",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 4
+  },
+  {
+    "scope": "宿主",
+    "path": "/goview/projects",
+    "landed": true,
+    "violations": [
+      {
+        "id": "button-name",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/ocr/provider-config",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/ocr/id-card-tasks",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/messaging/operations",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/catalog",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/templates",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 3
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/code-generation/previews",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/mqtt/control-plane",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/webhooks/subscriptions",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 0
+  },
+  {
+    "scope": "宿主",
+    "path": "/k3cloud/connection-configs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/k3cloud/document-syncs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/dict-types",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/config-entries",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/enum-catalogs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/settings/diagnostic-policy",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 3
+      }
+    ],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-definitions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-schedules",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 4
+      },
+      {
+        "id": "label",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-executions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/jobs/host-health",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 1
+  },
+  {
+    "scope": "宿主",
+    "path": "/cryptography/gm-keys",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/elasticsearch-health",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/cache-policies",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/server-monitor",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/observability/log-files",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/log-timeline",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/authentication-events",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 4
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/access-logs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/operation-logs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/exception-logs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/auditing/outbound-call-logs",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/identity/module-selection",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 3
+      },
+      {
+        "id": "label",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "宿主",
+    "path": "/account/security",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "宿主",
+    "path": "/account/profile",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/identity/tenant-members",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/units",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/user-units",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/positions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/position-levels",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/organization/user-positions",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/platform/my-tasks",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/platform/my-release-notes",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/tenant-context",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/settings/tenant-branding",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/inbox-messages",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/templates",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/provider-profiles",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 1
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/bindings",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/deliveries",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/preferences",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/dingtalk-approval-sync",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/wechat-miniprogram-bindings",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/producer-scenes",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/quotas",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/notifications/recipient-endpoints",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 3
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/calendar/personal-schedules",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/definitions",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/forms",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/calendars",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/instances",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 3
+      },
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/todos",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/claim-pools",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/cc",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/recovery-tasks",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/workflow/collaboration-grants",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/import-export/tasks",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/reporting/execute",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/reporting/export-tasks",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/printing/published-templates",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/chat",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-bases",
+    "landed": true,
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-documents",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-search",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-faqs",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-operations",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-evaluation-sets",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/knowledge-finance",
+    "landed": true,
+    "violations": [],
+    "incomplete": [],
+    "passes": 3
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/agent-tools",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 2
+  },
+  {
+    "scope": "租户",
+    "path": "/ai/agent-runs",
+    "landed": true,
+    "violations": [
+      {
+        "id": "label",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 4
+  },
+  {
+    "scope": "租户",
+    "path": "/webhooks/subscriptions",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 1
+      }
+    ],
+    "incomplete": [],
+    "passes": 0
+  },
+  {
+    "scope": "租户",
+    "path": "/cryptography/gm-keys",
+    "landed": true,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "n": 2
+      }
+    ],
+    "incomplete": [
+      "color-contrast"
+    ],
+    "passes": 3
+  }
+]

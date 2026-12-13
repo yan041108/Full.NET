@@ -1,0 +1,50 @@
+[
+  {
+    "path": "/enterprise-requests",
+    "scope": "宿主",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ]
+  },
+  {
+    "path": "/tenancy/tenant-subscriptions",
+    "scope": "宿主",
+    "landing": "/tenants",
+    "headings": [
+      "租户管理"
+    ]
+  },
+  {
+    "path": "/identity/oidc-clients",
+    "scope": "宿主",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ]
+  },
+  {
+    "path": "/identity/oidc-authorizations",
+    "scope": "宿主",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ]
+  },
+  {
+    "path": "/identity/oidc-signing-keys",
+    "scope": "宿主",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ]
+  },
+  {
+    "path": "/settings/tenant-dict-types",
+    "scope": "宿主",
+    "landing": "/403",
+    "headings": [
+      "没有访问权限"
+    ]
+  }
+]

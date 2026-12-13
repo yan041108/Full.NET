@@ -1,0 +1,19 @@
+[
+  {
+    "route": "/regions/administrative-regions",
+    "status": 404,
+    "code": "regions.administrative_region_not_found",
+    "text": [
+      "尚未应用任何版本化区域数据集"
+    ]
+  },
+  {
+    "route": "/code-generation/previews",
+    "status": 409,
+    "code": "codegen.run.apply_disabled",
+    "text": [
+      "仅已保存模板的当前预览可在二次确认后写入受控工作区",
+      "工作区未启用或目录不可用。仍可预览和下载，启用后请重新检查。"
+    ]
+  }
+]

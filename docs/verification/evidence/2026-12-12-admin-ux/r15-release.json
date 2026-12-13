@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r15",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r14/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "1dabb8e3232ec45bd04120de3172b278e1809521d067c14ce28a4d13f4a611e5",
+    "archiveSha256": "6a278a8067df8c51ef37ab2193a35ed19f0e4bcadfa1c256185fbfe295694416",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "changesSincePrior": {
+      "packages/admin-i18n/src/messages.ts": "da5a19a9cb8cdb6e4b5d7517459a25291b147a3e67c62090f0af040a8b76bf1d",
+      "ui/admin/src/views/WorkflowDefinitionsView.vue": "ca33bb2eb6a30db5615cd085dd10bedcd7b22a9eeb76e00747223cf3db267803",
+      "ui/admin/src/views/WorkflowFormsView.vue": "c12ce63f7cebfa6fbb80799602ca224b08fd08c7e510de7e2c41453575f6accb",
+      "ui/admin/src/views/ReportingExportTasksView.vue": "ea4f49be6fb0dd0ec0f186756d116fc980c41238bebc56621e816985bac68e6b",
+      "ui/admin/src/components/ImportTaskCreateDialog.vue": "97424f25c138df7839b7579a068e24a3b5e6884512e2f5d852c4a07bc6328ded",
+      "ui/admin/src/api/workflow-forms.ts": "283af709bde733aa865c2997de8755af7602767eea8791d41e10cb117adbdebe",
+      "ui/admin/src/guards/workflow-form-guards.ts": "8f2ddba18fdacb654621a1e4cf6199f7edc628808dbde343619f5ccdfdec8b9e",
+      "ui/admin/src/guards/workflow-definition-guards.ts": "cb017f245b3c92c5d24fb65f0760dc84dc647a1754069fd0578d1ffb1a5aae1a"
+    },
+    "staticTestsPassed": 53,
+    "componentAndApiTestsPassed": 555
+  },
+  "api": {
+    "release": "20261212-public-key-r1",
+    "digest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "ready": 2,
+    "desired": 2
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

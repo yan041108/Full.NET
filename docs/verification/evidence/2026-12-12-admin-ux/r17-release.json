@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r17",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r16/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "9a8258e750768ffb4804373c4957bc57ae2c963d3c1f05faba789f92f0a99b8c",
+    "archiveSha256": "55d7e57cb6549e6afcdf3c49fd1c7322898901293f02e155a4354f12683437e9",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "frozenViews": [
+      "ConfigEntriesView.vue",
+      "HostJobSchedulesView.vue"
+    ],
+    "changesSincePrior": {
+      "packages/admin-i18n/src/messages.ts": "03c625bb045ced07c460cbe70f47c076fa96ebf52d452f1e655e002ce755eb0f",
+      "ui/admin/src/views/DataApprovalRequestsView.vue": "e6d0fdd3e3a7659861f71e13fc1710e04bfbbc74e1fa721fce6a4d13993558e8",
+      "ui/admin/src/views/DataApprovalScenariosView.vue": "4ce2ed18777ea276fcf892ee691a86213163200b838c6ed99fbbf90bf0b2f92b",
+      "ui/admin/src/views/AiKnowledgeSearchView.vue": "3e9a69e26aba309a075e064391405a0e7b5531c3687e302cf82e8c4262555b81",
+      "ui/admin/src/i18n/ai-knowledge-search.ts": "ffaa976b8515fd29262e3ad3fd24c29ee9dea6aebba3ba2593529e7753266188",
+      "ui/admin/src/views/ConfigEntriesView.vue": "dae7288ddb8ca2e429289b634254b2ceb1ab3e617ab26547cbbbfb462627c1a7",
+      "ui/admin/src/views/HostJobSchedulesView.vue": "8787438fcf592ce40c9126a60081131167084032c9c4067fa41b5ecd379ecacd"
+    },
+    "staticTestsPassed": 62,
+    "componentAndApiTestsPassed": 118
+  },
+  "api": {
+    "status": "packed",
+    "role": "api",
+    "manifestDigest": "sha256:7de73fc5404951bc1c572b533668d977d074d9a660bd88c924a73cc8783ef39f",
+    "baseManifestDigest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "archiveSha256": "sha256:dd650dcf9ff2fa945cddda46424f6a9c23f30bf85912b3d7cb5a546d7a56fe5d",
+    "release": "20261212-agent-audit-r1",
+    "previous": "20261212-public-key-r1",
+    "backup": "20261212T113103Z-5nwCp1/COMPLETE",
+    "ready": 2,
+    "desired": 2,
+    "sqlSourceSha256": "cce1766bebe297cc08b4d684101bb8b73aed1ec76742a1300678cac67d550e1c",
+    "migration": false
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

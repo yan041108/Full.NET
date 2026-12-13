@@ -1,0 +1,85 @@
+{
+  "release": "20261212-admin-ux-r19",
+  "pages": {
+    "access": {
+      "宿主": 109,
+      "租户": 48
+    },
+    "distinct": 119,
+    "landingOrRenderFailed": 0,
+    "standard": {
+      "pages": 63,
+      "actions": {
+        "查询": 43,
+        "重置": 43,
+        "刷新": 65
+      },
+      "responses": {
+        "200": 162,
+        "404": 1
+      },
+      "noResponseDuringObservation": 41
+    }
+  },
+  "staticCandidate": {
+    "startTime": "2026-12-12T12:24:46.458Z",
+    "duration": 74458.86099999999,
+    "expected": 62,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "change": "ui/admin/src/styles/app.css",
+  "isolatedIntegration": {
+    "providers": [
+      "SQL Server",
+      "MySQL"
+    ],
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "filter": "WebhookSubscriptionConsoleTests | WebhookDelivery_returns_standard_contract | PaymentRefundChannelBoundaryApiTests | PaymentOrderCreationLookupApiTests | DiagnosticPolicySnapshotTests"
+  },
+  "login": [
+    {
+      "width": 390,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "opacity": "1",
+      "rulesPassed": 22,
+      "violations": []
+    }
+  ],
+  "accessibility": {
+    "rules": [
+      "color-contrast",
+      "button-name",
+      "label",
+      "link-name",
+      "image-alt",
+      "select-name"
+    ],
+    "r17": {
+      "visits": 157,
+      "visitsWithViolations": 65,
+      "pagesWithViolations": 48,
+      "visitsWithIncompleteRules": 122
+    },
+    "r18": {
+      "visits": 157,
+      "visitsWithViolations": 3,
+      "pagesWithViolations": 3,
+      "visitsWithIncompleteRules": 121
+    },
+    "r19": {
+      "visits": 157,
+      "visitsWithViolations": 0,
+      "pagesWithViolations": 0,
+      "visitsWithIncompleteRules": 121
+    }
+  }
+}

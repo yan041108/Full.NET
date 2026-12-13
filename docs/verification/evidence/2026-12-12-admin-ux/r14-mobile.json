@@ -1,0 +1,88 @@
+[
+  {
+    "route": "/identity/registration-ways",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 276
+    },
+    "rules": 14,
+    "violations": []
+  },
+  {
+    "route": "/document/preview-tasks",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 674
+    },
+    "rules": 21,
+    "violations": []
+  },
+  {
+    "route": "/reporting/export-tasks",
+    "width": 390,
+    "dialog": false,
+    "documentWidth": 390,
+    "bounds": {
+      "x": 35,
+      "y": 126,
+      "width": 320,
+      "height": 674
+    },
+    "rules": 22,
+    "violations": []
+  },
+  {
+    "route": "/reporting/export-tasks",
+    "width": 390,
+    "dialog": true,
+    "documentWidth": 390,
+    "bounds": null,
+    "rules": 17,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": [
+          [
+            [
+              ".is-transparent > span"
+            ],
+            "Fix any of the following:\n  Element has insufficient color contrast of 1.71 (foreground color: #a8abb2, background color: #808080, font size: 10."
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "route": "/import-export/tasks",
+    "width": 390,
+    "dialog": true,
+    "documentWidth": 390,
+    "bounds": null,
+    "rules": 17,
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": [
+          [
+            [
+              ".el-alert__title"
+            ],
+            "Fix any of the following:\n  Element has insufficient color contrast of 2.8 (foreground color: #909399, background color: #f4f4f5, font size: 10.5"
+          ]
+        ]
+      }
+    ]
+  }
+]

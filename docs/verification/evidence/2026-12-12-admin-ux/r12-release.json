@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r12",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r11/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "c64bd3e892a861fbb0f2799c546586425416b3b746a40892f2ab1072de0206b1",
+    "archiveSha256": "de06fe16ffd85d602f067b618d3ccd5975b0b1470f0fcf6f4db16339ccb0c155",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "changesSincePrior": {
+      "ui/admin/src/views/SuperAdministratorsView.vue": "b2a3cf573a32bbc9098adb5d9fa83314933a78e46660e153a844c15d47873e86"
+    },
+    "badgeAccessibilityRepeat": 4
+  },
+  "api": {
+    "release": "20261212-public-key-r1",
+    "digest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "ready": 2,
+    "desired": 2
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

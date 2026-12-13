@@ -1,0 +1,56 @@
+{
+  "jobs": [
+    {
+      "width": 1440,
+      "query": 200,
+      "reset": 200,
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "query": 200,
+      "reset": 200,
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "query": 200,
+      "reset": 200,
+      "overflow": 0
+    }
+  ],
+  "documents": [
+    {
+      "case": "empty",
+      "disabled": true,
+      "requests": 0
+    },
+    {
+      "case": "spaces",
+      "disabled": true,
+      "requests": 0
+    },
+    {
+      "case": "invalid",
+      "disabled": true,
+      "requests": 0
+    },
+    {
+      "case": "zero",
+      "disabled": true,
+      "requests": 0
+    },
+    {
+      "case": "valid",
+      "result": 200
+    }
+  ],
+  "audit": {
+    "host": 200,
+    "filtered": 200,
+    "tenantCatalog": 200,
+    "tenantTabCount": 0,
+    "tenantAuditRequests": 0
+  },
+  "errors": []
+}

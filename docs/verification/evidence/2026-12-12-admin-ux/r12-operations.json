@@ -1,0 +1,43 @@
+{
+  "serialNumber": {
+    "previewStatus": 200,
+    "display": "QA-qa-ux-00042"
+  },
+  "orgUnit": {
+    "key": "qa-ux-1212-org-a",
+    "create": 201,
+    "edit": 200,
+    "editedNameVerified": true,
+    "disable": 200,
+    "disabled": true
+  },
+  "positions": {
+    "key": "qa-ux-b-positions-1212",
+    "import-template": {
+      "name": "organization-positions-import-template.xlsx",
+      "size": 1766
+    },
+    "export": {
+      "name": "organization-positions.xlsx",
+      "size": 1946
+    },
+    "create": 201,
+    "edit": 200,
+    "assignmentCreate": 201,
+    "readAfterReload": true,
+    "setPrimary": 200,
+    "assignmentDisable": 200,
+    "disable": 200,
+    "disabled": true
+  },
+  "units": {
+    "key": "qa-ux-b-units-1212",
+    "create": 201,
+    "assignmentCreate": 201,
+    "readAfterReload": true,
+    "setPrimary": 200,
+    "assignmentDisable": 200,
+    "disable": 200,
+    "disabled": true
+  }
+}

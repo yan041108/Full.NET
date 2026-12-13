@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r14",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r13/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "cead598deff4187e55214ec00af77a911c44ead7442dcce15782ea7d03cc3c24",
+    "archiveSha256": "165b59795b3a2ddd7e92707ad8076e1b016aea49d48aabf1e9364c30a20edae2",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "changesSincePrior": {
+      "ui/admin/src/views/DocumentPublicShareView.vue": "4ee092a59cdc7768ef39c18a53e23df4c5351bc26e350c9c7bfc70f4690d4ec8",
+      "ui/admin/src/views/ReportingExportTasksView.vue": "0a079b60e53ef154ee8e57768cadd081c22e32a264e1a3982afa48e8d67fa3c9",
+      "ui/admin/src/views/RegistrationWaysView.vue": "6e12af0d705aeb2ca06939fe9b58a2234edd82e75a5886b0e2bac46418096864",
+      "ui/admin/src/views/DocumentPreviewTasksView.vue": "e3df5c0cf168dd31a7f6cd1e6d4b26b819ac0eb53de8877caf4fbb7f06dac2a3",
+      "ui/admin/src/components/ImportTaskCreateDialog.vue": "0056121a726c1d4e449538d1f61a41a46fafe87f2d62697cca0277e153addc4f",
+      "ui/admin/src/views/documentPreviewFailureLabel.ts": "88f70ab8a36446b3f033502b48fcea95fac89baca45ab097bb81d69c5a816b39"
+    }
+  },
+  "api": {
+    "release": "20261212-public-key-r1",
+    "digest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "ready": 2,
+    "desired": 2
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

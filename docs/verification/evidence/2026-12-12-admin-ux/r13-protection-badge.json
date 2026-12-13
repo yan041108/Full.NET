@@ -1,0 +1,11 @@
+{
+  "render": {
+    "text": "最后一名受保护",
+    "opacity": "1",
+    "background": "rgb(139, 28, 28)",
+    "color": "rgb(255, 255, 255)",
+    "activeAnimations": 0
+  },
+  "rulesPassed": 1,
+  "violations": []
+}

@@ -1,0 +1,2559 @@
+{
+  "baseline": {
+    "total": 2476,
+    "passed": 2174,
+    "failed": 302
+  },
+  "files": [
+    {
+      "file": "AccountChallengeViews.test.ts",
+      "initialFailures": 20,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "shows an invitation verification failure through the shared feedback",
+        "recovery sends once while a request is pending",
+        "registration sends once while a request is pending",
+        "empty recovery fields never call the confirmation API",
+        "an old email response cannot authorize the edited target",
+        "recovery reports a safe send failure and permits a retry",
+        "registration reports a safe send failure and permits a retry",
+        "recovery ignores a delivery response after unmount",
+        "uses bilingual labels and input autocomplete without changing machine values",
+        "recovery ignores an old response after email changes back",
+        "recovery ignores an old response after email changes back",
+        "registration ignores an old response after email changes back",
+        "registration ignores an old response after email changes back",
+        "clears malformed cached invitation null",
+        "clears malformed cached invitation undefined",
+        "clears malformed cached invitation {\"invitationId\":\"01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f60\",\"invitationToken\":123}",
+        "blocks challenge requests while invitation verification is pending",
+        "blocks submissions after rejected invitation verification",
+        "registration submits through a native form and rejects a weak password",
+        "recovery submits through a native form and rejects a weak password"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "AccountEmailChallengeViews.test.ts",
+      "initialFailures": 4,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "发送中禁止重复请求及提交，成功后使用当前挑战提交",
+        "邮箱变化后丢弃旧请求响应并清空旧验证码",
+        "重发失败清除旧挑战并显示错误，随后允许重新获取",
+        "中英文切换更新可访问名称和操作文案"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "DocumentPermissionsView.test.ts",
+      "initialFailures": 1,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "set-only 在打开弹窗后显示保存按钮"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "EnterpriseRequestsView.import.test.ts",
+      "initialFailures": 4,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "只在打开时读取指定模板，预校验完成直达任务详情",
+        "撤权关闭上传并拒绝迟到任务导航",
+        "其它租户或其它业务任务的 created 不能导航",
+        "Host 身份切入可信租户可导入，Host 作用域不能使用入口"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "EnterpriseRequestsView.test.ts",
+      "initialFailures": 36,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "非法详情参数 bad 不触发读取",
+        "非法详情参数 019bc2b1-2a40-7cc3-8992-a80de51bf330 不触发读取",
+        "非法详情参数 00000000-0000-0000-0000-000000000000 不触发读取",
+        "文档入口按独立附件权限重新读取原主单和受保护引用",
+        "主从入口按独立明细权限读取当前主单及字符串版本金额",
+        "详情入口从服务端读取最新单据，不能直接展示列表快照",
+        "提交审批先确认，取消不会写入，确认正文不携带客户端状态",
+        "撤销提交权限关闭确认框，旧确认动作不能继续提交",
+        "关闭提交确认取消写请求，迟到错误不污染重新打开的确认框",
+        "新提交处理中旧成功到达，不刷新列表、不关闭新确认或结束新加载态",
+        "语言切换覆盖字段、状态与操作，机器标识保持原值",
+        "状态 Submitted 可查看审批进度，读取权限足够",
+        "状态 Approved 可查看审批进度，读取权限足够",
+        "草稿状态字段只读，创建正文保持 Draft",
+        "只有 submit 时审批按钮可见性为 true",
+        "实际点击进度读取当前行；切换租户关闭弹窗并取消旧查询",
+        "关闭创建弹窗取消写请求，迟到成功不得关闭后来重新打开的弹窗",
+        "删除先展示确认，取消不得发送删除请求",
+        "主单保存取消等待后锁定新保存，人工核对确认只解锁而不重发",
+        "主单保存结果不明不能重复点击保存",
+        "主单保存旧按钮的保存和关闭回调不能操作新弹窗",
+        "从当前可读行定位已授业务模板，不在列表内请求或触发打印",
+        "撤销打印权限移除入口，旧按钮引用也不能导航",
+        "旧打印回调在 permission 边界恢复后仍失效",
+        "旧打印回调在 route 边界恢复后仍失效",
+        "旧打印回调在 tenant 边界恢复后仍失效",
+        "'提交审批' 旧确认关闭后不能作用于新确认",
+        "'删除' 旧确认关闭后不能作用于新确认",
+        "'提交审批' 撤权再恢复后旧确认仍失效",
+        "'删除' 撤权再恢复后旧确认仍失效",
+        "删除明确确认才发送原记录版本，未知结果禁止重发",
+        "确认期间列表换成新版本时拒绝旧目标并提示重新读取",
+        "仅主单读取权限可从行重新读取摘要，不隐式加载明细或展示金额",
+        "permission 边界恢复后旧详情按钮不能重新读取",
+        "route 边界恢复后旧详情按钮不能重新读取",
+        "tenant 边界恢复后旧详情按钮不能重新读取"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "GoViewProjectsView.test.ts",
+      "initialFailures": 1,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "hides create action without permission"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "HostDocumentItemsShare.lifecycle.test.ts",
+      "initialFailures": 6,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "批量部分失败保留真实结果弹窗与预设，显式查看后才导航",
+        "批量入口只选一项时仍锁定已选文档",
+        "真实行分享点击不会被同轮预设属性更新关闭",
+        "真实批量选择与点击保持弹窗打开且保留两个预设对象",
+        "文档库父权限传给分享弹窗，不依赖分享列表read",
+        "创建后的剪贴板完成在撤权后不反馈或清理新对象"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "HostDocumentItemsView.test.ts",
+      "initialFailures": 11,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "具备 Document 下载权限时使用认证请求下载文档",
+        "create-only 只显示创建按钮",
+        "update-only 只显示编辑按钮",
+        "归档文档隐藏编辑、追加版本与分享，只展示恢复编辑命令",
+        "add_version 权限即可显示上传新版本按钮",
+        "share create 权限显示分享按钮",
+        "delete-only 只显示删除按钮",
+        "使用服务端总数分页，组合筛选会发送新请求并回到第一页",
+        "晚返回的旧查询不能覆盖新筛选结果",
+        "编辑支持显式清空分类和缩略图，描述及标签为空时提交清空值",
+        "Office 入口依据服务端 MIME、启用状态和大小：APPLICATION/MSWORD; charset=utf-8/true/8"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "HostFilesView.test.ts",
+      "initialFailures": 5,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "目录初始只读根节点，展开时读取指定父节点并标记叶节点",
+        "刷新取消的旧根请求不能覆盖新目录或错误状态",
+        "download-only 只显示下载按钮",
+        "delete-only 只显示删除按钮",
+        "下载使用认证 Blob 客户端并打开短生命周期 URL"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "LogTimelineView.test.ts",
+      "initialFailures": 2,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "沿用详情页事件时间窗口并展示来源覆盖状态",
+        "权限撤销时取消在途请求并丢弃迟到响应"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "NotificationGovernanceView.test.ts",
+      "initialFailures": 16,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "scenes 的 create 授权只创建对应操作入口",
+        "scenes 的 update 授权只创建对应操作入口",
+        "scenes 的 set_enabled 授权只创建对应操作入口",
+        "quotas 的 create 授权只创建对应操作入口",
+        "quotas 的 update 授权只创建对应操作入口",
+        "quotas 的 set_enabled 授权只创建对应操作入口",
+        "编辑期间撤销 scenes 更新权限后不能保存",
+        "编辑期间撤销 quotas 更新权限后不能保存",
+        "场景编辑携带原版本，不改名业务标识",
+        "重复渠道在发送管理命令前拒绝",
+        "配额编辑只发送额度与版本，台账明确不表示剩余额度",
+        "版本冲突统一反馈并保留编辑窗口",
+        "确认窗口期间撤销权限后不发送启停命令",
+        "启停确认期间切换路由不把场景标识提交到配额入口",
+        "台账读取失败清除列表并保持可刷新错误状态",
+        "路由类型切换重新读取配额而不复用场景行"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "NotificationSendingPreferencesView.test.ts",
+      "initialFailures": 4,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "只读会话看见渠道与已保存偏好，不渲染写入口",
+        "保存只发送当前渠道发送意愿，成功使用权威响应刷新",
+        "服务端拒绝统一反馈，保留可重试表单",
+        "加载失败不伪造空成功或保留可编辑旧数据"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "RegistrationWaysView.test.ts",
+      "initialFailures": 15,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "展示仅邀请模式，显式保存开放模式与当前版本",
+        "冲突后禁止自动重放，重新读取再以新版本保存",
+        "只有方式权限时不请求或展示策略，列表继续加载",
+        "保存中防重入，响应未知后重新读取确认已提交结果",
+        "读取失败可见且不阻塞注册方式列表",
+        "只读权限禁止修改，文案随语言更新",
+        "注册方式读取者可查看链接，复制失败后保留手动复制入口",
+        "shows the saved mode to readers without exposing update controls",
+        "ignores an old policy read after the session changes",
+        "saves explicit mode 0 with its version",
+        "saves explicit mode 1 with its version",
+        "saves explicit mode 2 with its version",
+        "prevents duplicate updates while pending",
+        "loads ways even if policy fails and permits retry",
+        "reports update failure without replacing the saved policy"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "RolesView.members.test.ts",
+      "initialFailures": 2,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "跨已访问页保留编辑，只提交加载过的候选和成员快照版本",
+        "翻页取消旧请求，晚到候选不能混入保存范围"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowCalendarsView.test.ts",
+      "initialFailures": 3,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "创建后保存固定修订，查看发布历史不修改草稿",
+        "发布已成功但重读失败时显示回执并阻止重复发布",
+        "租户切换后丢弃迟到创建响应，只读权限不显示写入按钮"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowCcView.recovery.test.ts",
+      "initialFailures": 1,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "业务导航只使用白名单路由和精确业务权限"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowCollaborationGrantsView.test.ts",
+      "initialFailures": 8,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "renders exact permissions and keeps source from accepting its own offer",
+        "allows target acceptance with structured fields and the original offer",
+        "reuses an idempotency key after an uncertain network failure",
+        "requires a fresh read after a CAS conflict",
+        "clears loaded policies and discards an in-flight response on context change",
+        "does not display a third-scope grant or permit mutation",
+        "removes stale policies when the server revokes permission",
+        "uses authoritative current state after replaying an earlier receipt"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowDefinitionsView.recovery.test.ts",
+      "initialFailures": 25,
+      "latest": "仍有失败",
+      "initialFailedCases": [
+        "没有父 Read 不读取也不能直接执行写入",
+        "目录失败保留确认行并暂停旧行操作",
+        "创建成功后目录失败保留回执，不自动打开无权编辑器",
+        "未知创建关闭重开仍需确认，解锁不发送创建",
+        "辅助表单目录失败不丢弃已读取编辑器，重试不重新读取定义",
+        "没有表单读取权限只读取定义和节点目录",
+        "旧表单版本迟到不能覆盖后来选择的网关字段",
+        "详情失败保留编辑容器并可重新读取",
+        "同草稿修订重读保留手写标题模板",
+        "保存推进草稿修订但不虚构记录版本",
+        "发布未保存的图或标题时先提示保存，不静默发布旧草稿",
+        "发布接受编译补齐字段策略，补读失败仍保持成功",
+        "发布错表单绑定或编译图内容不能确认为成功",
+        "未知保存只有同修订重读时仍不能直接重发",
+        "删除失败不提示成功且不自动重发",
+        "未知删除非最新版本经缺席确认后拒绝旧目录复活",
+        "人工解锁未知删除后权威目录确认缺席仍能阻止旧响应复活",
+        "发起还需要真实表单读取权限，不能只显示后再收403",
+        "发起表单读取失败保留抽屉并提供重读",
+        "同一发起重试复用冻结输入和幂等键，未知结果先拦住直接重发",
+        "发起成功关闭抽屉并保留成功回执",
+        "关闭在途发起后迟到成功不能关闭新抽屉或补写结果",
+        "旧发起抽屉的关闭回调不能关闭重开的窗口",
+        "旧状态按钮在新目录代次不能操作同一行",
+        "路由离开使迟到定义详情失效"
+      ],
+      "latestFailedCount": 22,
+      "latestFailedCases": [
+        "目录失败保留确认行并暂停旧行操作",
+        "创建成功后目录失败保留回执，不自动打开无权编辑器",
+        "未知创建关闭重开仍需确认，解锁不发送创建",
+        "辅助表单目录失败不丢弃已读取编辑器，重试不重新读取定义",
+        "没有表单读取权限只读取定义和节点目录",
+        "详情失败保留编辑容器并可重新读取",
+        "同草稿修订重读保留手写标题模板",
+        "保存推进草稿修订但不虚构记录版本",
+        "发布接受编译补齐字段策略，补读失败仍保持成功",
+        "发布错表单绑定或编译图内容不能确认为成功",
+        "未知保存只有同修订重读时仍不能直接重发",
+        "删除失败不提示成功且不自动重发",
+        "未知删除非最新版本经缺席确认后拒绝旧目录复活",
+        "人工解锁未知删除后权威目录确认缺席仍能阻止旧响应复活",
+        "发起还需要真实表单读取权限，不能只显示后再收403",
+        "发起表单读取失败保留抽屉并提供重读",
+        "同一发起重试复用冻结输入和幂等键，未知结果先拦住直接重发",
+        "发起成功关闭抽屉并保留成功回执",
+        "关闭在途发起后迟到成功不能关闭新抽屉或补写结果",
+        "旧发起抽屉的关闭回调不能关闭重开的窗口",
+        "旧状态按钮在新目录代次不能操作同一行",
+        "路由离开使迟到定义详情失效"
+      ]
+    },
+    {
+      "file": "WorkflowDefinitionsView.test.ts",
+      "initialFailures": 7,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "使用已发布版本和静态表单发起实例",
+        "通过 Workflow-Vue3 保存权威 Draft 并绑定已发布表单版本",
+        "未知提交结果保留同一启动键，修改输入后使用新键",
+        "切换身份后迟到的启动表单不能重新打开旧租户抽屉",
+        "设计器实例尚未就绪时失败关闭且不覆盖权威 Draft",
+        "仅有定义编辑权限时不读取表单目录且仍可打开设计器",
+        "发布成功后的权威状态刷新失败时转成稳定 ProblemDetails"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowFormsView.recovery.test.ts",
+      "initialFailures": 26,
+      "latest": "仍有失败",
+      "initialFailedCases": [
+        "只有子操作权限没有父读取权限不能读取或写入",
+        "Host 携带租户标识的矛盾上下文不能读取",
+        "目录失败保留确认内容但暂停旧行操作，重读可以恢复",
+        "创建成功后补读失败保留成功回执且不重发",
+        "未知创建关闭重开保留门槛，人工解锁不自动创建",
+        "关闭在途创建保留未知回执，迟到成功不能继续补读",
+        "详情读取失败保留编辑容器并能显式重试",
+        "同草稿修订重读保留未保存输入，旧详情不能覆盖新修订",
+        "已确认保存使用新草稿修订，状态记录版本保持不变",
+        "明确保存冲突保留手工草稿并要求重新读取",
+        "未知保存同修订重读不解锁，新草稿修订可以解除门槛",
+        "编辑器开启期间不从目录发布尚未确认的草稿",
+        "发布确认后补读失败仍保留新指针及成功回执",
+        "发布返回其他草稿或用户不能计为成功",
+        "状态变更使用记录版本，成功后旧目录不能使其恢复启用",
+        "历史读取失败提供重试且保留已确认版本",
+        "版本删除失败绝不显示成功或自动再删除",
+        "版本删除确认成功后补读失败不降级成功，旧历史不能复活已删版本",
+        "未知删除不能用更高父记录版本解锁，缺席的权威历史才可解除",
+        "未知删除非最新版本经缺席确认后，父版本未变的旧历史也不能复活它",
+        "未知删除人工解锁后，完整目录确认缺席也要防旧历史复活",
+        "关闭后重开编辑器拒绝旧设计器输入和保存回调",
+        "旧状态按钮在目录重读后不能借用新一代行事件",
+        "旧恢复确认不能解除后来操作的门槛",
+        "旧版本删除确认不能操作关闭重开的同一版本面板",
+        "离开路由后迟到历史不回填"
+      ],
+      "latestFailedCount": 24,
+      "latestFailedCases": [
+        "目录失败保留确认内容但暂停旧行操作，重读可以恢复",
+        "创建成功后补读失败保留成功回执且不重发",
+        "未知创建关闭重开保留门槛，人工解锁不自动创建",
+        "关闭在途创建保留未知回执，迟到成功不能继续补读",
+        "详情读取失败保留编辑容器并能显式重试",
+        "同草稿修订重读保留未保存输入，旧详情不能覆盖新修订",
+        "已确认保存使用新草稿修订，状态记录版本保持不变",
+        "明确保存冲突保留手工草稿并要求重新读取",
+        "未知保存同修订重读不解锁，新草稿修订可以解除门槛",
+        "编辑器开启期间不从目录发布尚未确认的草稿",
+        "发布确认后补读失败仍保留新指针及成功回执",
+        "发布返回其他草稿或用户不能计为成功",
+        "状态变更使用记录版本，成功后旧目录不能使其恢复启用",
+        "历史读取失败提供重试且保留已确认版本",
+        "版本删除失败绝不显示成功或自动再删除",
+        "版本删除确认成功后补读失败不降级成功，旧历史不能复活已删版本",
+        "未知删除不能用更高父记录版本解锁，缺席的权威历史才可解除",
+        "未知删除非最新版本经缺席确认后，父版本未变的旧历史也不能复活它",
+        "未知删除人工解锁后，完整目录确认缺席也要防旧历史复活",
+        "关闭后重开编辑器拒绝旧设计器输入和保存回调",
+        "旧状态按钮在目录重读后不能借用新一代行事件",
+        "旧恢复确认不能解除后来操作的门槛",
+        "旧版本删除确认不能操作关闭重开的同一版本面板",
+        "离开路由后迟到历史不回填"
+      ]
+    },
+    {
+      "file": "WorkflowFormsView.test.ts",
+      "initialFailures": 21,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "只读权限可加载页面但不创建写操作入口",
+        "创建表单时发送安全默认 Draft 并刷新权威列表",
+        "编辑读取完整资产，改动属性后以当前修订保存全部原版配置",
+        "409 冲突保留本地 Draft，发布使用当前修订号并刷新权威对象",
+        "详情修订 5、设计修订 2 时保存使用设计资产自带修订",
+        "详情修订 2、设计修订 5 时保存使用设计资产自带修订",
+        "详情读取期间首次创建的设计资产不能被较早的空资产结果替代",
+        "tenant 上下文变化清除缓存的设计稿和页面数据",
+        "account 上下文变化清除缓存的设计稿和页面数据",
+        "session 上下文变化清除缓存的设计稿和页面数据",
+        "read 上下文变化清除缓存的设计稿和页面数据",
+        "update 上下文变化清除缓存的设计稿和页面数据",
+        "相同账号作用域的资料刷新保留未保存设计，不重复加载",
+        "切换上下文中止旧详情读取，迟到结果不能触发资产读取或解除新请求的 busy",
+        "撤销编辑权限后忽略旧资产回执，不重新打开设计器",
+        "读取画布期间切换租户不继续发出原编辑器的保存请求",
+        "保存已经发出后切换租户，迟到成功回执不重开旧设计器或回填旧列表",
+        "删除版本失败时不提示删除成功",
+        "删除成功后刷新版本和定义，仅提示一次成功",
+        "上下文切换期间不读取，切换失败恢复原上下文后重新加载",
+        "页面卸载后中止读取，忽略迟到错误且不发起下一条资产请求"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowTodosView.recovery.test.ts",
+      "initialFailures": 32,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "父读取权限缺失不得借审批权限加载或写入",
+        "租户作用域必须与可信租户标识一致",
+        "不能接入属于其他办理人的详情",
+        "详情不得改绑步骤或倒退修订",
+        "同待办修订的其他人票数变化不是修订倒退",
+        "辅助读取失败保留有效详情与已填字段",
+        "加签链仅明确不存在时开放创建，网络失败保持关闭",
+        "前加签等待中的原待办仅允许取消加签",
+        "退回必须选择当前合法目标并填写原因",
+        "审批与驳回逐动作重新检查权限",
+        "必填空数组不能审批，隐藏与只读字段补丁不能提交",
+        "重复点击只允许一个冻结写入",
+        "成功后列表刷新失败仍保留成功回执且不自动重发",
+        "错实例回执不能当作成功",
+        "未知写入须重读再确认解锁，确认不重发，重试复用原键",
+        "同修订关闭重开仍保留未知结果门槛",
+        "同会话路由变化保留未知结果门槛",
+        "同会话撤权再恢复保留未知门槛与原幂等键",
+        "撤权立即取消 HTTP 并拒绝迟到成功",
+        "关闭在途写入取消请求且记录未知结果",
+        "旧详情完成不能覆盖新选择，旧 finally 不能结束新加载",
+        "晚到退回目标不重置审批输入",
+        "加签必须是当前候选且不能选自己",
+        "加签方向 before 与人员顺序冻结后传给服务端",
+        "加签方向 after 与人员顺序冻结后传给服务端",
+        "修改筛选回第一页，分页只使用已提交筛选",
+        "空尾页仅回退一次，失败页不被旧总数夹回",
+        "历史详情只读且不读取动作辅助上下文",
+        "旧按钮处理器不能借用重读后的新快照",
+        "业务链接校验固定类型与业务权限",
+        "没有业务权限不能导航",
+        "KeepAlive 停用在途写入保留未知门槛"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    },
+    {
+      "file": "WorkflowTodosView.test.ts",
+      "initialFailures": 52,
+      "latest": "已复跑通过",
+      "initialFailedCases": [
+        "历史原待办只按独立收回权限及最新代理修订操作：false",
+        "历史原待办只按独立收回权限及最新代理修订操作：true",
+        "代理使用独立精确权限和20人真实候选分页：false",
+        "代理使用独立精确权限和20人真实候选分页：true",
+        "投票使用独立权限、修订与私有答案：false",
+        "投票使用独立权限、修订与私有答案：true",
+        "办理提交只使用独立完成权限，不能借审批权限：false",
+        "办理提交只使用独立完成权限，不能借审批权限：true",
+        "节点禁用动作时不请求辅助能力，签名和意见齐全才提交绑定文件",
+        "原版渲染器尚未就绪时禁止办理，即使实例已有满足必填的值",
+        "缓存页面切换深链时重新授权读取，并拒绝旧资源的迟到响应",
+        "仅转办权限可读取本人候选，失败重试复用幂等键，变更目标使用新键",
+        "节点禁用转办时不读取候选也不显示操作",
+        "有未提交字段修改时阻止转办并解释原因",
+        "上下文 tenant 变化立即移除旧表单和列表",
+        "上下文 account 变化立即移除旧表单和列表",
+        "上下文 session 变化立即移除旧表单和列表",
+        "上下文 scope 变化立即移除旧表单和列表",
+        "上下文 read 变化立即移除旧表单和列表",
+        "上下文 approve 变化立即移除旧表单和列表",
+        "上下文 reject 变化立即移除旧表单和列表",
+        "上下文 return 变化立即移除旧表单和列表",
+        "上下文 countersign 变化立即移除旧表单和列表",
+        "上下文 switching 变化立即移除旧表单和列表",
+        "普通资料刷新保留未提交的审批意见",
+        "旧抽屉的迟到关闭事件不能清空深链切换后的详情",
+        "旧分页请求的失败和 finally 不污染新请求",
+        "切换上下文取消旧详情且不启动后续辅助读取",
+        "旧 approve 回执不会关闭新详情或显示旧提示",
+        "旧 reject 回执不会关闭新详情或显示旧提示",
+        "旧 return 回执不会关闭新详情或显示旧提示",
+        "旧 countersign 回执不会关闭新详情或显示旧提示",
+        "旧 cancel 回执不会关闭新详情或显示旧提示",
+        "切换上下文后旧审批冲突不关闭新详情、不回填错误、不释放新审批 busy",
+        "撤销权限取消正在读取的加签候选和链，并忽略迟到数据",
+        "前加签等待中仅展示只读表单与取消链，取消后刷新恢复的新待办",
+        "附属签署人即使具备平台管理权限也只显示资源允许的办理动作",
+        "多人加签候选真实翻页并保留跨页选择",
+        "历史原待办可取消尚未结束的后加签，不枚举候选或开放新的审批动作",
+        "当前 countersign 成功后关闭详情、刷新列表并只提示一次",
+        "当前 cancel 成功后关闭详情、刷新列表并只提示一次",
+        "卸载时取消列表读取并忽略迟到失败",
+        "审批与驳回按钮按独立权限失败关闭",
+        "退回目标延迟返回后保留已填写的审批字段",
+        "多人审批详情展示权威票数和通过门槛",
+        "请求进行中阻止重复审批",
+        "服务端返回 403 时保留错误，撤权清除详情而字段校验允许修正",
+        "服务端返回 422 时保留错误，撤权清除详情而字段校验允许修正",
+        "旧修订冲突后刷新权威待办并关闭已经失效的动作",
+        "退回入口按独立权限展示并加载服务端合法目标",
+        "选择合法目标并填写原因后提交退回",
+        "已办页签加载历史分页并只读展示动作快照"
+      ],
+      "latestFailedCount": 0,
+      "latestFailedCases": []
+    }
+  ],
+  "mockBrowser": {
+    "selected": 475,
+    "failed": 5,
+    "interrupted": 2,
+    "unexecuted": 468
+  },
+  "latestViews": {
+    "total": 2496,
+    "passed": 2450,
+    "failed": 46,
+    "failedFiles": 2
+  },
+  "accessibilityBrowser": {
+    "selected": 12,
+    "passed": 12
+  },
+  "browserR7": {
+    "selected": 476,
+    "passed": 367,
+    "failed": 105,
+    "skipped": 4,
+    "flaky": 0,
+    "cases": [
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "accessibility-i18n.spec.mjs / 英文选择同步文档语义并在刷新后保持",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "accessibility-i18n.spec.mjs / 超级管理员页通过 WCAG 2.2 A/AA 自动检查",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: ["
+      },
+      {
+        "file": "account-email-challenge.spec.mjs",
+        "name": "account-email-challenge.spec.mjs / 邮箱验证码重发、失败恢复与提交 recover 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeDisabled() failed"
+      },
+      {
+        "file": "account-email-challenge.spec.mjs",
+        "name": "account-email-challenge.spec.mjs / 邮箱验证码重发、失败恢复与提交 recover 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeDisabled() failed"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / register: native Enter submission preserves locale and rejects weak passwords",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / register: public form passes WCAG automated checks",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / recover-password: public form passes WCAG automated checks",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: ["
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / invitation: scrub token, wait for verification, preserve invited target and bind the challenge",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeDisabled() failed"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / 同一标签页切换邀请后，旧验证响应不能覆盖新目标或凭据",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / invitation: valid-looking response for another invitation fails closed",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(received).toBeNull()"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "account-self-service.spec.mjs / malformed invitation cache renders safely and is removed",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "ai-agui-admission.spec.mjs",
+        "name": "ai-agui-admission.spec.mjs / 流内撤权清空运行及事件 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/agent-runs"
+      },
+      {
+        "file": "ai-agui-admission.spec.mjs",
+        "name": "ai-agui-admission.spec.mjs / 流内撤权清空运行及事件 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/agent-runs"
+      },
+      {
+        "file": "ai-answer-feedback.spec.mjs",
+        "name": "ai-answer-feedback.spec.mjs / 回答反馈冲突保留选择，显式刷新后提交及撤回",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/chat"
+      },
+      {
+        "file": "ai-answer-feedback.spec.mjs",
+        "name": "ai-answer-feedback.spec.mjs / 反馈只读权限不渲染写操作",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/chat"
+      },
+      {
+        "file": "ai-answer-feedback.spec.mjs",
+        "name": "ai-answer-feedback.spec.mjs / 来源撤权后刷新只取版本状态，仍可清除本人反馈",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/chat"
+      },
+      {
+        "file": "ai-correction-citations.spec.mjs",
+        "name": "ai-correction-citations.spec.mjs / 人工引用全部来源与补写，键盘切换真实 PDF 上下文 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/chat"
+      },
+      {
+        "file": "ai-correction-citations.spec.mjs",
+        "name": "ai-correction-citations.spec.mjs / 人工引用全部来源与补写，键盘切换真实 PDF 上下文 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/chat"
+      },
+      {
+        "file": "ai-correction-editing.spec.mjs",
+        "name": "ai-correction-editing.spec.mjs / 更正冲突保稿、历史恢复和补写排除 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/knowledge-documents"
+      },
+      {
+        "file": "ai-correction-editing.spec.mjs",
+        "name": "ai-correction-editing.spec.mjs / 更正冲突保稿、历史恢复和补写排除 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/knowledge-documents"
+      },
+      {
+        "file": "ai-correction-workspace.spec.mjs",
+        "name": "ai-correction-workspace.spec.mjs / 校对来源准备、独立预览及真实 PDF 位置 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/knowledge-documents?knowledgeBaseId=01900000-0000-7000-8000-000000000001"
+      },
+      {
+        "file": "ai-correction-workspace.spec.mjs",
+        "name": "ai-correction-workspace.spec.mjs / 校对来源准备、独立预览及真实 PDF 位置 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/knowledge-documents?knowledgeBaseId=01900000-0000-7000-8000-000000000001"
+      },
+      {
+        "file": "ai-knowledge-pdf.spec.mjs",
+        "name": "ai-knowledge-pdf.spec.mjs / 真实 PDF Worker 翻页缩放绘制，关闭清空，重新下载再次授权",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "ai-knowledge-pdf.spec.mjs",
+        "name": "ai-knowledge-pdf.spec.mjs / 损坏 PDF 明确退回下载且不显示成功页面",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "ai-prompts.spec.mjs / 显式确认发布后将精确版本用于纯文本 Run",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/agent-runs"
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "ai-prompts.spec.mjs / 只读目录不展示发布与回滚动作",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/agent-runs"
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "ai-prompts.spec.mjs / 显式工作流版本锁定静态定义并提交空文本输入",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/ai/agent-runs"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "auth-flow-lifecycle.spec.mjs / OAuth 真实 App 状态转换只恢复一次并离开回调页",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "auth-flow-lifecycle.spec.mjs / 跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "codegeneration-remediation.spec.mjs",
+        "name": "codegeneration-remediation.spec.mjs / 代码生成冻结计划、历史到期与显式恢复 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "codegeneration-remediation.spec.mjs",
+        "name": "codegeneration-remediation.spec.mjs / 代码生成冻结计划、历史到期与显式恢复 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 打印只读用户可以加载目录，但没有预览和创建入口",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 打印切换模板取消旧预览，新预览在真实 DOM 中净化",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 执行期间禁止切换，离页取消旧查询后只展示新报表结果",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 导入在途任务自动刷新到终态，随后停止读取",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 导入错误回执实际下载保留派生文件名与字节",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "data-output-lifecycle.spec.mjs / 导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-administration-ownership.spec.mjs",
+        "name": "document-administration-ownership.spec.mjs / 授权冲突阻止旧快照提交，重读后保留另一管理员的授权",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "document-batch-one.spec.mjs",
+        "name": "document-batch-one.spec.mjs / 第一批文档状态与完整编辑 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "document-batch-three.spec.mjs / 第三批能力关闭、取消及人工重试 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "document-batch-three.spec.mjs / 第三批能力关闭、取消及人工重试 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "document-preview-share-ownership.spec.mjs / 后台结果丢失后确认重新生成固定版本，保留原任务",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "document-preview-share-ownership.spec.mjs / 公开分享输错密码后仍能输入正确密码完成预览",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "document-share-management.spec.mjs",
+        "name": "document-share-management.spec.mjs / 文档库仅凭自身读取和分享创建权限完成单项分享",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-share-management.spec.mjs",
+        "name": "document-share-management.spec.mjs / 文档库批量拒绝错配计数，正常部分成功按实际数量反馈",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 子页签按独立read隐藏，update不能代替read",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 只读设置允许刷新，操作权限缺失无保存入口",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 不合法读取关闭保存，刷新恢复后空必填数值不能写入",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 保存响应错配必须重读，后续保存保留新设置",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 409版本冲突后必须刷新，下一次保存携带新版本",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 离开页签取消保存且不显示迟到成功，返回重新读取",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 日志替换取消旧请求，失败清空行和分页",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "document-statistics-ownership.spec.mjs / 卸载取消在途读取，返回读取新设置",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "document-three-batch-review.spec.mjs / 三批复审：安全文本预览与超限下载 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "document-three-batch-review.spec.mjs / 三批复审：安全文本预览与超限下载 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "enterprise-approval-progress.spec.mjs / 审批进度可滚动、键盘关闭且状态本地化：zh-CN 1280x720",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "enterprise-approval-progress.spec.mjs / 审批进度可滚动、键盘关闭且状态本地化：zh-CN 375x568",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "enterprise-approval-progress.spec.mjs / 审批进度可滚动、键盘关闭且状态本地化：en-US 1280x720",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "enterprise-request-editor-recovery.spec.mjs / 主单保存未知结果、关闭清理与人工核对 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toHaveCount(expected) failed"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "enterprise-request-editor-recovery.spec.mjs / 主单保存未知结果、关闭清理与人工核对 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toHaveCount(expected) failed"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "import-task-create.spec.mjs / 导入创建：模板下载、拒绝恢复与预校验结果 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "import-task-create.spec.mjs / 导入创建：模板下载、拒绝恢复与预校验结果 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "import-task-result-ownership.spec.mjs / 来源失效阻止反复恢复，核对已成功行后可重新上传创建任务",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "import-task-result-ownership.spec.mjs / 创建拒绝错配schemaKey且可重试，不误开详情",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "import-task-result-ownership.spec.mjs / 创建拒绝错配worksheetKey且可重试，不误开详情",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "import-task-result-ownership.spec.mjs / 详情拒绝其他任务ID，原任务重新读取后仍可操作",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "import-task-result-ownership.spec.mjs / 执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "menu-layout.spec.mjs / Layui 管理端可在设置中切换菜单布局",
+        "project": "vue-admin",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "menu-layout.spec.mjs / Layui 管理端多标签页与面包屑随路由更新",
+        "project": "vue-admin",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "menu-layout.spec.mjs / Layui 管理端移动端回退左侧菜单布局",
+        "project": "vue-admin",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "menu-layout.spec.mjs / Layui 管理端顶栏折叠与刷新控件",
+        "project": "vue-admin",
+        "status": "skipped"
+      },
+      {
+        "file": "my-agent-tasks.spec.mjs",
+        "name": "my-agent-tasks.spec.mjs / AI 本人来源独立分页筛选与详情重读 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/platform/my-tasks"
+      },
+      {
+        "file": "my-agent-tasks.spec.mjs",
+        "name": "my-agent-tasks.spec.mjs / AI 本人来源独立分页筛选与详情重读 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/platform/my-tasks"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "package-offer-recovery.spec.mjs / 报价未知后核对原草稿并显式暂停新购买 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "package-offer-recovery.spec.mjs / 报价冲突比较后保留草稿并重新确认 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "package-offer-recovery.spec.mjs / 报价未知后核对原草稿并显式暂停新购买 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "package-offer-recovery.spec.mjs / 报价冲突比较后保留草稿并重新确认 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "printing-tenant-grants.spec.mjs",
+        "name": "printing-tenant-grants.spec.mjs / Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "registration-entry.spec.mjs / 注册入口链接到公开表单 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "registration-entry.spec.mjs / 注册入口链接到公开表单 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-policy-mode.spec.mjs",
+        "name": "registration-policy-mode.spec.mjs / 注册策略三态与冲突恢复 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "reporting-export-regeneration.spec.mjs",
+        "name": "reporting-export-regeneration.spec.mjs / 独立重生成响应未知后关闭重开仍需核对，不自动再发 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-management-lifecycle.spec.mjs",
+        "name": "reporting-management-lifecycle.spec.mjs / 报表发布防重、版本错误可见、关闭编辑清除发布备注",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "reporting-published-versions.spec.mjs / 浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "reporting-published-versions.spec.mjs / 浏览器创建指定旧版导出，错任务不关弹窗，下载定位当前任务",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-tenant-grants.spec.mjs",
+        "name": "reporting-tenant-grants.spec.mjs / Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "shell-parity.spec.mjs / VForm 3 待办抽屉：原版输入、必需意见与手写签名实际提交",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toHaveValue(expected) failed"
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "shell-parity.spec.mjs / 子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "subscription-billing.spec.mjs",
+        "name": "subscription-billing.spec.mjs / 完整 Int64 报价编辑保存与未知结果核对 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/tenant-packages"
+      },
+      {
+        "file": "subscription-billing.spec.mjs",
+        "name": "subscription-billing.spec.mjs / 完整 Int64 报价编辑保存与未知结果核对 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:15473/tenant-packages"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 只读配额精确展示及读取失败接续 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 未配置指标不补零 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 只读配额精确展示及读取失败接续 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 未配置指标不补零 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 单企业权威诊断只读切换与未知状态 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "tenant-quota-usage.spec.mjs / 单企业权威诊断只读切换与未知状态 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "tenant-subscription-operations.spec.mjs / 到期原套餐按当前报价创建独立新周期 1440",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "tenant-subscription-operations.spec.mjs / 到期原套餐按当前报价创建独立新周期 390",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "version-grants-lifecycle.spec.mjs / reporting 冻结版本撤销确认可取消，重复确认只发送一次",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "version-grants-lifecycle.spec.mjs / reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "version-grants-lifecycle.spec.mjs / printing 冻结版本撤销确认可取消，重复确认只发送一次",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "version-grants-lifecycle.spec.mjs / printing 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "vform3-full-source.spec.mjs",
+        "name": "vform3-full-source.spec.mjs / VForm 3 原版全部字段与内置扩展：设计、属性、预览及源码工具栏",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toHaveCount(expected) failed"
+      },
+      {
+        "file": "webhook-subscriptions.spec.mjs",
+        "name": "webhook-subscriptions.spec.mjs / 订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "workflow-recovery-lifecycle.spec.mjs / 待办未知结果关闭重开保留门槛，确认不重发且人工重试复用原键",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "workflow-recovery-lifecycle.spec.mjs / 待办成功后列表失败保持成功回执并关闭旧详情",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "workflow-recovery-lifecycle.spec.mjs / instance 同会话权限撤回恢复保留未知门槛与幂等键",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: page.evaluate: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:15473/src/auth/session.ts"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "workflow-recovery-lifecycle.spec.mjs / todo 同会话权限撤回恢复保留未知门槛与幂等键",
+        "project": "vue-admin",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      }
+    ]
+  },
+  "documentShareFollowup": {
+    "passed": 24,
+    "total": 24
+  },
+  "parityFailedCasesRerun": {
+    "basis": "r7 未通过的 105 个用例，在含并行待办改动的 r9 候选构建上复跑。",
+    "selected": 105,
+    "passed": 17,
+    "failed": 88,
+    "skipped": 0,
+    "cases": [
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "英文选择同步文档语义并在刷新后保持"
+      },
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "超级管理员页通过 WCAG 2.2 A/AA 自动检查"
+      },
+      {
+        "file": "account-email-challenge.spec.mjs",
+        "name": "邮箱验证码重发、失败恢复与提交 recover 1440"
+      },
+      {
+        "file": "account-email-challenge.spec.mjs",
+        "name": "邮箱验证码重发、失败恢复与提交 recover 390"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "register: native Enter submission preserves locale and rejects weak passwords"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "register: public form passes WCAG automated checks"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "recover-password: public form passes WCAG automated checks"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "invitation: scrub token, wait for verification, preserve invited target and bind the challenge"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "同一标签页切换邀请后，旧验证响应不能覆盖新目标或凭据"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "invitation: valid-looking response for another invitation fails closed"
+      },
+      {
+        "file": "account-self-service.spec.mjs",
+        "name": "malformed invitation cache renders safely and is removed"
+      },
+      {
+        "file": "ai-correction-citations.spec.mjs",
+        "name": "人工引用全部来源与补写，键盘切换真实 PDF 上下文 1440"
+      },
+      {
+        "file": "ai-correction-citations.spec.mjs",
+        "name": "人工引用全部来源与补写，键盘切换真实 PDF 上下文 390"
+      },
+      {
+        "file": "ai-correction-workspace.spec.mjs",
+        "name": "校对来源准备、独立预览及真实 PDF 位置 1440"
+      },
+      {
+        "file": "ai-correction-workspace.spec.mjs",
+        "name": "校对来源准备、独立预览及真实 PDF 位置 390"
+      },
+      {
+        "file": "ai-knowledge-pdf.spec.mjs",
+        "name": "真实 PDF Worker 翻页缩放绘制，关闭清空，重新下载再次授权"
+      },
+      {
+        "file": "ai-knowledge-pdf.spec.mjs",
+        "name": "损坏 PDF 明确退回下载且不显示成功页面"
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "显式工作流版本锁定静态定义并提交空文本输入"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "OAuth 真实 App 状态转换只恢复一次并离开回调页"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签"
+      },
+      {
+        "file": "codegeneration-remediation.spec.mjs",
+        "name": "代码生成冻结计划、历史到期与显式恢复 1440"
+      },
+      {
+        "file": "codegeneration-remediation.spec.mjs",
+        "name": "代码生成冻结计划、历史到期与显式恢复 390"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印只读用户可以加载目录，但没有预览和创建入口"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印切换模板取消旧预览，新预览在真实 DOM 中净化"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "执行期间禁止切换，离页取消旧查询后只展示新报表结果"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入在途任务自动刷新到终态，随后停止读取"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入错误回执实际下载保留派生文件名与字节"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通"
+      },
+      {
+        "file": "document-administration-ownership.spec.mjs",
+        "name": "授权冲突阻止旧快照提交，重读后保留另一管理员的授权"
+      },
+      {
+        "file": "document-batch-one.spec.mjs",
+        "name": "第一批文档状态与完整编辑 1440"
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 1440"
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 390"
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "后台结果丢失后确认重新生成固定版本，保留原任务"
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "公开分享输错密码后仍能输入正确密码完成预览"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "子页签按独立read隐藏，update不能代替read"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "只读设置允许刷新，操作权限缺失无保存入口"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "不合法读取关闭保存，刷新恢复后空必填数值不能写入"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "保存响应错配必须重读，后续保存保留新设置"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "409版本冲突后必须刷新，下一次保存携带新版本"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "离开页签取消保存且不显示迟到成功，返回重新读取"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "日志替换取消旧请求，失败清空行和分页"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "卸载取消在途读取，返回读取新设置"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 1440"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 390"
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "审批进度可滚动、键盘关闭且状态本地化：zh-CN 1280x720"
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "审批进度可滚动、键盘关闭且状态本地化：zh-CN 375x568"
+      },
+      {
+        "file": "enterprise-approval-progress.spec.mjs",
+        "name": "审批进度可滚动、键盘关闭且状态本地化：en-US 1280x720"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 1440"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 390"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 1440"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 390"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "来源失效阻止反复恢复，核对已成功行后可重新上传创建任务"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配schemaKey且可重试，不误开详情"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配worksheetKey且可重试，不误开详情"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "详情拒绝其他任务ID，原任务重新读取后仍可操作"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 1440"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 1440"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 390"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 390"
+      },
+      {
+        "file": "printing-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页"
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 1440"
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 390"
+      },
+      {
+        "file": "registration-policy-mode.spec.mjs",
+        "name": "注册策略三态与冲突恢复 390"
+      },
+      {
+        "file": "reporting-export-regeneration.spec.mjs",
+        "name": "独立重生成响应未知后关闭重开仍需核对，不自动再发 390"
+      },
+      {
+        "file": "reporting-management-lifecycle.spec.mjs",
+        "name": "报表发布防重、版本错误可见、关闭编辑清除发布备注"
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果"
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器创建指定旧版导出，错任务不关弹窗，下载定位当前任务"
+      },
+      {
+        "file": "reporting-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页"
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "VForm 3 待办抽屉：原版输入、必需意见与手写签名实际提交"
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 1440"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 1440"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 390"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 390"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 1440"
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 390"
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 1440"
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 390"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 冻结版本撤销确认可取消，重复确认只发送一次"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 冻结版本撤销确认可取消，重复确认只发送一次"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 关闭授权弹窗忽略迟到失败，再打开仍能读取"
+      },
+      {
+        "file": "vform3-full-source.spec.mjs",
+        "name": "VForm 3 原版全部字段与内置扩展：设计、属性、预览及源码工具栏"
+      },
+      {
+        "file": "webhook-subscriptions.spec.mjs",
+        "name": "订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "instance 同会话权限撤回恢复保留未知门槛与幂等键"
+      },
+      {
+        "file": "workflow-recovery-lifecycle.spec.mjs",
+        "name": "todo 同会话权限撤回恢复保留未知门槛与幂等键"
+      }
+    ]
+  },
+  "enterpriseRealStack": {
+    "provider": "SQL Server",
+    "executed": 2,
+    "passed": 0,
+    "failed": 2,
+    "reason": "独立默认开发栈成功启动，租户及宿主均未进入样例业务页面。"
+  },
+  "sourceParity": {
+    "selected": 477,
+    "passed": 410,
+    "failed": 63,
+    "skipped": 4,
+    "flaky": 0,
+    "mode": "仓库标准 Playwright 配置，专用端口分别运行 legacy 与 BFF 的 Vite 服务，模拟 API。",
+    "cases": [
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "超级管理员页通过 WCAG 2.2 A/AA 自动检查",
+        "status": "unexpected",
+        "error": "Error: ["
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "显式工作流版本锁定静态定义并提交空文本输入",
+        "status": "unexpected",
+        "error": "Error: expect(received).toMatchObject(expected)"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "OAuth 真实 App 状态转换只恢复一次并离开回调页",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印只读用户可以加载目录，但没有预览和创建入口",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印切换模板取消旧预览，新预览在真实 DOM 中净化",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "执行期间禁止切换，离页取消旧查询后只展示新报表结果",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入在途任务自动刷新到终态，随后停止读取",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入错误回执实际下载保留派生文件名与字节",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-administration-ownership.spec.mjs",
+        "name": "授权冲突阻止旧快照提交，重读后保留另一管理员的授权",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "document-batch-one.spec.mjs",
+        "name": "第一批文档状态与完整编辑 1440",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 1440",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 390",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "公开分享输错密码后仍能输入正确密码完成预览",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "子页签按独立read隐藏，update不能代替read",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "只读设置允许刷新，操作权限缺失无保存入口",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "不合法读取关闭保存，刷新恢复后空必填数值不能写入",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "保存响应错配必须重读，后续保存保留新设置",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "409版本冲突后必须刷新，下一次保存携带新版本",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "离开页签取消保存且不显示迟到成功，返回重新读取",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "日志替换取消旧请求，失败清空行和分页",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "卸载取消在途读取，返回读取新设置",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 1440",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 390",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 1440",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 390",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 1440",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 390",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "来源失效阻止反复恢复，核对已成功行后可重新上传创建任务",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配schemaKey且可重试，不误开详情",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配worksheetKey且可重试，不误开详情",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "详情拒绝其他任务ID，原任务重新读取后仍可操作",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "Layui 管理端可在设置中切换菜单布局",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "Layui 管理端多标签页与面包屑随路由更新",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "Layui 管理端移动端回退左侧菜单布局",
+        "status": "skipped"
+      },
+      {
+        "file": "menu-layout.spec.mjs",
+        "name": "Layui 管理端顶栏折叠与刷新控件",
+        "status": "skipped"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 1440",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 1440",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 390",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 390",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "printing-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 1440",
+        "status": "unexpected",
+        "error": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 390",
+        "status": "unexpected",
+        "error": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-policy-mode.spec.mjs",
+        "name": "注册策略三态与冲突恢复 390",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "reporting-export-regeneration.spec.mjs",
+        "name": "独立重生成响应未知后关闭重开仍需核对，不自动再发 390",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-management-lifecycle.spec.mjs",
+        "name": "报表发布防重、版本错误可见、关闭编辑清除发布备注",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器创建指定旧版导出，错任务不关弹窗，下载定位当前任务",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "用户职位隶属列表、分配与取消在两端保持一致",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 1440",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 1440",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 390",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 390",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 1440",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 390",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 1440",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 390",
+        "status": "unexpected",
+        "error": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 冻结版本撤销确认可取消，重复确认只发送一次",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 冻结版本撤销确认可取消，重复确认只发送一次",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "status": "unexpected",
+        "error": "Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "webhook-subscriptions.spec.mjs",
+        "name": "订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见",
+        "status": "unexpected",
+        "error": "Error: expect(received).toEqual(expected) // deep equality"
+      }
+    ]
+  },
+  "tenantDictionaryDatabases": {
+    "passed": 2,
+    "providers": [
+      "SQL Server",
+      "MySQL"
+    ]
+  },
+  "documentStatisticsAndAccessibilityRerun": {
+    "passed": 20,
+    "failed": 0,
+    "skipped": 0,
+    "scope": [
+      "document-statistics-ownership.spec.mjs",
+      "accessibility-i18n.spec.mjs"
+    ],
+    "change": "模拟统计回执补齐总字节、历史字节和两项当日访问分类字段。"
+  },
+  "quotaRerun": {
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0
+  },
+  "offerRerun": {
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "changes": "金额、席位和用量使用十进制字符串。通过输入框本身录入金额。"
+  },
+  "previousBrowserFailuresRerun": {
+    "selected": 63,
+    "passed": 23,
+    "failed": 40,
+    "skipped": 0,
+    "cases": [
+      {
+        "file": "accessibility-i18n.spec.mjs",
+        "name": "超级管理员页通过 WCAG 2.2 A/AA 自动检查",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "ai-prompts.spec.mjs",
+        "name": "显式工作流版本锁定静态定义并提交空文本输入",
+        "passed": false,
+        "issue": "Error: expect(received).toMatchObject(expected)"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "OAuth 真实 App 状态转换只恢复一次并离开回调页",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "auth-flow-lifecycle.spec.mjs",
+        "name": "跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印只读用户可以加载目录，但没有预览和创建入口",
+        "passed": false,
+        "issue": "Error: page.goto: Page crashed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "打印切换模板取消旧预览，新预览在真实 DOM 中净化",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "执行期间禁止切换，离页取消旧查询后只展示新报表结果",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入在途任务自动刷新到终态，随后停止读取",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入执行等待时关闭抽屉，重新打开另一个任务不被旧完成覆盖",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入错误回执实际下载保留派生文件名与字节",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "data-output-lifecycle.spec.mjs",
+        "name": "导入模板下载、真实 multipart 上传、预校验行和独立执行入口贯通",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-administration-ownership.spec.mjs",
+        "name": "授权冲突阻止旧快照提交，重读后保留另一管理员的授权",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "document-batch-one.spec.mjs",
+        "name": "第一批文档状态与完整编辑 1440",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 1440",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-batch-three.spec.mjs",
+        "name": "第三批能力关闭、取消及人工重试 390",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "document-preview-share-ownership.spec.mjs",
+        "name": "公开分享输错密码后仍能输入正确密码完成预览",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "子页签按独立read隐藏，update不能代替read",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "只读设置允许刷新，操作权限缺失无保存入口",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "不合法读取关闭保存，刷新恢复后空必填数值不能写入",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "保存响应错配必须重读，后续保存保留新设置",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "409版本冲突后必须刷新，下一次保存携带新版本",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "离开页签取消保存且不显示迟到成功，返回重新读取",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "日志替换取消旧请求，失败清空行和分页",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-statistics-ownership.spec.mjs",
+        "name": "卸载取消在途读取，返回读取新设置",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 1440",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "document-three-batch-review.spec.mjs",
+        "name": "三批复审：安全文本预览与超限下载 390",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "enterprise-request-editor-recovery.spec.mjs",
+        "name": "主单保存未知结果、关闭清理与人工核对 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 1440",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-create.spec.mjs",
+        "name": "导入创建：模板下载、拒绝恢复与预校验结果 390",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeEnabled() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "来源失效阻止反复恢复，核对已成功行后可重新上传创建任务",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配schemaKey且可重试，不误开详情",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "创建拒绝错配worksheetKey且可重试，不误开详情",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "详情拒绝其他任务ID，原任务重新读取后仍可操作",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "import-task-result-ownership.spec.mjs",
+        "name": "执行拒绝其他任务ID，不刷新或显示成功，重试接入原任务",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价未知后核对原草稿并显式暂停新购买 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "package-offer-recovery.spec.mjs",
+        "name": "报价冲突比较后保留草稿并重新确认 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "printing-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 1440",
+        "passed": false,
+        "issue": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-entry.spec.mjs",
+        "name": "注册入口链接到公开表单 390",
+        "passed": false,
+        "issue": "Error: expect(page).toHaveURL(expected) failed"
+      },
+      {
+        "file": "registration-policy-mode.spec.mjs",
+        "name": "注册策略三态与冲突恢复 390",
+        "passed": false,
+        "issue": "Error: expect(received).toEqual(expected) // deep equality"
+      },
+      {
+        "file": "reporting-export-regeneration.spec.mjs",
+        "name": "独立重生成响应未知后关闭重开仍需核对，不自动再发 390",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-management-lifecycle.spec.mjs",
+        "name": "报表发布防重、版本错误可见、关闭编辑清除发布备注",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器选择旧版本，拒绝错版查询，再切新版清空旧结果",
+        "passed": false,
+        "issue": "Error: expect(locator).toBeVisible() failed"
+      },
+      {
+        "file": "reporting-published-versions.spec.mjs",
+        "name": "浏览器创建指定旧版导出，错任务不关弹窗，下载定位当前任务",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "reporting-tenant-grants.spec.mjs",
+        "name": "Host 浏览器按所选发布版本授权、取消确认、撤销，并在关闭后丢弃旧分页",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "用户职位隶属列表、分配与取消在两端保持一致",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "shell-parity.spec.mjs",
+        "name": "子流程：真实设计器固定版本、字段映射、多实例、发起人和超时保存回显",
+        "passed": false,
+        "issue": "Error: locator.press: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "只读配额精确展示及读取失败接续 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "未配置指标不补零 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 1440",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-quota-usage.spec.mjs",
+        "name": "单企业权威诊断只读切换与未知状态 390",
+        "passed": true,
+        "issue": null
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 1440",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "tenant-subscription-operations.spec.mjs",
+        "name": "到期原套餐按当前报价创建独立新周期 390",
+        "passed": false,
+        "issue": "Error: expect(locator).toContainText(expected) failed"
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 冻结版本撤销确认可取消，重复确认只发送一次",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "reporting 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 冻结版本撤销确认可取消，重复确认只发送一次",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "version-grants-lifecycle.spec.mjs",
+        "name": "printing 关闭授权弹窗忽略迟到失败，再打开仍能读取",
+        "passed": false,
+        "issue": "Error: locator.click: Test timeout of 60000ms exceeded."
+      },
+      {
+        "file": "webhook-subscriptions.spec.mjs",
+        "name": "订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见",
+        "passed": true,
+        "issue": null
+      }
+    ]
+  },
+  "finalWorkflowRecovery": {
+    "selected": 54,
+    "passed": 8,
+    "failed": 46,
+    "byFile": [
+      {
+        "file": "WorkflowDefinitionsView.recovery.test.ts",
+        "failed": 22
+      },
+      {
+        "file": "WorkflowFormsView.recovery.test.ts",
+        "failed": 24
+      }
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "release": "20261212-admin-ux-r10",
+  "formalUnsavedClickPrevented": true,
+  "formalInitialPublish": 200,
+  "priorVersionTitleOnlyRepublish": 409,
+  "archivedDefinitionActionCounts": [
+    [
+      "qa.ux.guard.1212",
+      0
+    ],
+    [
+      "qa.ux.r10.live.1212",
+      0
+    ]
+  ],
+  "formArchived": true,
+  "requests": [
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/01a26991-fcea-77ad-81b9-b75887b60095/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a26991-fcea-77ad-81b9-b75887b60095/publish",
+      200
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/01a26991-fcea-77ad-81b9-b75887b60095/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a26991-fcea-77ad-81b9-b75887b60095/publish",
+      409
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/01a26995-f106-7756-ba52-15962e14dced/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a26995-f106-7756-ba52-15962e14dced/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a26995-f106-7756-ba52-15962e14dced/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/01a26991-fcea-77ad-81b9-b75887b60095/status",
+      200
+    ]
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "downloadBytes": 37,
+  "previewMatchesDownload": true,
+  "mobileFits": true,
+  "desktopMatches": true,
+  "events": [
+    [
+      "recycle-bin",
+      200
+    ],
+    [
+      "restore",
+      200
+    ],
+    [
+      "01a26926-4760-7d39-9e2e-34b2b9297f99",
+      200
+    ],
+    [
+      "publish",
+      200
+    ],
+    [
+      "shares",
+      201
+    ],
+    [
+      "status",
+      409
+    ],
+    [
+      "shares",
+      200
+    ],
+    [
+      "status",
+      200
+    ],
+    [
+      "01a26926-4760-7d39-9e2e-34b2b9297f99",
+      200
+    ],
+    [
+      "archive",
+      200
+    ],
+    [
+      "01a26926-4760-7d39-9e2e-34b2b9297f99",
+      200
+    ],
+    [
+      "delete",
+      200
+    ],
+    [
+      "recycle-bin",
+      200
+    ]
+  ],
+  "revoked": true,
+  "returnedToBin": true,
+  "revocationVerified": true
+}

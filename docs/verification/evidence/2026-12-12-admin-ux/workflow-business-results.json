@@ -1,0 +1,180 @@
+{
+  "release": "20261212-admin-ux-r7",
+  "tenantEntitlement": {
+    "catalog": 200,
+    "prior": 200,
+    "binding": 200,
+    "code": "feature.workflow",
+    "expires": "2026-12-12T09:27:00.978Z"
+  },
+  "tenant": {
+    "businessId": "QA-UX-TENANT-1212",
+    "memberHistory": "驳回",
+    "rejectResponse": 200,
+    "archivedAssets": true,
+    "instanceStatus": "已驳回"
+  },
+  "host": {
+    "businessId": "QA-UX-APPROVE-1212",
+    "memberHistory": "同意",
+    "instanceStatus": "已完成",
+    "archivedAssets": true
+  },
+  "requests": [
+    [
+      "POST",
+      "/api/v1/workflow/forms",
+      422
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/{id}/design-asset",
+      200
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/{id}/design-asset",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      409
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      409
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/{id}/design-asset",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/{id}/draft",
+      200
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/{id}/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/{id}/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/instances",
+      201
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/todos/{id}/transfer",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/{id}/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/{id}/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/{id}/design-asset",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      400
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/forms/{id}/design-asset",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions",
+      201
+    ],
+    [
+      "PUT",
+      "/api/v1/workflow/definitions/{id}/draft",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/{id}/publish",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/instances",
+      201
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/todos/{id}/transfer",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/definitions/{id}/status",
+      200
+    ],
+    [
+      "POST",
+      "/api/v1/workflow/forms/{id}/status",
+      200
+    ]
+  ]
+}

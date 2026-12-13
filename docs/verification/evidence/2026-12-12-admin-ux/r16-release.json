@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-12",
+  "frontend": {
+    "release": "20261212-admin-ux-r16",
+    "prior": "/srv/fullnet/releases/20261212-admin-ux-r15/frontend",
+    "base": "466bfedd360ad02f8a7fc982537fec2cb85207a4",
+    "entrySha256": "4b7148e26f841e5e1f27b993e8494977e2ddb74067026da9469ff407e2922dbf",
+    "archiveSha256": "dec6ce5c858ef62d4eae07f1b8ce2f55d1326417e32977f35cebed331694df35",
+    "runtime": "5c920a3ae3e58591343602bacfc6bf0505fc9d6f65ae26795352acd41bcadd7c",
+    "changesSincePrior": {
+      "ui/admin/src/views/WorkflowDefinitionsView.vue": "5d768333c943175b2b8a64e56edcd10ba94a0339ad6fd17a5c256eb753cd9c0f",
+      "ui/admin/src/views/WorkflowFormsView.vue": "c432c629c03b272411c9f2dbb201776cfff2629071643b16136fc9aa10b8074b",
+      "ui/admin/src/views/AiAgentToolsView.vue": "2c0c0224c150231df1e69010c411838d2fcd7006fa86600be864fa95525ab001",
+      "ui/admin/src/views/HostJobExecutionsView.vue": "3337081d5d1f6d2f180a053cbacd606358819bc5f95a92ac01a458438e5a3214",
+      "ui/admin/src/views/DocumentPermissionsView.vue": "567363252d69427740ea2a14c6828800017acbefbcf06e4c0062d68f1ee8cac2"
+    },
+    "staticTestsPassed": 62,
+    "componentAndApiTestsPassed": 58
+  },
+  "api": {
+    "status": "packed",
+    "role": "api",
+    "manifestDigest": "sha256:7de73fc5404951bc1c572b533668d977d074d9a660bd88c924a73cc8783ef39f",
+    "baseManifestDigest": "sha256:0b7f17dd4d227be6abc602c9b14e68dbd372b450977c7bd19ea457b17ea72e94",
+    "archiveSha256": "sha256:dd650dcf9ff2fa945cddda46424f6a9c23f30bf85912b3d7cb5a546d7a56fe5d",
+    "release": "20261212-agent-audit-r1",
+    "previous": "20261212-public-key-r1",
+    "backup": "20261212T113103Z-5nwCp1/COMPLETE",
+    "ready": 2,
+    "desired": 2,
+    "sqlSourceSha256": "cce1766bebe297cc08b4d684101bb8b73aed1ec76742a1300678cac67d550e1c",
+    "migration": false
+  },
+  "worker": {
+    "release": "20261211-update",
+    "ready": 2,
+    "desired": 2
+  },
+  "migrator": {
+    "release": "20261212-workflow-publish-r1",
+    "job": "fullnet-migrator-fullnet-migrator-14",
+    "status": "Complete",
+    "imageDigest": "sha256:e4d1373bcca4b060a11da940e7304af07fdee60f4d09e6899753ce3b4b042244",
+    "priorEntriesReused": 306,
+    "pairedDatabaseTests": 2,
+    "backup": "20261212T093858Z-yNXW0N/COMPLETE",
+    "pendingBefore": [
+      "380_WorkflowDefinitionPublicationIdentity.sql"
+    ],
+    "appliedJournalCount": 1,
+    "uniqueIndexKey": [
+      "DefinitionId",
+      "ContentHash",
+      "FormVersionId",
+      "PublicationTitleHash"
+    ]
+  }
+}

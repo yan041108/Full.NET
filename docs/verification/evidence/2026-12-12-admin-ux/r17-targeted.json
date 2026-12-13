@@ -1,0 +1,107 @@
+{
+  "search": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/platform/host-dashboard-summary",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ai/knowledge-bases/:id/documents",
+        200
+      ]
+    ],
+    "errors": 0,
+    "disabled": true,
+    "checks": [
+      {
+        "width": 390,
+        "overflow": 0,
+        "hintVisible": true
+      },
+      {
+        "width": 1440,
+        "overflow": 0,
+        "hintVisible": true
+      }
+    ],
+    "violations": [],
+    "done": true
+  },
+  "requests": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/data-approvals/requests",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/data-approvals/scenarios",
+        200
+      ]
+    ],
+    "errors": 0,
+    "disabled": true,
+    "checks": [
+      {
+        "width": 390,
+        "overflow": 0,
+        "hintVisible": true
+      },
+      {
+        "width": 1440,
+        "overflow": 0,
+        "hintVisible": true
+      }
+    ],
+    "violations": [],
+    "staleFieldCount": 0,
+    "done": true
+  },
+  "scenarios": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/data-approvals/scenarios",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/workflow/definitions",
+        200
+      ]
+    ],
+    "errors": 0,
+    "count": 2,
+    "checks": [
+      {
+        "width": 390,
+        "overflow": 0,
+        "hintVisible": true
+      },
+      {
+        "width": 1440,
+        "overflow": 0,
+        "hintVisible": true
+      }
+    ],
+    "violations": [
+      "color-contrast"
+    ],
+    "disabled": true,
+    "resetOnSwitch": true,
+    "done": true
+  }
+}

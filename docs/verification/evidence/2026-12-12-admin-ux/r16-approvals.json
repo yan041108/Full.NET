@@ -1,0 +1,66 @@
+{
+  "approvals": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/platform/host-dashboard-summary",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/data-approvals/scenarios",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/data-approvals/requests",
+        200
+      ],
+      [
+        "POST",
+        "/api/v1/data-approvals/requests",
+        400
+      ]
+    ],
+    "errors": 0,
+    "alert": 0,
+    "done": true
+  },
+  "scenarios": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/data-approvals/scenarios",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/workflow/definitions",
+        200
+      ]
+    ],
+    "errors": 0,
+    "count": 2,
+    "versionDisabled": true,
+    "canSave": true,
+    "done": true
+  },
+  "ocr": {
+    "events": [
+      [
+        "GET",
+        "/api/v1/ocr/provider-configs/paddle_ocr_id_card",
+        200
+      ],
+      [
+        "GET",
+        "/api/v1/ocr/provider-configs/paddle_ocr_id_card",
+        200
+      ]
+    ],
+    "errors": 0,
+    "restored": true,
+    "canTest": true,
+    "done": true
+  }
+}
