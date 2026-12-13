@@ -4063,6 +4063,11 @@ export interface ImportAdministrativeRegionRemovedSummary {
   readonly name: string;
 }
 
+export interface ImportAdministrativeRegionsApplyRequest {
+  readonly dataset: ImportAdministrativeRegionsRequest;
+  readonly previewToken: string;
+}
+
 export interface ImportAdministrativeRegionsApplyResponse {
   readonly addedCount: number;
   readonly manifest: AdministrativeRegionDatasetManifestResponse;
@@ -4073,6 +4078,7 @@ export interface ImportAdministrativeRegionsApplyResponse {
 
 export interface ImportAdministrativeRegionsPreviewResponse {
   readonly added: Array<ImportAdministrativeRegionAddedSummary>;
+  readonly previewToken: string;
   readonly removed: Array<ImportAdministrativeRegionRemovedSummary>;
   readonly skippedCount: number;
   readonly updated: Array<ImportAdministrativeRegionUpdatedSummary>;

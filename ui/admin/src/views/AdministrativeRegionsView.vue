@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref, shallowRef } from 'vue';
 import {
   ElAlert,
   ElButton,
@@ -11,6 +11,7 @@ import {
   ElMessage,
   ElMessageBox,
   ElOption,
+  ElPagination,
   ElRadio,
   ElRadioGroup,
   ElSelect,
@@ -37,6 +38,7 @@ import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vu
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
 import AdministrativeRegionCascader from '../components/AdministrativeRegionCascader.vue';
 import PermissionGate from '../components/PermissionGate.vue';
+import { useHostOperationScope } from '../composables/useHostOperationScope';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -60,12 +62,14 @@ interface TreeRow extends AdministrativeRegionChild {
 
 const session = useSessionStore();
 const { t, locale } = useAdminI18n();
-const inHostContext = computed(() => !session.currentUser?.tenantId);
+const importPermission = 'regions.administrative_regions.import';
+const canImport = computed(() => canRead.value && session.can(importPermission));
+const datasetKey = ref('china.administrative');
 const treeRows = ref<TreeRow[]>([]);
 const treeGeneration = ref(0);
 let treeController = new AbortController();
-onBeforeUnmount(() => treeController.abort());
 const manifest = ref<AdministrativeRegionDatasetManifest | null>(null);
+const manifestUnavailable = ref(false);
 const loading = ref(false);
 const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
@@ -84,8 +88,46 @@ const editorForm = reactive({
 });
 const fieldErrors = reactive({ code: '', name: '', level: '' });
 const importOpen = ref(false);
-const importPreview = ref<ImportAdministrativeRegionsPreview | null>(null);
-const importPayload = ref<ImportAdministrativeRegionsRequest | null>(null);
+const importPreview = shallowRef<ImportAdministrativeRegionsPreview | null>(null);
+const importChanged = ref(false);
+const importPage = ref(1);
+const importPageSize = 20;
+const importFieldLabels = {
+  name: 'administrativeRegions.fieldName', shortName: 'administrativeRegions.shortName',
+  mergerName: 'administrativeRegions.mergerName', zipCode: 'administrativeRegions.zipCode',
+  cityCode: 'administrativeRegions.cityCode', level: 'administrativeRegions.fieldLevel',
+  regionType: 'administrativeRegions.fieldRegionType', pinYin: 'administrativeRegions.pinYin',
+  longitude: 'administrativeRegions.longitude', latitude: 'administrativeRegions.latitude',
+  displayOrder: 'administrativeRegions.displayOrder', parentCode: 'administrativeRegions.parentCode'
+} as const;
+
+function fieldLabel(field: string): string {
+  return Object.hasOwn(importFieldLabels, field) ? t(importFieldLabels[field as keyof typeof importFieldLabels]) : field;
+}
+
+// 先展示会移除的记录。大数据集只渲染当前页，避免在弹窗内一次创建整棵树的表格行。
+const importCount = computed(() => {
+  const diff = importPreview.value;
+  return diff ? diff.removed.length + diff.updated.length + diff.added.length : 0;
+});
+const visibleImportRows = computed(() => {
+  const diff = importPreview.value;
+  if (!diff) return [];
+  const offset = (importPage.value - 1) * importPageSize;
+  function slice<T>(rows: T[], preceding: number): T[] {
+    return rows.slice(Math.max(0, offset - preceding), Math.max(0, offset + importPageSize - preceding));
+  }
+  return [
+    ...slice(diff.removed, 0).map(row => ({ ...row, action: t('administrativeRegions.removed'), detail: '—' })),
+    ...slice(diff.updated, diff.removed.length).map(row => ({
+      ...row, action: t('administrativeRegions.updated'), detail: row.changedFields.map(fieldLabel).join(locale.value === 'zh-CN' ? '、' : ', ')
+    })),
+    ...slice(diff.added, diff.removed.length + diff.updated.length).map(row => ({
+      ...row, action: t('administrativeRegions.added'), detail: t('administrativeRegions.fieldLevel') + ' ' + row.level
+    }))
+  ];
+});
+const importPayload = shallowRef<ImportAdministrativeRegionsRequest | null>(null);
 const importMergeMode = ref<'merge' | 'replace'>('merge');
 const cascaderDemo = ref<string[]>([]);
 
@@ -101,6 +143,7 @@ const {
 } = useArtCrudTableLayout();
 
 const manifestLabel = computed(() => {
+  if (manifestUnavailable.value) return t('administrativeRegions.manifestUnavailable');
   if (!manifest.value) {
     return t('administrativeRegions.manifestEmpty');
   }
@@ -112,16 +155,34 @@ const manifestLabel = computed(() => {
 
 watchLoading(loading);
 
-onMounted(() => {
-  if (inHostContext.value) {
-    void load();
-  }
-});
+// 页面维护权限与数据读取权限独立。仅获准新增的维护员可以创建根节点，无权读取树。
+const scope = useHostOperationScope(session, 'regions.administrative_regions.manage', () => {
+  treeController.abort();
+  treeGeneration.value++;
+  treeRows.value = [];
+  cascaderDemo.value = [];
+  datasetKey.value = 'china.administrative';
+  manifest.value = null;
+  manifestUnavailable.value = false;
+  problem.value = undefined;
+  loading.value = false;
+  changing.value = false;
+  editorOpen.value = false;
+  editingRegion.value = null;
+  editorParentId.value = null;
+  Object.assign(editorForm, { code: '', name: '', level: 1, displayOrder: 100, regionType: '', remark: '' });
+  clearFieldErrors();
+  importMergeMode.value = 'merge';
+  closeImport();
+}, load);
+const { inHostContext, canRead: canManage } = scope;
+const canRead = computed(() => canManage.value && session.can('regions.administrative_regions.read'));
+
 
 async function load(): Promise<void> {
-  if (!inHostContext.value) {
-    return;
-  }
+  if (!canRead.value) return;
+  const request = scope.begin('regions.administrative_regions.read');
+  if (!request) return;
   treeController.abort();
   treeController = new AbortController();
   const generation = ++treeGeneration.value;
@@ -130,24 +191,26 @@ async function load(): Promise<void> {
   loading.value = true;
   problem.value = undefined;
   try {
-    const [roots, latestManifest] = await Promise.all([
+    // 版本清单与树是独立读取，清单异常时保留仍可使用的区域树。
+    const [roots, latestManifest] = await Promise.allSettled([
       listAdministrativeRegionChildren(undefined, signal),
-      getLatestAdministrativeRegionDatasetManifest(undefined, signal)
+      getLatestAdministrativeRegionDatasetManifest(datasetKey.value, signal)
     ]);
     if (generation !== treeGeneration.value || signal.aborted) return;
-    treeRows.value = roots;
-    manifest.value = latestManifest;
-  } catch (error: unknown) {
-    if (generation === treeGeneration.value && !signal.aborted) problem.value = resolveProblem(error);
+    manifestUnavailable.value = latestManifest.status === 'rejected';
+    manifest.value = latestManifest.status === 'fulfilled' ? latestManifest.value : null;
+    if (roots.status === 'fulfilled') treeRows.value = roots.value;
+    else problem.value = resolveProblem(roots.reason);
   } finally {
     if (generation === treeGeneration.value) loading.value = false;
+    request.finish();
   }
 }
 
 async function loadChildren(row: TreeRow, _node: unknown, resolve: (rows: TreeRow[]) => void): Promise<void> {
   const generation = treeGeneration.value;
   const signal = treeController.signal;
-  if (!inHostContext.value) { resolve([]); return; }
+  if (!canRead.value) { resolve([]); return; }
   try {
     const children = await listAdministrativeRegionChildren(row.id, signal);
     // 刷新会重建表格并取消旧请求，迟到的展开结果不得写入新一代树。
@@ -159,6 +222,7 @@ async function loadChildren(row: TreeRow, _node: unknown, resolve: (rows: TreeRo
 }
 
 function openCreate(parentId: string | null = null): void {
+  if (changing.value || !canManage.value || (parentId && !canRead.value) || !session.can('regions.administrative_regions.create')) return;
   editorMode.value = 'create';
   editingRegion.value = null;
   editorParentId.value = parentId;
@@ -173,9 +237,14 @@ function openCreate(parentId: string | null = null): void {
 }
 
 async function openEdit(row: TreeRow): Promise<void> {
+  if (changing.value || !canRead.value) return;
+  const generation = treeGeneration.value;
+  const request = scope.begin('regions.administrative_regions.update');
+  if (!request) return;
   changing.value = true;
   try {
-    const region = await getAdministrativeRegion(row.id);
+    const region = await getAdministrativeRegion(row.id, request.signal);
+    if (!request.current() || generation !== treeGeneration.value) return;
     editorMode.value = 'edit';
     editingRegion.value = region;
     editorParentId.value = region.parentId;
@@ -188,9 +257,10 @@ async function openEdit(row: TreeRow): Promise<void> {
     clearFieldErrors();
     editorOpen.value = true;
   } catch (error: unknown) {
-    problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    if (request.current()) problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
@@ -211,7 +281,7 @@ function validateEditor(): boolean {
     fieldErrors.name = t('administrativeRegions.nameRequired');
     valid = false;
   }
-  if (editorForm.level < 1 || editorForm.level > 5) {
+  if (!Number.isInteger(editorForm.level) || editorForm.level < 1 || editorForm.level > 5) {
     fieldErrors.level = t('administrativeRegions.levelInvalid');
     valid = false;
   }
@@ -219,9 +289,10 @@ function validateEditor(): boolean {
 }
 
 async function submitEditor(): Promise<void> {
-  if (!validateEditor()) {
-    return;
-  }
+  if (!canManage.value || changing.value || !editorOpen.value || !validateEditor()) return;
+  const request = scope.begin(editorMode.value === 'create'
+    ? 'regions.administrative_regions.create' : 'regions.administrative_regions.update');
+  if (!request) return;
   changing.value = true;
   try {
     if (editorMode.value === 'create') {
@@ -233,107 +304,182 @@ async function submitEditor(): Promise<void> {
         displayOrder: editorForm.displayOrder,
         regionType: editorForm.regionType.trim() || null,
         remark: editorForm.remark.trim() || null
-      });
+      }, request.signal);
+      if (!request.current()) return;
       ElMessage.success(t('administrativeRegions.createSuccess'));
     } else if (editingRegion.value) {
-      await updateAdministrativeRegion(editingRegion.value.id, {
-        parentId: editingRegion.value.parentId,
+      // 编辑器仅暴露部分字段，完整 PUT 必须保留同一修订中的地理与检索信息。
+      const original = editingRegion.value;
+      await updateAdministrativeRegion(original.id, {
+        parentId: original.parentId,
+        shortName: original.shortName,
+        mergerName: original.mergerName,
+        zipCode: original.zipCode,
+        cityCode: original.cityCode,
+        pinYin: original.pinYin,
+        longitude: original.longitude,
+        latitude: original.latitude,
         name: editorForm.name.trim(),
         level: editorForm.level,
         displayOrder: editorForm.displayOrder,
         regionType: editorForm.regionType.trim() || null,
         remark: editorForm.remark.trim() || null,
-        version: editingRegion.value.version
-      });
+        version: original.version
+      }, request.signal);
+      if (!request.current()) return;
       ElMessage.success(t('administrativeRegions.updateSuccess'));
     }
     editorOpen.value = false;
     await load();
   } catch (error: unknown) {
-    problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    if (request.current()) problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
 async function confirmDelete(row: TreeRow): Promise<void> {
+  if (!canRead.value || changing.value) return;
+  const generation = treeGeneration.value;
+  const request = scope.begin('regions.administrative_regions.delete');
+  if (!request) return;
+  changing.value = true;
   try {
+    const region = await getAdministrativeRegion(row.id, request.signal);
+    if (!request.current() || generation !== treeGeneration.value) return;
     await ElMessageBox.confirm(
-      t('administrativeRegions.confirmDelete', { name: row.name }),
+      t('administrativeRegions.confirmDelete', { name: region.name }),
       t('administrativeRegions.delete'),
       { type: 'warning' }
     );
-  } catch {
-    return;
-  }
-  changing.value = true;
-  try {
-    const region = await getAdministrativeRegion(row.id);
-    await deleteAdministrativeRegion(region.id, region.version);
+    if (!request.current() || generation !== treeGeneration.value) return;
+    await deleteAdministrativeRegion(row.id, region.version, request.signal);
+    if (!request.current()) return;
     ElMessage.success(t('administrativeRegions.deleteSuccess'));
     await load();
   } catch (error: unknown) {
-    problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    if (error === 'cancel' || error === 'close') return;
+    if (request.current()) problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
+function closeImport(): void {
+  importChanged.value = false;
+  importPage.value = 1;
+  importOpen.value = false;
+  importPreview.value = null;
+  importPayload.value = null;
+}
+
 async function handleImportFile(uploadFile: UploadFile): Promise<void> {
-  if (!uploadFile.raw) {
-    return;
-  }
-  const text = await uploadFile.raw.text();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    ElMessage.error(t('administrativeRegions.importInvalidJson'));
-    return;
-  }
-  if (!isImportFilePayload(parsed)) {
-    ElMessage.error(t('administrativeRegions.importInvalidShape'));
-    return;
-  }
-  const payload: ImportAdministrativeRegionsRequest = {
-    datasetKey: parsed.datasetKey ?? 'china.administrative',
-    datasetVersion: parsed.datasetVersion ?? `import.${new Date().toISOString().slice(0, 10)}`,
-    sourceDigest: parsed.sourceDigest ?? `sha256:${await digestText(text)}`,
-    mergeMode: importMergeMode.value,
-    items: parsed.items
-  };
+  if (!uploadFile.raw || !canImport.value || changing.value || loading.value || importOpen.value) return;
+  const request = scope.begin(importPermission);
+  if (!request) return;
+  // 从读取文件开始固定操作模式，解析和摘要期间也不能用另一个文件覆盖本次预览。
+  const mergeMode = importMergeMode.value;
   changing.value = true;
+  problem.value = undefined;
   try {
-    importPreview.value = await previewAdministrativeRegionImport(payload);
+    const text = await uploadFile.raw.text();
+    if (!request.current()) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      ElMessage.error(t('administrativeRegions.importInvalidJson'));
+      return;
+    }
+    if (!isImportFilePayload(parsed)) {
+      ElMessage.error(t('administrativeRegions.importInvalidShape'));
+      return;
+    }
+    const version = typeof parsed.datasetVersion === 'string'
+      ? parsed.datasetVersion.split('.').map(segment => segment.trim()).join('.') : '';
+    // 与 DatasetVersionSortKey 对齐，不能用不合法的日期标签代替数据来源的版本。
+    if (!/^\d{1,3}(?:\.\d{1,3}){0,3}$/.test(version)) {
+      ElMessage.error(t('administrativeRegions.importVersionRequired'));
+      return;
+    }
+    const payload: ImportAdministrativeRegionsRequest = {
+      datasetKey: parsed.datasetKey?.trim() || 'china.administrative',
+      datasetVersion: version,
+      sourceDigest: parsed.sourceDigest?.trim() || `sha256:${await digestText(text)}`,
+      mergeMode,
+      items: parsed.items
+    };
+    if (!request.current()) return;
+    const preview = await previewAdministrativeRegionImport(payload, request.signal);
+    if (!request.current()) return;
+    importPreview.value = preview;
     importPayload.value = payload;
     importOpen.value = true;
   } catch (error: unknown) {
-    problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    if (request.current()) problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
 async function applyImport(): Promise<void> {
-  if (!importPayload.value) {
-    return;
-  }
+  const payload = importPayload.value;
+  const reviewed = importPreview.value;
+  if (!canImport.value || changing.value || !importOpen.value || !payload || !reviewed) return;
+  const request = scope.begin(importPermission);
+  if (!request) return;
   changing.value = true;
+  problem.value = undefined;
   try {
-    const result = await applyAdministrativeRegionImport(importPayload.value);
+    // 只提交用户已核对的令牌。服务端拒绝过期预览时只刷新明细，必须再次人工确认。
+    const result = await applyAdministrativeRegionImport({
+      dataset: payload, previewToken: reviewed.previewToken
+    }, request.signal).catch(async (error: unknown) => {
+      if (!isFullNetProblemDetails(error) || error.status !== 409
+        || error.code !== 'regions.administrative_region_concurrency_conflict') throw error;
+      const stillReviewing = () => request.current() && importOpen.value
+        && importPayload.value === payload && importPreview.value === reviewed;
+      if (!stillReviewing()) return;
+      const latest = await previewAdministrativeRegionImport(payload, request.signal);
+      if (!stillReviewing()) return;
+      importPreview.value = latest;
+      importChanged.value = true;
+      importPage.value = 1;
+    });
+    if (!result) return;
+    if (!request.current()) return;
+    datasetKey.value = payload.datasetKey;
+    closeImport();
+    await load();
+    if (!request.current()) return;
+    // 仅在独立查询读到本次回执对应的最新清单后确认成功，回读异常不能引导重复提交。
+    if (result.addedCount !== reviewed.added.length || result.updatedCount !== reviewed.updated.length
+      || result.removedCount !== reviewed.removed.length || result.skippedCount !== reviewed.skippedCount
+      || result.manifest.recordCount !== payload.items.length - reviewed.skippedCount
+      || manifest.value?.recordCount !== result.manifest.recordCount
+      || result.manifest.datasetKey !== payload.datasetKey || result.manifest.datasetVersion !== payload.datasetVersion
+      || result.manifest.sourceDigest !== payload.sourceDigest || manifest.value?.id !== result.manifest.id
+      || manifest.value.datasetKey !== payload.datasetKey || manifest.value.datasetVersion !== payload.datasetVersion
+      || manifest.value.sourceDigest !== payload.sourceDigest) {
+      ElMessage.warning(t('administrativeRegions.importReadbackPending'));
+      return;
+    }
     ElMessage.success(t('administrativeRegions.importSuccess', {
       added: result.addedCount,
       updated: result.updatedCount,
       removed: result.removedCount
     }));
-    importOpen.value = false;
-    importPreview.value = null;
-    importPayload.value = null;
-    await load();
   } catch (error: unknown) {
-    problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    if (request.current()) {
+      closeImport();
+      problem.value = resolveProblem(error, 'administrativeRegions.operationFailed');
+    }
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
@@ -353,14 +499,18 @@ function isImportFilePayload(value: unknown): value is {
 } {
   return typeof value === 'object'
     && value !== null
-    && 'items' in value
-    && Array.isArray((value as { items?: unknown }).items);
+    && (!('datasetKey' in value) || typeof value.datasetKey === 'string')
+    && (!('sourceDigest' in value) || typeof value.sourceDigest === 'string')
+    && 'items' in value && Array.isArray(value.items) && value.items.length > 0;
 }
 
 function resolveProblem(
   error: unknown,
   fallbackKey: 'administrativeRegions.loadFailed' | 'administrativeRegions.operationFailed' = 'administrativeRegions.loadFailed'
 ): FullNetProblemDetails {
+  if (isFullNetProblemDetails(error) && error.code === 'regions.administrative_region_dataset_version_exists') {
+    return { ...error, title: t('administrativeRegions.versionExists') };
+  }
   return isFullNetProblemDetails(error)
     ? error
     : { status: 500, code: 'client.administrative_region_failed', title: t(fallbackKey) };
@@ -392,15 +542,15 @@ function formatDateTime(value: string): string {
       <span>{{ problem.title }}</span>
     </div>
 
-    <el-card v-if="inHostContext" class="administrative-regions-manifest" shadow="never">
-      <p>{{ manifestLabel }}</p>
+    <el-card v-if="canRead && !loading" class="administrative-regions-manifest" shadow="never">
+      <p><span translate="no">{{ datasetKey }}</span> · {{ manifestLabel }}</p>
       <p v-if="manifest" class="administrative-regions-manifest__meta">
         {{ t('administrativeRegions.manifestAppliedAt') }}:
         {{ formatDateTime(manifest.appliedAtUtc) }}
       </p>
     </el-card>
 
-    <el-card v-if="inHostContext" class="art-table-card" shadow="never">
+    <el-card v-if="canManage" class="art-table-card" shadow="never">
       <div ref="tableMainRef" class="art-crud-table-main">
         <ArtTableHeader
           v-model:table-size="tableSize"
@@ -418,18 +568,20 @@ function formatDateTime(value: string): string {
                 type="primary"
                 plain
                 :icon="Plus"
+                :disabled="changing || loading"
                 data-testid="administrative-regions-action-create"
                 @click="openCreate()"
               >
                 {{ t('administrativeRegions.addRegion') }}
               </el-button>
             </PermissionGate>
-            <PermissionGate code="regions.administrative_regions.import">
-              <el-radio-group v-model="importMergeMode" size="small" class="administrative-regions-import-mode">
+            <PermissionGate v-if="canImport" code="regions.administrative_regions.import">
+              <el-radio-group v-model="importMergeMode" :disabled="changing || importOpen" size="small" class="administrative-regions-import-mode">
                 <el-radio value="merge">{{ t('administrativeRegions.importMerge') }}</el-radio>
                 <el-radio value="replace">{{ t('administrativeRegions.importReplace') }}</el-radio>
               </el-radio-group>
               <el-upload
+                :disabled="changing || loading || importOpen"
                 :auto-upload="false"
                 :show-file-list="false"
                 accept="application/json,.json"
@@ -444,7 +596,7 @@ function formatDateTime(value: string): string {
           </template>
         </ArtTableHeader>
 
-        <div class="art-table" :class="{ 'is-empty': treeRows.length === 0 }">
+        <div v-if="canRead" class="art-table" :class="{ 'is-empty': treeRows.length === 0 }">
           <el-table
             v-loading="loading"
             :key="treeGeneration"
@@ -472,26 +624,29 @@ function formatDateTime(value: string): string {
                   <PermissionGate code="regions.administrative_regions.create">
                     <ArtTableActionButton
                       type="add"
+                      :title="t('administrativeRegions.addChild')"
+                      :disabled="changing || loading"
                       test-id="administrative-regions-add-child"
                       @click="openCreate(row.id)"
                     />
                   </PermissionGate>
                   <PermissionGate code="regions.administrative_regions.update">
-                    <ArtTableActionButton type="edit"
+                    <ArtTableActionButton
+                      type="edit"
+                      :title="t('administrativeRegions.edit')"
+                      :disabled="changing || loading"
                       test-id="administrative-regions-edit"
                       @click="openEdit(row)"
-                    >
-                      {{ t('administrativeRegions.edit') }}
-                    </ArtTableActionButton>
+                    />
                   </PermissionGate>
                   <PermissionGate code="regions.administrative_regions.delete">
                     <ArtTableActionButton
                       type="delete"
+                      :title="t('administrativeRegions.delete')"
+                      :disabled="changing || loading"
                       test-id="administrative-regions-delete"
                       @click="confirmDelete(row)"
-                    >
-                      {{ t('administrativeRegions.delete') }}
-                    </ArtTableActionButton>
+                    />
                   </PermissionGate>
                 </ArtTableActionGroup>
               </template>
@@ -501,7 +656,7 @@ function formatDateTime(value: string): string {
       </div>
     </el-card>
 
-    <el-card class="administrative-regions-cascader-demo" shadow="never">
+    <el-card v-if="canRead" class="administrative-regions-cascader-demo" shadow="never">
       <template #header>{{ t('administrativeRegions.cascaderDemoTitle') }}</template>
       <AdministrativeRegionCascader
         v-model="cascaderDemo"
@@ -540,7 +695,10 @@ function formatDateTime(value: string): string {
     </ArtFormDialog>
 
     <ArtFormDialog
-      v-model:open="importOpen"
+      v-if="canImport"
+      :open="importOpen"
+      width="min(580px, calc(100vw - 32px))"
+      @update:open="closeImport"
       :title="t('administrativeRegions.importPreviewTitle')"
       :confirm-label="t('administrativeRegions.importApply')"
       :saving="changing"
@@ -548,15 +706,23 @@ function formatDateTime(value: string): string {
       @confirm="applyImport"
     >
       <div v-if="importPreview" class="administrative-regions-import-preview" data-testid="administrative-regions-import-preview">
+        <el-alert v-if="importChanged" type="warning" :closable="false" :title="t('administrativeRegions.diffChanged')" />
+        <p v-if="importPayload">
+          <strong>{{ t(importPayload.mergeMode === 'replace' ? 'administrativeRegions.importReplace' : 'administrativeRegions.importMerge') }}</strong>
+          <span translate="no"> · {{ importPayload.datasetKey }} · {{ importPayload.datasetVersion }}</span>
+        </p>
         <p>{{ t('administrativeRegions.importAdded', { count: importPreview.added.length }) }}</p>
         <p>{{ t('administrativeRegions.importUpdated', { count: importPreview.updated.length }) }}</p>
         <p>{{ t('administrativeRegions.importRemoved', { count: importPreview.removed.length }) }}</p>
         <p>{{ t('administrativeRegions.importSkipped', { count: importPreview.skippedCount }) }}</p>
-        <el-table :data="importPreview.added" size="small" max-height="160">
-          <el-table-column prop="code" :label="t('administrativeRegions.fieldCode')" />
+        <el-table v-if="importCount" :data="visibleImportRows" size="small" max-height="280">
+          <el-table-column prop="action" :label="t('administrativeRegions.changeKind')" width="82" />
+          <el-table-column prop="code" :label="t('administrativeRegions.fieldCode')" width="110" />
           <el-table-column prop="name" :label="t('administrativeRegions.fieldName')" />
-          <el-table-column prop="level" :label="t('administrativeRegions.fieldLevel')" width="80" />
+          <el-table-column prop="detail" :label="t('administrativeRegions.changeDetail')" min-width="130" />
         </el-table>
+        <el-pagination v-if="importCount > importPageSize" v-model:current-page="importPage" layout="prev, pager, next"
+          :disabled="changing" :pager-count="5" :page-size="importPageSize" :total="importCount" />
       </div>
     </ArtFormDialog>
   </section>

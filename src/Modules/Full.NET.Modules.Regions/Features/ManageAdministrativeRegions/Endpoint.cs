@@ -207,13 +207,14 @@ internal static class Endpoint
         })
         .WithName("regionsPreviewAdministrativeRegionImport")
         .Produces<ImportAdministrativeRegionsPreviewResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(RegionsPermissions.Import));
 
         group.MapPost("/import/apply", async (
-            ImportAdministrativeRegionsRequest request,
+            ImportAdministrativeRegionsApplyRequest request,
             AdministrativeRegionImportService service,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -230,6 +231,7 @@ internal static class Endpoint
         })
         .WithName("regionsApplyAdministrativeRegionImport")
         .Produces<ImportAdministrativeRegionsApplyResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)

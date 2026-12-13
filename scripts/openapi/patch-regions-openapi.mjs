@@ -181,7 +181,8 @@ doc.paths['/api/v1/regions/administrative-regions/import/preview'] = {
       },
       400: { description: 'Bad Request', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
       401: { description: 'Unauthorized', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
-      403: { description: 'Forbidden', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } }
+      403: { description: 'Forbidden', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
+      409: { description: 'Conflict', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } }
     },
     tags: [tag]
   })
@@ -192,7 +193,7 @@ doc.paths['/api/v1/regions/administrative-regions/import/apply'] = {
     operationId: 'regionsApplyAdministrativeRegionImport',
     requestBody: {
       required: true,
-      content: { 'application/json': { schema: ref('ImportAdministrativeRegionsRequest') } }
+      content: { 'application/json': { schema: ref('ImportAdministrativeRegionsApplyRequest') } }
     },
     responses: {
       200: {
@@ -201,7 +202,8 @@ doc.paths['/api/v1/regions/administrative-regions/import/apply'] = {
       },
       400: { description: 'Bad Request', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
       401: { description: 'Unauthorized', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
-      403: { description: 'Forbidden', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } }
+      403: { description: 'Forbidden', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } },
+      409: { description: 'Conflict', content: { 'application/problem+json': { schema: ref('ProblemDetails') } } }
     },
     tags: [tag]
   })
@@ -337,9 +339,19 @@ const schemas = {
       items: { type: 'array', items: ref('ImportAdministrativeRegionItem') }
     }
   },
+  ImportAdministrativeRegionsApplyRequest: {
+    type: 'object',
+    required: ['dataset', 'previewToken'],
+    properties: {
+      dataset: ref('ImportAdministrativeRegionsRequest'),
+      previewToken: { type: 'string', pattern: '^[A-F0-9]{64}$' }
+    }
+  },
   ImportAdministrativeRegionsPreviewResponse: {
     type: 'object',
+    required: ['previewToken'],
     properties: {
+      previewToken: { type: 'string', pattern: '^[A-F0-9]{64}$' },
       added: { type: 'array', items: { type: 'object' } },
       updated: { type: 'array', items: { type: 'object' } },
       removed: { type: 'array', items: { type: 'object' } },

@@ -227,13 +227,20 @@ public sealed record ImportAdministrativeRegionItem(
 /// <param name="DatasetVersion">数据集版本标签，与 DatasetKey 共同唯一标识一次快照。</param>
 /// <param name="SourceDigest">来源摘要，用于幂等校验避免重复导入。</param>
 /// <param name="MergeMode">合并模式稳定机器码，取值自 AdministrativeRegionImportMergeModes。</param>
-/// <param name="Items">待导入的记录集合；空集合仅写入清单不变更数据。</param>
+/// <param name="Items">待导入的非空记录集合。</param>
 public sealed record ImportAdministrativeRegionsRequest(
     string DatasetKey,
     string DatasetVersion,
     string SourceDigest,
     string MergeMode,
     IReadOnlyList<ImportAdministrativeRegionItem> Items);
+
+/// <summary>应用时须同时提交预览过的完整数据集和对应的并发令牌。</summary>
+/// <param name="Dataset">预览请求的原始数据集。</param>
+/// <param name="PreviewToken">绑定数据集和区域树版本的预览令牌。</param>
+public sealed record ImportAdministrativeRegionsApplyRequest(
+    ImportAdministrativeRegionsRequest Dataset,
+    string PreviewToken);
 
 /// <summary>导入差异预览中新增项摘要。</summary>
 /// <remarks>
@@ -272,11 +279,13 @@ public sealed record ImportAdministrativeRegionRemovedSummary(string Code, strin
 /// <param name="Updated">更新项摘要集合。</param>
 /// <param name="Removed">移除项摘要集合，仅 replace 模式非空。</param>
 /// <param name="SkippedCount">因校验失败跳过的记录数。</param>
+/// <param name="PreviewToken">仅适用于本次数据集和区域树版本的并发令牌。</param>
 public sealed record ImportAdministrativeRegionsPreviewResponse(
     IReadOnlyList<ImportAdministrativeRegionAddedSummary> Added,
     IReadOnlyList<ImportAdministrativeRegionUpdatedSummary> Updated,
     IReadOnlyList<ImportAdministrativeRegionRemovedSummary> Removed,
-    int SkippedCount);
+    int SkippedCount,
+    string PreviewToken);
 
 /// <summary>导入应用结果响应。</summary>
 /// <remarks>

@@ -2,11 +2,13 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Full.NET.Abstractions.Ids;
+using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Regions.Domain;
 using Full.NET.Modules.Regions.Persistence;
 using Full.NET.Seeding.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Regions.Seeding;
 
@@ -15,13 +17,17 @@ namespace Full.NET.Modules.Regions.Seeding;
 /// </summary>
 /// <param name="queryExecutor">查询当前模块既有基线数据。</param>
 /// <param name="commandExecutor">写入当前模块的行政区域记录。</param>
+/// <param name="transaction">基线写入与树版本变更共用的本地事务。</param>
 /// <param name="clock">提供基线写入时间。</param>
 /// <param name="idGenerator">生成应用端 UUID 标识。</param>
+/// <param name="databaseOptions">决定版本行的锁定语法。</param>
 internal sealed partial class RegionsAdministrativeBaselineSeedContributor(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
+    ICommandTransaction transaction,
     IClock clock,
-    IIdGenerator idGenerator) : IDataSeedContributor
+    IIdGenerator idGenerator,
+    IOptions<DatabaseOptions> databaseOptions) : IDataSeedContributor
 {
     private const string BaselineResourceName =
         "Full.NET.Modules.Regions.Seeding.china-administrative-regions-baseline-v1.json";
@@ -49,6 +55,22 @@ internal sealed partial class RegionsAdministrativeBaselineSeedContributor(
         ArgumentNullException.ThrowIfNull(context);
 
         var payload = await LoadBaselinePayloadAsync(cancellationToken).ConfigureAwait(false);
+        return await transaction.ExecuteAsync(token => SeedCoreAsync(payload, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<SeedContributionResult> SeedCoreAsync(BaselinePayload payload, CancellationToken cancellationToken)
+    {
+        // 读取已有编码和父关系前先锁定版本行，避免与在线导入或手工写入交错。
+        var lockStatement = databaseOptions.Value.Provider == DatabaseProvider.SqlServer
+            ? AdministrativeRegionSql.LockTreeRevisionSqlServer
+            : AdministrativeRegionSql.LockTreeRevisionForUpdate;
+        if (await queryExecutor.QuerySingleOrDefaultAsync<long>(lockStatement,
+                cancellationToken: cancellationToken).ConfigureAwait(false) <= 0)
+        {
+            throw new InvalidOperationException("Administrative region tree revision is missing.");
+        }
+
         var created = 0;
         var skipped = 0;
         var codeToId = new Dictionary<string, Guid>(StringComparer.Ordinal);
@@ -83,6 +105,13 @@ internal sealed partial class RegionsAdministrativeBaselineSeedContributor(
                 && codeToId.TryGetValue(parentCode, out var resolvedParentId))
             {
                 parentId = resolvedParentId;
+            }
+
+            // 仅实际补录时推进一次树版本，重复执行空操作不能让已核对的预览失效。
+            if (created == 0 && await commandExecutor.ExecuteAsync(AdministrativeRegionSql.AdvanceTreeRevision,
+                    cancellationToken: cancellationToken).ConfigureAwait(false) != 1)
+            {
+                throw new InvalidOperationException("Administrative region tree revision is missing.");
             }
 
             var id = idGenerator.NewId();

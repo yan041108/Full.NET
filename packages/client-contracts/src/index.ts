@@ -1071,6 +1071,7 @@ export type {
   AdministrativeRegionTreeNode,
   CreateAdministrativeRegionRequest,
   ImportAdministrativeRegionItem,
+  ImportAdministrativeRegionsApplyRequest,
   ImportAdministrativeRegionsApplyResult,
   ImportAdministrativeRegionsPreview,
   ImportAdministrativeRegionsRequest,

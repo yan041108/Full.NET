@@ -80,7 +80,13 @@ export interface ImportAdministrativeRegionsRequest {
   items: ImportAdministrativeRegionItem[];
 }
 
+export interface ImportAdministrativeRegionsApplyRequest {
+  dataset: ImportAdministrativeRegionsRequest;
+  previewToken: string;
+}
+
 export interface ImportAdministrativeRegionsPreview {
+  previewToken: string;
   added: Array<{ code: string; name: string; level: number }>;
   updated: Array<{ code: string; name: string; changedFields: string[] }>;
   removed: Array<{ code: string; name: string }>;
@@ -192,6 +198,7 @@ export function isImportAdministrativeRegionsPreview(
   value: unknown
 ): value is ImportAdministrativeRegionsPreview {
   return isRecord(value)
+    && typeof value.previewToken === 'string' && /^[A-F0-9]{64}$/.test(value.previewToken)
     && Array.isArray(value.added)
     && Array.isArray(value.updated)
     && Array.isArray(value.removed)

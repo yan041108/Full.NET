@@ -30,7 +30,9 @@ internal static class AdministrativeRegionImportDiffEngine
     /// <param name="normalizedItems">已通过校验的导入项。</param>
     /// <param name="mergeMode">合并模式：<c>merge</c> 或 <c>replace</c>。</param>
     /// <param name="skippedCount">跳过的无效或重复导入项数量。</param>
-    public static ImportAdministrativeRegionsPreviewResponse Compute(
+    public static (IReadOnlyList<ImportAdministrativeRegionAddedSummary> Added,
+        IReadOnlyList<ImportAdministrativeRegionUpdatedSummary> Updated,
+        IReadOnlyList<ImportAdministrativeRegionRemovedSummary> Removed, int SkippedCount) Compute(
         IReadOnlyDictionary<string, AdministrativeRegionDiffSnapshot> existingByCode,
         IReadOnlyList<AdministrativeRegionDiffSnapshot> normalizedItems,
         string mergeMode,
@@ -69,7 +71,7 @@ internal static class AdministrativeRegionImportDiffEngine
             }
         }
 
-        return new ImportAdministrativeRegionsPreviewResponse(added, updated, removed, skippedCount);
+        return (added, updated, removed, skippedCount);
     }
 
     private static List<string> CollectChangedFields(

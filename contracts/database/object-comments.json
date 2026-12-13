@@ -3436,6 +3436,13 @@
     },
     "fn_regions_dataset_manifest": {
       "comment": "行政区划数据集清单表",
+    "fn_regions_tree_revision": {
+      "comment": "行政区域树写入版本",
+      "columns": {
+        "Id": "逻辑主键",
+        "Revision": "已提交的区域树版本"
+      }
+    },
       "columns": {
         "AppliedAtUtc": "Applied At(UTC)",
         "AppliedByUserId": "应用操作人用户标识",

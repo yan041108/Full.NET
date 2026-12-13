@@ -26,6 +26,24 @@ async function loadContract() {
   return JSON.parse(await readFile(contractPath, 'utf8'));
 }
 
+test('行政区域导入应用要求完整数据集和预览令牌，并公开冲突响应', async () => {
+  const snapshot = JSON.parse(await readFile(
+    path.join(repositoryRoot, 'contracts/openapi/fullnet-client-v1.openapi.json'), 'utf8'));
+  const base = '/api/v1/regions/administrative-regions/import';
+  const schemas = snapshot.components.schemas;
+  const apply = snapshot.paths[base + '/apply'].post;
+  const preview = snapshot.paths[base + '/preview'].post;
+  assert.equal(apply.requestBody.content['application/json'].schema.$ref,
+    '#/components/schemas/ImportAdministrativeRegionsApplyRequest');
+  for (const property of ['dataset', 'previewToken']) {
+    assert.ok(schemas.ImportAdministrativeRegionsApplyRequest.required.includes(property));
+  }
+  assert.ok(schemas.ImportAdministrativeRegionsPreviewResponse.required.includes('previewToken'));
+  for (const operation of [apply, preview]) {
+    assert.ok(operation.responses['409'].content['application/problem+json']);
+  }
+});
+
 function isValidRegionsPermission(permission) {
   return /^regions\.administrative_regions\.(read|create|update|delete|import)$/u.test(
     permission

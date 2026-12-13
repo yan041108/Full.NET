@@ -471,6 +471,7 @@ import type {
   ImportAdministrativeRegionAddedSummary,
   ImportAdministrativeRegionItem,
   ImportAdministrativeRegionRemovedSummary,
+  ImportAdministrativeRegionsApplyRequest,
   ImportAdministrativeRegionsApplyResponse,
   ImportAdministrativeRegionsPreviewResponse,
   ImportAdministrativeRegionsRequest,
@@ -5074,6 +5075,15 @@ function isImportAdministrativeRegionRemovedSummary(value: unknown): value is Im
   return isRecord(value) && (typeof value["code"] === 'string') && (typeof value["name"] === 'string');
 }
 
+export function readImportAdministrativeRegionsApplyRequest(value: unknown): ImportAdministrativeRegionsApplyRequest {
+  const normalizedValue = normalizeImportAdministrativeRegionsApplyRequestIntegerJson(value);
+  return requireValidResponse(normalizedValue, isImportAdministrativeRegionsApplyRequest(normalizedValue), 'import_administrative_regions_apply_request') as ImportAdministrativeRegionsApplyRequest;
+}
+
+function isImportAdministrativeRegionsApplyRequest(value: unknown): value is ImportAdministrativeRegionsApplyRequest {
+  return isRecord(value) && (isImportAdministrativeRegionsRequest(value["dataset"])) && (typeof value["previewToken"] === 'string');
+}
+
 export function readImportAdministrativeRegionsApplyResponse(value: unknown): ImportAdministrativeRegionsApplyResponse {
   const normalizedValue = normalizeImportAdministrativeRegionsApplyResponseIntegerJson(value);
   return requireValidResponse(normalizedValue, isImportAdministrativeRegionsApplyResponse(normalizedValue), 'import_administrative_regions_apply_response') as ImportAdministrativeRegionsApplyResponse;
@@ -5089,7 +5099,7 @@ export function readImportAdministrativeRegionsPreviewResponse(value: unknown): 
 }
 
 function isImportAdministrativeRegionsPreviewResponse(value: unknown): value is ImportAdministrativeRegionsPreviewResponse {
-  return isRecord(value) && (Array.isArray(value["added"]) && value["added"].every(item14 => isImportAdministrativeRegionAddedSummary(item14))) && (Array.isArray(value["removed"]) && value["removed"].every(item16 => isImportAdministrativeRegionRemovedSummary(item16))) && (Number.isSafeInteger(value["skippedCount"])) && (Array.isArray(value["updated"]) && value["updated"].every(item16 => isImportAdministrativeRegionUpdatedSummary(item16)));
+  return isRecord(value) && (Array.isArray(value["added"]) && value["added"].every(item14 => isImportAdministrativeRegionAddedSummary(item14))) && (typeof value["previewToken"] === 'string') && (Array.isArray(value["removed"]) && value["removed"].every(item16 => isImportAdministrativeRegionRemovedSummary(item16))) && (Number.isSafeInteger(value["skippedCount"])) && (Array.isArray(value["updated"]) && value["updated"].every(item16 => isImportAdministrativeRegionUpdatedSummary(item16)));
 }
 
 export function readImportAdministrativeRegionsRequest(value: unknown): ImportAdministrativeRegionsRequest {
@@ -11372,6 +11382,10 @@ function normalizeImportAdministrativeRegionAddedSummaryIntegerJson(value: unkno
 
 function normalizeImportAdministrativeRegionItemIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "displayOrder") ? { ["displayOrder"]: normalizeWireInteger(value["displayOrder"]) } : {}), ...(Object.hasOwn(value, "level") ? { ["level"]: normalizeWireInteger(value["level"]) } : {}) } : value);
+}
+
+function normalizeImportAdministrativeRegionsApplyRequestIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "dataset") ? { ["dataset"]: normalizeImportAdministrativeRegionsRequestIntegerJson(value["dataset"]) } : {}) } : value);
 }
 
 function normalizeImportAdministrativeRegionsApplyResponseIntegerJson(value: unknown): unknown {

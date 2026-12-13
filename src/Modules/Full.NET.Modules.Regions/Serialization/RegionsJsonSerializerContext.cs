@@ -15,6 +15,7 @@ namespace Full.NET.Modules.Regions.Serialization;
 [JsonSerializable(typeof(UpdateAdministrativeRegionRequest))]
 [JsonSerializable(typeof(DeleteAdministrativeRegionRequest))]
 [JsonSerializable(typeof(ImportAdministrativeRegionsRequest))]
+[JsonSerializable(typeof(ImportAdministrativeRegionsApplyRequest))]
 [JsonSerializable(typeof(ImportAdministrativeRegionItem))]
 [JsonSerializable(typeof(ImportAdministrativeRegionsPreviewResponse))]
 [JsonSerializable(typeof(ImportAdministrativeRegionsApplyResponse))]

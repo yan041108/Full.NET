@@ -472,6 +472,7 @@ import type {
   ImportAdministrativeRegionAddedSummary,
   ImportAdministrativeRegionItem,
   ImportAdministrativeRegionRemovedSummary,
+  ImportAdministrativeRegionsApplyRequest,
   ImportAdministrativeRegionsApplyResponse,
   ImportAdministrativeRegionsPreviewResponse,
   ImportAdministrativeRegionsRequest,
@@ -9218,8 +9219,8 @@ export async function identityListHostRoleMembers(
   if (parameters.pageSize !== undefined) {
     query.set('pageSize', String(parameters.pageSize));
   }
-  if (parameters.userIds !== undefined) {
-    query.set('userIds', String(parameters.userIds));
+  for (const item of parameters.userIds ?? []) {
+    query.append('userIds', String(item));
   }
   const path = query.size === 0 ? `/api/v1/identity/roles/${encodeURIComponent(String(parameters.roleId))}/members` : `/api/v1/identity/roles/${encodeURIComponent(String(parameters.roleId))}/members?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
@@ -13279,8 +13280,8 @@ export async function organizationGetHostUserManagementReference(
 ): Promise<HostUserManagementOrganizationReferenceResponse> {
   const query = new URLSearchParams();
   query.set('tenantId', String(parameters.tenantId));
-  if (parameters.userIds !== undefined) {
-    query.set('userIds', String(parameters.userIds));
+  for (const item of parameters.userIds ?? []) {
+    query.append('userIds', String(item));
   }
   if (parameters.unitsPage !== undefined) {
     query.set('unitsPage', String(parameters.unitsPage));
@@ -14756,7 +14757,7 @@ export async function printingUpdateTemplate(
 }
 
 export interface RegionsApplyAdministrativeRegionImportParameters {
-  readonly body: ImportAdministrativeRegionsRequest;
+  readonly body: ImportAdministrativeRegionsApplyRequest;
 }
 
 export async function regionsApplyAdministrativeRegionImport(

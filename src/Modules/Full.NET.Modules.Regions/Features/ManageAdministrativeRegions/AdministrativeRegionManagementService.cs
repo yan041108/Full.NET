@@ -24,7 +24,7 @@ internal sealed class AdministrativeRegionManagementService(
     public Task<Result<AdministrativeRegionResponse>> CreateAsync(
         CreateAdministrativeRegionRequest request,
         CancellationToken cancellationToken = default) =>
-        transaction.ExecuteAsync(
+        transaction.ExecuteResultAsync(
             token => CreateCoreAsync(request, token),
             cancellationToken);
 
@@ -33,7 +33,7 @@ internal sealed class AdministrativeRegionManagementService(
         Guid regionId,
         UpdateAdministrativeRegionRequest request,
         CancellationToken cancellationToken = default) =>
-        transaction.ExecuteAsync(
+        transaction.ExecuteResultAsync(
             token => UpdateCoreAsync(regionId, request, token),
             cancellationToken);
 
@@ -48,7 +48,7 @@ internal sealed class AdministrativeRegionManagementService(
             return Task.FromResult(Result<bool>.Failure(InvalidError()));
         }
 
-        return transaction.ExecuteAsync(
+        return transaction.ExecuteResultAsync(
             token => DeleteCoreAsync(regionId, request.Version, token),
             cancellationToken);
     }
@@ -62,6 +62,7 @@ internal sealed class AdministrativeRegionManagementService(
             return Invalid();
         }
 
+        await AdvanceTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
         if (request.ParentId is Guid parentId)
         {
             var parentError = await EnsureParentExistsAsync(parentId, cancellationToken)
@@ -115,6 +116,7 @@ internal sealed class AdministrativeRegionManagementService(
         UpdateAdministrativeRegionRequest request,
         CancellationToken cancellationToken)
     {
+        await AdvanceTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
         if (await queries.GetByIdAsync(regionId, cancellationToken).ConfigureAwait(false)
             is { IsSuccess: false })
         {
@@ -187,20 +189,48 @@ internal sealed class AdministrativeRegionManagementService(
         int version,
         CancellationToken cancellationToken)
     {
+        await AdvanceTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
         if (await queries.GetByIdAsync(regionId, cancellationToken).ConfigureAwait(false)
             is { IsSuccess: false })
         {
             return Result<bool>.Failure(NotFoundError());
         }
 
-        var affected = await commandExecutor.ExecuteAsync(
-                ResolveDeleteSubtreeStatement(),
-                RegionsSqlParameters.Create(("Id", regionId), ("Version", version)),
-                cancellationToken)
+        var parameters = RegionsSqlParameters.Create(("Id", regionId), ("Version", version));
+        var provider = databaseOptions.Value.Provider;
+        if (provider is DatabaseProvider.MySql)
+        {
+            // 每次有进展才继续。根行版本冲突时由 ExecuteResultAsync 回滚已删除的各层。
+            int removed;
+            do
+            {
+                removed = await commandExecutor.ExecuteAsync(
+                    AdministrativeRegionSql.DeleteSubtreeLeavesMySql, parameters, cancellationToken)
+                    .ConfigureAwait(false);
+            } while (removed > 0);
+        }
+
+        var statement = provider switch
+        {
+            DatabaseProvider.SqlServer => AdministrativeRegionSql.DeleteSubtreeSqlServer,
+            DatabaseProvider.MySql => AdministrativeRegionSql.DeleteSubtreeRootMySql,
+            _ => throw new InvalidOperationException("Unsupported database provider."),
+        };
+        var affected = await commandExecutor.ExecuteAsync(statement, parameters, cancellationToken)
             .ConfigureAwait(false);
         return affected >= 1
             ? Result<bool>.Success(true)
             : Result<bool>.Failure(VersionConflictError());
+    }
+
+    /// <summary>所有树写入先占用同一版本行，父链校验与写入之间不能穿插导入，失败随事务回滚。</summary>
+    private async Task AdvanceTreeRevisionAsync(CancellationToken cancellationToken)
+    {
+        if (await commandExecutor.ExecuteAsync(AdministrativeRegionSql.AdvanceTreeRevision,
+                cancellationToken: cancellationToken).ConfigureAwait(false) != 1)
+        {
+            throw new InvalidOperationException("Administrative region tree revision is missing.");
+        }
     }
 
     private async Task<Result<AdministrativeRegionResponse>?> EnsureParentExistsAsync(
@@ -255,14 +285,6 @@ internal sealed class AdministrativeRegionManagementService(
         var trimmed = value?.Trim();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
-
-    private SqlStatement ResolveDeleteSubtreeStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AdministrativeRegionSql.DeleteSubtreeSqlServer,
-            DatabaseProvider.MySql => AdministrativeRegionSql.DeleteSubtreeMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
 
     private static Result<AdministrativeRegionResponse> Invalid() =>
         Result<AdministrativeRegionResponse>.Failure(InvalidError());

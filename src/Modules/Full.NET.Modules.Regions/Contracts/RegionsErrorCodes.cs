@@ -32,6 +32,9 @@ public static class RegionsErrorCodes
     /// <summary>导入请求无效。</summary>
     public const string ImportInvalid = "regions.administrative_region_import_invalid";
 
+    /// <summary>目标数据集版本已应用，不得重复写入清单。</summary>
+    public const string DatasetVersionExists = "regions.administrative_region_dataset_version_exists";
+
     /// <summary>导入父级编码无法解析。</summary>
     public const string ImportParentUnresolved = "regions.administrative_region_import_parent_unresolved";
 }

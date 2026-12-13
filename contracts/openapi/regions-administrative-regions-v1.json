@@ -102,7 +102,7 @@
           "method": "POST",
           "permission": "regions.administrative_regions.import",
           "successStatus": 200,
-          "requestSchema": "ImportAdministrativeRegionsRequest",
+          "requestSchema": "ImportAdministrativeRegionsApplyRequest",
           "responseSchema": "ImportAdministrativeRegionsApplyResponse"
         }
       ]
@@ -193,8 +193,11 @@
     "ImportAdministrativeRegionsRequest": {
       "properties": ["datasetKey", "datasetVersion", "sourceDigest", "mergeMode", "items"]
     },
+    "ImportAdministrativeRegionsApplyRequest": {
+      "properties": ["dataset", "previewToken"]
+    },
     "ImportAdministrativeRegionsPreviewResponse": {
-      "properties": ["added", "updated", "removed", "skippedCount"]
+      "properties": ["added", "updated", "removed", "skippedCount", "previewToken"]
     },
     "ImportAdministrativeRegionsApplyResponse": {
       "properties": ["addedCount", "updatedCount", "removedCount", "skippedCount", "manifest"]

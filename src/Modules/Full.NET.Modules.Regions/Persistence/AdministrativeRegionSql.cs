@@ -20,6 +20,36 @@ internal static class AdministrativeRegionSql
           AND (@Level IS NULL OR Level = @Level)
         """;
 
+    public static readonly SqlStatement GetTreeRevision = new(
+        "regions.tree_revision.get",
+        "SELECT Revision FROM fn_regions_tree_revision",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement LockTreeRevisionSqlServer = new(
+        "regions.tree_revision.lock.sql_server",
+        "SELECT Revision FROM fn_regions_tree_revision WITH (UPDLOCK, HOLDLOCK)",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement LockTreeRevisionForUpdate = new(
+        "regions.tree_revision.lock.for_update",
+        "SELECT Revision FROM fn_regions_tree_revision FOR UPDATE",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement AdvanceTreeRevision = new(
+        "regions.tree_revision.advance",
+        "UPDATE fn_regions_tree_revision SET Revision = Revision + 1 WHERE Revision > 0",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement TryAdvanceTreeRevision = new(
+        "regions.tree_revision.try_advance",
+        "UPDATE fn_regions_tree_revision SET Revision = Revision + 1 WHERE Revision = @Revision",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement CountDatasetVersion = new(
+        "regions.dataset_manifest.count_version",
+        "SELECT COUNT(*) FROM fn_regions_dataset_manifest WHERE DatasetKey = @DatasetKey AND DatasetVersion = @DatasetVersion",
+        SqlDataScope.HostOnly);
+
     public static readonly SqlStatement ListImportSnapshot = new(
         "regions.administrative_region.list_import_snapshot",
         $"SELECT {Projection} FROM fn_regions_administrative_region",
@@ -211,41 +241,46 @@ internal static class AdministrativeRegionSql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement DeleteSubtreeMySql = new(
-        "regions.administrative_region.delete_subtree.mysql",
+    // InnoDB 逐行校验自引用外键。每轮只删除当前没有子节点的后代，根节点留到最后校验版本。
+    public static readonly SqlStatement DeleteSubtreeLeavesMySql = new(
+        "regions.administrative_region.delete_subtree_leaves.mysql",
         """
         WITH RECURSIVE descendants AS (
             SELECT Id
             FROM fn_regions_administrative_region
-            WHERE Id = @Id
+            WHERE Id = @Id AND Version = @Version
             UNION ALL
             SELECT child.Id
             FROM fn_regions_administrative_region AS child
             INNER JOIN descendants AS parent ON child.ParentId = parent.Id
         )
-        DELETE FROM fn_regions_administrative_region
-        WHERE Id IN (SELECT Id FROM descendants)
-          AND EXISTS (
-            SELECT 1
-            FROM (
-                SELECT Id
-                FROM fn_regions_administrative_region
-                WHERE Id = @Id AND Version = @Version
-            ) AS root
-          )
+        DELETE target
+        FROM fn_regions_administrative_region AS target
+        INNER JOIN descendants AS subtree ON subtree.Id = target.Id
+        LEFT JOIN fn_regions_administrative_region AS child ON child.ParentId = target.Id
+        WHERE target.Id <> @Id AND child.Id IS NULL
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement DeleteByCodesSqlServer = new(
-        "regions.administrative_region.delete_by_codes.sql_server",
+    public static readonly SqlStatement DeleteSubtreeRootMySql = new(
+        "regions.administrative_region.delete_subtree_root.mysql",
         """
         DELETE FROM fn_regions_administrative_region
-        WHERE Code IN @Codes
+        WHERE Id = @Id AND Version = @Version
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement DeleteByCodesMySql = new(
-        "regions.administrative_region.delete_by_codes.mysql",
+    public static readonly SqlStatement DetachParentsByCodes = new(
+        "regions.administrative_region.detach_parents_by_codes",
+        """
+        UPDATE fn_regions_administrative_region
+        SET ParentId = NULL
+        WHERE Code IN @Codes AND ParentId IS NOT NULL
+        """,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement DeleteByCodes = new(
+        "regions.administrative_region.delete_by_codes",
         """
         DELETE FROM fn_regions_administrative_region
         WHERE Code IN @Codes

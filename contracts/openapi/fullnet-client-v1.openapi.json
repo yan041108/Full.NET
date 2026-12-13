@@ -52902,7 +52902,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImportAdministrativeRegionsRequest"
+                "$ref": "#/components/schemas/ImportAdministrativeRegionsApplyRequest"
               }
             }
           },
@@ -52948,6 +52948,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "security": [
@@ -53016,6 +53026,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "security": [
@@ -90718,6 +90738,21 @@
         ],
         "type": "object"
       },
+      "ImportAdministrativeRegionsApplyRequest": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/ImportAdministrativeRegionsRequest"
+          },
+          "previewToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "previewToken"
+        ],
+        "type": "object"
+      },
       "ImportAdministrativeRegionsApplyResponse": {
         "properties": {
           "addedCount": {
@@ -90773,6 +90808,9 @@
             },
             "type": "array"
           },
+          "previewToken": {
+            "type": "string"
+          },
           "removed": {
             "items": {
               "$ref": "#/components/schemas/ImportAdministrativeRegionRemovedSummary"
@@ -90798,7 +90836,8 @@
           "added",
           "updated",
           "removed",
-          "skippedCount"
+          "skippedCount",
+          "previewToken"
         ],
         "type": "object"
       },

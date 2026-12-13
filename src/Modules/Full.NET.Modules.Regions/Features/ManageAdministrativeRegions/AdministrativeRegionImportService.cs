@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Results;
@@ -6,7 +9,7 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Regions.Contracts;
 using Full.NET.Modules.Regions.Domain;
 using Full.NET.Modules.Regions.Persistence;
-using Microsoft.Extensions.Options;
+using Full.NET.Modules.Regions.Serialization;
 
 namespace Full.NET.Modules.Regions.Features.ManageAdministrativeRegions;
 
@@ -16,8 +19,7 @@ internal sealed class AdministrativeRegionImportService(
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
     IClock clock,
-    IIdGenerator idGenerator,
-    IOptions<DatabaseOptions> databaseOptions)
+    IIdGenerator idGenerator)
 {
     /// <summary>预览导入差异，不写入数据库。</summary>
     public async Task<Result<ImportAdministrativeRegionsPreviewResponse>> PreviewAsync(
@@ -29,69 +31,84 @@ internal sealed class AdministrativeRegionImportService(
             return Result<ImportAdministrativeRegionsPreviewResponse>.Failure(validationError!);
         }
 
-        var (existingByCode, _) = await LoadImportSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        var (normalizedItems, skippedCount) = NormalizeImportItems(request.Items, existingByCode);
-        if (AdministrativeRegionTreeRules.ImportWouldCreateCycle(
-                normalizedItems.ToDictionary(
-                    item => item.Code,
-                    item => new ImportRegionItemSnapshot(item.Code, item.ParentCode),
-                    StringComparer.Ordinal)))
+        // 先读版本再读树，期间提交的写入会使本次预览失效，不能把旧差异绑定到新版本。
+        var revision = await ReadTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
+        if (await DatasetVersionExistsAsync(request, cancellationToken).ConfigureAwait(false))
         {
-            return Result<ImportAdministrativeRegionsPreviewResponse>.Failure(
-                new Error(
-                    RegionsErrorCodes.ImportInvalid,
-                    "Import dataset contains parent cycles.",
-                    ErrorType.Validation));
+            return Result<ImportAdministrativeRegionsPreviewResponse>.Failure(DuplicateDataset());
         }
 
+        var (existingByCode, _) = await LoadImportSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        var (normalizedItems, skippedCount) = NormalizeImportItems(request.Items, existingByCode);
+        var invalid = ValidateImport(existingByCode, normalizedItems, mergeMode, skippedCount);
+        if (invalid is not null)
+        {
+            return Result<ImportAdministrativeRegionsPreviewResponse>.Failure(invalid);
+        }
+
+        var diff = AdministrativeRegionImportDiffEngine.Compute(existingByCode, normalizedItems, mergeMode, skippedCount);
         return Result<ImportAdministrativeRegionsPreviewResponse>.Success(
-            AdministrativeRegionImportDiffEngine.Compute(
-                existingByCode,
-                normalizedItems,
-                mergeMode,
-                skippedCount));
+            new(diff.Added, diff.Updated, diff.Removed, diff.SkippedCount, PreviewToken(request, revision)));
     }
 
     /// <summary>校验并应用导入数据集，同时记录清单。</summary>
     public Task<Result<ImportAdministrativeRegionsApplyResponse>> ApplyAsync(
-        ImportAdministrativeRegionsRequest request,
+        ImportAdministrativeRegionsApplyRequest application,
         Guid actorUserId,
         CancellationToken cancellationToken = default) =>
-        transaction.ExecuteAsync(
-            token => ApplyCoreAsync(request, actorUserId, token),
+        transaction.ExecuteResultAsync(
+            token => ApplyCoreAsync(application, actorUserId, token),
             cancellationToken);
 
     private async Task<Result<ImportAdministrativeRegionsApplyResponse>> ApplyCoreAsync(
-        ImportAdministrativeRegionsRequest request,
+        ImportAdministrativeRegionsApplyRequest application,
         Guid actorUserId,
         CancellationToken cancellationToken)
     {
+        var request = application.Dataset;
+        if (request is null || application.PreviewToken is not { Length: 64 } token || !token.All(char.IsAsciiHexDigit))
+        {
+            return Result<ImportAdministrativeRegionsApplyResponse>.Failure(
+                new Error(RegionsErrorCodes.ImportInvalid, "A valid import preview is required.", ErrorType.Validation));
+        }
+
         if (!TryValidateRequestShell(request, out var mergeMode, out var validationError))
+        {
             return Result<ImportAdministrativeRegionsApplyResponse>.Failure(validationError!);
+        }
+
+        // 比较并递增同一行，成功后持锁至区域和清单一起提交，空树或并发新增也不会漏检。
+        var revision = await ReadTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(token, PreviewToken(request, revision), StringComparison.Ordinal)
+            || await commandExecutor.ExecuteAsync(AdministrativeRegionSql.TryAdvanceTreeRevision,
+                RegionsSqlParameters.Create(("Revision", revision)), cancellationToken).ConfigureAwait(false) != 1)
+        {
+            return Result<ImportAdministrativeRegionsApplyResponse>.Failure(
+                new Error(RegionsErrorCodes.ConcurrencyConflict, "Import preview is stale.", ErrorType.Conflict));
+        }
+
+        if (await DatasetVersionExistsAsync(request, cancellationToken).ConfigureAwait(false))
+        {
+            return Result<ImportAdministrativeRegionsApplyResponse>.Failure(DuplicateDataset());
+        }
+
         var (existingByCode, codeToId) = await LoadImportSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var (normalizedItems, skippedCount) = NormalizeImportItems(request.Items, existingByCode);
-        var importByCode = normalizedItems.ToDictionary(item => item.Code, StringComparer.Ordinal);
-        if (AdministrativeRegionTreeRules.ImportWouldCreateCycle(normalizedItems.ToDictionary(
-            item => item.Code, item => new ImportRegionItemSnapshot(item.Code, item.ParentCode), StringComparer.Ordinal)))
-            return Result<ImportAdministrativeRegionsApplyResponse>.Failure(new Error(
-                RegionsErrorCodes.ImportInvalid, "Import dataset contains parent cycles.", ErrorType.Validation));
+        var invalid = ValidateImport(existingByCode, normalizedItems, mergeMode, skippedCount);
+        if (invalid is not null)
+        {
+            return Result<ImportAdministrativeRegionsApplyResponse>.Failure(invalid);
+        }
+
         var preview = AdministrativeRegionImportDiffEngine.Compute(existingByCode, normalizedItems, mergeMode, skippedCount);
         var now = clock.UtcNow;
         var addedCount = 0;
         var updatedCount = 0;
 
-        foreach (var item in normalizedItems.OrderBy(item => item.Level).ThenBy(item => item.Code, StringComparer.Ordinal))
+        var changedCodes = preview.Updated.Select(row => row.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in ParentFirst(normalizedItems))
         {
-            var parentId = ResolveParentId(item.ParentCode, codeToId, importByCode);
-            if (item.ParentCode is not null && parentId is null)
-            {
-                return Result<ImportAdministrativeRegionsApplyResponse>.Failure(
-                    new Error(
-                        RegionsErrorCodes.ImportParentUnresolved,
-                        $"Parent code '{item.ParentCode}' could not be resolved.",
-                        ErrorType.Validation));
-            }
-
+            var parentId = item.ParentCode is null ? (Guid?)null : codeToId[item.ParentCode];
             if (!existingByCode.ContainsKey(item.Code))
             {
                 var id = idGenerator.NewId();
@@ -122,6 +139,12 @@ internal sealed class AdministrativeRegionImportService(
                 continue;
             }
 
+            // 未变更的记录不能递增版本或计入更新数，保证应用结果与预览一致。
+            if (!changedCodes.Contains(item.Code))
+            {
+                continue;
+            }
+
             var regionId = codeToId[item.Code];
             await commandExecutor.ExecuteAsync(
                     AdministrativeRegionSql.UpdateImport,
@@ -149,14 +172,25 @@ internal sealed class AdministrativeRegionImportService(
         if (string.Equals(mergeMode, AdministrativeRegionImportMergeModes.Replace, StringComparison.Ordinal)
             && preview.Removed.Count > 0)
         {
-            var codes = preview.Removed.Select(item => item.Code).ToArray();
-            // 每条语句限制参数数；所有块仍参与同一应用事务，失败整体回滚。
-            foreach (var batch in codes.Chunk(500))
+            var batches = preview.Removed.Select(item => item.Code).Chunk(500).ToArray();
+            // 先断开待移除节点的父链，再按批次删除，避免外键检查依赖语句内部或批次之间的行顺序。
+            foreach (var batch in batches)
+            {
+                await commandExecutor.ExecuteAsync(AdministrativeRegionSql.DetachParentsByCodes,
+                    RegionsSqlParameters.Create(("Codes", batch)), cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var batch in batches)
             {
                 removedCount += await commandExecutor.ExecuteAsync(
-                        ResolveDeleteByCodesStatement(),
+                        AdministrativeRegionSql.DeleteByCodes,
                         RegionsSqlParameters.Create(("Codes", batch)), cancellationToken)
                     .ConfigureAwait(false);
+            }
+
+            if (removedCount != preview.Removed.Count)
+            {
+                throw new InvalidOperationException("The import did not remove all reviewed regions.");
             }
         }
 
@@ -191,6 +225,34 @@ internal sealed class AdministrativeRegionImportService(
                     actorUserId)));
     }
 
+    /// <summary>绑定完整输入与版本，不能仅信任调用方提供的文件摘要。令牌用于并发校验，权限由端点独立检查。</summary>
+    private static string PreviewToken(ImportAdministrativeRegionsRequest request, long revision)
+    {
+        Span<byte> version = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt64BigEndian(version, revision);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(version);
+        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(request,
+            RegionsJsonSerializerContext.Default.ImportAdministrativeRegionsRequest));
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private async Task<long> ReadTreeRevisionAsync(CancellationToken cancellationToken)
+    {
+        var revision = await queryExecutor.QuerySingleOrDefaultAsync<long>(
+            AdministrativeRegionSql.GetTreeRevision, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return revision > 0 ? revision : throw new InvalidOperationException("Administrative region tree revision is missing.");
+    }
+
+    private async Task<bool> DatasetVersionExistsAsync(
+        ImportAdministrativeRegionsRequest request, CancellationToken cancellationToken) =>
+        await queryExecutor.QuerySingleOrDefaultAsync<long>(AdministrativeRegionSql.CountDatasetVersion,
+            RegionsSqlParameters.Create(("DatasetKey", request.DatasetKey.Trim()), ("DatasetVersion", request.DatasetVersion.Trim())),
+            cancellationToken).ConfigureAwait(false) != 0;
+
+    private static Error DuplicateDataset() =>
+        new(RegionsErrorCodes.DatasetVersionExists, "Dataset version has already been applied.", ErrorType.Conflict);
+
     private async Task<(Dictionary<string, AdministrativeRegionDiffSnapshot> Existing, Dictionary<string, Guid> Ids)>
         LoadImportSnapshotAsync(CancellationToken cancellationToken)
     {
@@ -215,7 +277,7 @@ internal sealed class AdministrativeRegionImportService(
         var skipped = 0;
         foreach (var item in items)
         {
-            if (!AdministrativeRegionCodeRules.TryNormalize(item.Code, out var code)
+            if (item is null || !AdministrativeRegionCodeRules.TryNormalize(item.Code, out var code)
                 || string.IsNullOrWhiteSpace(item.Name)
                 || !AdministrativeRegionCodeRules.IsValidLevel(item.Level))
             {
@@ -262,27 +324,72 @@ internal sealed class AdministrativeRegionImportService(
         return (normalized, skipped);
     }
 
-    private static Guid? ResolveParentId(
-        string? parentCode,
-        IReadOnlyDictionary<string, Guid> codeToId,
-        IReadOnlyDictionary<string, AdministrativeRegionDiffSnapshot> importByCode)
+    /// <summary>预览和应用使用相同的最终树，替换时不能把跳过的无效项解释成删除指令。</summary>
+    private static Error? ValidateImport(
+        IReadOnlyDictionary<string, AdministrativeRegionDiffSnapshot> existing,
+        IReadOnlyList<AdministrativeRegionDiffSnapshot> items,
+        string mergeMode,
+        int skipped)
     {
-        if (string.IsNullOrWhiteSpace(parentCode))
+        var replace = mergeMode == AdministrativeRegionImportMergeModes.Replace;
+        if (items.Count == 0 || (replace && skipped != 0))
         {
-            return null;
+            return new Error(RegionsErrorCodes.ImportInvalid,
+                "Import has no valid items or replacement would skip items.", ErrorType.Validation);
         }
 
-        if (!AdministrativeRegionCodeRules.TryNormalize(parentCode, out var normalizedParent))
+        // 合并保留未提交的父链；替换后所有父级必须仍在本次数据集中。
+        var links = new Dictionary<string, ImportRegionItemSnapshot>(StringComparer.Ordinal);
+        if (!replace)
         {
-            return null;
+            foreach (var row in existing.Values)
+            {
+                links[row.Code] = new(row.Code, row.ParentCode);
+            }
         }
 
-        if (codeToId.TryGetValue(normalizedParent, out var parentId))
+        foreach (var row in items)
         {
-            return parentId;
+            links[row.Code] = new(row.Code, row.ParentCode);
         }
 
-        return null;
+        if (items.Any(row => row.ParentCode is not null && !links.ContainsKey(row.ParentCode)))
+        {
+            return new Error(RegionsErrorCodes.ImportParentUnresolved,
+                "Import parent could not be resolved.", ErrorType.Validation);
+        }
+
+        return AdministrativeRegionTreeRules.ImportWouldCreateCycle(links)
+            ? new Error(RegionsErrorCodes.ImportInvalid, "Import dataset contains parent cycles.", ErrorType.Validation)
+            : null;
+    }
+
+    /// <summary>校验无环后按父链写入，不依赖文件行顺序或层级排序推断父记录已存在。</summary>
+    private static IEnumerable<AdministrativeRegionDiffSnapshot> ParentFirst(
+        IReadOnlyList<AdministrativeRegionDiffSnapshot> items)
+    {
+        var byCode = items.ToDictionary(item => item.Code, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var chain = new Stack<AdministrativeRegionDiffSnapshot>();
+        foreach (var item in items)
+        {
+            var current = item;
+            while (seen.Add(current.Code))
+            {
+                chain.Push(current);
+                if (current.ParentCode is null || !byCode.TryGetValue(current.ParentCode, out var parent))
+                {
+                    break;
+                }
+
+                current = parent;
+            }
+
+            while (chain.TryPop(out var row))
+            {
+                yield return row;
+            }
+        }
     }
 
     private static bool TryValidateRequestShell(
@@ -333,11 +440,4 @@ internal sealed class AdministrativeRegionImportService(
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
-    private SqlStatement ResolveDeleteByCodesStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AdministrativeRegionSql.DeleteByCodesSqlServer,
-            DatabaseProvider.MySql => AdministrativeRegionSql.DeleteByCodesMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
 }
