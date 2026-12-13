@@ -36,7 +36,7 @@ const all = ['reporting.data_sources.read', 'reporting.data_sources.create', 're
   'reporting.groups.update', 'reporting.groups.delete', 'reporting.query_ports.read'];
 type State = { items: typeof sourceRow[]; groups: typeof group[]; definitions: ReportingDefinition[]; acting: boolean; changing: boolean;
   editorOpen: boolean; groupEditorOpen: boolean; definitionEditorOpen: boolean; versionsDrawerOpen: boolean;
-  selectedGroupId: string; editorForm: Record<string, unknown>; groupForm: Record<string, unknown>;
+  editorControls: { provider: (key: string) => void }; selectedGroupId: string; editorForm: Record<string, unknown>; groupForm: Record<string, unknown>;
   definitionForm: { name: string; queryPortKey: string; dataSourceId: string; parameterSchema: typeof parameter[] } };
 let wrapper: VueWrapper | undefined;
 function state() { return wrapper!.vm as unknown as State; }
@@ -172,6 +172,16 @@ describe('报表定义编辑与确认意图', () => {
 });
 
 describe('报表数据源编辑与操作意图', () => {
+  it.each([['postgresql', '5432'], ['oracle', '1521']])('切换到 %s 使用默认端口并清除不受信证书授权', async (key, port) => {
+    await setup(Sources);
+    await run('openCreate');
+    state().editorForm.trustServerCertificate = true;
+    state().editorControls.provider(key);
+    expect(state().editorForm).toMatchObject({ providerKey: key, port, trustServerCertificate: false });
+    state().editorForm.port = '2443';
+    state().editorControls.provider('mysql');
+    expect(state().editorForm.port).toBe('2443');
+  });
   it('缺少父 Read 不能显示创建入口或直接创建', async () => {
     await setup(Sources, ['reporting.data_sources.create']); await run('openCreate');
     expect(state().editorOpen).toBe(false); expect(wrapper!.find('[data-testid="reporting-data-source-create"]').exists()).toBe(false);

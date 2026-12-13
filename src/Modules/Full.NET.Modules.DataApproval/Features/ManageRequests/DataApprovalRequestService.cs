@@ -45,7 +45,7 @@ internal sealed class DataApprovalRequestService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DataApprovalSql.PageRequestsSqlServer,
-            DatabaseProvider.MySql => DataApprovalSql.PageRequestsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DataApprovalSql.PageRequestsMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var result = await multiResultQueryExecutor.QueryMultipleAsync(

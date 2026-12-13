@@ -28,11 +28,15 @@ var namingContractLegacyOutboxDrained = builder.AddParameter(
 var namingContractApprovalId = builder.AddParameter(
     "pre-v1-naming-contract-ddl-approval-id");
 
-IResourceBuilder<IResourceWithConnectionString> database = useMySql
-    ? builder.AddMySql("mysql").AddDatabase("fullnet")
-    : builder.AddSqlServer("sql").AddDatabase("fullnet");
-
-var provider = useMySql ? "MySql" : "SqlServer";
+// PostgreSQL 和 Oracle 使用外部专用库，连接串由 Aspire 配置或 Secret 提供。
+var provider = builder.Configuration["Database:Provider"] ?? (useMySql ? "MySql" : "SqlServer");
+IResourceBuilder<IResourceWithConnectionString> database = provider switch
+{
+    "SqlServer" => builder.AddSqlServer("sql").AddDatabase("fullnet"),
+    "MySql" => builder.AddMySql("mysql").AddDatabase("fullnet"),
+    "PostgreSql" or "Oracle" => builder.AddConnectionString("fullnet"),
+    _ => throw new InvalidOperationException("Database:Provider 不受支持。")
+};
 var migrator = builder
     .AddProject<Projects.Full_NET_Host_Migrator>("migrator")
     .WithReference(database)
@@ -98,7 +102,7 @@ builder.Build().Run();
 /// Full.NET 本地开发 Aspire 编排入口；按依赖顺序启动资源与项目。
 /// </summary>
 /// <remarks>
-/// 编排拓扑：先就绪 <c>redis</c> 与数据库（<c>sql</c>/<c>mysql</c> 由 <c>UseMySql</c> 切换），
+/// 编排拓扑先就绪 Redis 与所选数据库。PostgreSQL 和 Oracle 通过外部 fullnet 连接资源接入。
 /// <c>migrator</c> <c>WaitFor(database)</c>，<c>api</c> 与 <c>worker</c> 均 <c>WaitForCompletion(migrator)</c>，
 /// 确保迁移与 Seed 完成后才启动业务进程。本地共用一个 Redis，生产 Cache/Realtime 隔离由显式连接串门禁强制。
 /// </remarks>

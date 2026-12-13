@@ -16,14 +16,14 @@ internal sealed class NotificationSubscriptionGovernor(IQueryExecutor queries, I
         var parameters = NotificationPlatformSqlParameters.Create(("DeliveryId", deliveryId),
             ("LeaseGeneration", leaseGeneration), ("TenantScopeKey", tenantScopeKey), ("UserId", userId),
             ("AppId", appId), ("TemplateId", templateId), ("ProfileVersionId", profileVersionId));
-        var bindingId = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.MySql
+        var bindingId = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationSubscriptionGrantSql.LockBindingMySql : NotificationSubscriptionGrantSql.LockBindingSqlServer,
             parameters, token).ConfigureAwait(false);
         if (bindingId == Guid.Empty) return 0;
         await commands.ExecuteAsync(NotificationSubscriptionGrantSql.SuspendAbandoned, parameters, token).ConfigureAwait(false);
         if (await queries.QuerySingleOrDefaultAsync<long>(NotificationSubscriptionGrantSql.CountUnresolved, parameters, token)
             .ConfigureAwait(false) > 0) return -1;
-        var grantId = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.MySql
+        var grantId = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationSubscriptionGrantSql.FindAvailableMySql : NotificationSubscriptionGrantSql.FindAvailableSqlServer,
             parameters, token).ConfigureAwait(false);
         if (grantId == Guid.Empty) return 0;

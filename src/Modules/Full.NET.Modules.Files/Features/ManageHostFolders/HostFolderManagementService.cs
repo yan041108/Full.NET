@@ -56,7 +56,7 @@ internal sealed class HostFolderManagementService(
                     "Files folder insert must affect exactly one row.");
             }
         }
-        catch (Exception ex) when (IsUniqueNameViolation(ex))
+        catch (DataCommandException ex) when (ex.Kind == DataCommandFailureKind.UniqueConstraint)
         {
             return NameConflict();
         }
@@ -111,7 +111,7 @@ internal sealed class HostFolderManagementService(
                     .ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (IsUniqueNameViolation(ex))
+        catch (DataCommandException ex) when (ex.Kind == DataCommandFailureKind.UniqueConstraint)
         {
             return NameConflict();
         }
@@ -207,10 +207,6 @@ internal sealed class HostFolderManagementService(
         normalized = name?.Trim() ?? string.Empty;
         return normalized.Length is > 0 and <= 128;
     }
-
-    private static bool IsUniqueNameViolation(Exception exception) =>
-        exception.Message.Contains("UX_fn_files_folder_ParentId_Name", StringComparison.OrdinalIgnoreCase)
-        || exception.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase);
 
     private static Result<HostFolderResponse> InvalidFolder(string message) =>
         Result<HostFolderResponse>.Failure(new Error(

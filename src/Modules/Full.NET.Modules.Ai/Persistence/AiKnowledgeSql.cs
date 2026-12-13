@@ -38,8 +38,8 @@ internal static class AiKnowledgeSql
     internal static readonly SqlStatement UpdateHost = new("ai.knowledge.update_host", MetadataUpdate + HostFilter, SqlDataScope.HostOnly);
     internal static readonly SqlStatement PolicyTenant = new("ai.knowledge.policy_tenant", PolicyUpdate + TenantFilter, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement PolicyHost = new("ai.knowledge.policy_host", PolicyUpdate + HostFilter, SqlDataScope.HostOnly);
-    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ReadMySqlTenant : ReadMySqlHost : tenant ? ReadTenant : ReadHost;
-    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? CountMySqlTenant : CountMySqlHost : tenant ? CountTenant : CountHost;
 }

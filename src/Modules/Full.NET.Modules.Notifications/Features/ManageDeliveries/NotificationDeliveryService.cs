@@ -131,7 +131,7 @@ internal sealed class NotificationDeliveryService(
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationPlatformSql.ListDeliveriesForScopeMySql
             : NotificationPlatformSql.ListDeliveriesForScopeSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationDeliveryRecord>(

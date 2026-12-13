@@ -406,7 +406,7 @@ internal sealed class HostAuditLogExportService(
                     AuditLogExportSql.ListExceptionSqlServer),
                 _ => throw new InvalidOperationException("Unsupported audit log export kind."),
             },
-            DatabaseProvider.MySql => kind switch
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => kind switch
             {
                 AuditLogExportKind.Access => (
                     AuditLogExportSql.CountAccessMySql,

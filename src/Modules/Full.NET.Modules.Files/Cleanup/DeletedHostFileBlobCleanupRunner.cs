@@ -171,7 +171,7 @@ internal sealed class DeletedHostFileBlobCleanupRunner(
         {
             DatabaseProvider.SqlServer =>
                 HostFileSql.SelectDeletedHostFilesSqlServer,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 HostFileSql.SelectDeletedHostFilesMySql,
             _ => throw new NotSupportedException(
                 $"Unsupported database provider '{_provider}'."),

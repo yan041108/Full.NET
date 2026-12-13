@@ -44,7 +44,7 @@ internal sealed class HostOutboundCallLogQueryService(
                 filter.ProviderKey is not null,
                 filter.Succeeded is not null,
                 filter.OperationContains is not null),
-            DatabaseProvider.MySql => OutboundCallLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OutboundCallLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

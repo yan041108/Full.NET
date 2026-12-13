@@ -19,8 +19,26 @@ public sealed class CdcDeliveryPosition
     /// </summary>
     public const string SqlServerProvider = "sqlserver";
 
+    /// <summary>PostgreSQL WAL 的绝对字节位置。</summary>
+    public const string PostgreSqlProvider = "postgresql";
+
+    /// <summary>Oracle LogMiner 的系统更改号。</summary>
+    public const string OracleProvider = "oracle";
+
+    /// <summary>已持久化的 WAL 偏移或 SCN，不能用时间戳代替。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LogPosition { get; init; }
+
+    /// <summary>记录生产者的 WAL 边界，或 Connect 已完整处理并提交的 WAL 下界。</summary>
+    public static CdcDeliveryPosition ForPostgreSql(Guid? lastEventId, long walOffset) =>
+        new() { Provider = PostgreSqlProvider, LastEventId = lastEventId, LogPosition = walOffset };
+
+    /// <summary>记录生产者的 SCN 或 LogMiner 可恢复的读取下界。</summary>
+    public static CdcDeliveryPosition ForOracle(Guid? lastEventId, long scn) =>
+        new() { Provider = OracleProvider, LastEventId = lastEventId, LogPosition = scn };
+
     /// <summary>
-    /// 提供商标识（MySQL 或 SQL Server）；决定 <see cref="Binlog"/> 或 <see cref="Lsn"/> 哪个字段有效。
+    /// 提供商标识；决定 <see cref="Binlog"/> 或 <see cref="Lsn"/> 哪个字段有效。
     /// </summary>
     public string Provider { get; init; } = string.Empty;
 
@@ -126,8 +144,9 @@ public sealed class CdcDeliveryPosition
     public bool IsValid() =>
         Provider switch
         {
-            MySqlProvider => Binlog is not null && Binlog.IsValid(),
-            SqlServerProvider => Lsn is not null && Lsn.IsValid(),
+            PostgreSqlProvider or OracleProvider => LogPosition is > 0 && Lsn is null && Binlog is null,
+            MySqlProvider => LogPosition is null && Binlog is not null && Binlog.IsValid(),
+            SqlServerProvider => LogPosition is null && Lsn is not null && Lsn.IsValid(),
             _ => false,
         };
 
@@ -150,6 +169,9 @@ public sealed class CdcDeliveryPosition
 
         return producerFence.Provider switch
         {
+            // 相等时仍可能有同一事务或同一 SCN 的其他事件，必须严格跨过边界。
+            PostgreSqlProvider or OracleProvider => producerFence.IsValid() && connector.IsValid()
+                && connector.LogPosition > producerFence.LogPosition,
             MySqlProvider when producerFence.Binlog is not null && connector.Binlog is not null => MySqlBinlogCoordinates.Covers(
                 producerFence.Binlog, connector.Binlog),
             SqlServerProvider when producerFence.Lsn is not null && connector.Lsn is not null => SqlServerCdcLsnCoordinates.Covers(

@@ -2,7 +2,7 @@
 
 ## 连接与诊断入口
 
-数据库正式 Provider 当前为 `SqlServer`、`MySql`，由 `DatabaseOptions`、`DatabaseProvider` 与 `DbConnectionFactory` 定义。API、Worker、Migrator 的 appsettings 不保存连接密码；运行时读取 `Database__ConnectionString` 或 `ConnectionStrings__fullnet`，Aspire 通过资源引用注入。**诊断使用独立账户与配置，不把元数据账户替换进业务或迁移进程。**
+数据库 Provider 可选 `SqlServer`、`MySql`、`PostgreSql`、`Oracle`，由 `DatabaseOptions`、`DatabaseProvider` 与 `DbConnectionFactory` 定义。API、Worker、Migrator 的 appsettings 不保存连接密码；运行时读取 `Database__ConnectionString` 或 `ConnectionStrings__fullnet`，Aspire 通过资源引用注入。**诊断使用独立账户与配置，不把元数据账户替换进业务或迁移进程。**
 
 在仓库根目录执行，首次使用或工具源码变化后先构建：
 
@@ -14,11 +14,13 @@ pnpm run db:diagnose --provider SqlServer --check catalog --table fn_identity_us
 pnpm run db:diagnose --provider MySql --check indexes --table fn_identity_user
 pnpm run db:diagnose --provider SqlServer --check blocking
 pnpm run db:diagnose --provider MySql --check all
+pnpm run db:diagnose --provider PostgreSql --check all --schema public --table fn_identity_user
+pnpm run db:diagnose --provider Oracle --check all --schema FNAPP --table fn_identity_user
 # 脚本消费 JSON 时直接使用 Node，避开 pnpm 的命令标题。
 node scripts/database/diagnose.mjs --provider SqlServer --check all
 ```
 
-`connection` 为默认检查；可选 `catalog`、`indexes`、`blocking`、`all`。`--table` 是严格校验并参数化的表名，SQL Server 固定 `dbo`，MySQL 固定连接所选数据库。没有任意 SQL 入口；不读取业务行、会话 SQL 原文、锁键值、列默认值或注释。输出为 JSON，包含 UTC 时间、检查结果、稳定错误分类与驱动数字码；不输出原始驱动异常或连接串。每项最多输出 100 行，存在第 101 行时设置 `truncated=true`，应按表缩小范围。连接超时 5 秒、查询超时 8 秒、单次查询取消预算 10 秒、整个连接与检查预算 45 秒。退出码 `0` 为所选检查成功，`1` 为连接或检查失败，`2` 为参数无效或尚未配置。
+`connection` 为默认检查；可选 `catalog`、`indexes`、`blocking`、`all`。`--table` 是严格校验并参数化的表名，SQL Server 固定 `dbo`，MySQL 固定连接所选数据库。PostgreSQL 和 Oracle 的 catalog、indexes 和 all 可用 --schema 指定单个可见命名空间，默认取当前 schema。没有任意 SQL 入口；不读取业务行、会话 SQL 原文、锁键值、列默认值或注释。输出为 JSON，包含 UTC 时间、检查结果、稳定错误分类与驱动数字码；不输出原始驱动异常或连接串。每项最多输出 100 行，存在第 101 行时设置 `truncated=true`，应按表缩小范围。连接超时 5 秒、查询超时 8 秒、单次查询取消预算 10 秒、整个连接与检查预算 45 秒。退出码 `0` 为所选检查成功，`1` 为连接或检查失败，`2` 为参数无效或尚未配置。
 
 构建经仓库资源预算和隔离输出入口运行。输出缓存按仓库路径区分，Windows 位于 `%LOCALAPPDATA%/Full.NET/database-diagnostics/`，Linux 位于 `${XDG_CACHE_HOME:-~/.cache}/Full.NET/database-diagnostics/`。构建在同一输出锁内记录工具源码、构建脚本、中央构建／依赖配置、SDK 版本与完整运行目录摘要；构建失败或输入变化不登记有效记录。启动时校验这些摘要，缓存失效时退出 `2` 并提示重建，不隐式构建或启动数据库。测试命令 `pnpm run test:database-diagnostics` 会先校验、必要时按资源锁重建，再测试当前产物；直接调用测试文件也会拒绝无效构建。该工具是独立 .NET 运维 CLI，不是新增业务 Provider 或 Host.Api 的 AOT 支持声明。
 
@@ -50,6 +52,8 @@ Redis 仅发送匿名 PING，要求完整且有界的 RESP NOAUTH 错误；PONG�
 | --- | --- | --- |
 | SQL Server | `FULLNET_DIAGNOSTICS_SQLSERVER_CONNECTION` | `ConnectionStrings:SqlServer` |
 | MySQL | `FULLNET_DIAGNOSTICS_MYSQL_CONNECTION` | `ConnectionStrings:MySql` |
+| PostgreSQL | `FULLNET_DIAGNOSTICS_POSTGRESQL_CONNECTION` | `ConnectionStrings:PostgreSql` |
+| Oracle | `FULLNET_DIAGNOSTICS_ORACLE_CONNECTION` | `ConnectionStrings:Oracle` |
 
 User Secrets ID 为 `fullnet-database-diagnostics`；开发机文件不加密，不进入 Git，也不用于生产凭据分发。更换连接可用隐藏输入：
 
@@ -102,24 +106,14 @@ Full.NET High Concurrency 看板包含 Worker 许可及队列、五分钟拒绝�
 
 在隔离环境以两个 Worker 和可识别的有限投递批次复现争用。记录固定窗口内的准入拒绝、超时和积压年龄，释放压力后按原投递 ID 核对排空及渠道调用次数。以同一配置和数据重复验证调度候选，连接预算沿用现有配置。
 
-## PostgreSQL／Oracle 新 Provider 支持矩阵
+## PostgreSQL 和 Oracle 的权限与验收
 
-用户已提出将 PostgreSQL、Oracle 作为新增 Provider 的方向；本轮登记接入范围，运行时枚举与正式双库基线保持当前实现。下表中“现有”表示仓库已有实现，具体验收仍以该功能的最新测试为准；“待实现”不得标成已支持。
+| 检查 | PostgreSQL | Oracle |
+| --- | --- | --- |
+| connection | 版本、数据库、当前 schema、时区 | 数据库版本、PDB、当前 schema、会话时区 |
+| catalog、indexes | information_schema 与 pg_catalog 中可见的指定 schema | ALL_TAB_COLUMNS、ALL_TABLES、ALL_INDEXES 等视图中可见的指定所有者 |
+| blocking | pg_stat_activity、pg_blocking_pids，按当前数据库过滤 | V$SESSION，按当前容器过滤 |
 
-| 能力 | SQL Server | MySQL | PostgreSQL | Oracle |
-| --- | --- | --- | --- | --- |
-| 正式 Provider／连接工厂 | 现有 `SqlServer` | 现有 `MySql` | 规划中，待实现 | 规划中，待实现 |
-| 驱动与中央版本 | 现有 Microsoft.Data.SqlClient | 现有 MySqlConnector | 候选 Npgsql，尚未引入／冻结版本 | 候选 Oracle.ManagedDataAccess.Core，尚未引入／冻结版本 |
-| 本工具连接／结构／索引／阻塞诊断 | 本机已验证 | 本机已验证 | 待实现 | 待实现 |
-| Dapper SQL、分页、参数、返回值、并发语义 | 现有，修改时双库验证 | 现有，修改时双库验证 | 待实现方言与完整语义测试 | 待实现方言与完整语义测试 |
-| UUID v7 逻辑主键 | `uniqueidentifier` | 大端 `BINARY(16)` | 候选原生 `uuid`，须验证字节序与往返 | 候选 `RAW(16)`，须冻结字节序与映射 |
-| UTC、布尔、decimal、JSON／大字段 | 已有契约与实现 | 已有契约与实现 | 待冻结类型、精度及 UTC 映射 | 待冻结类型、空字符串／NULL、精度及 UTC 映射 |
-| DbUp、schema journal、种子与恢复 | 现有 | 现有 | 待实现／验证迁移执行器 | 待实现／验证迁移执行器 |
-| 代码生成元数据目录／CRUD | 现有 | 现有 | 待实现 catalog 与生成 SQL | 待实现 catalog 与生成 SQL |
-| 租户隔离、Outbox、租约、幂等、重试分类 | 现有 | 现有 | 待同场景验证 | 待同场景验证 |
-| Native AOT 静态绑定与 Linux 发布运行 | 按现有 AOT 门禁 | 按现有 AOT 门禁 | 待驱动／Dapper／Host 全闭包验证 | 待驱动可行性与全闭包验证 |
-| API／Worker／Migrator／Aspire／真实栈 E2E | 现有入口 | 现有入口 | 待扩展测试矩阵与编排 | 待扩展测试矩阵与编排 |
+使用独立诊断账号。仅对目标对象授权元数据可见性，按需授权统计视图访问，例如 Oracle 的 SYS.V_$SESSION。目录返回空行时先核对所有者和授权，阻塞统计也会受账号可见范围限制。诊断不会自动提升权限。
 
-接入前需确定数据库最低／目标版本、驱动版本与许可证、大小写／标识符策略、类型与排序规则，以及 AOT 能力边界。PostgreSQL 的 `uuid` → `Guid`、UTC timestamp 映射参见 [Npgsql 类型文档](https://www.npgsql.org/doc/types/basic.html)；Oracle 候选驱动包参见 [ODP.NET Core 安装文档](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/InstallODPCore.html)。候选类型不是已批准物理契约；尤其要验证 PostgreSQL 名称折叠、Oracle 名称大小写、空字符串语义与 Full.NET 列映射的冲突。
-
-实施顺序建议为：冻结契约与版本 → 连接／诊断适配 → 迁移与基础类型 → 全部受影响模块 SQL／可靠性语义 → 元数据生成器 → API/Worker/真实栈与 AOT 验收。不能只增加 enum 或安装驱动就声明 Provider 支持；正式纳入时同步数据规则、测试矩阵和能力状态。
+版本、迁移、运行时和发布验证见[开发计划](../superpowers/plans/2026-12-12-postgresql-oracle.md)。驱动参考 [Npgsql 类型文档](https://www.npgsql.org/doc/types/basic.html)和 [ODP.NET Core 安装文档](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/InstallODPCore.html)。

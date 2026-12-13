@@ -35,7 +35,7 @@ internal sealed class AiAgentRunQueryService(AiAgentRunStore store, ICurrentTena
         var sql = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => before is null ? AiAgentRunMineSql.FirstSqlServer : AiAgentRunMineSql.AfterSqlServer,
-            DatabaseProvider.MySql => before is null ? AiAgentRunMineSql.FirstMySql : AiAgentRunMineSql.AfterMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => before is null ? AiAgentRunMineSql.FirstMySql : AiAgentRunMineSql.AfterMySql,
             _ => throw new InvalidOperationException("Unsupported database provider.")
         };
         var rows = await queries.QueryAsync<AiAgentRunResponse>(sql, AiSqlParameters.Create(

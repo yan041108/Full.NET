@@ -10,6 +10,24 @@ namespace Full.NET.UnitTests.Messaging;
 public sealed class KafkaConnectAdminClientTests
 {
     [TestMethod]
+    [DataRow("{\"lsn_proc\":501,\"lsn_commit\":490,\"lsn\":700}", "postgresql", 490L)]
+    [DataRow("{\"scn\":\"87654321\"}", "oracle", 87654321L)]
+    [DataRow("{\"scn\":\"2541591\",\"snapshot_scn\":\"2541364\",\"commit_scn\":\"2541600:1:0500180095030000\",\"txSeq\":2}", "oracle", 2541591L)]
+    [DataRow("{\"lsn_proc\":22607944,\"lsn_commit\":22607944,\"messageType\":\"COMMIT\",\"txId\":771}", "postgresql", 22607944L)]
+    [DataRow("{\"scn\":\"200\",\"snapshot\":true}", null, 0L)]
+    [DataRow("{\"lsn_proc\":400}", null, 0L)]
+    [DataRow("{\"scn\":\"123\",\"lsn_proc\":33}", null, 0L)]
+    public async Task Additional_log_positions_require_committed_unambiguous_coordinates(string offset, string? provider, long expected)
+    {
+        using var http = new HttpClient(new StaticResponseHandler(HttpStatusCode.OK,
+            "{\"offsets\":[{\"offset\":" + offset + "}]}")) { BaseAddress = new("http://connect:8083/") };
+        using var client = new KafkaConnectAdminClient(http);
+        var position = await client.TryReadConnectorPositionAsync("pilot");
+        Assert.AreEqual(provider, position?.Provider);
+        Assert.AreEqual(expected, position?.LogPosition ?? 0L);
+    }
+
+    [TestMethod]
     public async Task Sql_server_offset_retains_transaction_change_position_and_serial()
     {
         using var http = new HttpClient(new StaticResponseHandler(HttpStatusCode.OK,

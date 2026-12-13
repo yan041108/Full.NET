@@ -36,8 +36,8 @@ internal static class AiKnowledgeAnswerSql
     private static readonly SqlStatement CurrentSqlServerTenant = new("ai.knowledge_answer.current_sqlserver_tenant", Current(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement CurrentMySqlHost = new("ai.knowledge_answer.current_mysql_host", Current(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement CurrentMySqlTenant = new("ai.knowledge_answer.current_mysql_tenant", Current(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
-    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? CurrentMySqlTenant : CurrentMySqlHost : tenant ? CurrentSqlServerTenant : CurrentSqlServerHost;
 }

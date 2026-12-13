@@ -53,14 +53,14 @@ internal sealed class HostUserQueryService(
             ("RevealPhone", revealPhone), ("IsActive", filter.Status == "active" ? true : filter.Status == "inactive" ? false : (bool?)null),
             ("OrganizationTenantId", filter.OrganizationTenantId), ("OrganizationUnitId", filter.OrganizationUnitId));
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql ? HostUserSearchSql.CountMySql : HostUserSearchSql.CountSqlServer,
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? HostUserSearchSql.CountMySql : HostUserSearchSql.CountSqlServer,
                 parameters,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => HostUserSearchSql.ListSqlServer,
-            DatabaseProvider.MySql => HostUserSearchSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostUserSearchSql.ListMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -299,7 +299,7 @@ internal sealed class HostUserQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IdentitySql.ListHostUsersSqlServer,
-            DatabaseProvider.MySql => IdentitySql.ListHostUsersMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostUsersMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

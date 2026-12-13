@@ -24,8 +24,8 @@ internal static class AiKnowledgeIndexStatusSql
     private static readonly SqlStatement FaqSqlServerTenant = new("ai.knowledge_index_status.faq_sqlserver_tenant", ReadFaq(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement FaqMySqlHost = new("ai.knowledge_index_status.faq_mysql_host", ReadFaq(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement FaqMySqlTenant = new("ai.knowledge_index_status.faq_mysql_tenant", ReadFaq(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ForFaq(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? FaqMySqlTenant : FaqMySqlHost : scoped ? FaqSqlServerTenant : FaqSqlServerHost;
-    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ForFaq(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? FaqMySqlTenant : FaqMySqlHost : scoped ? FaqSqlServerTenant : FaqSqlServerHost;
+    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ReadMySqlTenant : ReadMySqlHost : tenant ? ReadSqlServerTenant : ReadSqlServerHost;
 
     // 一笔查询复核完整依赖，避免逐来源查询的等待窗口及角色/机构关系重复读取。
@@ -37,7 +37,7 @@ internal static class AiKnowledgeIndexStatusSql
     private static readonly SqlStatement ActiveSqlServerTenant = new("ai.knowledge_index_status.active_sqlserver_tenant", ActiveRead(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement ActiveMySqlHost = new("ai.knowledge_index_status.active_mysql_host", ActiveRead(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement ActiveMySqlTenant = new("ai.knowledge_index_status.active_mysql_tenant", ActiveRead(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ForActive(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ForActive(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ActiveMySqlTenant : ActiveMySqlHost : tenant ? ActiveSqlServerTenant : ActiveSqlServerHost;
 
     private static string History(bool mysql, bool tenant) => AiKnowledgePublishedSourceSql.History(mysql, tenant);
@@ -45,6 +45,6 @@ internal static class AiKnowledgeIndexStatusSql
     private static readonly SqlStatement HistorySqlServerTenant = new("ai.knowledge_answer.sources_sqlserver_tenant", History(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement HistoryMySqlHost = new("ai.knowledge_answer.sources_mysql_host", History(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement HistoryMySqlTenant = new("ai.knowledge_answer.sources_mysql_tenant", History(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement HistoryFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement HistoryFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? HistoryMySqlTenant : HistoryMySqlHost : tenant ? HistorySqlServerTenant : HistorySqlServerHost;
 }

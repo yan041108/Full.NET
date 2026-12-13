@@ -19,6 +19,6 @@ internal static class AiKnowledgeCorrectionManifestSql
     internal static readonly SqlStatement FindSqlServerTenant = new("ai.knowledge_correction_manifest.find_sqlserver_tenant", Read(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement FindMySqlHost = new("ai.knowledge_correction_manifest.find_mysql_host", Read(true, false), SqlDataScope.HostOnly);
     internal static readonly SqlStatement FindMySqlTenant = new("ai.knowledge_correction_manifest.find_mysql_tenant", Read(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement Find(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement Find(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? FindMySqlTenant : FindMySqlHost : tenant ? FindSqlServerTenant : FindSqlServerHost;
 }

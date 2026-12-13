@@ -97,7 +97,7 @@ internal sealed class DapperEventStreamOwnershipGate(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => ConsumerSqlServer,
-            DatabaseProvider.MySql => ConsumerMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ConsumerMySql,
             _ => throw new NotSupportedException(
                 $"Database provider '{databaseOptions.Value.Provider}' is not supported."),
         };
@@ -152,8 +152,8 @@ internal sealed class DapperEventStreamOwnershipGate(
         {
             (DatabaseProvider.SqlServer, false) => ProducerSqlServer,
             (DatabaseProvider.SqlServer, true) => OwnershipChangeSqlServer,
-            (DatabaseProvider.MySql, false) => ProducerMySql,
-            (DatabaseProvider.MySql, true) => OwnershipChangeMySql,
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, false) => ProducerMySql,
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, true) => OwnershipChangeMySql,
             _ => throw new NotSupportedException(
                 $"Database provider '{databaseOptions.Value.Provider}' is not supported."),
         };

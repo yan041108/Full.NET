@@ -5,6 +5,7 @@ using Dapper;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.Modules.Payments.Contracts;
 using Full.NET.Modules.Payments.Persistence;
 using Full.NET.Modules.Tenancy.Contracts;
@@ -22,10 +23,16 @@ public sealed class PaymentOrderCreationLookupApiTests
     {
         var connection = provider == DatabaseProvider.SqlServer ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
             : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+        await VerifyAsync(provider, connection);
+    }
+
+    internal static async Task VerifyAsync(DatabaseProvider provider, string connection)
+    {
         var readAt = DateTimeOffset.UtcNow;
         using var factory = new FullNetApiFactory(provider, connection, configureTestServices: services =>
             services.Replace(ServiceDescriptor.Singleton<IClock>(new FixedClock(readAt))));
-        await factory.InitializeAsync(); using var host = factory.CreateClientForHost("localhost");
+        await factory.InitializeAsync(useSchemaTemplate: provider is DatabaseProvider.SqlServer or DatabaseProvider.MySql);
+        using var host = factory.CreateClientForHost("localhost");
         var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(host, "admin"); host.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
         var tenant = (await host.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available"))!.Single(item => item.Identifier == "acme").Id;
         await using var scope = factory.Services.CreateAsyncScope(); scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
@@ -69,7 +76,10 @@ public sealed class PaymentOrderCreationLookupApiTests
         using var denied = await writer.GetAsync(path); Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
         host.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(host, hostToken, tenant));
         using var tenantDenied = await host.GetAsync(path); Assert.AreEqual(HttpStatusCode.Forbidden, tenantDenied.StatusCode);
-        await using var database = MyTasksApiTests.Open(provider, connection); await database.OpenAsync();
+        await using var database = provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? RelationalProvider.Create(provider, connection)
+            : MyTasksApiTests.Open(provider, connection);
+        await database.OpenAsync();
         Assert.AreEqual(7, await database.ExecuteScalarAsync<int>("SELECT Version FROM fn_payment_order WHERE Id=@Id", new { Id = id }));
         Assert.AreEqual(1, await database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_payment_order WHERE TenantId=@Tenant AND IdempotencyKey=@Key", new { Tenant = tenant, Key = key }));
     }

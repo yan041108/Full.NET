@@ -65,13 +65,13 @@ internal static class AiKnowledgeCorrectionSql
     private static readonly SqlStatement HistorySqlServerTenant = new("ai.knowledge_correction.history_sqlserver_tenant", "SELECT TOP (21) " + HistoryColumns + HistoryRoot + Tenant + " ORDER BY revision.HeadVersion DESC", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement HistoryMySqlHost = new("ai.knowledge_correction.history_mysql_host", "SELECT " + HistoryColumns + HistoryRoot + Host + " ORDER BY revision.HeadVersion DESC LIMIT 21", SqlDataScope.HostOnly);
     private static readonly SqlStatement HistoryMySqlTenant = new("ai.knowledge_correction.history_mysql_tenant", "SELECT " + HistoryColumns + HistoryRoot + Tenant + " ORDER BY revision.HeadVersion DESC LIMIT 21", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement HistoryFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement HistoryFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? HistoryMySqlTenant : HistoryMySqlHost : scoped ? HistorySqlServerTenant : HistorySqlServerHost;
 
-    internal static SqlStatement SourceFor(DatabaseProvider provider, bool scoped, bool key = false) => provider == DatabaseProvider.MySql
+    internal static SqlStatement SourceFor(DatabaseProvider provider, bool scoped, bool key = false) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? key ? scoped ? SourceKeyMySqlTenant : SourceKeyMySqlHost : scoped ? SourceMySqlTenant : SourceMySqlHost
         : key ? scoped ? SourceKeySqlServerTenant : SourceKeySqlServerHost : scoped ? SourceSqlServerTenant : SourceSqlServerHost;
-    internal static SqlStatement RevisionFor(DatabaseProvider provider, bool scoped, bool key = false) => provider == DatabaseProvider.MySql
+    internal static SqlStatement RevisionFor(DatabaseProvider provider, bool scoped, bool key = false) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? key ? scoped ? RevisionKeyMySqlTenant : RevisionKeyMySqlHost : scoped ? RevisionMySqlTenant : RevisionMySqlHost
         : key ? scoped ? RevisionKeySqlServerTenant : RevisionKeySqlServerHost : scoped ? RevisionSqlServerTenant : RevisionSqlServerHost;
 }

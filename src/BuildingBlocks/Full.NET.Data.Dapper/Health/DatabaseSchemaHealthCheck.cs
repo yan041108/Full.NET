@@ -100,6 +100,7 @@ internal sealed class DatabaseSchemaHealthCheck(
                  WHERE Id = 1),
                 '')
             """,
+        DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => "SELECT SchemaMode FROM fn_uuid_contract_state WHERE Id = 1",
         DatabaseProvider.MySql =>
             """
             SELECT COALESCE(

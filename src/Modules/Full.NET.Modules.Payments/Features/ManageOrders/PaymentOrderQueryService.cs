@@ -62,7 +62,7 @@ internal sealed class PaymentOrderQueryService(
             DatabaseProvider.SqlServer => (
                 PaymentOrderSql.CountSqlServer,
                 PaymentOrderSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 PaymentOrderSql.CountMySql,
                 PaymentOrderSql.ListMySql),
             _ => throw new InvalidOperationException(

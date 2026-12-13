@@ -34,6 +34,8 @@ public static class KafkaCapacityConnectorTemplateFactory
                 connect,
                 kafkaBootstrapServers,
                 cancellationToken).ConfigureAwait(false),
+            DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => await CreateCaptureConfigAsync(
+                provider, connectionString, connect, kafkaBootstrapServers, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidDataException("database_provider_unsupported"),
         };
     }
@@ -95,6 +97,51 @@ public static class KafkaCapacityConnectorTemplateFactory
             ["FULLNET_MYSQL_DATABASE"] = builder.Database,
             ["FULLNET_KAFKA_BOOTSTRAP_SERVERS"] = kafkaBootstrapServers,
         };
+        return Substitute(template.Config, replacements);
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string>> CreateCaptureConfigAsync(
+        DatabaseProvider provider, string connectionString, KafkaCapacityConnectConfiguration connect,
+        string kafkaBootstrapServers, CancellationToken cancellationToken)
+    {
+        // 只允许单个明确的命名空间，避免把搜索路径或通配符当作捕获正则。
+        static string Identifier(string? value) => !string.IsNullOrWhiteSpace(value)
+            && char.IsAsciiLetter(value[0]) && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
+            ? value : throw new InvalidDataException("capture_identifier_invalid");
+        if (string.IsNullOrWhiteSpace(connect.CaptureUser) || string.IsNullOrWhiteSpace(connect.CapturePassword))
+            throw new InvalidDataException("capture_credentials_required");
+        var pg = provider == DatabaseProvider.PostgreSql;
+        var prefix = pg ? "FULLNET_POSTGRESQL_" : "FULLNET_ORACLE_";
+        var replacements = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [prefix + "HOST"] = connect.DatabaseHostGateway,
+            [prefix + "USER"] = connect.CaptureUser,
+            [prefix + "PASSWORD"] = connect.CapturePassword,
+            ["FULLNET_KAFKA_BOOTSTRAP_SERVERS"] = kafkaBootstrapServers
+        };
+        if (pg)
+        {
+            var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+            replacements[prefix + "PORT"] = builder.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            replacements[prefix + "DATABASE"] = Identifier(builder.Database);
+            replacements[prefix + "SCHEMA"] = Identifier(builder.SearchPath ?? "public").ToLowerInvariant();
+            replacements[prefix + "SLOT"] = Identifier(connect.PostgreSqlSlot);
+            replacements[prefix + "PUBLICATION"] = Identifier(connect.PostgreSqlPublication);
+        }
+        else
+        {
+            var builder = new Oracle.ManagedDataAccess.Client.OracleConnectionStringBuilder(connectionString);
+            // 容量环境使用独立 PDB 的 Easy Connect 地址，拒绝猜测 TNS 别名的端口与库名。
+            if (!Uri.TryCreate("tcp://" + builder.DataSource.TrimStart('/'), UriKind.Absolute, out var endpoint)
+                || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.UserInfo.Length != 0)
+                throw new InvalidDataException("capture_endpoint_invalid");
+            replacements[prefix + "PORT"] = endpoint.IsDefaultPort ? "1521" : endpoint.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            replacements[prefix + "DATABASE"] = Identifier(connect.OracleContainerDatabase);
+            replacements[prefix + "PDB"] = Identifier(endpoint.AbsolutePath.TrimStart('/')).ToUpperInvariant();
+            replacements[prefix + "SCHEMA"] = Identifier(builder.UserID).ToUpperInvariant();
+        }
+        var template = await LoadTemplateAsync(pg ? "postgresql-outbox-capacity.json" : "oracle-outbox-capacity.json",
+            cancellationToken).ConfigureAwait(false);
         return Substitute(template.Config, replacements);
     }
 

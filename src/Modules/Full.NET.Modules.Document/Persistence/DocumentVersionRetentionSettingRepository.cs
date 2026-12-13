@@ -36,7 +36,7 @@ internal sealed class DocumentVersionRetentionSettingRepository(
             DatabaseProvider.SqlServer => version == 0
                 ? DocumentVersionRetentionSettingSql.InsertSqlServer
                 : DocumentVersionRetentionSettingSql.UpdateSqlServer,
-            DatabaseProvider.MySql => version == 0
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => version == 0
                 ? DocumentVersionRetentionSettingSql.InsertMySql
                 : DocumentVersionRetentionSettingSql.UpdateMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),

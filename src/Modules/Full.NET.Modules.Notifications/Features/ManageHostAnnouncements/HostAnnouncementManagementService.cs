@@ -348,7 +348,7 @@ internal sealed class HostAnnouncementManagementService(
         if (audience.TargetUserIds.Count > 0)
         {
             var rows = audience.TargetUserIds.Select(user => new AnnouncementTargetUserRecord { Id = idGenerator.NewId(), AnnouncementId = announcementId, UserId = user }).ToArray();
-            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? AnnouncementTargetSql.InsertUsersMySql : AnnouncementTargetSql.InsertUsersSqlServer,
                 new Dictionary<string, object?> { ["AnnouncementId"] = announcementId,
                     ["Rows"] = JsonSerializer.Serialize(rows, NotificationsJsonSerializerContext.Default.AnnouncementTargetUserRecordArray) },
@@ -358,7 +358,7 @@ internal sealed class HostAnnouncementManagementService(
         {
             var rows = audience.TargetOrganizations.Select(target => new AnnouncementTargetOrganizationRecord { Id = idGenerator.NewId(), AnnouncementId = announcementId,
                 TenantId = target.TenantId, OrganizationUnitId = target.OrganizationUnitId }).ToArray();
-            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? AnnouncementTargetSql.InsertOrganizationsMySql : AnnouncementTargetSql.InsertOrganizationsSqlServer,
                 new Dictionary<string, object?> { ["AnnouncementId"] = announcementId,
                     ["Rows"] = JsonSerializer.Serialize(rows, NotificationsJsonSerializerContext.Default.AnnouncementTargetOrganizationRecordArray) },

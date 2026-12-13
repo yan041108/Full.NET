@@ -57,8 +57,8 @@ internal static class AiKnowledgeDocumentSql
     internal static readonly SqlStatement DeleteMembersTenant = new("ai.knowledge_document.delete_members_tenant", DeleteMembers + Tenant + ")", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement InsertMemberHost = new("ai.knowledge_document.insert_member_host", InsertMember + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement InsertMemberTenant = new("ai.knowledge_document.insert_member_tenant", InsertMember + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ReadMySqlTenant : ReadMySqlHost : tenant ? ReadTenant : ReadHost;
-    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? CountMySqlTenant : CountMySqlHost : tenant ? CountTenant : CountHost;
 }

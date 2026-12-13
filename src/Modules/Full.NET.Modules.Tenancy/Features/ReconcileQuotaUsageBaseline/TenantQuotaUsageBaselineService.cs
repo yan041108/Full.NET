@@ -54,7 +54,7 @@ internal sealed class TenantQuotaUsageBaselineService(
             ("MetricCode", metricCode), ("PeriodKey", TenantQuotaDefaults.PeriodKey),
             ("DefaultLimit", defaultLimit), ("AfterTenantId", request.AfterTenantId), ("Take", pageSize + 1));
         var window = await queryExecutor.QueryAsync<TenantQuotaUsageBaselineRecord>(
-            databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? TenantQuotaSql.ListBaselinePageMySql : TenantQuotaSql.ListBaselinePageSqlServer,
             parameters, cancellationToken).ConfigureAwait(false);
         var metrics = window.Take(pageSize).ToArray();

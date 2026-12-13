@@ -16,7 +16,7 @@ internal sealed class EnterpriseRequestDraftGuard(IQueryExecutor queries, IOptio
         var sql = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => "SELECT Status FROM demo_enterprise_request_enterprise_request WITH (UPDLOCK, HOLDLOCK) WHERE Id=@Id AND TenantId=@TenantId AND IsDeleted=0 AND (@OrganizationUnitId IS NULL OR OrganizationUnitId=@OrganizationUnitId)",
-            DatabaseProvider.MySql => "SELECT Status FROM demo_enterprise_request_enterprise_request WHERE Id=@Id AND TenantId=@TenantId AND IsDeleted=0 AND (@OrganizationUnitId IS NULL OR OrganizationUnitId=@OrganizationUnitId) FOR UPDATE",
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => "SELECT Status FROM demo_enterprise_request_enterprise_request WHERE Id=@Id AND TenantId=@TenantId AND IsDeleted=0 AND (@OrganizationUnitId IS NULL OR OrganizationUnitId=@OrganizationUnitId) FOR UPDATE",
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var status = await queries.QuerySingleOrDefaultAsync<string>(new SqlStatement(

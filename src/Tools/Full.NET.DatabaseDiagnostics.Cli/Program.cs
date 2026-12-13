@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using Full.NET.DatabaseDiagnostics.Cli;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
+using Npgsql;
+using Oracle.ManagedDataAccess.Client;
 
 // 独立运维进程只运行固定元数据 SELECT；不进入业务 Host，也不接受任意 SQL。
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -12,6 +14,7 @@ var results = new List<object>();
 string? provider = null;
 string check = "connection";
 string? table = null;
+string? schema = null;
 string? connectionEnvironment = null;
 try
 {
@@ -24,13 +27,16 @@ try
         {
             case "--provider": provider = args[i + 1]; break;
             case "--check": check = args[i + 1]; break;
+            case "--schema": schema = args[i + 1]; break;
             case "--table": table = args[i + 1]; break;
             case "--connection-env": connectionEnvironment = args[i + 1]; break;
             default: throw new ArgumentException();
         }
     }
-    if (provider is not ("SqlServer" or "MySql") ||
+    if (provider is not ("SqlServer" or "MySql" or "PostgreSql" or "Oracle") ||
         check is not ("connection" or "catalog" or "indexes" or "blocking" or "all") ||
+        (schema is not null && (provider is not ("PostgreSql" or "Oracle") || check is not ("catalog" or "indexes" or "all")
+            || !Regex.IsMatch(schema, @"\A[A-Za-z][A-Za-z0-9_]{0,62}\z", RegexOptions.CultureInvariant))) ||
         (table is not null && !Regex.IsMatch(table, "^[A-Za-z][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)) ||
         (connectionEnvironment is not null && !Regex.IsMatch(connectionEnvironment, "^[A-Za-z_][A-Za-z0-9_]{0,127}$", RegexOptions.CultureInvariant)))
         throw new ArgumentException();
@@ -43,9 +49,7 @@ catch (ArgumentException)
 
 try
 {
-    var environmentName = connectionEnvironment ?? (provider == "SqlServer"
-        ? "FULLNET_DIAGNOSTICS_SQLSERVER_CONNECTION"
-        : "FULLNET_DIAGNOSTICS_MYSQL_CONNECTION");
+    var environmentName = connectionEnvironment ?? $"FULLNET_DIAGNOSTICS_{provider!.ToUpperInvariant()}_CONNECTION";
     var connectionString = Environment.GetEnvironmentVariable(environmentName);
     // 配置只从显式诊断变量或本工具自己的 User Secrets 读取，不自动借用生产/迁移账户。
     if (connectionEnvironment is null && string.IsNullOrWhiteSpace(connectionString))
@@ -98,11 +102,21 @@ try
             if (name is "catalog" or "indexes")
             {
                 var parameter = command.CreateParameter();
-                parameter.ParameterName = "@TableName";
+                parameter.ParameterName = provider == "Oracle" ? "TableName" : "@TableName";
                 parameter.DbType = DbType.String;
                 parameter.Size = 64;
                 parameter.Value = (object?)table ?? DBNull.Value;
                 command.Parameters.Add(parameter);
+                // 显式限制在诊断账号已有权限的目标 schema，避免把独立诊断用户误当作表所有者。
+                if (provider is "Oracle" or "PostgreSql")
+                {
+                    var owner = command.CreateParameter();
+                    owner.ParameterName = provider == "Oracle" ? "SchemaName" : "@SchemaName";
+                    owner.DbType = DbType.String;
+                    owner.Size = 63;
+                    owner.Value = (object?)schema ?? DBNull.Value;
+                    command.Parameters.Add(owner);
+                }
             }
             using var queryBudget = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
             queryBudget.CancelAfter(TimeSpan.FromSeconds(10));
@@ -154,6 +168,30 @@ static DbConnection CreateConnection(string provider, string value)
         if (string.IsNullOrWhiteSpace(options.InitialCatalog)) throw new ArgumentException();
         return new SqlConnection(options.ConnectionString);
     }
+    if (provider == "PostgreSql")
+    {
+        var pg = new NpgsqlConnectionStringBuilder(value)
+        {
+            Timeout = 5, Pooling = false, ApplicationName = "Full.NET.DatabaseDiagnostics"
+        };
+        if (string.IsNullOrWhiteSpace(pg.Database)) throw new ArgumentException();
+        return new NpgsqlConnection(pg.ConnectionString);
+    }
+    if (provider == "Oracle")
+    {
+        OracleConnectionStringBuilder oracle;
+        try
+        {
+            oracle = new OracleConnectionStringBuilder(value) { Pooling = false, ConnectionTimeout = 5 };
+        }
+        catch (OracleException)
+        {
+            // ODP.NET 对部分未知键抛出驱动异常，此处尚未发起网络连接。
+            throw new ArgumentException("Invalid Oracle configuration.");
+        }
+        if (string.IsNullOrWhiteSpace(oracle.DataSource)) throw new ArgumentException();
+        return new OracleConnection(oracle.ConnectionString) { BindByName = true };
+    }
     var mysql = new MySqlConnectionStringBuilder(value)
     {
         ConnectionTimeout = 5, Pooling = false, AllowLoadLocalInfile = false,
@@ -166,10 +204,13 @@ static DbConnection CreateConnection(string provider, string value)
 
 static object Classify(Exception exception)
 {
-    int? number = exception switch { SqlException sql => sql.Number, MySqlException mysql => mysql.Number, _ => null };
+    int? number = exception switch { SqlException sql => sql.Number, MySqlException mysql => mysql.Number, OracleException oracle => oracle.Number, _ => null };
     var category = exception switch
     {
         OperationCanceledException => "timeout_or_cancelled",
+        PostgresException { SqlState: "28P01" } or OracleException { Number: 1017 } => "authentication_failed",
+        PostgresException { SqlState: "42501" } or OracleException { Number: 1031 or 942 } => "permission_denied",
+        PostgresException { SqlState: "57014" } or OracleException { Number: 1013 } => "timeout_or_cancelled",
         SqlException { Number: 18456 } or MySqlException { Number: 1045 } => "authentication_failed",
         SqlException { Number: 229 or 297 or 300 or 50001 } or
             MySqlException { Number: 1044 or 1142 or 1227 } => "permission_denied",

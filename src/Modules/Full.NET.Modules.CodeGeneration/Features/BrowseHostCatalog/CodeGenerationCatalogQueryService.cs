@@ -139,6 +139,8 @@ internal sealed class CodeGenerationCatalogQueryService(
         var provider = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DatabaseMetadataProvider.SqlServer,
+            DatabaseProvider.PostgreSql => DatabaseMetadataProvider.PostgreSql,
+            DatabaseProvider.Oracle => DatabaseMetadataProvider.Oracle,
             DatabaseProvider.MySql => DatabaseMetadataProvider.MySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
@@ -152,6 +154,8 @@ internal sealed class CodeGenerationCatalogQueryService(
                 resolved.Value!,
                 draft.SqlServerDraft,
                 draft.MySqlDraft,
+                draft.PostgreSqlDraft,
+                draft.OracleDraft,
                 draft.Warnings));
     }
 
@@ -289,8 +293,12 @@ internal sealed class CodeGenerationCatalogQueryService(
             var statement = (databaseOptions.Value.Provider, kind) switch
             {
                 (DatabaseProvider.SqlServer, CodeGenerationCatalogObjectKinds.Table) => CodeGenerationCatalogSql.FindTableSqlServer,
+                (DatabaseProvider.PostgreSql, CodeGenerationCatalogObjectKinds.Table) => CodeGenerationCatalogSql.FindTablePostgreSql,
+                (DatabaseProvider.Oracle, CodeGenerationCatalogObjectKinds.Table) => CodeGenerationCatalogSql.FindTableOracle,
                 (DatabaseProvider.MySql, CodeGenerationCatalogObjectKinds.Table) => CodeGenerationCatalogSql.FindTableMySql,
                 (DatabaseProvider.SqlServer, CodeGenerationCatalogObjectKinds.View) => CodeGenerationCatalogSql.FindViewSqlServer,
+                (DatabaseProvider.PostgreSql, CodeGenerationCatalogObjectKinds.View) => CodeGenerationCatalogSql.FindViewPostgreSql,
+                (DatabaseProvider.Oracle, CodeGenerationCatalogObjectKinds.View) => CodeGenerationCatalogSql.FindViewOracle,
                 (DatabaseProvider.MySql, CodeGenerationCatalogObjectKinds.View) => CodeGenerationCatalogSql.FindViewMySql,
                 _ => throw new InvalidOperationException("The configured database provider is not supported."),
             };
@@ -311,10 +319,18 @@ internal sealed class CodeGenerationCatalogQueryService(
         {
             (DatabaseProvider.SqlServer, CodeGenerationCatalogObjectKinds.Table) =>
                 CodeGenerationCatalogSql.ListTablesSqlServer,
+            (DatabaseProvider.PostgreSql, CodeGenerationCatalogObjectKinds.Table) =>
+                CodeGenerationCatalogSql.ListTablesPostgreSql,
+            (DatabaseProvider.Oracle, CodeGenerationCatalogObjectKinds.Table) =>
+                CodeGenerationCatalogSql.ListTablesOracle,
             (DatabaseProvider.MySql, CodeGenerationCatalogObjectKinds.Table) =>
                 CodeGenerationCatalogSql.ListTablesMySql,
             (DatabaseProvider.SqlServer, CodeGenerationCatalogObjectKinds.View) =>
                 CodeGenerationCatalogSql.ListViewsSqlServer,
+            (DatabaseProvider.PostgreSql, CodeGenerationCatalogObjectKinds.View) =>
+                CodeGenerationCatalogSql.ListViewsPostgreSql,
+            (DatabaseProvider.Oracle, CodeGenerationCatalogObjectKinds.View) =>
+                CodeGenerationCatalogSql.ListViewsOracle,
             (DatabaseProvider.MySql, CodeGenerationCatalogObjectKinds.View) =>
                 CodeGenerationCatalogSql.ListViewsMySql,
             _ => throw new InvalidOperationException(
@@ -341,6 +357,8 @@ internal sealed class CodeGenerationCatalogQueryService(
         {
             DatabaseProvider.SqlServer =>
                 CodeGenerationCatalogSql.ListColumnsSqlServer,
+            DatabaseProvider.PostgreSql => CodeGenerationCatalogSql.ListColumnsPostgreSql,
+            DatabaseProvider.Oracle => CodeGenerationCatalogSql.ListColumnsOracle,
             DatabaseProvider.MySql => CodeGenerationCatalogSql.ListColumnsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
@@ -354,7 +372,8 @@ internal sealed class CodeGenerationCatalogQueryService(
         return rows
             .OrderBy(item => item.OrdinalPosition)
             .Select(row => new DatabaseColumnMetadata(
-                row.ColumnName,
+                databaseOptions.Value.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                    ? DatabaseColumnNames.Restore(row.ColumnName) : row.ColumnName,
                 row.DataType,
                 row.ColumnType,
                 string.Equals(
@@ -378,6 +397,8 @@ internal sealed class CodeGenerationCatalogQueryService(
         var provider = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DatabaseMetadataProvider.SqlServer,
+            DatabaseProvider.PostgreSql => DatabaseMetadataProvider.PostgreSql,
+            DatabaseProvider.Oracle => DatabaseMetadataProvider.Oracle,
             DatabaseProvider.MySql => DatabaseMetadataProvider.MySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

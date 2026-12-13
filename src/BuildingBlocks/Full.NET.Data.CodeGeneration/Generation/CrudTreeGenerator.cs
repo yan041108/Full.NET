@@ -105,7 +105,7 @@ internal static class CrudTreeGenerator
             private async Task AcquireTreeWriteLockAsync(CancellationToken cancellationToken)
             {
                 // 锁行唯一键使不同节点的写操作共用同一事务互斥；在环检查和结构修改前取得。
-                var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+                var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? "{{mysqlSql}}" : "{{serverSql}}";
                 await commandExecutor.ExecuteAsync(new SqlStatement("{{schema.ModuleKey}}.{{schema.EntityKey}}.tree_write_lock", sql, {{scope}}, {{binding}}),
                     new { Id = {{(tenant ? "idGenerator.NewId()" : "Guid.Parse(\"01900000-0000-7000-8000-000000000001\")")}}{{(tenant ? ", TenantId = currentTenant.Id!.Value" : string.Empty)}} }, cancellationToken).ConfigureAwait(false);

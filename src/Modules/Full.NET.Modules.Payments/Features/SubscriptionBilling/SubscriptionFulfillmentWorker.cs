@@ -25,7 +25,7 @@ internal sealed partial class SubscriptionFulfillmentWorker(IServiceScopeFactory
             {
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 budget.CancelAfter(TimeSpan.FromSeconds(30));
-                var sql = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider == DatabaseProvider.MySql
+                var sql = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? SubscriptionFulfillmentSql.DueMySql : SubscriptionFulfillmentSql.DueSqlServer;
                 var ids = await sp.GetRequiredService<IQueryExecutor>().QueryAsync<Guid>(sql,
                     PaymentSqlParameters.Create(("Now", sp.GetRequiredService<IClock>().UtcNow)), budget.Token).ConfigureAwait(false);

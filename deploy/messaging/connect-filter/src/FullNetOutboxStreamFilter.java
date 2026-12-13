@@ -34,13 +34,26 @@ public final class FullNetOutboxStreamFilter<R extends ConnectRecord<R>> impleme
         Object value = envelope.get("after");
         // 无 after 的记录由后续 EventRouter 按其操作类型处理。
         if (value == null) return record;
-        if (!(value instanceof Struct row) || row.schema().field("MessageType") == null || row.schema().field("SchemaVersion") == null)
-            throw new DataException("Captured outbox event lacks stream identity.");
-        Object type = row.get("MessageType");
-        Object version = row.get("SchemaVersion");
-        if (!(type instanceof String name) || !(version instanceof Integer number) || number < 1)
+        if (!(value instanceof Struct row)) throw new DataException("Captured row must be structured.");
+        // PostgreSQL 和 Oracle 对未引用的列名采用不同大小写。拒绝缺列和大小写重名。
+        Object type = row.get(uniqueField(row, "MessageType"));
+        Object version = row.get(uniqueField(row, "SchemaVersion"));
+        if (!(type instanceof String name) || !(version instanceof Integer || version instanceof Long))
             throw new DataException("Captured outbox event has invalid stream identity.");
+        long number = ((Number) version).longValue();
+        if (number < 1 || number > Integer.MAX_VALUE) throw new DataException("Invalid schema version.");
         return eventType.equals(name) && schemaVersion == number ? record : null;
+    }
+
+    private static String uniqueField(Struct row, String name) {
+        String result = null;
+        for (var field : row.schema().fields()) {
+            if (!name.equalsIgnoreCase(field.name())) continue;
+            if (result != null) throw new DataException("Ambiguous stream identity.");
+            result = field.name();
+        }
+        if (result == null) throw new DataException("Captured outbox event lacks stream identity.");
+        return result;
     }
 
     @Override public ConfigDef config() { return CONFIG; }

@@ -329,7 +329,7 @@ internal sealed class PendingTenantResourceFileReconciliationRunner(
         _provider switch
         {
             DatabaseProvider.SqlServer => TenantResourceFileSql.SelectStaleSqlServer,
-            DatabaseProvider.MySql => TenantResourceFileSql.SelectStaleMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantResourceFileSql.SelectStaleMySql,
             _ => throw new NotSupportedException($"Unsupported database provider '{_provider}'."),
         };
 

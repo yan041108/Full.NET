@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -45,7 +44,7 @@ internal sealed class WorkflowAsyncBarrierProcessor(IQueryExecutor query,IComman
             if(!claimed.IsSuccess)continue;
             var barrier=candidate with{StatusKey="applying",LeaseOwnerKey=owner,LeaseExpiresAtUtc=expires,LeaseGeneration=candidate.LeaseGeneration+1,Revision=candidate.Revision+1};
             try{if(await ProcessAsync(instance,barrier,token).ConfigureAwait(false))progressed++;}
-            catch(DbException){await YieldAsync(barrier,barrier.FailureCount+1,"workflow.activity.async_storage_retry",hardFailure:false,suspend:false,token).ConfigureAwait(false);}
+            catch (Exception exception) when (DataCommandException.IsProviderException(exception)) {await YieldAsync(barrier,barrier.FailureCount+1,"workflow.activity.async_storage_retry",hardFailure:false,suspend:false,token).ConfigureAwait(false);}
         }
         return progressed;
     }

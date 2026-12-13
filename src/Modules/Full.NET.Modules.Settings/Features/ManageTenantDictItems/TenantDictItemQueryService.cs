@@ -39,7 +39,7 @@ internal sealed class TenantDictItemQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantDictItemSql.ListByTypeIdSqlServer,
-            DatabaseProvider.MySql => TenantDictItemSql.ListByTypeIdMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.ListByTypeIdMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

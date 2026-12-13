@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Full.NET.Abstractions.Results;
 using Full.NET.Data.Abstractions;
 using Full.NET.Messaging.Abstractions;
@@ -86,7 +85,7 @@ internal sealed class DeliveryStatusQueryService(IOutboxBacklogReader backlogRea
     private static async Task<T?> ObserveAsync<T>(Func<Task<T>> read, CancellationToken token) where T : class
     {
         try { return await read().ConfigureAwait(false); }
-        catch (Exception exception) when (exception is DbException or TimeoutException)
+        catch (Exception exception) when (DataCommandException.IsProviderException(exception) || exception is TimeoutException)
         {
             token.ThrowIfCancellationRequested();
             return null;

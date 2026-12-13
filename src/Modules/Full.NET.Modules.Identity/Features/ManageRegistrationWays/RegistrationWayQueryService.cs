@@ -62,7 +62,7 @@ internal sealed class RegistrationWayQueryService(
             DatabaseProvider.SqlServer => (
                 RegistrationWaySql.CountSqlServer,
                 RegistrationWaySql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 RegistrationWaySql.CountMySql,
                 RegistrationWaySql.ListMySql),
             _ => throw new InvalidOperationException(

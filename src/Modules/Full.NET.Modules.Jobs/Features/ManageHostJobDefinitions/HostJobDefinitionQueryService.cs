@@ -35,7 +35,7 @@ internal sealed class HostJobDefinitionQueryService(
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<JobDefinitionRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql ? JobSql.ListDefinitionsMySqlFiltered : JobSql.ListDefinitionsSqlServerFiltered,
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? JobSql.ListDefinitionsMySqlFiltered : JobSql.ListDefinitionsSqlServerFiltered,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -98,7 +98,7 @@ internal sealed class HostJobDefinitionQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListDefinitionsSqlServer,
-            DatabaseProvider.MySql => JobSql.ListDefinitionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListDefinitionsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

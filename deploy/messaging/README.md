@@ -160,3 +160,19 @@ Connect REST 不接受数据库 fencing token，客户端取消也不能撤销�
 启用回退控制的 Worker 还需具备既有恢复源窗口的只读权限、原 Connector 的状态/配置/offset 读取与 pause/resume 权限，以及正式/重试 Topic 的 DESCRIBE_CONFIGS 和组位点读取权限；不能只给 API 配置这些权限。授权不足时报告稳定原因码并停止纠偏，既有 producer fence 保持不变，不授予业务账号 sysadmin。
 
 观测指标使用 observed_topics 名称，范围仅限已实际采样的正式Topic，不包含未映射订阅及重试Topic；保留窗口告警仅反映配置了身份的已采样Topic，不能视为完整消费组健康。该命名调整及告警规则待本批新鲜验收。
+
+## PostgreSQL 和 Oracle 的捕获配置
+
+新模板位于 connectors 下，分别提供 postgresql 和 oracle 的 outbox-shadow、outbox-capacity。所有占位符由部署方替换，凭据使用专用捕获账户。模板仅用于隔离环境，默认不开启 CDC，也不修改发布所有权。
+
+- PostgreSQL 使用 pgoutput，启用逻辑复制并预建包含目标表和 fn_messaging_cdc_heartbeat 的 publication，使用专属 slot。FULLNET_POSTGRESQL_DATABASE 指数据库，SCHEMA 使用实际小写名称。捕获账号需要读取心跳行并更新 UpdatedAtUtc 的权限，固定心跳行由迁移提供。心跳表不进入事件路由。容量工具读取 Connect 下的 PostgreSqlSlot、PostgreSqlPublication，业务连接 Search Path 只允许单个 schema，默认 public。
+- Oracle 使用 LogMiner，配置归档和补充日志、专用捕获用户、LOB 读取及对应 JDBC 驱动。FULLNET_ORACLE_DATABASE 是 CDB，PDB 是源容器，SCHEMA 是大写表所有者。容量工具读取 OracleContainerDatabase 和指向独立 PDB 的 Easy Connect 地址。两种新库的容量工具都要求显式配置 CaptureUser 和 CapturePassword。
+- 正式和影子流使用不同连接器、复制资源、心跳、历史和目标 Topic。受控切流还需为每条流设置 SourceDatabaseName、SourceSchemaName，转换顺序为 fullnet_filter,outbox。为 fullnet_filter 指定 net.full.connect.FullNetOutboxStreamFilter、source.topic、event.type 和 schema.version。源 Topic 为前缀、schema 和物理表名用点连接，目标为绑定的固定 Topic。通用容量模板的动态路由不可直接用于切流。
+- 监控需能读取 PostgreSQL 的 WAL 状态或 Oracle 的 DBMS_FLASHBACK 和 V_$LOG、V_$DATABASE、V_$ARCHIVED_LOG。按职责最小授权。切流前必须完成真实捕获、位点推进、二进制消息和回退演练，遵循 ADR-0006。
+
+### 隔离环境复核
+
+1. 先在空应用库执行 Migrator。PostgreSQL 连接器使用的 publication 包含所选事件表和 fn_messaging_cdc_heartbeat。Oracle 在独立 PDB 对所选事件表开启全列补充日志，确认源实例处于归档模式。
+2. 渲染 shadow 模板并按上文配置专用过滤器。使用 Kafka Connect 的 status 接口确认连接器和 task 都是 RUNNING。仅在测试数据中写入相同 MessageType 的两个不同版本，确认目标 Topic 只增加一个偏移量，核对原始载荷、事件 ID、时间和捕获代次。
+3. 对照 offsets 接口。PostgreSQL 使用 lsn_proc 与 lsn_commit 中较小值，确认停止业务写入后固定行心跳仍能推进位点。Oracle 使用 scn 而非带事务标识的 commit_scn，snapshot_scn 记录快照起点。只有已越过围栏且资源身份与消费进度校验通过才可进入下一阶段。
+4. 完成后停止测试连接器并清理本次创建的复制槽和测试资源，避免长期保留 WAL 或归档日志。正式所有权变更仍需独立评审。

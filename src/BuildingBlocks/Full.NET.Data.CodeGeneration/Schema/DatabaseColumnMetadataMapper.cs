@@ -50,6 +50,24 @@ public static class DatabaseColumnMetadataMapper
         var scalarType = provider switch
         {
             DatabaseMetadataProvider.SqlServer => MapSqlServer(metadata),
+            DatabaseMetadataProvider.PostgreSql or DatabaseMetadataProvider.Oracle => metadata.DataType.ToLowerInvariant() switch
+            {
+                "uuid" => FullNetScalarType.Uuid,
+                "raw" when metadata.MaxLength == 16 && metadata.Name.EndsWith("id", StringComparison.OrdinalIgnoreCase) => FullNetScalarType.Uuid,
+                "character varying" or "character" or "varchar2" or "nvarchar2" or "char" => FullNetScalarType.String,
+                "integer" => FullNetScalarType.Int32,
+                "bigint" => FullNetScalarType.Int64,
+                "boolean" => FullNetScalarType.Boolean,
+                // 框架生成的启用标记统一用 0/1。其他小整数的用途不据存储宽度推断。
+                "smallint" when metadata.Name == "IsActive" => FullNetScalarType.Boolean,
+                "number" when metadata.Name == "IsActive" && metadata.NumericScale == 0
+                    && metadata.NumericPrecision is 1 or 3 => FullNetScalarType.Boolean,
+                "number" when metadata.NumericScale == 0 && metadata.NumericPrecision == 10 => FullNetScalarType.Int32,
+                "number" when metadata.NumericScale == 0 && metadata.NumericPrecision == 19 => FullNetScalarType.Int64,
+                "numeric" or "number" => FullNetScalarType.Decimal,
+                "timestamp" or "timestamp(6)" or "timestamp with time zone" or "timestamp without time zone" => FullNetScalarType.DateTimeUtc,
+                _ => Unsupported(metadata)
+            },
             DatabaseMetadataProvider.MySql => MapMySql(metadata),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(provider),

@@ -34,7 +34,7 @@ internal sealed class OcrIdCardTaskQueryService(
                 OcrSqlParameters.Create(),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? OcrIdCardTaskSql.ListMySql
             : OcrIdCardTaskSql.ListSqlServer;
         var rows = await queryExecutor.QueryAsync<OcrIdCardTaskRecord>(

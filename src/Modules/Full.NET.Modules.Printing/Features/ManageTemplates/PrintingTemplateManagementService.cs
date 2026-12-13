@@ -105,7 +105,7 @@ internal sealed class PrintingTemplateManagementService(
         if (!sanitized.IsSuccess) return Result<PrintingTemplateResponse>.Failure(sanitized.Error!);
 
         var record = await queryExecutor.QuerySingleOrDefaultAsync<PrintingTemplateRecord>(
-                database.Value.Provider == DatabaseProvider.MySql ? PrintingTemplateSql.LockTemplateMySql : PrintingTemplateSql.LockTemplateSqlServer,
+                database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? PrintingTemplateSql.LockTemplateMySql : PrintingTemplateSql.LockTemplateSqlServer,
                 PrintingSqlParameters.Create([("TemplateId", templateId)]),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -148,7 +148,7 @@ internal sealed class PrintingTemplateManagementService(
         if (request.ChangeNote?.Trim().Length > 512)
             return Result<PrintingTemplateVersionResponse>.Failure(InvalidTemplate("The publication note cannot exceed 512 characters.").Error!);
         var record = await queryExecutor.QuerySingleOrDefaultAsync<PrintingTemplateRecord>(
-                database.Value.Provider == DatabaseProvider.MySql ? PrintingTemplateSql.LockTemplateMySql : PrintingTemplateSql.LockTemplateSqlServer,
+                database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? PrintingTemplateSql.LockTemplateMySql : PrintingTemplateSql.LockTemplateSqlServer,
                 PrintingSqlParameters.Create([("TemplateId", templateId)]),
                 cancellationToken)
             .ConfigureAwait(false);

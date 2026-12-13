@@ -46,7 +46,7 @@ internal sealed class DataApprovalRequestApplicationRecoveryBatchProcessor(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DataApprovalSql.ListPendingApplicationSqlServer,
-            DatabaseProvider.MySql => DataApprovalSql.ListPendingApplicationMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DataApprovalSql.ListPendingApplicationMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var rows = await queryExecutor.QueryAsync<DataApprovalRequestRecord>(

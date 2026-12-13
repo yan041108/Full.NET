@@ -28,7 +28,12 @@ internal static class ReportingExternalConnectionMapper
             return Create(DatabaseProvider.MySql, record, password, applicationName);
         }
 
-        return null;
+        return record.ProviderKey switch
+        {
+            ReportingDataSourceProviderKeys.PostgreSql => Create(DatabaseProvider.PostgreSql, record, password, applicationName),
+            ReportingDataSourceProviderKeys.Oracle => Create(DatabaseProvider.Oracle, record, password, applicationName),
+            _ => null
+        };
     }
 
     /// <summary>按提供程序填充外部连接参数，超时与执行策略保持一致。</summary>

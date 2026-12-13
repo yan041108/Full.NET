@@ -185,8 +185,7 @@ internal sealed class KafkaConnectEventDeliveryRollbackReadinessReader(
         var configuration = await connectAdmin.TryReadConnectorConfigurationAsync(resources.ConnectorName, deadline.Token).ConfigureAwait(false);
         if (configuration is null || KafkaConnectResourceIdentity.Compute(configuration) != resources.ConfigurationFingerprint)
             throw new InvalidOperationException("原 Connector 配置已改变；禁止恢复同名但不同资源的发布者。");
-        var sourceDatabase = configuration.GetValueOrDefault(configuration.GetValueOrDefault("connector.class")
-            == "io.debezium.connector.sqlserver.SqlServerConnector" ? "database.names" : "database.include.list");
+        var sourceDatabase = KafkaConnectResourceIdentity.SourceDatabase(configuration);
         scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
         var sourceHealth = scope.ServiceProvider.GetRequiredService<ICdcPlatformHealthReader>();
         await RequireTopicsAsync().ConfigureAwait(false);
@@ -394,6 +393,15 @@ internal static class KafkaConnectResourceIdentity
     internal static bool IsShadowRoute(IReadOnlyDictionary<string, string> config, KafkaConnectRollbackStreamBinding binding)
         => IsRoute(config, binding, shadow: true);
 
+    internal static string? SourceDatabase(IReadOnlyDictionary<string, string> config) =>
+        config.GetValueOrDefault(config.GetValueOrDefault("connector.class") switch
+        {
+            "io.debezium.connector.sqlserver.SqlServerConnector" => "database.names",
+            "io.debezium.connector.postgresql.PostgresConnector" => "database.dbname",
+            "io.debezium.connector.oracle.OracleConnector" => "database.pdb.name",
+            _ => "database.include.list"
+        });
+
     private static bool IsRoute(IReadOnlyDictionary<string, string> config, KafkaConnectRollbackStreamBinding binding, bool shadow)
     {
         if (string.IsNullOrWhiteSpace(binding.SourceDatabaseName) || !string.IsNullOrWhiteSpace(config.GetValueOrDefault("producer.override.bootstrap.servers"))) return false;
@@ -406,15 +414,31 @@ internal static class KafkaConnectResourceIdentity
             || config.ContainsKey("heartbeat.topics.prefix")) return false;
         var sqlServer = config.GetValueOrDefault("connector.class") == "io.debezium.connector.sqlserver.SqlServerConnector";
         var mySql = config.GetValueOrDefault("connector.class") == "io.debezium.connector.mysql.MySqlConnector";
-        // SQL Server 空闲时仅允许受控单行心跳事务；禁止通过 Connector 配置执行任意 SQL。
+        var pg = config.GetValueOrDefault("connector.class") == "io.debezium.connector.postgresql.PostgresConnector";
+        var oracle = config.GetValueOrDefault("connector.class") == "io.debezium.connector.oracle.OracleConnector";
+        string Column(string name) => pg ? name.ToLowerInvariant() : oracle ? name.ToUpperInvariant() : name;
+        if (pg || oracle)
+        {
+            var schema = binding.SourceSchemaName;
+            if (string.IsNullOrWhiteSpace(schema) || !char.IsAsciiLetter(schema[0])
+                || schema.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_') || schema != Column(schema)
+                || config.GetValueOrDefault("schema.include.list") != schema) return false;
+            if (pg && (config.GetValueOrDefault("plugin.name") != "pgoutput" || string.IsNullOrWhiteSpace(config.GetValueOrDefault("slot.name"))
+                || string.IsNullOrWhiteSpace(config.GetValueOrDefault("publication.name")))) return false;
+            if (oracle && (config.GetValueOrDefault("database.connection.adapter") != "logminer"
+                || config.GetValueOrDefault("lob.enabled") != "true")) return false;
+        }
+        // SQL Server 与 PostgreSQL 空闲时仅允许受控单行心跳事务；禁止通过 Connector 配置执行任意 SQL。
         const string sqlServerHeartbeat = "UPDATE dbo.fn_messaging_cdc_heartbeat SET UpdatedAtUtc = SYSUTCDATETIME() WHERE Id = '01941f29-7c00-7000-8000-000000000001'";
         var action = config.GetValueOrDefault("heartbeat.action.query");
-        if (sqlServer ? action != sqlServerHeartbeat : !string.IsNullOrWhiteSpace(action)) return false;
-        // 两库捕获表静默时均须提交真实已读位点；仅设置心跳Topic并不会启用心跳。
+        var pgHeartbeat = $"UPDATE {binding.SourceSchemaName}.fn_messaging_cdc_heartbeat SET UpdatedAtUtc = clock_timestamp() WHERE Id = '01941f29-7c00-7000-8000-000000000001'";
+        if (sqlServer ? action != sqlServerHeartbeat : pg ? action != pgHeartbeat : !string.IsNullOrWhiteSpace(action)) return false;
+        // 仅设置心跳 Topic 不能保证源位点推进。
         if (config.GetValueOrDefault("heartbeat.interval.ms") != "1000") return false;
-        if ((!sqlServer && !mySql) || config.GetValueOrDefault(sqlServer ? "database.names" : "database.include.list") != binding.SourceDatabaseName
-            || config.GetValueOrDefault("table.include.list") != (sqlServer ? "dbo" : binding.SourceDatabaseName)
-                + (shadow ? ".fn_messaging_shadow_event" : ".fn_messaging_outbox_event")) return false;
+        var schemaName = sqlServer ? "dbo" : mySql ? binding.SourceDatabaseName : binding.SourceSchemaName;
+        if ((!sqlServer && !mySql && !pg && !oracle) || SourceDatabase(config) != binding.SourceDatabaseName
+            || config.GetValueOrDefault("table.include.list") != schemaName
+                + Column(shadow ? ".fn_messaging_shadow_event" : ".fn_messaging_outbox_event")) return false;
         // 业务字节原样传输，结构化元数据交给显式 delegate；两种编码均参与就绪和资源身份校验。
         var required = new Dictionary<string, string>
         {
@@ -424,23 +448,26 @@ internal static class KafkaConnectResourceIdentity
             ["value.converter.delegate.converter.type.schemas.enable"] = "false",
             ["tasks.max"] = "1", ["snapshot.mode"] = "no_data",
             ["transforms.outbox.type"] = "io.debezium.transforms.outbox.EventRouter",
-            ["transforms.outbox.table.field.event.id"] = "Id", ["transforms.outbox.table.field.event.key"] = "PartitionKey",
-            ["transforms.outbox.table.field.event.type"] = "MessageType", ["transforms.outbox.table.field.event.payload"] = "Payload",
-            ["transforms.outbox.route.by.field"] = "MessageType",
+            ["transforms.outbox.table.field.event.id"] = Column("Id"), ["transforms.outbox.table.field.event.key"] = Column("PartitionKey"),
+            ["transforms.outbox.table.field.event.type"] = Column("MessageType"), ["transforms.outbox.table.field.event.payload"] = Column("Payload"),
+            ["transforms.outbox.route.by.field"] = Column("MessageType"),
             ["transforms.outbox.table.op.invalid.behavior"] = "fatal",
         };
         if (required.Any(item => config.GetValueOrDefault(item.Key) != item.Value)) return false;
         if (!IsDedicatedTopicRoute(config, binding, shadow)) return false;
         var placements = config.GetValueOrDefault("transforms.outbox.table.fields.additional.placement", "").Split(',', StringSplitOptions.TrimEntries);
         // SQL Server datetimeoffset 是 ZonedTimestamp 字符串，不能作为 EventRouter 的整数时间字段。
-        // 两库均保留精确业务时间头；MySQL 使用发生时间定位，SQL Server 保持默认 CDC 处理时间。
-        if (sqlServer && config.ContainsKey("transforms.outbox.table.field.event.timestamp")) return false;
+        // 保留精确业务时间头，除 MySQL 外使用默认 CDC 处理时间。
+        if (!mySql && config.ContainsKey("transforms.outbox.table.field.event.timestamp")) return false;
         if (shadow && mySql && config.GetValueOrDefault("transforms.outbox.table.field.event.timestamp") != "OccurredAtUtc") return false;
         var expectedPlacements = new HashSet<string>(new[] { "Id:header:event_id", "MessageType:header:message_type", "SchemaVersion:header:schema_version", "ContentType:header:content_type",
             "TenantId:header:tenant_id", "CorrelationId:header:correlation_id", "CausationId:header:causation_id", "TraceParent:header:trace_parent",
             "Producer:header:producer", "OccurredAtUtc:header:occurred_at_utc" }, StringComparer.Ordinal);
         if (shadow) expectedPlacements.Add("CaptureGeneration:header:capture_generation");
         // 重复头可能遮蔽权威值，额外 envelope 映射会改变原始业务载荷字节。
+        if (pg || oracle)
+            expectedPlacements = expectedPlacements.Select(item => Column(item.Split(':')[0]) + item[item.IndexOf(':')..])
+                .ToHashSet(StringComparer.Ordinal);
         return placements.Length == expectedPlacements.Count && expectedPlacements.SetEquals(placements);
     }
 
@@ -449,8 +476,13 @@ internal static class KafkaConnectResourceIdentity
     {
         var topic = shadow ? binding.ShadowTopicName : binding.TopicName;
         var sqlServer = config.GetValueOrDefault("connector.class") == "io.debezium.connector.sqlserver.SqlServerConnector";
-        var source = config.GetValueOrDefault("topic.prefix") + "." + binding.SourceDatabaseName
-            + (sqlServer ? ".dbo." : ".") + (shadow ? "fn_messaging_shadow_event" : "fn_messaging_outbox_event");
+        var table = shadow ? "fn_messaging_shadow_event" : "fn_messaging_outbox_event";
+        var source = config.GetValueOrDefault("topic.prefix") + "." + (config.GetValueOrDefault("connector.class") switch
+        {
+            "io.debezium.connector.postgresql.PostgresConnector" => binding.SourceSchemaName + "." + table,
+            "io.debezium.connector.oracle.OracleConnector" => binding.SourceSchemaName + "." + table.ToUpperInvariant(),
+            _ => binding.SourceDatabaseName + (sqlServer ? ".dbo." : ".") + table
+        });
         if (string.IsNullOrWhiteSpace(config.GetValueOrDefault("topic.prefix"))
             || config.GetValueOrDefault("transforms.fullnet_filter.type") != "net.full.connect.FullNetOutboxStreamFilter"
             || config.GetValueOrDefault("transforms.fullnet_filter.source.topic") != source
@@ -490,6 +522,8 @@ internal static class KafkaConnectResourceIdentity
         || key.StartsWith("heartbeat.", StringComparison.Ordinal)
         || key is "topic.heartbeat.prefix"
         || key is "errors.tolerance" or "event.processing.failure.handling.mode" or "skipped.operations" or "connector.class" or "tasks.max" or "database.hostname" or "database.port" or "database.names"
+            or "database.dbname" or "database.pdb.name" or "schema.include.list" or "plugin.name"
+            or "slot.name" or "publication.name" or "database.connection.adapter" or "lob.enabled"
             or "database.include.list" or "database.server.id" or "database.user" or "table.include.list" or "topic.prefix"
             or "snapshot.mode" or "capture.instance" or "transforms" or "key.converter" or "key.converter.schemas.enable"
             or "value.converter" or "value.converter.schemas.enable" or "schema.history.internal.kafka.topic"

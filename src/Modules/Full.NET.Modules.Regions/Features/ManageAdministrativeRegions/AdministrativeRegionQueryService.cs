@@ -101,7 +101,7 @@ internal sealed class AdministrativeRegionQueryService(
     {
         maxDepth = Math.Clamp(maxDepth, 1, 5);
         var rows = await queryExecutor.QueryAsync<AdministrativeRegionTreeRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? AdministrativeRegionSql.TreeMySql : AdministrativeRegionSql.TreeSqlServer,
                 RegionsSqlParameters.Create(("ParentId", parentId), ("MaxDepth", maxDepth), ("MaxNodes", MaxTreeNodes + 1)),
                 cancellationToken)
@@ -186,7 +186,7 @@ internal sealed class AdministrativeRegionQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AdministrativeRegionSql.ListSqlServer,
-            DatabaseProvider.MySql => AdministrativeRegionSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.ListMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
 
@@ -194,7 +194,7 @@ internal sealed class AdministrativeRegionQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AdministrativeRegionSql.FindLatestManifest,
-            DatabaseProvider.MySql => AdministrativeRegionSql.FindLatestManifestMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.FindLatestManifestMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
 

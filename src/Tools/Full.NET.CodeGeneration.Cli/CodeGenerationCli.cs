@@ -20,7 +20,7 @@ internal static class CodeGenerationCli
         """
         Usage:
           fullnet-codegen --schema <json-file> --workspace <existing-directory> [--apply]
-          fullnet-codegen import-database --provider <sqlserver|mysql>
+          fullnet-codegen import-database --provider <sqlserver|mysql|postgresql|oracle>
             --connection-env <environment-variable>
             --owner-key <value> --module-key <value> --entity-key <value>
             --root-namespace <value> --clr-type <value>
@@ -28,13 +28,13 @@ internal static class CodeGenerationCli
             (--data-scope <tenant|host|global> | --tenant-scoped <true|false>)
             --has-version <true|false>
             --workspace <existing-directory> [--apply]
-          fullnet-codegen list-database-tables --provider <sqlserver|mysql>
+          fullnet-codegen list-database-tables --provider <sqlserver|mysql|postgresql|oracle>
             --connection-env <environment-variable>
-          fullnet-codegen preview-database-batch --provider <sqlserver|mysql>
+          fullnet-codegen preview-database-batch --provider <sqlserver|mysql|postgresql|oracle>
             --connection-env <environment-variable>
             --mapping <json-file>
             --workspace <existing-directory>
-          fullnet-codegen apply-database-batch --provider <sqlserver|mysql>
+          fullnet-codegen apply-database-batch --provider <sqlserver|mysql|postgresql|oracle>
             --connection-env <environment-variable>
             --mapping <json-file>
             --workspace <existing-directory>
@@ -1070,8 +1070,10 @@ internal static class CodeGenerationCli
         {
             "sqlserver" => DatabaseMetadataProvider.SqlServer,
             "mysql" => DatabaseMetadataProvider.MySql,
+            "postgresql" => DatabaseMetadataProvider.PostgreSql,
+            "oracle" => DatabaseMetadataProvider.Oracle,
             _ => throw new CliUsageException(
-                "--provider 只接受 sqlserver 或 mysql。"),
+                "--provider 只接受 sqlserver、mysql、postgresql 或 oracle。"),
         };
 
     private static FullNetCrudDataScope ParseDataScope(string value) =>

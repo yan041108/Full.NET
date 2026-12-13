@@ -188,7 +188,7 @@ internal sealed class NotificationQuotaGovernor(
     {
         var now = clock.UtcNow;
         var lockedDelivery = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? NotificationPlatformSql.LockDeliveryForQuotaMySql
                     : NotificationPlatformSql.LockDeliveryForQuotaSqlServer,
                 NotificationPlatformSqlParameters.Create(
@@ -244,7 +244,7 @@ internal sealed class NotificationQuotaGovernor(
         var ordered = resolutions
             .OrderBy(resolution => resolution.PolicyId.ToString("N"), StringComparer.Ordinal)
             .ToArray();
-        var lockStatement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var lockStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationPlatformSql.LockQuotaPolicyMySql
             : NotificationPlatformSql.LockQuotaPolicySqlServer;
 
@@ -325,7 +325,7 @@ internal sealed class NotificationQuotaGovernor(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationPlatformSql.ListAbandonedQuotaReservationsMySql
             : NotificationPlatformSql.ListAbandonedQuotaReservationsSqlServer;
         var abandoned = await queryExecutor.QueryAsync<NotificationQuotaAbandonedReservationRecord>(

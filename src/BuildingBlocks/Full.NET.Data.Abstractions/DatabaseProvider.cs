@@ -34,4 +34,10 @@ public enum DatabaseProvider
     /// 生产模式以保证 RFC 9562 UUID 的索引效率与字节序正确性。
     /// </remarks>
     MySql,
+
+    /// <summary>PostgreSQL，使用原生 UUID 与 UTC 时间。</summary>
+    PostgreSql,
+
+    /// <summary>Oracle Database，UUID 使用网络字节序 RAW(16)。</summary>
+    Oracle,
 }

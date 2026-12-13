@@ -1,5 +1,7 @@
 # 创建首个 CRUD 与环境诊断
 
+指定数据作用域时，生成器还会输出 PostgreSql 和 Oracle 两套建表草案。两种数据库目前接入完整部署的 JIT 宿主。下面的 Minimal 预设仍走原有迁移清单，新库的部署条件与验证范围见[数据库开发计划](../superpowers/plans/2026-12-12-postgresql-oracle.md)。
+
 本教程提供 Minimal 独立应用的只读诊断与最小租户 CRUD 示例。代表性生成 CRUD 的数据库、OpenAPI、Vue、精确权限、跨租户拒绝、再生成及升级恢复已完成本地双库验收，见[总计划 F02](../superpowers/plans/2026-09-16-foundation-productization.md#f02环境诊断与生成一个真实-crud)。Demo/acme 七步教程已在同一保留的独立应用逐步实走，运行与分段验收边界见第七步；只读诊断已按 F02 明列的 SDK、数据库、官方模块依赖、常见密钥与环境边界完成验收；范围见第一步，教程通过不表示业务已经上线。
 
 ## 生成客户端成功链路的本地复验

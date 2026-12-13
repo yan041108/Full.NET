@@ -67,7 +67,7 @@ internal sealed partial class WorkflowFormAttachmentAccessService(
         {
             var statement = databaseOptions.Value.Provider switch
             {
-                DatabaseProvider.MySql => WorkflowFormSubmissionAttachmentSql.ReadViewsMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowFormSubmissionAttachmentSql.ReadViewsMySql,
                 DatabaseProvider.SqlServer => WorkflowFormSubmissionAttachmentSql.ReadViewsSqlServer,
                 _ => throw new InvalidOperationException("Unsupported workflow database provider."),
             };

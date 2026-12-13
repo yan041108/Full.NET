@@ -39,7 +39,7 @@ internal sealed class TenantUserUnitListQueryService(
         var (count, list) = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => (TenantUserUnitListSql.CountSqlServer, TenantUserUnitListSql.ListSqlServer),
-            DatabaseProvider.MySql => (TenantUserUnitListSql.CountMySql, TenantUserUnitListSql.ListMySql),
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (TenantUserUnitListSql.CountMySql, TenantUserUnitListSql.ListMySql),
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);

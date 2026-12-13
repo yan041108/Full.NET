@@ -32,7 +32,7 @@ internal sealed class AiKnowledgeCleanupWorkerCoordinator(IQueryExecutor query, 
             var sql = database.Value.Provider switch
             {
                 DatabaseProvider.SqlServer => AiKnowledgeCleanupWorkerSql.ScanSqlServer,
-                DatabaseProvider.MySql => AiKnowledgeCleanupWorkerSql.ScanMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeCleanupWorkerSql.ScanMySql,
                 _ => throw new InvalidOperationException("Unsupported knowledge cleanup provider."),
             };
             var rows = await query.QueryAsync<AiKnowledgeCleanupRecord>(sql, new Dictionary<string, object?>

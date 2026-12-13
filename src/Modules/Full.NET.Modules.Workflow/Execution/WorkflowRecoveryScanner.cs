@@ -28,7 +28,7 @@ internal sealed class WorkflowRecoveryScanner(
     public async Task<int> ScanAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var mysql = databaseOptions.Value.Provider == DatabaseProvider.MySql;
+        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
         var count = await EnqueueAsync(
                 mysql ? WorkflowRecoverySql.ScanExpiredLeasesMySql : WorkflowRecoverySql.ScanExpiredLeasesSqlServer,
                 WorkflowRecoveryKinds.ExpiredLease,

@@ -122,14 +122,19 @@ public static class ServiceCollectionExtensions
             .Validate(
                 options => Enum.IsDefined(options.Provider),
                 "Provider must be a supported value.")
+#if FULLNET_AOT_COMPILE
+            .Validate(options => options.Provider != DatabaseProvider.Oracle || Full.NET.Data.Providers.RelationalProvider.IncludesOracle,
+                "当前原生发布未包含 Oracle 驱动。")
+#endif
             .Validate(
                 options => Enum.IsDefined(options.MySqlGuidStorageMode),
                 "MySqlGuidStorageMode must be a supported value.")
             .Validate(
-                _ => !string.Equals(
+                options => !string.Equals(
                         environmentName,
                         Environments.Production,
                         StringComparison.OrdinalIgnoreCase)
+                    || options.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     || hasExplicitMySqlGuidStorageMode,
                 "MySqlGuidStorageMode must be explicitly configured in Production.")
             .Validate(

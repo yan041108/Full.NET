@@ -52,7 +52,7 @@ internal sealed class DapperOutboxStore(
                 new(row.PendingCount, row.OldestOccurredAtUtc) { DueRetryCount = row.DueRetryCount, ActiveLeaseCount = row.ActiveLeaseCount,
                     DeadLetterCount = row.DeadLetterCount, OldestDeadLetteredAtUtc = row.OldestDeadLetteredAtUtc })).ToArray();
         }
-        if (_databaseOptions.Provider != DatabaseProvider.MySql) throw new NotSupportedException("Unsupported Outbox backlog provider.");
+        if (_databaseOptions.Provider is not (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)) throw new NotSupportedException("Unsupported Outbox backlog provider.");
         var mySql = await queryExecutor.QueryAsync<MySqlStreamBacklogRow>(OutboxSql.ReadStreamBacklogsMySql, parameters, cancellationToken).ConfigureAwait(false);
         static DateTimeOffset? Utc(DateTime? value) => value is { } time ? new(DateTime.SpecifyKind(time, DateTimeKind.Utc)) : null;
         return mySql.Select(row => new OutboxStreamBacklogSnapshot(row.MessageType, row.SchemaVersion,
@@ -78,7 +78,7 @@ internal sealed class DapperOutboxStore(
         {
             DatabaseProvider.SqlServer => ReadSqlServerBacklogAsync(
                 cancellationToken),
-            DatabaseProvider.MySql => ReadMySqlBacklogAsync(cancellationToken),
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReadMySqlBacklogAsync(cancellationToken),
             _ => throw new NotSupportedException(
                 $"Database provider '{_databaseOptions.Provider}' is not supported.")
         };
@@ -115,7 +115,7 @@ internal sealed class DapperOutboxStore(
                 ReadSqlServerVersionRetirementAsync(
                     parameters,
                     cancellationToken),
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 ReadMySqlVersionRetirementAsync(
                     parameters,
                     cancellationToken),
@@ -147,7 +147,7 @@ internal sealed class DapperOutboxStore(
             DatabaseProvider.SqlServer => ReadSqlServerStreamBacklogAsync(
                 parameters,
                 cancellationToken),
-            DatabaseProvider.MySql => ReadMySqlStreamBacklogAsync(
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReadMySqlStreamBacklogAsync(
                 parameters,
                 cancellationToken),
             _ => throw new NotSupportedException(
@@ -172,7 +172,7 @@ internal sealed class DapperOutboxStore(
         var statement = _databaseOptions.Provider switch
         {
             DatabaseProvider.SqlServer => OutboxSql.FindLastStreamEventSqlServer,
-            DatabaseProvider.MySql => OutboxSql.FindLastStreamEventMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OutboxSql.FindLastStreamEventMySql,
             _ => throw new NotSupportedException(
                 $"Database provider '{_databaseOptions.Provider}' is not supported.")
         };
@@ -220,7 +220,7 @@ internal sealed class DapperOutboxStore(
             DatabaseProvider.SqlServer => AcquireSqlServerAsync(
                 parameters,
                 cancellationToken),
-            DatabaseProvider.MySql => AcquireMySqlAsync(
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AcquireMySqlAsync(
                 parameters,
                 cancellationToken),
             _ => throw new NotSupportedException(
@@ -247,7 +247,7 @@ internal sealed class DapperOutboxStore(
                 cutoffUtc,
                 batchSize,
                 cancellationToken),
-            DatabaseProvider.MySql => DeleteProcessedMySqlBatchAsync(
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DeleteProcessedMySqlBatchAsync(
                 cutoffUtc,
                 batchSize,
                 cancellationToken),

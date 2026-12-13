@@ -22,7 +22,7 @@ internal static class AiKnowledgeFinanceSql
         +" ORDER BY operation.KnowledgeBaseId,ledger.QuotaMonthKey,ledger.PriceVersionId,ledger.Currency"+(mysql?" LIMIT 201":"");
     internal static readonly SqlStatement ReadSqlServer=new("ai.knowledge_finance.read_sqlserver",Text(false),SqlDataScope.Global);
     internal static readonly SqlStatement ReadMySql=new("ai.knowledge_finance.read_mysql",Text(true),SqlDataScope.Global);
-    internal static SqlStatement ReadFor(DatabaseProvider provider)=>provider==DatabaseProvider.MySql?ReadMySql:ReadSqlServer;
+    internal static SqlStatement ReadFor(DatabaseProvider provider)=>provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle?ReadMySql:ReadSqlServer;
 }
 
 /// <summary>原账本分组的静态投影；金额可空，保守预留不冒充已知费用。</summary>

@@ -146,7 +146,7 @@ internal sealed class HostRoleDataScopeService(
             .ConfigureAwait(false);
         if (unitIds.Length > 0)
             await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? IdentitySql.InsertRoleDataScopeUnitsMySql : IdentitySql.InsertRoleDataScopeUnitsSqlServer,
                 IdentitySqlParameters.Create(("RoleId", roleId),
                     ("UnitIdsJson", JsonSerializer.Serialize(unitIds, IdentityJsonSerializerContext.Default.GuidArray))),

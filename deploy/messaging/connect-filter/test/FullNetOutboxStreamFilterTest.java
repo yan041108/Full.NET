@@ -21,6 +21,18 @@ public final class FullNetOutboxStreamFilterTest {
         require(filter.apply(accepted) == accepted, "指定事件必须保留");
         require(filter.apply(event("fullnet.order.changed", 2)) == null, "不同版本必须过滤");
         require(filter.apply(event("fullnet.other.changed", 1)) == null, "不同类型必须过滤");
+        for (var upper : new boolean[] { true, false }) {
+            String type = upper ? "MESSAGETYPE" : "messagetype";
+            String version = upper ? "SCHEMAVERSION" : "schemaversion";
+            Schema rowSchema = SchemaBuilder.struct().field(type, Schema.STRING_SCHEMA)
+                .field(version, Schema.INT64_SCHEMA).build();
+            Schema envelopeSchema = SchemaBuilder.struct().field("after", rowSchema).build();
+            var row = new Struct(rowSchema).put(type, "fullnet.order.changed").put(version, 1L);
+            var record = new SourceRecord(Map.of(), Map.of(), SOURCE, envelopeSchema, new Struct(envelopeSchema).put("after", row));
+            require(filter.apply(record) == record, "大小写折叠后的列名仍应命中");
+            row.put(version, 2L);
+            require(filter.apply(record) == null, "折叠列名不能绕过版本过滤");
+        }
         var heartbeat = new SourceRecord(Map.of(), Map.of(), "heartbeat", Schema.STRING_SCHEMA, "heartbeat");
         require(filter.apply(heartbeat) == heartbeat, "心跳必须原样保留");
         var deletion = new SourceRecord(Map.of(), Map.of(), SOURCE, ENVELOPE, new Struct(ENVELOPE).put("after", null));

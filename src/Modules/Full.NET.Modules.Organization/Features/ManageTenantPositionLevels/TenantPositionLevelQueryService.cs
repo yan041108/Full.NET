@@ -27,7 +27,7 @@ internal sealed class TenantPositionLevelQueryService(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PositionLevelSql.ListSqlServer,
-            DatabaseProvider.MySql => PositionLevelSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PositionLevelSql.ListMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

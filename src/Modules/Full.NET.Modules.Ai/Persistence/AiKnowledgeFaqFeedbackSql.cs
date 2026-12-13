@@ -69,11 +69,11 @@ internal static class AiKnowledgeFaqFeedbackSql
     private static SqlStatement Pending(bool mysql, bool scoped) => new("ai.knowledge_faq_feedback.pending_" + (mysql ? "mysql_" : "sqlserver_") + (scoped ? "tenant" : "host"),
         "SELECT 1 WHERE " + Current(mysql, scoped, "@SourceJson", "@OriginKey", "@TargetClassification"), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
     private static readonly SqlStatement PendingSqlServerHost = Pending(false, false), PendingSqlServerTenant = Pending(false, true), PendingMySqlHost = Pending(true, false), PendingMySqlTenant = Pending(true, true);
-    internal static SqlStatement PendingFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? PendingMySqlTenant : PendingMySqlHost : scoped ? PendingSqlServerTenant : PendingSqlServerHost;
+    internal static SqlStatement PendingFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? PendingMySqlTenant : PendingMySqlHost : scoped ? PendingSqlServerTenant : PendingSqlServerHost;
     private static SqlStatement PendingGraph(bool mysql, bool scoped) => new("ai.knowledge_faq_feedback.graph_" + (mysql ? "mysql_" : "sqlserver_") + (scoped ? "tenant" : "host"),
         "SELECT 1 FROM fn_ai_knowledge_base AS k CROSS JOIN (SELECT @SourceJson AS SourceJson) AS f WHERE k.Id=@KnowledgeBaseId AND k.OwnerUserId=@OwnerUserId AND k.IsEnabled=1 AND k.Version=@TargetKnowledgeVersion AND k.DataClassification=@TargetClassification AND "
         + Scope(scoped, "k") + " AND " + AiKnowledgeFaqDraftSql.ReadableLeaves(mysql, scoped) + " AND " + AiKnowledgeFaqParentSql.Current(mysql, scoped)
         + " AND " + Current(mysql, scoped, "@SourceJson", "@OriginKey", "k.DataClassification"), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
     private static readonly SqlStatement GraphSqlServerHost = PendingGraph(false, false), GraphSqlServerTenant = PendingGraph(false, true), GraphMySqlHost = PendingGraph(true, false), GraphMySqlTenant = PendingGraph(true, true);
-    internal static SqlStatement PendingGraphFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? GraphMySqlTenant : GraphMySqlHost : scoped ? GraphSqlServerTenant : GraphSqlServerHost;
+    internal static SqlStatement PendingGraphFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? GraphMySqlTenant : GraphMySqlHost : scoped ? GraphSqlServerTenant : GraphSqlServerHost;
 }

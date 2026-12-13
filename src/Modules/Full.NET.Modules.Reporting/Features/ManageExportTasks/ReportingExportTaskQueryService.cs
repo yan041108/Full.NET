@@ -35,7 +35,7 @@ internal sealed class ReportingExportTaskQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => ReportingExportTaskSql.PageSqlServer,
-            DatabaseProvider.MySql => ReportingExportTaskSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReportingExportTaskSql.PageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 
@@ -122,7 +122,7 @@ internal sealed class ReportingExportTaskQueryService(
         pageSize = Math.Clamp(pageSize, 1, 100);
         var rows = await queryExecutor.QueryAsync<ReportingExportTaskListRecord>(databaseOptions.Value.Provider switch
             {
-                DatabaseProvider.MySql => before is null ? ReportingExportTaskSql.MineFirstMySql : ReportingExportTaskSql.MineAfterMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => before is null ? ReportingExportTaskSql.MineFirstMySql : ReportingExportTaskSql.MineAfterMySql,
                 DatabaseProvider.SqlServer => before is null ? ReportingExportTaskSql.MineFirstSqlServer : ReportingExportTaskSql.MineAfterSqlServer,
                 _ => throw new InvalidOperationException("Unsupported database provider."),
             },

@@ -760,7 +760,7 @@ internal sealed class WorkflowTodoCountersignService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowSql.FindNextPendingCountersignItem,
-            DatabaseProvider.MySql => WorkflowSql.FindNextPendingCountersignItemMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.FindNextPendingCountersignItemMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

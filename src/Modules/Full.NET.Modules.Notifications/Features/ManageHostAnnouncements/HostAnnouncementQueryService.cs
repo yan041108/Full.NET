@@ -75,7 +75,7 @@ internal sealed class HostAnnouncementQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AnnouncementSql.ListHostSqlServer,
-            DatabaseProvider.MySql => AnnouncementSql.ListHostMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AnnouncementSql.ListHostMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

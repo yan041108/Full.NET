@@ -11,6 +11,12 @@ public static class BackupDatabaseProviders
     /// <summary>仅 MySQL。</summary>
     public const string MySql = "mysql";
 
+    /// <summary>PostgreSQL 提供程序。</summary>
+    public const string PostgreSql = "postgresql";
+
+    /// <summary>Oracle 提供程序。</summary>
+    public const string Oracle = "oracle";
+
     /// <summary>双库或跨提供程序任务。</summary>
     public const string All = "all";
 }

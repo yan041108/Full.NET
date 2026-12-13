@@ -76,7 +76,7 @@ internal sealed class HostReleaseNoteQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => ReleaseNoteSql.ListHostSqlServer,
-            DatabaseProvider.MySql => ReleaseNoteSql.ListHostMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReleaseNoteSql.ListHostMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

@@ -6,18 +6,24 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Full.NET.IntegrationTests.Data;
 
-/// <summary>在独享空库验证双库控制锁；不运行迁移，不访问业务表。</summary>
+/// <summary>在独享空库或独立用户下验证四库控制锁，不运行迁移，不访问业务表。</summary>
 [TestClass]
 public sealed class DatabaseSessionLockTests
 {
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public async Task Session_and_transaction_bound_locks_preserve_connection_ownership(DatabaseProvider provider)
     {
-        var connection = provider == DatabaseProvider.SqlServer
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        await using var isolated = provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? await AdditionalDatabaseFixture.StartAsync(provider, timeout.Token)
+            : null;
+        var connection = isolated?.ConnectionString ?? (provider == DatabaseProvider.SqlServer
             ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
-            : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+            : await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Database:Provider"] = provider.ToString(),
@@ -50,7 +56,20 @@ public sealed class DatabaseSessionLockTests
                 await bound.EnsureHeldAsync(token);
                 Assert.IsNull(await secondLock.TryAcquireAsync(resource, token));
                 return true;
-            }, CancellationToken.None);
+            }, timeout.Token);
+            // 事务结束不能提前释放控制会话持有的锁。
+            await bound.EnsureHeldAsync(timeout.Token);
+            Assert.IsNull(await secondLock.TryAcquireAsync(resource, timeout.Token));
+            var failure = new InvalidOperationException("模拟业务回滚");
+            var caught = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                first.ServiceProvider.GetRequiredService<ICommandTransaction>().ExecuteAsync<int>(async token =>
+                {
+                    await bound.EnsureHeldAsync(token);
+                    throw failure;
+                }, timeout.Token));
+            Assert.AreSame(failure, caught);
+            await bound.EnsureHeldAsync(timeout.Token);
+            Assert.IsNull(await secondLock.TryAcquireAsync(resource, timeout.Token));
         }
         await using var afterCommit = await secondLock.TryAcquireAsync(resource);
         Assert.IsNotNull(afterCommit);

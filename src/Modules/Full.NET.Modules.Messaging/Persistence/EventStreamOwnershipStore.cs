@@ -168,7 +168,7 @@ internal sealed class EventStreamOwnershipStore(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => EventStreamOwnershipSql.FindLastAppendOnlyOutboxEventByStreamSqlServer,
-            DatabaseProvider.MySql => EventStreamOwnershipSql.FindLastAppendOnlyOutboxEventByStreamMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => EventStreamOwnershipSql.FindLastAppendOnlyOutboxEventByStreamMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

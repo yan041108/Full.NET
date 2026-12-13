@@ -11,6 +11,7 @@ internal static class SeedDbConnectionFactory
 {
     public static DbConnection Create(DatabaseOptions options) => options.Provider switch
     {
+        DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.Create(options.Provider, options.ConnectionString),
         DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
         DatabaseProvider.MySql => new MySqlConnection(
             MySqlConnectionStringPolicy.Create(

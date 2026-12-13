@@ -35,7 +35,7 @@ internal sealed class HostRoleQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IdentitySql.ListHostRolesSqlServerFiltered,
-            DatabaseProvider.MySql => IdentitySql.ListHostRolesMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostRolesMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

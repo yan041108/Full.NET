@@ -2858,7 +2858,7 @@ export function readCodeGenerationCatalogMigrationDraftResponse(value: unknown):
 }
 
 function isCodeGenerationCatalogMigrationDraftResponse(value: unknown): value is CodeGenerationCatalogMigrationDraftResponse {
-  return isRecord(value) && (typeof value["mySqlDraft"] === 'string') && (typeof value["sqlServerDraft"] === 'string') && (typeof value["tableName"] === 'string') && (Array.isArray(value["warnings"]) && value["warnings"].every(item17 => typeof item17 === 'string'));
+  return isRecord(value) && (typeof value["mySqlDraft"] === 'string') && (typeof value["oracleDraft"] === 'string') && (typeof value["postgreSqlDraft"] === 'string') && (typeof value["sqlServerDraft"] === 'string') && (typeof value["tableName"] === 'string') && (Array.isArray(value["warnings"]) && value["warnings"].every(item17 => typeof item17 === 'string'));
 }
 
 export function readCodeGenerationCatalogObjectResponse(value: unknown): CodeGenerationCatalogObjectResponse {

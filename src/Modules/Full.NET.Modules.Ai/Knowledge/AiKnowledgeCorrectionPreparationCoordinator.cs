@@ -21,7 +21,7 @@ internal sealed class AiKnowledgeCorrectionPreparationCoordinator(IQueryExecutor
         Guard(token); var configuration = options.Value;
         if (configuration.BatchSize is < 1 or > 32) throw new InvalidOperationException("Invalid preparation batch size.");
         if (!configuration.CorrectionPreparationEnabled) return 0;
-        var rows = await query.QueryAsync<AiKnowledgeCorrectionPreparationCandidate>(database.Value.Provider == DatabaseProvider.MySql
+        var rows = await query.QueryAsync<AiKnowledgeCorrectionPreparationCandidate>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiKnowledgeCorrectionPreparationSql.ScanMySql : AiKnowledgeCorrectionPreparationSql.ScanSqlServer,
             new Dictionary<string, object?> { ["BatchSize"] = configuration.BatchSize, ["Now"] = clock.UtcNow }, token).ConfigureAwait(false);
         Guard(token); if (rows.Count > configuration.BatchSize) throw new InvalidOperationException("Preparation scan exceeded its bound.");

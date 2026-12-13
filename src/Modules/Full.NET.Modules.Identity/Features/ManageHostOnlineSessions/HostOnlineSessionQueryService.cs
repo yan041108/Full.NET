@@ -34,7 +34,7 @@ internal sealed class HostOnlineSessionQueryService(
             DatabaseProvider.SqlServer => (
                 IdentityOidcSessionSql.CountActiveHostSessionsCombinedSqlServer,
                 IdentityOidcSessionSql.ListActiveHostSessionsCombinedSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 IdentityOidcSessionSql.CountActiveHostSessionsCombinedMySql,
                 IdentityOidcSessionSql.ListActiveHostSessionsCombinedMySql),
             _ => throw new InvalidOperationException(

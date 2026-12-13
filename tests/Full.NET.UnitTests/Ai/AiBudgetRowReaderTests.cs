@@ -3,10 +3,52 @@ using Full.NET.Modules.Ai.Persistence;
 
 namespace Full.NET.UnitTests.Ai;
 
-/// <summary>脱离真实数据库验证原生静态物化，尤其两库 SUM 的 decimal 返回类型。</summary>
+/// <summary>脱离真实数据库验证原生静态物化，覆盖数值精度和列名折叠。</summary>
 [TestClass]
 public sealed class AiBudgetRowReaderTests
 {
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Administration_readers_accept_folded_column_names_and_nullable_fields(bool oracle)
+    {
+        using var table = new DataTable();
+        var id = Guid.CreateVersion7();
+        var now = DateTime.UtcNow;
+        // 使用同一个合并投影并打乱列序，检查三个读取器是否按列名访问。
+        void Add(string name, Type type, object? value)
+        {
+            var column = table.Columns.Add(oracle ? name.ToUpperInvariant() : name.ToLowerInvariant(), type);
+            column.DefaultValue = value ?? DBNull.Value;
+        }
+        foreach (var name in new[] { "TenantId", "RunId", "ApprovalId" }) Add(name, typeof(Guid), null);
+        foreach (var name in new[] { "Id", "ActorUserId", "GrantorUserId", "GranteeUserId" }) Add(name, typeof(Guid), id);
+        foreach (var name in new[] { "CreatedAtUtc", "UpdatedAtUtc", "ExpiresAtUtc" }) Add(name, typeof(DateTime), now);
+        Add("RevokedAtUtc", typeof(DateTime), null);
+        foreach (var name in new[] { "ScopeKey", "ToolName", "PermissionCode", "ConnectionKey", "DisplayName",
+            "EndpointUrl", "ServiceTokenProtected", "StatusKey", "InputSummary" }) Add(name, typeof(string), name);
+        foreach (var name in new[] { "OutputSummary", "ErrorCode", "TraceId", "ArgumentsHash", "OAuthScopesJson" })
+            Add(name, typeof(string), null);
+        Add("Version", oracle ? typeof(decimal) : typeof(long), 17);
+        Add("IsEnabled", typeof(short), 1);
+        Add("DurationMs", oracle ? typeof(long) : typeof(int), 5);
+        table.Rows.Add(table.NewRow());
+        using var reader = table.CreateDataReader();
+        Assert.IsTrue(reader.Read());
+        var delegation = AiBudgetRowReaders.ReadAgentDelegation(reader);
+        Assert.AreEqual(id, delegation.GrantorUserId);
+        Assert.IsNull(delegation.RevokedAtUtc);
+        Assert.AreEqual(17L, delegation.Version);
+        var call = AiBudgetRowReaders.ReadAgentToolCall(reader);
+        Assert.AreEqual(5, call.DurationMs);
+        Assert.IsNull(call.ApprovalId);
+        Assert.AreEqual(new DateTimeOffset(now), call.CreatedAtUtc);
+        var connection = AiBudgetRowReaders.ReadMcpRemoteConnection(reader);
+        Assert.IsTrue(connection.IsEnabled);
+        Assert.AreEqual("ConnectionKey", connection.ConnectionKey);
+        Assert.IsNull(connection.OAuthScopesJson);
+    }
+
     [TestMethod] [DataRow(false)] [DataRow(true)]
     public void Confirmed_source_directory_maps_provider_timestamps_and_version(bool mysql)
     {

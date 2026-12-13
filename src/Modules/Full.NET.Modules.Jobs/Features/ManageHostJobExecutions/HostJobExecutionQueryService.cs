@@ -83,7 +83,7 @@ internal sealed class HostJobExecutionQueryService(
         Guid jobDefinitionId, CancellationToken cancellationToken = default)
     {
         var cutoff = DateTimeOffset.UtcNow;
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? JobSql.ClearExecutionsByDefinitionMySql : JobSql.ClearExecutionsByDefinition;
         var parameters = JobsSqlParameters.Create(("JobDefinitionId", jobDefinitionId), ("CutoffUtc", cutoff));
         // 每批独立提交，清理故障可重试；清理开始后的新执行不进入本次历史集合。
@@ -115,7 +115,7 @@ internal sealed class HostJobExecutionQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListExecutionsSqlServer,
-            DatabaseProvider.MySql => JobSql.ListExecutionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListExecutionsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

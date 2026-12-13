@@ -46,7 +46,7 @@ internal sealed class AiKnowledgeDocumentService(IQueryExecutor query, ICommandE
         var list = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IsTenant ? AiKnowledgeDocumentSql.ListSqlServerTenant : AiKnowledgeDocumentSql.ListSqlServerHost,
-            DatabaseProvider.MySql => IsTenant ? AiKnowledgeDocumentSql.ListMySqlTenant : AiKnowledgeDocumentSql.ListMySqlHost,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IsTenant ? AiKnowledgeDocumentSql.ListMySqlTenant : AiKnowledgeDocumentSql.ListMySqlHost,
             _ => throw new InvalidOperationException("Unsupported knowledge database provider."),
         };
         var count = await query.QuerySingleOrDefaultAsync<long>(AiKnowledgeDocumentSql.CountFor(database.Value.Provider, IsTenant), parameters, token).ConfigureAwait(false);

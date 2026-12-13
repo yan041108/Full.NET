@@ -47,7 +47,7 @@ internal sealed class HostDictItemQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DictItemSql.ListByTypeIdSqlServerFiltered,
-            DatabaseProvider.MySql => DictItemSql.ListByTypeIdMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DictItemSql.ListByTypeIdMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

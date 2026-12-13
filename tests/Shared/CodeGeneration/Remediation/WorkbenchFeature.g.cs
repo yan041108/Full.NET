@@ -38,7 +38,7 @@ internal sealed partial class WorkbenchQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         WorkbenchSql.PageSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         WorkbenchSql.PageMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),

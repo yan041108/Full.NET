@@ -65,7 +65,7 @@ internal sealed class ActiveRoleDirectory(IQueryExecutor query, IOptions<Databas
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => tenant.IsHost ? ActiveRoleDirectorySql.ListSqlServerHost : ActiveRoleDirectorySql.ListSqlServerTenant,
-            DatabaseProvider.MySql => tenant.IsHost ? ActiveRoleDirectorySql.ListMySqlHost : ActiveRoleDirectorySql.ListMySqlTenant,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => tenant.IsHost ? ActiveRoleDirectorySql.ListMySqlHost : ActiveRoleDirectorySql.ListMySqlTenant,
             _ => throw new InvalidOperationException("Unsupported role directory database provider."),
         };
         var total = await query.QuerySingleOrDefaultAsync<long>(tenant.IsHost ? ActiveRoleDirectorySql.CountHost : ActiveRoleDirectorySql.CountTenant,

@@ -204,7 +204,7 @@ internal static class CrudBackendFeatureGenerator
                     {
                         DatabaseProvider.SqlServer =>
                             {{schema.ClrTypeName}}Sql.PageSqlServerStatement,
-                        DatabaseProvider.MySql =>
+                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                             {{schema.ClrTypeName}}Sql.PageMySqlStatement,
                         _ => throw new InvalidOperationException(
                             "The configured database provider is not supported."),
@@ -1045,7 +1045,7 @@ internal static class CrudBackendFeatureGenerator
                     {
                         DatabaseProvider.SqlServer =>
                             {{schema.ClrTypeName}}Sql.PageSqlServerStatement,
-                        DatabaseProvider.MySql =>
+                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                             {{schema.ClrTypeName}}Sql.PageMySqlStatement,
                         _ => throw new InvalidOperationException(
                             "The configured database provider is not supported."),

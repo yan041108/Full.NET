@@ -59,7 +59,7 @@ internal sealed class HostUserManagementReferenceService(
                     ("UnitOffset", ((long)Math.Max(1, unitsPage) - 1) * 100),
                     ("PositionOffset", ((long)Math.Max(1, positionsPage) - 1) * 100),
                     ("UnitSearch", Search(unitSearch)), ("PositionSearch", Search(positionSearch)));
-                var mysql = databaseOptions?.Value.Provider == DatabaseProvider.MySql;
+                var mysql = databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
                 var units = await queryExecutor.QueryAsync<OrganizationUnitListRow>(mysql
                     ? HostUserManagementReferenceSql.ListUnitsPageMySql : HostUserManagementReferenceSql.ListUnitsPageSqlServer,
                     parameters, cancellationToken).ConfigureAwait(false);

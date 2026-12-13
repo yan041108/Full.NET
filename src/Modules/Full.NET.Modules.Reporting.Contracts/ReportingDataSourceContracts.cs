@@ -9,6 +9,12 @@ public static class ReportingDataSourceProviderKeys
 
     /// <summary>MySQL 提供程序。</summary>
     public const string MySql = "mysql";
+
+    /// <summary>PostgreSQL 提供程序。</summary>
+    public const string PostgreSql = "postgresql";
+
+    /// <summary>Oracle 提供程序。</summary>
+    public const string Oracle = "oracle";
 }
 
 /// <remarks>状态键字符串值发布后不可改名或删除；新增键只能追加到本类末尾，避免破坏既有数据源监控与历史记录解析。</remarks>

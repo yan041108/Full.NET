@@ -1,0 +1,13 @@
+-- Full.NET 生成的 PostgreSql 迁移草案。部署前请评审列定义、索引和恢复策略。
+CREATE TABLE IF NOT EXISTS acme_catalog_product
+(
+    Id uuid NOT NULL,
+    TenantId uuid NOT NULL,
+    Name varchar(200) NOT NULL,
+    Description varchar(500) NULL,
+    IsActive smallint NOT NULL CHECK (IsActive IN (0,1)),
+    Version bigint NOT NULL,
+    CreatedAtUtc timestamptz(6) NOT NULL,
+    CONSTRAINT PK_acme_catalog_product PRIMARY KEY (Id)
+);
+CREATE INDEX IF NOT EXISTS IX_acme_catalog_product_TenantId_Id ON acme_catalog_product (TenantId, Id);

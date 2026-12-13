@@ -27,7 +27,7 @@ internal sealed class TenantPositionQueryService(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PositionSql.ListSqlServer,
-            DatabaseProvider.MySql => PositionSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PositionSql.ListMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -49,7 +49,7 @@ internal sealed class TenantPositionQueryService(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PositionSql.ExportAllSqlServer,
-            DatabaseProvider.MySql => PositionSql.ExportAllMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PositionSql.ExportAllMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

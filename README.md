@@ -17,7 +17,7 @@ Full.NET 是面向产品研发和项目快速交付的 .NET 11 基础框架。�
 - 传输无关的 Command/Query 行为管道；FluentValidation 显式注册、统一 `validation.failed` 错误，并在事务开启前短路无效命令。
 - Dapper-first 数据访问、SQL 作用域保护和事务边界，不引入 EF Core；原生 QueryMultiple 已通过自有抽象和 SQL Server/MySQL 真实测试落地，SqlBuilder 仍等待首个真实动态列表命中准入门禁。
 - 跨工具 Naming Profile、SQL/C#／稳定协议命名门禁，以及供脚手架复用的确定性 CodeGeneration 命名内核；存量债务按文件和值精确登记，不会被新代码继承。
-- SQL Server/MySQL 双数据库 DbUp 迁移及 Testcontainers 集成测试。
+- 支持 SQL Server、MySQL、PostgreSQL 和 Oracle。新库的初始化、预设迁移、原生发布限制与分项验证结果见[开发计划](docs/superpowers/plans/2026-12-12-postgresql-oracle.md)。
 - MemoryPack 二进制 Outbox、精确 schema 版本路由、最大尝试、死信终态、租约式至少一次消费，以及默认关闭且使用独立消息作用域的有界并发。
 - 追加式 Outbox、SQL Server CDC/MySQL Binlog、Kafka 与消费 Inbox 已达 `Build-verified / Pilot`（Organization 真实 CDC E2E）；**默认不切流**（`Messaging:DeliveryCutover:Enabled=false`）。权威边界见 [`ADR-0006`](docs/architecture/adr/ADR-0006-transactional-outbox-cdc-kafka-event-delivery.md)与[验证记录](docs/verification/cdc-kafka-pilot-2026-08-08.md)。
 - FusionCache 作为唯一缓存实现，同时暴露 `IFusionCache` 与 `.AsHybridCache()` 适配的 `HybridCache`；安全关键租户缓存已实现“提交后删除当前实例 L1/L2 + Redis Backplane 广播 + TTL/版本兜底”的失效闭环，并暴露失效时延/失败、陈旧命中与 Backplane 熔断恢复的低基数指标。

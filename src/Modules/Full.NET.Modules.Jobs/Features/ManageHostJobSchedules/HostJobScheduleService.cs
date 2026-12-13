@@ -57,7 +57,7 @@ internal sealed class HostJobScheduleService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListSchedulesSqlServer,
-            DatabaseProvider.MySql => JobSql.ListSchedulesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListSchedulesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -1774,7 +1774,7 @@ internal static class NotificationPlatformSql
     public static readonly SqlStatement CountQuotaOutstandingByScope = new(
         "notifications.platform.quota_reservation.count_outstanding",
         """
-        SELECT DimensionKey, StateKey, COUNT(*) AS ReservationCount
+        SELECT DimensionKey, StateKey, CAST(COUNT(*) AS SIGNED) AS ReservationCount
         FROM fn_notifications_quota_reservation
         WHERE TenantScopeKey = @TenantScopeKey
         GROUP BY DimensionKey, StateKey

@@ -49,7 +49,7 @@ internal sealed partial class OrganizationTargetQueryService(
                 var countBase = databaseOptions.Value.Provider switch
                 {
                     DatabaseProvider.SqlServer => OrganizationTargetSql.QueryCountSqlServerStatement,
-                    DatabaseProvider.MySql => OrganizationTargetSql.QueryCountMySqlStatement,
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OrganizationTargetSql.QueryCountMySqlStatement,
                     _ => throw new InvalidOperationException("The configured database provider is not supported."),
                 };
                 // 计数与分页共用固定租户条件追加范围，不依赖 WHERE 前导项或排版。
@@ -67,7 +67,7 @@ internal sealed partial class OrganizationTargetQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         OrganizationTargetSql.ListSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         OrganizationTargetSql.ListMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),

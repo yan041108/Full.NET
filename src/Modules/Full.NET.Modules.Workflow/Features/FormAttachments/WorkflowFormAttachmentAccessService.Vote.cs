@@ -17,9 +17,9 @@ internal sealed partial class WorkflowFormAttachmentAccessService
     {
         var statement = (databaseOptions.Value.Provider, todoId.HasValue) switch {
             (DatabaseProvider.SqlServer, true) => WorkflowVoteAttachmentSql.ReadOwnedForTodoSqlServer,
-            (DatabaseProvider.MySql, true) => WorkflowVoteAttachmentSql.ReadOwnedForTodoMySql,
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, true) => WorkflowVoteAttachmentSql.ReadOwnedForTodoMySql,
             (DatabaseProvider.SqlServer, false) => WorkflowVoteAttachmentSql.ReadOwnedSqlServer,
-            (DatabaseProvider.MySql, false) => WorkflowVoteAttachmentSql.ReadOwnedMySql,
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, false) => WorkflowVoteAttachmentSql.ReadOwnedMySql,
             _ => throw new InvalidOperationException("Unsupported workflow database provider.") };
         var rows = await queryExecutor.QueryAsync<WorkflowVoteAttachmentViewRecord>(statement,
             WorkflowSqlParameters.Create(("InstanceId", instanceId), ("FileId", fileId), ("ActorUserId", actor),

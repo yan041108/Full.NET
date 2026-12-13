@@ -247,13 +247,13 @@ internal sealed class AiKnowledgeIndexPdfVectorStore(IQueryExecutor query, IComm
         AiOperationBudgetStore.Fingerprint(AiEmbeddingBudgetRequest.Create(operation, model, payload.Chunks.Select(chunk => chunk.Source.EmbeddingText).ToArray()));
     private void NoTransaction()
     { if (transactions.HasTransaction) throw new InvalidOperationException("PDF vector persistence cannot join an ambient transaction."); }
-    private SqlStatement WriteStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement WriteStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexVectorSql.InsertPdfTenant : AiKnowledgeIndexVectorSql.InsertPdfHost)
         : (tasks.IsTenant ? AiKnowledgeIndexVectorSql.InsertPdfSqlServerTenant : AiKnowledgeIndexVectorSql.InsertPdfSqlServerHost);
-    private SqlStatement ReadStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement ReadStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexVectorSql.FindPdfTenant : AiKnowledgeIndexVectorSql.FindPdfHost)
         : (tasks.IsTenant ? AiKnowledgeIndexVectorSql.FindPdfSqlServerTenant : AiKnowledgeIndexVectorSql.FindPdfSqlServerHost);
-    private SqlStatement ReceiptStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement ReceiptStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexVectorSql.ReceiptsPdfTenant : AiKnowledgeIndexVectorSql.ReceiptsPdfHost)
         : (tasks.IsTenant ? AiKnowledgeIndexVectorSql.ReceiptsPdfSqlServerTenant : AiKnowledgeIndexVectorSql.ReceiptsPdfSqlServerHost);
     private sealed record Authority(AiKnowledgeIndexDispatchRecord Source, SessionBindingSnapshot Session, AiModelConfigRecord Model);

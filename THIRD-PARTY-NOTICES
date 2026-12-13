@@ -53,6 +53,11 @@ the complete license texts.
   https://github.com/dotnet/SqlClient
 - MySqlConnector — MIT
   https://github.com/mysql-net/MySqlConnector
+- Npgsql — PostgreSQL License
+  https://github.com/npgsql/npgsql
+- Oracle.ManagedDataAccess.Core — Oracle Free Distribution, Hosting, and Use Terms and Conditions
+  https://www.nuget.org/packages/Oracle.ManagedDataAccess.Core/23.26.401
+  See LICENSE.txt in the Oracle.ManagedDataAccess.Core package.
 - PdfPig 0.1.16 — Apache-2.0 (isolated R03 evaluation only; not a production dependency)
   https://github.com/UglyToad/PdfPig/blob/v0.1.16/LICENSE
 - Qdrant 1.19.1 — Apache-2.0 (isolated R03 container evaluation only; not shipped or enabled)

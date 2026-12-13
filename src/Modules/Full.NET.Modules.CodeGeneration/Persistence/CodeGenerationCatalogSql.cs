@@ -8,6 +8,46 @@ namespace Full.NET.Modules.CodeGeneration.Persistence;
 /// </summary>
 internal static class CodeGenerationCatalogSql
 {
+    public static readonly SqlStatement FindTableOracle = new(
+        "codegen.catalog.find_table.oracle",
+        DatabaseCatalogQueries.ListTablesOracle + " AND table_name = UPPER(@TableName)", SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindViewOracle = new(
+        "codegen.catalog.find_view.oracle",
+        DatabaseCatalogQueries.ListViewsOracle + " AND view_name = UPPER(@TableName)", SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListTablesOracle = new(
+        "codegen.catalog.list_tables.oracle",
+        DatabaseCatalogQueries.ListTablesOracle, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListViewsOracle = new(
+        "codegen.catalog.list_views.oracle",
+        DatabaseCatalogQueries.ListViewsOracle, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListColumnsOracle = new(
+        "codegen.catalog.list_columns.oracle",
+        DatabaseCatalogQueries.ListColumnsOracle, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindTablePostgreSql = new(
+        "codegen.catalog.find_table.postgresql",
+        DatabaseCatalogQueries.ListTablesPostgreSql + " AND table_name = @TableName", SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindViewPostgreSql = new(
+        "codegen.catalog.find_view.postgresql",
+        DatabaseCatalogQueries.ListViewsPostgreSql + " AND table_name = @TableName", SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListTablesPostgreSql = new(
+        "codegen.catalog.list_tables.postgresql",
+        DatabaseCatalogQueries.ListTablesPostgreSql, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListViewsPostgreSql = new(
+        "codegen.catalog.list_views.postgresql",
+        DatabaseCatalogQueries.ListViewsPostgreSql, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListColumnsPostgreSql = new(
+        "codegen.catalog.list_columns.postgresql",
+        DatabaseCatalogQueries.ListColumnsPostgreSql, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement FindTableSqlServer = new(
         "codegen.catalog.find_table.sqlserver",
         DatabaseCatalogQueries.FindTableSqlServer, SqlDataScope.HostOnly);

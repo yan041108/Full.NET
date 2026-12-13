@@ -333,6 +333,12 @@ internal static class DapperAotSqlExecution
         }
 
         var targetType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+        if (targetType == typeof(Guid))
+        {
+            // Oracle RAW(16) 的 GetValue 返回字节数组，由提供程序读取器按网络字节序恢复 UUID。
+            return (T)(object)reader.GetGuid(ordinal);
+        }
+
         if (targetType == typeof(DateTimeOffset))
         {
             // SQL Server 返回 DateTimeOffset，MySQL DATETIME 返回 DateTime；统一按 UTC 物化后再交给泛型调用方。

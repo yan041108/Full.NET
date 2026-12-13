@@ -7,6 +7,7 @@ using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
+using Full.NET.Data.Providers;
 using Full.NET.Modules.Ai.Runtime;
 using Full.NET.IntegrationTests.Api;
 using Microsoft.Data.SqlClient;
@@ -15,18 +16,24 @@ using MySqlConnector;
 
 namespace Full.NET.IntegrationTests.Ai;
 
-/// <summary>生产 IAgentRunStore 与双库租约 SQL 验证并发领取、fencing 与到期重领。</summary>
+/// <summary>生产 IAgentRunStore 与四库租约 SQL 验证并发领取、fencing 与到期重领。</summary>
 internal static class AiAgentRunLeasePersistenceAssertions
 {
+    private static DbConnection CreateConnection(FullNetApiFactory factory) => factory.Provider switch
+    {
+        DatabaseProvider.SqlServer => new SqlConnection(factory.ConnectionString),
+        DatabaseProvider.MySql => new MySqlConnection(MySqlConnectionStringPolicy.Create(
+            factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false)),
+        _ => RelationalProvider.Create(factory.Provider, factory.ConnectionString)
+    };
+
     /// <summary>等待数据库行锁跨越租约期限时，旧版本不得提交进度。</summary>
     internal static async Task VerifyLeaseExpiryDuringLockWaitAsync(FullNetApiFactory factory)
     {
         await factory.InitializeAsync();
         var runId = await SeedQueuedRunAsync(factory, DateTimeOffset.UtcNow);
         var lease = (await AcquireAsync(factory, runId, "a06-lock-wait", DateTimeOffset.UtcNow))!;
-        await using DbConnection blocker = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection blocker = CreateConnection(factory);
         await blocker.OpenAsync();
         await using var transaction = await blocker.BeginTransactionAsync();
         var expires = DateTime.UtcNow.AddSeconds(5);
@@ -45,6 +52,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
     internal static async Task VerifyAsync(FullNetApiFactory factory)
     {
         await factory.InitializeAsync();
+        await VerifyConcurrentCreationAsync(factory);
         await Concurrent_claim_admits_only_one_owner_async(factory).ConfigureAwait(false);
         await Expired_lease_can_be_reclaimed_by_another_worker_async(factory).ConfigureAwait(false);
         await Stale_lease_cannot_commit_terminal_progress_async(factory).ConfigureAwait(false);
@@ -61,7 +69,11 @@ internal static class AiAgentRunLeasePersistenceAssertions
     {
         Guid runId; string originParent;
         using (var origin = new Activity("trace.create.request").SetIdFormat(ActivityIdFormat.W3C).Start())
-        { originParent = origin.Id!; runId = await SeedQueuedRunAsync(factory, DateTimeOffset.UtcNow); }
+        {
+            // Activity.Id 可能包含额外标志。持久化契约只保留 TraceId、SpanId 和采样位。
+            originParent = $"00-{origin.TraceId.ToHexString()}-{origin.SpanId.ToHexString()}-{(origin.Recorded ? "01" : "00")}";
+            runId = await SeedQueuedRunAsync(factory, DateTimeOffset.UtcNow);
+        }
         var lease = (await AcquireAsync(factory, runId, "trace-worker-a", DateTimeOffset.UtcNow))!;
         var spans = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
@@ -92,9 +104,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
             Assert.IsTrue(await UseStoreAsync(factory, async store => await store.CommitProgressAsync(new(reclaimed, "completed", second, null, null))));
             secondTrace = root.TraceId.ToHexString();
         }
-        await using DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection connection = CreateConnection(factory);
         foreach (var (step, trace) in new[] { (first, firstTrace), (second, secondTrace) })
         {
             Assert.AreEqual(trace, await connection.QuerySingleAsync<string?>(
@@ -193,9 +203,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
         var runId = await SeedQueuedRunAsync(factory, now);
         var lease = (await AcquireAsync(factory, runId, "worker-expired", now))!;
         // 仅改有效期，保留原版本与所有者；不能把依赖抢占后的 CAS 拒绝当成到期拒绝证据。
-        await using (DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false)))
+        await using (DbConnection connection = CreateConnection(factory))
         {
             await connection.ExecuteAsync(deadline
                 ? "UPDATE fn_ai_agent_run SET DeadlineAtUtc = @Expired WHERE Id = @RunId"
@@ -217,6 +225,21 @@ internal static class AiAgentRunLeasePersistenceAssertions
         Assert.IsFalse(await UseStoreAsync(factory, async store => await store.CommitProgressAsync(new(terminalLease, "failed", null, null, null))));
         Assert.IsFalse(await UseStoreAsync(factory, async store => await store.RenewAsync(terminalLease, DateTimeOffset.UtcNow, TimeSpan.FromSeconds(60))));
         Assert.AreEqual("completed", await StatusAsync(factory, runId));
+    }
+
+    private static async Task VerifyConcurrentCreationAsync(FullNetApiFactory factory)
+    {
+        var draft = new AgentRunDraft(Guid.CreateVersion7(), new string('B', 64), "host", null,
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.NewGuid().ToString("N"),
+            "host-admin", "host", "fullnet-single-text-v1", 1, "{}", DateTimeOffset.UtcNow.AddHours(1));
+        var created = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => UseStoreAsync(factory, async store =>
+            await store.CreateOrGetAsync(draft with { PredeterminedRunId = Guid.CreateVersion7() }))));
+        Assert.AreNotEqual(Guid.Empty, created[0]);
+        Assert.IsTrue(created.All(id => id == created[0]));
+        await using var connection = CreateConnection(factory);
+        Assert.AreEqual(1L, await connection.QuerySingleAsync<long>(
+            "SELECT COUNT(*) FROM fn_ai_agent_run WHERE ActorUserId=@Actor AND ClientRequestId=@Request",
+            new { Actor = draft.ActorUserId, Request = draft.ClientRequestId }));
     }
 
     private static async Task<Guid> SeedQueuedRunAsync(FullNetApiFactory factory, DateTimeOffset now)
@@ -287,9 +310,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
 
     private static async Task ExpireLeaseAsync(FullNetApiFactory factory, Guid runId, DateTimeOffset now)
     {
-        await using DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection connection = CreateConnection(factory);
         await connection.ExecuteAsync(
             "UPDATE fn_ai_agent_run SET LeaseExpiresAtUtc = @Expired WHERE Id = @RunId",
             new { RunId = runId, Expired = now.AddMinutes(-5) }).ConfigureAwait(false);
@@ -297,9 +318,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
 
     private static async Task<string> LeaseOwnerAsync(FullNetApiFactory factory, Guid runId)
     {
-        await using DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection connection = CreateConnection(factory);
         return await connection.QuerySingleAsync<string>(
             "SELECT LeaseOwner FROM fn_ai_agent_run WHERE Id = @RunId",
             new { RunId = runId }).ConfigureAwait(false);
@@ -307,9 +326,7 @@ internal static class AiAgentRunLeasePersistenceAssertions
 
     private static async Task<string> StatusAsync(FullNetApiFactory factory, Guid runId)
     {
-        await using DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection connection = CreateConnection(factory);
         return await connection.QuerySingleAsync<string>(
             "SELECT StatusKey FROM fn_ai_agent_run WHERE Id = @RunId",
             new { RunId = runId }).ConfigureAwait(false);

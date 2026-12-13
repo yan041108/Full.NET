@@ -37,7 +37,7 @@ internal sealed class HostConfigEntryQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => ConfigEntrySql.ListHostConfigEntriesSqlServerFiltered,
-            DatabaseProvider.MySql => ConfigEntrySql.ListHostConfigEntriesMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ConfigEntrySql.ListHostConfigEntriesMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

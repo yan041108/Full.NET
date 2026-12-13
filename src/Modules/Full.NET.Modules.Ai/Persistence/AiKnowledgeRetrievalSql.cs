@@ -51,9 +51,9 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement SearchDocumentsSqlServerTenant = new("ai.knowledge_search.documents_sqlserver_tenant", SearchDocumentText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement SearchDocumentsMySqlHost = new("ai.knowledge_search.documents_mysql_host", SearchDocumentText(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement SearchDocumentsMySqlTenant = new("ai.knowledge_search.documents_mysql_tenant", SearchDocumentText(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement SearchSourcesFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement SearchSourcesFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? SearchSourcesMySqlTenant : SearchSourcesMySqlHost : scoped ? SearchSourcesSqlServerTenant : SearchSourcesSqlServerHost;
-    internal static SqlStatement SearchDocumentsFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement SearchDocumentsFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? SearchDocumentsMySqlTenant : SearchDocumentsMySqlHost : scoped ? SearchDocumentsSqlServerTenant : SearchDocumentsSqlServerHost;
     private static string VectorText(bool mysql, bool scoped) =>
         "SELECT " + (mysql ? "" : "TOP (33) ") + "vector.Id,batch.IndexTaskId,batch.BatchOrdinal,batch.RequestHash,batch.InputCount,task.ModelConfigId,task.ModelConfigVersion,vector.ProviderKey,vector.ModelId,vector.Dimensions,vector.FormatKey,vector.DistanceKey,vector.PayloadHash,SUBSTRING(vector.Payload,1,524289) AS Payload,vector.CreatedAtUtc"
@@ -69,7 +69,7 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement DocumentManifestSqlServerTenant = new("ai.knowledge_retrieval.document_manifest_sqlserver_tenant", DocumentManifestText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement DocumentManifestMySqlHost = new("ai.knowledge_retrieval.document_manifest_mysql_host", DocumentManifestText(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement DocumentManifestMySqlTenant = new("ai.knowledge_retrieval.document_manifest_mysql_tenant", DocumentManifestText(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement DocumentManifestFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement DocumentManifestFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? DocumentManifestMySqlTenant : DocumentManifestMySqlHost : scoped ? DocumentManifestSqlServerTenant : DocumentManifestSqlServerHost;
     private static readonly SqlStatement SourcesSqlServerHost = new("ai.knowledge_retrieval.sources_sqlserver_host", SourceText(false, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement SourcesSqlServerTenant = new("ai.knowledge_retrieval.sources_sqlserver_tenant", SourceText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
@@ -79,8 +79,8 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement VectorsSqlServerTenant = new("ai.knowledge_retrieval.vectors_sqlserver_tenant", VectorText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement VectorsMySqlHost = new("ai.knowledge_retrieval.vectors_mysql_host", VectorText(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement VectorsMySqlTenant = new("ai.knowledge_retrieval.vectors_mysql_tenant", VectorText(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement SourcesFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement SourcesFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? SourcesMySqlTenant : SourcesMySqlHost : scoped ? SourcesSqlServerTenant : SourcesSqlServerHost;
-    internal static SqlStatement VectorsFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement VectorsFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? VectorsMySqlTenant : VectorsMySqlHost : scoped ? VectorsSqlServerTenant : VectorsSqlServerHost;
 }

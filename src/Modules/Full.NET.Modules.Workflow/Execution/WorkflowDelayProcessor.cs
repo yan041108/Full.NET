@@ -24,7 +24,7 @@ internal sealed class WorkflowDelayProcessor(IQueryExecutor query, ICommandExecu
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowDelaySql.ListDueSqlServer,
-            DatabaseProvider.MySql => WorkflowDelaySql.ListDueMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowDelaySql.ListDueMySql,
             _ => throw new InvalidOperationException("Unsupported workflow database provider."),
         };
         var rows = await query.QueryAsync<WorkflowDelayRecord>(statement,

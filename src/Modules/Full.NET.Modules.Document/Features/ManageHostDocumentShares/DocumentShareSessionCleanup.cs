@@ -29,7 +29,7 @@ internal sealed class DocumentShareSessionCleanup(IServiceScopeFactory scopes, I
                     var parameters = DocumentSqlParameters.Create(("Before", before));
                     var query = provider.GetRequiredService<IQueryExecutor>();
                     var database = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider;
-                    var ids = await query.QueryAsync<Guid>(database == DatabaseProvider.MySql
+                    var ids = await query.QueryAsync<Guid>(database is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? DocumentShareSessionSql.ExpiredMySql : DocumentShareSessionSql.ExpiredSqlServer, parameters, stoppingToken).ConfigureAwait(false);
                     var commands = provider.GetRequiredService<ICommandExecutor>();
                     foreach (var id in ids)

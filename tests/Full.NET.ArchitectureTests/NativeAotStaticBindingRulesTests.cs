@@ -492,6 +492,8 @@ public sealed class NativeAotStaticBindingRulesTests
 
         StringAssert.Contains(source, "Nullable.GetUnderlyingType(type) ?? type");
         StringAssert.Contains(source, "Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T)");
+        StringAssert.Contains(source, "targetType == typeof(Guid)");
+        StringAssert.Contains(source, "reader.GetGuid(ordinal)");
         StringAssert.Contains(source, "scalarType == typeof(DateTimeOffset)");
         StringAssert.Contains(source, "scalarType == typeof(DateTime)");
         StringAssert.Contains(

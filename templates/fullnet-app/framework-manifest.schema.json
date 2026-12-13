@@ -60,7 +60,9 @@
                 "required": ["SqlServer", "MySql"],
                 "properties": {
                   "SqlServer": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-                  "MySql": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                  "MySql": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                  "PostgreSql": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                  "Oracle": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
                 }
               }
             }

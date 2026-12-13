@@ -40,13 +40,17 @@ internal static class NotificationsHostAnnouncementAssertions
         Assert.AreEqual(AnnouncementStatuses.Draft, archived.Status);
         Assert.IsNotNull(archived.ArchivedAtUtc);
         Assert.AreEqual(draft.Version + 1, archived.Version);
-        var sqlServer = factory.Provider == DatabaseProvider.SqlServer;
-        await using DbConnection database = sqlServer ? new SqlConnection(factory.ConnectionString)
-            : ReviewFixMigrationRecoverySupport.MySqlConnection(factory.ConnectionString);
-        await database.OpenAsync(cancellationToken);
-        await ReviewFixMigrationRecoverySupport.DeleteScriptAsync(database, "378_NotificationsAnnouncementArchive.sql", sqlServer);
         var migration = ReviewFixMigrationRecoverySupport.CreateRunner(factory.Provider, factory.ConnectionString);
-        Assert.AreEqual(1, (await migration.MigrateAsync(cancellationToken)).ExecutedScriptCount);
+        if (factory.Provider is DatabaseProvider.SqlServer or DatabaseProvider.MySql)
+        {
+            var sqlServer = factory.Provider == DatabaseProvider.SqlServer;
+            await using DbConnection database = sqlServer ? new SqlConnection(factory.ConnectionString)
+                : ReviewFixMigrationRecoverySupport.MySqlConnection(factory.ConnectionString);
+            await database.OpenAsync(cancellationToken);
+            await ReviewFixMigrationRecoverySupport.DeleteScriptAsync(database, "378_NotificationsAnnouncementArchive.sql", sqlServer);
+            Assert.AreEqual(1, (await migration.MigrateAsync(cancellationToken)).ExecutedScriptCount);
+        }
+        // 新库基线已经包含公告归档，重跑后仍须保留归档时间和版本。
         Assert.AreEqual(0, (await migration.MigrateAsync(cancellationToken)).ExecutedScriptCount);
         var repeated = await ChangeAsync(archive, archiveToken, archived.Version);
         Assert.AreEqual(archived.Version, repeated.Version);

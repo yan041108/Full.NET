@@ -34,7 +34,7 @@ internal sealed class GoViewProjectQueryService(IQueryExecutor queryExecutor, IO
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(GoViewProjectSql.CountProjects,
             parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<GoViewProjectRecord>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? GoViewProjectSql.ListProjectSummariesMySql : GoViewProjectSql.ListProjectSummariesSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? GoViewProjectSql.ListProjectSummariesMySql : GoViewProjectSql.ListProjectSummariesSqlServer,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -55,7 +55,7 @@ internal sealed class GoViewProjectQueryService(IQueryExecutor queryExecutor, IO
             parameters, cancellationToken).ConfigureAwait(false);
 
         var rows = await queryExecutor.QueryAsync<GoViewProjectVersionRecord>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? GoViewProjectSql.ListVersionSummariesMySql : GoViewProjectSql.ListVersionSummariesSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? GoViewProjectSql.ListVersionSummariesMySql : GoViewProjectSql.ListVersionSummariesSqlServer,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);

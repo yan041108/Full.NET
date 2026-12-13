@@ -10,7 +10,7 @@ internal sealed class WorkflowReturnScopeReader(IQueryExecutor query, IOptions<D
     public async Task<WorkflowReturnScopeState?> ReadAsync(WorkflowInstanceRecord instance, Guid sourceStepId, CancellationToken token)
     {
         var provider = options.Value.Provider;
-        if (provider is not (DatabaseProvider.SqlServer or DatabaseProvider.MySql)) throw new InvalidOperationException("workflow.return_scope.provider_unsupported");
+        if (provider is not (DatabaseProvider.SqlServer or DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)) throw new InvalidOperationException("workflow.return_scope.provider_unsupported");
         var parameters = WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("TenantScopeKey", instance.TenantScopeKey),
             ("Take", WorkflowActivityScheduler.InstanceActivityBudget + 1));
         var steps = await query.QueryAsync<WorkflowReturnStepFact>(provider == DatabaseProvider.SqlServer ? WorkflowReturnScopeSql.ListStepsSqlServer : WorkflowReturnScopeSql.ListStepsMySql, parameters, token).ConfigureAwait(false);

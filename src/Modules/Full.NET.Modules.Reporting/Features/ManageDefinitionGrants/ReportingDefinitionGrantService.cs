@@ -25,7 +25,7 @@ internal sealed class ReportingDefinitionGrantService(IQueryExecutor queries, IC
         page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
         var parameters = ReportingSqlParameters.Create(("DefinitionId", definitionId), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
         var total = await queries.QuerySingleOrDefaultAsync<long>(ReportingDefinitionGrantSql.Count, parameters, token).ConfigureAwait(false);
-        var rows = await queries.QueryAsync<ReportingDefinitionTenantGrantRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var rows = await queries.QueryAsync<ReportingDefinitionTenantGrantRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? ReportingDefinitionGrantSql.ListMySql : ReportingDefinitionGrantSql.ListSqlServer, parameters, token).ConfigureAwait(false);
         return Result<PagedResult<ReportingDefinitionTenantGrantResponse>>.Success(new(rows.Select(Map).ToArray(), page, pageSize, total));
     }
@@ -43,7 +43,7 @@ internal sealed class ReportingDefinitionGrantService(IQueryExecutor queries, IC
         {
             var parameters = ReportingSqlParameters.Create(("Id", ids.NewId()), ("DefinitionId", definitionId), ("TargetTenantId", tenantId),
                 ("ActorUserId", actor), ("IsEnabled", request.IsEnabled), ("ExpectedVersion", request.ExpectedVersion), ("Now", clock.UtcNow));
-            var locked = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.MySql
+            var locked = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? ReportingDefinitionGrantSql.LockDefinitionMySql : ReportingDefinitionGrantSql.LockDefinitionSqlServer, parameters, local).ConfigureAwait(false);
             if (locked == Guid.Empty) return Result<ReportingDefinitionTenantGrantResponse>.Failure(NotFound());
             if (request.IsEnabled)

@@ -12,6 +12,10 @@ public sealed class KafkaConnectorDeploymentContractTests
     [DataRow("mysql", "capacity")]
     [DataRow("sqlserver", "shadow")]
     [DataRow("sqlserver", "capacity")]
+    [DataRow("postgresql", "shadow")]
+    [DataRow("postgresql", "capacity")]
+    [DataRow("oracle", "shadow")]
+    [DataRow("oracle", "capacity")]
     public void Deployed_connector_uses_raw_binary_transport_and_the_authoritative_route(string provider, string profile)
     {
         var (config, binding) = Read(provider, profile);
@@ -23,7 +27,9 @@ public sealed class KafkaConnectorDeploymentContractTests
             : KafkaConnectResourceIdentity.IsTargetRoute(config, binding));
         // 非二进制元数据也必须有受控编码，不能直到真实 Connector 启动后才失败。
         var requiredKeys = new List<string> { "value.converter", "value.converter.delegate.converter.type", "value.converter.delegate.converter.type.schemas.enable", "topic.heartbeat.prefix", "heartbeat.interval.ms" };
-        if (provider == "sqlserver") requiredKeys.Add("heartbeat.action.query");
+        if (provider is "sqlserver" or "postgresql") requiredKeys.Add("heartbeat.action.query");
+        if (provider == "postgresql") requiredKeys.AddRange(["database.dbname", "schema.include.list", "slot.name", "plugin.name", "publication.name"]);
+        if (provider == "oracle") requiredKeys.AddRange(["database.pdb.name", "schema.include.list", "database.connection.adapter", "lob.enabled"]);
         if (provider == "mysql")
         {
             if (profile == "shadow") requiredKeys.Add("transforms.outbox.table.field.event.timestamp");
@@ -266,14 +272,21 @@ public sealed class KafkaConnectorDeploymentContractTests
             EventType = "fullnet.messaging.orders", SchemaVersion = 1,
             SourceDatabaseName = "test_source", TopicName = "messaging.orders.v1", ShadowTopicName = "fullnet.shadow.orders.v1",
         };
-        config[provider == "sqlserver" ? "database.names" : "database.include.list"] = binding.SourceDatabaseName;
+        if (provider is "oracle" or "postgresql")
+        {
+            binding.SourceSchemaName = provider == "oracle" ? "TEST_OWNER" : "public";
+            config[provider == "oracle" ? "database.pdb.name" : "database.dbname"] = binding.SourceDatabaseName;
+            var placeholder = "$" + "{FULLNET_" + provider.ToUpperInvariant() + "_SCHEMA}";
+            foreach (var key in config.Keys.ToArray())
+                config[key] = config[key].Replace(placeholder, binding.SourceSchemaName, StringComparison.Ordinal);
+        }
+        else config[provider == "sqlserver" ? "database.names" : "database.include.list"] = binding.SourceDatabaseName;
         if (provider == "mysql") config["table.include.list"] = config["table.include.list"].Replace("${FULLNET_MYSQL_DATABASE}", binding.SourceDatabaseName, StringComparison.Ordinal);
         config["transforms"] = "fullnet_filter,outbox";
         config["transforms.fullnet_filter.type"] = "net.full.connect.FullNetOutboxStreamFilter";
         config["transforms.fullnet_filter.event.type"] = binding.EventType;
         config["transforms.fullnet_filter.schema.version"] = "1";
-        config["transforms.fullnet_filter.source.topic"] = config["topic.prefix"] + ".test_source" + (provider == "sqlserver" ? ".dbo." : ".")
-            + (profile == "shadow" ? "fn_messaging_shadow_event" : "fn_messaging_outbox_event");
+        config["transforms.fullnet_filter.source.topic"] = config["topic.prefix"] + "." + (provider == "sqlserver" ? binding.SourceDatabaseName + "." : "") + config["table.include.list"];
         config["transforms.outbox.route.topic.replacement"] = profile == "shadow" ? binding.ShadowTopicName : binding.TopicName;
         return (config, binding);
     }

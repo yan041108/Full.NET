@@ -83,6 +83,18 @@ public static class DatabaseCrudSchemaImporter
             DatabaseMetadataProvider.SqlServer => (
                 SqlServerColumnsSql,
                 SqlServerPrimaryKeySql),
+            DatabaseMetadataProvider.PostgreSql => (
+                DatabaseCatalogQueries.ListColumnsPostgreSql,
+                SqlServerPrimaryKeySql.Replace("'dbo'", "current_schema()", StringComparison.Ordinal)),
+            DatabaseMetadataProvider.Oracle => (
+                DatabaseCatalogQueries.ListColumnsOracle,
+                """
+                SELECT k.column_name AS ColumnName, k.position AS OrdinalPosition
+                FROM user_constraints c JOIN user_cons_columns k
+                  ON k.constraint_name = c.constraint_name AND k.table_name = c.table_name
+                WHERE c.constraint_type = 'P' AND c.table_name = UPPER(@TableName)
+                ORDER BY k.position
+                """),
             DatabaseMetadataProvider.MySql => (
                 MySqlColumnsSql,
                 MySqlPrimaryKeySql),
@@ -102,6 +114,11 @@ public static class DatabaseCrudSchemaImporter
             primaryKeySql,
             tableName,
             cancellationToken);
+        if (provider is DatabaseMetadataProvider.PostgreSql or DatabaseMetadataProvider.Oracle)
+        {
+            columns = columns.Select(column => column with { Name = DatabaseColumnNames.Restore(column.Name) }).ToArray();
+            primaryKeyColumns = primaryKeyColumns.Select(key => key with { Name = DatabaseColumnNames.Restore(key.Name) }).ToArray();
+        }
         return DatabaseCrudSchemaAssembler.Assemble(
             provider,
             options,

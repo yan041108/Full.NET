@@ -42,10 +42,10 @@ internal static class AiKnowledgeCorrectionVectorSql
     internal static readonly SqlStatement FindMySqlTenant = new("ai.knowledge_correction_vector.find_mysql_tenant", Map(AiKnowledgeIndexDocumentVectorSql.FindDocumentTenant, "ai.knowledge_correction_vector.find_mysql_tenant"), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement FindSqlServerHost = new("ai.knowledge_correction_vector.find_sqlserver_host", Map(AiKnowledgeIndexDocumentVectorSql.FindDocumentSqlServerHost, "ai.knowledge_correction_vector.find_sqlserver_host"), SqlDataScope.HostOnly);
     internal static readonly SqlStatement FindSqlServerTenant = new("ai.knowledge_correction_vector.find_sqlserver_tenant", Map(AiKnowledgeIndexDocumentVectorSql.FindDocumentSqlServerTenant, "ai.knowledge_correction_vector.find_sqlserver_tenant"), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement Write(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement Write(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? InsertMySqlTenant : InsertMySqlHost : tenant ? InsertSqlServerTenant : InsertSqlServerHost;
-    internal static SqlStatement Read(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement Read(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? FindMySqlTenant : FindMySqlHost : tenant ? FindSqlServerTenant : FindSqlServerHost;
-    internal static SqlStatement Receipts(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement Receipts(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ReceiptsMySqlTenant : ReceiptsMySqlHost : tenant ? ReceiptsSqlServerTenant : ReceiptsSqlServerHost;
 }

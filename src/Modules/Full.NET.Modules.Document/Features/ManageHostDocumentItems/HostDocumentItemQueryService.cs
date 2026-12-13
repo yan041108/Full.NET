@@ -49,7 +49,7 @@ internal sealed class HostDocumentItemQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.PageSqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.PageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
@@ -204,7 +204,7 @@ internal sealed class HostDocumentItemQueryService(
         cancellationToken.ThrowIfCancellationRequested();
         var versions = await queryExecutor
             .QueryAsync<DocumentVersionRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? DocumentItemSql.ListVersionsPageMySql : DocumentItemSql.ListVersionsPageSqlServer,
                 parameters,
                 cancellationToken)

@@ -32,7 +32,7 @@ export function buildMigrationInventory(managedFiles) {
   const scripts = new Map();
   for (const [relativePath, digest] of Object.entries(managedFiles)) {
     if (!relativePath.startsWith(prefix)) continue;
-    const match = /^(SqlServer|MySql)\/([^/]+\.sql)$/.exec(relativePath.slice(prefix.length));
+    const match = /^(SqlServer|MySql|PostgreSql|Oracle)\/([^/]+\.sql)$/.exec(relativePath.slice(prefix.length));
     if (!match) throw new Error('Unexpected migration resource path: ' + relativePath);
     const [, provider, name] = match;
     const providers = scripts.get(name) ?? {};
@@ -42,7 +42,9 @@ export function buildMigrationInventory(managedFiles) {
   if (scripts.size === 0) throw new Error('Source bundle has no migration scripts');
   const paired = [...scripts.entries()].sort(([left], [right]) => left.localeCompare(right, 'en'))
     .map(([name, providers]) => {
-      for (const provider of ['SqlServer', 'MySql']) {
+      const expected = providers.PostgreSql || providers.Oracle || Number.parseInt(name, 10) >= 381
+        ? ['SqlServer', 'MySql', 'PostgreSql', 'Oracle'] : ['SqlServer', 'MySql'];
+      for (const provider of expected) {
         if (!providers[provider]) throw new Error(`Migration ${name} is missing ${provider} counterpart`);
       }
       return { name, providers };

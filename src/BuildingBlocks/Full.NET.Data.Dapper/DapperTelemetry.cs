@@ -95,6 +95,8 @@ internal static class DapperTelemetry
         provider switch
         {
             DatabaseProvider.SqlServer => "sql_server",
+            DatabaseProvider.PostgreSql => "postgresql",
+            DatabaseProvider.Oracle => "oracle",
             DatabaseProvider.MySql => "my_sql",
             _ => "unknown",
         };

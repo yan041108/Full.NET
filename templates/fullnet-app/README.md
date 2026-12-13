@@ -18,7 +18,7 @@ For a release candidate, use `--source-commit <full HEAD SHA>` to select the com
 | --- | --- | --- |
 | `name` | Application name | `App` |
 | `owner-key` | Application owner key for naming profile (`^[a-z][a-z0-9]{1,11}$`, excluding `fn` and `sys`) | `demo` |
-| `database` | `sqlserver` or `mysql` | `sqlserver` |
+| `database` | `sqlserver`, `mysql`, `postgresql` or `oracle` | `sqlserver` |
 | `preset` | `minimal`, `platform`, `saas`, or `enterprise` runtime module preset | `minimal` |
 | `http-port` | Local HTTP port | `5180` |
 | `worker-http-port` | Worker health HTTP port, distinct from `http-port`; validated creator chooses the adjacent port automatically | `5181` |

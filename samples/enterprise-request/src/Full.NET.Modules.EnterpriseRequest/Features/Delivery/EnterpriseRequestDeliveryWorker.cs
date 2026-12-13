@@ -59,7 +59,7 @@ internal sealed partial class EnterpriseRequestDeliveryWorker(IServiceScopeFacto
             try
             {
                 var p = EnterpriseRequestDeliverySql.Parameters(("Now", sp.GetRequiredService<IClock>().UtcNow), ("AfterTenantId", cursor.Read()));
-                var statement = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider == DatabaseProvider.MySql
+                var statement = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? EnterpriseRequestDeliverySql.TenantScanMySql : EnterpriseRequestDeliverySql.TenantScanSqlServer;
                 tenantIds = await sp.GetRequiredService<IQueryExecutor>().QueryAsync<Guid>(statement, p, token).ConfigureAwait(false);
                 if (tenantIds.Count == 0 && cursor.Read() is not null)
@@ -84,7 +84,7 @@ internal sealed partial class EnterpriseRequestDeliveryWorker(IServiceScopeFacto
                 var active = await sp.GetRequiredService<IActiveTenantContextResolver>().ResolveActiveByIdAsync(tenantId, token).ConfigureAwait(false);
                 if (active is null) continue;
                 context.SetTenant(active);
-                var statement = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider == DatabaseProvider.MySql
+                var statement = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? EnterpriseRequestDeliverySql.DueMySql : EnterpriseRequestDeliverySql.DueSqlServer;
                 var ids = await sp.GetRequiredService<IQueryExecutor>().QueryAsync<Guid>(statement,
                     EnterpriseRequestDeliverySql.Parameters(("Now", sp.GetRequiredService<IClock>().UtcNow)), token).ConfigureAwait(false);

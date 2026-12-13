@@ -64,11 +64,23 @@ internal sealed class SeedExecutionLease(
         var mySqlParameters = new DynamicParameters();
         mySqlParameters.Add("Resource", ResourceName);
         mySqlParameters.Add("TimeoutSeconds", _seedOptions.LockTimeoutSeconds);
-        var acquired = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
-            mySql,
-            mySqlParameters,
-            cancellationToken: cancellationToken));
-        return acquired == 1;
+        // PostgreSQL 的 pg_try_advisory_lock 只尝试一次。固定在当前会话内等待，不重放任何播种写入。
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        var limit = TimeSpan.FromSeconds(_seedOptions.LockTimeoutSeconds);
+        do
+        {
+            var acquired = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(
+                mySql,
+                mySqlParameters,
+                cancellationToken: cancellationToken));
+            if (acquired == 1) return true;
+            var remaining = limit - wait.Elapsed;
+            if (_databaseOptions.Provider != DatabaseProvider.PostgreSql || remaining <= TimeSpan.Zero)
+                return false;
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(remaining.TotalMilliseconds, 100)), cancellationToken);
+        }
+        while (wait.Elapsed < limit);
+        return false;
     }
 
     private sealed class LeaseHandle(

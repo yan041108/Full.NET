@@ -29,7 +29,7 @@ internal sealed class IdentityEphemeralStateRetentionHostedService(
                 try
                 {
                     var commands = scope.ServiceProvider.GetRequiredService<ICommandExecutor>();
-                    var mysql = databaseOptions.Value.Provider == DatabaseProvider.MySql;
+                    var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
                     foreach (var statement in new[] {
                         mysql ? SignatureNonceSql.DeleteExpiredMySql : SignatureNonceSql.DeleteExpiredSqlServer,
                         mysql ? OAuthAuthorizationStateSql.DeleteExpiredMySql : OAuthAuthorizationStateSql.DeleteExpired })

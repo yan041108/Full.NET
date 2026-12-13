@@ -57,7 +57,7 @@ internal sealed partial class EnterpriseRequestQueryService(
                 var countBase = databaseOptions.Value.Provider switch
                 {
                     DatabaseProvider.SqlServer => EnterpriseRequestSql.QueryCountSqlServerStatement,
-                    DatabaseProvider.MySql => EnterpriseRequestSql.QueryCountMySqlStatement,
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => EnterpriseRequestSql.QueryCountMySqlStatement,
                     _ => throw new InvalidOperationException("The configured database provider is not supported."),
                 };
                 // 计数与分页共用固定租户条件追加范围，不依赖 WHERE 前导项或排版。
@@ -75,7 +75,7 @@ internal sealed partial class EnterpriseRequestQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         EnterpriseRequestSql.ListSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         EnterpriseRequestSql.ListMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),

@@ -45,7 +45,7 @@ internal sealed class HostExceptionLogQueryService(
                 filter.ToUtc is not null,
                 filter.ExceptionTypeContains is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql => ExceptionLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ExceptionLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

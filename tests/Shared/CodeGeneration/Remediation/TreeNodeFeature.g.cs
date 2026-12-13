@@ -38,7 +38,7 @@ internal sealed partial class TreeNodeQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         TreeNodeSql.PageSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         TreeNodeSql.PageMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),
@@ -395,7 +395,7 @@ CancellationToken cancellationToken = default)
 private async Task AcquireTreeWriteLockAsync(CancellationToken cancellationToken)
 {
     // 锁行唯一键使不同节点的写操作共用同一事务互斥；在环检查和结构修改前取得。
-    var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+    var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? "INSERT INTO acme_catalog_tree_node_tree_guard (Id, TenantId) VALUES (@Id, @TenantId) ON DUPLICATE KEY UPDATE Id = Id;" : "IF NOT EXISTS (SELECT Id FROM acme_catalog_tree_node_tree_guard WITH (UPDLOCK, HOLDLOCK) WHERE TenantId = @TenantId) INSERT INTO acme_catalog_tree_node_tree_guard (Id, TenantId) VALUES (@Id, @TenantId);";
     await commandExecutor.ExecuteAsync(new SqlStatement("catalog.tree_node.tree_write_lock", sql, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),
         new Dictionary<string, object?> { ["Id"] = idGenerator.NewId(), ["TenantId"] = currentTenant.Id!.Value }, cancellationToken).ConfigureAwait(false);

@@ -33,7 +33,7 @@ internal sealed class HostDictTypeQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DictTypeSql.ListHostDictTypesSqlServerFiltered,
-            DatabaseProvider.MySql => DictTypeSql.ListHostDictTypesMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DictTypeSql.ListHostDictTypesMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

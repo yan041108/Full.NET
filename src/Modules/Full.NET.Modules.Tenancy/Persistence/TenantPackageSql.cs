@@ -33,6 +33,7 @@ internal static class TenantPackageSql
         """,
         SqlDataScope.HostOnly);
 
+    // 显式指定 64 位计数，避免 Oracle 将无精度的 COUNT 返回为 decimal 而无法匹配记录构造函数。
     public static readonly SqlStatement ListHostPackagesMySql = new(
         "tenancy.list_host_tenant_packages.mysql",
         """
@@ -42,11 +43,11 @@ internal static class TenantPackageSql
                package.Description,
                package.IsActive,
                package.Version,
-               (
+               CAST((
                    SELECT COUNT(1)
                    FROM fn_tenancy_tenant tenant
                    WHERE tenant.TenantPackageId = package.Id
-               ) AS AssignedTenantCount
+               ) AS SIGNED) AS AssignedTenantCount
         FROM fn_tenancy_tenant_package package
         ORDER BY package.Name, package.Code, package.Id
         LIMIT @PageSize OFFSET @Offset
@@ -90,11 +91,11 @@ internal static class TenantPackageSql
                package.Description,
                package.IsActive,
                package.Version,
-               (
+               CAST((
                    SELECT COUNT(1)
                    FROM fn_tenancy_tenant tenant
                    WHERE tenant.TenantPackageId = package.Id
-               ) AS AssignedTenantCount
+               ) AS SIGNED) AS AssignedTenantCount
         FROM fn_tenancy_tenant_package package
         WHERE package.Id = @PackageId
         """,

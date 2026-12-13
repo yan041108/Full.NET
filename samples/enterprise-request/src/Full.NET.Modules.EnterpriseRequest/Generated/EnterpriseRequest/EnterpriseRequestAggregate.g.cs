@@ -72,7 +72,7 @@ internal sealed class EnterpriseRequestAggregateService(
 
     private async Task<IReadOnlyList<EnterpriseRequestDetailResponse>> ReadDetailsAsync(EnterpriseRequestResponse master, CancellationToken token)
     {
-        var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? "SELECT Id, TenantId, OrganizationUnitId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount, Version, CreatedAtUtc, CreatedById, UpdatedAtUtc, UpdatedById, IsDeleted, DeletedAtUtc, DeletedById FROM demo_enterprise_request_enterprise_request_line WHERE RequestId = @ParentId AND TenantId = @TenantId AND OrganizationUnitId = @OrganizationUnitId AND IsDeleted = 0 ORDER BY Id LIMIT 129"
             : "SELECT TOP (129) Id, TenantId, OrganizationUnitId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount, Version, CreatedAtUtc, CreatedById, UpdatedAtUtc, UpdatedById, IsDeleted, DeletedAtUtc, DeletedById FROM demo_enterprise_request_enterprise_request_line WHERE RequestId = @ParentId AND TenantId = @TenantId AND OrganizationUnitId = @OrganizationUnitId AND IsDeleted = 0 ORDER BY Id";
         var rows = await queryExecutor.QueryAsync<EnterpriseRequestDetailRecord>(new SqlStatement("enterprise_request.enterprise_request.aggregate_details", sql, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),

@@ -42,6 +42,7 @@ public sealed class DependencyRulesTests
         typeof(Full.NET.Data.CodeGeneration.Naming.NamingProfile).Assembly,
         typeof(Full.NET.Data.Dapper.ServiceCollectionExtensions).Assembly,
         typeof(Full.NET.Data.MySql.MySqlConnectionStringPolicy).Assembly,
+        typeof(Full.NET.Data.Providers.RelationalProvider).Assembly,
         typeof(Full.NET.Hosting.Api.IApiResultMapper).Assembly,
         typeof(Full.NET.Localization.ILocaleNormalizer).Assembly,
         typeof(Full.NET.Migrations.DbUp.IDatabaseMigrationRunner).Assembly,
@@ -633,12 +634,38 @@ public sealed class DependencyRulesTests
                 "Dapper",
                 "System.Data",
                 "Microsoft.Data.SqlClient",
+                "Npgsql",
+                "Oracle.ManagedDataAccess",
+                "Full.NET.Data.Providers",
                 "MySqlConnector")
             .GetResult();
 
         Assert.IsTrue(
             result.IsSuccessful,
             $"Business module data dependency violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [TestMethod]
+    public void PostgreSql_and_Oracle_drivers_stay_in_infrastructure_and_diagnostics()
+    {
+        var root = FindRepositoryRoot();
+        var forbidden = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories))
+        {
+            var project = Path.GetFileNameWithoutExtension(file);
+            foreach (var reference in XDocument.Load(file).Descendants())
+            {
+                var target = reference.Attribute("Include")?.Value;
+                // 诊断工具具有独立的元数据连接，不参与业务 Dapper 执行。
+                if (reference.Name.LocalName == "PackageReference" && target is "Npgsql" or "Oracle.ManagedDataAccess.Core"
+                    && project is not ("Full.NET.Data.Providers" or "Full.NET.DatabaseDiagnostics.Cli"))
+                    forbidden.Add($"{project} -> {target}");
+                if (reference.Name.LocalName == "ProjectReference" && target?.EndsWith("Full.NET.Data.Providers.csproj", StringComparison.OrdinalIgnoreCase) == true
+                    && project is not ("Full.NET.Data.Dapper" or "Full.NET.Migrations.DbUp" or "Full.NET.Seeding.Dapper"))
+                    forbidden.Add($"{project} -> {target}");
+            }
+        }
+        Assert.IsEmpty(forbidden, string.Join(Environment.NewLine, forbidden));
     }
 
     [TestMethod]

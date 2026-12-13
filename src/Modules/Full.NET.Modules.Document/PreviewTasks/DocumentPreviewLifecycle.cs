@@ -160,7 +160,7 @@ internal sealed class DocumentPreviewLifecycle(
 
     internal async Task MaintainAsync(CancellationToken token)
     {
-        var due = await queries.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var due = await queries.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? DocumentPreviewReferenceSql.DueMySql : DocumentPreviewReferenceSql.DueSqlServer,
             DocumentSqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         foreach (var reference in due)
@@ -171,7 +171,7 @@ internal sealed class DocumentPreviewLifecycle(
                 if (changed == 1) await releases.PublishAsync(reference.Id, reference.FileId, ct, true).ConfigureAwait(false);
                 return true;
             }, token).ConfigureAwait(false);
-        var tasks = await queries.QueryAsync<DocumentPreviewTaskRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var tasks = await queries.QueryAsync<DocumentPreviewTaskRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? DocumentPreviewTaskSql.MaintenanceMySql : DocumentPreviewTaskSql.MaintenanceSqlServer, null, token).ConfigureAwait(false);
         foreach (var task in tasks)
         {
@@ -186,7 +186,7 @@ internal sealed class DocumentPreviewLifecycle(
         }
         await transaction.ExecuteAsync(async ct =>
         {
-            await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.MySql ? DocumentDeletionFactSql.CleanMySql : DocumentDeletionFactSql.CleanSqlServer,
+            await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentDeletionFactSql.CleanMySql : DocumentDeletionFactSql.CleanSqlServer,
                 DocumentSqlParameters.Create(("Now", clock.UtcNow)), ct).ConfigureAwait(false);
             return true;
         }, token).ConfigureAwait(false);

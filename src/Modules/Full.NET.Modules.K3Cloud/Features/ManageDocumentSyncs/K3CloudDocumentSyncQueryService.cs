@@ -38,7 +38,7 @@ internal sealed class K3CloudDocumentSyncQueryService(
                 K3CloudSqlParameters.Create(),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? K3CloudDocumentSyncSql.ListMySql
             : K3CloudDocumentSyncSql.ListSqlServer;
         var rows = await queryExecutor.QueryAsync<K3CloudDocumentSyncRecord>(

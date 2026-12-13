@@ -26,6 +26,10 @@ internal static class DatabaseBatchImportCommand
             {
                 DatabaseMetadataProvider.SqlServer =>
                     new SqlConnection(connectionString),
+                DatabaseMetadataProvider.PostgreSql => Full.NET.Data.Providers.RelationalProvider.Create(
+                    Full.NET.Data.Abstractions.DatabaseProvider.PostgreSql, connectionString),
+                DatabaseMetadataProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.Create(
+                    Full.NET.Data.Abstractions.DatabaseProvider.Oracle, connectionString),
                 DatabaseMetadataProvider.MySql =>
                     new MySqlConnection(connectionString),
                 _ => throw new ArgumentOutOfRangeException(

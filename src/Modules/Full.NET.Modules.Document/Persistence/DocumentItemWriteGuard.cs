@@ -11,7 +11,7 @@ internal sealed class DocumentItemWriteGuard(IQueryExecutor queries, IOptions<Da
         var statement = options.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.LockHostItemSqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.LockHostItemMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.LockHostItemMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         return await queries.QuerySingleOrDefaultAsync<int>(statement,

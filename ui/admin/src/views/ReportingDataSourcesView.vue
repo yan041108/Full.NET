@@ -166,9 +166,12 @@ const { tableMainRef, tableHeight, tableSize, tableZebra, tableBorder, tableHead
   tableHeaderCellStyle, syncTableLayout } = useArtPagedTableInCard(loading);
 const searchItems = computed<ArtSearchBarItem[]>(() => [{ key: 'name', label: t('reportingDataSources.fieldName'), type: 'input' }]);
 const providerOptions = computed(() => [{ value: 'sql_server', label: t('reportingDataSources.providerSqlServer') },
-  { value: 'mysql', label: t('reportingDataSources.providerMySql') }]);
+  { value: 'mysql', label: t('reportingDataSources.providerMySql') },
+  { value: 'postgresql', label: t('reportingDataSources.providerPostgreSql') },
+  { value: 'oracle', label: t('reportingDataSources.providerOracle') }]);
+const defaultPorts: Record<string, string> = { sql_server: '1433', mysql: '3306', postgresql: '5432', oracle: '1521' };
 function rowIndex(index: number) { return (page.value - 1) * pageSize.value + index + 1; }
-function providerLabel(key: string) { return t(key === 'mysql' ? 'reportingDataSources.providerMySql' : 'reportingDataSources.providerSqlServer'); }
+function providerLabel(key: string) { return providerOptions.value.find(option => option.value === key)?.label ?? key; }
 function testStatusTagType(key: string | null): 'success' | 'danger' | 'info' { return key === 'succeeded' ? 'success' : key === 'failed' ? 'danger' : 'info'; }
 interface ListControls { token: number; refresh: () => void; create: () => void; search: () => void; input: (value: Record<string, string | undefined>) => void; page: (value: number) => void; size: (value: number) => void; change: (page: number, size: number) => void }
 const listControls = ref<ListControls>(makeListControls());
@@ -259,7 +262,16 @@ const editorControls = computed(() => {
   void fieldValues;
   const input = (key: string, value: unknown) => { if (owned() && !changing.value && Object.hasOwn(editorForm, key) && typeof value === typeof editorForm[key as keyof typeof editorForm]) Object.assign(editorForm, { [key]: value }); };
   return { submit: () => { if (owned()) void submitEditor(); }, update: (value: boolean) => { if (owned() && !value) editorOpen.value = false; },
-    input, name: (value: string) => input('name', value), provider: (value: unknown) => input('providerKey', value),
+    input, name: (value: string) => input('name', value), provider: (value: unknown) => {
+      if (!owned() || changing.value || typeof value !== 'string' || !Object.hasOwn(defaultPorts, value)) return;
+      // 同一次切换只校验一次表单归属。同步监听会在首个字段变化时使旧回调失效。
+      const useDefaultPort = editorForm.port === defaultPorts[editorForm.providerKey];
+      Object.assign(editorForm, {
+        providerKey: value,
+        port: useDefaultPort ? defaultPorts[value] : editorForm.port,
+        trustServerCertificate: value === 'sql_server' && editorForm.trustServerCertificate
+      });
+    },
     server: (value: string) => input('serverHost', value), port: (value: string) => input('port', value),
     database: (value: string) => input('databaseName', value), username: (value: string) => input('username', value), password: (value: string) => input('password', value),
     trust: (value: unknown) => input('trustServerCertificate', value), enabled: (value: unknown) => input('isEnabled', value),

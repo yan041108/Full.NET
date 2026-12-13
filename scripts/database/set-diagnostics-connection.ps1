@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][ValidateSet('SqlServer','MySql')][string]$Provider)
+param([Parameter(Mandatory=$true)][ValidateSet('SqlServer','MySql','PostgreSql','Oracle')][string]$Provider)
 $ErrorActionPreference = 'Stop'
 # 连接串通过隐藏输入接收，不进入命令参数或历史；User Secrets 仅供本机开发，文件不加密。
 $secure = Read-Host '输入诊断账户连接串（隐藏输入）' -AsSecureString

@@ -27,7 +27,7 @@ internal static class Endpoint
             if (!Guid.TryParse(context.User.FindFirstValue("sub"), out var user)) return Results.Unauthorized();
             return await InHostAsync(tenant, async () =>
             {
-                var rows = await queries.QueryAsync<IdentityOidcAuthorizationDetailRow>(database.Value.Provider == DatabaseProvider.MySql
+                var rows = await queries.QueryAsync<IdentityOidcAuthorizationDetailRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? IdentityOidcSql.ListOwnPermanentMySql : IdentityOidcSql.ListOwnPermanentSqlServer,
                     IdentitySqlParameters.Create(("Subject", user.ToString("D"))), token).ConfigureAwait(false);
                 context.Response.Headers.CacheControl = "no-store";

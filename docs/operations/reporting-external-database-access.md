@@ -23,7 +23,9 @@
 }
 ```
 
-`Provider` 可选 `SqlServer`、`MySql`。数据库账号应由目标库授予只读权限。SQL Server 默认验证服务端证书；只有目标授权中 `AllowUntrustedCertificate=true` 且数据源中启用 `TrustServerCertificate` 时才允许跳过验证。建议为目标配置可信证书。主机名解析可能变化，因此出站防火墙应同步限制目标 IP 范围。
+`Provider` 可选 `SqlServer`、`MySql`、`PostgreSql`、`Oracle`。数据库账号应由目标库授予只读权限。SQL Server 默认验证服务端证书；只有目标授权中 `AllowUntrustedCertificate=true` 且数据源中启用 `TrustServerCertificate` 时才允许跳过验证。建议为目标配置可信证书。主机名解析可能变化，因此出站防火墙应同步限制目标 IP 范围。
+
+PostgreSQL 外部连接固定使用 VerifyFull，数据库名填写目标数据库。Oracle 外部连接固定使用 TCPS 和 SSL_SERVER_DN_MATCH=YES，数据库名填写服务名，端口与监听器一致。只接受单一主机和端口，拒绝地址列表和自由连接描述符。两者均不允许跳过证书验证，连接池关闭。账号只授予报表所需查询权限，使用独立 TLS 环境验收出站连接。
 
 MySQL 外部连接固定使用 `SslMode=VerifyFull`，要求 TLS、可信证书及主机名匹配；`AllowUntrustedCertificate` 不适用于 MySQL。目标库若使用私有 CA，应把 CA 纳入宿主信任链后再授权连接。
 

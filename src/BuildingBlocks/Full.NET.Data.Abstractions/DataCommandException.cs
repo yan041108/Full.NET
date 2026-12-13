@@ -12,6 +12,10 @@ public sealed class DataCommandException(
     /// 获取当前命令失败的稳定分类；业务层可据此决定幂等恢复、重试或直接抛出 409。
     /// </summary>
     public DataCommandFailureKind Kind { get; } = kind;
+
+    /// <summary>区分驱动原始故障与已分类的命令异常，保持调用方既有重试范围。</summary>
+    /// <remarks>本判断不表示错误可重试。操作幂等性与重试上限仍由用例控制。</remarks>
+    public static bool IsProviderException(Exception exception) => exception is System.Data.Common.DbException;
 }
 
 /// <summary>

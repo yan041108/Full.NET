@@ -24,7 +24,7 @@ internal sealed class SuperAdministratorQueryService(
         {
             DatabaseProvider.SqlServer =>
                 IdentitySql.ListSuperAdministratorAuditsSqlServer,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 IdentitySql.ListSuperAdministratorAuditsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

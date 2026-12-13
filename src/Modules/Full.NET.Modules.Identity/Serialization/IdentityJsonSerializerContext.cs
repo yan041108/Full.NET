@@ -23,6 +23,7 @@ namespace Full.NET.Modules.Identity.Serialization;
 [JsonSerializable(typeof(HostUserProfileResponse))]
 [JsonSerializable(typeof(HostUserProfileWriteRequest))]
 [JsonSerializable(typeof(NavigationNodeResponse[]))]
+[JsonSerializable(typeof(IReadOnlyList<AuthorizationTreeModuleResponse>))]
 [JsonSerializable(typeof(AuthorizationTreeModuleResponse[]))]
 [JsonSerializable(typeof(AuthorizationTreePageResponse[]))]
 [JsonSerializable(typeof(AuthorizationTreeActionResponse))]

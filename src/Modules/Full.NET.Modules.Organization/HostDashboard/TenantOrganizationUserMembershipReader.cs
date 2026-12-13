@@ -56,7 +56,7 @@ internal sealed class TenantOrganizationUserMembershipReader(IQueryExecutor quer
 
         var targets = organizationTargets.DistinctBy(item => (item.TenantId, item.OrganizationUnitId)).ToArray();
         return await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? OrganizationMembershipSql.CountDistinctActiveUsersMySql : OrganizationMembershipSql.CountDistinctActiveUsersSqlServer,
             OrganizationSqlParameters.Create(("Targets", JsonSerializer.Serialize(targets,
                 OrganizationJsonSerializerContext.Default.TenantOrganizationMembershipTargetArray))), cancellationToken).ConfigureAwait(false);

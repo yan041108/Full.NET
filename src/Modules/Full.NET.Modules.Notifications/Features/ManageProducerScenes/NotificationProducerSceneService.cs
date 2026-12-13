@@ -42,7 +42,7 @@ internal sealed class NotificationProducerSceneService(
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationPlatformSql.ListProducerScenesMySql
             : NotificationPlatformSql.ListProducerScenesSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationProducerSceneRecord>(

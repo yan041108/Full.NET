@@ -49,7 +49,7 @@ internal sealed class OidcClientQueryService(
             DatabaseProvider.SqlServer => (
                 IdentityOidcSql.CountApplicationsFilteredSqlServer,
                 IdentityOidcSql.ListApplicationsFilteredSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 IdentityOidcSql.CountApplicationsFilteredMySql,
                 IdentityOidcSql.ListApplicationsFilteredMySql),
             _ => throw new InvalidOperationException(

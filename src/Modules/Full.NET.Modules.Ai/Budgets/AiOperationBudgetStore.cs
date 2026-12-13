@@ -64,7 +64,7 @@ internal sealed class AiOperationBudgetStore(IQueryExecutor queries, ICommandExe
                 || (request.RunId.HasValue && (totals.RunRequests >= limits.RunRequestLimit || totals.RunTokens > limits.RunTokenLimit - reserved)))
                 throw new AiBudgetException("ai.budget.limit_exceeded");
             var priceRow = await queries.QuerySingleOrDefaultAsync<AiModelPriceRecord>(
-                database.Value.Provider == DatabaseProvider.MySql ? AiModelPriceSql.FindMySql : AiModelPriceSql.FindSqlServer,
+                database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? AiModelPriceSql.FindMySql : AiModelPriceSql.FindSqlServer,
                 AiSqlParameters.Create(("ModelConfigId", request.ModelConfigId), ("ProviderKey", request.ProviderKey), ("ModelId", request.ModelId), ("ScopeTenantId", tenant.Id), ("Now", now)), token).ConfigureAwait(false);
             AiModelPrice? price = priceRow is null ? null : new(priceRow.Id, priceRow.Currency,
                 priceRow.InputPerMillion, priceRow.OutputPerMillion, priceRow.CachedInputPerMillion);
@@ -166,7 +166,7 @@ internal sealed class AiOperationBudgetStore(IQueryExecutor queries, ICommandExe
         : throw new AiBudgetException("ai.budget.scope_required");
 
     private async Task LockAsync(string scope, CancellationToken token) =>
-        await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.MySql ? AiOperationBudgetSql.EnsureMySql : AiOperationBudgetSql.EnsureSqlServer,
+        await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? AiOperationBudgetSql.EnsureMySql : AiOperationBudgetSql.EnsureSqlServer,
             AiSqlParameters.Create(("ScopeKey", scope), ("ScopeId", ids.NewId())), token).ConfigureAwait(false);
 
     private Task<AiOperationBudgetRecord?> FindAsync(Guid id, string scope, CancellationToken token) =>

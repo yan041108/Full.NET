@@ -23,7 +23,7 @@ internal sealed class WorkflowOperationsService(IQueryExecutor query, ICurrentTe
         var proof = await authorization.PrepareAsync("instance", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowOperationsStepsResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value; parameters["Now"] = now;
-        var mysql = database.Value.Provider == DatabaseProvider.MySql;
+        var mysql = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
         var total = await query.QuerySingleOrDefaultAsync<long>(mysql ? WorkflowOperationsSql.CountStepsMySql : WorkflowOperationsSql.CountStepsSqlServer, parameters, token).ConfigureAwait(false);
         var rows = await query.QueryAsync<WorkflowOperationsStepRecord>(mysql ? WorkflowOperationsSql.PageStepsMySql : WorkflowOperationsSql.PageStepsSqlServer, parameters, token).ConfigureAwait(false);
         return Result<WorkflowOperationsStepsResponse>.Success(new(now, rows.Select(row => new WorkflowOperationsStepResponse(
@@ -41,7 +41,7 @@ internal sealed class WorkflowOperationsService(IQueryExecutor query, ICurrentTe
         var proof = await authorization.PrepareAsync("instance", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowOperationsBacklogResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value; parameters["Now"] = now;
-        var mysql = database.Value.Provider == DatabaseProvider.MySql;
+        var mysql = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
         var total = await query.QuerySingleOrDefaultAsync<long>(mysql ? WorkflowOperationsSql.CountBacklogMySql : WorkflowOperationsSql.CountBacklogSqlServer, parameters, token).ConfigureAwait(false);
         var rows = await query.QueryAsync<WorkflowOperationsWorkRecord>(mysql ? WorkflowOperationsSql.PageBacklogMySql : WorkflowOperationsSql.PageBacklogSqlServer, parameters, token).ConfigureAwait(false);
         return Result<WorkflowOperationsBacklogResponse>.Success(new(now, rows.Select(row => new WorkflowOperationsWorkResponse(

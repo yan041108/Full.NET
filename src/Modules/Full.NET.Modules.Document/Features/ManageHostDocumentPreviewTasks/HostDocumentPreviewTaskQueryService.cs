@@ -39,7 +39,7 @@ internal sealed class HostDocumentPreviewTaskQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentPreviewTaskSql.PageSqlServer,
-            DatabaseProvider.MySql => DocumentPreviewTaskSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentPreviewTaskSql.PageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 

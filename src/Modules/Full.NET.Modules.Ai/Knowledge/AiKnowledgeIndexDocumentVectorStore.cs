@@ -269,13 +269,13 @@ internal sealed class AiKnowledgeIndexDocumentVectorStore(IQueryExecutor query, 
 
     private void NoTransaction()
     { if (transactions.HasTransaction) throw new InvalidOperationException("多格式文档vector persistence cannot join an ambient transaction."); }
-    private SqlStatement WriteStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement WriteStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.InsertDocumentTenant : AiKnowledgeIndexDocumentVectorSql.InsertDocumentHost)
         : (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.InsertDocumentSqlServerTenant : AiKnowledgeIndexDocumentVectorSql.InsertDocumentSqlServerHost);
-    private SqlStatement ReadStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement ReadStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.FindDocumentTenant : AiKnowledgeIndexDocumentVectorSql.FindDocumentHost)
         : (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.FindDocumentSqlServerTenant : AiKnowledgeIndexDocumentVectorSql.FindDocumentSqlServerHost);
-    private SqlStatement ReceiptStatement => database.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement ReceiptStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.ReceiptsDocumentTenant : AiKnowledgeIndexDocumentVectorSql.ReceiptsDocumentHost)
         : (tasks.IsTenant ? AiKnowledgeIndexDocumentVectorSql.ReceiptsDocumentSqlServerTenant : AiKnowledgeIndexDocumentVectorSql.ReceiptsDocumentSqlServerHost);
     private sealed record Authority(AiKnowledgeIndexDispatchRecord Source, SessionBindingSnapshot Session, AiModelConfigRecord Model);

@@ -34,7 +34,7 @@ internal static class AiKnowledgePublishedSourceSql
     private static readonly SqlStatement GenerationSqlServerTenant = new("ai.knowledge_publication.generation_sqlserver_tenant", Generation(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement GenerationMySqlHost = new("ai.knowledge_publication.generation_mysql_host", Generation(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement GenerationMySqlTenant = new("ai.knowledge_publication.generation_mysql_tenant", Generation(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ForGeneration(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ForGeneration(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? GenerationMySqlTenant : GenerationMySqlHost : scoped ? GenerationSqlServerTenant : GenerationSqlServerHost;
 
     // FAQ 专属证明只接收真实数据库修订；普通 ForGeneration 的排除条件不变。
@@ -44,5 +44,5 @@ internal static class AiKnowledgePublishedSourceSql
     private static readonly SqlStatement FaqGenerationSqlServerTenant = new("ai.knowledge_publication.faq_generation_sqlserver_tenant", FaqGeneration(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement FaqGenerationMySqlHost = new("ai.knowledge_publication.faq_generation_mysql_host", FaqGeneration(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement FaqGenerationMySqlTenant = new("ai.knowledge_publication.faq_generation_mysql_tenant", FaqGeneration(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ForFaqGeneration(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? FaqGenerationMySqlTenant : FaqGenerationMySqlHost : scoped ? FaqGenerationSqlServerTenant : FaqGenerationSqlServerHost;
+    internal static SqlStatement ForFaqGeneration(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? FaqGenerationMySqlTenant : FaqGenerationMySqlHost : scoped ? FaqGenerationSqlServerTenant : FaqGenerationSqlServerHost;
 }

@@ -35,7 +35,7 @@ internal sealed class IdentityOidcLogoutRequestedHandler(IIntegrationEventSerial
         var request = serializer.Deserialize<IdentityOidcLogoutRequested>(payload);
         if (request.Id == Guid.Empty || request.UserId == Guid.Empty || request.CenterSessionId == Guid.Empty
             || string.IsNullOrEmpty(request.ClientId)) throw new InvalidOperationException("Invalid logout delivery intent.");
-        await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.MySql
+        await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? IdentityOidcLogoutSql.InsertMySql : IdentityOidcLogoutSql.InsertSqlServer,
             IdentitySqlParameters.Create(("Id", request.Id), ("CenterSessionId", request.CenterSessionId),
                 ("UserId", request.UserId), ("ClientId", request.ClientId), ("TargetUri", request.TargetUri),

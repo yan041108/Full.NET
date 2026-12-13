@@ -144,7 +144,7 @@ internal static class CrudOrganizationOwnershipGenerator
                     var countBase = databaseOptions.Value.Provider switch
                     {
                         DatabaseProvider.SqlServer => {{schema.ClrTypeName}}Sql.QueryCountSqlServerStatement,
-                        DatabaseProvider.MySql => {{schema.ClrTypeName}}Sql.QueryCountMySqlStatement,
+                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => {{schema.ClrTypeName}}Sql.QueryCountMySqlStatement,
                         _ => throw new InvalidOperationException("The configured database provider is not supported."),
                     };
                     // 计数与分页共用固定租户条件追加范围，不依赖 WHERE 前导项或排版。
@@ -162,7 +162,7 @@ internal static class CrudOrganizationOwnershipGenerator
                     {
                         DatabaseProvider.SqlServer =>
                             {{schema.ClrTypeName}}Sql.ListSqlServerStatement,
-                        DatabaseProvider.MySql =>
+                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                             {{schema.ClrTypeName}}Sql.ListMySqlStatement,
                         _ => throw new InvalidOperationException(
                             "The configured database provider is not supported."),

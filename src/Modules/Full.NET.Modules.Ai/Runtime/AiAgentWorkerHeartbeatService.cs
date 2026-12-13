@@ -29,7 +29,7 @@ internal sealed class AiAgentWorkerHeartbeatService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AiAgentWorkerSql.UpsertSqlServer,
-            DatabaseProvider.MySql => AiAgentWorkerSql.UpsertMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiAgentWorkerSql.UpsertMySql,
             _ => throw new InvalidOperationException($"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
         await using var scope = scopeFactory.CreateAsyncScope();

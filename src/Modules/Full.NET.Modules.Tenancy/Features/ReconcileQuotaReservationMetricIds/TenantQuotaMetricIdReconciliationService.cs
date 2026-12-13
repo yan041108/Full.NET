@@ -26,7 +26,7 @@ internal sealed class TenantQuotaMetricIdReconciliationService(
         while (true)
         {
             var outstanding = await queryExecutor.QueryAsync<OutstandingReservationRow>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? TenantQuotaSql.ListReservationsWithNullMetricIdMySql : TenantQuotaSql.ListReservationsWithNullMetricId,
                 TenancySqlParameters.Create(("AfterId", afterId)), cancellationToken).ConfigureAwait(false);
             scanned += outstanding.Count;

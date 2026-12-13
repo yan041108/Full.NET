@@ -33,7 +33,7 @@ internal sealed class HostTenantPackageQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantPackageSql.ListHostPackagesSqlServerFiltered,
-            DatabaseProvider.MySql => TenantPackageSql.ListHostPackagesMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantPackageSql.ListHostPackagesMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -54,7 +54,7 @@ internal sealed class HostTenantPackageQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantPackageSql.FindByIdSqlServer,
-            DatabaseProvider.MySql => TenantPackageSql.FindByIdMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantPackageSql.FindByIdMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -45,14 +45,14 @@ internal sealed class MqttMessageQueryService(
         var countStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => MqttSql.CountMessagesSqlServer,
-            DatabaseProvider.MySql => MqttSql.CountMessagesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.CountMessagesMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => MqttSql.ListMessagesSqlServer,
-            DatabaseProvider.MySql => MqttSql.ListMessagesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.ListMessagesMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

@@ -42,7 +42,7 @@ internal sealed class AuthenticationEventExportService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AuthenticationEventSql.ExportSqlServer,
-            DatabaseProvider.MySql => AuthenticationEventSql.ExportMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AuthenticationEventSql.ExportMySql,
             _ => throw new InvalidOperationException("Unsupported database provider.")
         };
         var rows = await queryExecutor.QueryAsync<AuthenticationEventResponse>(

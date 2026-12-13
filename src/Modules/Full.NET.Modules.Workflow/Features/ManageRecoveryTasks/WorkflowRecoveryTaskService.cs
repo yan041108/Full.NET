@@ -54,7 +54,7 @@ internal sealed class WorkflowRecoveryTaskService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? WorkflowRecoverySql.ListTasksForScopeMySql
             : WorkflowRecoverySql.ListTasksForScopeSqlServer;
         var rows = await queryExecutor.QueryAsync<WorkflowRecoveryTaskRecord>(

@@ -567,7 +567,7 @@ internal sealed class JobExecutionRunner(
             return rows.ToArray();
         }
 
-        if (databaseOptions.Value.Provider == DatabaseProvider.MySql)
+        if (databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
         {
             return await transaction.ExecuteAsync(
                     async transactionCancellationToken =>

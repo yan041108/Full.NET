@@ -213,6 +213,8 @@ public sealed class CrudArtifactGeneratorTests
                 "contracts/openapi/products.generated.openapi.json",
                 "reports/products.generation.json",
                 "templates/migrations/MySql/CreateProduct.sql.template",
+                "templates/migrations/Oracle/CreateProduct.sql.template",
+                "templates/migrations/PostgreSql/CreateProduct.sql.template",
                 "templates/migrations/SqlServer/CreateProduct.sql.template",
                 "templates/tests/ProductMigrationIntegrationTests.cs.template",
             },
@@ -225,6 +227,15 @@ public sealed class CrudArtifactGeneratorTests
         Assert.IsTrue(artifacts.All(artifact =>
             artifact.Content.EndsWith('\n')
             && !artifact.Content.Contains('\r', StringComparison.Ordinal)));
+
+        var postgres = Artifact(artifacts, "templates/migrations/PostgreSql/CreateProduct.sql.template");
+        var oracle = Artifact(artifacts, "templates/migrations/Oracle/CreateProduct.sql.template");
+        StringAssert.Contains(postgres, "Id uuid NOT NULL");
+        StringAssert.Contains(postgres, "CreatedAtUtc timestamptz(6) NOT NULL");
+        StringAssert.Contains(oracle, "Id RAW(16) NOT NULL");
+        StringAssert.Contains(oracle, "Version NUMBER(19) NOT NULL");
+        foreach (var ddl in new[] { postgres, oracle })
+            StringAssert.Contains(ddl, "CREATE INDEX IF NOT EXISTS IX_acme_catalog_product_TenantId_Id");
 
         var underscored = CrudArtifactGenerator.Generate(FullNetCrudSchema.CreateProject(
             ownerKey: "acme", moduleKey: "enterprise_request", entityKey: "product",

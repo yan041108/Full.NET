@@ -1882,6 +1882,8 @@ export interface CodeGenerationCatalogMigrationDraftRequest {
 
 export interface CodeGenerationCatalogMigrationDraftResponse {
   readonly mySqlDraft: string;
+  readonly oracleDraft: string;
+  readonly postgreSqlDraft: string;
   readonly sqlServerDraft: string;
   readonly tableName: string;
   readonly warnings: Array<string>;

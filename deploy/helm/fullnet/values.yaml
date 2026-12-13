@@ -58,7 +58,7 @@ containerSecurityContext:
     type: RuntimeDefault
 
 database:
-  provider: SqlServer # SqlServer | MySql
+  provider: SqlServer # SqlServer | MySql | PostgreSql | Oracle（Oracle 生产部署选用 JIT 镜像）
   connectionSecretName: fullnet-database
   connectionSecretKey: connectionString
 

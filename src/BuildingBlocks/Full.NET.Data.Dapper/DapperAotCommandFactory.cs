@@ -11,10 +11,12 @@ internal sealed class DapperAotCommandFactory : CommandFactory<DynamicParameters
 {
     private readonly string[] _parameterNames;
     private DbCommand? _storage;
+    private readonly bool _reusable;
 
-    public DapperAotCommandFactory(IEnumerable<string> parameterNames)
+    public DapperAotCommandFactory(IEnumerable<string> parameterNames, bool reusable = true)
     {
         ArgumentNullException.ThrowIfNull(parameterNames);
+        _reusable = reusable;
         _parameterNames = parameterNames.ToArray();
         if (_parameterNames.Any(string.IsNullOrWhiteSpace))
         {
@@ -72,6 +74,7 @@ internal sealed class DapperAotCommandFactory : CommandFactory<DynamicParameters
 
     public override bool TryRecycle(DbCommand command)
     {
+        if (!_reusable) return false;
         foreach (DbParameter parameter in command.Parameters)
         {
             // 空闲命令不得保留上一请求的大字符串、二进制载荷或租户标识。

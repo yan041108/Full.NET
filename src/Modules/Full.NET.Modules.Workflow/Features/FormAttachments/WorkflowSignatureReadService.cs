@@ -21,7 +21,7 @@ internal sealed class WorkflowSignatureReadService(IQueryExecutor query, IHostFi
         var sql = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowSignatureSql.ListSqlServer,
-            DatabaseProvider.MySql => WorkflowSignatureSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSignatureSql.ListMySql,
             _ => throw new InvalidOperationException("Unsupported workflow database provider."),
         };
         var rows = await query.QueryAsync<WorkflowSignatureEvidenceRecord>(sql, parameters, token).ConfigureAwait(false);

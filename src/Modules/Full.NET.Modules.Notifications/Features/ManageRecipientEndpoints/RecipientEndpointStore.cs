@@ -200,7 +200,7 @@ internal sealed class RecipientEndpointStore(
         var lockStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => NotificationRecipientEndpointSql.LockExistingSqlServer,
-            DatabaseProvider.MySql => NotificationRecipientEndpointSql.LockExistingMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointSql.LockExistingMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

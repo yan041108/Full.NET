@@ -286,7 +286,7 @@ internal sealed class RecipientEndpointVerificationService(
                 databaseOptions.Value.Provider switch
                 {
                     DatabaseProvider.SqlServer => NotificationRecipientEndpointSql.FindOwnedPendingProtected,
-                    DatabaseProvider.MySql => NotificationRecipientEndpointSql.FindOwnedPendingProtectedMySql,
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointSql.FindOwnedPendingProtectedMySql,
                     _ => throw new NotSupportedException("Unsupported notification database provider."),
                 },
                 NotificationPlatformSqlParameters.Create(
@@ -317,7 +317,7 @@ internal sealed class RecipientEndpointVerificationService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => NotificationRecipientEndpointChallengeSql.FindActiveByEndpoint,
-            DatabaseProvider.MySql => NotificationRecipientEndpointChallengeSql.FindActiveByEndpointMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointChallengeSql.FindActiveByEndpointMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 
@@ -326,7 +326,7 @@ internal sealed class RecipientEndpointVerificationService(
         {
             DatabaseProvider.SqlServer =>
                 NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpoint,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpointMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };

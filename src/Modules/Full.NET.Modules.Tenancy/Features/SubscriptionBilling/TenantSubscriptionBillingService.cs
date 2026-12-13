@@ -68,7 +68,7 @@ internal sealed partial class TenantSubscriptionBillingService(IQueryExecutor qu
                 TenancySqlParameters.Create(("SettingsId", TenancySettingsConstants.SettingsId)), local).ConfigureAwait(false);
             if (phase?.EntitlementEnforcementPhase != TenantEntitlementEnforcementPhases.Enforced)
                 return Failure<TenantSubscriptionPaymentTerms>("tenancy.subscription_billing.enforcement_required", ErrorType.BusinessRule);
-            var offer = await queries.QuerySingleOrDefaultAsync<TenantPackageOfferRecord>(database.Value.Provider == DatabaseProvider.MySql
+            var offer = await queries.QuerySingleOrDefaultAsync<TenantPackageOfferRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? TenantPackageOfferSql.LockMySql : TenantPackageOfferSql.LockSqlServer,
                 TenancySqlParameters.Create(("Id", request.PackageId), ("Version", request.OfferVersion)), local).ConfigureAwait(false);
             if (offer is null) return Failure<TenantSubscriptionPaymentTerms>("tenancy.package_offer.version_conflict", ErrorType.Conflict);

@@ -29,7 +29,7 @@ internal sealed class MyTenantInvitationQueryService(
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
             TenantMembershipSql.CountPendingInvitationsForInvitee, parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<TenantInvitationRecord>(
-            databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? TenantMembershipSql.ListPendingInvitationsPageMySql : TenantMembershipSql.ListPendingInvitationsPageSqlServer,
             parameters, cancellationToken).ConfigureAwait(false);
         // 单次请求内复用目录结果，包括不存在的租户；不跨请求缓存安全事实。

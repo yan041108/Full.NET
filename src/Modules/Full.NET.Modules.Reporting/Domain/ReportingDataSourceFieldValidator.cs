@@ -24,16 +24,20 @@ internal static class ReportingDataSourceFieldValidator
     /// <param name="providerKey">提供程序键。</param>
     /// <returns>是否受支持。</returns>
     public static bool IsSupportedProvider(string? providerKey) =>
-        string.Equals(providerKey, ReportingDataSourceProviderKeys.SqlServer, StringComparison.Ordinal)
-        || string.Equals(providerKey, ReportingDataSourceProviderKeys.MySql, StringComparison.Ordinal);
+        providerKey is ReportingDataSourceProviderKeys.SqlServer or ReportingDataSourceProviderKeys.MySql
+            or ReportingDataSourceProviderKeys.PostgreSql or ReportingDataSourceProviderKeys.Oracle;
 
     /// <summary>解析提供程序默认端口。</summary>
     /// <param name="providerKey">提供程序键。</param>
     /// <returns>默认端口。</returns>
     public static int ResolveDefaultPort(string providerKey) =>
-        string.Equals(providerKey, ReportingDataSourceProviderKeys.MySql, StringComparison.Ordinal)
-            ? DefaultMySqlPort
-            : DefaultSqlServerPort;
+        providerKey switch
+        {
+            ReportingDataSourceProviderKeys.MySql => DefaultMySqlPort,
+            ReportingDataSourceProviderKeys.PostgreSql => 5432,
+            ReportingDataSourceProviderKeys.Oracle => 1521,
+            _ => DefaultSqlServerPort
+        };
 
     /// <summary>校验结构化连接字段，禁止连接串分隔符越界注入。</summary>
     /// <param name="name">显示名称。</param>
@@ -58,7 +62,7 @@ internal static class ReportingDataSourceFieldValidator
 
         if (!IsSupportedProvider(providerKey))
         {
-            return "Provider key must be sql_server or mysql.";
+            return "Provider key must be sql_server, mysql, postgresql or oracle.";
         }
 
         if (!IsSafeHost(serverHost))

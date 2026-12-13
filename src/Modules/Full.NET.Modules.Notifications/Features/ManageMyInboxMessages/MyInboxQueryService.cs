@@ -149,7 +149,7 @@ internal sealed class MyInboxQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => InboxMessageSql.ListForRecipientSqlServer,
-            DatabaseProvider.MySql => InboxMessageSql.ListForRecipientMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.ListForRecipientMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
@@ -158,7 +158,7 @@ internal sealed class MyInboxQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => InboxMessageSql.ListForSenderSqlServer,
-            DatabaseProvider.MySql => InboxMessageSql.ListForSenderMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.ListForSenderMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

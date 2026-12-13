@@ -75,7 +75,7 @@ internal sealed class AiModelConfigQueryService(
             DatabaseProvider.SqlServer => (
                 AiModelConfigSql.CountSqlServer,
                 AiModelConfigSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 AiModelConfigSql.CountMySql,
                 AiModelConfigSql.ListMySql),
             _ => throw new InvalidOperationException(

@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Full.NET.Abstractions\Full.NET.Abstractions.csproj" />
     <ProjectReference Include="..\Full.NET.Data.Abstractions\Full.NET.Data.Abstractions.csproj" />
     <ProjectReference Include="..\Full.NET.Data.MySql\Full.NET.Data.MySql.csproj" />
+    <ProjectReference Include="..\Full.NET.Data.Providers\Full.NET.Data.Providers.csproj" />
     <ProjectReference Include="..\Full.NET.Seeding.Abstractions\Full.NET.Seeding.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>

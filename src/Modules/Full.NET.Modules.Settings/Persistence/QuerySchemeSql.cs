@@ -488,9 +488,9 @@ internal static class QuerySchemeSql
     internal static QuerySchemeStatements For(bool host, DatabaseProvider provider) => (host, provider) switch
     {
         (true, DatabaseProvider.SqlServer) => HostSqlServer,
-        (true, DatabaseProvider.MySql) => HostMySql,
+        (true, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => HostMySql,
         (false, DatabaseProvider.SqlServer) => TenantSqlServer,
-        (false, DatabaseProvider.MySql) => TenantMySql,
+        (false, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => TenantMySql,
         _ => throw new InvalidOperationException("查询方案不支持当前数据库提供程序。"),
     };
 }

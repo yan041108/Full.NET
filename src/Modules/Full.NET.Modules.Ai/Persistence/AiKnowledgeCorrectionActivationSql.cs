@@ -65,9 +65,9 @@ internal static class AiKnowledgeCorrectionActivationSql
     internal static readonly SqlStatement CompleteHost = new("ai.knowledge_correction_activation.complete_host", AiKnowledgeIndexActivationSql.CompleteHost.Text.Replace("AND CorrectionRevisionId IS NULL AND StateKey", "AND CorrectionRevisionId IS NOT NULL AND StateKey", StringComparison.Ordinal), SqlDataScope.HostOnly);
     internal static readonly SqlStatement CompleteTenant = new("ai.knowledge_correction_activation.complete_tenant", AiKnowledgeIndexActivationSql.CompleteTenant.Text.Replace("AND CorrectionRevisionId IS NULL AND StateKey", "AND CorrectionRevisionId IS NOT NULL AND StateKey", StringComparison.Ordinal), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement MetadataFor(bool tenant) => tenant ? MetadataTenant : MetadataHost;
-    internal static SqlStatement AuthorityFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql ? tenant ? AuthorityMySqlTenant : AuthorityMySqlHost : tenant ? AuthoritySqlServerTenant : AuthoritySqlServerHost;
-    internal static SqlStatement ManifestFor(DatabaseProvider provider, bool tenant, bool hash = false) => provider == DatabaseProvider.MySql
+    internal static SqlStatement AuthorityFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? AuthorityMySqlTenant : AuthorityMySqlHost : tenant ? AuthoritySqlServerTenant : AuthoritySqlServerHost;
+    internal static SqlStatement ManifestFor(DatabaseProvider provider, bool tenant, bool hash = false) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? hash ? tenant ? ManifestHashMySqlTenant : ManifestHashMySqlHost : tenant ? ManifestMySqlTenant : ManifestMySqlHost
         : hash ? tenant ? ManifestHashSqlServerTenant : ManifestHashSqlServerHost : tenant ? ManifestSqlServerTenant : ManifestSqlServerHost;
-    internal static SqlStatement GrantFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql ? tenant ? GrantMySqlTenant : GrantMySqlHost : tenant ? GrantSqlServerTenant : GrantSqlServerHost;
+    internal static SqlStatement GrantFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? GrantMySqlTenant : GrantMySqlHost : tenant ? GrantSqlServerTenant : GrantSqlServerHost;
 }

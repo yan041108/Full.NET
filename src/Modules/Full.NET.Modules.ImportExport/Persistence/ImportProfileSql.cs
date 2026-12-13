@@ -75,7 +75,7 @@ internal static class ImportProfileSql
     private static readonly ImportProfileStatements MySql = new(EnsureScopeMySql,LockScopeMySql,ListMySql,FindMySql,CountMySql,InsertMySql,UpdateMySql,DeleteMySql);
     internal static ImportProfileStatements For(DatabaseProvider provider) => provider switch
     {
-        DatabaseProvider.SqlServer => SqlServer, DatabaseProvider.MySql => MySql,
+        DatabaseProvider.SqlServer => SqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MySql,
         _ => throw new InvalidOperationException("个人导入配置不支持当前数据库提供程序。"),
     };
 }

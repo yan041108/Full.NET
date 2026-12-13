@@ -20,7 +20,7 @@ internal static class AiKnowledgeIncrementalRecoverySql
     internal static SqlStatement PageFor(DatabaseProvider provider, bool scoped) => provider switch
     {
         DatabaseProvider.SqlServer => scoped ? SqlServerTenant : SqlServerHost,
-        DatabaseProvider.MySql => scoped ? MySqlTenant : MySqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => scoped ? MySqlTenant : MySqlHost,
         _ => throw new InvalidOperationException("Unsupported knowledge database provider.")
     };
 }

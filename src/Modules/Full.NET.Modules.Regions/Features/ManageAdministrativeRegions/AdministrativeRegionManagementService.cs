@@ -198,7 +198,7 @@ internal sealed class AdministrativeRegionManagementService(
 
         var parameters = RegionsSqlParameters.Create(("Id", regionId), ("Version", version));
         var provider = databaseOptions.Value.Provider;
-        if (provider is DatabaseProvider.MySql)
+        if (provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
         {
             // 每次有进展才继续。根行版本冲突时由 ExecuteResultAsync 回滚已删除的各层。
             int removed;
@@ -213,7 +213,7 @@ internal sealed class AdministrativeRegionManagementService(
         var statement = provider switch
         {
             DatabaseProvider.SqlServer => AdministrativeRegionSql.DeleteSubtreeSqlServer,
-            DatabaseProvider.MySql => AdministrativeRegionSql.DeleteSubtreeRootMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.DeleteSubtreeRootMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var affected = await commandExecutor.ExecuteAsync(statement, parameters, cancellationToken)

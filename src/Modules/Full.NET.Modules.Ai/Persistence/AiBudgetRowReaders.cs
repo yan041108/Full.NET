@@ -40,6 +40,9 @@ internal static partial class AiBudgetRowReaders
         registrar.Register<AiOperationBudgetTotals>(ReadTotals);
         registrar.Register<AiModelPriceRecord>(ReadPrice);
         registrar.Register<AiTenantQuotaRecord>(ReadQuota);
+        registrar.Register<AiAgentDelegationRecord>(ReadAgentDelegation);
+        registrar.Register<AiAgentToolCallRecord>(ReadAgentToolCall);
+        registrar.Register<AiMcpRemoteConnectionRecord>(ReadMcpRemoteConnection);
         registrar.Register<AiMcpRemoteToolRecord>(ReadMcpRemoteTool);
         registrar.Register<AiAgentApprovalRecord>(ReadAgentApproval);
         registrar.Register<AiAgentRunRecord>(ReadAgentRun);
@@ -576,6 +579,57 @@ internal static partial class AiBudgetRowReaders
         DecisionKey = Text(reader, "DecisionKey"),
         ExpiresAtUtc = Timestamp(reader, "ExpiresAtUtc"),
         ConsumedAtUtc = Null(reader, "ConsumedAtUtc") ? null : Timestamp(reader, "ConsumedAtUtc"),
+        Version = Integer(reader, "Version"),
+        CreatedAtUtc = Timestamp(reader, "CreatedAtUtc"),
+        UpdatedAtUtc = Timestamp(reader, "UpdatedAtUtc"),
+    };
+
+    internal static AiAgentDelegationRecord ReadAgentDelegation(DbDataReader reader) => new()
+    {
+        Id = reader.GetGuid(reader.GetOrdinal("Id")),
+        ScopeKey = Text(reader, "ScopeKey"),
+        TenantId = Null(reader, "TenantId") ? null : reader.GetGuid(reader.GetOrdinal("TenantId")),
+        GrantorUserId = reader.GetGuid(reader.GetOrdinal("GrantorUserId")),
+        GranteeUserId = reader.GetGuid(reader.GetOrdinal("GranteeUserId")),
+        ToolName = Null(reader, "ToolName") ? null : Text(reader, "ToolName"),
+        PermissionCode = Null(reader, "PermissionCode") ? null : Text(reader, "PermissionCode"),
+        ExpiresAtUtc = Timestamp(reader, "ExpiresAtUtc"),
+        RevokedAtUtc = Null(reader, "RevokedAtUtc") ? null : Timestamp(reader, "RevokedAtUtc"),
+        Version = Integer(reader, "Version"),
+        CreatedAtUtc = Timestamp(reader, "CreatedAtUtc"),
+        UpdatedAtUtc = Timestamp(reader, "UpdatedAtUtc"),
+    };
+
+    internal static AiAgentToolCallRecord ReadAgentToolCall(DbDataReader reader) => new()
+    {
+        Id = reader.GetGuid(reader.GetOrdinal("Id")),
+        TenantId = Null(reader, "TenantId") ? null : reader.GetGuid(reader.GetOrdinal("TenantId")),
+        ActorUserId = reader.GetGuid(reader.GetOrdinal("ActorUserId")),
+        ToolName = Text(reader, "ToolName"),
+        PermissionCode = Text(reader, "PermissionCode"),
+        StatusKey = Text(reader, "StatusKey"),
+        DurationMs = Null(reader, "DurationMs") ? null : checked((int)Integer(reader, "DurationMs")),
+        InputSummary = Text(reader, "InputSummary"),
+        OutputSummary = Null(reader, "OutputSummary") ? null : Text(reader, "OutputSummary"),
+        ErrorCode = Null(reader, "ErrorCode") ? null : Text(reader, "ErrorCode"),
+        TraceId = Null(reader, "TraceId") ? null : Text(reader, "TraceId"),
+        RunId = Null(reader, "RunId") ? null : reader.GetGuid(reader.GetOrdinal("RunId")),
+        ArgumentsHash = Null(reader, "ArgumentsHash") ? null : Text(reader, "ArgumentsHash"),
+        ApprovalId = Null(reader, "ApprovalId") ? null : reader.GetGuid(reader.GetOrdinal("ApprovalId")),
+        CreatedAtUtc = Timestamp(reader, "CreatedAtUtc"),
+    };
+
+    internal static AiMcpRemoteConnectionRecord ReadMcpRemoteConnection(DbDataReader reader) => new()
+    {
+        Id = reader.GetGuid(reader.GetOrdinal("Id")),
+        ScopeKey = Text(reader, "ScopeKey"),
+        TenantId = Null(reader, "TenantId") ? null : reader.GetGuid(reader.GetOrdinal("TenantId")),
+        ConnectionKey = Text(reader, "ConnectionKey"),
+        DisplayName = Text(reader, "DisplayName"),
+        EndpointUrl = Text(reader, "EndpointUrl"),
+        ServiceTokenProtected = Text(reader, "ServiceTokenProtected"),
+        OAuthScopesJson = Null(reader, "OAuthScopesJson") ? null : Text(reader, "OAuthScopesJson"),
+        IsEnabled = Convert.ToBoolean(reader.GetValue(reader.GetOrdinal("IsEnabled")), CultureInfo.InvariantCulture),
         Version = Integer(reader, "Version"),
         CreatedAtUtc = Timestamp(reader, "CreatedAtUtc"),
         UpdatedAtUtc = Timestamp(reader, "UpdatedAtUtc"),

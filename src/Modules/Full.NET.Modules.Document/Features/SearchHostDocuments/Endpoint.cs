@@ -44,7 +44,7 @@ internal sealed class HostDocumentSearchService(IQueryExecutor queries, ICurrent
             .Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
         var statement = database.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => DocumentSearchSql.SqlServer, DatabaseProvider.MySql => DocumentSearchSql.MySql,
+            DatabaseProvider.SqlServer => DocumentSearchSql.SqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentSearchSql.MySql,
             _ => throw new InvalidOperationException("文档搜索不支持当前数据库提供程序。"),
         };
         var rows = await queries.QueryAsync<HostDocumentSearchHit>(statement, DocumentSqlParameters.Create(("ActorUserId", actor.UserId),

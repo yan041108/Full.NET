@@ -207,7 +207,7 @@ internal sealed class SerialNumberAllocator(
         {
             DatabaseProvider.SqlServer =>
                 SerialNumberSql.LockRuleForAllocationSqlServer,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 SerialNumberSql.LockRuleForAllocationMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
@@ -273,9 +273,9 @@ internal sealed class SerialNumberAllocator(
                 SerialNumberSql.AllocateHostSqlServer,
             (DatabaseProvider.SqlServer, false) =>
                 SerialNumberSql.AllocateTenantSqlServer,
-            (DatabaseProvider.MySql, true) =>
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, true) =>
                 SerialNumberSql.AllocateHostMySql,
-            (DatabaseProvider.MySql, false) =>
+            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, false) =>
                 SerialNumberSql.AllocateTenantMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

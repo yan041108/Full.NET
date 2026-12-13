@@ -65,7 +65,7 @@ internal sealed class PaymentMerchantConfigQueryService(
             DatabaseProvider.SqlServer => (
                 PaymentMerchantConfigSql.CountSqlServer,
                 PaymentMerchantConfigSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 PaymentMerchantConfigSql.CountMySql,
                 PaymentMerchantConfigSql.ListMySql),
             _ => throw new InvalidOperationException(

@@ -44,7 +44,7 @@ internal sealed class EnterpriseRequestSearchService(IQueryExecutor queries, ICu
         var filter = filters.BuildOrganizationUnitFilter(scope, "OrganizationUnitId", actor.UserId);
         var statement = database.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => EnterpriseRequestSearchSql.SqlServer, DatabaseProvider.MySql => EnterpriseRequestSearchSql.MySql,
+            DatabaseProvider.SqlServer => EnterpriseRequestSearchSql.SqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => EnterpriseRequestSearchSql.MySql,
             _ => throw new InvalidOperationException("申请搜索不支持当前数据库提供程序。"),
         };
         var until = clock.UtcNow.UtcDateTime.Date.AddDays(1);

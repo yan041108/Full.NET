@@ -236,6 +236,12 @@ onMounted(() => {
             <ElTabPane :label="t('codeGenerationCatalog.mySqlDraft')" name="mySql">
               <pre class="code-generation-catalog-sql">{{ draft.mySqlDraft }}</pre>
             </ElTabPane>
+            <ElTabPane :label="t('codeGenerationCatalog.postgreSqlDraft')" name="postgreSql">
+              <pre class="code-generation-catalog-sql">{{ draft.postgreSqlDraft }}</pre>
+            </ElTabPane>
+            <ElTabPane :label="t('codeGenerationCatalog.oracleDraft')" name="oracle">
+              <pre class="code-generation-catalog-sql">{{ draft.oracleDraft }}</pre>
+            </ElTabPane>
           </ElTabs>
         </section>
       </ElCard>

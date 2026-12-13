@@ -34,7 +34,7 @@ internal sealed class HostUserSelectionDirectory(
         {
             DatabaseProvider.SqlServer =>
                 IdentitySql.ListActiveHostUserSelectionsSqlServer,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 IdentitySql.ListActiveHostUserSelectionsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

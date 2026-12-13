@@ -22,10 +22,10 @@ internal sealed class IdentityOidcLogoutDelivery(IQueryExecutor queries, IComman
     public async Task<int> RunOnceAsync(CancellationToken token)
     {
         if (governance is not null) await governance.ReportNodeAsync(token).ConfigureAwait(false);
-        await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.MySql
+        await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? IdentityOidcLogoutSql.ExhaustedMySql : IdentityOidcLogoutSql.ExhaustedSqlServer,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
-        var due = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider == DatabaseProvider.MySql
+        var due = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? IdentityOidcLogoutSql.DueMySql : IdentityOidcLogoutSql.DueSqlServer,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         var delivered = 0;

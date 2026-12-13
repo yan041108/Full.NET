@@ -66,7 +66,7 @@ internal sealed class CodeGenerationCheckpointRetentionRunner(
         {
             var cutoffUtc = clock.UtcNow.AddDays(-options.RetentionDays);
             var retentionCandidates = await QueryCandidatesAsync(
-                    isMySql: databaseOptions.Value.Provider == DatabaseProvider.MySql,
+                    isMySql: databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,
                     useCapacityOverflow: false,
                     cutoffUtc,
                     remainingBudget,
@@ -94,7 +94,7 @@ internal sealed class CodeGenerationCheckpointRetentionRunner(
             {
                 var take = Math.Min(excess, remainingBudget);
                 var overflowCandidates = await QueryCandidatesAsync(
-                        isMySql: databaseOptions.Value.Provider == DatabaseProvider.MySql,
+                        isMySql: databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,
                         useCapacityOverflow: true,
                         cutoffUtc: null,
                         take,

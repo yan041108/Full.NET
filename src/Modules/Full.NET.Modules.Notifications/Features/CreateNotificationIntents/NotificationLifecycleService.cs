@@ -27,7 +27,7 @@ internal sealed class NotificationLifecycleService(IQueryExecutor queries, IComm
         var scope = NotificationInboxScope.Resolve(tenant);
         var parameters = NotificationPlatformSqlParameters.Create(("Id", intentId), ("IntentId", intentId),
             ("TenantScopeKey", scope.TenantScopeKey), ("Revision", request.Revision), ("Reason", reason), ("Now", clock.UtcNow));
-        var found = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.MySql
+        var found = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer, parameters, token)
             .ConfigureAwait(false);
         if (found == Guid.Empty) return Result<NotificationRevocationResponse>.Failure(new Error(

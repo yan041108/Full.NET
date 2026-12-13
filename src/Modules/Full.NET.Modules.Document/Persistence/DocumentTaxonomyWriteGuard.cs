@@ -18,7 +18,7 @@ internal sealed class DocumentTaxonomyWriteGuard(IQueryExecutor queries, IOption
         var statement = options.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentTaxonomySql.LockWriteSqlServer,
-            DatabaseProvider.MySql => DocumentTaxonomySql.LockWriteMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentTaxonomySql.LockWriteMySql,
             _ => throw new InvalidOperationException("Document catalog locking requires SQL Server or MySQL."),
         };
         var acquired = await queries.QuerySingleOrDefaultAsync<int>(statement,

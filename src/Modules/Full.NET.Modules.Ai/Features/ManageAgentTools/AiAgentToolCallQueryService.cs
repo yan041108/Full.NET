@@ -37,7 +37,7 @@ internal sealed class AiAgentToolCallQueryService(
             DatabaseProvider.SqlServer => (
                 AiAgentToolCallSql.CountCallsSqlServer,
                 AiAgentToolCallSql.ListCallsSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 AiAgentToolCallSql.CountCallsMySql,
                 AiAgentToolCallSql.ListCallsMySql),
             _ => throw new InvalidOperationException("The configured database provider is not supported."),

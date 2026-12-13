@@ -72,7 +72,7 @@ internal sealed class AiAgentRunStore(
 
             return id;
         }
-        catch (Exception ex) when (IsUniqueViolation(ex))
+        catch (DataCommandException ex) when (ex.Kind == DataCommandFailureKind.UniqueConstraint)
         {
             var raced = await queries.QuerySingleOrDefaultAsync<Guid>(
                 AiAgentRunSql.FindByClientRequest,
@@ -98,7 +98,7 @@ internal sealed class AiAgentRunStore(
         }
 
         var expires = now.Add(leaseDuration);
-        var acquire = database.Value.Provider == DatabaseProvider.MySql
+        var acquire = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentRunSql.AcquireLeaseMySql
             : AiAgentRunSql.AcquireLeaseSqlServer;
         var affected = await commands.ExecuteAsync(
@@ -148,7 +148,7 @@ internal sealed class AiAgentRunStore(
             return null;
         }
 
-        var statement = database.Value.Provider == DatabaseProvider.MySql
+        var statement = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentRunSql.FindLatestCheckpointMySql
             : AiAgentRunSql.FindLatestCheckpoint;
         return await queries.QuerySingleOrDefaultAsync<AgentCheckpointRecord>(
@@ -183,7 +183,7 @@ internal sealed class AiAgentRunStore(
         async Task<bool> WriteAsync(CancellationToken token)
         {
             // 同一事务持有运行根锁，锁等待结束后才采样 @Now；零行仍由条件更新失败关闭。
-            var lockRun = database.Value.Provider == DatabaseProvider.MySql
+            var lockRun = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? AiAgentRunSql.LockRunMySql : AiAgentRunSql.LockRunSqlServer;
             await queries.QuerySingleOrDefaultAsync<Guid>(lockRun,
                 AiSqlParameters.Create(("RunId", commit.Lease.RunId)), token).ConfigureAwait(false);
@@ -306,7 +306,7 @@ internal sealed class AiAgentRunStore(
             return [];
         }
 
-        var statement = database.Value.Provider == DatabaseProvider.MySql
+        var statement = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentRunSql.ScanQueuedMySql
             : AiAgentRunSql.ScanQueuedSqlServer;
         var rows = await queries.QueryAsync<Guid>(
@@ -326,7 +326,7 @@ internal sealed class AiAgentRunStore(
         bool includeCompletedReceipts = false)
     {
         if (batchSize <= 0) return [];
-        var statement = database.Value.Provider == DatabaseProvider.MySql
+        var statement = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentRunSql.ScanTerminalBudgetMySql : AiAgentRunSql.ScanTerminalBudgetSqlServer;
         var rows = await queries.QueryAsync<Guid>(statement, AiSqlParameters.Create(("BatchSize", Math.Min(batchSize, 100)), ("AfterRunId", afterRunId),
             ("IncludeCompletedReceipts", includeCompletedReceipts ? 1 : 0)), cancellationToken)
@@ -385,9 +385,4 @@ internal sealed class AiAgentRunStore(
             cancellationToken).ConfigureAwait(false);
         return affected == 1;
     }
-
-    private static bool IsUniqueViolation(Exception ex) =>
-        ex.Message.Contains("UX_fn_ai_agent_run_Client", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase);
 }

@@ -43,7 +43,7 @@ internal sealed class WeChatMiniProgramBindingService(
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? WeChatMiniProgramBindingSql.ListForScopeMySql
             : WeChatMiniProgramBindingSql.ListForScopeSqlServer;
         var rows = await queryExecutor.QueryAsync<WeChatMiniProgramBindingRecord>(
@@ -107,7 +107,7 @@ internal sealed class WeChatMiniProgramBindingService(
 
                 // 同一用户/应用的同意上报与发送预留串行，避免并发重复上报产生多份额度。
                 await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                    databaseOptions.Value.Provider == DatabaseProvider.MySql
+                    databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? NotificationSubscriptionGrantSql.LockBindingMySql
                         : NotificationSubscriptionGrantSql.LockBindingSqlServer,
                     NotificationPlatformSqlParameters.Create(
@@ -145,7 +145,7 @@ internal sealed class WeChatMiniProgramBindingService(
                 if (await commandExecutor.ExecuteAsync(NotificationSubscriptionGrantSql.Insert, reportParameters, token).ConfigureAwait(false) == 0)
                     return Result<WeChatMiniProgramBindingResponse>.Failure(ValidationFailed());
 
-                var upsertStatement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+                var upsertStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? WeChatMiniProgramBindingSql.UpsertSubscriptionMySql
                     : WeChatMiniProgramBindingSql.UpsertSubscription;
                 await commandExecutor.ExecuteAsync(
@@ -273,7 +273,7 @@ internal sealed class WeChatMiniProgramBindingService(
                 var now = clock.UtcNow;
                 var fingerprint = WeChatMiniProgramOpenIdFingerprint.Compute(session.OpenId);
                 await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                    databaseOptions.Value.Provider == DatabaseProvider.MySql
+                    databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? NotificationSubscriptionGrantSql.LockBindingMySql
                         : NotificationSubscriptionGrantSql.LockBindingSqlServer,
                     NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey),

@@ -72,7 +72,7 @@ internal sealed class ProductAggregateService(
 
     private async Task<IReadOnlyList<ProductDetailResponse>> ReadDetailsAsync(ProductResponse master, CancellationToken token)
     {
-        var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? "SELECT Id, TenantId, ProductId, Description, Version, IsDeleted, DeletedAtUtc, DeletedById FROM acme_catalog_product_item WHERE ProductId = @ParentId AND TenantId = @TenantId AND IsDeleted = 0 ORDER BY Id LIMIT 129"
             : "SELECT TOP (129) Id, TenantId, ProductId, Description, Version, IsDeleted, DeletedAtUtc, DeletedById FROM acme_catalog_product_item WHERE ProductId = @ParentId AND TenantId = @TenantId AND IsDeleted = 0 ORDER BY Id";
         var rows = await queryExecutor.QueryAsync<ProductDetailRecord>(new SqlStatement("catalog.product.aggregate_details", sql, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),

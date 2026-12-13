@@ -62,7 +62,7 @@ internal sealed class LdapConnectionQueryService(
             DatabaseProvider.SqlServer => (
                 LdapConnectionSql.CountSqlServer,
                 LdapConnectionSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 LdapConnectionSql.CountMySql,
                 LdapConnectionSql.ListMySql),
             _ => throw new InvalidOperationException(

@@ -58,6 +58,12 @@ public sealed class DiagnoseDatabaseCapacityTests
     [DataRow("SqlServer", "invalid-number")]
     [DataRow("SqlServer", "disabled-out-of-range")]
     [DataRow("SqlServer", "disabled-invalid-number")]
+    [DataRow("PostgreSql", "valid")]
+    [DataRow("PostgreSql", "pool-mismatch")]
+    [DataRow("PostgreSql", "pooling-disabled")]
+    [DataRow("Oracle", "valid")]
+    [DataRow("Oracle", "pool-mismatch")]
+    [DataRow("Oracle", "pooling-disabled")]
     [DataRow("MySql", "valid")]
     [DataRow("MySql", "missing")]
     [DataRow("MySql", "disabled")]
@@ -168,7 +174,19 @@ public sealed class DiagnoseDatabaseCapacityTests
 
     private static JsonObject Settings(string provider) => new()
     {
-        ["Database"] = new JsonObject { ["Provider"] = provider, ["MySqlGuidStorageMode"] = "Binary16", ["ConnectionString"] = "Server=example.invalid;Password=budget-probe;Max Pool Size=10" },
+        // Production 诊断还会校验缓存。仅提供语法有效的隔离地址，测试不打开网络连接。
+        ["Cache"] = new JsonObject { ["RedisConnectionString"] = "cache.invalid,connectTimeout=10" },
+        ["Database"] = new JsonObject
+        {
+            ["Provider"] = provider,
+            ["MySqlGuidStorageMode"] = "Binary16",
+            ["ConnectionString"] = provider switch
+            {
+                "PostgreSql" => "Host=example.invalid;Database=app;Password=budget-probe;Maximum Pool Size=10",
+                "Oracle" => "Data Source=example.invalid:1521/app;User Id=reader;Password=budget-probe;Max Pool Size=10",
+                _ => "Server=example.invalid;Password=budget-probe;Max Pool Size=10"
+            }
+        },
         ["DatabaseCapacity"] = new JsonObject { ["Enabled"] = true, ["HostRole"] = "Api", ["PermitLimit"] = 5, ["QueueLimit"] = 2, ["AcquireTimeoutMilliseconds"] = 250, ["ExpectedMaxPoolSize"] = 10, ["HealthReserve"] = 1, ["CriticalWorkerReserve"] = 1, ["ApiMaxReplicas"] = 2, ["ApiMaxPoolSize"] = 10, ["WorkerMaxReplicas"] = 1, ["WorkerMaxPoolSize"] = 10, ["MigrationReserve"] = 2, ["TotalBudget"] = 32 },
         ["FullNet"] = new JsonObject { ["Modules"] = new JsonObject { ["Preset"] = "minimal" } },
         ["Identity"] = new JsonObject { ["EnableTokenEndpoints"] = false, ["Oidc"] = new JsonObject { ["Enable"] = false } },

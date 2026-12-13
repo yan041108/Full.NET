@@ -37,7 +37,7 @@ internal sealed class JobScheduleDispatcher(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.SelectDueSchedulesSqlServer,
-            DatabaseProvider.MySql => JobSql.SelectDueSchedulesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.SelectDueSchedulesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

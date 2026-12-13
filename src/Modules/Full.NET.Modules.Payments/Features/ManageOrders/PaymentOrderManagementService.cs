@@ -357,7 +357,7 @@ internal sealed class PaymentOrderManagementService(
         var defaultStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PaymentMerchantConfigSql.FindDefaultForTenant,
-            DatabaseProvider.MySql => PaymentMerchantConfigSql.FindDefaultForTenantMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PaymentMerchantConfigSql.FindDefaultForTenantMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

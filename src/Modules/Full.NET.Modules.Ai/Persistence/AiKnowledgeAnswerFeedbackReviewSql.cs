@@ -81,7 +81,7 @@ internal static class AiKnowledgeAnswerFeedbackReviewSql
     internal static SqlStatement FindFor(bool tenant) => tenant ? FindTenant : FindHost;
     internal static SqlStatement InsertFor(bool tenant) => tenant ? InsertTenant : InsertHost;
     internal static SqlStatement UpdateFor(bool tenant) => tenant ? UpdateTenant : UpdateHost;
-    internal static SqlStatement PageFor(DatabaseProvider provider, bool tenant, bool export) => export ? (provider == DatabaseProvider.MySql ? tenant ? ExportMySqlTenant : ExportMySqlHost : tenant ? ExportSqlServerTenant : ExportSqlServerHost) : (provider == DatabaseProvider.MySql ? tenant ? PageMySqlTenant : PageMySqlHost : tenant ? PageSqlServerTenant : PageSqlServerHost);
-    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql ? tenant ? CurrentMySqlTenant : CurrentMySqlHost : tenant ? CurrentSqlServerTenant : CurrentSqlServerHost;
+    internal static SqlStatement PageFor(DatabaseProvider provider, bool tenant, bool export) => export ? (provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? ExportMySqlTenant : ExportMySqlHost : tenant ? ExportSqlServerTenant : ExportSqlServerHost) : (provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? PageMySqlTenant : PageMySqlHost : tenant ? PageSqlServerTenant : PageSqlServerHost);
+    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? CurrentMySqlTenant : CurrentMySqlHost : tenant ? CurrentSqlServerTenant : CurrentSqlServerHost;
 
 }

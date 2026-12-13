@@ -51,7 +51,7 @@ internal sealed class ReportingExecutionCatalog(IQueryExecutor queries, Reportin
             .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
         var parameters = ReportingSqlParameters.Create(("NameContains", normalized), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
         var total = await queries.QuerySingleOrDefaultAsync<long>(ReportingDefinitionGrantSql.PublishedCount, parameters, token).ConfigureAwait(false);
-        var rows = await queries.QueryAsync<ReportingDefinitionRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var rows = await queries.QueryAsync<ReportingDefinitionRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? ReportingDefinitionGrantSql.PublishedListMySql : ReportingDefinitionGrantSql.PublishedListSqlServer, parameters, token).ConfigureAwait(false);
         return Result<PagedResult<ReportingPublishedDefinitionResponse>>.Success(new(rows.Select(row => Published(ReportingDefinitionMapper.MapDefinition(row))).ToArray(), page, pageSize, total));
     }

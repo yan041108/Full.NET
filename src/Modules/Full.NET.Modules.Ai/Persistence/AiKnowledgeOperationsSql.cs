@@ -50,6 +50,6 @@ internal static class AiKnowledgeOperationsSql
     private static readonly SqlStatement SqlServerTenant = new("ai.knowledge_operations.page_sqlserver_tenant", Page(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement MySqlHost = new("ai.knowledge_operations.page_mysql_host", Page(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement MySqlTenant = new("ai.knowledge_operations.page_mysql_tenant", Page(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? MySqlTenant : MySqlHost : tenant ? SqlServerTenant : SqlServerHost;
 }

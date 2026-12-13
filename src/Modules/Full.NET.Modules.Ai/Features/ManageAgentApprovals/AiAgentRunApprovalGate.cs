@@ -34,7 +34,7 @@ internal sealed class AiAgentRunApprovalGate(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AiAgentApprovalSql.ListApprovedUnconsumedForRunSqlServer,
-            DatabaseProvider.MySql => AiAgentApprovalSql.ListApprovedUnconsumedForRunMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiAgentApprovalSql.ListApprovedUnconsumedForRunMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var scope = ResolveScope();

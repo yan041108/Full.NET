@@ -44,7 +44,7 @@ internal sealed partial class WorkflowOrganizationAssigneeDirectory(
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(WorkflowOrganizationAssigneeSql.CountActivePositions, parameters, cancellationToken).ConfigureAwait(false);
         var statement = databaseOptions.Value.Provider switch {
             DatabaseProvider.SqlServer => WorkflowOrganizationAssigneeSql.ListActivePositionsSqlServer,
-            DatabaseProvider.MySql => WorkflowOrganizationAssigneeSql.ListActivePositionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowOrganizationAssigneeSql.ListActivePositionsMySql,
             _ => throw new InvalidOperationException("Unsupported organization database provider."),
         };
         var rows = await queryExecutor.QueryAsync<WorkflowOrganizationPositionListRow>(statement, parameters, cancellationToken).ConfigureAwait(false);
@@ -136,7 +136,7 @@ internal sealed partial class WorkflowOrganizationAssigneeDirectory(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowOrganizationAssigneeSql.ListActiveUnitsSqlServer,
-            DatabaseProvider.MySql => WorkflowOrganizationAssigneeSql.ListActiveUnitsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowOrganizationAssigneeSql.ListActiveUnitsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

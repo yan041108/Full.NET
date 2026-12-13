@@ -11,6 +11,7 @@ internal static class DatabasePoolConfiguration
     internal static int ReadMaximumPoolSize(DatabaseOptions options) =>
         options.Provider switch
         {
+            DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.PoolSize(options),
             DatabaseProvider.SqlServer =>
                 new SqlConnectionStringBuilder(options.ConnectionString).MaxPoolSize,
             DatabaseProvider.MySql => checked((int)new MySqlConnectionStringBuilder(
@@ -28,6 +29,7 @@ internal static class DatabasePoolConfiguration
                 new SqlConnectionStringBuilder(options.ConnectionString).Pooling,
             DatabaseProvider.MySql =>
                 new MySqlConnectionStringBuilder(options.ConnectionString).Pooling,
+            DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.PoolSize(options) > 0,
             _ => false,
         };
 }

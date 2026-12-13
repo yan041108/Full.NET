@@ -63,7 +63,7 @@ internal sealed class OpenAccessClientQueryService(
             DatabaseProvider.SqlServer => (
                 OpenAccessClientSql.CountSqlServer,
                 OpenAccessClientSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 OpenAccessClientSql.CountMySql,
                 OpenAccessClientSql.ListMySql),
             _ => throw new InvalidOperationException(

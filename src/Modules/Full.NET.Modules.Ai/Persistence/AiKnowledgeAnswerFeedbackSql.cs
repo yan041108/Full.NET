@@ -31,5 +31,5 @@ internal static class AiKnowledgeAnswerFeedbackSql
     internal static SqlStatement FindFor(bool tenant) => tenant ? FindTenant : FindHost;
     internal static SqlStatement InsertFor(bool tenant) => tenant ? InsertTenant : InsertHost;
     internal static SqlStatement UpdateFor(bool tenant, bool withdraw) => withdraw ? tenant ? WithdrawTenant : WithdrawHost : tenant ? UpdateTenant : UpdateHost;
-    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
+    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
 }

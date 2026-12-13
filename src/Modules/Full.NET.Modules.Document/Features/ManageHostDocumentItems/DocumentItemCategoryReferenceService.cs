@@ -14,7 +14,7 @@ internal sealed class DocumentItemCategoryReferenceService(IQueryExecutor querie
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentCategorySql.LockActiveByIdSqlServer,
-            DatabaseProvider.MySql => DocumentCategorySql.LockActiveByIdMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentCategorySql.LockActiveByIdMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var category = await queries.QuerySingleOrDefaultAsync<DocumentCategoryRecord>(statement,

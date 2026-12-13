@@ -115,12 +115,15 @@ describe('code-generation-catalog api', () => {
         tableName: 'fn_codegeneration_template',
         sqlServerDraft: '-- sql server',
         mySqlDraft: '-- mysql',
+        postgreSqlDraft: '-- postgresql',
+        oracleDraft: '-- oracle',
         warnings: []
       });
 
     await listCodeGenerationCatalogObjects();
     await getCodeGenerationCatalogMetadata('fn_codegeneration_template');
-    await generateCodeGenerationCatalogMigrationDraft('fn_codegeneration_template');
+    const draft = await generateCodeGenerationCatalogMigrationDraft('fn_codegeneration_template');
+    expect(draft).toMatchObject({ postgreSqlDraft: '-- postgresql', oracleDraft: '-- oracle' });
 
     expect(requestMock).toHaveBeenNthCalledWith(
       1,

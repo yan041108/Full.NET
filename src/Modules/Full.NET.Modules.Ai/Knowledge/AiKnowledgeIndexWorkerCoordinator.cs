@@ -29,7 +29,7 @@ internal sealed class AiKnowledgeIndexWorkerCoordinator(IQueryExecutor query, ID
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AiKnowledgeIndexWorkerSql.ScanSqlServer,
-            DatabaseProvider.MySql => AiKnowledgeIndexWorkerSql.ScanMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeIndexWorkerSql.ScanMySql,
             _ => throw new InvalidOperationException("Unsupported knowledge worker provider."),
         };
         var rows = await query.QueryAsync<AiKnowledgeIndexWorkerRecord>(statement,

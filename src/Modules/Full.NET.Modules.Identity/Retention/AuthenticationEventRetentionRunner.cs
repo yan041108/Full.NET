@@ -59,7 +59,7 @@ internal sealed class AuthenticationEventRetentionRunner(
             AuthenticationEventRetentionSql.DeleteSqlServer,
             IdentitySqlParameters.Create(("CutoffUtc", cutoff), ("BatchSize", batchSize)),
             cancellationToken),
-        DatabaseProvider.MySql => transaction.ExecuteAsync(async token =>
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => transaction.ExecuteAsync(async token =>
         {
             var ids = await queryExecutor.QueryAsync<Guid>(
                     AuthenticationEventRetentionSql.SelectIdsMySql,

@@ -11,13 +11,15 @@ internal static class ReportingQueryPortCatalog
             "reporting.database_engine_version",
             "数据库引擎版本",
             "返回目标数据库引擎版本信息，用于验证只读连接与后续报表执行前置检查。",
-            [ReportingDataSourceProviderKeys.SqlServer, ReportingDataSourceProviderKeys.MySql],
+            [ReportingDataSourceProviderKeys.SqlServer, ReportingDataSourceProviderKeys.MySql,
+                ReportingDataSourceProviderKeys.PostgreSql, ReportingDataSourceProviderKeys.Oracle],
             []),
         new(
             "reporting.schema_inventory",
             "Schema 清单",
             "列出当前数据库可见 Schema/库名，不包含用户自定义 SQL。",
-            [ReportingDataSourceProviderKeys.SqlServer, ReportingDataSourceProviderKeys.MySql],
+            [ReportingDataSourceProviderKeys.SqlServer, ReportingDataSourceProviderKeys.MySql,
+                ReportingDataSourceProviderKeys.PostgreSql, ReportingDataSourceProviderKeys.Oracle],
             [
                 new ReportingQueryPortParameterDefinition(
                     "topN",
@@ -48,6 +50,10 @@ internal static class ReportingQueryPortCatalog
                     "SELECT TOP (@TopN) name AS SchemaName FROM sys.schemas ORDER BY name",
                 "reporting.schema_inventory" when providerKey == ReportingDataSourceProviderKeys.MySql =>
                     "SELECT schema_name AS SchemaName FROM information_schema.schemata ORDER BY schema_name LIMIT @TopN",
+                "reporting.schema_inventory" when providerKey == ReportingDataSourceProviderKeys.PostgreSql =>
+                    ResolveBaseSql(queryPortKey, providerKey) + " LIMIT @TopN",
+                "reporting.schema_inventory" when providerKey == ReportingDataSourceProviderKeys.Oracle =>
+                    ResolveBaseSql(queryPortKey, providerKey) + " FETCH FIRST :TopN ROWS ONLY",
                 _ => ResolveBaseSql(queryPortKey, providerKey),
             };
 
@@ -63,6 +69,14 @@ internal static class ReportingQueryPortCatalog
                 "SELECT name AS SchemaName FROM sys.schemas ORDER BY name",
             ("reporting.schema_inventory", ReportingDataSourceProviderKeys.MySql) =>
                 "SELECT schema_name AS SchemaName FROM information_schema.schemata ORDER BY schema_name",
+            ("reporting.database_engine_version", ReportingDataSourceProviderKeys.PostgreSql) =>
+                "SELECT version() AS \"EngineVersion\"",
+            ("reporting.database_engine_version", ReportingDataSourceProviderKeys.Oracle) =>
+                "SELECT version AS \"EngineVersion\" FROM product_component_version WHERE product LIKE 'Oracle%Database%'",
+            ("reporting.schema_inventory", ReportingDataSourceProviderKeys.PostgreSql) =>
+                "SELECT schema_name AS \"SchemaName\" FROM information_schema.schemata ORDER BY schema_name",
+            ("reporting.schema_inventory", ReportingDataSourceProviderKeys.Oracle) =>
+                "SELECT username AS \"SchemaName\" FROM all_users ORDER BY username",
             _ => null,
         };
 

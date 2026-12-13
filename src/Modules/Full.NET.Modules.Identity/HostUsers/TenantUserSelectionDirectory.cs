@@ -42,7 +42,7 @@ internal sealed class TenantUserSelectionDirectory(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IdentitySql.ListActiveTenantUserSelectionsSqlServer,
-            DatabaseProvider.MySql => IdentitySql.ListActiveTenantUserSelectionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListActiveTenantUserSelectionsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -22,7 +22,7 @@ internal sealed class TenantOrganizationUnitDirectory(IQueryExecutor queryExecut
         var ids = targets.Distinct().ToArray();
         if (ids.Length == 0) return true;
         var count = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? OrganizationMembershipSql.CountActiveTargetUnitsMySql : OrganizationMembershipSql.CountActiveTargetUnitsSqlServer,
             OrganizationSqlParameters.Create(("Targets", JsonSerializer.Serialize(ids,
                 OrganizationJsonSerializerContext.Default.TenantOrganizationMembershipTargetArray))), cancellationToken).ConfigureAwait(false);

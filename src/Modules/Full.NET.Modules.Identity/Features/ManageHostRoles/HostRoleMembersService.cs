@@ -55,7 +55,7 @@ internal sealed class HostRoleMembersService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => userIds is null ? IdentitySql.ListHostRoleMembersSqlServer : FilteredListSqlServer,
-            DatabaseProvider.MySql => userIds is null ? IdentitySql.ListHostRoleMembersMySql : FilteredListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => userIds is null ? IdentitySql.ListHostRoleMembersMySql : FilteredListMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -128,7 +128,7 @@ internal sealed class HostRoleMembersService(
             IdentitySqlParameters.Create(("RoleId", roleId), ("UpdatedAtUtc", now), ("Version", request.Version)),
             cancellationToken).ConfigureAwait(false);
         if (versionRows != 1) return VersionConflict();
-        var mysql = databaseOptions.Value.Provider == DatabaseProvider.MySql;
+        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
         var previousUserIds = await queryExecutor.QueryAsync<Guid>(IdentitySql.ListHostRoleMemberUserIds,
             IdentitySqlParameters.Create(("RoleId", roleId)), cancellationToken).ConfigureAwait(false);
         if (request.CandidateUserIds is { } candidateIds)

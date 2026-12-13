@@ -44,7 +44,7 @@ internal sealed class TenantUnitQueryService(
         var baseStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => OrganizationSql.ListUnitsSqlServer,
-            DatabaseProvider.MySql => OrganizationSql.ListUnitsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OrganizationSql.ListUnitsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -28,7 +28,7 @@ internal static class AiKnowledgeIncrementalIndexSql
     internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider switch
     {
         DatabaseProvider.SqlServer => tenant ? LockSqlServerTenant : LockSqlServerHost,
-        DatabaseProvider.MySql => tenant ? LockMySqlTenant : LockMySqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => tenant ? LockMySqlTenant : LockMySqlHost,
         _ => throw new InvalidOperationException("Unsupported knowledge database provider."),
     };
 }

@@ -57,7 +57,7 @@ internal sealed class DapperEventDeliveryProducerFencePositionReader(
                 databaseOptions.Value.Provider switch
                 {
                     DatabaseProvider.SqlServer => ProducerFenceSql.FindLastOutboxEventSqlServer,
-                    DatabaseProvider.MySql => ProducerFenceSql.FindLastOutboxEventMySql,
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ProducerFenceSql.FindLastOutboxEventMySql,
                     _ => throw new NotSupportedException(
                         $"Database provider '{databaseOptions.Value.Provider}' is not supported."),
                 },
@@ -75,6 +75,10 @@ internal sealed class DapperEventDeliveryProducerFencePositionReader(
                     lastEvent?.CutoffEventId,
                     cancellationToken)
                 .ConfigureAwait(false),
+            DatabaseProvider.PostgreSql => CdcDeliveryPosition.ForPostgreSql(lastEvent?.CutoffEventId,
+                await queryExecutor.QuerySingleOrDefaultAsync<long>(ProducerFenceSql.PostgreSqlWal, cancellationToken: cancellationToken).ConfigureAwait(false)),
+            DatabaseProvider.Oracle => CdcDeliveryPosition.ForOracle(lastEvent?.CutoffEventId,
+                await queryExecutor.QuerySingleOrDefaultAsync<long>(ProducerFenceSql.OracleScn, cancellationToken: cancellationToken).ConfigureAwait(false)),
             DatabaseProvider.MySql => await ReadMySqlPositionAsync(
                     lastEvent?.CutoffEventId,
                     cancellationToken)
@@ -83,7 +87,7 @@ internal sealed class DapperEventDeliveryProducerFencePositionReader(
                 $"Database provider '{databaseOptions.Value.Provider}' is not supported."),
         };
 
-        if (position is null) return null;
+        if (position is null || !position.IsValid()) return null;
         return new EventDeliveryProducerFenceSnapshot(
             rollbackGeneration,
             position,
@@ -235,6 +239,14 @@ internal sealed class DapperEventDeliveryProducerFencePositionReader(
             LIMIT 1
             """,
             SqlDataScope.Global);
+
+        public static readonly SqlStatement PostgreSqlWal = new(
+            "messaging.producer_fence.postgresql_wal",
+            "SELECT CAST(pg_wal_lsn_diff(pg_current_wal_insert_lsn(), '0/0') AS bigint)", SqlDataScope.Global);
+
+        public static readonly SqlStatement OracleScn = new(
+            "messaging.producer_fence.oracle_scn",
+            "SELECT DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER FROM dual", SqlDataScope.Global);
 
         public static readonly SqlStatement ShowMasterStatus = new(
             "messaging.producer_fence.mysql_show_master_status",

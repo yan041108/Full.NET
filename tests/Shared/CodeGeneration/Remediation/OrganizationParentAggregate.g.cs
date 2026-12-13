@@ -72,7 +72,7 @@ internal sealed class OrganizationParentAggregateService(
 
     private async Task<IReadOnlyList<OrganizationParentDetailResponse>> ReadDetailsAsync(OrganizationParentResponse master, CancellationToken token)
     {
-        var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? "SELECT Id, TenantId, OrganizationUnitId, Name, ParentId AS ParentReferenceId, Version, IsDeleted, DeletedAtUtc, DeletedById FROM acme_catalog_organization_child WHERE ParentId = @ParentId AND TenantId = @TenantId AND OrganizationUnitId = @OrganizationUnitId AND IsDeleted = 0 ORDER BY Id LIMIT 129"
             : "SELECT TOP (129) Id, TenantId, OrganizationUnitId, Name, ParentId AS ParentReferenceId, Version, IsDeleted, DeletedAtUtc, DeletedById FROM acme_catalog_organization_child WHERE ParentId = @ParentId AND TenantId = @TenantId AND OrganizationUnitId = @OrganizationUnitId AND IsDeleted = 0 ORDER BY Id";
         var rows = await queryExecutor.QueryAsync<OrganizationParentDetailRecord>(new SqlStatement("catalog.organization_parent.aggregate_details", sql, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),

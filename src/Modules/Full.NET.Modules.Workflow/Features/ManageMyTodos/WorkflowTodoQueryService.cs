@@ -153,7 +153,7 @@ internal sealed class WorkflowTodoQueryService(
             DatabaseProvider.SqlServer => isHistory
                 ? WorkflowSql.PageHistoryTodosFilteredSqlServer
                 : WorkflowSql.PagePendingTodosFilteredSqlServer,
-            DatabaseProvider.MySql => isHistory
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => isHistory
                 ? WorkflowSql.PageHistoryTodosFilteredMySql
                 : WorkflowSql.PagePendingTodosFilteredMySql,
             _ => throw new InvalidOperationException(

@@ -28,7 +28,7 @@ internal sealed partial class WorkflowActivityWorkProcessor(IQueryExecutor query
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowActivitySql.ListDueSqlServer,
-            DatabaseProvider.MySql => WorkflowActivitySql.ListDueMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowActivitySql.ListDueMySql,
             _ => throw new InvalidOperationException("Unsupported workflow database provider."),
         };
         var now = clock.UtcNow;

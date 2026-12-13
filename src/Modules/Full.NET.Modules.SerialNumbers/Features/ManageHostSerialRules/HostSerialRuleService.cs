@@ -43,7 +43,7 @@ internal sealed class HostSerialRuleService(
         {
             DatabaseProvider.SqlServer =>
                 SerialNumberSql.CreatePageRulesSqlServer(orderByClause),
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 SerialNumberSql.CreatePageRulesMySql(orderByClause),
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
@@ -417,7 +417,7 @@ internal sealed class HostSerialRuleService(
         {
             DatabaseProvider.SqlServer =>
                 SerialNumberSql.LockRuleForMutationSqlServer,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                 SerialNumberSql.LockRuleForMutationMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

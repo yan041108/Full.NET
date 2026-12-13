@@ -38,7 +38,7 @@ internal sealed partial class ProductDetailQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         ProductDetailSql.PageSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         ProductDetailSql.PageMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),

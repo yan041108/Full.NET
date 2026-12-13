@@ -4,6 +4,8 @@
     <UserSecretsId>fullnet-database-diagnostics</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="MySqlConnector" />
   </ItemGroup>

@@ -35,7 +35,7 @@ internal sealed class AuditDetailsRetentionRunner(
             {
                 DatabaseProvider.SqlServer => await ClearSqlServerBatchAsync(
                     nowUtc, options.BatchSize, cancellationToken).ConfigureAwait(false),
-                DatabaseProvider.MySql => await ClearMySqlBatchAsync(
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => await ClearMySqlBatchAsync(
                     nowUtc, options.BatchSize, cancellationToken).ConfigureAwait(false),
                 _ => throw new NotSupportedException($"Unsupported database provider '{_provider}'."),
             };

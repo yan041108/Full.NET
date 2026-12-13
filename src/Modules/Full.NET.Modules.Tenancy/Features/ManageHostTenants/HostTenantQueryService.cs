@@ -40,7 +40,7 @@ internal sealed class HostTenantQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantSql.ListHostTenantsSqlServerFiltered,
-            DatabaseProvider.MySql => TenantSql.ListHostTenantsMySqlFiltered,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantSql.ListHostTenantsMySqlFiltered,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

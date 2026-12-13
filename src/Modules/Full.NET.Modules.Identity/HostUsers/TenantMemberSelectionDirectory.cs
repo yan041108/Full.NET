@@ -48,7 +48,7 @@ internal sealed class TenantMemberSelectionDirectory(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantMembershipSql.ListActiveMemberSelectionsSqlServer,
-            DatabaseProvider.MySql => TenantMembershipSql.ListActiveMemberSelectionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListActiveMemberSelectionsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

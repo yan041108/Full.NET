@@ -38,21 +38,21 @@ internal sealed class IdentityOidcRetentionRunner(
         }
 
         var threshold = clock.UtcNow.AddDays(-options.RetentionDays);
-        var deliveriesDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+        var deliveriesDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? IdentityOidcLogoutSql.PruneMySql : IdentityOidcLogoutSql.PruneSqlServer,
             IdentitySqlParameters.Create(("Threshold", threshold)), cancellationToken).ConfigureAwait(false);
-        var browserSessionsDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+        var browserSessionsDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? IdentityBrowserSessionSql.PruneMySql : IdentityBrowserSessionSql.PruneSqlServer,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), cancellationToken).ConfigureAwait(false);
         var tokensDeleted = await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? IdentityOidcSql.PruneTokensMySql : IdentityOidcSql.PruneTokens,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? IdentityOidcSql.PruneTokensMySql : IdentityOidcSql.PruneTokens,
                 IdentitySqlParameters.Create(
                     ("Threshold", threshold),
                     ("ValidStatus", OpenIddictConstants.Statuses.Valid)),
                 cancellationToken)
             .ConfigureAwait(false);
         var authorizationsDeleted = await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? IdentityOidcSql.PruneAuthorizationsMySql : IdentityOidcSql.PruneAuthorizations,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? IdentityOidcSql.PruneAuthorizationsMySql : IdentityOidcSql.PruneAuthorizations,
                 IdentitySqlParameters.Create(
                     ("Threshold", threshold),
                     ("ValidStatus", OpenIddictConstants.Statuses.Valid)),

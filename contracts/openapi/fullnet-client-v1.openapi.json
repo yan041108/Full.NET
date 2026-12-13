@@ -80343,6 +80343,12 @@
           "mySqlDraft": {
             "type": "string"
           },
+          "oracleDraft": {
+            "type": "string"
+          },
+          "postgreSqlDraft": {
+            "type": "string"
+          },
           "sqlServerDraft": {
             "type": "string"
           },
@@ -80360,6 +80366,8 @@
           "tableName",
           "sqlServerDraft",
           "mySqlDraft",
+          "postgreSqlDraft",
+          "oracleDraft",
           "warnings"
         ],
         "type": "object"

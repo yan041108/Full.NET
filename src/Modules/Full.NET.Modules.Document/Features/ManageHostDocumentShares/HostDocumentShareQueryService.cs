@@ -32,7 +32,7 @@ internal sealed class HostDocumentShareQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentShareSql.BuildPageSqlServer(orderBy),
-            DatabaseProvider.MySql => DocumentShareSql.BuildPageMySql(orderBy),
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentShareSql.BuildPageMySql(orderBy),
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 

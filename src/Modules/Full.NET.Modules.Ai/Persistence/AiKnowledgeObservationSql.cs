@@ -9,7 +9,7 @@ internal static class AiKnowledgeObservationSql
     private static readonly SqlStatement InsertTenant=new("ai.knowledge_observation.insert_tenant","INSERT INTO fn_ai_knowledge_answer_observation (Id,TenantId,KnowledgeBaseIdsJson,Refused,DurationMs,CreatedAtUtc) VALUES (@MessageId,@TenantId,@KnowledgeBaseIdsJson,@Refused,@DurationMs,@Now)",SqlDataScope.TenantRequired,SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement InsertFor(bool scoped)=>scoped?InsertTenant:InsertHost;
     private static readonly IReadOnlyDictionary<(bool Mysql,bool Scoped),SqlStatement> Reads=Build();
-    internal static SqlStatement ReadFor(DatabaseProvider provider,bool scoped)=>Reads[(provider==DatabaseProvider.MySql,scoped)];
+    internal static SqlStatement ReadFor(DatabaseProvider provider,bool scoped)=>Reads[(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,scoped)];
     private static IReadOnlyDictionary<(bool,bool),SqlStatement> Build()
     {
         var map=new Dictionary<(bool,bool),SqlStatement>();

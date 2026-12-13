@@ -11,7 +11,7 @@ internal sealed class TenantSubscriptionWriteBoundary(IQueryExecutor queries, IC
 {
     internal async Task<bool> EnterAsync(Guid tenantId, CancellationToken token, bool requireActive = true)
     {
-        var id = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.MySql
+        var id = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? SubscriptionInvoiceSql.LockTenantMySql : SubscriptionInvoiceSql.LockTenantSqlServer,
             TenancySqlParameters.Create(("TenantId", tenantId), ("RequireActive", requireActive)), token).ConfigureAwait(false);
         if (id == Guid.Empty) return false;

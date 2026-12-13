@@ -134,7 +134,7 @@ internal sealed class WorkflowInstanceQueryService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? WorkflowSql.PageInstancesFilteredMySql
             : WorkflowSql.PageInstancesFilteredSqlServer;
         var rows = await queryExecutor.QueryAsync<WorkflowInstanceListRecord>(

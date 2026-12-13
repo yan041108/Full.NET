@@ -47,7 +47,7 @@ internal sealed class TenantUserUnitListScopeReader(
             var statement = databaseOptions.Value.Provider switch
             {
                 DatabaseProvider.SqlServer => TenantUserUnitScopeSql.SubtreeSqlServer,
-                DatabaseProvider.MySql => TenantUserUnitScopeSql.SubtreeMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantUserUnitScopeSql.SubtreeMySql,
                 _ => throw new InvalidOperationException("The configured database provider is not supported."),
             };
             var ids = await queryExecutor.QueryAsync<Guid>(statement,

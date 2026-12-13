@@ -52,7 +52,7 @@ internal sealed class AiKnowledgeIndexGrantProcessor(IServiceScopeFactory scopes
         if (transaction.HasTransaction) throw new InvalidOperationException("Knowledge grant scan cannot join an ambient transaction.");
         var database = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider;
         var sql = database switch { DatabaseProvider.SqlServer => AiKnowledgeIndexGrantSql.ScanSqlServer,
-            DatabaseProvider.MySql => AiKnowledgeIndexGrantSql.ScanMySql, _ => throw new InvalidOperationException("Unsupported knowledge grant provider.") };
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeIndexGrantSql.ScanMySql, _ => throw new InvalidOperationException("Unsupported knowledge grant provider.") };
         var rows = await provider.GetRequiredService<IQueryExecutor>().QueryAsync<AiKnowledgeIndexGrantAnchor>(sql, new Dictionary<string, object?>
         { ["Now"] = provider.GetRequiredService<IClock>().UtcNow, ["BatchSize"] = take, ["HasCursor"] = afterId.HasValue ? 1 : 0,
             ["AfterId"] = afterId ?? new Guid("00000000-0000-0000-0000-000000000001") }, token).ConfigureAwait(false);

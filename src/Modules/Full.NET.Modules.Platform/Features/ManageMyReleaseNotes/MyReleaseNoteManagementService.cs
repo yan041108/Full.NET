@@ -23,69 +23,58 @@ internal sealed class MyReleaseNoteManagementService(
     /// <param name="releaseNoteId">更新日志标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>带已读状态的更新日志或稳定业务错误。</returns>
-    public Task<Result<MyReleaseNoteResponse>> MarkReadAsync(
+    public async Task<Result<MyReleaseNoteResponse>> MarkReadAsync(
         Guid userId,
         Guid releaseNoteId,
-        CancellationToken cancellationToken = default) =>
-        transaction.ExecuteResultAsync(
-            token => MarkReadCoreAsync(userId, releaseNoteId, token),
-            cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await transaction.ExecuteResultAsync(
+                token => MarkReadCoreAsync(userId, releaseNoteId, token),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (DataCommandException exception) when (exception.Kind == DataCommandFailureKind.UniqueConstraint)
+        {
+            // PostgreSQL 唯一键冲突后原事务已失败。回滚后重新读取，只有同一用户已有已读记录才能幂等返回。
+            var raced = await FindPublishedAsync(userId, releaseNoteId, cancellationToken).ConfigureAwait(false);
+            if (raced is null) return NotFound();
+            if (!raced.IsRead) throw;
+            return Result<MyReleaseNoteResponse>.Success(MyReleaseNoteQueryService.Map(raced));
+        }
+    }
 
     private async Task<Result<MyReleaseNoteResponse>> MarkReadCoreAsync(
         Guid userId,
         Guid releaseNoteId,
         CancellationToken cancellationToken)
     {
-        var published = await queryExecutor.QuerySingleOrDefaultAsync<MyReleaseNoteRecord>(
-                ReleaseNoteSql.FindPublishedByIdForUser,
-                ReleaseNoteSqlParameters.Create(
-                    ("UserId", userId),
-                    ("PublishedStatus", ReleaseNoteStatuses.Published),
-                    ("ReleaseNoteId", releaseNoteId)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (published is null)
-        {
-            return NotFound();
-        }
-
+        var published = await FindPublishedAsync(userId, releaseNoteId, cancellationToken).ConfigureAwait(false);
+        if (published is null) return NotFound();
         if (published.IsRead)
-        {
             return Result<MyReleaseNoteResponse>.Success(MyReleaseNoteQueryService.Map(published));
-        }
 
-        var now = clock.UtcNow;
-        try
-        {
-            await commandExecutor.ExecuteAsync(
-                    ReleaseNoteSql.InsertRead,
-                    ReleaseNoteSqlParameters.Create(
-                        ("Id", idGenerator.NewId()),
-                        ("ReleaseNoteId", releaseNoteId),
-                        ("UserId", userId),
-                        ("ReadAtUtc", now)),
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsUniqueReadViolation(exception))
-        {
-            // 并发重复标记已读时回读当前事实，保持幂等语义。
-        }
-
-        var updated = await queryExecutor.QuerySingleOrDefaultAsync<MyReleaseNoteRecord>(
-                ReleaseNoteSql.FindPublishedByIdForUser,
+        await commandExecutor.ExecuteAsync(
+                ReleaseNoteSql.InsertRead,
                 ReleaseNoteSqlParameters.Create(
+                    ("Id", idGenerator.NewId()),
+                    ("ReleaseNoteId", releaseNoteId),
                     ("UserId", userId),
-                    ("PublishedStatus", ReleaseNoteStatuses.Published),
-                    ("ReleaseNoteId", releaseNoteId)),
+                    ("ReadAtUtc", clock.UtcNow)),
                 cancellationToken)
             .ConfigureAwait(false);
-        return Result<MyReleaseNoteResponse>.Success(MyReleaseNoteQueryService.Map(updated!));
+        var updated = await FindPublishedAsync(userId, releaseNoteId, cancellationToken).ConfigureAwait(false);
+        return updated is null ? NotFound() : Result<MyReleaseNoteResponse>.Success(MyReleaseNoteQueryService.Map(updated));
     }
 
-    private static bool IsUniqueReadViolation(Exception exception) =>
-        exception.Message.Contains("UX_fn_platform_release_note_read_User_ReleaseNote", StringComparison.OrdinalIgnoreCase)
-        || exception.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase);
+    private Task<MyReleaseNoteRecord?> FindPublishedAsync(Guid userId, Guid releaseNoteId, CancellationToken cancellationToken) =>
+        queryExecutor.QuerySingleOrDefaultAsync<MyReleaseNoteRecord>(
+            ReleaseNoteSql.FindPublishedByIdForUser,
+            ReleaseNoteSqlParameters.Create(
+                ("UserId", userId),
+                ("PublishedStatus", ReleaseNoteStatuses.Published),
+                ("ReleaseNoteId", releaseNoteId)),
+            cancellationToken);
 
     private static Result<MyReleaseNoteResponse> NotFound() =>
         Result<MyReleaseNoteResponse>.Failure(new Error(

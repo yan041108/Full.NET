@@ -627,7 +627,7 @@ internal static partial class DiagnoseCommand
         findings.Add(DiagnoseFinding.Error(
             "DIAG_DATABASE_PROVIDER_INVALID",
             "Database:Provider 不能绑定为受支持的数据库提供程序。",
-            "核对最终生效的 Database:Provider，使用 SqlServer 或 MySql；诊断不会输出配置值。"));
+            "核对最终生效的 Database:Provider，使用 SqlServer、MySql、PostgreSql 或 Oracle；诊断不会输出配置值。"));
     }
 
     // 工具不引入运行时数据依赖；枚举值与真实 Dapper Options 的一致性由回归测试约束。
@@ -635,6 +635,8 @@ internal static partial class DiagnoseCommand
     {
         SqlServer = 0,
         MySql = 1,
+        PostgreSql = 2,
+        Oracle = 3,
     }
 
     private static bool TryReadDatabaseValue(
@@ -727,7 +729,7 @@ internal static partial class DiagnoseCommand
         var validMode = storage is null || (Enum.TryParse(storage, true, out mode) && Enum.IsDefined(mode));
         var production = string.Equals(profile, "production", StringComparison.OrdinalIgnoreCase);
         // 复用宿主既有准入：Production 两库均需显式模式，MySQL 还必须使用 Binary16。
-        if (!validMode || (production && (storage is null
+        if (!validMode || (production && provider is (DiagnosticDatabaseProvider.MySql or DiagnosticDatabaseProvider.SqlServer) && (storage is null
             || (provider == DiagnosticDatabaseProvider.MySql && mode != DiagnosticGuidStorageMode.Binary16))))
         {
             findings.Add(DiagnoseFinding.Error(

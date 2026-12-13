@@ -62,7 +62,7 @@ internal sealed class PaymentRefundQueryService(
             DatabaseProvider.SqlServer => (
                 PaymentRefundSql.CountSqlServer,
                 PaymentRefundSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 PaymentRefundSql.CountMySql,
                 PaymentRefundSql.ListMySql),
             _ => throw new InvalidOperationException(

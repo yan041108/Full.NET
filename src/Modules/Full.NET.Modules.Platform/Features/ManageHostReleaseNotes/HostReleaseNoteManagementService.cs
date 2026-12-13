@@ -197,7 +197,7 @@ internal sealed class HostReleaseNoteManagementService(
                     cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsUniqueVersionLabelViolation(exception))
+        catch (DataCommandException exception) when (exception.Kind == DataCommandFailureKind.UniqueConstraint)
         {
             return VersionLabelConflict();
         }
@@ -279,7 +279,7 @@ internal sealed class HostReleaseNoteManagementService(
                 return ConcurrencyConflict();
             }
         }
-        catch (Exception exception) when (IsUniqueVersionLabelViolation(exception))
+        catch (DataCommandException exception) when (exception.Kind == DataCommandFailureKind.UniqueConstraint)
         {
             return VersionLabelConflict();
         }
@@ -434,10 +434,6 @@ internal sealed class HostReleaseNoteManagementService(
 
         return Result<bool>.Success(true);
     }
-
-    private static bool IsUniqueVersionLabelViolation(Exception exception) =>
-        exception.Message.Contains("UX_fn_platform_release_note_VersionLabel", StringComparison.OrdinalIgnoreCase)
-        || exception.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase);
 
     private static Result<HostReleaseNoteResponse> NotFound() =>
         Result<HostReleaseNoteResponse>.Failure(new Error(

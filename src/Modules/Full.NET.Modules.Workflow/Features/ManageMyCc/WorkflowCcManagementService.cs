@@ -35,7 +35,7 @@ internal sealed class WorkflowCcManagementService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowSql.ListMyCcSqlServer,
-            DatabaseProvider.MySql => WorkflowSql.ListMyCcMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.ListMyCcMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

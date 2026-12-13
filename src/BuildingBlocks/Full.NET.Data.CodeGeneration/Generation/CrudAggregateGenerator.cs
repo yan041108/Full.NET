@@ -196,7 +196,7 @@ internal static class CrudAggregateGenerator
 
                 private async Task<IReadOnlyList<{{root}}DetailResponse>> ReadDetailsAsync({{root}}Response master, CancellationToken token)
                 {
-                    var sql = databaseOptions.Value.Provider == DatabaseProvider.MySql
+                    var sql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? "SELECT {{projection}} FROM {{child.DatabaseTableName}} WHERE {{condition}} ORDER BY Id LIMIT 129"
                         : "SELECT TOP (129) {{projection}} FROM {{child.DatabaseTableName}} WHERE {{condition}} ORDER BY Id";
                     var rows = await queryExecutor.QueryAsync<{{root}}DetailRecord>(new SqlStatement("{{schema.ModuleKey}}.{{schema.EntityKey}}.aggregate_details", sql, {{scope}}, {{binding}}),

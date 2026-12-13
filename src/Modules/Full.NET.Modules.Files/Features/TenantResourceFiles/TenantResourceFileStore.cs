@@ -348,7 +348,7 @@ internal sealed class TenantResourceFileStore(IQueryExecutor queries, ICommandEx
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantResourceFileSql.ListOwnedSqlServer,
-            DatabaseProvider.MySql => TenantResourceFileSql.ListOwnedMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantResourceFileSql.ListOwnedMySql,
             _ => throw new NotSupportedException("Unsupported resource file database provider."),
         };
         var files = await queries.QueryAsync<TenantResourceFileReadyRecord>(statement, parameters, cancellationToken).ConfigureAwait(false);

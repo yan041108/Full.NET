@@ -111,7 +111,7 @@ internal sealed class HostRecycleBinManagementService(
         await commandExecutor.ExecuteAsync(DocumentDeletionFactSql.Insert, DocumentSqlParameters.Create(("Id", idGenerator.NewId()),
             ("DocumentId", itemId), ("ActorUserId", accessPolicy.ActorUserId), ("Now", clock.UtcNow),
             ("RetainUntilUtc", clock.UtcNow.AddDays(previewOptions.CurrentValue.DeletionFactRetentionDays))), cancellationToken).ConfigureAwait(false);
-        var references = await queryExecutor.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var references = await queryExecutor.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? DocumentPreviewReferenceSql.ByDocumentMySql : DocumentPreviewReferenceSql.ByDocumentSqlServer,
             DocumentSqlParameters.Create(("DocumentId", itemId)), cancellationToken).ConfigureAwait(false);
         var leaseEnd = await queryExecutor.QuerySingleOrDefaultAsync<DateTimeOffset?>(DocumentPreviewReferenceSql.DocumentLeaseEnd,
@@ -121,7 +121,7 @@ internal sealed class HostRecycleBinManagementService(
         if (references.Count == 100) return Result<bool>.Success(false);
         // 每批独立提交释放意图，宕机后仍可按文档标记继续，不持有无界事务。
         var versions = await queryExecutor.QueryAsync<DocumentVersionRecord>(
-            database.Value.Provider == DatabaseProvider.MySql ? DocumentItemSql.PurgeVersionsMySql : DocumentItemSql.PurgeVersionsSqlServer,
+            database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentItemSql.PurgeVersionsMySql : DocumentItemSql.PurgeVersionsSqlServer,
             DocumentSqlParameters.Create(("DocumentItemId", itemId)), cancellationToken).ConfigureAwait(false);
         foreach (var version in versions)
         {
@@ -131,7 +131,7 @@ internal sealed class HostRecycleBinManagementService(
         }
         if (versions.Count == 100) return Result<bool>.Success(false);
         var remaining = false;
-        foreach (var statement in database.Value.Provider == DatabaseProvider.MySql ? DocumentPurgeSql.MySql : DocumentPurgeSql.SqlServer)
+        foreach (var statement in database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentPurgeSql.MySql : DocumentPurgeSql.SqlServer)
         {
             var removed = await commandExecutor.ExecuteAsync(statement,
                 DocumentSqlParameters.Create(("DocumentItemId", itemId), ("ActorUserId", accessPolicy.ActorUserId)), cancellationToken).ConfigureAwait(false);

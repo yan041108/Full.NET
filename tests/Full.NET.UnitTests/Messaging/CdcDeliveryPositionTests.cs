@@ -7,6 +7,18 @@ namespace Full.NET.UnitTests.Messaging;
 public sealed class CdcDeliveryPositionTests
 {
     [TestMethod]
+    public void Log_fences_require_strictly_later_positions_from_the_same_provider()
+    {
+        var pg = CdcDeliveryPosition.ForPostgreSql(null, 75);
+        var ora = CdcDeliveryPosition.ForOracle(null, 76);
+        Assert.IsFalse(CdcDeliveryPosition.ConnectorCoversProducerFence(pg, ora));
+        Assert.IsFalse(CdcDeliveryPosition.ConnectorCoversProducerFence(pg, pg));
+        Assert.IsFalse(CdcDeliveryPosition.ConnectorCoversProducerFence(ora, ora));
+        Assert.IsTrue(CdcDeliveryPosition.ConnectorCoversProducerFence(pg, CdcDeliveryPosition.ForPostgreSql(null, 76)));
+        Assert.IsTrue(CdcDeliveryPosition.ConnectorCoversProducerFence(ora, CdcDeliveryPosition.ForOracle(null, 77)));
+    }
+
+    [TestMethod]
     [DataRow("another-bin.000010", 100L)]
     [DataRow("mysql-bin.invalid", 100L)]
     [DataRow("mysql-bin.000010", -1L)]

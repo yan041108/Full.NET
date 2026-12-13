@@ -24,7 +24,7 @@ internal static class PlatformReleaseNoteAssertions
 
         var adminToken = await LoginAsHostAdminAsync(client, cancellationToken);
 
-        var draft = await CreateDraftAsync(
+        var draft = await CreateContendedDraftAsync(
             client,
             adminToken,
             "2.0.0",
@@ -69,7 +69,10 @@ internal static class PlatformReleaseNoteAssertions
         Assert.IsNotNull(latestUnread);
         Assert.AreEqual(publishedNewer.Id, latestUnread!.Id);
 
-        var marked = await MarkReadAsync(client, adminToken, publishedNewer.Id, cancellationToken);
+        var receipts = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+            MarkReadAsync(client, adminToken, publishedNewer.Id, cancellationToken)));
+        var marked = receipts[0];
+        Assert.IsTrue(receipts.All(item => item.IsRead && item.ReadAtUtc == marked.ReadAtUtc));
         Assert.IsTrue(marked.IsRead);
         Assert.IsNotNull(marked.ReadAtUtc);
 
@@ -145,6 +148,29 @@ internal static class PlatformReleaseNoteAssertions
         Assert.AreEqual(
             PlatformErrorCodes.ReleaseNoteInvalidVersionLabel,
             problem.RootElement.GetProperty("code").GetString());
+    }
+
+    // 两个请求使用同一版本标签，只能创建一个草稿，其余请求必须返回可识别的冲突。
+    private static async Task<HostReleaseNoteResponse> CreateContendedDraftAsync(
+        HttpClient client, string accessToken, string versionLabel, string title, string content, CancellationToken ct)
+    {
+        async Task<HttpResponseMessage> SubmitAsync()
+        {
+            using var request = CreateBearerJsonRequest(HttpMethod.Post, "/api/v1/platform/host-release-notes",
+                accessToken, new CreateHostReleaseNoteRequest(versionLabel, title, content));
+            return await client.SendAsync(request, ct);
+        }
+
+        var responses = await Task.WhenAll(SubmitAsync(), SubmitAsync());
+        using var first = responses[0];
+        using var second = responses[1];
+        var winner = first.IsSuccessStatusCode ? first : second;
+        var conflict = first.IsSuccessStatusCode ? second : first;
+        Assert.AreEqual(HttpStatusCode.Created, winner.StatusCode, await winner.Content.ReadAsStringAsync(ct));
+        Assert.AreEqual(HttpStatusCode.Conflict, conflict.StatusCode, await conflict.Content.ReadAsStringAsync(ct));
+        var problem = await conflict.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.AreEqual(PlatformErrorCodes.ReleaseNoteVersionLabelConflict, problem.GetProperty("code").GetString());
+        return (await winner.Content.ReadFromJsonAsync<HostReleaseNoteResponse>(ct))!;
     }
 
     private static async Task<HostReleaseNoteResponse> CreateDraftAsync(

@@ -18,7 +18,7 @@ internal static class AiKnowledgeFaqLifecycleSql
     private static readonly SqlStatement RevisionSqlServerTenant = RootRevision(false, true);
     private static readonly SqlStatement RevisionMySqlHost = RootRevision(true, false);
     private static readonly SqlStatement RevisionMySqlTenant = RootRevision(true, true);
-    internal static SqlStatement RevisionFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? RevisionMySqlTenant : RevisionMySqlHost : scoped ? RevisionSqlServerTenant : RevisionSqlServerHost;
+    internal static SqlStatement RevisionFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? RevisionMySqlTenant : RevisionMySqlHost : scoped ? RevisionSqlServerTenant : RevisionSqlServerHost;
 
     private static SqlStatement FindRelease(bool mysql, bool scoped) => new("ai.knowledge_faq_lifecycle.release_" + (mysql ? "mysql" : "sqlserver") + (scoped ? "_tenant" : "_host"),
         "SELECT " + ReleaseColumns + ReleaseRoot + " AND faqRelease.Id=@Id" + Scope(mysql, scoped), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
@@ -26,7 +26,7 @@ internal static class AiKnowledgeFaqLifecycleSql
     private static readonly SqlStatement ReleaseSqlServerTenant = FindRelease(false, true);
     private static readonly SqlStatement ReleaseMySqlHost = FindRelease(true, false);
     private static readonly SqlStatement ReleaseMySqlTenant = FindRelease(true, true);
-    internal static SqlStatement ReleaseFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? ReleaseMySqlTenant : ReleaseMySqlHost : scoped ? ReleaseSqlServerTenant : ReleaseSqlServerHost;
+    internal static SqlStatement ReleaseFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? ReleaseMySqlTenant : ReleaseMySqlHost : scoped ? ReleaseSqlServerTenant : ReleaseSqlServerHost;
 
     private const string CurrentDocument = "EXISTS (SELECT 1 FROM fn_ai_knowledge_version AS version WHERE version.Id=@VersionId AND version.DocumentId=document.Id AND version.FaqRevisionId=@RevisionId AND " + AiKnowledgeFaqIndexSql.CurrentOrigin + ")";
     private static SqlStatement Governed(SqlStatement ordinary, string operation) => ordinary with
@@ -56,7 +56,7 @@ internal static class AiKnowledgeFaqLifecycleSql
     private static readonly SqlStatement PublishedSqlServerTenant = CurrentRelease(false, true);
     private static readonly SqlStatement PublishedMySqlHost = CurrentRelease(true, false);
     private static readonly SqlStatement PublishedMySqlTenant = CurrentRelease(true, true);
-    internal static SqlStatement PublishedFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? PublishedMySqlTenant : PublishedMySqlHost : scoped ? PublishedSqlServerTenant : PublishedSqlServerHost;
+    internal static SqlStatement PublishedFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? PublishedMySqlTenant : PublishedMySqlHost : scoped ? PublishedSqlServerTenant : PublishedSqlServerHost;
 
     private const string DeleteQueries = "DELETE FROM fn_ai_knowledge_faq_query WHERE KnowledgeBaseId=@KnowledgeBaseId AND FaqId=@FaqId AND EXISTS (SELECT 1 FROM fn_ai_knowledge_base AS k WHERE k.Id=@KnowledgeBaseId AND k.OwnerUserId=@ActorUserId AND ";
     internal static readonly SqlStatement DeleteQueriesHost = new("ai.knowledge_faq_query.delete_host", DeleteQueries + "k.TenantId IS NULL)", SqlDataScope.HostOnly);
@@ -77,5 +77,5 @@ internal static class AiKnowledgeFaqLifecycleSql
     internal static readonly SqlStatement PendingSqlServerTenant = new("ai.knowledge_faq_lifecycle.pending_sqlserver_tenant", "SELECT TOP (1) " + Pending + Tenant + " ORDER BY publication.CreatedAtUtc DESC,publication.Id DESC", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement PendingMySqlHost = new("ai.knowledge_faq_lifecycle.pending_mysql_host", "SELECT " + Pending + Host + " ORDER BY publication.CreatedAtUtc DESC,publication.Id DESC LIMIT 1", SqlDataScope.HostOnly);
     internal static readonly SqlStatement PendingMySqlTenant = new("ai.knowledge_faq_lifecycle.pending_mysql_tenant", "SELECT " + Pending + Tenant + " ORDER BY publication.CreatedAtUtc DESC,publication.Id DESC LIMIT 1", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement PendingFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? PendingMySqlTenant : PendingMySqlHost : scoped ? PendingSqlServerTenant : PendingSqlServerHost;
+    internal static SqlStatement PendingFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? PendingMySqlTenant : PendingMySqlHost : scoped ? PendingSqlServerTenant : PendingSqlServerHost;
 }

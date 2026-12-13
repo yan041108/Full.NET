@@ -71,5 +71,5 @@ internal static class AiKnowledgeFaqParentSql
     private static readonly SqlStatement SqlServerTenant = new("ai.knowledge_faq_parent.current_sqlserver_tenant", "SELECT 1 WHERE " + Current(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement MySqlHost = new("ai.knowledge_faq_parent.current_mysql_host", "SELECT 1 WHERE " + Current(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement MySqlTenant = new("ai.knowledge_faq_parent.current_mysql_tenant", "SELECT 1 WHERE " + Current(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement For(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? MySqlTenant : MySqlHost : scoped ? SqlServerTenant : SqlServerHost;
+    internal static SqlStatement For(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? MySqlTenant : MySqlHost : scoped ? SqlServerTenant : SqlServerHost;
 }

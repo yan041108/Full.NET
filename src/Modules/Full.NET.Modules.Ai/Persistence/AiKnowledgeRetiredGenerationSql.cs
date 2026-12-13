@@ -32,6 +32,6 @@ internal static class AiKnowledgeRetiredGenerationSql
     // DOCX 全文与文本/PDF清单共享同一所有权守卫和任务锁，不清除费用凭据。
     internal static readonly SqlStatement DocxManifestHost = new("ai.knowledge_retired_generation.document_manifest_host", Delete("DELETE FROM fn_ai_knowledge_document_manifest WHERE Id=@TaskId", false), SqlDataScope.HostOnly);
     internal static readonly SqlStatement DocxManifestTenant = new("ai.knowledge_retired_generation.document_manifest_tenant", Delete("DELETE FROM fn_ai_knowledge_document_manifest WHERE Id=@TaskId", true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement LockFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
 }

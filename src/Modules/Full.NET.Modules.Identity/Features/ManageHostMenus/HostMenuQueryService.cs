@@ -27,7 +27,7 @@ internal sealed class HostMenuQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IdentitySql.ListHostMenusSqlServer,
-            DatabaseProvider.MySql => IdentitySql.ListHostMenusMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostMenusMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

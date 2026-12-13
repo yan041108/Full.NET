@@ -32,7 +32,7 @@ internal sealed class HostDocumentPermissionQueryService(
             var statement = databaseOptions.Value.Provider switch
             {
                 DatabaseProvider.SqlServer => DocumentPermissionSql.LockDocumentSqlServer,
-                DatabaseProvider.MySql => DocumentPermissionSql.LockDocumentMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentPermissionSql.LockDocumentMySql,
                 _ => throw new InvalidOperationException("The configured database provider is not supported."),
             };
             var document = await queryExecutor.QuerySingleOrDefaultAsync<DocumentPermissionRevisionRecord>(

@@ -36,8 +36,8 @@ internal static class AiKnowledgeVersionSql
     internal static readonly SqlStatement InsertHost = new("ai.knowledge_version.insert_host", Insert + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement InsertTenant = new("ai.knowledge_version.insert_tenant", Insert + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
-    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ReadFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? ReadMySqlTenant : ReadMySqlHost : tenant ? ReadTenant : ReadHost;
-    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement CountFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? CountMySqlTenant : CountMySqlHost : tenant ? CountTenant : CountHost;
 }

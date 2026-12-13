@@ -104,7 +104,7 @@ internal sealed class PersonalScheduleQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PersonalScheduleSql.ListSqlServer,
-            DatabaseProvider.MySql => PersonalScheduleSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PersonalScheduleSql.ListMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

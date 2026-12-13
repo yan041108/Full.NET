@@ -6,7 +6,7 @@ namespace Full.NET.Modules.Ai.Persistence;
 internal static class AiPersonalScheduleContinuationSql
 {
     private static readonly IReadOnlyDictionary<(bool Mysql, bool Tenant), SqlStatement> Statements = Build();
-    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => Statements[(provider == DatabaseProvider.MySql, tenant)];
+    internal static SqlStatement For(DatabaseProvider provider, bool tenant) => Statements[(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, tenant)];
     private static Dictionary<(bool, bool), SqlStatement> Build()
     {
         var result = new Dictionary<(bool, bool), SqlStatement>();

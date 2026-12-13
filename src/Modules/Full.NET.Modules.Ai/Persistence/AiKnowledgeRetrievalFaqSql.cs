@@ -33,7 +33,7 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement CombinedSearchSqlServerTenant = new("ai.knowledge_search.combined_sqlserver_tenant", CombinedSources(false, true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement CombinedSearchMySqlHost = new("ai.knowledge_search.combined_mysql_host", CombinedSources(true, false, true), SqlDataScope.HostOnly);
     private static readonly SqlStatement CombinedSearchMySqlTenant = new("ai.knowledge_search.combined_mysql_tenant", CombinedSources(true, true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement CombinedSourcesFor(DatabaseProvider provider, bool scoped, bool search) => provider == DatabaseProvider.MySql
+    internal static SqlStatement CombinedSourcesFor(DatabaseProvider provider, bool scoped, bool search) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? search ? scoped ? CombinedSearchMySqlTenant : CombinedSearchMySqlHost : scoped ? CombinedMySqlTenant : CombinedMySqlHost
         : search ? scoped ? CombinedSearchSqlServerTenant : CombinedSearchSqlServerHost : scoped ? CombinedSqlServerTenant : CombinedSqlServerHost;
 
@@ -46,14 +46,14 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement FaqDocumentsMySqlHost = new("ai.knowledge_search.faq_documents_mysql_host", FaqBranch(SearchDocumentText(true, false), true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement FaqDocumentsMySqlTenant = new("ai.knowledge_search.faq_documents_mysql_tenant", FaqBranch(SearchDocumentText(true, true), true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
-    internal static SqlStatement FaqVectorsFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? FaqVectorsMySqlTenant : FaqVectorsMySqlHost : scoped ? FaqVectorsSqlServerTenant : FaqVectorsSqlServerHost;
-    internal static SqlStatement FaqDocumentsFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? FaqDocumentsMySqlTenant : FaqDocumentsMySqlHost : scoped ? FaqDocumentsSqlServerTenant : FaqDocumentsSqlServerHost;
+    internal static SqlStatement FaqVectorsFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? FaqVectorsMySqlTenant : FaqVectorsMySqlHost : scoped ? FaqVectorsSqlServerTenant : FaqVectorsSqlServerHost;
+    internal static SqlStatement FaqDocumentsFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? FaqDocumentsMySqlTenant : FaqDocumentsMySqlHost : scoped ? FaqDocumentsSqlServerTenant : FaqDocumentsSqlServerHost;
     private static string CombinedHistory(bool mysql, bool scoped) => AiKnowledgePublishedSourceSql.History(mysql, scoped) + " UNION ALL " + FaqBranch(AiKnowledgePublishedSourceSql.History(mysql, scoped), mysql, scoped);
     private static readonly SqlStatement CombinedHistorySqlServerHost = new("ai.knowledge_history.combined_sqlserver_host", CombinedHistory(false, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement CombinedHistorySqlServerTenant = new("ai.knowledge_history.combined_sqlserver_tenant", CombinedHistory(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement CombinedHistoryMySqlHost = new("ai.knowledge_history.combined_mysql_host", CombinedHistory(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement CombinedHistoryMySqlTenant = new("ai.knowledge_history.combined_mysql_tenant", CombinedHistory(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement CombinedHistoryFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? CombinedHistoryMySqlTenant : CombinedHistoryMySqlHost : scoped ? CombinedHistorySqlServerTenant : CombinedHistorySqlServerHost;
+    internal static SqlStatement CombinedHistoryFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? CombinedHistoryMySqlTenant : CombinedHistoryMySqlHost : scoped ? CombinedHistorySqlServerTenant : CombinedHistorySqlServerHost;
     internal static readonly SqlStatement FaqDocumentIdHost = new("ai.knowledge_faq_source.document_identity_host", "SELECT f.Id FROM fn_ai_knowledge_faq AS f WHERE f.ReservedDocumentId=@DocumentId AND f.KnowledgeBaseId=@KnowledgeBaseId AND f.TenantId IS NULL", SqlDataScope.HostOnly);
     internal static readonly SqlStatement FaqDocumentIdTenant = new("ai.knowledge_faq_source.document_identity_tenant", "SELECT f.Id FROM fn_ai_knowledge_faq AS f WHERE f.ReservedDocumentId=@DocumentId AND f.KnowledgeBaseId=@KnowledgeBaseId AND f.TenantId=@TenantId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
@@ -68,5 +68,5 @@ internal static partial class AiKnowledgeRetrievalSql
     private static readonly SqlStatement FaqFinalSqlServerTenant = new("ai.knowledge_faq_source.final_sqlserver_tenant", FaqFinal(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement FaqFinalMySqlHost = new("ai.knowledge_faq_source.final_mysql_host", FaqFinal(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement FaqFinalMySqlTenant = new("ai.knowledge_faq_source.final_mysql_tenant", FaqFinal(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement FaqFinalFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql ? scoped ? FaqFinalMySqlTenant : FaqFinalMySqlHost : scoped ? FaqFinalSqlServerTenant : FaqFinalSqlServerHost;
+    internal static SqlStatement FaqFinalFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? FaqFinalMySqlTenant : FaqFinalMySqlHost : scoped ? FaqFinalSqlServerTenant : FaqFinalSqlServerHost;
 }

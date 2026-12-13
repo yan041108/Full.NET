@@ -82,7 +82,7 @@ internal sealed class HostTenantUserSelectionDirectory(
             {
                 DatabaseProvider.SqlServer =>
                     IdentitySql.ListHostTenantAdministratorSelectionsSqlServer,
-                DatabaseProvider.MySql =>
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                     IdentitySql.ListHostTenantAdministratorSelectionsMySql,
                 _ => throw new InvalidOperationException(
                     "The configured database provider is not supported."),
@@ -92,7 +92,7 @@ internal sealed class HostTenantUserSelectionDirectory(
         return databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => IdentitySql.ListHostTenantUserSelectionsSqlServer,
-            DatabaseProvider.MySql => IdentitySql.ListHostTenantUserSelectionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostTenantUserSelectionsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

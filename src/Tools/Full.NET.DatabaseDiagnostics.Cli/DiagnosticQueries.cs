@@ -6,6 +6,62 @@ internal static class DiagnosticQueries
     /// <summary>按已校验的提供程序与检查名选择固定查询，不拼接用户输入。</summary>
     public static string Get(string provider, string check) => (provider, check) switch
     {
+        ("PostgreSql", "connection") => """
+            SELECT current_setting('server_version') AS "Version", current_database() AS "DatabaseName",
+                   current_schema() AS "SchemaName", current_setting('TimeZone') AS "SessionTimeZone"
+            """,
+        ("Oracle", "connection") => """
+            SELECT version AS "Version", SYS_CONTEXT('USERENV','CON_NAME') AS "DatabaseName",
+                   SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AS "SchemaName", SESSIONTIMEZONE AS "SessionTimeZone"
+            FROM product_component_version WHERE product LIKE 'Oracle%Database%'
+            """,
+        ("PostgreSql", "catalog") => """
+            SELECT c.table_name AS "TableName", c.column_name AS "ColumnName", c.data_type AS "DataType",
+                   c.character_octet_length AS "MaxLengthBytes", c.numeric_precision AS "NumericPrecision",
+                   c.numeric_scale AS "NumericScale", c.is_nullable AS "IsNullable"
+            FROM information_schema.columns c JOIN information_schema.tables t USING(table_schema, table_name)
+            WHERE c.table_schema=coalesce(lower(@SchemaName), current_schema()) AND t.table_type='BASE TABLE'
+              AND (@TableName IS NULL OR c.table_name=lower(@TableName))
+            ORDER BY c.table_name,c.ordinal_position LIMIT 101
+            """,
+        ("Oracle", "catalog") => """
+            SELECT c.table_name AS "TableName", c.column_name AS "ColumnName", c.data_type AS "DataType",
+                   c.data_length AS "MaxLengthBytes", c.data_precision AS "NumericPrecision",
+                   c.data_scale AS "NumericScale", c.nullable AS "IsNullable"
+            FROM all_tab_columns c JOIN all_tables t ON t.owner=c.owner AND t.table_name=c.table_name
+            WHERE c.owner=COALESCE(UPPER(:SchemaName), SYS_CONTEXT('USERENV','CURRENT_SCHEMA'))
+              AND (:TableName IS NULL OR c.table_name=UPPER(:TableName))
+            ORDER BY c.table_name,c.column_id FETCH FIRST 101 ROWS ONLY
+            """,
+        ("PostgreSql", "indexes") => """
+            SELECT t.relname AS "TableName", i.relname AS "IndexName", a.attname AS "ColumnName",
+                   x.indisunique AS "IsUnique", x.indisprimary AS "IsPrimaryKey",
+                   k.seq AS "KeyOrdinal", k.seq>x.indnkeyatts AS "IsIncludedColumn"
+            FROM pg_index x JOIN pg_class t ON t.oid=x.indrelid JOIN pg_class i ON i.oid=x.indexrelid
+            JOIN pg_namespace n ON n.oid=t.relnamespace CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY k(att,seq)
+            LEFT JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.att
+            WHERE n.nspname=coalesce(lower(@SchemaName), current_schema()) AND (@TableName IS NULL OR t.relname=lower(@TableName))
+            ORDER BY t.relname,i.relname,k.seq LIMIT 101
+            """,
+        ("Oracle", "indexes") => """
+            SELECT i.table_name AS "TableName", i.index_name AS "IndexName", c.column_name AS "ColumnName",
+                   i.uniqueness AS "IsUnique", CASE WHEN p.constraint_name IS NULL THEN 0 ELSE 1 END AS "IsPrimaryKey",
+                   c.column_position AS "KeyOrdinal"
+            FROM all_indexes i JOIN all_ind_columns c ON c.index_owner=i.owner AND c.index_name=i.index_name
+            LEFT JOIN all_constraints p ON p.index_owner=i.owner AND p.index_name=i.index_name AND p.constraint_type='P'
+            WHERE i.table_owner=COALESCE(UPPER(:SchemaName), SYS_CONTEXT('USERENV','CURRENT_SCHEMA'))
+              AND (:TableName IS NULL OR i.table_name=UPPER(:TableName))
+            ORDER BY i.table_name,i.index_name,c.column_position FETCH FIRST 101 ROWS ONLY
+            """,
+        ("PostgreSql", "blocking") => """
+            SELECT pid AS "WaitingSession", unnest(pg_blocking_pids(pid)) AS "BlockingSession", wait_event AS "WaitType"
+            FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' ORDER BY pid LIMIT 101
+            """,
+        ("Oracle", "blocking") => """
+            SELECT sid AS "WaitingSession", blocking_session AS "BlockingSession", event AS "WaitType"
+            FROM v$session WHERE blocking_session_status='VALID' AND con_id=SYS_CONTEXT('USERENV','CON_ID')
+            ORDER BY sid FETCH FIRST 101 ROWS ONLY
+            """,
         ("SqlServer", "connection") => """
             SELECT CONVERT(varchar(32), SERVERPROPERTY('ProductVersion')) AS Version,
                    DB_NAME() AS DatabaseName,

@@ -69,6 +69,8 @@ internal static class DapperAotStaticCommandPlanRegistry
             {
                 DatabaseProvider.SqlServer => _sqlServerFactory,
                 DatabaseProvider.MySql => _mySqlFactory,
+                // 包装命令绑定创建时的连接，不允许在其他请求复用。
+                DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => new DapperAotCommandFactory(_parameterNames, reusable: false),
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(provider),
                     provider,

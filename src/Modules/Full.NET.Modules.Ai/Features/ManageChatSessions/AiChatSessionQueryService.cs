@@ -42,7 +42,7 @@ internal sealed class AiChatSessionQueryService(
         var (countStatement, listStatement) = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => (AiChatSql.CountSessionsSqlServer, AiChatSql.ListSessionsSqlServer),
-            DatabaseProvider.MySql => (AiChatSql.CountSessionsMySql, AiChatSql.ListSessionsMySql),
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (AiChatSql.CountSessionsMySql, AiChatSql.ListSessionsMySql),
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
@@ -81,7 +81,7 @@ internal sealed class AiChatSessionQueryService(
         }
 
         var window = await queryExecutor.QueryAsync<AiChatMessageRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql ? AiChatSql.ListMessageWindowMySql : AiChatSql.ListMessageWindowSqlServer,
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? AiChatSql.ListMessageWindowMySql : AiChatSql.ListMessageWindowSqlServer,
                 AiSqlParameters.Create(("SessionId", sessionId), ("Take", 51),
                     ("HasBefore", beforeCreatedAtUtc.HasValue && beforeMessageId.HasValue ? 1 : 0),
                     ("BeforeCreatedAtUtc", beforeCreatedAtUtc), ("BeforeMessageId", beforeMessageId)),

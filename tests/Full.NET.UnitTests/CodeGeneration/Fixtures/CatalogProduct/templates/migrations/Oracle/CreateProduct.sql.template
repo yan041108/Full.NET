@@ -1,0 +1,13 @@
+-- Full.NET 生成的 Oracle 迁移草案。部署前请评审列定义、索引和恢复策略。
+CREATE TABLE IF NOT EXISTS acme_catalog_product
+(
+    Id RAW(16) NOT NULL,
+    TenantId RAW(16) NOT NULL,
+    Name VARCHAR2(200 CHAR) NOT NULL,
+    Description VARCHAR2(500 CHAR) NULL,
+    IsActive NUMBER(3) NOT NULL CHECK (IsActive IN (0,1)),
+    Version NUMBER(19) NOT NULL,
+    CreatedAtUtc TIMESTAMP(6) NOT NULL,
+    CONSTRAINT PK_acme_catalog_product PRIMARY KEY (Id)
+);
+CREATE INDEX IF NOT EXISTS IX_acme_catalog_product_TenantId_Id ON acme_catalog_product (TenantId, Id);

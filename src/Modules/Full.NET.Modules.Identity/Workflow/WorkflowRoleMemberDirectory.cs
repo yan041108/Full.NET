@@ -25,7 +25,7 @@ internal sealed class WorkflowRoleMemberDirectory(
         if (roles.Length is < 1 or > 5 || roles.Contains(Guid.Empty) || page < 1 || pageSize is < 1 or > 100 || page > int.MaxValue / pageSize)
             throw new ArgumentException("Workflow role selection is outside its bounds.");
         var parameters = IdentitySqlParameters.Create(("RoleIds", roles), ("Offset", (long)(page - 1) * pageSize), ("PageSize", pageSize));
-        var mysql = databaseOptions.Value.Provider == DatabaseProvider.MySql;
+        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
         var count = WorkflowRoleSelectionSql.CountHost;
         var list = mysql ? WorkflowRoleSelectionSql.ListHostMySql : WorkflowRoleSelectionSql.ListHostSqlServer;
         if (!currentTenant.IsHost)
@@ -97,7 +97,7 @@ internal sealed class WorkflowRoleMemberDirectory(
             var statement = databaseOptions.Value.Provider switch
             {
                 DatabaseProvider.SqlServer => WorkflowRoleMemberSql.ListActiveHostRolesSqlServer,
-                DatabaseProvider.MySql => WorkflowRoleMemberSql.ListActiveHostRolesMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowRoleMemberSql.ListActiveHostRolesMySql,
                 _ => throw new InvalidOperationException(
                     "The configured database provider is not supported."),
             };
@@ -127,7 +127,7 @@ internal sealed class WorkflowRoleMemberDirectory(
         var tenantStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowRoleMemberSql.ListActiveTenantRolesSqlServer,
-            DatabaseProvider.MySql => WorkflowRoleMemberSql.ListActiveTenantRolesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowRoleMemberSql.ListActiveTenantRolesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -196,7 +196,7 @@ internal sealed class WorkflowRoleMemberDirectory(
         foreach (var roleId in roleIds.Distinct())
         {
             if (!activeRoles.ContainsKey(roleId)) continue;
-            var mysql = databaseOptions.Value.Provider == DatabaseProvider.MySql;
+            var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
             var parameters = IdentitySqlParameters.Create(("RoleIds", new[] { roleId }), ("MemberLimit", maximumMembersPerRole));
             var statement = mysql ? WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIdsMySql
                 : WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIds;

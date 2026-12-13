@@ -16,7 +16,7 @@ internal static class AiKnowledgeMetadataSourceSql
     internal static SqlStatement For(DatabaseProvider provider, bool tenant) => provider switch
     {
         DatabaseProvider.SqlServer => tenant ? SqlServerTenant : SqlServerHost,
-        DatabaseProvider.MySql => tenant ? MySqlTenant : MySqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => tenant ? MySqlTenant : MySqlHost,
         _ => throw new InvalidOperationException("Unsupported knowledge metadata provider.")
     };
 }

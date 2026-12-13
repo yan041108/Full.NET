@@ -75,7 +75,7 @@ internal sealed class AiKnowledgeIndexGrantService(AiKnowledgeIndexGrantStore gr
         p["AfterId"] = afterId ?? new Guid("00000000-0000-0000-0000-000000000001");
         var sql = database.Value.Provider == DatabaseProvider.SqlServer
             ? grants.IsTenant ? AiKnowledgeIndexGrantSql.ListSqlServerTenant : AiKnowledgeIndexGrantSql.ListSqlServerHost
-            : database.Value.Provider == DatabaseProvider.MySql
+            : database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? grants.IsTenant ? AiKnowledgeIndexGrantSql.ListMySqlTenant : AiKnowledgeIndexGrantSql.ListMySqlHost
                 : throw new InvalidOperationException("Unsupported knowledge grant provider.");
         var rows = await query.QueryAsync<AiKnowledgeIndexGrantRecord>(sql, p, token).ConfigureAwait(false);

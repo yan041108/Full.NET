@@ -33,6 +33,8 @@ public static class DatabaseTableCatalogReader
         {
             DatabaseMetadataProvider.SqlServer =>
                 DatabaseCatalogQueries.ListTablesSqlServer,
+            DatabaseMetadataProvider.Oracle => DatabaseCatalogQueries.ListTablesOracle,
+            DatabaseMetadataProvider.PostgreSql => DatabaseCatalogQueries.ListTablesPostgreSql,
             DatabaseMetadataProvider.MySql =>
                 DatabaseCatalogQueries.ListTablesMySql,
             _ => throw new ArgumentOutOfRangeException(

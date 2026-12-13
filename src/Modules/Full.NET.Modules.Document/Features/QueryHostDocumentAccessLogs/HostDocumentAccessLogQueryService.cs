@@ -27,7 +27,7 @@ internal sealed class HostDocumentAccessLogQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentAccessLogSql.PageSqlServer,
-            DatabaseProvider.MySql => DocumentAccessLogSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentAccessLogSql.PageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 

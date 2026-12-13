@@ -33,7 +33,7 @@ internal sealed class HostApiKeyQueryService(
             DatabaseProvider.SqlServer => (
                 ApiKeySql.CountHostApiKeysSqlServer,
                 ApiKeySql.ListHostApiKeysSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 ApiKeySql.CountHostApiKeysMySql,
                 ApiKeySql.ListHostApiKeysMySql),
             _ => throw new InvalidOperationException(

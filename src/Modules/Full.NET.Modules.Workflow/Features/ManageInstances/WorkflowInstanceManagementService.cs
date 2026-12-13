@@ -570,7 +570,7 @@ internal sealed partial class WorkflowInstanceManagementService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowSql.ListExecutionLogsSqlServer,
-            DatabaseProvider.MySql => WorkflowSql.ListExecutionLogsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.ListExecutionLogsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };
@@ -753,9 +753,9 @@ internal sealed partial class WorkflowInstanceManagementService(
         var relativeTimerStatement = (actionKey, databaseOptions.Value.Provider) switch
         {
             ("pause", DatabaseProvider.SqlServer) => WorkflowDelaySql.PauseRelativeSqlServer,
-            ("pause", DatabaseProvider.MySql) => WorkflowDelaySql.PauseRelativeMySql,
+            ("pause", DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => WorkflowDelaySql.PauseRelativeMySql,
             ("resume", DatabaseProvider.SqlServer) => WorkflowDelaySql.ResumeRelativeSqlServer,
-            ("resume", DatabaseProvider.MySql) => WorkflowDelaySql.ResumeRelativeMySql,
+            ("resume", DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => WorkflowDelaySql.ResumeRelativeMySql,
             _ => throw new InvalidOperationException("Unsupported workflow lifecycle or database provider."),
         };
         await commandExecutor.ExecuteAsync(relativeTimerStatement,

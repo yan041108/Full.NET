@@ -111,7 +111,7 @@ internal sealed class EnterpriseRequestDeliveryService(IQueryExecutor queries, I
         {
             var p = P(("RequestId", requestId), ("RequestedVersion", version), ("RequestKey", key), ("Kind", kind),
                 ("ActorUserId", binding.UserId), ("Now", clock.UtcNow));
-            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider == DatabaseProvider.MySql
+            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? EnterpriseRequestDeliverySql.LockParentMySql : EnterpriseRequestDeliverySql.LockParentSqlServer, p, local).ConfigureAwait(false) == 0)
                 return Failure<Guid>("enterprise_request.delivery_version_conflict");
             var previous = await queries.QuerySingleOrDefaultAsync<EnterpriseRequestDeliveryRecord>(EnterpriseRequestDeliverySql.FindKey, p, local).ConfigureAwait(false);
@@ -158,7 +158,7 @@ internal sealed class EnterpriseRequestDeliveryService(IQueryExecutor queries, I
         page = Math.Max(1, page); size = Math.Clamp(size, 1, 100);
         var p = P(("RequestId", requestId), ("Kind", kind), ("ActorUserId", user), ("Offset", (long)(page - 1) * size), ("Take", size));
         var count = await queries.QuerySingleOrDefaultAsync<long>(EnterpriseRequestDeliverySql.CountRequest, p, token).ConfigureAwait(false);
-        var rows = await queries.QueryAsync<EnterpriseRequestDeliveryRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var rows = await queries.QueryAsync<EnterpriseRequestDeliveryRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? EnterpriseRequestDeliverySql.ListRequestMySql : EnterpriseRequestDeliverySql.ListRequestSqlServer, p, token).ConfigureAwait(false);
         return new(rows, page, size, count);
     }
@@ -178,7 +178,7 @@ internal sealed class EnterpriseRequestDeliveryService(IQueryExecutor queries, I
         {
             var p = P(("Id", id), ("RequestId", requestId), ("RequestedVersion", request.RequestVersion),
                 ("Version", request.AttachmentVersion), ("ActorUserId", binding.UserId), ("Now", clock.UtcNow));
-            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider == DatabaseProvider.MySql
+            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? EnterpriseRequestDeliverySql.LockParentMySql : EnterpriseRequestDeliverySql.LockParentSqlServer, p, local).ConfigureAwait(false) == 0)
                 return Failure<bool>("enterprise_request.delivery_version_conflict");
             if (await commands.ExecuteAsync(EnterpriseRequestDeliverySql.TouchParent, p, local).ConfigureAwait(false) != 1

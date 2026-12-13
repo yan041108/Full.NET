@@ -33,7 +33,7 @@ internal sealed class ImportExportTaskQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => ImportExportTaskSql.PageSqlServer,
-            DatabaseProvider.MySql => ImportExportTaskSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ImportExportTaskSql.PageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 
@@ -98,7 +98,7 @@ internal sealed class ImportExportTaskQueryService(
         pageSize = Math.Clamp(pageSize, 1, 100);
         var rows = await queryExecutor.QueryAsync<ImportExportTaskListRecord>(databaseOptions.Value.Provider switch
             {
-                DatabaseProvider.MySql => before is null ? ImportExportTaskSql.MineFirstMySql : ImportExportTaskSql.MineAfterMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => before is null ? ImportExportTaskSql.MineFirstMySql : ImportExportTaskSql.MineAfterMySql,
                 DatabaseProvider.SqlServer => before is null ? ImportExportTaskSql.MineFirstSqlServer : ImportExportTaskSql.MineAfterSqlServer,
                 _ => throw new InvalidOperationException("Unsupported database provider."),
             },

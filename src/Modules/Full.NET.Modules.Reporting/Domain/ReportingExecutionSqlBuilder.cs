@@ -60,6 +60,15 @@ internal static class ReportingExecutionSqlBuilder
             return (sql, parameters);
         }
 
+        if (providerKey is ReportingDataSourceProviderKeys.PostgreSql or ReportingDataSourceProviderKeys.Oracle)
+        {
+            var capped = ReportingQueryPortCatalog.ResolveSql(queryPortKey, providerKey);
+            var pagination = providerKey == ReportingDataSourceProviderKeys.Oracle
+                ? "OFFSET :Offset ROWS FETCH NEXT :PageSize ROWS ONLY"
+                : "LIMIT @PageSize OFFSET @Offset";
+            return ($"SELECT * FROM ({capped}) reporting_q ORDER BY \"{orderByColumn}\" {pagination}", parameters);
+        }
+
         throw new InvalidOperationException($"Provider '{providerKey}' is not supported.");
     }
 

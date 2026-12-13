@@ -339,7 +339,7 @@ internal sealed partial class WorkflowTodoDetailQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowSql.FindApprovalTallyByStepSqlServer,
-            DatabaseProvider.MySql => WorkflowSql.FindApprovalTallyByStepMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.FindApprovalTallyByStepMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };
@@ -347,7 +347,7 @@ internal sealed partial class WorkflowTodoDetailQueryService(
     private SqlStatement GroupTallyStatement => databaseOptions.Value.Provider switch
     {
         DatabaseProvider.SqlServer => WorkflowGroupApprovalSql.TallyGroupsSqlServer,
-        DatabaseProvider.MySql => WorkflowGroupApprovalSql.TallyGroupsMySql,
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowGroupApprovalSql.TallyGroupsMySql,
         _ => throw new InvalidOperationException("Unsupported workflow database provider."),
     };
 

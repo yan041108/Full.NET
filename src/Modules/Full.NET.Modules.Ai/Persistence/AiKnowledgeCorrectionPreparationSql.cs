@@ -23,7 +23,7 @@ internal static class AiKnowledgeCorrectionPreparationSql
     private static readonly SqlStatement ActiveSqlServerTenant = new("ai.knowledge_correction_preparation.active_sqlserver_tenant", "SELECT TOP (33) " + Columns + Active + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement ActiveMySqlHost = new("ai.knowledge_correction_preparation.active_mysql_host", "SELECT " + Columns + Active + Host + " LIMIT 33", SqlDataScope.HostOnly);
     private static readonly SqlStatement ActiveMySqlTenant = new("ai.knowledge_correction_preparation.active_mysql_tenant", "SELECT " + Columns + Active + Tenant + " LIMIT 33", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ActiveFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement ActiveFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? ActiveMySqlTenant : ActiveMySqlHost : scoped ? ActiveSqlServerTenant : ActiveSqlServerHost;
     private const string Latest = " FROM " + Table + " AS task" + Root + " WHERE 1=1" + Binding;
     private const string LatestOrder = " ORDER BY task.CreatedAtUtc DESC,task.Id DESC";
@@ -31,7 +31,7 @@ internal static class AiKnowledgeCorrectionPreparationSql
     private static readonly SqlStatement LatestSqlServerTenant = new("ai.knowledge_correction_preparation.latest_sqlserver_tenant", "SELECT TOP (1) " + Columns + Latest + Tenant + LatestOrder, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement LatestMySqlHost = new("ai.knowledge_correction_preparation.latest_mysql_host", "SELECT " + Columns + Latest + Host + LatestOrder + " LIMIT 1", SqlDataScope.HostOnly);
     private static readonly SqlStatement LatestMySqlTenant = new("ai.knowledge_correction_preparation.latest_mysql_tenant", "SELECT " + Columns + Latest + Tenant + LatestOrder + " LIMIT 1", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement LatestFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement LatestFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? LatestMySqlTenant : LatestMySqlHost : scoped ? LatestSqlServerTenant : LatestSqlServerHost;
     private const string Candidates = " FROM " + Table + " AS task" + Root + " WHERE task.StateKey='queued' OR (task.StateKey='running' AND task.LeaseExpiresAtUtc<=@Now) ORDER BY task.CreatedAtUtc,task.Id";
     private const string CandidateColumns = "task.Id,task.VersionId,knowledge.Id AS KnowledgeBaseId,document.Id AS DocumentId,knowledge.OwnerUserId,knowledge.TenantId,task.DocumentVersion,version.ContentType";

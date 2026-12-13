@@ -25,7 +25,7 @@ internal sealed class WebhookEventEnqueueService(
         CancellationToken cancellationToken = default)
     {
         var subscriptions = await queryExecutor.QueryAsync<Guid>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? WebhookDeliverySql.ListTargetIdsMySql : WebhookDeliverySql.ListTargetIdsSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? WebhookDeliverySql.ListTargetIdsMySql : WebhookDeliverySql.ListTargetIdsSqlServer,
                 WebhookSqlParameters.Create(
                     ("TenantId", tenantId),
                     ("EventType", eventType)),
@@ -43,7 +43,7 @@ internal sealed class WebhookEventEnqueueService(
         var payloadDigest = Delivery.WebhookSignatureHelper.ComputePayloadDigest(payloadBody);
         var now = clock.UtcNow;
         var rows = subscriptions.Select(subscriptionId => new WebhookDeliveryInsertRow(idGenerator.NewId(), subscriptionId)).ToArray();
-        await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+        await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? WebhookDeliverySql.InsertDeliveryBatchMySql : WebhookDeliverySql.InsertDeliveryBatchSqlServer,
             WebhookSqlParameters.Create(("Rows", JsonSerializer.Serialize(rows,
                     WebhooksJsonSerializerContext.Default.WebhookDeliveryInsertRowArray)),

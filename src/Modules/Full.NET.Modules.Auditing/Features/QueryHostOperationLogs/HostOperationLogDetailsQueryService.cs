@@ -24,7 +24,7 @@ internal sealed class HostOperationLogDetailsQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => OperationLogSql.FindDetailsSqlServer,
-            DatabaseProvider.MySql => OperationLogSql.FindDetailsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OperationLogSql.FindDetailsMySql,
             _ => throw new NotSupportedException("The configured database provider is not supported."),
         };
         var row = await queryExecutor.QuerySingleOrDefaultAsync<DetailRow>(

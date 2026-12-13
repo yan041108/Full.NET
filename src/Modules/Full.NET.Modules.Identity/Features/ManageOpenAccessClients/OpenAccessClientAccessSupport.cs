@@ -115,7 +115,7 @@ internal sealed class OpenAccessClientAccessSupport(
         var statement = provider switch
         {
             DatabaseProvider.SqlServer => OpenAccessClientObservabilitySql.CountTodayUsageSqlServer,
-            DatabaseProvider.MySql => OpenAccessClientObservabilitySql.CountTodayUsageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OpenAccessClientObservabilitySql.CountTodayUsageMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

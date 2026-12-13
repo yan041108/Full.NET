@@ -44,7 +44,7 @@ internal sealed class HostOperationLogQueryService(
                 filter.HttpMethod is not null,
                 filter.Succeeded is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql => OperationLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OperationLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

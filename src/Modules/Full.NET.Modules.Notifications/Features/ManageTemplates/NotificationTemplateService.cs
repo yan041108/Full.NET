@@ -436,7 +436,7 @@ internal sealed class NotificationTemplateService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => NotificationPlatformSql.ListForScopeSqlServer,
-            DatabaseProvider.MySql => NotificationPlatformSql.ListForScopeMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationPlatformSql.ListForScopeMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

@@ -44,7 +44,7 @@ internal sealed class HostAccessLogQueryService(
                 filter.HttpMethod is not null,
                 filter.StatusCode is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql => AccessLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AccessLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -126,7 +126,7 @@ internal sealed class HostAccessLogQueryService(
                 filter.HttpMethod is not null,
                 filter.StatusCode is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql => boundary is null
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => boundary is null
                 ? AccessLogSql.CursorListFirstMySql
                 : AccessLogSql.CursorListAfterMySql,
             _ => throw new InvalidOperationException(

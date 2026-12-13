@@ -70,6 +70,68 @@ internal static class CrudMigrationTemplateGenerator
             """);
     }
 
+    /// <summary>生成 PostgreSQL 和 Oracle 的可重入建表草案，单独创建索引以支持 DDL 中断恢复。</summary>
+    internal static string GenerateAdditional(FullNetCrudSchema schema, DatabaseMetadataProvider provider)
+    {
+        EnsureExplicitScope(schema);
+        var oracle = provider == DatabaseMetadataProvider.Oracle;
+        var table = schema.DatabaseTableName;
+        var idType = oracle ? "RAW(16)" : "uuid";
+        var pk = DatabaseObjectNameBuilder.Build($"PK_{table}");
+        var sql = new StringBuilder();
+        sql.AppendLine($"-- Full.NET 生成的 {provider} 迁移草案。部署前请评审列定义、索引和恢复策略。");
+        sql.AppendLine($"CREATE TABLE IF NOT EXISTS {table}");
+        sql.AppendLine("(");
+        foreach (var column in schema.Columns)
+        {
+            var type = column.ScalarType switch
+            {
+                FullNetScalarType.Uuid => idType,
+                FullNetScalarType.Boolean => oracle ? "NUMBER(3)" : "smallint",
+                FullNetScalarType.DateTimeUtc => oracle ? "TIMESTAMP(6)" : "timestamptz(6)",
+                FullNetScalarType.Int32 => oracle ? "NUMBER(10)" : "integer",
+                FullNetScalarType.Int64 => oracle ? "NUMBER(19)" : "bigint",
+                FullNetScalarType.Decimal => $"decimal({column.NumericPrecision}, {column.NumericScale})",
+                FullNetScalarType.String when !oracle => $"varchar({column.MaxLength})",
+                FullNetScalarType.String => column.MaxLength > 4000 ? "CLOB" : $"VARCHAR2({column.MaxLength} CHAR)",
+                _ => throw new NotSupportedException("无法生成迁移字段。")
+            };
+            var nullable = column.IsNullable ? "NULL" : "NOT NULL";
+            var check = column.ScalarType == FullNetScalarType.Boolean ? $" CHECK ({column.DatabaseName} IN (0,1))" : "";
+            sql.AppendLine($"    {column.DatabaseName} {type} {nullable}{check},");
+        }
+        sql.AppendLine($"    CONSTRAINT {pk} PRIMARY KEY (Id)");
+        sql.AppendLine(");");
+        if (schema.IsTenantScoped)
+            sql.AppendLine($"CREATE INDEX IF NOT EXISTS {TenantIndexName(schema)} ON {table} (TenantId, Id);");
+        foreach (var key in CrudUniqueKeyGenerator.Keys(schema))
+        {
+            // Oracle 复合索引中只有部分列为 NULL 时仍参与唯一性检查，必须将整组同时置空。
+            var nullable = key.Where(name => schema.Columns.Single(c => c.DatabaseName == name).IsNullable).ToArray();
+            var condition = string.Join(" AND ", nullable.Select(name => $"{name} IS NOT NULL"));
+            var fields = key.Select(name => oracle && nullable.Length != 0 ? $"CASE WHEN {condition} THEN {name} END" : name);
+            sql.AppendLine($"CREATE UNIQUE INDEX IF NOT EXISTS {CrudUniqueKeyGenerator.Name(schema, key)} ON {table} ({string.Join(", ", fields)});");
+        }
+        if (schema.Scene == FullNetCrudScene.Tree)
+        {
+            var guard = CrudTreeGenerator.Table(schema);
+            var key = DatabaseObjectNameBuilder.Build($"PK_{guard}");
+            sql.AppendLine($"CREATE TABLE IF NOT EXISTS {guard} (");
+            sql.AppendLine($"    Id {idType} NOT NULL,");
+            if (schema.IsTenantScoped)
+            {
+                var unique = DatabaseObjectNameBuilder.Build($"UX_{guard}_TenantId");
+                sql.AppendLine($"    TenantId {idType} NOT NULL,");
+                sql.AppendLine($"    CONSTRAINT {unique} UNIQUE (TenantId),");
+            }
+            sql.AppendLine($"    CONSTRAINT {key} PRIMARY KEY (Id)");
+            sql.AppendLine(");");
+        }
+        if (CrudAggregateGenerator.Enabled(schema))
+            sql.Append(GenerateAdditional(CrudAggregateGenerator.Detail(schema), provider));
+        return Normalize(sql.ToString());
+    }
+
     /// <summary>生成采用现有共享数据库夹具的最小双 Provider 集成测试草案。</summary>
     internal static string GenerateIntegrationTest(FullNetCrudSchema schema)
     {

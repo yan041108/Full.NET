@@ -27,21 +27,21 @@ internal sealed class HostDocumentStatisticsQueryService(
         var summaryStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.StatisticsSummarySqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.StatisticsSummaryMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsSummaryMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 
         var byTypeStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.StatisticsByTypeSqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.StatisticsByTypeMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsByTypeMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 
         var shareCountStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.StatisticsShareCountSqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.StatisticsShareCountMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsShareCountMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 

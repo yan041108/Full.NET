@@ -70,7 +70,7 @@ internal static class AiPromptSql
     internal static SqlStatement PublishFor(bool tenant) => tenant ? PublishTenant : PublishHost;
     internal static SqlStatement DeactivateFor(bool tenant) => tenant ? DeactivateTenant : DeactivateHost;
     internal static SqlStatement MarkFor(bool tenant) => tenant ? MarkTenant : MarkHost;
-    internal static SqlStatement LockFor(DatabaseProvider provider,bool tenant) => provider==DatabaseProvider.MySql ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
+    internal static SqlStatement LockFor(DatabaseProvider provider,bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
     internal static SqlStatement ListFor(DatabaseProvider provider,bool tenant,bool versions,bool count) => (provider,tenant,versions,count) switch
     {
         (DatabaseProvider.SqlServer,false,false,false) => ListHeadsSqlServerHost,
@@ -81,14 +81,14 @@ internal static class AiPromptSql
         (DatabaseProvider.SqlServer,true,false,true) => CountHeadsSqlServerTenant,
         (DatabaseProvider.SqlServer,true,true,false) => ListVersionsSqlServerTenant,
         (DatabaseProvider.SqlServer,true,true,true) => CountVersionsSqlServerTenant,
-        (DatabaseProvider.MySql,false,false,false) => ListHeadsMySqlHost,
-        (DatabaseProvider.MySql,false,false,true) => CountHeadsMySqlHost,
-        (DatabaseProvider.MySql,false,true,false) => ListVersionsMySqlHost,
-        (DatabaseProvider.MySql,false,true,true) => CountVersionsMySqlHost,
-        (DatabaseProvider.MySql,true,false,false) => ListHeadsMySqlTenant,
-        (DatabaseProvider.MySql,true,false,true) => CountHeadsMySqlTenant,
-        (DatabaseProvider.MySql,true,true,false) => ListVersionsMySqlTenant,
-        (DatabaseProvider.MySql,true,true,true) => CountVersionsMySqlTenant,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,false,false,false) => ListHeadsMySqlHost,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,false,false,true) => CountHeadsMySqlHost,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,false,true,false) => ListVersionsMySqlHost,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,false,true,true) => CountVersionsMySqlHost,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,true,false,false) => ListHeadsMySqlTenant,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,true,false,true) => CountHeadsMySqlTenant,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,true,true,false) => ListVersionsMySqlTenant,
+        (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,true,true,true) => CountVersionsMySqlTenant,
         _ => throw new InvalidOperationException("Unsupported database provider.")
     };
 }

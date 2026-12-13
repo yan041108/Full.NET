@@ -20,7 +20,7 @@ public sealed class SqlLogTimelineReader(
         var statement = options.Value.Provider switch
         {
             DatabaseProvider.SqlServer => sqlServer,
-            DatabaseProvider.MySql => mySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => mySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var rows = await queries.QueryAsync<LogTimelineRow>(statement, new Dictionary<string, object?>

@@ -20,7 +20,11 @@ internal static partial class DiagnoseCommand
 
         try
         {
-            if (provider == DiagnosticDatabaseProvider.SqlServer)
+            if (provider is DiagnosticDatabaseProvider.PostgreSql or DiagnosticDatabaseProvider.Oracle)
+            {
+                using var connection = Full.NET.Data.Providers.RelationalProvider.Create((DatabaseProvider)provider, connectionString, true);
+            }
+            else if (provider == DiagnosticDatabaseProvider.SqlServer)
             {
                 // 与真实工厂一样只构造未打开连接，保留 SQL Server 对重复键最终值的解析语义。
                 using var connection = new SqlConnection(connectionString);

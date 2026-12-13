@@ -153,7 +153,7 @@ internal sealed class HostAnnouncementReadStatsQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AnnouncementReadReceiptSql.ListReceiptsByAnnouncementSqlServer,
-            DatabaseProvider.MySql => AnnouncementReadReceiptSql.ListReceiptsByAnnouncementMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AnnouncementReadReceiptSql.ListReceiptsByAnnouncementMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

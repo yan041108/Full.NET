@@ -34,7 +34,9 @@
       "datatype": "choice",
       "choices": [
         { "choice": "sqlserver", "description": "Microsoft SQL Server" },
-        { "choice": "mysql", "description": "MySQL" }
+        { "choice": "mysql", "description": "MySQL" },
+        { "choice": "postgresql", "description": "PostgreSQL" },
+        { "choice": "oracle", "description": "Oracle" }
       ],
       "defaultValue": "sqlserver",
       "replaces": "sqlserver",

@@ -19,7 +19,7 @@ internal sealed partial class WorkflowFormAttachmentAccessService
             return Failure(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         var statement = databaseOptions.Value.Provider switch {
             DatabaseProvider.SqlServer => WorkflowFormSubmissionAttachmentSql.ReadTodoViewSqlServer,
-            DatabaseProvider.MySql => WorkflowFormSubmissionAttachmentSql.ReadTodoViewMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowFormSubmissionAttachmentSql.ReadTodoViewMySql,
             _ => throw new InvalidOperationException("Unsupported workflow database provider.") };
         var view = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoAttachmentReadViewRecord>(statement,
             WorkflowSqlParameters.Create(("TodoId", todoId), ("ActorUserId", actor), ("TenantScopeKey", scope)), token).ConfigureAwait(false);

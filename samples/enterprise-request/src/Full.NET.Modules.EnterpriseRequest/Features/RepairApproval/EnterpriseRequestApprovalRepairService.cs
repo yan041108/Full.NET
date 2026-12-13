@@ -61,7 +61,7 @@ internal sealed class EnterpriseRequestApprovalRepairService(
         {
             var lockSql = databaseOptions.Value.Provider switch {
                 DatabaseProvider.SqlServer => EnterpriseRequestApprovalRepairSql.LockParentSqlServer,
-                DatabaseProvider.MySql => EnterpriseRequestApprovalRepairSql.LockParentMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => EnterpriseRequestApprovalRepairSql.LockParentMySql,
                 _ => throw new InvalidOperationException("Unsupported database provider.")
             };
             if (await queries.QuerySingleOrDefaultAsync<Guid?>(lockSql,

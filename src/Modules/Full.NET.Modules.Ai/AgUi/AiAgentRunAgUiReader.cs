@@ -80,7 +80,7 @@ internal sealed class AiAgentRunAgUiReader(
             return [];
         }
 
-        var statement = database.Value.Provider == DatabaseProvider.MySql
+        var statement = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentEventSql.ListAfterSequenceMySql
             : AiAgentEventSql.ListAfterSequenceSqlServer;
         var rows = await queries.QueryAsync<AiAgentEventRecord>(
@@ -100,7 +100,7 @@ internal sealed class AiAgentRunAgUiReader(
         string scopeKey,
         CancellationToken cancellationToken = default)
     {
-        var budgetStatement = database.Value.Provider == DatabaseProvider.MySql
+        var budgetStatement = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? AiAgentEventSql.FindBudgetByRunMySql
             : AiAgentEventSql.FindBudgetByRunSqlServer;
         var budget = await queries.QuerySingleOrDefaultAsync<AiAgentRunBudgetSummaryRecord>(

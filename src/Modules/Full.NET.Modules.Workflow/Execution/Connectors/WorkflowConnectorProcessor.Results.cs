@@ -1,4 +1,4 @@
-using System.Data.Common;
+using Full.NET.Data.Abstractions;
 using Full.NET.Abstractions.Observability;
 using Full.NET.Abstractions.Results;
 using Full.NET.Modules.Workflow.Domain;
@@ -40,7 +40,7 @@ internal sealed partial class WorkflowConnectorProcessor
                 }, token).ConfigureAwait(false);
                 if (received.IsSuccess) return;
             }
-            catch (DbException) when (attempt < 2) { }
+            catch (Exception exception) when (attempt < 2 && DataCommandException.IsProviderException(exception)) { }
         }
         // 不能因实例修订持续竞争丢掉原响应；此回退只追加原尝试，不写活动头或推进实例。
         await transaction.ExecuteResultAsync(async inner =>

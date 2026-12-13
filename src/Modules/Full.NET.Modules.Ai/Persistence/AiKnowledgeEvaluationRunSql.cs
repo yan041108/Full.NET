@@ -9,7 +9,7 @@ internal static class AiKnowledgeEvaluationRunSql
     private const string RunColumns="run.Id,run.KnowledgeBaseId,run.TenantId,run.StrategyId,run.StrategyRevisionId,run.CreatedById,run.SessionId,run.RequestKey,run.RequestHash,run.PlanJson,run.PlanHash,run.Version,run.CreatedAtUtc";
     private const string CaseColumns="c.Id,c.RunId,c.SampleId,c.Sequence,c.Version,c.StateKey,c.ReasonCode,c.ExecutionToken,c.CloseRequestKey,c.CloseRequestHash,c.RequestKey,c.RequestHash,c.ResultJson,c.ResultHash,c.DurationMs,c.StartedAtUtc,c.FinishedAtUtc,c.ReviewId,review.BaselineSupports,review.CandidateSupports,c.CreatedAtUtc";
     private static readonly IReadOnlyDictionary<(bool Mysql,bool Scoped,string Purpose),SqlStatement> Statements=Build();
-    internal static SqlStatement For(DatabaseProvider provider,bool scoped,string purpose)=>Statements[(provider==DatabaseProvider.MySql,scoped,purpose)];
+    internal static SqlStatement For(DatabaseProvider provider,bool scoped,string purpose)=>Statements[(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle,scoped,purpose)];
     private static IReadOnlyDictionary<(bool,bool,string),SqlStatement> Build()
     {
         var map=new Dictionary<(bool,bool,string),SqlStatement>();

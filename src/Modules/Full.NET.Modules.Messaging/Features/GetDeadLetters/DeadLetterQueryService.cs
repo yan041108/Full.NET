@@ -54,7 +54,7 @@ internal sealed class DeadLetterQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => MessagingOperationsSql.ListDeadLettersSqlServer,
-            DatabaseProvider.MySql => MessagingOperationsSql.ListDeadLettersMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MessagingOperationsSql.ListDeadLettersMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

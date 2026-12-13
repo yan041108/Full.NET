@@ -79,7 +79,7 @@ internal sealed class DapperIntegrationEventInbox(
         var statement = _databaseOptions.Provider switch
         {
             DatabaseProvider.SqlServer => InboxBatchPrecheckSql.SqlServer,
-            DatabaseProvider.MySql => InboxBatchPrecheckSql.MySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxBatchPrecheckSql.MySql,
             _ => throw new NotSupportedException(
                 $"Database provider '{_databaseOptions.Provider}' is not supported."),
         };
@@ -137,7 +137,7 @@ internal sealed class DapperIntegrationEventInbox(
         var claimStatement = _databaseOptions.Provider switch
         {
             DatabaseProvider.SqlServer => InboxSql.ClaimSqlServer,
-            DatabaseProvider.MySql => InboxSql.ClaimMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxSql.ClaimMySql,
             _ => throw new NotSupportedException(
                 $"Database provider '{_databaseOptions.Provider}' is not supported."),
         };

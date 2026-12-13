@@ -93,7 +93,7 @@ internal sealed class CodeGenerationRunQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => CodeGenerationRunSql.PageSqlServer,
-            DatabaseProvider.MySql => CodeGenerationRunSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => CodeGenerationRunSql.PageMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

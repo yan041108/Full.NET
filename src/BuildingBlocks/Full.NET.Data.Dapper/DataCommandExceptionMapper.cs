@@ -35,6 +35,7 @@ internal static class DataCommandExceptionMapper
 
     private static bool IsCancellationCandidate(Exception exception)
     {
+        if (Full.NET.Data.Providers.RelationalProvider.IsCancellation(exception)) return true;
         if (exception is MySqlException mySqlException)
         {
             return mySqlException.ErrorCode == MySqlErrorCode.QueryInterrupted;
@@ -69,7 +70,7 @@ internal static class DataCommandExceptionMapper
         {
             SqlException sqlException => ClassifySqlServer(sqlException.Number),
             MySqlException mySqlException => ClassifyMySql(mySqlException.ErrorCode),
-            _ => null,
+            _ => Full.NET.Data.Providers.RelationalProvider.Classify(exception),
         };
         if (kind is not null)
         {

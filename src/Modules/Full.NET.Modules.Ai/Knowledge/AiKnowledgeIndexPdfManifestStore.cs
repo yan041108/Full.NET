@@ -36,7 +36,7 @@ internal sealed class AiKnowledgeIndexPdfManifestStore(IQueryExecutor query, ICo
             {
                 cancellation.ThrowIfCancellationRequested(); parameters["Now"] = clock.UtcNow;
                 if (state.Source.LeaseExpiresAtUtc <= clock.UtcNow) return false;
-                var statement = database?.Value.Provider == DatabaseProvider.MySql
+                var statement = database?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? (tasks.IsTenant ? AiKnowledgeIndexTextManifestSql.InsertTenant : AiKnowledgeIndexTextManifestSql.InsertHost)
                     : (tasks.IsTenant ? AiKnowledgeIndexTextManifestSql.InsertSqlServerTenant : AiKnowledgeIndexTextManifestSql.InsertSqlServerHost);
                 var count = await command.ExecuteAsync(statement,

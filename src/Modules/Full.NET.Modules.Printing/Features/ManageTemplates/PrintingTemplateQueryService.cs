@@ -34,7 +34,7 @@ internal sealed class PrintingTemplateQueryService(IQueryExecutor queryExecutor,
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(PrintingTemplateSql.CountTemplates,
             parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<PrintingTemplateRecord>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? PrintingTemplateSql.ListTemplateSummariesMySql : PrintingTemplateSql.ListTemplateSummariesSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? PrintingTemplateSql.ListTemplateSummariesMySql : PrintingTemplateSql.ListTemplateSummariesSqlServer,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -55,7 +55,7 @@ internal sealed class PrintingTemplateQueryService(IQueryExecutor queryExecutor,
             parameters, cancellationToken).ConfigureAwait(false);
 
         var rows = await queryExecutor.QueryAsync<PrintingTemplateVersionRecord>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? PrintingTemplateSql.ListVersionSummariesMySql : PrintingTemplateSql.ListVersionSummariesSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? PrintingTemplateSql.ListVersionSummariesMySql : PrintingTemplateSql.ListVersionSummariesSqlServer,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);

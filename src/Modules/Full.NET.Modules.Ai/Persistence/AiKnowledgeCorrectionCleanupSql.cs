@@ -45,8 +45,8 @@ internal static class AiKnowledgeCorrectionCleanupSql
     internal static readonly SqlStatement MarkRevisionTenant = new("ai.knowledge_correction_cleanup.mark_revision_tenant", Revision(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement EraseRevisionHost = new("ai.knowledge_correction_cleanup.erase_revision_host", Revision(true, false), SqlDataScope.HostOnly);
     internal static readonly SqlStatement EraseRevisionTenant = new("ai.knowledge_correction_cleanup.erase_revision_tenant", Revision(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement LockFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement LockFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? LockMySqlTenant : LockMySqlHost : scoped ? LockSqlServerTenant : LockSqlServerHost;
-    internal static SqlStatement RevisionsFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.MySql
+    internal static SqlStatement RevisionsFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? RevisionsMySqlTenant : RevisionsMySqlHost : scoped ? RevisionsSqlServerTenant : RevisionsSqlServerHost;
 }

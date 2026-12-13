@@ -40,7 +40,7 @@ internal sealed class NotificationQuotaService(
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationPlatformSql.ListQuotaPoliciesMySql
             : NotificationPlatformSql.ListQuotaPoliciesSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationQuotaPolicyRecord>(
@@ -79,7 +79,7 @@ internal sealed class NotificationQuotaService(
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
         var rows = await queryExecutor.QueryAsync<NotificationQuotaOutstandingRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? NotificationPlatformSql.CountQuotaOutstandingByScope
                     : NotificationPlatformSql.CountQuotaOutstandingByScopeSqlServer,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),

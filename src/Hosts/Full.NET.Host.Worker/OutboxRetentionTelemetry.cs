@@ -77,5 +77,12 @@ internal static class OutboxRetentionTelemetry
         DatabaseProvider provider) =>
         new(
             "provider",
-            provider == DatabaseProvider.SqlServer ? "sql_server" : "my_sql");
+            provider switch
+            {
+                DatabaseProvider.SqlServer => "sql_server",
+                DatabaseProvider.MySql => "my_sql",
+                DatabaseProvider.PostgreSql => "postgresql",
+                DatabaseProvider.Oracle => "oracle",
+                _ => throw new ArgumentOutOfRangeException(nameof(provider))
+            });
 }

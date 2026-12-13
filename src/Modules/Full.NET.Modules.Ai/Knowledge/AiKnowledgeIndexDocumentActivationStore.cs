@@ -319,7 +319,7 @@ internal sealed class AiKnowledgeIndexDocumentActivationStore(IQueryExecutor que
     }
     private SqlStatement Choose(SqlStatement host, SqlStatement scoped) => tasks.IsTenant ? scoped : host;
     private SqlStatement Choose(SqlStatement serverHost, SqlStatement serverTenant, SqlStatement mysqlHost, SqlStatement mysqlTenant) =>
-        database.Value.Provider == DatabaseProvider.MySql ? Choose(mysqlHost, mysqlTenant) : Choose(serverHost, serverTenant);
+        database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? Choose(mysqlHost, mysqlTenant) : Choose(serverHost, serverTenant);
     // 仅事务外纯读取可以放弃迟到结果；所有事务及命令必须由原调用者等待。
     private async Task<T> ReadAuthorityAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
     { token.ThrowIfCancellationRequested(); NoTransaction(); var result = await AiKnowledgeIndexPdfAuthorityBoundary.RunAsync(action, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); NoTransaction(); return result; }

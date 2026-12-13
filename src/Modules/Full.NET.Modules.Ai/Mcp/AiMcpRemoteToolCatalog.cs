@@ -55,7 +55,7 @@ internal sealed class AiMcpRemoteToolCatalog(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AiMcpRemoteSql.ListExecutableToolsSqlServer,
-            DatabaseProvider.MySql => AiMcpRemoteSql.ListExecutableToolsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiMcpRemoteSql.ListExecutableToolsMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var rows = await queryExecutor.QueryAsync<AiMcpRemoteToolRecord>(

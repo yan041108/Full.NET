@@ -4,17 +4,17 @@ using Full.NET.Data.CodeGeneration.Naming;
 namespace Full.NET.Data.CodeGeneration.Schema;
 
 /// <summary>
-/// 根据只读目录列元数据生成双库 DbUp 迁移草案文本，不执行 DDL。
+/// 根据只读目录列元数据生成四库 DbUp 迁移草案文本，不执行 DDL。
 /// </summary>
 public static class CatalogMigrationDraftGenerator
 {
     /// <summary>
-    /// 根据源 Provider 的 INFORMATION_SCHEMA 列快照生成 SQL Server 与 MySQL 建表草案。
+    /// 根据源 Provider 的 INFORMATION_SCHEMA 列快照生成 四库建表草案。
     /// </summary>
     /// <param name="tableName">物理表名，必须为安全 ASCII 标识符。</param>
     /// <param name="sourceProvider">列元数据来源的数据库方言。</param>
     /// <param name="columns">按序数排序的原始列元数据。</param>
-    /// <returns>双库草案文本与跨方言映射警告。</returns>
+    /// <returns>四库草案文本与跨方言映射警告。</returns>
     public static CatalogMigrationDraftResult Generate(
         string tableName,
         DatabaseMetadataProvider sourceProvider,
@@ -53,6 +53,8 @@ public static class CatalogMigrationDraftGenerator
         return new CatalogMigrationDraftResult(
             sqlServerDraft,
             mySqlDraft,
+            RenderMappedDraft(tableName, ordered, sourceProvider, DatabaseMetadataProvider.PostgreSql, warnings),
+            RenderMappedDraft(tableName, ordered, sourceProvider, DatabaseMetadataProvider.Oracle, warnings),
             warnings
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(warning => warning, StringComparer.Ordinal)
@@ -113,6 +115,13 @@ public static class CatalogMigrationDraftGenerator
             .ToArray();
         warnings.Add(
             $"草案由 {sourceProvider} 元数据映射生成 {targetProvider} 类型，提交前必须人工复核。");
+        if (targetProvider is DatabaseMetadataProvider.PostgreSql or DatabaseMetadataProvider.Oracle)
+        {
+            var key = mappedColumns.Any(column => column.Name.Equals("Id", StringComparison.OrdinalIgnoreCase))
+                ? $",\n    CONSTRAINT {DatabaseObjectNameBuilder.Build($"PK_{tableName}")} PRIMARY KEY (Id)" : string.Empty;
+            return Normalize($"-- Full.NET 目录迁移草案（{targetProvider}），提交前复核标识符、类型及约束。\n"
+                + $"CREATE TABLE IF NOT EXISTS {tableName} (\n    {string.Join(",\n    ", columnLines)}{key}\n);");
+        }
         return targetProvider == DatabaseMetadataProvider.SqlServer
             ? RenderSqlServerCreate(
                 tableName,
@@ -131,6 +140,17 @@ public static class CatalogMigrationDraftGenerator
         DatabaseMetadataProvider provider) =>
         (provider, column.ScalarType) switch
         {
+            (DatabaseMetadataProvider.PostgreSql, FullNetScalarType.Uuid) => "uuid",
+            (DatabaseMetadataProvider.PostgreSql, FullNetScalarType.String) => $"varchar({column.MaxLength})",
+            (DatabaseMetadataProvider.PostgreSql, FullNetScalarType.Boolean) => "smallint",
+            (DatabaseMetadataProvider.PostgreSql, FullNetScalarType.DateTimeUtc) => "timestamptz",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.Uuid) => "RAW(16)",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.String) =>
+                column.MaxLength > 4000 ? "CLOB" : $"VARCHAR2({column.MaxLength} CHAR)",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.Int32) => "NUMBER(10)",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.Int64) => "NUMBER(19)",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.Boolean) => "NUMBER(3)",
+            (DatabaseMetadataProvider.Oracle, FullNetScalarType.DateTimeUtc) => "TIMESTAMP(6)",
             (DatabaseMetadataProvider.SqlServer, FullNetScalarType.Uuid) =>
                 "uniqueidentifier",
             (DatabaseMetadataProvider.MySql, FullNetScalarType.Uuid) =>
@@ -228,8 +248,12 @@ public static class CatalogMigrationDraftGenerator
 /// </summary>
 /// <param name="SqlServerDraft">SQL Server 建表草案文本。</param>
 /// <param name="MySqlDraft">MySQL 建表草案文本。</param>
+/// <param name="PostgreSqlDraft">PostgreSQL 迁移草案文本。</param>
+/// <param name="OracleDraft">Oracle 迁移草案文本。</param>
 /// <param name="Warnings">跨方言映射或省略列时的警告。</param>
 public sealed record CatalogMigrationDraftResult(
     string SqlServerDraft,
     string MySqlDraft,
+    string PostgreSqlDraft,
+    string OracleDraft,
     IReadOnlyList<string> Warnings);

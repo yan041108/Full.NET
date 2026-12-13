@@ -62,7 +62,7 @@ internal sealed class ReportingDataSourceQueryService(
             DatabaseProvider.SqlServer => (
                 ReportingDataSourceSql.CountSqlServer,
                 ReportingDataSourceSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 ReportingDataSourceSql.CountMySql,
                 ReportingDataSourceSql.ListMySql),
             _ => throw new InvalidOperationException(

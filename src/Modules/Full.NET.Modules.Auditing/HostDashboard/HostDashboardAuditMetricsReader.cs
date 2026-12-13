@@ -55,7 +55,7 @@ internal sealed class HostDashboardAuditMetricsReader(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => HostDashboardAuditSql.ListRecentActivitiesSqlServer,
-            DatabaseProvider.MySql => HostDashboardAuditSql.ListRecentActivitiesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostDashboardAuditSql.ListRecentActivitiesMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

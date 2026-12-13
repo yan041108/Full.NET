@@ -39,14 +39,14 @@ internal sealed class HostFileQueryService(
         var countStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => HostFileSql.CountActiveHostFiles,
-            DatabaseProvider.MySql => HostFileSql.CountActiveHostFilesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileSql.CountActiveHostFilesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => HostFileSql.ListActiveHostFilesSqlServer,
-            DatabaseProvider.MySql => HostFileSql.ListActiveHostFilesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileSql.ListActiveHostFilesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -126,7 +126,7 @@ internal sealed class HostFileQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => HostFileReferenceClaimSql.ListByFileIdSqlServer,
-            DatabaseProvider.MySql => HostFileReferenceClaimSql.ListByFileIdMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileReferenceClaimSql.ListByFileIdMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

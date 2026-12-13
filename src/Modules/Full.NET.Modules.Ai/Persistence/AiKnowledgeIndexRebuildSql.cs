@@ -35,6 +35,6 @@ internal static class AiKnowledgeIndexRebuildSql
     internal static readonly SqlStatement LockSqlServerTenant = new("ai.knowledge_index_rebuild.lock_sqlserver_tenant", Locked(AiKnowledgeIndexEnqueueSql.ReconciliationSourceTenant, false), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static readonly SqlStatement LockMySqlHost = new("ai.knowledge_index_rebuild.lock_mysql_host", Locked(AiKnowledgeIndexEnqueueSql.ReconciliationSourceHost, true), SqlDataScope.HostOnly);
     internal static readonly SqlStatement LockMySqlTenant = new("ai.knowledge_index_rebuild.lock_mysql_tenant", Locked(AiKnowledgeIndexEnqueueSql.ReconciliationSourceTenant, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement LockSource(DatabaseProvider provider, bool tenant) => provider == DatabaseProvider.MySql
+    internal static SqlStatement LockSource(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? tenant ? LockMySqlTenant : LockMySqlHost : tenant ? LockSqlServerTenant : LockSqlServerHost;
 }

@@ -62,7 +62,7 @@ internal sealed class OAuthProviderQueryService(
             DatabaseProvider.SqlServer => (
                 OAuthProviderSql.CountSqlServer,
                 OAuthProviderSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 OAuthProviderSql.CountMySql,
                 OAuthProviderSql.ListMySql),
             _ => throw new InvalidOperationException(

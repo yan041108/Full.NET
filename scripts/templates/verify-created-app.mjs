@@ -126,7 +126,7 @@ export function verifyCreatedApp(appRoot, { requireMigrator = false, requireWork
       }
       validateOwnerKey(profile.ownerKey);
       resolvePresetModules(profile.preset);
-      if (!['sqlserver', 'mysql'].includes(profileProvider)) {
+      if (!['sqlserver', 'mysql', 'postgresql', 'oracle'].includes(profileProvider)) {
         errors.push('fullnet-app.json has an invalid databaseProvider');
       }
     } catch (error) {
@@ -139,7 +139,7 @@ export function verifyCreatedApp(appRoot, { requireMigrator = false, requireWork
     if (profilePreset !== undefined && preset !== profilePreset) {
       errors.push(relativePath + ' module preset does not match fullnet-app.json');
     }
-    if (['sqlserver', 'mysql'].includes(profileProvider) && provider !== profileProvider) {
+    if (['sqlserver', 'mysql', 'postgresql', 'oracle'].includes(profileProvider) && provider !== profileProvider) {
       errors.push(relativePath + ' database provider does not match fullnet-app.json');
     }
   }

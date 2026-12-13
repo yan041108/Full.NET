@@ -30,9 +30,13 @@ public sealed class KafkaCapacityDatabasePreflight(
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             var databaseName = await ScalarAsync<string>(
                 connection,
-                configuration.Provider == DatabaseProvider.SqlServer
-                    ? "SELECT DB_NAME();"
-                    : "SELECT DATABASE();",
+                configuration.Provider switch
+                {
+                    DatabaseProvider.PostgreSql => "SELECT current_database()",
+                    DatabaseProvider.Oracle => "SELECT SYS_CONTEXT('USERENV','CON_NAME') FROM dual",
+                    DatabaseProvider.SqlServer => "SELECT DB_NAME();",
+                    _ => "SELECT DATABASE();"
+                },
                 cancellationToken).ConfigureAwait(false);
             if (!string.Equals(
                     databaseName,
@@ -56,9 +60,13 @@ public sealed class KafkaCapacityDatabasePreflight(
                 };
             var schemaCount = await ScalarAsync<long>(
                 connection,
-                configuration.Provider == DatabaseProvider.SqlServer
-                    ? BuildSqlServerTableCountSql(requiredTables)
-                    : BuildMySqlTableCountSql(requiredTables),
+                configuration.Provider switch
+                {
+                    DatabaseProvider.SqlServer => BuildSqlServerTableCountSql(requiredTables),
+                    DatabaseProvider.PostgreSql => $"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name IN ('{string.Join("', '", requiredTables)}')",
+                    DatabaseProvider.Oracle => $"SELECT COUNT(*) FROM user_tables WHERE table_name IN ('{string.Join("', '", requiredTables).ToUpperInvariant()}')",
+                    _ => BuildMySqlTableCountSql(requiredTables)
+                },
                 cancellationToken).ConfigureAwait(false);
             if (schemaCount != requiredTables.Length)
             {
@@ -116,6 +124,8 @@ public sealed class KafkaCapacityDatabasePreflight(
                 configuration.ConnectionString,
                 configuration.MySqlGuidStorageMode,
                 allowUserVariables: false)),
+        DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
+            Full.NET.Data.Providers.RelationalProvider.Create(configuration.Provider, configuration.ConnectionString),
         _ => throw Rejected("database_provider_unsupported"),
     };
 

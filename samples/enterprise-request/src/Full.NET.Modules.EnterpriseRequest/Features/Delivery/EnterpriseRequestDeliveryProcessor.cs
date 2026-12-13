@@ -131,7 +131,7 @@ internal sealed class EnterpriseRequestDeliveryProcessor(IQueryExecutor queries,
             var p = P(("Id", work.Id), ("RequestId", work.RequestId), ("RequestedVersion", work.RequestedVersion),
                 ("ActorUserId", work.ActorUserId), ("LeaseId", lease), ("FileId", file), ("ContentHash", work.ContentHash),
                 ("ExpectedPhase", work.Phase), ("Now", clock.UtcNow));
-            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider == DatabaseProvider.MySql
+            if (await queries.QuerySingleOrDefaultAsync<long>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? EnterpriseRequestDeliverySql.LockParentMySql : EnterpriseRequestDeliverySql.LockParentSqlServer, p, local).ConfigureAwait(false) == 0)
                 return Failure("enterprise_request.delivery_version_conflict");
             if (work.Kind == "Attachment" && await commands.ExecuteAsync(EnterpriseRequestDeliverySql.TouchParent, p, local).ConfigureAwait(false) != 1)

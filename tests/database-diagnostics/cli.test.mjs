@@ -23,7 +23,10 @@ function invoke(args, connection) {
 
 test('拒绝未实现 Provider、任意 SQL、重复和缺值参数', () => {
   for (const args of [
-    ['--provider', 'PostgreSQL'], ['--provider', 'Oracle'],
+    ['--provider', 'PostgreSQL'], ['--provider', 'Unknown'],
+    ['--provider', 'Oracle', '--check', 'all', '--schema', 'foo.bar'],
+    ['--provider', 'PostgreSql', '--check', 'indexes', '--schema', 'foo;'],
+    ['--provider', 'MySql', '--check', 'all', '--schema', 'user'],
     ['--provider', 'SqlServer', '--sql', 'DELETE FROM users'],
     ['--provider', 'SqlServer', '--check', 'connection', '--check', 'all'],
     ['--provider', 'SqlServer', '--table']
@@ -46,7 +49,7 @@ test('显式环境变量缺失时不借用个人保存的诊断账户', () => {
   assert.equal(result.report.error, 'connection_not_configured');
 });
 
-for (const provider of ['SqlServer', 'MySql']) {
+for (const provider of ['SqlServer', 'MySql', 'PostgreSql', 'Oracle']) {
   test(`${provider} 配置错误脱敏，数据库未指定时拒绝连接`, () => {
     const marker = 'NEVER_ECHO_this_password_935';
     for (const connection of [`invalid-key-${marker}=x`, `Server=127.0.0.1;Password=${marker}`]) {

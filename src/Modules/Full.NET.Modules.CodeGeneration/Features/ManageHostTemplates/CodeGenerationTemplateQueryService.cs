@@ -36,7 +36,7 @@ internal sealed class CodeGenerationTemplateQueryService(
         {
             DatabaseProvider.SqlServer =>
                 CodeGenerationTemplateSql.PageSqlServer,
-            DatabaseProvider.MySql => CodeGenerationTemplateSql.PageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => CodeGenerationTemplateSql.PageMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -59,7 +59,7 @@ internal sealed class AiTenantQuotaQueryService(
             DatabaseProvider.SqlServer => (
                 AiTenantQuotaSql.CountSqlServer,
                 AiTenantQuotaSql.ListSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 AiTenantQuotaSql.CountMySql,
                 AiTenantQuotaSql.ListMySql),
             _ => throw new InvalidOperationException(

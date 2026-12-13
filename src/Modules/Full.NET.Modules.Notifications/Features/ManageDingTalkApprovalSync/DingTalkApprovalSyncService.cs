@@ -48,7 +48,7 @@ internal sealed class DingTalkApprovalSyncService(
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? DingTalkApprovalSyncSql.ListForScopeMySql
             : DingTalkApprovalSyncSql.ListForScopeSqlServer;
         var rows = await queryExecutor.QueryAsync<DingTalkApprovalSyncRecord>(
@@ -119,7 +119,7 @@ internal sealed class DingTalkApprovalSyncService(
             return 0;
         }
 
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.MySql
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? DingTalkApprovalSyncSql.ListPollCandidatesMySql
             : DingTalkApprovalSyncSql.ListPollCandidates;
         var rows = await queryExecutor.QueryAsync<DingTalkApprovalSyncRecord>(

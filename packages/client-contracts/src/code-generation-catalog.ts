@@ -37,6 +37,8 @@ export interface CodeGenerationCatalogMigrationDraftResponse {
   tableName: string;
   sqlServerDraft: string;
   mySqlDraft: string;
+  postgreSqlDraft: string;
+  oracleDraft: string;
   warnings: string[];
 }
 
@@ -110,6 +112,8 @@ export function isCodeGenerationCatalogMigrationDraftResponse(
     && isNonEmptyString(value.tableName)
     && typeof value.sqlServerDraft === 'string'
     && typeof value.mySqlDraft === 'string'
+    && typeof value.postgreSqlDraft === 'string'
+    && typeof value.oracleDraft === 'string'
     && Array.isArray(value.warnings)
     && value.warnings.every(item => typeof item === 'string');
 }

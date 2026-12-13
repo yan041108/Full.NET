@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Full.NET.Data.Abstractions/Full.NET.Data.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <!-- Oracle 原生链接需单独验证驱动的裁剪警告，默认原生发布不引入该依赖。 -->
+  <PropertyGroup Condition="('$(FullNetAotAnalysis)' != 'true' and '$(FullNetPublishMode)' != 'NativeAot' and '$(PublishAot)' != 'true') or '$(FullNetOracleNative)' == 'true'">
+    <DefineConstants>$(DefineConstants);FULLNET_ORACLE</DefineConstants>
+    <IncludeOracleDriver>true</IncludeOracleDriver>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IncludeOracleDriver)' == 'true'">
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
+  </ItemGroup>
+</Project>

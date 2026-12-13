@@ -37,6 +37,8 @@ public sealed class CatalogMigrationDraftGeneratorTests
         StringAssert.Contains(draft.SqlServerDraft, "nvarchar(128)");
         StringAssert.Contains(draft.SqlServerDraft, "PRIMARY KEY CLUSTERED (Id)");
         StringAssert.Contains(draft.MySqlDraft, "varchar(256)");
+        StringAssert.Contains(draft.PostgreSqlDraft, "Id uuid NOT NULL");
+        StringAssert.Contains(draft.OracleDraft, "Id RAW(16) NOT NULL");
         Assert.IsTrue(draft.Warnings.Count > 0);
     }
 

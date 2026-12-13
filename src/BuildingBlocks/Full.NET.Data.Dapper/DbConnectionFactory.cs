@@ -39,6 +39,7 @@ internal sealed class DbConnectionFactory : IDbConnectionFactory
     /// <exception cref="ArgumentOutOfRangeException">当 <see cref="DatabaseOptions.Provider"/> 为不支持的值时抛出。</exception>
     public DbConnection Create() => _provider switch
     {
+        DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.Create(_provider, _connectionString),
         DatabaseProvider.SqlServer => new SqlConnection(_connectionString),
         DatabaseProvider.MySql => CreateMySqlConnection(),
         _ => throw new ArgumentOutOfRangeException(

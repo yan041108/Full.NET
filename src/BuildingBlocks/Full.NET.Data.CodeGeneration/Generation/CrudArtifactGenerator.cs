@@ -11,7 +11,7 @@ namespace Full.NET.Data.CodeGeneration.Generation;
 public static class CrudArtifactGenerator
 {
     /// <summary>冻结到预览与下载摘要的内置模板版本，模板行为变化时显式演进。</summary>
-    public const string GeneratorVersion = "2026.11.18.2";
+    public const string GeneratorVersion = "2026.12.12.2";
     private static readonly JsonSerializerOptions ReportJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -104,6 +104,13 @@ public static class CrudArtifactGenerator
                 $"templates/migrations/MySql/Create{schema.ClrTypeName}.sql.template",
                 GeneratedArtifactKind.MigrationTemplate,
                 CrudMigrationTemplateGenerator.GenerateMySql(schema)));
+            foreach (var provider in new[] { DatabaseMetadataProvider.PostgreSql, DatabaseMetadataProvider.Oracle })
+            {
+                artifacts.Add(new GeneratedArtifact(
+                    $"templates/migrations/{provider}/Create{schema.ClrTypeName}.sql.template",
+                    GeneratedArtifactKind.MigrationTemplate,
+                    CrudMigrationTemplateGenerator.GenerateAdditional(schema, provider)));
+            }
             artifacts.Add(new GeneratedArtifact(
                 $"templates/migrations/SqlServer/Create{schema.ClrTypeName}.sql.template",
                 GeneratedArtifactKind.MigrationTemplate,
@@ -116,7 +123,9 @@ public static class CrudArtifactGenerator
 
         artifacts.AddRange(CrudAggregateGenerator.Artifacts(schema));
         artifacts.AddRange(CrudRelationshipLookupGenerator.Artifacts(schema));
+        // 不同平台的原始字符串与 AppendLine 可能混用换行符，摘要和落盘共用最终 LF 文本。
         return Array.AsReadOnly(artifacts
+            .Select(artifact => artifact with { Content = Normalize(artifact.Content) })
             .OrderBy(artifact => artifact.RelativePath, StringComparer.Ordinal)
             .ToArray());
     }

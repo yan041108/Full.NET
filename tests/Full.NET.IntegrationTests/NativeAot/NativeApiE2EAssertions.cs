@@ -32,6 +32,25 @@ internal static class NativeApiE2EAssertions
 {
     public const string AdminPassword = "FullNet!2026Integration";
 
+    /// <summary>只经 HTTP 建立测试数据，避免沿用 SQL Server 和 MySQL 专属的直连播种语句。</summary>
+    internal static async Task VerifyProviderWritesAsync(HttpClient client, string? logFilePath, CancellationToken cancellationToken)
+    {
+        var first = await LoginAsync(client, logFilePath, cancellationToken);
+        await VerifyAuthenticatedMeAsync(client, first, cancellationToken);
+        // 二次登录必须读取已有会话的 UUID，覆盖 Oracle RAW(16) 的非空标量转换。
+        var token = await LoginAsync(client, logFilePath, cancellationToken);
+        await VerifyAuthenticatedMeAsync(client, token, cancellationToken);
+        await VerifyIdentityHostUserFlowAsync(client, token, logFilePath, cancellationToken);
+        await VerifyTenancyReadAsync(client, token, cancellationToken);
+        await VerifyTenancyPackageFlowAsync(client, token, cancellationToken);
+        await VerifyCodeGenerationCatalogReadAsync(client, token, cancellationToken);
+        await VerifySerialNumbersFlowAsync(client, token, cancellationToken);
+        await VerifyAuditingFlowAsync(client, token, cancellationToken);
+        var tenantToken = await EnterDevelopmentTenantAsync(client, token, cancellationToken);
+        await VerifyOrganizationFlowAsync(client, tenantToken, logFilePath, cancellationToken);
+        await VerifyReadinessAsync(client, cancellationToken);
+    }
+
     /// <summary>集中验证 AI 工具、知识、人工对账和 MCP 受保护资源在 Native 进程上的可达闭包。</summary>
     public static async Task VerifyAiModuleNativeClosureFlowAsync(
         DatabaseProvider provider,

@@ -121,6 +121,9 @@ public sealed class DbUpMigrationRunner : IDatabaseMigrationRunner
         ValidateContractOptions(_contractOptions);
         ValidateNamingContractOptions(_namingContractOptions);
         // 范围清单先于连接配置解析，避免配置错误掩盖应用范围缺失或触发数据库动作。
+        if (_databaseOptions.Value.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+            return await ProviderBaseline.ApplyAsync(_databaseOptions.Value, _manifestOptions, cancellationToken);
+
         var allowedScripts = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(_manifestOptions);
         FrameworkManifestMigrationScope.ValidateEmbeddedScriptNames(allowedScripts, MigrationAssembly.Value.GetManifestResourceNames());
         var options = _databaseOptions.Value;

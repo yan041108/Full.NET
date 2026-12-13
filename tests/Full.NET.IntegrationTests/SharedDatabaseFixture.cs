@@ -118,6 +118,9 @@ public static class SharedDatabaseFixture
             catch (Exception error) { failures.Add(error); }
         }
 
+        await AttemptAsync(Data.AdditionalDatabaseFixture.DisposeLocalPostgresAsync);
+        await AttemptAsync(Data.AdditionalDatabaseFixture.DisposeSharedOracleAsync);
+
         // 复用容器仍须释放本次运行的临时库；schema 模板与其他进程的库不在登记簿中。
         if (ReuseContainers)
         {

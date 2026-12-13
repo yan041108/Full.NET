@@ -71,6 +71,7 @@ internal abstract class DapperTypedCommandPlan<TArgs>
         {
             DatabaseProvider.SqlServer =>
                 TryStore(ref _sqlServerStorage, command),
+            DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => false,
             DatabaseProvider.MySql =>
                 TryStore(ref _mySqlStorage, command),
             _ => throw new ArgumentOutOfRangeException(
@@ -162,6 +163,7 @@ internal abstract class DapperTypedCommandPlan<TArgs>
         provider switch
         {
             DatabaseProvider.SqlServer => Take(ref _sqlServerStorage),
+            DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => null,
             DatabaseProvider.MySql => Take(ref _mySqlStorage),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(provider),

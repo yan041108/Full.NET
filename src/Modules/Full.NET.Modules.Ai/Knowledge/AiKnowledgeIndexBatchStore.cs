@@ -21,7 +21,7 @@ internal sealed class AiKnowledgeIndexBatchStore(IQueryExecutor query, ICommandE
         parameters["RequestHash"] = requestHash; parameters["InputCount"] = inputCount;
         try
         {
-            var sql = database?.Value.Provider == DatabaseProvider.MySql
+            var sql = database?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? (tasks.IsTenant ? AiKnowledgeIndexBatchSql.PrepareTenant : AiKnowledgeIndexBatchSql.PrepareHost)
                 : (tasks.IsTenant ? AiKnowledgeIndexBatchSql.PrepareSqlServerTenant : AiKnowledgeIndexBatchSql.PrepareSqlServerHost);
             if (await command.ExecuteAsync(sql, parameters, token).ConfigureAwait(false) != 1)

@@ -363,7 +363,7 @@ internal static class NotificationLifecycleAssertions
             await sp.GetRequiredService<ICommandTransaction>().ExecuteAsync(async token =>
             {
                 await sp.GetRequiredService<IQueryExecutor>().QuerySingleOrDefaultAsync<Guid>(
-                    sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider == DatabaseProvider.MySql
+                    sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? NotificationSubscriptionGrantSql.LockBindingMySql : NotificationSubscriptionGrantSql.LockBindingSqlServer,
                     NotificationPlatformSqlParameters.Create(("TenantScopeKey", "host"), ("UserId", user.Id), ("AppId", appId)), token);
                 await WeChatMiniProgramBindingService.InvalidateBindingAuthorizationAsync(

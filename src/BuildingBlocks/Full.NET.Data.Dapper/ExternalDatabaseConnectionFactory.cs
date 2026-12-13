@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using MySqlConnector;
@@ -7,7 +8,7 @@ using MySqlConnector;
 namespace Full.NET.Data.Dapper;
 
 /// <summary>
-/// 按受控参数打开外部 SQL Server / MySQL 会话。SQL Server 强制加密；
+/// 按受控参数打开外部数据库会话。SQL Server 强制加密；
 /// 外部 MySQL 不套用主库 Binary16 Guid 策略，避免破坏客户库类型约定。
 /// </summary>
 internal sealed class ExternalDatabaseConnectionFactory(
@@ -40,6 +41,7 @@ internal sealed class ExternalDatabaseConnectionFactory(
             {
                 DatabaseProvider.SqlServer => CreateSqlServerConnection(request),
                 DatabaseProvider.MySql => CreateMySqlConnection(request),
+                DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => RelationalProvider.CreateExternal(request),
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(request.Provider),
                     request.Provider,
@@ -174,7 +176,7 @@ internal sealed class ExternalDatabaseSession(DbConnection connection, Semaphore
             foreach (var (name, value) in parameters)
             {
                 var parameter = command.CreateParameter();
-                parameter.ParameterName = name.StartsWith("@", StringComparison.Ordinal) ? name : $"@{name}";
+                parameter.ParameterName = name.TrimStart('@', ':');
                 parameter.Value = value ?? DBNull.Value;
                 command.Parameters.Add(parameter);
             }

@@ -38,7 +38,7 @@ internal sealed partial class ProductTagTargetQueryService(
                 {
                     DatabaseProvider.SqlServer =>
                         ProductTagTargetSql.PageSqlServerStatement,
-                    DatabaseProvider.MySql =>
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
                         ProductTagTargetSql.PageMySqlStatement,
                     _ => throw new InvalidOperationException(
                         "The configured database provider is not supported."),

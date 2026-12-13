@@ -59,7 +59,7 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
                     row.OldestExpiredAtUtc);
         }
 
-        if (_provider == DatabaseProvider.MySql)
+        if (_provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
         {
             var row = await queryExecutor.QuerySingleOrDefaultAsync<
                 AuditDetailsCleanupCheckpointMySqlRow>(
@@ -91,7 +91,7 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
                     AuditingSqlParameters.Create(("ObservedAtUtc", observedAtUtc)),
                     cancellationToken).ConfigureAwait(false);
                 break;
-            case DatabaseProvider.MySql:
+            case DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle:
                 var oldestMySql = await queryExecutor.QuerySingleOrDefaultAsync<DateTime?>(
                     AuditDetailsCleanupCheckpointSql.OldestExpiredMySql,
                     AuditingSqlParameters.Create(("ObservedAtUtc", observedAtUtc.UtcDateTime)),
@@ -106,9 +106,9 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
 
         var parameters = AuditingSqlParameters.Create(
             ("Id", idGenerator.NewId()),
-            ("ObservedAtUtc", _provider == DatabaseProvider.MySql
+            ("ObservedAtUtc", _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? observedAtUtc.UtcDateTime : observedAtUtc),
-            ("OldestExpiredAtUtc", _provider == DatabaseProvider.MySql
+            ("OldestExpiredAtUtc", _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? oldestExpiredAtUtc?.UtcDateTime : oldestExpiredAtUtc));
         if (_provider == DatabaseProvider.SqlServer)
         {

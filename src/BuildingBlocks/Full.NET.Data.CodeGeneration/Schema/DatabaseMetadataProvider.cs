@@ -10,4 +10,10 @@ public enum DatabaseMetadataProvider
 
     /// <summary>MySQL 当前连接数据库。</summary>
     MySql = 2,
+
+    /// <summary>PostgreSQL 当前 schema。</summary>
+    PostgreSql = 3,
+
+    /// <summary>Oracle 当前用户拥有的对象。</summary>
+    Oracle = 4,
 }

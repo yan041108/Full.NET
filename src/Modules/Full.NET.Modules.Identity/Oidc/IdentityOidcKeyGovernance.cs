@@ -23,7 +23,7 @@ internal sealed class IdentityOidcKeyGovernance(IQueryExecutor queries, ICommand
     IOptions<IdentityOptions> identity, IOptions<DatabaseOptions> database, ICurrentTenantContextWriter tenant,
     IdentityOidcOpenIddictSigningCredentialSynchronizer? synchronizer = null)
 {
-    private bool MySql => database.Value.Provider == DatabaseProvider.MySql;
+    private bool MySql => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
     internal TimeSpan RetentionWindow => TimeSpan.FromDays(identity.Value.RefreshTokenDays)
         + TimeSpan.FromMinutes(Math.Max(5, identity.Value.AccessTokenMinutes));
 

@@ -28,7 +28,7 @@ internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecuto
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(TenantSubscriptionSql.CountByTenant,
             parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<TenantSubscriptionRecord>(
-                databaseOptions?.Value.Provider == DatabaseProvider.MySql ? TenantSubscriptionSql.ListPageMySql : TenantSubscriptionSql.ListPageSqlServer,
+                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? TenantSubscriptionSql.ListPageMySql : TenantSubscriptionSql.ListPageSqlServer,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);

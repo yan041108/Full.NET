@@ -81,7 +81,7 @@ internal sealed class HostDocumentPermissionManagementService(
             var rows = request.Permissions.Select(perm =>
                 new DocumentPermissionInsertRow(idGenerator.NewId(), perm.UserId, DocumentPermissionActions.Parse(perm.Actions))).ToArray();
             await commandExecutor.ExecuteAsync(
-                databaseOptions.Value.Provider == DatabaseProvider.MySql
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? DocumentPermissionSql.InsertBatchMySql : DocumentPermissionSql.InsertBatchSqlServer,
                 DocumentSqlParameters.Create(("DocumentId", request.DocumentId), ("CreatedAtUtc", now),
                     ("Rows", JsonSerializer.Serialize(rows, DocumentJsonSerializerContext.Default.DocumentPermissionInsertRowArray))),

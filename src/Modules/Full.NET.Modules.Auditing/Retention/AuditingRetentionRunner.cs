@@ -137,7 +137,7 @@ internal sealed class AuditingRetentionRunner(
                 cutoffUtc,
                 batchSize,
                 cancellationToken),
-            DatabaseProvider.MySql => DeleteMySqlBatchAsync(
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DeleteMySqlBatchAsync(
                 category,
                 cutoffUtc,
                 batchSize,

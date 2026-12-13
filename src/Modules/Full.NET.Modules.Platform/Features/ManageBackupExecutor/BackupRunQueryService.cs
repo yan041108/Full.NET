@@ -43,14 +43,14 @@ internal sealed class BackupRunQueryService(
         var countStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => BackupExecutorSql.CountRunsSqlServer,
-            DatabaseProvider.MySql => BackupExecutorSql.CountRunsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => BackupExecutorSql.CountRunsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => BackupExecutorSql.ListRunsSqlServer,
-            DatabaseProvider.MySql => BackupExecutorSql.ListRunsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => BackupExecutorSql.ListRunsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

@@ -35,7 +35,7 @@ internal sealed class ReportingDefinitionQueryService(
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
             ReportingDefinitionSql.CountSummaries, parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<ReportingDefinitionRecord>(
-            databaseOptions.Value.Provider == DatabaseProvider.MySql
+            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? ReportingDefinitionSql.ListSummariesMySql : ReportingDefinitionSql.ListSummariesSqlServer,
             parameters, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<ReportingDefinitionSummaryResponse>>.Success(new(
@@ -55,7 +55,7 @@ internal sealed class ReportingDefinitionQueryService(
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
             ReportingDefinitionSql.CountVersionSummaries, parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<ReportingDefinitionVersionRecord>(
-            databaseOptions.Value.Provider == DatabaseProvider.MySql
+            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? ReportingDefinitionSql.ListVersionSummariesMySql : ReportingDefinitionSql.ListVersionSummariesSqlServer,
             parameters, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<ReportingDefinitionVersionSummaryResponse>>.Success(new(

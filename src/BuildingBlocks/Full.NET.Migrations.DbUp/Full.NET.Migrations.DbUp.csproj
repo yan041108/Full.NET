@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Full.NET.Data.Abstractions\Full.NET.Data.Abstractions.csproj" />
     <ProjectReference Include="..\Full.NET.Data.MySql\Full.NET.Data.MySql.csproj" />
+    <ProjectReference Include="..\Full.NET.Data.Providers\Full.NET.Data.Providers.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="dbup-core" />
@@ -11,6 +12,9 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Baselines\*.sql" />
+    <EmbeddedResource Include="BaselineRepairs\**\*.sql" />
+    <EmbeddedResource Include="Baselines\TableOwners.txt" />
     <EmbeddedResource Include="Migrations\**\*.sql" />
   </ItemGroup>
 

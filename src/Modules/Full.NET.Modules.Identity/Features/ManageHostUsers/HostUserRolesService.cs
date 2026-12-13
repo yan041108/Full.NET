@@ -64,7 +64,7 @@ internal sealed class HostUserRolesService(
         if (affectedRoleIds.Length > 0)
         {
             // 与角色成员入口统一先锁角色、再锁用户，原生主键顺序避免多个角色反向争锁。
-            var roles = await queryExecutor.QueryAsync<IdentityRoleRecord>(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            var roles = await queryExecutor.QueryAsync<IdentityRoleRecord>(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? LockRolesMySql : LockRolesSqlServer, roleParameters, cancellationToken).ConfigureAwait(false);
             var roleMap = roles.ToDictionary(role => role.Id);
             foreach (var roleId in roleIds)
@@ -73,7 +73,7 @@ internal sealed class HostUserRolesService(
                 if (!role.IsActive || role.IsSystem || role.IsSuperAdministrator) return RoleNotAssignable();
             }
             // 用户侧赋权也推进角色版本，使候选页保存能够检测其他入口的成员变化。
-            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider == DatabaseProvider.MySql
+            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? TouchRolesMySql : TouchRolesSqlServer, roleParameters, cancellationToken).ConfigureAwait(false);
         }
 

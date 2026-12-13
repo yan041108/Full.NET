@@ -28,7 +28,7 @@ internal static class AiKnowledgeEvaluationSql
     internal static SqlStatement ReviewReplayFor(DatabaseProvider provider, bool scoped) => Get(provider, scoped, "review_replay");
     internal static SqlStatement ApproveFor(DatabaseProvider provider, bool scoped) => Get(provider, scoped, "approve");
 
-    private static SqlStatement Get(DatabaseProvider provider, bool scoped, string operation) => Statements[(provider == DatabaseProvider.MySql, scoped, operation)];
+    private static SqlStatement Get(DatabaseProvider provider, bool scoped, string operation) => Statements[(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, scoped, operation)];
     private static readonly IReadOnlyDictionary<(bool Mysql, bool Scoped, string Operation), SqlStatement> Statements = Build();
     private static IReadOnlyDictionary<(bool, bool, string), SqlStatement> Build()
     {

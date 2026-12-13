@@ -6,6 +6,7 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Results;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Data;
 using Full.NET.IntegrationTests.ImportExport;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Reporting.Contracts;
@@ -17,18 +18,26 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Full.NET.IntegrationTests.Reporting;
 
-/// <summary>双主库验收发布目录、版本授权、真实外部只读查询、导出与下载，不替换业务或授权 Port。</summary>
+/// <summary>四种主库验收发布目录、版本授权、真实外部只读查询、导出与下载，不替换业务或授权 Port。</summary>
 [TestClass]
 public sealed class ReportingTenantPublishedApiTests
 {
     [TestMethod]
+    [DoNotParallelize]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     [DataRow(DatabaseProvider.MySql)]
     [DataRow(DatabaseProvider.SqlServer)]
     public async Task Granted_version_executes_exports_and_revokes(DatabaseProvider provider)
     {
-        var cs = provider == DatabaseProvider.MySql ? await SharedDatabaseFixture.CreateMySqlDatabaseAsync()
-            : await SharedDatabaseFixture.CreateSqlServerDatabaseAsync();
-        // 两种主库均连接同一正式 SQL Server 外部驱动；MySQL VerifyFull 外部 TLS 不以替身或降级证书验收。
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        await using var isolated = provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? await AdditionalDatabaseFixture.StartAsync(provider, timeout.Token)
+            : null;
+        var cs = isolated?.ConnectionString ?? (provider == DatabaseProvider.MySql
+            ? await SharedDatabaseFixture.CreateMySqlDatabaseAsync()
+            : await SharedDatabaseFixture.CreateSqlServerDatabaseAsync());
+        // 四种主库共用同一真实报表目标，隔离主库方言与外部驱动的差异。
         var external = new SqlConnectionStringBuilder(await SharedDatabaseFixture.CreateSqlServerDatabaseAsync());
         var target = external.DataSource.Split(','); Assert.AreEqual(2, target.Length);
         var host = target[0]; var port = int.Parse(target[1], System.Globalization.CultureInfo.InvariantCulture);
@@ -39,7 +48,8 @@ public sealed class ReportingTenantPublishedApiTests
             ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:Port"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["FullNet:ExternalDatabaseAccess:AllowedDestinations:0:AllowUntrustedCertificate"] = "true",
         });
-        await api.InitializeAsync(); using var client = api.CreateClientForHost("localhost");
+        await api.InitializeAsync(timeout.Token, useSchemaTemplate: isolated is null);
+        using var client = api.CreateClientForHost("localhost");
         var tenantToken = await ImportExportTaskAssertions.LoginAndEnterAcmeTenantAsync(client, default);
         var hostToken = await api.CreateHostAccessTokenAsync([ReportingDefinitionPermissions.GrantTenants]);
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(tenantToken);

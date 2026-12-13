@@ -6,7 +6,9 @@ using DbUp;
 using DbUp.Helpers;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Migrations.DbUp;
 using Full.NET.Modules.Notifications.Contracts;
 using Microsoft.Data.SqlClient;
@@ -14,7 +16,7 @@ using MySqlConnector;
 
 namespace Full.NET.IntegrationTests.Notifications;
 
-/// <summary>复用双库纵向夹具验证单项授权、直接调用拒绝及权限迁移不扩大普通角色权限。</summary>
+/// <summary>复用四库纵向夹具验证单项授权、直接调用拒绝及权限迁移不扩大普通角色权限。</summary>
 internal static class NotificationGovernanceAuthorizationAssertions
 {
     internal static async Task VerifyAsync(
@@ -86,14 +88,26 @@ internal static class NotificationGovernanceAuthorizationAssertions
         }
 
         // 已存在多个各自仅获单项授权的普通角色，固定脚本重跑不得向这些角色追加其他权限。
-        await using DbConnection connection = factory.Provider == DatabaseProvider.SqlServer
-            ? new SqlConnection(factory.ConnectionString)
-            : new MySqlConnection(MySqlConnectionStringPolicy.Create(
-                factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false));
+        await using DbConnection connection = factory.Provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnection(factory.ConnectionString),
+            DatabaseProvider.MySql => new MySqlConnection(MySqlConnectionStringPolicy.Create(
+                factory.ConnectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: false)),
+            _ => RelationalProvider.Create(factory.Provider, factory.ConnectionString, nativeSql: true)
+        };
         var permissionsBefore = await connection.QuerySingleAsync<long>(
             "SELECT COUNT(*) FROM fn_identity_role_permission");
         for (var repeat = 0; repeat < 2; repeat++)
         {
+            // 新库已将 280、282 合入基线。按真实迁移入口重跑，确认不会补发普通角色的权限。
+            if (factory.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+            {
+                var runner = ReviewFixMigrationRecoverySupport.CreateRunner(factory.Provider, factory.ConnectionString);
+                Assert.AreEqual(0, (await runner.MigrateAsync(cancellationToken)).ExecutedScriptCount);
+                Assert.AreEqual(permissionsBefore, await connection.QuerySingleAsync<long>(
+                    "SELECT COUNT(*) FROM fn_identity_role_permission"));
+                continue;
+            }
             var builder = factory.Provider == DatabaseProvider.SqlServer
                 ? DeployChanges.To.SqlDatabase(factory.ConnectionString)
                 : DeployChanges.To.MySqlDatabase(MySqlConnectionStringPolicy.Create(

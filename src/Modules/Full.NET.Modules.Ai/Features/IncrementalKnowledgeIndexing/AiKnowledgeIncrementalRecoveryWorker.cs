@@ -29,7 +29,7 @@ internal sealed class AiKnowledgeIncrementalRecoveryWorker(IQueryExecutor query,
             var sql = database.Value.Provider switch
             {
                 DatabaseProvider.SqlServer => AiKnowledgeIncrementalRecoveryWorkerSql.ScanSqlServer,
-                DatabaseProvider.MySql => AiKnowledgeIncrementalRecoveryWorkerSql.ScanMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeIncrementalRecoveryWorkerSql.ScanMySql,
                 _ => throw new InvalidOperationException("Unsupported knowledge incremental recovery provider.")
             };
             var rows = await query.QueryAsync<AiKnowledgeSourceConfirmed>(sql, new Dictionary<string, object?>

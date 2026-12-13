@@ -102,7 +102,7 @@ internal sealed class HostAuditLogTrendQueryService(
                 AuditLogTrendKind.Exception => AuditLogTrendSql.ExceptionTrendSqlServer,
                 _ => throw new InvalidOperationException("Unsupported audit log trend kind."),
             },
-            DatabaseProvider.MySql => kind switch
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => kind switch
             {
                 AuditLogTrendKind.Access => AuditLogTrendSql.AccessTrendMySql,
                 AuditLogTrendKind.Operation => AuditLogTrendSql.OperationTrendMySql,

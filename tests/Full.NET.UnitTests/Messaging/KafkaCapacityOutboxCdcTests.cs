@@ -217,6 +217,26 @@ public sealed class KafkaCapacityOutboxCdcTests
     }
 
     [TestMethod]
+    [DataRow(DatabaseProvider.PostgreSql, "Host=db;Database=demo;Port=5433;Search Path=app", "app.fn_messaging_outbox_event", "5433")]
+    [DataRow(DatabaseProvider.Oracle, "Data Source=db:1523/FREEPDB1;User Id=app", "APP.FN_MESSAGING_OUTBOX_EVENT", "1523")]
+    public async Task Capture_connector_uses_separate_credentials_and_exact_schema(DatabaseProvider provider, string source, string table, string port)
+    {
+        var options = new KafkaCapacityConnectConfiguration
+        {
+            CaptureUser = "reader", CapturePassword = "test", OracleContainerDatabase = "FREE",
+            PostgreSqlSlot = "capacity_slot", PostgreSqlPublication = "capacity_pub"
+        };
+        var config = await KafkaCapacityConnectorTemplateFactory.CreateConfigAsync(provider, source, options, "broker:9092");
+        Assert.AreEqual(table, config["table.include.list"]);
+        Assert.AreEqual(port, config["database.port"]);
+        Assert.AreEqual("reader", config["database.user"]);
+        Assert.IsFalse(config.Values.Any(value => value.Contains("FULLNET_", StringComparison.Ordinal)));
+        options.CapturePassword = null;
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            KafkaCapacityConnectorTemplateFactory.CreateConfigAsync(provider, source, options, "broker:9092"));
+    }
+
+    [TestMethod]
     public async Task Connector_template_loads_mysql_capacity_config()
     {
         var config = await KafkaCapacityConnectorTemplateFactory.CreateConfigAsync(

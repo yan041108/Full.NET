@@ -175,7 +175,7 @@ export function createApp({ packageRoot, output, name, ownerKey, database = 'sql
   distributionDigest, run = spawnSync }) {
   validateOwnerKey(ownerKey);
   const modules = resolvePresetModules(preset);
-  if (!['sqlserver', 'mysql'].includes(database)) throw new Error('Unknown database provider');
+  if (!['sqlserver', 'mysql', 'postgresql', 'oracle'].includes(database)) throw new Error('Unknown database provider');
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new Error('Invalid application name');
   if (!Number.isInteger(Number(httpPort)) || Number(httpPort) < 1 || Number(httpPort) > 65535) {
     throw new Error('Invalid HTTP port');

@@ -213,8 +213,7 @@ public sealed class KafkaConnectAdminClient : IKafkaConnectAdminClient
     }
 
     /// <summary>
-    /// 调用 GET /connectors/{name}/offsets 读取 CDC 位点，解析 MySQL binlog(file/pos)
-    /// 或 SQL Server commit_lsn 并返回 CdcDeliveryPosition；失败返回 null。
+    /// 解析 MySQL binlog、SQL Server commit_lsn、PostgreSQL 已完成的 WAL 位点或 Oracle SCN。
     /// </summary>
     public async Task<CdcDeliveryPosition?> TryReadConnectorPositionAsync(
         string connectorName,
@@ -241,6 +240,25 @@ public sealed class KafkaConnectAdminClient : IKafkaConnectAdminClient
         if (offset is null)
         {
             return null;
+        }
+
+        // 快照阶段、坐标残缺或混合格式均不能证明日志已排空。
+        if (offset.ContainsKey("lsn_proc") || offset.ContainsKey("scn") || offset.ContainsKey("lsn_commit"))
+        {
+            if (offset.ContainsKey("file") || offset.ContainsKey("commit_lsn") || offset.ContainsKey("snapshot")) return null;
+            if (offset.TryGetValue("scn", out var scn))
+            {
+                if (offset.ContainsKey("lsn_proc") || offset.ContainsKey("lsn_commit")) return null;
+                return long.TryParse(scn.ToString(), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var value) && value > 0
+                    ? CdcDeliveryPosition.ForOracle(null, value) : null;
+            }
+            // 只取已完整处理与已提交位置中较小者，绝不能用正在读取的 lsn。
+            return offset.TryGetValue("lsn_proc", out var processed) && processed.ValueKind == JsonValueKind.Number
+                && processed.TryGetInt64(out var read) && read > 0
+                && offset.TryGetValue("lsn_commit", out var committed) && committed.ValueKind == JsonValueKind.Number
+                && committed.TryGetInt64(out var commit) && commit > 0
+                ? CdcDeliveryPosition.ForPostgreSql(null, Math.Min(read, commit)) : null;
         }
 
         if (offset.TryGetValue("file", out var file)

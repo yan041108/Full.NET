@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Modules.Workflow.Contracts;
@@ -25,7 +26,7 @@ public sealed class WorkflowSequentialApprovalApiTests
     public async Task Sequential_approval_with_mysql() => await VerifyAsync(DatabaseProvider.MySql,
         await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
 
-    private static async Task VerifyAsync(DatabaseProvider provider, string connectionString)
+    internal static async Task<Guid> VerifyAsync(DatabaseProvider provider, string connectionString)
     {
         // 先恢复到上一版本；SQL Server 再模拟已经创建新索引但修改可空性失败的真实残留。
         if (provider == DatabaseProvider.SqlServer)
@@ -38,8 +39,12 @@ public sealed class WorkflowSequentialApprovalApiTests
         }
         using var factory = new FullNetApiFactory(provider, connectionString);
         await factory.InitializeAsync(useSchemaTemplate: false);
-        await using DbConnection db = provider == DatabaseProvider.SqlServer ? new SqlConnection(connectionString)
-            : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connectionString));
+        await using DbConnection db = provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnection(connectionString),
+            DatabaseProvider.MySql => new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connectionString)),
+            _ => RelationalProvider.Create(provider, connectionString)
+        };
         var designer = await factory.CreateHostIdentityAsync("seq-designer-" + Guid.NewGuid().ToString("N"),
             [WorkflowPermissions.FormsCreate, WorkflowPermissions.FormsPublish, WorkflowPermissions.DefinitionsCreate,
                 WorkflowPermissions.DefinitionsRead, WorkflowPermissions.DefinitionsPublish, WorkflowPermissions.InstancesStart,
@@ -74,10 +79,21 @@ public sealed class WorkflowSequentialApprovalApiTests
         var started = await PostAsync(designerClient, "/api/v1/workflow/instances", Start("complete"), HttpStatusCode.Created);
         var instance = started.GetProperty("id").GetGuid(); var todo = started.GetProperty("activeTodoId").GetGuid();
         await AssertCountsAsync(db, instance, 1, 2, 1);
-        var frozen = await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance });
+        // 同一实例的起止节点没有审批人快照，不能依赖各库的物理行顺序。
+        const string snapshotSql = "SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance AND NodeKey='review'";
+        var frozen = await db.QuerySingleAsync<string>(snapshotSql, new { instance });
         using (var snapshot = JsonDocument.Parse(frozen!))
             CollectionAssert.AreEqual(actors.Select(x => x.UserId).ToArray(), snapshot.RootElement.GetProperty("memberUserIds").EnumerateArray().Select(x => x.GetGuid()).ToArray());
-        await VerifyRecoveryAsync(provider, connectionString, db);
+        if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+        {
+            // 新库的冻结基线已包含 297。激活下一席前重跑真实迁移入口，检查已有审批事实不变。
+            var runner = ReviewFixMigrationRecoverySupport.CreateRunner(provider, connectionString);
+            Assert.AreEqual(0, (await runner.MigrateAsync()).ExecutedScriptCount);
+        }
+        else
+        {
+            await VerifyRecoveryAsync(provider, connectionString, db);
+        }
         await AssertCountsAsync(db, instance, 1, 2, 1);
         var originalTodo = todo;
         for (var index = 0; index < actors.Length; index++)
@@ -104,7 +120,7 @@ public sealed class WorkflowSequentialApprovalApiTests
             if (index < 2) todo = result.GetProperty("activeTodoId").GetGuid();
         }
         Assert.AreEqual(3, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_domain_audit WHERE InstanceId=@instance AND OperationKey='todo.approve'", new { instance }));
-        Assert.AreEqual(frozen, await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance }));
+        Assert.AreEqual(frozen, await db.QuerySingleAsync<string>(snapshotSql, new { instance }));
         var history = await firstClient.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{originalTodo:D}/runtime");
         Assert.AreEqual("step-1", history.GetProperty("submission").GetProperty("first").GetString());
         foreach (var terminal in new[] { "reject", "cancel" })
@@ -119,6 +135,7 @@ public sealed class WorkflowSequentialApprovalApiTests
             await AssertCountsAsync(db, terminalInstance, 1, 0, 0, undecidedOnly: true);
             Assert.AreEqual(2, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_approval_slot WHERE InstanceId=@Id AND TodoId IS NULL AND DecisionKey='cancelled'", new { Id = terminalInstance }));
         }
+        return instance;
     }
 
     private static async Task AssertCountsAsync(DbConnection db, Guid id, int todos, int unbound, int active, bool undecidedOnly = false)

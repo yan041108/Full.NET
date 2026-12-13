@@ -66,7 +66,7 @@ internal static class NotificationLifecycleSql
         """, SqlDataScope.Global);
     public static readonly SqlStatement Summary = new("notifications.lifecycle.delivery_summary", """
         SELECT d.ChannelKey, COALESCE(p.ProviderTypeKey, 'unknown') AS ProviderTypeKey, d.StatusKey,
-               COUNT(*) AS Count, MIN(d.CreatedAtUtc) AS OldestCreatedAtUtc
+               CAST(COUNT(*) AS SIGNED) AS Count, MIN(d.CreatedAtUtc) AS OldestCreatedAtUtc
         FROM fn_notifications_delivery d
         INNER JOIN fn_notifications_intent i ON i.Id = d.IntentId
         LEFT JOIN fn_notifications_provider_profile_version p ON p.Id = d.ProviderProfileVersionId

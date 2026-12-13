@@ -30,7 +30,7 @@ internal sealed class UserUnitProjectionPublicationHostedService(
                 try
                 {
                 var rows = await provider.GetRequiredService<IQueryExecutor>().QueryAsync<OrganizationUserUnitRecord>(
-                    options.Value.Provider == DatabaseProvider.MySql ? FindMySql : FindSqlServer,
+                    options.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? FindMySql : FindSqlServer,
                     OrganizationSqlParameters.Create(("AfterId", after)), stoppingToken).ConfigureAwait(false);
                 var units = rows.Count == 0 ? new Dictionary<(Guid, Guid), OrganizationUnitRecord>()
                     : (await provider.GetRequiredService<IQueryExecutor>().QueryAsync<OrganizationUnitRecord>(FindUnits,

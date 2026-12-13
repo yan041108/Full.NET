@@ -17,7 +17,7 @@ internal sealed class OrganizationUserUnitChangedIntegrationEventHandler(
     public async Task HandleAsync(ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         var value = serializer.Deserialize<IdentityOrganizationUserUnitChangedIntegrationEvent>(payload);
-        await commands.ExecuteAsync(options.Value.Provider == DatabaseProvider.MySql ? MySql : SqlServer,
+        await commands.ExecuteAsync(options.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? MySql : SqlServer,
             IdentitySqlParameters.Create(("TenantId", value.TenantId), ("AssignmentId", value.AssignmentId),
                 ("UserId", value.UserId), ("UnitId", value.UnitId), ("IsActive", value.IsActive),
                 ("SourceVersion", value.Version), ("SourceUpdatedAtUtc", value.ChangedAtUtc)), cancellationToken).ConfigureAwait(false);

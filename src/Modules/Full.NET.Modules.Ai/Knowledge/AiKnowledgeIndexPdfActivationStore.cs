@@ -277,7 +277,7 @@ internal sealed class AiKnowledgeIndexPdfActivationStore(IQueryExecutor query, I
     }
     private SqlStatement Choose(SqlStatement host, SqlStatement scoped) => tasks.IsTenant ? scoped : host;
     private SqlStatement Choose(SqlStatement serverHost, SqlStatement serverTenant, SqlStatement mysqlHost, SqlStatement mysqlTenant) =>
-        database.Value.Provider == DatabaseProvider.MySql ? Choose(mysqlHost, mysqlTenant) : Choose(serverHost, serverTenant);
+        database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? Choose(mysqlHost, mysqlTenant) : Choose(serverHost, serverTenant);
     private void NoTransaction()
     { if (transactions.HasTransaction) throw new InvalidOperationException("Generation activation cannot join an ambient transaction."); }
     private sealed class ActivationRejectedException : Exception;

@@ -54,7 +54,7 @@ internal sealed class OidcAuthorizationQueryService(
             DatabaseProvider.SqlServer => (
                 IdentityOidcSql.CountAuthorizationsFilteredSqlServer,
                 IdentityOidcSql.ListAuthorizationsFilteredSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 IdentityOidcSql.CountAuthorizationsFilteredMySql,
                 IdentityOidcSql.ListAuthorizationsFilteredMySql),
             _ => throw new InvalidOperationException(

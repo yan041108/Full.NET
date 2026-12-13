@@ -41,7 +41,7 @@ internal sealed class TenantMembershipQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantMembershipSql.ListMembersSqlServer,
-            DatabaseProvider.MySql => TenantMembershipSql.ListMembersMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListMembersMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var rows = await queryExecutor.QueryAsync<TenantMemberListRow>(
@@ -109,7 +109,7 @@ internal sealed class TenantMembershipQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantMembershipSql.ListInvitationsSqlServer,
-            DatabaseProvider.MySql => TenantMembershipSql.ListInvitationsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListInvitationsMySql,
             _ => throw new InvalidOperationException("Unsupported database provider."),
         };
         var rows = await queryExecutor.QueryAsync<TenantInvitationRecord>(

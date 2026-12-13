@@ -276,7 +276,7 @@ internal sealed class NotificationReceiptProcessor(
     /// <summary>每轮最多恢复五十条已具备 Attempt 的回执，不依赖厂商重复请求或仍有待发送任务。</summary>
     internal async Task RecoverPendingAsync(DatabaseProvider provider, CancellationToken cancellationToken)
     {
-        var pending = await queryExecutor.QueryAsync<NotificationReceiptRecord>(provider == DatabaseProvider.MySql
+        var pending = await queryExecutor.QueryAsync<NotificationReceiptRecord>(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
             ? NotificationLifecycleSql.RecoverableReceiptsMySql : NotificationLifecycleSql.RecoverableReceiptsSqlServer,
             NotificationPlatformSqlParameters.Create(), cancellationToken).ConfigureAwait(false);
         foreach (var receipt in pending)

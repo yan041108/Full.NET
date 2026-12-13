@@ -55,6 +55,18 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
         ArgumentNullException.ThrowIfNull(position);
         if (string.IsNullOrWhiteSpace(sourceDatabaseName) || !position.IsValid()) return new(null, null);
         var sqlServer = database.Value.Provider == DatabaseProvider.SqlServer;
+        if (database.Value.Provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+        {
+            var pg = database.Value.Provider == DatabaseProvider.PostgreSql;
+            if (position.Provider != (pg ? CdcDeliveryPosition.PostgreSqlProvider : CdcDeliveryPosition.OracleProvider))
+                return new(null, null);
+            var actual = await query.QuerySingleOrDefaultAsync<string>(pg ? PgDatabase : OracleDatabase,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(sourceDatabaseName, actual, StringComparison.Ordinal)) return new(null, null);
+            var available = await query.QuerySingleOrDefaultAsync<int?>(pg ? PgPosition : OraclePosition,
+                DapperSqlParameters.Create(("Position", position.LogPosition)), cancellationToken).ConfigureAwait(false);
+            return new(available == 1, null);
+        }
         var actualDatabase = await query.QuerySingleOrDefaultAsync<string>(sqlServer ? SqlServerDatabase : MySqlDatabase,
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!string.Equals(sourceDatabaseName, actualDatabase, sqlServer ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
@@ -91,7 +103,11 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
                     ? running != 0 : null, null, fenced),
             DatabaseProvider.MySql => new(CdcDeliveryPosition.MySqlProvider, null,
                 await query.QuerySingleOrDefaultAsync<double?>(MySqlBinlogRetention, cancellationToken: cancellationToken).ConfigureAwait(false), fenced),
-            _ => throw new NotSupportedException("CDC 平台采集只支持 SQL Server 与 MySQL。"),
+            DatabaseProvider.PostgreSql => new(CdcDeliveryPosition.PostgreSqlProvider,
+                await query.QuerySingleOrDefaultAsync<int>(PgCapture, cancellationToken: cancellationToken).ConfigureAwait(false) == 1, null, fenced),
+            DatabaseProvider.Oracle => new(CdcDeliveryPosition.OracleProvider,
+                await query.QuerySingleOrDefaultAsync<int>(OracleCapture, cancellationToken: cancellationToken).ConfigureAwait(false) == 1, null, fenced),
+            _ => throw new NotSupportedException("未知 CDC 提供程序。"),
         };
     }
 
@@ -122,6 +138,30 @@ internal sealed class DapperCdcPlatformHealthReader(IQueryExecutor query, IOptio
         SqlDataScope.HostOnly);
 
     private static readonly SqlStatement SqlServerDatabase = new("messaging.cdc_health.database.sqlserver", "SELECT DB_NAME()", SqlDataScope.HostOnly);
+    private static readonly SqlStatement PgDatabase = new("messaging.cdc_health.database.postgresql",
+        "SELECT current_database()", SqlDataScope.HostOnly);
+    private static readonly SqlStatement OracleDatabase = new("messaging.cdc_health.database.oracle",
+        "SELECT SYS_CONTEXT('USERENV','CON_NAME') FROM dual", SqlDataScope.HostOnly);
+    private static readonly SqlStatement PgCapture = new("messaging.cdc_health.logical.postgresql",
+        "SELECT CASE WHEN current_setting('wal_level')='logical' AND NOT pg_is_in_recovery() THEN 1 ELSE 0 END", SqlDataScope.HostOnly);
+    private static readonly SqlStatement OracleCapture = new("messaging.cdc_health.archive.oracle",
+        "SELECT CASE WHEN log_mode='ARCHIVELOG' AND supplemental_log_data_min IN ('YES','IMPLICIT') THEN 1 ELSE 0 END FROM v$database", SqlDataScope.HostOnly);
+    // 只核对当前日志时间线上的可读文件。日志位置不具备秒数语义，缺少时间证据时返回未知。
+    private static readonly SqlStatement PgPosition = new("messaging.cdc_health.position.postgresql",
+        """
+        SELECT CASE WHEN @Position <= pg_wal_lsn_diff(pg_current_wal_lsn(), '0/0')
+          AND EXISTS (SELECT 1 FROM pg_ls_waldir() WHERE name=pg_walfile_name('0/0'::pg_lsn + CAST(@Position AS numeric)))
+          THEN 1 ELSE 0 END
+        """, SqlDataScope.HostOnly);
+    private static readonly SqlStatement OraclePosition = new("messaging.cdc_health.position.oracle",
+        """
+        SELECT CASE WHEN @Position BETWEEN db.resetlogs_change# AND db.current_scn
+          AND (EXISTS (SELECT 1 FROM v$log l WHERE l.first_change#<=@Position AND l.next_change#>@Position)
+            OR EXISTS (SELECT 1 FROM v$archived_log a WHERE a.first_change#<=@Position AND a.next_change#>@Position
+              AND a.resetlogs_change#=db.resetlogs_change# AND a.deleted='NO' AND a.status='A' AND a.name IS NOT NULL))
+          THEN 1 ELSE 0 END FROM v$database db
+        """, SqlDataScope.HostOnly);
+
     private static readonly SqlStatement MySqlDatabase = new("messaging.cdc_health.database.mysql", "SELECT DATABASE()", SqlDataScope.HostOnly);
     private static readonly SqlStatement MySqlBinaryLogs = new("messaging.cdc_health.binary_logs.mysql", "SHOW BINARY LOGS", SqlDataScope.HostOnly);
 

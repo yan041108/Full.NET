@@ -5,6 +5,39 @@ namespace Full.NET.Data.CodeGeneration.Schema;
 /// </summary>
 public static class DatabaseCatalogQueries
 {
+    /// <summary>PostgreSQL 只读当前 schema，排除系统目录。</summary>
+    public const string ListTablesPostgreSql = "SELECT table_name AS TableName FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'";
+
+    /// <summary>当前 schema 的视图。</summary>
+    public const string ListViewsPostgreSql = "SELECT table_name AS TableName FROM information_schema.views WHERE table_schema = current_schema()";
+
+    /// <summary>只读取 Oracle 当前用户拥有的普通表。</summary>
+    public const string ListTablesOracle = "SELECT LOWER(table_name) AS TableName FROM user_tables WHERE nested = 'NO' AND secondary = 'N'";
+
+    /// <summary>只读取 Oracle 当前用户的视图。</summary>
+    public const string ListViewsOracle = "SELECT LOWER(view_name) AS TableName FROM user_views WHERE 1 = 1";
+
+    /// <summary>PostgreSQL 当前 schema 列信息。</summary>
+    public const string ListColumnsPostgreSql = """
+        SELECT column_name AS ColumnName, data_type AS DataType, udt_name AS ColumnType,
+               is_nullable AS IsNullable, character_maximum_length AS MaxLength,
+               numeric_precision AS NumericPrecision, numeric_scale AS NumericScale,
+               ordinal_position AS OrdinalPosition
+        FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = @TableName
+        ORDER BY ordinal_position
+        """;
+
+    /// <summary>RAW 使用字节长度，字符列使用字符数。</summary>
+    public const string ListColumnsOracle = """
+        SELECT column_name AS ColumnName, data_type AS DataType, data_type AS ColumnType,
+               CASE nullable WHEN 'Y' THEN 'YES' ELSE 'NO' END AS IsNullable,
+               CASE data_type WHEN 'RAW' THEN data_length ELSE char_length END AS MaxLength,
+               data_precision AS NumericPrecision, data_scale AS NumericScale, column_id AS OrdinalPosition
+        FROM user_tab_columns WHERE table_name = UPPER(@TableName)
+        ORDER BY column_id
+        """;
+
     /// <summary>SQL Server 默认 dbo 基础表，排除视图。</summary>
     public const string ListTablesSqlServer =
         """

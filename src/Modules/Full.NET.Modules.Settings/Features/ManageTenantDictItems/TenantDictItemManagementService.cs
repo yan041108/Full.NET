@@ -160,7 +160,7 @@ internal sealed partial class TenantDictItemManagementService(
         var updateStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantDictItemSql.UpdateTenantDictItem,
-            DatabaseProvider.MySql => TenantDictItemSql.UpdateTenantDictItemMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.UpdateTenantDictItemMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -211,7 +211,7 @@ internal sealed partial class TenantDictItemManagementService(
         var disableStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => TenantDictItemSql.DisableTenantDictItem,
-            DatabaseProvider.MySql => TenantDictItemSql.DisableTenantDictItemMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.DisableTenantDictItemMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

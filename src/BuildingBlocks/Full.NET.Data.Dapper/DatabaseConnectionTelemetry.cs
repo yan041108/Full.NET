@@ -145,6 +145,8 @@ internal sealed class DatabaseConnectionTelemetry : IDisposable
         provider switch
         {
             DatabaseProvider.SqlServer => "sqlserver",
+            DatabaseProvider.PostgreSql => "postgresql",
+            DatabaseProvider.Oracle => "oracle",
             DatabaseProvider.MySql => "mysql",
             _ => "unknown",
         };

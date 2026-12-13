@@ -20,7 +20,7 @@ internal sealed class TenantPackageOfferService(IQueryExecutor queries, ICommand
     internal Task<Result<TenantPackageOfferResponse>> GetAsync(Guid packageId, CancellationToken token) => transaction.ExecuteResultAsync(async local =>
     {
         // 报价行和权益集合必须来自同一版本，避免用户确认混合条款。
-        var offer = await queries.QuerySingleOrDefaultAsync<TenantPackageOfferRecord>(database.Value.Provider == DatabaseProvider.MySql
+        var offer = await queries.QuerySingleOrDefaultAsync<TenantPackageOfferRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? TenantPackageOfferSql.ReadLockMySql : TenantPackageOfferSql.ReadLockSqlServer,
             TenancySqlParameters.Create(("Id", packageId)), local).ConfigureAwait(false);
         if (offer is null) return Failure("tenancy.package_offer.not_found", ErrorType.NotFound);

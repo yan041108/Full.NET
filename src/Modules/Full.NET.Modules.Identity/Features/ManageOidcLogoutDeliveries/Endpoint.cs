@@ -25,7 +25,7 @@ internal static class Endpoint
         var group = endpoints.MapGroup("/api/v1/identity/oidc-logout-deliveries").WithTags("IdentityOidcClients");
         group.MapGet("/", async (IQueryExecutor queries, IOptions<DatabaseOptions> database, CancellationToken token) =>
         {
-            var rows = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider == DatabaseProvider.MySql
+            var rows = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? IdentityOidcLogoutSql.ListMySql : IdentityOidcLogoutSql.ListSqlServer, cancellationToken: token).ConfigureAwait(false);
             return Results.Ok(rows.Select(row => new IdentityOidcLogoutDeliveryResponse(row.Id, row.ClientId, row.StatusKey,
                 row.AttemptCount, row.NextAttemptAtUtc, row.LastErrorCode, row.CreatedAtUtc, row.DeliveredAtUtc)).ToArray());

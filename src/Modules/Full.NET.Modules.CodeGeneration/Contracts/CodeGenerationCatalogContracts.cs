@@ -104,17 +104,21 @@ public sealed record CodeGenerationCatalogMetadataResponse(
 public sealed record CodeGenerationCatalogMigrationDraftRequest(string TableName);
 
 /// <summary>
-/// 表示双库 DbUp 迁移草案文本，不执行 DDL。
+/// 表示四库 DbUp 迁移草案文本，不执行 DDL。
 /// </summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="TableName">目标基础表名称。</param>
 /// <param name="SqlServerDraft">SQL Server 迁移草案文本；不执行 DDL，仅供审阅。</param>
 /// <param name="MySqlDraft">MySQL 迁移草案文本；不执行 DDL，仅供审阅。</param>
+/// <param name="PostgreSqlDraft">PostgreSQL 迁移草案文本。</param>
+/// <param name="OracleDraft">Oracle 迁移草案文本。</param>
 /// <param name="Warnings">生成过程中检测到的兼容性或风险提示。</param>
 public sealed record CodeGenerationCatalogMigrationDraftResponse(
     string TableName,
     string SqlServerDraft,
     string MySqlDraft,
+    string PostgreSqlDraft,
+    string OracleDraft,
     IReadOnlyList<string> Warnings);
 
 /// <summary>

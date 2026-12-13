@@ -71,6 +71,15 @@ internal sealed partial class KafkaCdcMonitoringWorker : BackgroundService
                 _samples.Set("binlog_retention", "mysql", snapshot.BinlogRetentionHours is null ? "unknown"
                     : snapshot.BinlogRetentionHours is > 0 and < 24 ? "unhealthy" : "healthy", snapshot.BinlogRetentionHours);
             }
+            else if (snapshot.Provider is CdcDeliveryPosition.PostgreSqlProvider or CdcDeliveryPosition.OracleProvider)
+            {
+                _platformComponent = "capture_prerequisite";
+                _platformCode = snapshot.Provider;
+                _samples.Set(_platformComponent, _platformCode, snapshot.CaptureJobRunning switch
+                {
+                    true => "healthy", false => "unhealthy", _ => "unknown"
+                }, snapshot.CaptureJobRunning is { } enabled ? enabled ? 1 : 0 : null);
+            }
             else throw new InvalidOperationException("CDC 采集提供程序未知。");
             _samples.Set("producer_fence", "database", snapshot.ProducerFenced ? "unhealthy" : "healthy", snapshot.ProducerFenced ? 1 : 0);
             _samples.Set("database", "cdc", "healthy");

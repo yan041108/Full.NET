@@ -62,6 +62,19 @@ test('new delivery migrations follow preset closure and cross-module index prere
   assert.ok(selected(['ImportExport', 'Reporting']).includes('354_OwnTaskCursorIndexes.sql'));
 });
 
+function migrationEntries(name) {
+  const root = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/';
+  return ['SqlServer', 'MySql', 'PostgreSql', 'Oracle']
+    .filter(provider => readdirSync(resolve(root, provider)).includes(name))
+    .map(provider => [root + provider + '/' + name, '0'.repeat(64)]);
+}
+
+test('incremental migrations after the initial schema include four providers', () => {
+  const entries = migrationEntries('381_ReportingDataSourceProviders.sql');
+  assert.equal(entries.length, 4);
+  assert.throws(() => buildMigrationInventory(Object.fromEntries(entries.slice(0, 3))), /missing Oracle counterpart/);
+});
+
 test('knowledge migrations retain Ai ownership and stay outside generated presets for both providers', () => {
   for (const provider of ['SqlServer', 'MySql']) {
     const migrationDirectory = resolve('src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations', provider);
@@ -70,10 +83,7 @@ test('knowledge migrations retain Ai ownership and stay outside generated preset
     assert.ok(aiNames.includes('240_AiKnowledgeBase.sql'), provider);
     assert.ok(aiNames.includes('255_AiKnowledgeDocxPersistence.sql'), provider);
     for (const name of aiNames) assert.equal(inferMigrationModuleOwner(name), 'Ai', provider + '/' + name);
-    const full = buildMigrationInventory(Object.fromEntries(names.flatMap((name) => [
-      [`src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/SqlServer/${name}`, '0'.repeat(64)],
-      [`src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/${name}`, '0'.repeat(64)],
-    ])));
+    const full = buildMigrationInventory(Object.fromEntries(names.flatMap(migrationEntries)));
     for (const preset of VALID_PRESETS) {
       const inventory = buildPresetMigrationInventory(full, preset, resolvePresetModules(preset));
       assert.ok(!inventory.scripts.some(({ name }) => aiNames.includes(name)), provider + '/' + preset);
@@ -94,10 +104,7 @@ test('preset-minimal migration inventory is smaller than unscoped inventory', ()
   const managedFiles = Object.fromEntries(
     readdirSync(MIGRATIONS)
       .filter((name) => name.endsWith('.sql'))
-      .flatMap((name) => [
-        [`src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/SqlServer/${name}`, '0'.repeat(64)],
-        [`src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/${name}`, '0'.repeat(64)],
-      ]),
+      .flatMap(migrationEntries),
   );
   const full = buildMigrationInventory(managedFiles);
   const minimal = buildPresetMigrationInventory(full, 'minimal', resolvePresetModules('minimal'));

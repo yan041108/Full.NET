@@ -72,10 +72,10 @@ internal sealed class MyHostAnnouncementQueryService(
         return Result<HostAnnouncementUnreadCountResponse>.Success(new(count));
     }
 
-    private SqlStatement CountStatement() => databaseOptions?.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement CountStatement() => databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? AnnouncementReadReceiptSql.CountReceivedMySql : AnnouncementReadReceiptSql.CountReceivedSqlServer;
 
-    private SqlStatement ListStatement() => databaseOptions?.Value.Provider == DatabaseProvider.MySql
+    private SqlStatement ListStatement() => databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? AnnouncementReadReceiptSql.ListReceivedMySql : AnnouncementReadReceiptSql.ListReceivedSqlServer;
 
     private async Task<Dictionary<string, object?>> BuildReadParametersAsync(

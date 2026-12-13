@@ -91,6 +91,9 @@ public sealed class KafkaConnectRollbackStreamBinding
     /// <summary>当前部署指定的源库名，必须与实际 Connector 配置一致后才允许建立切流证明。</summary>
     public string SourceDatabaseName { get; set; } = string.Empty;
 
+    /// <summary>PostgreSQL 使用小写 schema，Oracle 使用大写对象所有者。须与连接器捕获范围一致。</summary>
+    public string SourceSchemaName { get; set; } = string.Empty;
+
     /// <summary>目标 Worker 的 Kafka 客户端前缀；留空时采用当前 Kafka 配置前缀。</summary>
     public string WorkerClientId { get; set; } = string.Empty;
 

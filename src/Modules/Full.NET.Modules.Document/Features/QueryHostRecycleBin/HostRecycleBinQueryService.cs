@@ -30,7 +30,7 @@ internal sealed class HostRecycleBinQueryService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => DocumentItemSql.RecyclePageSqlServer,
-            DatabaseProvider.MySql => DocumentItemSql.RecyclePageMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.RecyclePageMySql,
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
 

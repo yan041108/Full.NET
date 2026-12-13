@@ -19,7 +19,7 @@ internal sealed class AccountChallengeReconciliationRunner(
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AccountChallengeSql.ScanDeliverySqlServer,
-            DatabaseProvider.MySql => AccountChallengeSql.ScanDeliveryMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AccountChallengeSql.ScanDeliveryMySql,
             _ => throw new InvalidOperationException("Unsupported challenge reconciliation database provider."),
         };
         // 扫描全部主键页，避免按稀疏状态过滤导致每轮重扫大表；返回量和写入量均受批大小限制。

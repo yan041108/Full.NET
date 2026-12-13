@@ -973,12 +973,12 @@ internal sealed class NotificationDeliveryBatchProcessor(
             return await transaction.ExecuteAsync(async token =>
             {
                 // 与撤回采用意图到投递的锁顺序，防止撤回释放后又登记新预留并随后中断。
-                var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider == DatabaseProvider.MySql
+                var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer,
                     NotificationPlatformSqlParameters.Create(("Id", delivery.IntentId), ("TenantScopeKey", prepared.TenantScopeKey)), token)
                     .ConfigureAwait(false);
                 if (intentId == Guid.Empty) return 0;
-                var owned = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider == DatabaseProvider.MySql
+                var owned = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                     ? NotificationPlatformSql.LockDeliveryForQuotaMySql : NotificationPlatformSql.LockDeliveryForQuotaSqlServer,
                     NotificationPlatformSqlParameters.Create(("Id", delivery.Id), ("LeaseGeneration", delivery.LeaseGeneration), ("Now", clock.UtcNow)), token)
                     .ConfigureAwait(false);
@@ -997,7 +997,7 @@ internal sealed class NotificationDeliveryBatchProcessor(
         var parameters = NotificationPlatformSqlParameters.Create(("Id", delivery.IntentId),
             ("TenantScopeKey", prepared.TenantScopeKey));
         var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-            databaseOptions.Value.Provider == DatabaseProvider.MySql
+            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer,
             parameters, token).ConfigureAwait(false);
         if (intentId == Guid.Empty) return false;
@@ -1021,7 +1021,7 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 ("UserId", userId), ("AppId", config.AppId),
                 ("TemplateId", request.Subject.Trim().Length is > 0 and <= 128 ? request.Subject.Trim() : config.DefaultTemplateId),
                 ("Revoked", WeChatMiniProgramBindingStatusKeys.Revoked), ("Accepted", WeChatMiniProgramSubscriptionStatusKeys.Accepted));
-            await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider == DatabaseProvider.MySql
+            await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                 ? NotificationSubscriptionGrantSql.LockBindingMySql : NotificationSubscriptionGrantSql.LockBindingSqlServer,
                 consent, token).ConfigureAwait(false);
             var currentBinding = await queryExecutor.QuerySingleOrDefaultAsync<WeChatMiniProgramBindingRecord>(

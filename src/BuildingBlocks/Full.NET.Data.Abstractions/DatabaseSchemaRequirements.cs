@@ -9,15 +9,47 @@ public static class DatabaseSchemaRequirements
     /// <returns>必须已经在数据库记账的完整脚本名。</returns>
     public static IReadOnlyCollection<string> Read(DatabaseProvider provider, FrameworkManifestMigrationOptions options)
     {
-        var name = provider switch { DatabaseProvider.SqlServer => "SqlServer", DatabaseProvider.MySql => "MySql",
-            _ => throw new ArgumentOutOfRangeException(nameof(provider)) };
+        var selected = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(options);
+        if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+            return ProviderScripts(provider, selected);
+        var available = Available(provider);
+        selected ??= available;
+        if (selected.Count == 0 || !selected.IsSubsetOf(available))
+            throw new InvalidOperationException("Database schema requirements do not match the application manifest.");
+        return selected.Select(script => $"Full.NET.Migrations.DbUp.Migrations.{provider}.{script}").ToArray();
+    }
+
+    /// <summary>冻结清单的基线范围单独记账，增量按同名脚本依次执行。就绪探针与迁移器共用此方法。</summary>
+    public static string[] ProviderScripts(DatabaseProvider provider, HashSet<string>? selected)
+    {
+        var incremental = Available(provider);
+        var baseline = $"Full.NET.Migrations.DbUp.Baselines.{provider}.sql";
+        if (selected is not null)
+        {
+            var available = Available(DatabaseProvider.MySql);
+            if (!selected.IsSubsetOf(available) || !selected.Contains("009_UuidBinaryContract.sql"))
+                throw new InvalidOperationException("预设迁移清单缺少 UUID 契约或包含未知脚本。");
+            var scope = string.Join("\n", selected.Except(incremental).Order(StringComparer.Ordinal));
+            baseline += "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope)));
+            incremental.IntersectWith(selected);
+        }
+
+        // 单库基线修复单独记账，沿用初建表归属，不改变四库业务迁移清单或已安装的基线摘要。
+        List<string> scripts = [baseline];
+        if (provider == DatabaseProvider.Oracle)
+            scripts.Add("Full.NET.Migrations.DbUp.BaselineRepairs.Oracle.001_ConditionalUniqueness.sql");
+        scripts.AddRange(incremental.Order(StringComparer.Ordinal)
+            .Select(script => $"Full.NET.Migrations.DbUp.Migrations.{provider}.{script}"));
+        if (selected is null || selected.Contains("053_DocumentHostFoundation.sql") || selected.Contains("130_FilesFolder.sql"))
+            scripts.Add($"Full.NET.Migrations.DbUp.BaselineRepairs.{provider}.002_ActiveNames.sql");
+        return [.. scripts];
+    }
+
+    private static HashSet<string> Available(DatabaseProvider name)
+    {
         using var stream = typeof(DatabaseSchemaRequirements).Assembly.GetManifestResourceStream($"Full.NET.Schema.{name}")
             ?? throw new InvalidOperationException("Database schema requirements are missing.");
         using var reader = new StreamReader(stream);
-        var available = reader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-        var selected = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(options) ?? available;
-        if (selected.Count == 0 || selected.Any(script => !available.Contains(script)))
-            throw new InvalidOperationException("Database schema requirements do not match the application manifest.");
-        return selected.Select(script => $"Full.NET.Migrations.DbUp.Migrations.{name}.{script}").ToArray();
+        return reader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
     }
 }

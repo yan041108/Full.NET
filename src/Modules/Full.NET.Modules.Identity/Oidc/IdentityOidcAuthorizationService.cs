@@ -317,7 +317,7 @@ internal sealed class IdentityOidcAuthorizationService(
             {
                 // 角色和权限行保持锁定至会话提交，避免撤权在快照读取后先于发行提交。
                 var lockedAuthorization = await queryExecutor.QueryAsync<IdentityAuthorizationRow>(
-                    databaseOptions?.Value.Provider == DatabaseProvider.MySql
+                    databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? LockHostAuthorizationMySql : LockHostAuthorizationSqlServer,
                     IdentitySqlParameters.Create(("UserId", userId)), token).ConfigureAwait(false);
                 if (!lockedAuthorization.Any(row => row.IsSuperAdministrator
@@ -325,14 +325,14 @@ internal sealed class IdentityOidcAuthorizationService(
                 {
                     // 默认自助能力必须持有活动成员行；锁定至发行提交，避免接受同意期间成员被移除。
                     var member = await queryExecutor.QuerySingleOrDefaultAsync<int>(
-                        databaseOptions?.Value.Provider == DatabaseProvider.MySql ? LockMembershipMySql : LockMembershipSqlServer,
+                        databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? LockMembershipMySql : LockMembershipSqlServer,
                         IdentitySqlParameters.Create(("UserId", userId), ("TenantId", approvedTenantId.Value)), token).ConfigureAwait(false);
                     if (member != 1) return null;
                 }
 
                 // 与中心会话撤销串行化，并在持锁后再次检查用户安全状态。
                 var lockedCenter = await queryExecutor.QuerySingleOrDefaultAsync<IdentityOidcCenterSessionRow>(
-                    databaseOptions?.Value.Provider == DatabaseProvider.MySql
+                    databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
                         ? LockCenterSessionMySql : LockCenterSessionSqlServer,
                     IdentitySqlParameters.Create(("Id", centerSessionId)), token).ConfigureAwait(false);
                 if (lockedCenter is null || lockedCenter.UserId != userId || lockedCenter.RevokedAtUtc.HasValue

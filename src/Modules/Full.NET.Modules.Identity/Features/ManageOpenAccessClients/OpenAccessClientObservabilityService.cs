@@ -58,7 +58,7 @@ internal sealed class OpenAccessClientObservabilityService(
             DatabaseProvider.SqlServer => (
                 OpenAccessClientObservabilitySql.CountAccessLogsSqlServer,
                 OpenAccessClientObservabilitySql.ListAccessLogsSqlServer),
-            DatabaseProvider.MySql => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
                 OpenAccessClientObservabilitySql.CountAccessLogsMySql,
                 OpenAccessClientObservabilitySql.ListAccessLogsMySql),
             _ => throw new InvalidOperationException(
