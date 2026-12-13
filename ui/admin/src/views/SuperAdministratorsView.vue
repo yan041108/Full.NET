@@ -391,7 +391,7 @@ function toProblem(
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('superAdmin.title') }}</h1>
 
     <div class="super-admin-view__toolbar">
-      <el-tag class="super-admin-view__protected-badge" type="danger">{{ t('superAdmin.protected') }}</el-tag>
+      <el-tag class="super-admin-view__protected-badge" type="danger" disable-transitions>{{ t('superAdmin.protected') }}</el-tag>
     </div>
 
     <div v-if="problem" class="art-inline-alert" role="alert">

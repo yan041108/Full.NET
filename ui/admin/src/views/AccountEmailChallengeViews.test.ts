@@ -1,19 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { ElMessage } from 'element-plus';
+import { createPinia } from 'pinia';
 import RegisterView from './RegisterView.vue';
 import RecoverPasswordView from './RecoverPasswordView.vue';
 import { requestEmailChallenge, recoverPassword, registerAccount, confirmRecoverPassword, verifyInvitation } from '../api/public-auth';
 import { useAdminI18n } from '../i18n/adminI18n';
+import { showProblem, showSuccess } from '../feedback/fullNetMessage';
 import { forgetRegistrationInvitation, readRegistrationInvitation, rememberRegistrationInvitation } from '../auth/registration-invitation';
 
 vi.mock('../api/public-auth', () => ({
   requestEmailChallenge: vi.fn(), recoverPassword: vi.fn(), registerAccount: vi.fn(),
   confirmRecoverPassword: vi.fn(), verifyInvitation: vi.fn()
 }));
+vi.mock('../feedback/fullNetMessage', () => ({ showSuccess: vi.fn(), showProblem: vi.fn(), showWarning: vi.fn() }));
 const routeState = vi.hoisted(() => ({ query: {} as Record<string, string | string[]>, path: '/register' }));
 const replaceRoute = vi.hoisted(() => vi.fn());
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async original => ({
+  ...await original<typeof import('vue-router')>(),
   useRoute: () => routeState, useRouter: () => ({ replace: replaceRoute })
 }));
 enableAutoUnmount(afterEach);
@@ -22,18 +25,18 @@ const response = { challengeId: '01900000-0000-7000-8000-000000000001', expiresA
 beforeEach(() => { forgetRegistrationInvitation(); routeState.query = { registrationWayId: '01900000-0000-7000-8000-000000000002' }; });
 
 describe.each(['register', 'recover'] as const)('邮箱挑战页面：%s', mode => {
+  const codeInput = 'input[name="challengeCode"]';
   const sender = mode === 'register' ? vi.mocked(requestEmailChallenge) : vi.mocked(recoverPassword);
   const createView = () => mount(mode === 'register' ? RegisterView : RecoverPasswordView, {
-    global: { stubs: { ArtLoginLeftPanel: true } }
+    global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true, RouterLink: true } }
   });
 
   beforeEach(() => {
+    vi.clearAllMocks();
     sender.mockReset();
     sender.mockResolvedValue(response);
     vi.mocked(registerAccount).mockResolvedValue({ userId: response.challengeId });
     vi.mocked(confirmRecoverPassword).mockResolvedValue(undefined);
-    vi.spyOn(ElMessage, 'success').mockReturnValue({ close: vi.fn() });
-    vi.spyOn(ElMessage, 'error').mockReturnValue({ close: vi.fn() });
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -50,9 +53,10 @@ describe.each(['register', 'recover'] as const)('邮箱挑战页面：%s', mode 
     expect(buttons[1]!.attributes('disabled')).toBeDefined();
     finish(response);
     await flushPromises();
-    await wrapper.get('input[aria-label="邮箱验证码"]').setValue('123456');
+    await wrapper.get(codeInput).setValue('123456');
     await wrapper.get('input[type="password"]').setValue('FullNet!2026Secure');
-    await buttons[1]!.trigger('click');
+    expect(buttons[1]!.attributes('type')).toBe('submit');
+    await wrapper.get('form').trigger('submit');
     await flushPromises();
     const submitter = mode === 'register' ? registerAccount : confirmRecoverPassword;
     expect(submitter).toHaveBeenCalledWith(expect.objectContaining({ challengeId: response.challengeId, challengeCode: '123456' }));
@@ -71,9 +75,9 @@ describe.each(['register', 'recover'] as const)('邮箱挑战页面：%s', mode 
     await wrapper.get('input[type="email"]').setValue('new@example.test');
     finish(response);
     await flushPromises();
-    await wrapper.get('input[aria-label="邮箱验证码"]').setValue('123456');
+    await wrapper.get(codeInput).setValue('123456');
     expect(wrapper.findAll('button')[1]!.attributes('disabled')).toBeDefined();
-    expect(ElMessage.success).not.toHaveBeenCalled();
+    expect(showSuccess).not.toHaveBeenCalled();
     expect(wrapper.findAll('button')[0]!.classes()).not.toContain('is-loading');
   });
 
@@ -82,12 +86,12 @@ describe.each(['register', 'recover'] as const)('邮箱挑战页面：%s', mode 
     await wrapper.get('input[type="email"]').setValue('current@example.test');
     await wrapper.findAll('button')[0]!.trigger('click');
     await flushPromises();
-    await wrapper.get('input[aria-label="邮箱验证码"]').setValue('123456');
+    await wrapper.get(codeInput).setValue('123456');
     sender.mockRejectedValueOnce(new Error('network failure'));
     await wrapper.findAll('button')[0]!.trigger('click');
     await flushPromises();
-    expect(ElMessage.error).toHaveBeenCalledWith('验证码发送未完成，请重新获取验证码后再试。');
-    expect((wrapper.get('input[aria-label="邮箱验证码"]').element as HTMLInputElement).value).toBe('');
+    expect(showProblem).toHaveBeenCalledWith(expect.any(Error), '验证码申请失败，请稍后重试。');
+    expect((wrapper.get(codeInput).element as HTMLInputElement).value).toBe('');
     expect(wrapper.findAll('button')[1]!.attributes('disabled')).toBeDefined();
     await wrapper.findAll('button')[0]!.trigger('click');
     await flushPromises();
@@ -96,10 +100,11 @@ describe.each(['register', 'recover'] as const)('邮箱挑战页面：%s', mode 
 
   it('中英文切换更新可访问名称和操作文案', async () => {
     const wrapper = createView();
-    expect(wrapper.find('input[aria-label="邮箱"]').exists()).toBe(true);
+    const emailLabel = () => wrapper.get(`label[for="${mode}-email"]`).text();
+    expect(emailLabel()).toBe('邮箱');
     useAdminI18n().setLocale('en-US');
     await wrapper.vm.$nextTick();
-    expect(wrapper.find('input[aria-label="Email"]').exists()).toBe(true);
+    expect(emailLabel()).toBe('Email');
     expect(wrapper.text()).toContain('Send code');
     expect(wrapper.text()).toContain(mode === 'register' ? 'Create account' : 'Recover password');
   });
@@ -110,7 +115,7 @@ it('邀请注册按已验证邀请发送挑战，保留邀请用途和令牌边�
   rememberRegistrationInvitation({ invitationId: response.challengeId, invitationToken: 'test-invitation' });
   vi.mocked(verifyInvitation).mockResolvedValue({ email: 'invited@example.test', registrationWayId: response.challengeId } as Awaited<ReturnType<typeof verifyInvitation>>);
   vi.mocked(requestEmailChallenge).mockResolvedValue(response);
-  const wrapper = mount(RegisterView, { global: { stubs: { ArtLoginLeftPanel: true } } });
+  const wrapper = mount(RegisterView, { global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true } } });
   await flushPromises();
   await wrapper.findAll('button')[0]!.trigger('click');
   await flushPromises();
@@ -121,7 +126,7 @@ it('显式注册入口不复用先前放弃的邀请', async () => {
   vi.mocked(verifyInvitation).mockClear();
   vi.mocked(requestEmailChallenge).mockResolvedValue(response);
   rememberRegistrationInvitation({ invitationId: response.challengeId, invitationToken: 'old-invitation' });
-  const wrapper = mount(RegisterView, { global: { stubs: { ArtLoginLeftPanel: true } } });
+  const wrapper = mount(RegisterView, { global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true } } });
   await flushPromises();
   await wrapper.get('input[type="email"]').setValue('new@example.test');
   await wrapper.findAll('button')[0]!.trigger('click'); await flushPromises();
@@ -137,7 +142,7 @@ it('标签页存储不可用时仍剥离邀请 URL 并使用当前页面已验�
   const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Storage denied'); });
   const removal = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('Storage denied'); });
   try {
-    const wrapper = mount(RegisterView, { global: { stubs: { ArtLoginLeftPanel: true } } });
+    const wrapper = mount(RegisterView, { global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true } } });
     await flushPromises();
     expect(replaceRoute).toHaveBeenCalledWith({ path: '/register' });
     await wrapper.findAll('button')[0]!.trigger('click');
@@ -152,7 +157,7 @@ it('标签页存储不可用时仍剥离邀请 URL 并使用当前页面已验�
 it.each([undefined, 'not-a-guid', '00000000-0000-0000-0000-000000000000', ['a', 'b']])('注册入口缺失或非法时禁止发送验证码：%s', async value => {
   vi.mocked(requestEmailChallenge).mockClear();
   routeState.query = value === undefined ? {} : { registrationWayId: value };
-  const wrapper = mount(RegisterView, { global: { stubs: { ArtLoginLeftPanel: true } } });
+  const wrapper = mount(RegisterView, { global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true } } });
   await flushPromises();
   await wrapper.get('input[type="email"]').setValue('member@example.test');
   expect(wrapper.text()).toContain('请使用企业提供的有效注册链接');
@@ -165,7 +170,7 @@ it.each(['invitationId', 'invitationToken'])('不完整邀请 %s 不会回落普
   vi.mocked(requestEmailChallenge).mockClear();
   vi.mocked(verifyInvitation).mockClear();
   routeState.query[field] = field === 'invitationId' ? response.challengeId : 'test-invitation';
-  const wrapper = mount(RegisterView, { global: { stubs: { ArtLoginLeftPanel: true } } });
+  const wrapper = mount(RegisterView, { global: { plugins: [createPinia()], stubs: { ArtLoginLeftPanel: true } } });
   await flushPromises();
   await wrapper.get('input[type="email"]').setValue('member@example.test');
   expect(wrapper.text()).toContain('邀请无效或已过期');

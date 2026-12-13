@@ -1,17 +1,18 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const otherId='019bc2b1-2a40-7cc3-8992-a80de51bf298';
 const task={id,tenantId:id,schemaKey:'organization.tenant_positions',schemaDisplayName:'导入归属样例',worksheetKey:'positions',
- sourceFileId:id,sourceFileName:'positions.xlsx',statusKey:'preview_succeeded',totalRows:1,validRowCount:1,invalidRowCount:0,errorCode:null,
+ sourceRetention: { stateKey: 'available', expiresAtUtc: '2027-01-01T00:00:00Z', releasedAtUtc: null }, sourceFileId:id,sourceFileName:'positions.xlsx',statusKey:'preview_succeeded',totalRows:1,validRowCount:1,invalidRowCount:0,errorCode:null,
  requestedByUserId:id,createdAtUtc:'2026-10-10T00:00:00Z',previewCompletedAtUtc:null,processedRowCount:0,succeededRowCount:0,
  executionFailedRowCount:0,nextLineNumber:0,executionStartedAtUtc:null,executionCompletedAtUtc:null,hasErrorReceipt:false,version:1,previewRows:[]};
 const json=(route,value)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(value)});
 async function boot(page,withTask=false){
  await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));
  await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Tenant',tenantId:id,
   actorScope:`tenant:${id.replaceAll('-','')}`,scope:`tenant:${id.replaceAll('-','')}`,isSuperAdministrator:false,passwordChangeRequired:false,
   permissions:['import_export.import_tasks.read','import_export.import_tasks.create','import_export.static_schemas.read',

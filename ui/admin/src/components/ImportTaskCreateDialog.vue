@@ -91,8 +91,8 @@ async function loadSchemas(): Promise<void> {
 }
 function selectFile(event: Event): void {
   if (!canCreate() || busy.value) return;
-  const input = event.target as HTMLInputElement; const file = input.files?.[0]; controls.value = makeControls(); clearFile();
-  if (!file) return;
+  const input = event.target as HTMLInputElement; const file = input.files?.[0]; controls.value = makeControls();
+  if (!file) { clearFile(); return; }
   // 客户端只做快速反馈，工作簿结构、解压预算与权限仍由服务端最终验证。
   if (!/\.xlsx$/i.test(file.name) || file.size === 0 || file.size > 1024 * 1024) {
     clearFile(); showWarning(t('importCreate.invalidFile')); return;
@@ -191,7 +191,7 @@ function acknowledgeUnknown(): void {
           :aria-label="t('importCreate.file')" :disabled="busy || !canCreate()" v-on="{ change: controls.file }">
         <span v-if="selectedFile" data-testid="import-create-selected-file">{{ t('importCreate.selectedFile', {file:selectedFile.name,size:String(selectedFile.size)}) }}</span>
       </ElFormItem>
-      <ElAlert :title="t('importCreate.fileHint')" type="info" :closable="false" />
+      <ElAlert class="import-file-hint" :title="t('importCreate.fileHint')" type="info" :closable="false" />
       <ElAlert v-if="!loading && !catalogProblem && schemas.length === 0" data-testid="import-create-no-schemas" :title="t('importCreate.noSchemas')" type="warning" :closable="false" />
       <PermissionGate code="import_export.static_schemas.read">
         <ElButton data-testid="import-create-template" :loading="downloading" :disabled="!selectedWorksheet || busy || !canCreate()" v-on="{ click: controls.download }">
@@ -206,3 +206,15 @@ function acknowledgeUnknown(): void {
     <p>{{ t('importCreate.recoveryConfirm') }}</p>
   </ArtFormDialog>
 </template>
+
+<style scoped>
+.import-file-hint :deep(.el-alert__title) {
+  color: var(--el-text-color-regular);
+}
+
+/* 选中值在弹窗遮罩上需要明确的输入背景，保持明暗模式下的对比度。 */
+.el-select :deep(.el-select__selected-item:not(.is-transparent) > span) {
+  background-color: var(--el-fill-color-blank);
+  color: var(--el-text-color-regular);
+}
+</style>

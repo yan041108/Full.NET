@@ -231,21 +231,15 @@ const shellLabels = computed(() => ({
   settingsClose: t('shell.settingsClose'),
   tenantSelectorLabel: t('shell.tenantSelector'),
   notificationsLabel: t('shell.notifications'),
-  chatLabel: t('shell.chat'),
+  chatLabel: t(session.currentUser?.tenantId ? 'aiChat.history' : 'aiChat.title'),
   languageLabel: t('shell.language'),
   noticeTitle: t('shell.noticeTitle'),
   noticeMarkReadLabel: t('shell.noticeMarkRead'),
   noticeViewAllLabel: t('shell.noticeViewAll'),
   noticeEmptyLabel: t('shell.noticeEmpty'),
-  noticeTabNoticeLabel: t('shell.noticeTabNotice'),
-  noticeTabMessageLabel: t('shell.noticeTabMessage'),
+  noticeTabNoticeLabel: t('shell.unreadAnnouncements'),
+  noticeTabMessageLabel: t('shell.unreadInbox'),
   noticeTabPendingLabel: t('shell.noticeTabPending'),
-  chatTitle: t('shell.chatTitle'),
-  chatOnlineLabel: t('shell.chatOnline'),
-  chatOfflineLabel: t('shell.chatOffline'),
-  chatInputPlaceholder: t('shell.chatInputPlaceholder'),
-  chatSendLabel: t('shell.chatSend'),
-  chatCloseLabel: t('shell.chatClose'),
   logoutLabel: t('shell.logout'),
   securitySettingsLabel: t('shell.securitySettings'),
   profileSettingsLabel: t('shell.profileSettings'),
@@ -307,13 +301,17 @@ watch(
 );
 
 watch(
-  () => [session.state, session.navigation, session.currentUser?.permissions, route.path] as const,
+  () => [session.state, session.navigation, session.currentUser?.permissions, session.currentUser?.passwordChangeRequired, route.path] as const,
   () => {
-    if (!session.isAuthenticated || statusPaths.has(route.path)) {
+    if (!session.isAuthenticated) {
       return;
     }
-
-    if (selfServicePaths.has(route.path) || isPasswordChangeGateActive() || isPublicShareRoute.value
+    // 凭据提交时路由已在登录页，必须主动进入强制改密流程。
+    if (isPasswordChangeGateActive()) {
+      if (route.path !== '/account/security') void router.replace('/account/security?forced=1');
+      return;
+    }
+    if (statusPaths.has(route.path) || selfServicePaths.has(route.path) || isPublicShareRoute.value
       || canAccessGoViewDetailRoute(route, session.navigation, permission => session.can(permission))) {
       return;
     }

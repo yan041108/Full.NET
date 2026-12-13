@@ -63,7 +63,11 @@ it('会话变化清空状态条件，恢复使用全部状态', async () => {
   expect(state().statusDraft).toBe('all'); expect(state().appliedStatus).toBeUndefined(); expect(api.listDocumentPreviewTasks).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, documentItemId: undefined, statusKey: undefined }, expect.any(AbortSignal));
 });
 it('精确详情允许读取其他状态，列表状态保持不变', async () => {
-  await setup(); await apply('failed'); await state().openDetail(task.id); expect(state().selectedTask?.statusKey).toBe('succeeded'); expect(state().items[0]?.statusKey).toBe('failed'); expect(state().appliedStatus).toBe('failed');
+  await setup(); await apply('failed');
+  vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...task, id: otherId });
+  await state().openDetail(otherId);
+  expect(state().selectedTask).toMatchObject({ id: otherId, statusKey: 'succeeded' });
+  expect(state().items[0]?.statusKey).toBe('failed'); expect(state().appliedStatus).toBe('failed');
 });
 it('确认取消从待执行页移除，陈旧待执行源不能恢复任务', async () => {
   await setup(['document.host_preview_tasks.read', 'document.host_preview_tasks.cancel']); await apply('pending');
@@ -72,9 +76,9 @@ it('确认取消从待执行页移除，陈旧待执行源不能恢复任务', a
 });
 it('新排队创建回执保留独立详情，不混入失败历史', async () => {
   await setup(['document.host_preview_tasks.read', 'document.host_preview_tasks.create']); await apply('failed'); state().openCreate(); state().editorForm.documentItemId = task.documentItemId;
-  vi.mocked(api.createDocumentPreviewTask).mockResolvedValue({ ...task, id: otherId, statusKey: 'pending' });
+  vi.mocked(api.createDocumentPreviewTask).mockResolvedValue({ ...task, id: otherId, versionId: task.id, statusKey: 'pending' });
   const pending = deferred<Awaited<ReturnType<typeof api.listDocumentPreviewTasks>>>(); vi.mocked(api.listDocumentPreviewTasks).mockReturnValueOnce(pending.promise);
-  vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...task, id: otherId, statusKey: 'pending' }); const submitting = state().submitCreate(); await flushPromises();
+  vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...task, id: otherId, versionId: task.id, statusKey: 'pending' }); const submitting = state().submitCreate(); await flushPromises();
   expect(state().items.every(row => row.statusKey === 'failed')).toBe(true); expect(state().selectedTask?.id).toBe(otherId); expect(state().receipt?.outcome).toBe('succeeded');
   pending.resolve({ items: [{ ...task, statusKey: 'failed' }], page: 1, pageSize: 20, total: 60 }); await submitting;
 });

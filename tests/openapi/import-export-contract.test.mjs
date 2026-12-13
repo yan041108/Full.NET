@@ -34,8 +34,14 @@ test('ImportExport 导入任务 OpenAPI 夹具与 C# 契约和端点一致', asy
   assert.match(contractsSource, /import_export\.import_tasks\.read/u);
   assert.match(contractsSource, /import_export\.import_tasks\.create/u);
   assert.match(contractsSource, /import_export\.import_tasks\.execute/u);
+  const receipt = contract.paths.find(item => item.path.endsWith('/error-receipt')).operations[0];
+  assert.equal(receipt.method, 'GET');
+  assert.equal(receipt.permission, 'import_export.import_tasks.read');
+  const receiptEndpoint = endpointSource.split('.WithName("importExportDownloadImportTaskErrorReceipt")')[1].split(';')[0];
+  assert.match(receiptEndpoint, /RequireAuthorization\(FullNetPermissionPolicies\.For\(ImportExportPermissions\.ImportTasksRead\)\)/u);
   for (const action of ['execute', 'resume', 'retry']) {
     const operation = contract.paths.find(item => item.path.endsWith('/' + action)).operations[0];
+    assert.equal(operation.permission, 'import_export.import_tasks.execute');
     assert.ok(operation.errorStatuses.includes(409));
     assert.ok(operation.errorCodes.includes('import_export.source.unavailable'));
   }

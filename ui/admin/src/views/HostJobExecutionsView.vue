@@ -336,7 +336,7 @@ onMounted(async () => {
             />
           </ElSelect>
         </label>
-        <label>
+        <label class="host-job-executions-range">
           <span>{{ t('hostJobExecutions.filterRange') }}</span>
           <ElDatePicker
             v-model="filterRange"
@@ -458,7 +458,22 @@ onMounted(async () => {
 
 <style scoped>
 .host-job-executions-filters {
+  container-type: inline-size;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   margin-bottom: 0;
+}
+
+/* 日期控件的固有宽度不能覆盖同一行的操作按钮。 */
+.host-job-executions-range {
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: span 2;
+}
+.host-job-executions-range :deep(.el-date-editor) {
+  min-width: 0;
+  max-width: 100%;
+}
+@container (max-width: 480px) {
+  .host-job-executions-range { grid-column: auto; }
 }
 
 .host-job-executions-filter-actions {

@@ -512,7 +512,7 @@ function resolveProblem(
                 <ArtTableActionGroup>
                   <PermissionGate v-if="row.status === 'draft'" code="platform.release_notes.update">
                     <ArtTableActionButton type="edit"
-                      test-id="host-release-notes-edit"
+                      test-id="host-release-notes-edit" :title="t('hostReleaseNotes.edit')"
                       @click="openEdit(row)"
                     >
                       {{ t('hostReleaseNotes.edit') }}
@@ -520,7 +520,7 @@ function resolveProblem(
                   </PermissionGate>
                   <PermissionGate v-if="row.status === 'draft'" code="platform.release_notes.publish">
                     <ArtTableActionButton type="view"
-                      test-id="host-release-notes-publish"
+                      test-id="host-release-notes-publish" :title="t('hostReleaseNotes.publish')"
                       @click="confirmPublish(row)"
                     >
                       {{ t('hostReleaseNotes.publish') }}
@@ -528,7 +528,7 @@ function resolveProblem(
                   </PermissionGate>
                   <PermissionGate v-if="row.status === 'published'" code="platform.release_notes.retract">
                     <ArtTableActionButton type="view"
-                      test-id="host-release-notes-retract"
+                      test-id="host-release-notes-retract" :title="t('hostReleaseNotes.retract')"
                       @click="confirmRetract(row)"
                     >
                       {{ t('hostReleaseNotes.retract') }}
@@ -536,7 +536,7 @@ function resolveProblem(
                   </PermissionGate>
                   <PermissionGate v-if="row.status === 'draft'" code="platform.release_notes.delete">
                     <ArtTableActionButton
-                      test-id="host-release-notes-delete"
+                      test-id="host-release-notes-delete" :title="t('hostReleaseNotes.delete')"
                       type="delete"
                       @click="confirmDelete(row)"
                     >

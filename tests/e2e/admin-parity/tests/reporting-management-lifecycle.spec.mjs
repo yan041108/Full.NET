@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const date = '2026-10-10T00:00:00Z';
@@ -17,7 +18,7 @@ const json = (route, value) => route.fulfill({ status: 200, contentType: 'applic
 async function boot(page) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Host',
     tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false,
     permissions: ['reporting.data_sources.read', 'reporting.data_sources.create', 'reporting.data_sources.update',
@@ -31,8 +32,8 @@ async function boot(page) {
   await page.route('**/api/v1/reporting/data-sources?*', route => json(route, directory));
   await page.route('**/api/v1/reporting/groups', route => json(route, [{ id, parentId: null, name: '管理分组',
     sortOrder: 0, isEnabled: true, createdAtUtc: date, updatedAtUtc: null, version: 1 }]));
-  await page.route('**/api/v1/reporting/definitions', route => json(route, [definition]));
-  await page.route('**/api/v1/reporting/definitions?*', route => json(route, [definition]));
+  await page.route('**/api/v1/reporting/definitions/' + id, route => json(route, definition));
+  await page.route('**/api/v1/reporting/definitions?*', route => json(route, { items: [definition], page: 1, pageSize: 20, total: 1 }));
 }
 
 test('数据源真实表单校验、重复提交、确认取消和重试', async ({ page }) => {
@@ -80,7 +81,7 @@ test('离开数据源页取消详情读取，迟到凭据不能弹出；再次�
   await expect(page.getByRole('dialog').locator('input[type=password]')).toHaveValue('');
 });
 
-test('报表发布防重、版本错误可见、关闭编辑清除发布备注', async ({ page }) => {
+test('报表发布防重、版本错误可见、关闭发布窗口清除发布备注', async ({ page }) => {
   // 路由模块晚于认证响应时仍应保留深链接，不能悄悄跳到首个有权导航。
   await page.route('**/src/views/ReportingDefinitionsView.vue*', async route => {
     const response = await route.fetch();
@@ -94,16 +95,30 @@ test('报表发布防重、版本错误可见、关闭编辑清除发布备注',
     await json(route, { id, definitionId: id, versionNumber: 2, dataSourceId: id, queryPortKey: 'fixture',
       parameterSchema: [], layoutConfigJson: '{}', changeNote: null, publishedByUserId: id, publishedAtUtc: date });
   });
-  await page.route(`**/api/v1/reporting/definitions/${id}/versions`, route => route.fulfill({ status: 503,
+  await page.route(`**/api/v1/reporting/definitions/${id}/versions?*`, route => route.fulfill({ status: 503,
     contentType: 'application/problem+json', body: JSON.stringify({ status: 503, code: 'fixture.unavailable', title: '版本服务不可用' }) }));
-  await page.goto('/#/reporting/definitions'); await page.getByTestId('reporting-definition-edit').click();
+  await page.goto('/#/reporting/definitions');
   await expect(page).toHaveURL(/#\/reporting\/definitions$/u);
-  await page.getByTestId('reporting-publish-note').fill('未提交的草稿备注');
-  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByTestId('reporting-definition-publish').evaluate(button => { button.click(); button.click(); });
-  await expect.poll(() => publishes).toBe(1); release(); await expect(page.locator('.el-message--success')).toBeVisible();
-  await page.getByTestId('reporting-definition-versions').click();
-  const versions = page.getByRole('dialog').filter({ has: page.getByTestId('reporting-versions-retry') });
+  const row = page.getByRole('row').filter({ hasText: '管理报表' });
+  async function openAction(testId) {
+    await row.waitFor();
+    const action = page.getByTestId(testId);
+    if (!await action.isVisible()) await row.getByTestId('art-table-action-more').click();
+    await action.click();
+  }
+  await openAction('reporting-config-publish');
+  const note = page.getByTestId('reporting-config-publish-note');
+  await note.fill('未提交的草稿备注');
+  await page.getByTestId('reporting-publication-close').click();
+  await expect(note).toBeHidden();
+  await openAction('reporting-config-publish');
+  await expect(note).toHaveValue('');
+  await page.getByTestId('reporting-config-publish-confirm').evaluate(button => { button.click(); button.click(); });
+  await expect.poll(() => publishes).toBe(1);
+  release();
+  await expect(page.locator('.el-message--success')).toBeVisible();
+  await openAction('reporting-config-history');
+  const versions = page.getByRole('dialog').filter({ has: page.getByTestId('reporting-history-retry') });
   await expect(versions).toBeVisible();
   await expect(versions.locator('.el-alert--error')).toContainText('版本服务不可用');
   await expect(versions.locator('.el-table__body-wrapper tbody tr')).toHaveCount(0);

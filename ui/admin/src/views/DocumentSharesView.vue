@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import {
   ElAlert,
   ElButton,
@@ -138,7 +138,8 @@ const {
 const viewActive = ref(false);
 onMounted(() => { viewActive.value = true; }); onActivated(() => { viewActive.value = true; });
 onDeactivated(() => { viewActive.value = false; }); onBeforeUnmount(() => { viewActive.value = false; });
-const canRead = computed(() => viewActive.value && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null
+const sessionBlocked = computed(() => session.switching || !!session.currentUser?.passwordChangeRequired);
+const canRead = computed(() => viewActive.value && !sessionBlocked.value && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null
   && session.can('document.host_shares.read'));
 const canCreate = () => canRead.value && session.can('document.host_shares.create');
 const canUpdateStatus = () => canRead.value && session.can('document.host_shares.update_status');
@@ -152,6 +153,10 @@ const scope = useAuthorizedViewScope(session, () => {
   consumeBatchShareHint();
   void loadDocumentLabels(); void load();
 });
+watch(sessionBlocked, blocked => {
+  scope.invalidate();
+  if (!blocked && canRead.value) { void loadDocumentLabels(); void load(); }
+}, { flush: 'sync' });
 let listRequest: ReturnType<typeof scope.begin>;
 let labelsRequest: ReturnType<typeof scope.begin>;
 
@@ -442,7 +447,7 @@ function toProblem(
             <el-table-column :label="t('documentShares.shareLink')" min-width="300">
               <template #default="{ row }">
                 <div class="document-shares-view__link-cell">
-                  <el-input :model-value="shareUrl(row as HostDocumentShareResponse)" readonly />
+                  <el-input :model-value="shareUrl(row as HostDocumentShareResponse)" :aria-label="t('documentShares.shareLink')" readonly />
                   <el-button
                     data-testid="document-share-copy-link"
                     @click="copyShareLink(shareUrl(row as HostDocumentShareResponse))"
@@ -462,7 +467,7 @@ function toProblem(
             <el-table-column :label="t('documentShares.accessCount')" prop="accessCount" width="110" />
             <el-table-column :label="t('documentShares.enabled')" width="100">
               <template #default="{ row }">
-                <el-switch :model-value="row.isEnabled" disabled />
+                <el-switch :model-value="row.isEnabled" :aria-label="t('documentShares.enabled')" disabled />
               </template>
             </el-table-column>
             <el-table-column :label="t('users.columnActions')" width="120" fixed="right" align="center">
@@ -498,7 +503,7 @@ function toProblem(
       </div>
     </el-card>
 
-    <DocumentShareCreateDialog v-model:open="editorOpen" @created="onShareCreated" />
+    <DocumentShareCreateDialog v-model:open="editorOpen" @created="onShareCreated" @view-shares="resetSearch" />
   </section>
 </template>
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
 
@@ -4059,7 +4060,7 @@ test('子流程：真实设计器固定版本、字段映射、多实例、发�
   const detail = { maxRows: 4, columns: [{ columnKey: 'label', fieldTypeKey: 'text', required: true, constraints: {} }] };
   parentSchema.sections[0].fields.push({ fieldKey: 'documents', fieldTypeKey: 'attachment', required: false, constraints: { maxCount: 2, maxSizeBytes: 1024, allowedExtensions: ['png'] } }, { fieldKey: 'rows', fieldTypeKey: 'subtable', required: false, constraints: detail });
   childSchema.sections[0].fields.push({ fieldKey: 'evidence', fieldTypeKey: 'attachment', required: false, constraints: { maxCount: 2, maxSizeBytes: 1024, allowedExtensions: ['png'] } }, { fieldKey: 'childRows', fieldTypeKey: 'subtable', required: false, constraints: detail });
-  const formVersion = (id, value) => ({ id, formDefinitionId: id, versionNumber: 1, schemaVersion: 1, adapterVersion: 1, componentCatalogVersion: 1, formSchemaJson: JSON.stringify(value), webRenderSchemaJson: '{}', contentHash: 'a'.repeat(64), publishedById: actorId, publishedAtUtc: now });
+  const formVersion = (id, value) => ({ id, formDefinitionId: id, versionNumber: 1, schemaVersion: 1, adapterVersion: 1, componentCatalogVersion: 1, formSchemaJson: JSON.stringify(value), webRenderSchemaJson: JSON.stringify(value), contentHash: 'a'.repeat(64), publishedById: actorId, publishedAtUtc: now });
   const configuration = { subprocessPolicy: { definitionVersionId: versionId, inputFields: { subject: 'title' }, outputFields: { result: 'answer' } }, fieldPolicies: { title: 'readOnly', result: 'editable' } };
   const childDraft = { schemaVersion: 1, workflowKindKey: 'automation', nodes: [node('start', 'start', { nextNodeKeys: ['end'] }), node('end', 'end', {})] };
   const metadata = { draftRevision: 1, version: 1, statusKey: 'active', businessTitleTemplate: null, createdAtUtc: now, updatedAtUtc: null };
@@ -4087,7 +4088,7 @@ test('子流程：真实设计器固定版本、字段映射、多实例、发�
   await drawer.getByTestId('subprocess-multi-percentage').locator('input').fill('67'); await drawer.getByTestId('subprocess-multi-percentage').locator('input').press('Tab');
   await drawer.getByRole('combobox', { name: 'rows 结果归约', exact: true }).press('ArrowDown'); await page.getByRole('option', { name: '按项顺序追加（受字段上限约束）', exact: true }).click();
   await drawer.getByTestId('subprocess-starter-source').click(); await page.getByRole('option', { name: '指定当前作用域用户', exact: true }).click();
-  await drawer.getByRole('combobox', { name: '业务发起人', exact: true }).press('ArrowDown'); await page.getByRole('option', { name: '委托发起人 (child-starter)', exact: true }).click();
+  await drawer.getByRole('combobox', { name: '业务发起人', exact: true }).click(); await page.getByRole('option', { name: '委托发起人 (child-starter)', exact: true }).click();
   await drawer.getByTestId('subprocess-starter-result').click(); await page.getByRole('option', { name: 'starters', exact: true }).click();
   await drawer.getByTestId('subprocess-timeout-enabled').click();
   await drawer.getByTestId('subprocess-timeout-minutes').locator('input').fill('7'); await drawer.getByTestId('subprocess-timeout-minutes').locator('input').press('Tab');
@@ -4285,7 +4286,7 @@ for (const [gatewayType, conditionCount] of [['exclusive', 15], ['parallel', 8],
 async function mockAuthenticatedSession(page, options = {}) {
   const state = { tenantId: options.initialTenantId ?? null };
   let meCalls = 0;
-  await page.route('**/api/v1/auth/refresh', route => route.fulfill({
+  await mockAuthenticatedRefresh(page, route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify(tokenResponse(

@@ -143,7 +143,10 @@ describe('Vue 文档预览任务页', () => {
   it('仅轮询非终态，成功后停止刷新且不重放写操作', async () => {
     vi.useFakeTimers(); vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     const wrapper = mountWithPermissions(['document.host_preview_tasks.read']); await flushPromises();
-    const result = structuredClone(await listMock.mock.results[0]!.value); result.items[0]!.statusKey = 'succeeded'; listMock.mockResolvedValue(result);
+    const result = structuredClone(await listMock.mock.results[0]!.value);
+    // 领取和转换成功分别推进一次任务版本，轮询可以直接跨过处理中状态。
+    Object.assign(result.items[0]!, { statusKey: 'succeeded', version: 3, outputFileId: '0198f36e-f7a7-7c52-9cbb-774e67411208' });
+    listMock.mockResolvedValue(result);
     await vi.advanceTimersByTimeAsync(5_000); await flushPromises(); expect(wrapper.text()).toContain('成功'); const count = listMock.mock.calls.length;
     await vi.advanceTimersByTimeAsync(30_000); expect(listMock).toHaveBeenCalledTimes(count); expect(cancelDocumentPreviewTask).not.toHaveBeenCalled();
   });

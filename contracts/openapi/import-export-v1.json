@@ -133,7 +133,7 @@
       "operations": [
         {
           "method": "GET",
-          "permission": "import_export.import_tasks.execute",
+          "permission": "import_export.import_tasks.read",
           "successStatus": 200,
           "responseSchema": "Stream"
         }

@@ -4,6 +4,8 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { clickMainNavLink, expectVisibleCurrentContext, loginAsHostAdmin, loginAsHostUser } from './support/real-stack-auth.mjs';
 
+test.use({ actionTimeout: 15_000 });
+
 test('Host 显式授权后，租户通过真实后台循环导出并下载工作簿', async ({ page }) => {
   test.setTimeout(120_000); const name = process.env.FULLNET_E2E_REPORTING_DEFINITION_NAME;
   const evidence = process.env.FULLNET_REPORTING_UI_EVIDENCE;
@@ -13,6 +15,7 @@ test('Host 显式授权后，租户通过真实后台循环导出并下载工作
   const row = page.locator('.definitions-card .el-table__row').filter({ hasText: name }); await expect(row).toBeVisible();
   await row.getByTestId('reporting-definition-grants').click();
   const grants = page.getByRole('dialog', { name: '租户发布授权', exact: true }); await expect(grants).toBeVisible();
+  await expect(grants.getByTestId('reporting-grant-definition')).toHaveText(name);
   await grants.getByTestId('reporting-grant-tenant').click();
   await page.getByRole('option', { name: process.env.FULLNET_E2E_REPORTING_TENANT_NAME, exact: true }).click();
   const granted = page.waitForResponse(response => response.url().includes('/tenant-grants/') && response.request().method() === 'PUT');
@@ -35,23 +38,33 @@ test('Host 显式授权后，租户通过真实后台循环导出并下载工作
   await tenant.getByRole('button', { name: '进入租户', exact: true }).click(); expect((await switching).status()).toBe(200);
   await expectVisibleCurrentContext(page, process.env.FULLNET_E2E_REPORTING_TENANT_NAME); await clickMainNavLink(page, /报表导出/);
   await page.getByTestId('reporting-export-create').click(); const create = page.getByRole('dialog', { name: '新建 Excel 导出', exact: true });
-  await create.getByTestId('reporting-export-definition').click(); await page.getByRole('option', { name, exact: true }).click();
+  await create.getByTestId('reporting-export-definition').click(); await page.getByRole('option', { name: `${name} · v1`, exact: true }).click();
   const queued = page.waitForResponse(response => new URL(response.url()).pathname.replace(/\/$/, '') === '/api/v1/reporting/export-tasks' && response.request().method() === 'POST');
   await create.getByTestId('reporting-export-submit').click(); const response = await queued; expect(response.status(), await response.text()).toBe(201);
-  expect((await response.json()).statusKey).toBe('queued'); await expect(create).not.toBeVisible();
+  const taskReceipt = await response.json();
+  expect(taskReceipt.statusKey).toBe('queued'); await expect(create).not.toBeVisible();
+  const createdDetail = page.getByRole('dialog', { name: '报表导出任务详情', exact: true });
+  await expect(createdDetail.getByTestId('reporting-export-detail-id')).toHaveText(taskReceipt.id);
+  await page.keyboard.press('Escape'); await expect(createdDetail).not.toBeVisible();
   const task = page.locator('.reporting-export-tasks-view .el-table__row').filter({ hasText: name });
   await expect(task.getByText('已成功', { exact: true })).toBeVisible({ timeout: 30_000 });
+  const fileResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/reporting/export-tasks/${taskReceipt.id}/download` && response.request().method() === 'GET');
+  const listFile = fileResponse();
   const downloading = page.waitForEvent('download'); await task.getByTestId('reporting-export-download').click();
+  expect((await listFile).status()).toBe(200);
   const file = await downloading; expect(file.suggestedFilename()).toMatch(/\.xlsx$/); expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe('PK');
   await clickMainNavLink(page, /我的任务/);
   const source = page.getByTestId('my-tasks-reports'); await expect(source).toBeVisible();
   await expect(page.getByTestId('my-tasks-imports')).toHaveCount(0);
   const ownTask = source.locator('.el-table__row').filter({ hasText: name }); await expect(ownTask).toBeVisible();
   await expect(ownTask.getByText('已成功', { exact: true })).toBeVisible();
+  const ownFile = fileResponse();
   const ownDownload = page.waitForEvent('download'); await ownTask.getByTestId('my-tasks-download').click();
-  expect((await readFile(await (await ownDownload).path())).subarray(0, 2).toString()).toBe('PK');
+  expect((await ownFile).status()).toBe(200);
+  expect(await readFile(await (await ownDownload).path())).toEqual(await readFile(await file.path()));
   await ownTask.getByTestId('my-tasks-detail').click();
-  const detail = page.getByRole('dialog', { name: '导出任务详情', exact: true }); await expect(detail).toBeVisible();
+  const detail = page.getByRole('dialog', { name: '报表导出任务详情', exact: true }); await expect(detail).toBeVisible();
+  await expect(detail.getByTestId('reporting-export-detail-id')).toHaveText(taskReceipt.id);
   await expect(detail).toContainText(name); await expect(page).toHaveURL(/taskId=/);
   await page.keyboard.press('Escape'); await expect(detail).not.toBeVisible(); await expect(page).not.toHaveURL(/taskId=/);
   await clickMainNavLink(page, /我的任务/);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, shallowRef, toRaw, reactive, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -7,7 +7,6 @@ import {
   ElForm,
   ElFormItem,
   ElInput,
-  ElMessage,
   ElMessageBox,
   ElPagination,
   ElTable,
@@ -35,9 +34,10 @@ import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/com
 import ArtTableActionButton from '../framework/art-design/components/ArtTableActionButton.vue';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader, { type ArtTableColumnOption } from '../framework/art-design/components/ArtTableHeader.vue';
-import {
-  useArtCrudTableLayout
-} from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
+import { useAnnouncementScope } from '../composables/useAnnouncementScope';
+import { useAnnouncementAudience } from '../composables/useAnnouncementAudience';
+import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -51,14 +51,6 @@ import {
   retractHostAnnouncement,
   updateHostAnnouncement
 } from '../api/host-announcements';
-import { listHostUsers } from '../api/users';
-import { listHostTenants } from '../api/tenants';
-import { getHostUserOrganizationReference } from '../api/host-user-organization-reference';
-import {
-  buildOrganizationUnitTree,
-  mapOrganizationUnitTreeToSelectOptions,
-  type OrganizationUnitTreeSelectOption
-} from '../organization/org-unit-tree';
 import { useNotificationsRealtime } from '../notifications/realtime';
 
 defineOptions({ name: 'HostAnnouncementsView' });
@@ -75,7 +67,7 @@ interface AppliedFilters {
 
 const session = useSessionStore();
 const { t, locale } = useAdminI18n();
-const pagedItems = ref<HostAnnouncement[]>([]);
+const pagedItems = shallowRef<HostAnnouncement[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
@@ -87,7 +79,7 @@ const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ title: '', status: '', kind: '', audienceKind: '' });
 const editorOpen = ref(false);
 const editorMode = ref<EditorMode>('create');
-const editingItem = ref<HostAnnouncement | null>(null);
+const editingItem = shallowRef<HostAnnouncement | null>(null);
 const editorFormRef = ref<FormInstance>();
 const editorForm = reactive({
   title: '',
@@ -98,15 +90,15 @@ const editorForm = reactive({
   targetOrganizations: [] as HostAnnouncementTargetOrganization[]
 });
 const fieldErrors = reactive({ title: '', content: '', targetAudience: '' });
-const hostUserOptions = ref<HostUser[]>([]);
-const hostUsersLoading = ref(false);
-const orgTenants = ref<Array<{ id: string; name: string }>>([]);
-const orgTenantsLoading = ref(false);
-const editorOrgTenantId = ref('');
-const editorOrgUnitIds = ref<string[]>([]);
-const orgUnitTreeOptions = ref<OrganizationUnitTreeSelectOption[]>([]);
-const orgUnitsLoading = ref(false);
-const syncingOrgUnitSelection = ref(false);
+const scope = useAnnouncementScope('notifications.announcements.read', resetView, load);
+const { canRead } = scope;
+const {
+  canChooseUsers, canChooseOrganizations, editorOrgTenantId, editorOrgUnitIds,
+  hostUserOptions, orgTenants, orgUnitTreeOptions, hostUsersLoading, orgTenantsLoading, orgUnitsLoading,
+  nextUserPage, nextTenantPage, nextUnitPage, loadUsers, loadTenants, loadUnits
+} = useAnnouncementAudience(scope, editorOpen, editorForm);
+const busy = computed(() => loading.value || changing.value);
+const editorStale = ref(false);
 const columnVisibility = ref<Record<AnnouncementTableColumnKey, boolean>>({
   status: true,
   content: true,
@@ -123,9 +115,8 @@ const {
   tableBorder,
   tableHeaderBackground,
   tableHeaderCellStyle,
-  updateTableHeight,
-  watchLoading
-} = useArtCrudTableLayout();
+  syncTableLayout
+} = useArtPagedTableInCard(loading);
 
 const tableColumns = computed<ArtTableColumnOption[]>({
   get: () => [
@@ -205,87 +196,31 @@ const readReceiptPage = ref(1);
 const readReceiptPageSize = ref(20);
 const readReceiptTotal = ref(0);
 
-watch([page, pageSize], () => {
-  void load();
-});
-
-watchLoading(loading);
-
-onMounted(() => {
-  void load();
-});
-
 watch(notificationsRealtime.announcementRevision, () => {
-  void load();
+  if (!changing.value) void load();
 });
 
-watch(
-  () => editorForm.audienceKind,
-  kind => {
-    fieldErrors.targetAudience = '';
-    if (kind === 'all') {
-      editorForm.targetUserIds = [];
-      editorForm.targetOrganizations = [];
-      editorOrgTenantId.value = '';
-      editorOrgUnitIds.value = [];
-      orgUnitTreeOptions.value = [];
-      return;
-    }
-    if (kind === 'users') {
-      editorForm.targetOrganizations = [];
-      editorOrgTenantId.value = '';
-      editorOrgUnitIds.value = [];
-      orgUnitTreeOptions.value = [];
-      if (editorOpen.value) {
-        void ensureHostUserOptions();
-      }
-      return;
-    }
-    editorForm.targetUserIds = [];
-    if (editorOpen.value) {
-      void ensureOrgAudienceEditor();
-    }
-  }
-);
+watch(() => editorForm.audienceKind, () => { fieldErrors.targetAudience = ''; });
+watch(editorOrgUnitIds, () => { fieldErrors.targetAudience = ''; });
 
-watch(editorOrgTenantId, tenantId => {
-  syncEditorOrgUnitIdsFromTargets();
-  if (!tenantId) {
-    orgUnitTreeOptions.value = [];
-    editorOrgUnitIds.value = [];
-    return;
-  }
-  void loadOrgUnitTree(tenantId);
-});
-
-watch(editorOrgUnitIds, unitIds => {
-  if (syncingOrgUnitSelection.value || editorForm.audienceKind !== 'organizations') {
-    return;
-  }
-  const tenantId = editorOrgTenantId.value;
-  if (!tenantId) {
-    return;
-  }
-  const others = editorForm.targetOrganizations.filter(target => target.tenantId !== tenantId);
-  editorForm.targetOrganizations = [
-    ...others,
-    ...unitIds.map(organizationUnitId => ({ tenantId, organizationUnitId }))
-  ];
-  fieldErrors.targetAudience = '';
-});
-
-watch(editorOpen, open => {
-  if (!open) {
-    return;
-  }
-  if (editorForm.audienceKind === 'users') {
-    void ensureHostUserOptions();
-    return;
-  }
-  if (editorForm.audienceKind === 'organizations') {
-    void ensureOrgAudienceEditor();
-  }
-});
+function resetView(): void {
+  editorOpen.value = false;
+  editingItem.value = null;
+  editorStale.value = false;
+  editorForm.title = editorForm.content = '';
+  editorForm.audienceKind = 'all';
+  resetEditorTargets();
+  clearFieldErrors();
+  closeReadStats();
+  pagedItems.value = [];
+  page.value = 1;
+  pageSize.value = 20;
+  total.value = 0;
+  archivedOnly.value = loading.value = changing.value = false;
+  problem.value = undefined;
+  searchForm.value = {};
+  appliedFilters.value = { title: '', status: '', kind: '', audienceKind: '' };
+}
 
 function isColumnVisible(key: AnnouncementTableColumnKey): boolean {
   return columnVisibility.value[key];
@@ -338,9 +273,6 @@ function clearFieldErrors(): void {
 function resetEditorTargets(): void {
   editorForm.targetUserIds = [];
   editorForm.targetOrganizations = [];
-  editorOrgTenantId.value = '';
-  editorOrgUnitIds.value = [];
-  orgUnitTreeOptions.value = [];
 }
 
 function hostUserLabel(user: HostUser): string {
@@ -357,66 +289,6 @@ function formatAudienceSummary(item: HostAnnouncement): string {
     });
   }
   return t('hostAnnouncements.audienceAll');
-}
-
-async function ensureHostUserOptions(): Promise<void> {
-  if (hostUsersLoading.value || hostUserOptions.value.length > 0) {
-    return;
-  }
-  hostUsersLoading.value = true;
-  try {
-    const page = await listHostUsers(1, 200);
-    hostUserOptions.value = page.items.filter(user => user.isActive);
-  } finally {
-    hostUsersLoading.value = false;
-  }
-}
-
-async function ensureOrgTenants(): Promise<void> {
-  if (orgTenantsLoading.value || orgTenants.value.length > 0) {
-    return;
-  }
-  orgTenantsLoading.value = true;
-  try {
-    const page = await listHostTenants(1, 200);
-    orgTenants.value = page.items.map(tenant => ({ id: tenant.id, name: tenant.name }));
-  } finally {
-    orgTenantsLoading.value = false;
-  }
-}
-
-async function ensureOrgAudienceEditor(): Promise<void> {
-  await ensureOrgTenants();
-  const preferredTenantId =
-    editorForm.targetOrganizations[0]?.tenantId
-    ?? orgTenants.value[0]?.id
-    ?? '';
-  editorOrgTenantId.value = preferredTenantId;
-}
-
-async function loadOrgUnitTree(tenantId: string): Promise<void> {
-  orgUnitsLoading.value = true;
-  try {
-    const reference = await getHostUserOrganizationReference(tenantId);
-    const activeUnits = reference.units.filter(unit => unit.isActive);
-    orgUnitTreeOptions.value = mapOrganizationUnitTreeToSelectOptions(
-      buildOrganizationUnitTree(activeUnits)
-    );
-    syncEditorOrgUnitIdsFromTargets();
-  } finally {
-    orgUnitsLoading.value = false;
-  }
-}
-
-function syncEditorOrgUnitIdsFromTargets(): void {
-  syncingOrgUnitSelection.value = true;
-  const tenantId = editorOrgTenantId.value;
-  editorOrgUnitIds.value = tenantId
-    ? editorForm.targetOrganizations
-        .filter(target => target.tenantId === tenantId)
-        .map(target => target.organizationUnitId)
-    : [];
-  syncingOrgUnitSelection.value = false;
 }
 
 function buildAudiencePayload():
@@ -471,33 +343,45 @@ function applyFieldErrors(): boolean {
   return !fieldErrors.title && !fieldErrors.content && !fieldErrors.targetAudience;
 }
 
-async function load(): Promise<void> {
+async function load(afterWrite = false): Promise<void> {
+  if (changing.value && !afterWrite) return;
+  const request = scope.begin('list');
+  if (!request) return;
   loading.value = true;
   problem.value = undefined;
-  const archived = archivedOnly.value;
   try {
-    const filters = appliedFilters.value;
     const response = await listHostAnnouncements({
-      page: page.value,
-      pageSize: pageSize.value,
-      title: filters.title,
-      status: filters.status,
-      kind: filters.kind,
-      audienceKind: filters.audienceKind,
-      archived
-    });
-    if (archived !== archivedOnly.value) return;
+      page: page.value, pageSize: pageSize.value, ...appliedFilters.value, archived: archivedOnly.value
+    }, request.signal);
+    if (!request.current()) return;
+    if (response.page !== page.value || response.pageSize !== pageSize.value) throw new Error();
     pagedItems.value = response.items;
     total.value = response.total;
-    await nextTick(updateTableHeight);
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostAnnouncements.loadFailed');
+    const edit = editingItem.value;
+    if (editorOpen.value && edit && !response.items.some(row => row.id === edit.id && row.version === edit.version)) {
+      editorStale.value = true;
+    }
+    const stats = readStatsItem.value;
+    if (stats && !response.items.some(row => row.id === stats.id && row.version === stats.version)) closeReadStats();
+  } catch (error) {
+    if (!request.current()) return;
+    pagedItems.value = [];
+    total.value = 0;
+    if (editingItem.value) editorStale.value = true;
+    closeReadStats();
+    problem.value = isFullNetProblemDetails(error) ? error
+      : { status: 500, code: 'client.host_announcement_failed', title: t('hostAnnouncements.loadFailed') };
   } finally {
-    loading.value = false;
+    if (request.current()) {
+      loading.value = false;
+      void syncTableLayout();
+    }
+    request.finish();
   }
 }
 
 function toggleArchiveList(): void {
+  if (busy.value) return;
   archivedOnly.value = !archivedOnly.value;
   resetPage();
   pagedItems.value = [];
@@ -506,6 +390,7 @@ function toggleArchiveList(): void {
 }
 
 function handleSearch(params: Record<string, string | undefined>): void {
+  if (changing.value) return;
   appliedFilters.value = {
     title: params.title ?? '',
     status: (params.status as AppliedFilters['status']) ?? '',
@@ -517,12 +402,15 @@ function handleSearch(params: Record<string, string | undefined>): void {
 }
 
 function resetSearch(): void {
+  if (changing.value) return;
   appliedFilters.value = { title: '', status: '', kind: '', audienceKind: '' };
   resetPage();
   void load();
 }
 
 function openCreate(): void {
+  if (busy.value || archivedOnly.value || !canRead.value || !canCreate.value) return;
+  editorStale.value = false;
   editorMode.value = 'create';
   editingItem.value = null;
   editorForm.title = '';
@@ -534,10 +422,11 @@ function openCreate(): void {
   editorOpen.value = true;
 }
 
-function openEdit(item: HostAnnouncement): void {
-  if (changing.value || item.status !== 'draft' || item.archivedAtUtc != null) {
-    return;
-  }
+function openEdit(row: HostAnnouncement): void {
+  const item = toRaw(row);
+  if (busy.value || !canUpdate.value || !pagedItems.value.includes(item)
+    || item.status !== 'draft' || item.archivedAtUtc != null) return;
+  editorStale.value = false;
   editorMode.value = 'edit';
   editingItem.value = item;
   editorForm.title = item.title;
@@ -546,154 +435,101 @@ function openEdit(item: HostAnnouncement): void {
   editorForm.audienceKind = item.audienceKind;
   editorForm.targetUserIds = [...item.targetUserIds];
   editorForm.targetOrganizations = item.targetOrganizations.map(target => ({ ...target }));
-  editorOrgTenantId.value = item.targetOrganizations[0]?.tenantId ?? '';
-  syncEditorOrgUnitIdsFromTargets();
   clearFieldErrors();
   editorOpen.value = true;
 }
 
+function sameAudience(saved: HostAnnouncement): boolean {
+  if (saved.audienceKind !== editorForm.audienceKind) return false;
+  const key = (target: HostAnnouncementTargetOrganization) => target.tenantId + '/' + target.organizationUnitId;
+  const actual = [...saved.targetUserIds, ...saved.targetOrganizations.map(key)].sort();
+  const expected = [...editorForm.targetUserIds, ...editorForm.targetOrganizations.map(key)].sort();
+  return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
+}
+
 async function submitEditor(): Promise<void> {
-  if (changing.value) {
-    return;
-  }
+  if (busy.value || editorStale.value || !editorOpen.value || archivedOnly.value) return;
+  const item = editingItem.value;
+  if (item && !pagedItems.value.some(row => row.id === item.id && row.version === item.version && row.status === 'draft')) return;
   editorForm.title = editorForm.title.trim();
   editorForm.content = editorForm.content.trim();
   if (!applyFieldErrors()) {
+    showWarning(fieldErrors.title || fieldErrors.content || fieldErrors.targetAudience);
     return;
   }
-  if (editorMode.value === 'create') {
-    await create();
-    return;
-  }
-  await saveEdit();
-}
-
-async function create(): Promise<void> {
-  if (!canCreate.value) {
-    return;
-  }
+  const request = scope.begin('write', item ? 'notifications.announcements.update' : 'notifications.announcements.create');
+  if (!request) return;
   changing.value = true;
-  problem.value = undefined;
+  const draft = {
+    title: editorForm.title, content: editorForm.content, kind: editorForm.kind,
+    audienceKind: editorForm.audienceKind, ...buildAudiencePayload()
+  };
   try {
-    await createHostAnnouncement({
-      title: editorForm.title,
-      content: editorForm.content,
-      kind: editorForm.kind,
-      audienceKind: editorForm.audienceKind,
-      ...buildAudiencePayload()
-    });
-    editorOpen.value = false;
-    ElMessage.success(t('hostAnnouncements.createSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostAnnouncements.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function saveEdit(): Promise<void> {
-  const item = editingItem.value;
-  if (!canUpdate.value || !item) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await updateHostAnnouncement(item.id, {
-      title: editorForm.title,
-      content: editorForm.content,
-      version: item.version,
-      kind: editorForm.kind,
-      audienceKind: editorForm.audienceKind,
-      ...buildAudiencePayload()
-    });
-    editorOpen.value = false;
-    ElMessage.success(t('hostAnnouncements.updateSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostAnnouncements.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function publish(item: HostAnnouncement): Promise<void> {
-  if (changing.value || item.status !== 'draft' || item.archivedAtUtc != null || !canPublish.value) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('hostAnnouncements.confirmPublish', { title: item.title }),
-      t('hostAnnouncements.publish'),
-      {
-        type: 'warning',
-        confirmButtonText: t('hostAnnouncements.publish'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await publishHostAnnouncement(item.id, item.version);
-    ElMessage.success(t('hostAnnouncements.publishSuccess'));
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
+    const saved = item
+      ? await updateHostAnnouncement(item.id, { ...draft, version: item.version }, request.signal)
+      : await createHostAnnouncement(draft, request.signal);
+    if (!request.current()) return;
+    if ((item && saved.id !== item.id) || saved.version !== (item?.version ?? 0) + 1
+      || saved.status !== 'draft' || saved.archivedAtUtc || saved.title !== draft.title
+      || saved.content !== draft.content || saved.kind !== draft.kind || !sameAudience(saved)) {
+      editorStale.value = true;
+      showWarning(t('hostAnnouncements.receiptMismatch'));
       return;
     }
-    problem.value = toProblem(error, 'hostAnnouncements.operationFailed');
+    editorOpen.value = false;
+    showSuccess(t(item ? 'hostAnnouncements.updateSuccess' : 'hostAnnouncements.createSuccess'));
+    await load(true);
+  } catch (error) {
+    if (!request.current()) return;
+    if (item && isFullNetProblemDetails(error) && [404, 409].includes(error.status)) editorStale.value = true;
+    showProblem(error, t('hostAnnouncements.operationFailed'));
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
-async function retract(item: HostAnnouncement): Promise<void> {
-  if (changing.value || item.status !== 'published' || !canRetract.value) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('hostAnnouncements.confirmRetract', { title: item.title }),
-      t('hostAnnouncements.retract'),
-      {
-        type: 'warning',
-        confirmButtonText: t('hostAnnouncements.retract'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await retractHostAnnouncement(item.id, item.version);
-    ElMessage.success(t('hostAnnouncements.retractSuccess'));
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = toProblem(error, 'hostAnnouncements.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
+type RowAction = 'publish' | 'retract' | 'archive' | 'restore';
 
-async function changeArchiveState(item: HostAnnouncement, archived: boolean): Promise<void> {
-  if (changing.value || item.status === 'published' || (archived ? !canArchive.value : !canRestore.value)) {
-    return;
-  }
-  const action = t(archived ? 'hostDocumentItems.archive' : 'hostDocumentItems.restore');
+async function changeState(row: HostAnnouncement, action: RowAction): Promise<void> {
+  const item = toRaw(row);
+  const archiveAction = action === 'archive' || action === 'restore';
+  if (busy.value || !pagedItems.value.includes(item) || !!item.archivedAtUtc !== (action === 'restore')
+    || (archiveAction ? item.status === 'published' : item.status !== (action === 'publish' ? 'draft' : 'published'))) return;
+  const request = scope.begin('write', 'notifications.announcements.' + action);
+  if (!request) return;
+  const label = archiveAction
+    ? t(action === 'archive' ? 'hostDocumentItems.archive' : 'hostDocumentItems.restore')
+    : t(action === 'publish' ? 'hostAnnouncements.publish' : 'hostAnnouncements.retract');
   changing.value = true;
   try {
-    await ElMessageBox.confirm(
-      item.title,
-      action,
-      { type: 'warning', confirmButtonText: action, cancelButtonText: t('users.cancel') }
-    );
-    await changeHostAnnouncementArchiveState(item.id, item.version, archived);
-    ElMessage.success(t('common.saved'));
-    if (pagedItems.value.length === 1 && page.value > 1) page.value--;
-    await load();
-  } catch (error: unknown) {
-    if (error !== 'cancel' && error !== 'close') problem.value = toProblem(error, 'hostAnnouncements.operationFailed');
+    const confirmed = await ElMessageBox.confirm(
+      archiveAction ? item.title : t(action === 'publish' ? 'hostAnnouncements.confirmPublish' : 'hostAnnouncements.confirmRetract',
+        { title: item.title }),
+      label, { type: 'warning', confirmButtonText: label, cancelButtonText: t('users.cancel') }
+    ).then(() => true, () => false);
+    if (!confirmed || !request.current() || !pagedItems.value.includes(item)) return;
+    const saved = archiveAction
+      ? await changeHostAnnouncementArchiveState(item.id, item.version, action === 'archive', request.signal)
+      : await (action === 'publish' ? publishHostAnnouncement : retractHostAnnouncement)(item.id, item.version, request.signal);
+    if (!request.current()) return;
+    const expectedStatus = archiveAction ? item.status : action === 'publish' ? 'published' : 'retracted';
+    if (saved.id !== item.id || saved.version !== item.version + 1 || saved.status !== expectedStatus
+      || !!saved.archivedAtUtc !== (action === 'archive')) {
+      showWarning(t('hostAnnouncements.receiptMismatch'));
+    } else {
+      showSuccess(t(archiveAction ? 'common.saved' : action === 'publish'
+        ? 'hostAnnouncements.publishSuccess' : 'hostAnnouncements.retractSuccess'));
+      if (archiveAction && pagedItems.value.length === 1 && page.value > 1) page.value--;
+    }
+    await load(true);
+  } catch (error) {
+    if (!request.current()) return;
+    showProblem(error, t('hostAnnouncements.operationFailed'));
+    if (isFullNetProblemDetails(error) && [404, 409].includes(error.status)) await load(true);
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
@@ -712,9 +548,10 @@ function receiptUserLabel(receipt: HostAnnouncementReadReceipt): string {
 }
 
 async function openReadStats(item: HostAnnouncement): Promise<void> {
-  if (!canReadStats.value || !canShowReadStats(item.status)) {
+  if (busy.value || !pagedItems.value.includes(toRaw(item)) || !canReadStats.value || !canShowReadStats(item.status)) {
     return;
   }
+  closeReadStats();
   readStatsItem.value = item;
   readStatsOpen.value = true;
   readReceiptPage.value = 1;
@@ -722,31 +559,35 @@ async function openReadStats(item: HostAnnouncement): Promise<void> {
 }
 
 async function loadReadStats(): Promise<void> {
-  if (!readStatsItem.value) {
-    return;
-  }
+  const item = readStatsItem.value;
+  if (!readStatsOpen.value || !item) return;
+  const request = scope.begin('stats', 'notifications.announcements.read_stats');
+  if (!request) return;
   readStatsLoading.value = true;
+  readReceipts.value = [];
   try {
     const [stats, receipts] = await Promise.all([
-      getHostAnnouncementReadStats(readStatsItem.value.id),
-      listHostAnnouncementReadReceipts(
-        readStatsItem.value.id,
-        readReceiptPage.value,
-        readReceiptPageSize.value
-      )
+      getHostAnnouncementReadStats(item.id, request.signal),
+      listHostAnnouncementReadReceipts(item.id, readReceiptPage.value, readReceiptPageSize.value, request.signal)
     ]);
+    if (!request.current()) return;
+    if (receipts.page !== readReceiptPage.value || receipts.pageSize !== readReceiptPageSize.value) throw new Error();
     readStats.value = stats;
     readReceipts.value = receipts.items;
     readReceiptTotal.value = receipts.total;
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostAnnouncements.readStatsLoadFailed');
+  } catch (error) {
+    if (!request.current()) return;
     closeReadStats();
+    showProblem(error, t('hostAnnouncements.readStatsLoadFailed'));
   } finally {
-    readStatsLoading.value = false;
+    if (request.current()) readStatsLoading.value = false;
+    request.finish();
   }
 }
 
 function closeReadStats(): void {
+  scope.cancel('stats');
+  readStatsLoading.value = false;
   readStatsOpen.value = false;
   readStatsItem.value = null;
   readStats.value = null;
@@ -760,17 +601,6 @@ async function handleReadReceiptPageChange(nextPage: number): Promise<void> {
   await loadReadStats();
 }
 
-function toProblem(
-  error: unknown,
-  fallbackKey:
-    | 'hostAnnouncements.loadFailed'
-    | 'hostAnnouncements.operationFailed'
-    | 'hostAnnouncements.readStatsLoadFailed' = 'hostAnnouncements.loadFailed'
-): FullNetProblemDetails {
-  return isFullNetProblemDetails(error)
-    ? error
-    : { status: 500, code: 'client.host_announcement_failed', title: t(fallbackKey) };
-}
 </script>
 
 <template>
@@ -780,10 +610,10 @@ function toProblem(
     <div v-if="problem" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
-      <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
     </div>
 
     <ArtSearchBar
+      v-if="canRead"
       v-model="searchForm"
       :items="searchItems"
       :default-visible-count="2"
@@ -795,7 +625,7 @@ function toProblem(
       @reset="resetSearch"
     />
 
-    <el-card class="art-table-card" shadow="never">
+    <el-card v-if="canRead" class="art-table-card" shadow="never">
       <div ref="tableMainRef" class="art-crud-table-main">
         <ArtTableHeader
           v-model:columns="tableColumns"
@@ -806,7 +636,7 @@ function toProblem(
           :loading="loading"
           full-class="art-crud-table-main"
           layout="refresh,size,fullscreen,columns,settings"
-          @refresh="load"
+          @refresh="load()"
         >
           <template #left>
             <PermissionGate v-if="!archivedOnly" code="notifications.announcements.create">
@@ -814,6 +644,7 @@ function toProblem(
                 type="primary"
                 plain
                 :icon="Plus"
+                :disabled="busy"
                 data-testid="host-announcements-action-create"
                 @click="openCreate"
               >
@@ -921,7 +752,7 @@ function toProblem(
                       type="edit"
                       test-id="host-announcements-edit"
                       :title="t('hostAnnouncements.edit')"
-                      :disabled="changing"
+                      :disabled="busy"
                   @click="openEdit(row as HostAnnouncement)"
                     />
                   </PermissionGate>
@@ -930,8 +761,8 @@ function toProblem(
                       type="view"
                       test-id="host-announcements-publish"
                       :title="t('hostAnnouncements.publish')"
-                      :disabled="changing"
-                  @click="publish(row as HostAnnouncement)"
+                      :disabled="busy"
+                  @click="changeState(row as HostAnnouncement, 'publish')"
                     />
                   </PermissionGate>
                   <PermissionGate v-if="row.status === 'published'" code="notifications.announcements.retract">
@@ -939,8 +770,8 @@ function toProblem(
                       type="delete"
                       test-id="host-announcements-retract"
                       :title="t('hostAnnouncements.retract')"
-                      :disabled="changing"
-                  @click="retract(row as HostAnnouncement)"
+                      :disabled="busy"
+                  @click="changeState(row as HostAnnouncement, 'retract')"
                     />
                   </PermissionGate>
                   <PermissionGate v-if="canShowReadStats(row.status)" code="notifications.announcements.read_stats">
@@ -948,21 +779,21 @@ function toProblem(
                       plain
                       size="small"
                       data-testid="host-announcements-read-stats"
-                      :disabled="changing"
+                      :disabled="busy"
                       @click="openReadStats(row as HostAnnouncement)"
                     >
                       {{ t('hostAnnouncements.readStats') }}
                     </el-button>
                   </PermissionGate>
                   <PermissionGate v-if="row.status !== 'published' && !row.archivedAtUtc" code="notifications.announcements.archive">
-                    <el-button plain size="small" data-testid="host-announcements-archive" :disabled="changing"
-                      @click="changeArchiveState(row as HostAnnouncement, true)">
+                    <el-button plain size="small" data-testid="host-announcements-archive" :disabled="busy"
+                      @click="changeState(row as HostAnnouncement, 'archive')">
                       {{ t('hostDocumentItems.archive') }}
                     </el-button>
                   </PermissionGate>
                   <PermissionGate v-if="row.archivedAtUtc" code="notifications.announcements.restore">
-                    <el-button plain size="small" data-testid="host-announcements-restore" :disabled="changing"
-                      @click="changeArchiveState(row as HostAnnouncement, false)">
+                    <el-button plain size="small" data-testid="host-announcements-restore" :disabled="busy"
+                      @click="changeState(row as HostAnnouncement, 'restore')">
                       {{ t('hostDocumentItems.restore') }}
                     </el-button>
                   </PermissionGate>
@@ -970,12 +801,15 @@ function toProblem(
               </template>
             </el-table-column>
 
-            <template #empty>{{ t('hostAnnouncements.emptyList') }}</template>
+            <template #empty><span v-if="!loading && !problem">{{ t('hostAnnouncements.emptyList') }}</span></template>
           </el-table>
 
           <div class="art-table__pagination center custom-pagination">
             <el-pagination
               v-model:current-page="page"
+              class="art-table-pagination"
+              :disabled="busy"
+              @change="load()"
               v-model:page-size="pageSize"
               :total="total"
               background
@@ -988,9 +822,11 @@ function toProblem(
     </el-card>
 
     <ArtFormDialog
+      v-if="canRead"
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('hostAnnouncements.createDialogTitle') : t('hostAnnouncements.editDialogTitle')"
       :saving="changing"
+      :confirm-disabled="busy || editorStale"
       :confirm-label="t('users.confirm')"
       :cancel-label="t('users.cancel')"
       confirm-test-id="host-announcements-editor-submit"
@@ -1002,6 +838,7 @@ function toProblem(
         ref="editorFormRef"
         data-testid="host-announcements-editor-form"
         :model="editorForm"
+        :disabled="changing || editorStale"
         label-position="top"
         class="host-announcements-editor-form art-dialog-form-grid"
       >
@@ -1028,8 +865,8 @@ function toProblem(
         <el-form-item :label="t('hostAnnouncements.fieldAudience')" prop="audienceKind">
           <el-select v-model="editorForm.audienceKind" data-testid="host-announcements-audience">
             <el-option :label="t('hostAnnouncements.audienceAll')" value="all" />
-            <el-option :label="t('hostAnnouncements.audienceUsers')" value="users" />
-            <el-option :label="t('hostAnnouncements.audienceOrganizations')" value="organizations" />
+            <el-option :disabled="!canChooseUsers" :label="t('hostAnnouncements.audienceUsers')" value="users" />
+            <el-option :disabled="!canChooseOrganizations" :label="t('hostAnnouncements.audienceOrganizations')" value="organizations" />
           </el-select>
         </el-form-item>
         <el-form-item
@@ -1046,6 +883,7 @@ function toProblem(
             collapse-tags
             collapse-tags-tooltip
             :loading="hostUsersLoading"
+            :disabled="changing || editorStale || !canChooseUsers"
             :placeholder="t('hostAnnouncements.targetUsersPlaceholder')"
             data-testid="host-announcements-target-users"
             style="width: 100%"
@@ -1058,6 +896,9 @@ function toProblem(
               :value="user.id"
             />
           </el-select>
+          <el-button v-if="nextUserPage" link :loading="hostUsersLoading" @click="loadUsers(nextUserPage)">
+            {{ t('hostAnnouncements.loadMore') }}
+          </el-button>
         </el-form-item>
         <template v-if="editorForm.audienceKind === 'organizations'">
           <el-form-item :label="t('hostAnnouncements.fieldTargetTenant')" prop="editorOrgTenantId">
@@ -1065,6 +906,7 @@ function toProblem(
               v-model="editorOrgTenantId"
               filterable
               :loading="orgTenantsLoading"
+              :disabled="changing || editorStale || !canChooseOrganizations"
               :placeholder="t('hostAnnouncements.targetTenantPlaceholder')"
               data-testid="host-announcements-target-tenant"
               style="width: 100%"
@@ -1076,6 +918,9 @@ function toProblem(
                 :value="tenant.id"
               />
             </el-select>
+            <el-button v-if="nextTenantPage" link :loading="orgTenantsLoading" @click="loadTenants(nextTenantPage)">
+              {{ t('hostAnnouncements.loadMore') }}
+            </el-button>
           </el-form-item>
           <el-form-item
             :label="t('hostAnnouncements.fieldTargetOrganizations')"
@@ -1093,12 +938,15 @@ function toProblem(
               collapse-tags
               collapse-tags-tooltip
               :loading="orgUnitsLoading"
-              :disabled="!editorOrgTenantId"
+              :disabled="changing || editorStale || !canChooseOrganizations || !editorOrgTenantId || orgUnitsLoading"
               :render-after-expand="false"
               :placeholder="t('hostAnnouncements.targetOrganizationsPlaceholder')"
               data-testid="host-announcements-target-organizations"
               style="width: 100%"
             />
+            <el-button v-if="nextUnitPage" link :loading="orgUnitsLoading" @click="loadUnits(nextUnitPage)">
+              {{ t('hostAnnouncements.loadMore') }}
+            </el-button>
           </el-form-item>
         </template>
         <el-form-item
@@ -1117,10 +965,12 @@ function toProblem(
             @update:model-value="fieldErrors.content = validateContent()"
           />
         </el-form-item>
+        <p v-if="editorStale" class="art-dialog-form-grid__full" role="alert">{{ t('hostAnnouncements.stale') }}</p>
       </el-form>
     </ArtFormDialog>
 
     <el-dialog
+      v-if="canReadStats && canRead"
       :model-value="readStatsOpen"
       :title="t('hostAnnouncements.readStatsTitle', { title: readStatsItem?.title ?? '' })"
       width="min(760px, 94vw)"

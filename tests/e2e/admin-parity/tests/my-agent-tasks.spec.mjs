@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
@@ -12,10 +13,10 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
     page.on('request', request => {
       if (request.url().includes('/api/v1/') && request.method() !== 'GET' && !request.url().includes('/auth/refresh')) writes.push(request.url());
     });
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(value => localStorage.setItem('fullnet.admin.locale', value), locale);
     await page.route('**/api/v1/**', route => json(route, { status: 404, title: 'not found' }, 404));
-    await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+    await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
     await page.route('**/api/v1/me', route => json(route, { id: id(1), username: 'tasks', displayName: 'Tasks reader', actorScope: 'tenant',
       scope: `tenant:${id(2).replaceAll('-', '')}`, tenantId: id(2), sessionId: id(3), isSuperAdministrator: false, passwordChangeRequired: false,
       preferredLocale: locale, profileVersion: 1, permissions: ['identity.navigation.read', 'platform.my_tasks.read', 'import_export.import_tasks.read',
@@ -36,9 +37,18 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
     });
     await page.route(`**/api/v1/ai/agent/runs/${id(12)}`, route => { details.push(route.request().url()); return json(route, run(12, 'completed')); });
     await page.route(`**/api/v1/ai/agent/runs/${id(12)}/events/stream`, route => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }));
-    await page.goto('/platform/my-tasks');
+    await page.route(`**/api/v1/ai/agent/runs/${id(13)}`, route => json(route, run(13, 'running')));
+    await page.route(`**/api/v1/ai/agent/runs/${id(13)}/events/stream`, route =>
+      json(route, { status: 403, code: 'authorization.permission_denied', title: 'Access denied' }, 403));
+    await page.goto('/#/platform/my-tasks');
+    await expect(page.locator('.my-tasks-view')).toBeVisible();
+    const backdrop = page.locator('.art-admin-shell__backdrop');
+    if (width < 768) {
+      await page.getByRole('button', { name: '打开主导航', exact: true }).last().click();
+      await expect(backdrop).toBeVisible();
+    }
     await page.getByRole('link', { name: locale === 'en-US' ? 'My tasks' : '我的任务', exact: true }).click();
-    await page.setViewportSize({ width, height: 1000 });
+    await expect(backdrop).toHaveCount(0);
     const panel = page.locator('.my-task-source').filter({ has: page.getByRole('heading', { name: locale === 'en-US' ? 'AI runs' : 'AI 运行', exact: true }) });
     await expect(panel).toContainText(locale === 'en-US' ? 'Awaiting approval' : '等待审批');
     await expect(page.locator('.my-task-source').filter({ hasText: locale === 'en-US' ? 'Report exports' : '报表导出' })).toContainText(locale === 'en-US' ? 'This source is unavailable' : '此来源暂时无法读取');
@@ -55,7 +65,19 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
     await panel.locator('.el-table__body-wrapper').getByTestId('my-tasks-detail').click();
     await expect(page.getByTestId('ai-agent-runs-id')).toHaveValue(id(12));
     await expect(page.getByTestId('ai-agent-runs-create')).toHaveCount(0);
-    await expect.poll(() => details.length).toBeGreaterThan(0);
+    await expect.poll(() => details.length).toBe(2);
+    await expect(page.locator('.ai-agent-runs-view')).toContainText('workflow-12');
+    await expect(page.getByTestId('ai-agent-runs-cancel')).toHaveCount(0);
+    await expect(page.getByTestId('ai-agent-runs-resume')).toHaveCount(0);
+    const input = page.getByTestId('ai-agent-runs-id');
+    await input.fill(id(13));
+    await expect(page.locator('.ai-agent-runs-view')).not.toContainText('workflow-12');
+    await page.getByTestId('ai-agent-runs-load').click();
+    await expect(page.locator('.ai-agent-runs-view .art-page-alert')).toBeVisible();
+    await expect(input).toHaveValue('');
+    await expect(page.locator('.ai-agent-runs-view')).not.toContainText('workflow-13');
+    await expect(page.locator('.ai-agent-runs-view')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.getByTestId('ai-agent-runs-cancel')).toHaveCount(0);
     expect(queries).toEqual([{ pageSize: '20' }, { pageSize: '20', cursor: 'next-ai' }, { pageSize: '20' }, { pageSize: '20', statusKey: 'completed' }]);
     expect(writes).toEqual([]);
   });

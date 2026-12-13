@@ -9,7 +9,7 @@ import { listReportingDefinitionTenantGrants, setReportingDefinitionTenantGrant 
 import { showProblem, showSuccess } from '../feedback/fullNetMessage';
 
 const open = defineModel<boolean>({ required: true });
-const props = defineProps<{ definitionId: string }>();
+const props = defineProps<{ definitionId: string; definitionName: string }>();
 const session = useSessionStore(); const { t } = useAdminI18n();
 const items = ref<ReportingDefinitionTenantGrant[]>([]), tenants = ref<HostTenant[]>([]);
 const page = ref(1), total = ref(0), selected = ref(''), loading = ref(false), saving = ref(false);
@@ -57,11 +57,12 @@ onDeactivated(() => { reset(); open.value = false; });
 </script>
 
 <template>
-  <ElDialog v-model="open" class="reporting-publication-grants" :title="t('reportingGrants.title')" width="min(720px, 96vw)" destroy-on-close>
+  <ElDialog v-model="open" class="reporting-publication-grants" :title="t('reportingGrants.publication')" width="min(720px, 96vw)" destroy-on-close>
+    <p data-testid="reporting-grant-definition" style="overflow-wrap: anywhere">{{ definitionName }}</p>
     <ElAlert :title="t('reportingGrants.description')" type="info" :closable="false" />
     <ElForm v-if="manageable && session.can('tenancy.tenants.read')">
-    <ElFormItem :label="t('reportingGrants.tenant')" class="mt-4">
-      <ElSelect v-model="selected" class="grant-tenant-select" filterable remote :remote-method="searchTenants" :aria-label="t('reportingGrants.tenant')" data-testid="reporting-grant-tenant" style="width: 70%">
+    <ElFormItem :label="t('reportingGrants.selectTenant')" class="mt-4">
+      <ElSelect v-model="selected" class="grant-tenant-select" filterable remote :remote-method="searchTenants" :aria-label="t('reportingGrants.selectTenant')" data-testid="reporting-grant-tenant" style="width: 70%">
         <ElOption v-for="tenant in tenants" :key="tenant.id" :label="tenant.name" :value="tenant.id" />
       </ElSelect>
       <ElButton :disabled="!selected || saving" :loading="saving" data-testid="reporting-grant-enable"

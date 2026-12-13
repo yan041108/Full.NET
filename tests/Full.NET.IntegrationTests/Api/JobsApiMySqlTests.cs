@@ -8,6 +8,16 @@ namespace Full.NET.IntegrationTests.Api;
 public sealed class JobsApiMySqlTests
 {
     [TestMethod]
+    public async Task Host_schedule_conflict_and_cleanup_follow_contract_with_mysql()
+    {
+        using var factory = new FullNetApiFactory(
+            DatabaseProvider.MySql,
+            await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
+
+        await JobsScheduleAssertions.VerifyManagementAsync(factory);
+    }
+
+    [TestMethod]
     public async Task Host_job_definition_and_trigger_follow_contract_with_mysql()
     {
         var concurrencyProbe = new JobsBoundedConcurrencyProbe();

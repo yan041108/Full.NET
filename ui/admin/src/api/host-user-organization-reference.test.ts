@@ -93,12 +93,13 @@ describe('Host 用户组织参考 API', () => {
       userPositions: [samplePositionAssignment]
     });
 
-    await expect(getHostUserOrganizationReference(tenantId)).resolves.toMatchObject({
+    const secondUserId = '019bc2b1-2a40-7cc3-8992-a80de51bf338';
+    await expect(getHostUserOrganizationReference(tenantId, undefined, { userIds: [userId, secondUserId] })).resolves.toMatchObject({
       userUnits: [sampleUnitAssignment],
       userPositions: [samplePositionAssignment]
     });
     expect(requestMock).toHaveBeenCalledWith(
-      `/api/v1/organization/host-user-management/reference?tenantId=${tenantId}`,
+      `/api/v1/organization/host-user-management/reference?tenantId=${tenantId}&userIds=${userId}&userIds=${secondUserId}`,
       { method: 'GET' },
       undefined
     );

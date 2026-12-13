@@ -45,10 +45,10 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
         var unitB = await EnterpriseRequestAssertions.CreateOrganizationUnitAsync(owner, ownerToken, default);
         await IdentityOrganizationUnitProjectionTestHelper.BackfillTenantAsync(factory, tenant.Id);
 
-        var writer = await PrepareMemberAsync(factory, owner, [EnterpriseRequestPermissions.Read, EnterpriseRequestPermissions.Create,
+        var writer = await PrepareMemberAsync(factory, owner, tenant.Id, [EnterpriseRequestPermissions.Read, EnterpriseRequestPermissions.Create,
             EnterpriseRequestPermissions.Update, EnterpriseRequestDetailPermissions.Read, EnterpriseRequestDeliveryPermissions.Print,
             "import_export.import_tasks.read", "import_export.import_tasks.create", "import_export.import_tasks.execute", "import_export.static_schemas.read"]);
-        var reader = await PrepareMemberAsync(factory, owner, [EnterpriseRequestPermissions.Read, EnterpriseRequestDeliveryPermissions.Print]);
+        var reader = await PrepareMemberAsync(factory, owner, tenant.Id, [EnterpriseRequestPermissions.Read, EnterpriseRequestDeliveryPermissions.Print]);
         await AssignAsync(writer.UserId, unitA); await AssignAsync(reader.UserId, unitB);
         await RestrictAsync(writer.UserId, unitA); await RestrictAsync(reader.UserId, unitB);
         using var member = factory.CreateClientForHost("localhost");
@@ -86,6 +86,10 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
         using var readOnlyMember = factory.CreateClientForHost("localhost");
         readOnlyMember.DefaultRequestHeaders.Authorization = new("Bearer", await EnterMemberAsync(readOnlyMember, reader));
         await SendAsync(readOnlyMember, HttpMethod.Get, $"{Root}/{hiddenId:D}", null, HttpStatusCode.OK);
+        await SendAsync(readOnlyMember, HttpMethod.Post, $"{Root}/{hiddenId:D}/submit-for-approval", null, HttpStatusCode.Forbidden);
+        var unchanged = await SendAsync(readOnlyMember, HttpMethod.Get, $"{Root}/{hiddenId:D}", null, HttpStatusCode.OK);
+        Assert.AreEqual(EnterpriseRequestStatusKeys.Draft, unchanged.GetProperty("status").GetString());
+        Assert.AreEqual(hidden.GetProperty("master").GetProperty("version").GetString(), unchanged.GetProperty("version").GetString());
         await SendAsync(readOnlyMember, HttpMethod.Get, $"{Root}/{hiddenId:D}/aggregate", null, HttpStatusCode.Forbidden);
         await SendAsync(readOnlyMember, HttpMethod.Post, $"{Root}/{hiddenId:D}/print", null, HttpStatusCode.Forbidden);
         await VerifyMemberImportAsync(factory, member, owner, writer.UserId, unitA, unitB);
@@ -152,16 +156,14 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
         Assert.AreEqual(2, mine.GetProperty("items").GetArrayLength());
     }
 
-    private static async Task<HostTestIdentity> PrepareMemberAsync(FullNetApiFactory factory, HttpClient owner, IReadOnlyList<string> permissions)
+    internal static async Task<HostTestIdentity> PrepareMemberAsync(FullNetApiFactory factory, HttpClient owner, Guid tenantId, IReadOnlyList<string> permissions)
     {
         var name = "enterprise.member." + Guid.CreateVersion7().ToString("N");
-        var identity = await factory.CreateHostIdentityAsync(name, [.. permissions, "tenancy.tenants.read", "tenancy.tenants.switch"], password: FullNetApiFactory.TestPassword);
+        var identity = await factory.CreateHostIdentityAsync(name, permissions.Union(["tenancy.tenants.read", "tenancy.tenants.switch"]).ToArray(), password: FullNetApiFactory.TestPassword);
         var email = name + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, name);
-        var invitation = await SendAsync(owner, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations",
-            new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
         using var client = factory.CreateClientForHost("localhost");
         client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, name));
-        await SendAsync(client, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenantId, identity.UserId, email);
         return identity;
     }
 

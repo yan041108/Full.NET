@@ -27,6 +27,18 @@ beforeEach(() => { vi.clearAllMocks(); vi.mocked(knowledge.getKnowledgeBase).moc
   vi.mocked(knowledge.listKnowledgeDocuments).mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 }); vi.mocked(api.searchKnowledge).mockResolvedValue(result()); });
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.restoreAllMocks(); });
 describe('独立知识搜索工作台', () => {
+  it('知识库没有向量模型版本时解释禁用原因，并阻止回车提交', async () => {
+    vi.mocked(knowledge.getKnowledgeBase).mockResolvedValueOnce({
+      ...base, embeddingModelConfigId: null, embeddingModelVersion: null
+    });
+    const wrapper = await render();
+    await choose(wrapper);
+    expect(wrapper.get('[data-testid="search-policy-required"]').text()).toContain('知识库策略');
+    expect(wrapper.text()).not.toContain('请选择知识库并输入搜索词项');
+    expect(wrapper.get('[data-testid="search-submit"]').attributes('disabled')).toBeDefined();
+    await submit(wrapper);
+    expect(api.searchKnowledge).not.toHaveBeenCalled();
+  });
   it('创建 FAQ 冻结全部发布来源，权限独立且不调用模型',async()=>{const w=await render();await choose(w);await submit(w);await w.get('[data-testid="search-faq"]').trigger('click');expect(w.findComponent({name:'AiKnowledgeFaqDraftDialog'}).props('selection')).toEqual({embeddingModelConfigId:id(6),embeddingModelVersion:1,sources:[source]});});
   it('没有 FAQ 写权限不显示派生入口',async()=>{const w=await render(code=>code!=='ai.knowledge_faqs.write');await choose(w);await submit(w);expect(w.find('[data-testid="search-faq"]').exists()).toBe(false);});
   it('只有已批准处理模型才开放实验，回答仍保留原查询和全部来源', async () => {

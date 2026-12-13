@@ -61,10 +61,9 @@ public sealed partial class EnterpriseRequestDeliveryRecoveryTests
         var username = "delivery.live." + Guid.CreateVersion7().ToString("N");
         var identity = await factory.CreateHostIdentityAsync(username, permissions, password: FullNetApiFactory.TestPassword);
         var email = username + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, username);
-        var invitation = await SendAsync(owner, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
         using var member = factory.CreateClientForHost("localhost");
         member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, username));
-        await SendAsync(member, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, member, tenant.Id, identity.UserId, email);
         await SendAsync(owner, HttpMethod.Post, "/api/v1/organization/user-units", new CreateOrganizationUserUnitRequest(identity.UserId, unit, true), HttpStatusCode.Created);
         using var administrator = factory.CreateClientForHost("localhost");
         administrator.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(administrator, "admin"));

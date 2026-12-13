@@ -50,7 +50,7 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
         string[] permissions = [EnterpriseRequestPermissions.Read, EnterpriseRequestPermissions.Create, EnterpriseRequestDetailPermissions.Read,
             EnterpriseRequestWorkflowConstants.SubmitPermission, WorkflowPermissions.TodosRead, WorkflowPermissions.TodosApprove,
             "tenancy.tenants.read", "tenancy.tenants.switch"];
-        var identity = await PrepareMemberAsync(factory, owner, permissions);
+        var identity = await PrepareMemberAsync(factory, owner, tenant.Id, permissions);
         await SendAsync(owner, HttpMethod.Post, "/api/v1/organization/user-units", new CreateOrganizationUserUnitRequest(identity.UserId, unit, true), HttpStatusCode.Created);
         using var administrator = factory.CreateClientForHost("localhost");
         administrator.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(administrator, "admin"));
@@ -65,7 +65,9 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
         var path = $"{Root}/{requestId:D}";
         var submitted = await SendAsync(member, HttpMethod.Post, path + "/submit-for-approval", null, HttpStatusCode.OK);
         var submittedVersion = submitted.GetProperty("version").GetString();
-        await SendAsync(member, HttpMethod.Post, path + "/submit-for-approval", null, HttpStatusCode.OK);
+        Assert.AreEqual(EnterpriseRequestStatusKeys.Submitted, submitted.GetProperty("status").GetString());
+        var duplicate = await SendAsync(member, HttpMethod.Post, path + "/submit-for-approval", null, HttpStatusCode.OK);
+        Assert.AreEqual(submittedVersion, duplicate.GetProperty("version").GetString());
 
         await using DbConnection db = provider == DatabaseProvider.SqlServer ? new SqlConnection(connection)
             : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection));
@@ -111,6 +113,15 @@ public sealed partial class EnterpriseRequestAccessMatrixTests
             var replay = await SendAsync(member, HttpMethod.Post, $"/api/v1/workflow/todos/{todoId:D}/approve", approval, HttpStatusCode.OK);
             Assert.AreEqual(approved.GetRawText(), replay.GetRawText());
             await UntilAsync(async () => await db.ExecuteScalarAsync<string>("SELECT Status FROM demo_enterprise_request_enterprise_request WHERE Id=@requestId", new { requestId }) == "Approved");
+            // 成员重新读取单据和审批进度，两份回执应指向同一实例及相同的最终版本。
+            var business = await SendAsync(member, HttpMethod.Get, path, null, HttpStatusCode.OK);
+            var progress = await SendAsync(member, HttpMethod.Get, path + "/approval-progress", null, HttpStatusCode.OK);
+            Assert.AreEqual(EnterpriseRequestStatusKeys.Approved, business.GetProperty("status").GetString());
+            Assert.AreEqual(EnterpriseRequestStatusKeys.Approved, progress.GetProperty("requestStatus").GetString());
+            Assert.AreEqual("finalized", progress.GetProperty("deliveryState").GetString());
+            Assert.AreEqual(instanceId, progress.GetProperty("workflowInstanceId").GetGuid());
+            Assert.AreEqual(submittedVersion, progress.GetProperty("submittedVersion").GetString());
+            Assert.AreEqual(business.GetProperty("version").GetString(), progress.GetProperty("requestVersion").GetString());
             Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_instance WHERE BusinessId=@id", new { id = requestId.ToString("D") }));
             Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_domain_audit WHERE InstanceId=@instanceId AND OperationKey='todo.approve'", new { instanceId }));
         }

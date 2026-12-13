@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const base = '01900000-0000-7000-8000-000000000001'; const first = '01900000-0000-7000-8000-000000000002';
 const second = '01900000-0000-7000-8000-000000000003'; const version = '01900000-0000-7000-8000-000000000004';
@@ -8,7 +9,7 @@ async function setup(page, allowed = true, paidGrants = false) {
   const grantWrites = []; let grant;
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'directory-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'directory-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: user, username: 'directory-test', displayName: '目录测试', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.versions_read', 'ai.knowledge_documents.index_read', ...(allowed ? ['ai.knowledge_documents.index_changes_read'] : []), ...(paidGrants ? ['ai.knowledge_documents.index_grant_read','ai.knowledge_documents.index_grant_create','ai.knowledge_documents.index_grant_revoke','ai.knowledge_documents.index_enqueue','ai.knowledge_documents.source_read','ai.knowledge_documents.upload'] : [])],
     sessionId: user, preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));

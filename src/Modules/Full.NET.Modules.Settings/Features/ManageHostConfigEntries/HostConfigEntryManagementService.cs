@@ -100,7 +100,7 @@ internal sealed partial class HostConfigEntryManagementService(
             return ValidationFailure("Configuration display name is invalid.");
         }
 
-        var description = NormalizeOptionalText(request.Description, 512);
+        var description = NormalizeOptionalText(request.Description);
         if (description is { Length: > 512 })
         {
             return ValidationFailure("Configuration description must not exceed 512 characters.");
@@ -118,7 +118,7 @@ internal sealed partial class HostConfigEntryManagementService(
             return ValidationFailure(valueError);
         }
 
-        var groupName = NormalizeGroupName(request.GroupName);
+        var groupName = NormalizeOptionalText(request.GroupName);
         if (groupName is { Length: > 64 })
         {
             return ValidationFailure("Configuration group name must not exceed 64 characters.");
@@ -169,13 +169,13 @@ internal sealed partial class HostConfigEntryManagementService(
             return ValidationFailure("Configuration display name is invalid.");
         }
 
-        var description = NormalizeOptionalText(request.Description, 512);
+        var description = NormalizeOptionalText(request.Description);
         if (description is { Length: > 512 })
         {
             return ValidationFailure("Configuration description must not exceed 512 characters.");
         }
 
-        var groupName = NormalizeGroupName(request.GroupName);
+        var groupName = NormalizeOptionalText(request.GroupName);
         if (groupName is { Length: > 64 })
         {
             return ValidationFailure("Configuration group name must not exceed 64 characters.");
@@ -491,23 +491,10 @@ internal sealed partial class HostConfigEntryManagementService(
     private static string NormalizeConfigKey(string? configKey) =>
         configKey?.Trim().ToLowerInvariant() ?? string.Empty;
 
-    private static string? NormalizeOptionalText(string? value, int maxLength)
+    // 保留去除首尾空白后的完整内容，交给创建和更新各自的长度校验，避免静默截断。
+    private static string? NormalizeOptionalText(string? value)
     {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length == 0 ? null : trimmed[..Math.Min(trimmed.Length, maxLength)];
-    }
-
-    /// <summary>
-    /// 归一化配置项分组名：去空白，空字符串视为未分组（null），对应 Admin.NET SysConfig.GroupName。
-    /// </summary>
-    private static string? NormalizeGroupName(string? groupName)
-    {
-        var normalized = groupName?.Trim();
+        var normalized = value?.Trim();
         return string.IsNullOrEmpty(normalized) ? null : normalized;
     }
 

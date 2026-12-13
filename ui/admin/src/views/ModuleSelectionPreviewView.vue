@@ -131,13 +131,13 @@ onMounted(() => {
       <ElCard>
         <h2>{{ t('moduleSelection.validateTitle') }}</h2>
         <div class="module-selection-mode">
-          <ElSelect v-model="mode">
+          <ElSelect v-model="mode" :aria-label="t('moduleSelection.validateTitle')">
             <ElOption :label="t('moduleSelection.modePreset')" value="preset" />
             <ElOption :label="t('moduleSelection.modeExplicit')" value="explicit" />
           </ElSelect>
           <ElSelect
             v-if="mode === 'preset'"
-            v-model="selectedPreset"
+            v-model="selectedPreset" :aria-label="t('moduleSelection.modePreset')"
           >
             <ElOption
               v-for="preset in PRESETS"

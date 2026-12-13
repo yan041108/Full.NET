@@ -15,6 +15,54 @@ namespace Full.NET.IntegrationTests.Jobs;
 /// <summary>验证 Host 计划管理、Worker 物化和执行历史关联形成同一纵向切片。</summary>
 internal static class JobsScheduleAssertions
 {
+    /// <summary>独立验证计划管理，不启动 Worker，确保读回的变化只来自本次 HTTP 操作。</summary>
+    public static async Task VerifyManagementAsync(
+        FullNetApiFactory factory,
+        CancellationToken cancellationToken = default)
+    {
+        await factory.InitializeAsync(cancellationToken);
+        using var client = factory.CreateClientForHost("localhost");
+        var token = await LoginAsHostAdminAsync(client, cancellationToken);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var seed = await client.PostAsJsonAsync(
+            "/api/v1/jobs/host-definitions",
+            new CreateHostJobDefinitionRequest(
+                JobsWellKnownKeys.Ping, JobHandlerKinds.Ping, null, "隔离计划测试", null, null),
+            cancellationToken);
+        Assert.AreEqual(HttpStatusCode.Created, seed.StatusCode);
+        var definition = await seed.Content.ReadFromJsonAsync<HostJobDefinitionResponse>(cancellationToken);
+        Assert.IsNotNull(definition);
+        var created = await CreateCronScheduleAsync(client, token, definition.Id, cancellationToken);
+        var resumed = await VerifyListUpdatePauseResumeAsync(client, token, created, definition, cancellationToken);
+        var path = $"/api/v1/jobs/host-schedules/{created.Id:D}";
+        var listPath = $"/api/v1/jobs/host-schedules?jobDefinitionId={definition.Id:D}";
+
+        // 用初版覆盖和删除均应拒绝，列表与详情仍指向最后一次恢复后的版本。
+        using var stale = await client.PutAsJsonAsync(path, new UpdateHostJobScheduleRequest(
+            JobTriggerKinds.Cron, "0 8 * * *", "UTC", null, JobMisfirePolicies.Skip,
+            null, null, null, created.Version), cancellationToken);
+        Assert.AreEqual(HttpStatusCode.Conflict, stale.StatusCode);
+        var problem = await stale.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken);
+        Assert.AreEqual(JobsErrorCodes.ScheduleConcurrencyConflict, problem.GetProperty("code").GetString());
+        using var staleDelete = await client.PostAsJsonAsync(
+            path + "/delete", new ChangeHostJobScheduleStateRequest(created.Version), cancellationToken);
+        Assert.AreEqual(HttpStatusCode.Conflict, staleDelete.StatusCode);
+        var detail = await client.GetFromJsonAsync<HostJobScheduleResponse>(path, cancellationToken);
+        Assert.AreEqual(resumed, detail);
+        var list = await client.GetFromJsonAsync<PagedResult<HostJobScheduleResponse>>(listPath, cancellationToken);
+        Assert.IsNotNull(list);
+        Assert.AreEqual(resumed, list.Items.Single());
+
+        using var deleted = await client.PostAsJsonAsync(
+            path + "/delete", new ChangeHostJobScheduleStateRequest(resumed.Version), cancellationToken);
+        Assert.AreEqual(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var missing = await client.GetAsync(path, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+        var empty = await client.GetFromJsonAsync<PagedResult<HostJobScheduleResponse>>(listPath, cancellationToken);
+        Assert.IsNotNull(empty);
+        Assert.AreEqual(0, empty.Items.Count);
+    }
+
     public static async Task VerifyAsync(
         FullNetApiFactory factory,
         HttpClient client,

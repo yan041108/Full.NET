@@ -70,8 +70,22 @@ it('编辑映射清除旧文件，新上传携带当前完整映射', async () =
   await wrapper.get('[data-testid="import-profile-custom"] input').setValue(true); await flushPromises();
   expect(wrapper.get('[data-testid="import-create-submit"]').attributes('disabled')).toBeDefined();
   await wrapper.get('[data-testid="import-profile-header-0"]').setValue('申请标题');
-  await choose(wrapper); vi.mocked(api.createImportExportTask).mockResolvedValue({ ...importTask, schemaKey: schema.schemaKey, worksheetKey: 'requests' } as unknown as Awaited<ReturnType<typeof api.createImportExportTask>>);
+  await choose(wrapper); vi.mocked(api.createImportExportTask).mockResolvedValue({ ...importTask, schemaKey: schema.schemaKey,
+    worksheetKey: 'requests', columnMappings: [{ targetColumn: 'title', sourceHeader: '申请标题' }] });
   await wrapper.get('[data-testid="import-create-submit"]').trigger('click'); await flushPromises();
   expect(api.createImportExportTask).toHaveBeenCalledWith(schema.schemaKey, 'requests', expect.any(File), expect.any(AbortSignal),
     { headerColumns: ['title'], columns: [{ targetColumn: 'title', sourceHeader: '申请标题' }] });
+  expect(wrapper.emitted('created')).toHaveLength(1);
+});
+
+it('冻结映射回执异常时保留核对入口，不自动重传工作簿', async () => {
+  const { wrapper } = await render();
+  await wrapper.get('[data-testid="import-profile-custom"] input').setValue(true); await flushPromises();
+  await choose(wrapper);
+  vi.mocked(api.createImportExportTask).mockRejectedValueOnce(new Error('client.invalid_import_export_task_mapping'));
+  await wrapper.get('[data-testid="import-create-submit"]').trigger('click'); await flushPromises();
+  expect(wrapper.emitted('created')).toBeUndefined();
+  expect(wrapper.find('[data-testid="import-create-recovery"]').exists()).toBe(true);
+  expect(wrapper.find('[data-testid="import-create-submit"]').exists()).toBe(false);
+  expect(api.createImportExportTask).toHaveBeenCalledTimes(1);
 });

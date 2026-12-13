@@ -69,7 +69,7 @@ public sealed class DocumentContractCompatibilityTests
             new TestDocumentAccessPolicy(), null!, null!, null!);
 
         var result = await service.CreateAsync(
-            new CreateHostDocumentShareRequest(Guid.CreateVersion7(), 7, "secret"));
+            new CreateHostDocumentShareRequest(Guid.CreateVersion7(), 7, "secret") { RequestKey = Guid.CreateVersion7() });
 
         Assert.IsFalse(result.IsSuccess);
         // 阻止明文口令创建使用的是显式"密码长度无效"原因码（因为密码是 6 字符

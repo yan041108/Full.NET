@@ -120,13 +120,12 @@ if (typeof evaluateAuditReport === 'function') {
     assert.equal(productionPolicy.version, 1);
     assert.equal(productionPolicy.registry, 'https://registry.npmjs.org');
     assert.equal(productionPolicy.minimumSeverity, 'low');
-    assert.deepEqual(productionPolicy.exceptions.map(({ advisory, package: packageName, allowedPaths }) => ({
-      advisory, packageName, allowedPaths
-    })), [{
-      advisory: 'GHSA-v3m3-f69x-jf25',
-      packageName: 'quill',
-      allowedPaths: ['packages__admin-form-designer>quill']
-    }]);
+    assert.deepEqual(productionPolicy.exceptions, []);
+    const quill = createAdvisory({
+      ghsa: 'GHSA-v3m3-f69x-jf25', severity: 'low', packageName: 'quill',
+      paths: ['packages__admin-form-designer>quill']
+    });
+    assert.throws(() => evaluateAuditReport(createReport([quill]), productionPolicy), /Unreviewed low advisory/u);
     assert.throws(() => evaluateAuditReport(createReport([createAdvisory()]), productionPolicy), /Unreviewed high advisory/u);
     assert.throws(() => evaluateAuditReport(createReport([createAdvisory({ severity: 'critical' })]), productionPolicy), /Critical advisory is never allowed/u);
   });

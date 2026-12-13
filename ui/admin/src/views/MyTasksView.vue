@@ -4,10 +4,10 @@ import { ElAlert } from 'element-plus';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import MyTaskSourcePanel from '../components/MyTaskSourcePanel.vue';
-import { sourceReadPermissions } from '../tasks/myTasks';
+import { hasTaskContext, sourceReadPermissions } from '../tasks/myTasks';
 defineOptions({ name: 'MyTasksView' });
 const session = useSessionStore(), { t } = useAdminI18n(), active = ref(true);
-const available = computed(() => active.value && !session.switching && !!session.currentUser?.tenantId && session.can('platform.my_tasks.read'));
+const available = computed(() => active.value && !session.switching && hasTaskContext(session.currentUser) && session.can('platform.my_tasks.read'));
 // 权限目录只包含已装配来源；不能用超级管理员的 can() 通配语义猜测可选模块已安装。
 const sources = computed(() => available.value ? [...sourceReadPermissions].filter(([, permission]) => session.currentUser!.permissions.includes(permission)).map(([source]) => source) : []);
 onActivated(() => { active.value = true; }); onDeactivated(() => { active.value = false; });

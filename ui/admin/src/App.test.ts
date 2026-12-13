@@ -181,6 +181,18 @@ describe('Vue 管理端壳层', () => {
     wrapper.unmount();
   });
 
+  it('首次登录成功后直接进入改密页', async () => {
+    const pinia = createAuthenticatedPinia();
+    const session = useSessionStore(pinia);
+    session.state = 'anonymous';
+    const router = createAppRouter(createMemoryHistory(), pinia);
+    await router.push('/login');
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } });
+    session.$patch({ state: 'authenticated', currentUser: { passwordChangeRequired: true }, navigation: [] });
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/account/security?forced=1'));
+    wrapper.unmount();
+  });
+
   it('403 路由呈现权限错误页', async () => {
     const pinia = createAuthenticatedPinia();
     const router = createAppRouter(createMemoryHistory(), pinia);

@@ -2481,7 +2481,7 @@ export function readBatchCreateHostDocumentSharesRequest(value: unknown): BatchC
 }
 
 function isBatchCreateHostDocumentSharesRequest(value: unknown): value is BatchCreateHostDocumentSharesRequest {
-  return isRecord(value) && (Array.isArray(value["documentIds"]) && value["documentIds"].every(item20 => typeof item20 === 'string' && guidPattern.test(item20))) && (value["maxAccessCount"] === undefined || ((value["maxAccessCount"] === null) || (Number.isSafeInteger(value["maxAccessCount"])))) && (value["password"] === undefined || ((value["password"] === null) || (typeof value["password"] === 'string'))) && (Number.isSafeInteger(value["validDays"]));
+  return isRecord(value) && (Array.isArray(value["documentIds"]) && value["documentIds"].every(item20 => typeof item20 === 'string' && guidPattern.test(item20))) && (value["maxAccessCount"] === undefined || ((value["maxAccessCount"] === null) || (Number.isSafeInteger(value["maxAccessCount"])))) && (value["password"] === undefined || ((value["password"] === null) || (typeof value["password"] === 'string'))) && (typeof value["requestKey"] === 'string' && guidPattern.test(value["requestKey"])) && (Number.isSafeInteger(value["validDays"]));
 }
 
 export function readBatchCreateHostDocumentSharesResponse(value: unknown): BatchCreateHostDocumentSharesResponse {
@@ -3450,7 +3450,7 @@ export function readCreateHostDocumentShareRequest(value: unknown): CreateHostDo
 }
 
 function isCreateHostDocumentShareRequest(value: unknown): value is CreateHostDocumentShareRequest {
-  return isRecord(value) && (typeof value["documentId"] === 'string' && guidPattern.test(value["documentId"])) && (value["maxAccessCount"] === undefined || ((value["maxAccessCount"] === null) || (Number.isSafeInteger(value["maxAccessCount"])))) && (value["password"] === undefined || ((value["password"] === null) || (typeof value["password"] === 'string'))) && (Number.isSafeInteger(value["validDays"]));
+  return isRecord(value) && (typeof value["documentId"] === 'string' && guidPattern.test(value["documentId"])) && (value["maxAccessCount"] === undefined || ((value["maxAccessCount"] === null) || (Number.isSafeInteger(value["maxAccessCount"])))) && (value["password"] === undefined || ((value["password"] === null) || (typeof value["password"] === 'string'))) && (typeof value["requestKey"] === 'string' && guidPattern.test(value["requestKey"])) && (Number.isSafeInteger(value["validDays"]));
 }
 
 export function readCreateHostDocumentTagRequest(value: unknown): CreateHostDocumentTagRequest {

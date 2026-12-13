@@ -13,7 +13,10 @@ vi.mock('../api/host-document-categories', () => ({ listDocumentCategories: vi.f
 vi.mock('../api/host-document-tags', () => ({ listDocumentTags: vi.fn(async () => []) }));
 vi.mock('../api/document-shares', () => ({ createDocumentShare: vi.fn(), batchCreateDocumentShares: vi.fn() }));
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: routerPush }) }));
+vi.mock('vue-router', async original => ({
+    ...await original<typeof import('vue-router')>(),
+    useRouter: () => ({ push: routerPush })
+}));
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 beforeEach(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn() } }));
 afterEach(() => { if (clipboardDescriptor)

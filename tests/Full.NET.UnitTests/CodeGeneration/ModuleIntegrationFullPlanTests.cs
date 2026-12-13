@@ -36,8 +36,12 @@ public sealed class ModuleIntegrationFullPlanTests
         var schema = await CrudSchemaDocument.LoadAsync(Path.Combine(root, "samples/enterprise-request/schema.json"), CancellationToken.None);
         Assert.IsNotNull(schema.Relationships[0].DependentSchema);
         foreach (var artifact in ModuleIntegrationBackendWorkspace.CreateArtifacts(schema))
-            Assert.AreEqual(artifact.Content, await File.ReadAllTextAsync(Path.Combine(root,
-                "samples/enterprise-request/src/Full.NET.Modules.EnterpriseRequest", artifact.RelativePath)), artifact.RelativePath);
+        {
+            var source = await File.ReadAllTextAsync(Path.Combine(root,
+                "samples/enterprise-request/src/Full.NET.Modules.EnterpriseRequest", artifact.RelativePath));
+            Assert.AreEqual(artifact.Content.Replace("\r\n", "\n", StringComparison.Ordinal),
+                source.Replace("\r\n", "\n", StringComparison.Ordinal), artifact.RelativePath);
+        }
     }
     [TestMethod]
     [DataRow(false)]

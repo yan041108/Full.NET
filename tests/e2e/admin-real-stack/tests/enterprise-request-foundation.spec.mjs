@@ -11,13 +11,14 @@ function fixture(key) {
   if (!value) throw new Error('请通过 EnterpriseRequestFoundationBrowserUiTests 准备真实应用夹具。');
   return value;
 }
+// 冷启动时首次加载前端和登录也应使用本组的真实栈超时预算。
+test.describe.configure({ timeout: 120000 });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await loginAsHostAdmin(page); await enterDevelopmentTenant(page, 'Acme Corporation');
 });
 
 test('真实主从页面经 Worker 审批回写、消息通知与业务详情往返', async ({ page }) => {
-  test.setTimeout(120000);
   await clickMainNavLink(page, /企业申请/);
   await page.getByRole('button', { name: '创建主从单据', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '申请单与明细', exact: true });
@@ -46,8 +47,13 @@ test('真实主从页面经 Worker 审批回写、消息通知与业务详情往
   }
   const updated = await save(); expect(updated.details).toHaveLength(2); expect(updated.master.totalAmount).toBe('25.00');
   await row.getByRole('button', { name: '主从明细', exact: true }).click(); await expect(dialog.getByTestId('aggregate-line')).toHaveCount(2);
-  await dialog.getByTestId('aggregate-remove-line').first().click(); await dialog.getByTestId('aggregate-total').fill('10.00');
-  const reduced = await save(); expect(reduced.details).toHaveLength(1);
+  await expect(dialog.getByTestId('aggregate-line-description').first()).toHaveValue('首行');
+  await dialog.getByTestId('aggregate-remove-line').first().click();
+  await expect(dialog.getByTestId('aggregate-line-description')).toHaveValue('第二行');
+  await dialog.getByTestId('aggregate-total').fill('10.00');
+  const reduced = await save();
+  expect(reduced.details).toHaveLength(1);
+  expect(reduced.details[0]).toMatchObject({ lineNumber: 2, itemDescription: '第二行', lineAmount: '10.00' });
   const submitting = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/submit-for-approval') && r.request().method() === 'POST');
   await clickEnterpriseRequestAction(page,row,'提交审批'); await page.getByRole('dialog', { name: '确认提交审批', exact: true }).getByRole('button', { name: '确认提交', exact: true }).click(); const submitted = await submitting;
   expect(submitted.status(), await submitted.text()).toBe(200); await expect(row).toContainText('已提交');
@@ -81,23 +87,39 @@ test('真实主从页面经 Worker 审批回写、消息通知与业务详情往
 });
 
 test('真实导入、附件下载、后台报表和同单据打印', async ({ page }) => {
-  test.setTimeout(120000); await clickMainNavLink(page, /导入任务/);
+  await clickMainNavLink(page, /导入任务/);
   const create = page.getByTestId('import-export-task-create');
   const dialog = page.getByRole('dialog', { name: '提交导入', exact: true });
   const detail = page.getByRole('dialog', { name: '任务详情', exact: true });
-  async function upload(path) {
-    await create.click(); await expect(dialog).toBeVisible(); const schema = dialog.getByTestId('import-task-schema');
+  async function openRequestImport() {
+    await create.click();
+    await expect(dialog).toBeVisible();
+    const schema = dialog.getByTestId('import-create-schema');
+    await expect(dialog.getByTestId('import-create-template')).toBeEnabled();
     // 默认已选目标时不再次切换，避免与对话框自动聚焦竞争导致下拉被反向关闭。
     if (!(await schema.innerText()).includes('企业申请')) { await schema.click(); await page.getByRole('option', { name: '企业申请', exact: true }).click(); }
     await expect(schema).toContainText('企业申请');
-    await dialog.getByTestId('import-task-file').setInputFiles(path);
-    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/import-export/tasks' && r.request().method() === 'POST');
-    await dialog.getByTestId('import-task-submit').click(); const result = await response;
-    expect(result.status(), await result.text()).toBe(201); await expect(detail).toBeVisible(); return result.json();
+    await expect(dialog.getByTestId('import-create-worksheet')).toContainText('申请');
+    await expect(dialog.getByTestId('import-create-file')).toBeEnabled();
   }
-  await create.click();
-  const downloading = page.waitForEvent('download'); await dialog.getByTestId('import-task-template').click();
-  expect((await downloading).suggestedFilename()).toMatch(/\.xlsx$/);
+  async function upload(path) {
+    await openRequestImport();
+    await dialog.getByTestId('import-create-file').setInputFiles(path);
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/import-export/tasks' && r.request().method() === 'POST');
+    await dialog.getByTestId('import-create-submit').click(); const result = await response;
+    expect(result.status(), await result.text()).toBe(201);
+    const task = await result.json();
+    expect(task.schemaKey).toBe('demo.enterprise_requests');
+    expect(task.worksheetKey).toBe('requests');
+    await expect(detail.getByTestId('import-task-detail-id')).toHaveText(task.id);
+    return task;
+  }
+  await openRequestImport();
+  const [template] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    dialog.getByTestId('import-create-template').click()
+  ]);
+  expect(template.suggestedFilename()).toBe('demo-enterprise_requests-requests-template.xlsx');
   await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();
   const invalid = await upload(fixture('INVALID_WORKBOOK'));
   expect(invalid.invalidRowCount).toBe(1); await expect(detail).toContainText('申请单行不符合模板约束');
@@ -152,7 +174,7 @@ test('真实导入、附件下载、后台报表和同单据打印', async ({ pa
 });
 
 test('真实待办驳回经 Worker 回写终态并生成单据通知', async ({ page }) => {
-  test.setTimeout(120000); await clickMainNavLink(page, /企业申请/);
+  await clickMainNavLink(page, /企业申请/);
   await page.getByRole('button', { name: '创建主从单据', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '申请单与明细', exact: true });
   const number = `REJ-${Date.now()}`, title = '真实驳回交付';

@@ -84,7 +84,7 @@ async function submit(): Promise<void> {
             <label for="recover-code">{{ t('accountChallenges.recoveryCode') }}</label>
             <div class="recover-form__code">
               <ElInput id="recover-code" v-model="challengeCode" name="challengeCode" autocomplete="one-time-code" inputmode="numeric" :disabled="requesting || submitting" :placeholder="t('accountChallenges.recoveryCode')" />
-              <ElButton :loading="requesting" :disabled="submitting" @click="requestCode">{{ t('accountChallenges.sendCode') }}</ElButton>
+              <ElButton :loading="requesting" :disabled="submitting || !email.trim()" @click="requestCode">{{ t('accountChallenges.sendCode') }}</ElButton>
             </div>
           </div>
           <div class="art-login-form__field">
@@ -92,7 +92,7 @@ async function submit(): Promise<void> {
             <ElInput id="recover-password" v-model="newPassword" name="newPassword" type="password" autocomplete="new-password" :disabled="submitting" :placeholder="t('accountChallenges.newPassword')" aria-describedby="recover-password-hint" show-password />
             <small id="recover-password-hint" class="recover-form__hint">{{ t('users.passwordInvalid') }}</small>
           </div>
-          <ElButton class="art-login-form__submit" type="primary" size="large" :loading="submitting" :disabled="requesting" native-type="submit">{{ t('accountChallenges.updatePassword') }}</ElButton>
+          <ElButton class="art-login-form__submit" type="primary" size="large" :loading="submitting" :disabled="requesting || !challengeId" native-type="submit">{{ t('accountChallenges.updatePassword') }}</ElButton>
           <div class="recover-form__back">
             <RouterLink to="/login">{{ t('accountChallenges.backToSignIn') }}</RouterLink>
           </div>
@@ -109,7 +109,7 @@ async function submit(): Promise<void> {
   gap: 12px;
 }
 .recover-form__code .el-button { height: 40px; }
-.recover-form__hint { color: var(--art-gray-600); line-height: 1.6; }
+.recover-form__hint { color: var(--art-gray-800); line-height: 1.6; }
 .recover-form__back { margin-top: 22px; text-align: center; }
 .recover-form__back a { color: var(--el-color-primary-dark-2); text-decoration: none; }
 .recover-form__back a:hover { text-decoration: underline; }

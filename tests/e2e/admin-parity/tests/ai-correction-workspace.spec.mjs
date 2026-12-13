@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => '01900000-0000-7000-8000-' + String(n).padStart(12, '0');
 const [baseId, docId, versionId, oldSource, revisionId, newSource] = [1, 2, 3, 4, 5, 6].map(id);
@@ -30,7 +31,7 @@ async function setup(page) {
       ? [{ ...part, id: id(14), contentKind: 'supplement', text: '明确人工补写', anchorId: null, originalText: null, sourceOffset: null, sourceLength: null, sourceLocation: null }]
       : [{ ...part, ...(sourceId ? { contentKind: 'original', text: part.originalText } : {}) }] } });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'workspace-fixture', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'workspace-fixture', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: id(20), username: 'workspace', displayName: '校对工作台', tenantId: null, actorScope: 'host', scope: 'host',
     isSuperAdministrator: false, sessionId: id(21), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false,
     permissions: ['identity.navigation.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read',
@@ -57,7 +58,7 @@ async function setup(page) {
       : json(route, task('queued', null, id(15)), 202);
   });
   await page.route(root + '/source', route => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: pdf() }));
-  await page.goto('/ai/knowledge-documents?knowledgeBaseId=' + baseId);
+  await page.goto('/#/ai/knowledge-documents?knowledgeBaseId=' + baseId);
   await page.getByTestId('knowledge-base-select').click(); await page.getByRole('option', { name: '本地准备库', exact: true }).click();
   await page.getByTestId('knowledge-versions').click(); await page.getByTestId('knowledge-correction').click();
   return { requests, denyPrepare: () => { denied = true; } };

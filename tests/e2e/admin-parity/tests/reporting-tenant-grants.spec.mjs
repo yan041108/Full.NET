@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const tenant = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
@@ -9,7 +10,7 @@ test('Host 浏览器按所选发布版本授权、取消确认、撤销，并在
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));
  await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Host',tenantId:null,actorScope:'host',scope:'host',
   isSuperAdministrator:false,passwordChangeRequired:false,permissions:['reporting.definitions.read','reporting.definitions.grant_tenants'],
   sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
@@ -20,12 +21,12 @@ test('Host 浏览器按所选发布版本授权、取消确认、撤销，并在
  for (const path of ['groups','query-ports']) await page.route(`**/api/v1/reporting/${path}`,route=>{directoryReads++;return route.fulfill({status:403});});
  let dataSourceReads=0;
  await page.route('**/api/v1/reporting/data-sources?*',route=>{dataSourceReads++;return route.fulfill({status:403});});
- await page.route('**/api/v1/reporting/definitions',route=>json(route,[{id,groupId:id,dataSourceId:id,definitionKey:'fixture',name:'报表夹具',
+ await page.route('**/api/v1/reporting/definitions?*',route=>json(route,{page:1,pageSize:20,total:1,items:[{id,groupId:id,dataSourceId:id,definitionKey:'fixture',name:'报表夹具',
   description:null,queryPortKey:'fixture',parameterSchema:[],layoutConfigJson:'{}',latestPublishedVersionNumber:2,isEnabled:true,
-  createdAtUtc:date,updatedAtUtc:null,version:1}]));
- await page.route(`**/api/v1/reporting/definitions/${id}/versions`,route=>json(route,[1,2].map(versionNumber=>({id:versionNumber===1?id:tenant,
-  definitionId:id,versionNumber,dataSourceId:id,queryPortKey:'fixture',parameterSchema:[],layoutConfigJson:'{}',changeNote:null,
-  publishedByUserId:id,publishedAtUtc:date}))));
+  createdAtUtc:date,updatedAtUtc:null,version:1}]}));
+ await page.route(`**/api/v1/reporting/definitions/${id}/versions?*`,route=>json(route,{page:1,pageSize:20,total:2,items:[2,1].map(versionNumber=>({id:versionNumber===1?id:tenant,
+  definitionId:id,versionNumber,dataSourceId:id,queryPortKey:'fixture',changeNote:null,
+  publishedByUserId:id,publishedAtUtc:date}))}));
  const granted=new Set();const writes=[];let wait=false;let pending=false;let release;
  const waiting=new Promise(resolve=>{release=resolve;});
  await page.route(`**/api/v1/reporting/definitions/${id}/versions/*/tenant-grants?*`,async route=>{

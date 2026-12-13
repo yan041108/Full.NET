@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref, shallowRef, toRaw, watch } from 'vue';
 import {
   ElAlert,
   ElButton,
@@ -15,9 +15,12 @@ import {
   type FormInstance,
   type FormRules
 } from 'element-plus';
-import type {
-  NotificationProviderProfileResponse,
-  RecipientEndpointResponse
+import 'element-plus/theme-chalk/el-alert.css';
+import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
+import {
+  isGuid,
+  type NotificationProviderProfileResponse,
+  type RecipientEndpointResponse
 } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -38,7 +41,10 @@ defineOptions({ name: 'NotificationPreferencesView' });
 const session = useSessionStore();
 const { t } = useAdminI18n();
 const profiles = ref<NotificationProviderProfileResponse[]>([]);
-const endpoints = ref<RecipientEndpointResponse[]>([]);
+const profilePageSize = 100;
+const nextProfilePage = ref<number>();
+const loadingProfiles = ref(false);
+const endpoints = shallowRef<RecipientEndpointResponse[]>([]);
 const registerFormRef = ref<FormInstance>();
 const registerForm = reactive({
   providerProfileVersionId: '',
@@ -49,25 +55,34 @@ const { tableMainRef, tableHeight, updateTableHeight, watchLoading } = useArtCru
   bottomOffset: 8
 });
 watchLoading(loading);
-const saving = ref(false);
-const deletingId = ref<string>();
+type Action = 'create' | 'send' | 'verify' | 'delete';
+const writing = ref<{ action: Action; id: string }>();
+const busy = computed(() => loading.value || loadingProfiles.value || Boolean(writing.value));
+const canRead = computed(() => {
+  const user = session.currentUser;
+  if (!user || session.switching || !session.can('notifications.preferences.read')) return false;
+  return user.tenantId === null ? user.scope === 'host'
+    : isGuid(user.tenantId) && user.scope === 'tenant:' + user.tenantId.replaceAll('-', '').toLowerCase();
+});
 const pendingDeleteId = ref<string>();
 const verificationCodes = ref<Record<string, string>>({});
 const resendAvailableAt = ref<Record<string, string>>({});
 const clockNow = ref(Date.now());
-const verifyingId = ref<string>();
-const sendingId = ref<string>();
 const errorMessage = ref<string>();
 let resendClockTimer: ReturnType<typeof setInterval> | undefined;
-const canUpdate = computed(() => session.can('notifications.preferences.update'));
-const availableProfiles = computed(() => profiles.value.filter(profile =>
+const canUpdate = computed(() => canRead.value && session.can('notifications.preferences.update'));
+const publishedProfiles = computed(() => profiles.value.filter(profile =>
   (profile.providerTypeKey === 'email.smtp'
     || profile.providerTypeKey === 'sms.aliyun'
     || profile.providerTypeKey === 'im.dingtalk'
     || profile.providerTypeKey === 'im.wecom')
   && profile.isEnabled
-  && profile.latestPublishedVersionId !== null
+  && isGuid(profile.latestPublishedVersionId)
 ));
+const availableProfiles = computed(() => {
+  const used = new Set(endpoints.value.map(item => item.providerProfileVersionId));
+  return publishedProfiles.value.filter(profile => !used.has(profile.latestPublishedVersionId!));
+});
 const selectedProfile = computed(() =>
   availableProfiles.value.find(profile =>
     profile.latestPublishedVersionId === registerForm.providerProfileVersionId)
@@ -86,7 +101,20 @@ const registerRules = computed<FormRules>(() => {
   };
   return {
     providerProfileVersionId: [requiredTextRule],
-    rawValue: [requiredTextRule]
+    rawValue: [{
+      validator: (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
+        if (typeof value !== 'string' || !value.trim()) {
+          callback(new Error(message));
+          return;
+        }
+        if (!validAddress(value.trim())) {
+          callback(new Error(t('notificationPreferences.invalidAddress')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['change', 'blur'] as const
+    }]
   };
 });
 const selectedEndpointKind = computed(() => {
@@ -118,6 +146,7 @@ const selectedEndpointInputType = computed(() => {
     case 'sms':
       return 'tel';
     case 'dingtalk':
+    case 'wecom':
       return 'text';
     default:
       return 'email';
@@ -136,123 +165,202 @@ const selectedEndpointPlaceholder = computed(() => {
   }
 });
 
-onMounted(() => {
-  resendClockTimer = setInterval(() => {
-    clockNow.value = Date.now();
-  }, 1000);
-  void load();
-});
+const scope = useAuthorizedViewScope(session, resetView, load);
+type RequestScope = NonNullable<ReturnType<typeof scope.begin>>;
 
-onUnmounted(() => {
-  if (resendClockTimer) {
-    clearInterval(resendClockTimer);
+watch(() => session.switching, switching => {
+  scope.invalidate();
+  if (!switching) void load();
+}, { flush: 'sync' });
+watch(() => registerForm.providerProfileVersionId, () => {
+  // 地址只属于当前渠道配置，切换相同类型的配置也不能沿用。
+  registerForm.rawValue = '';
+  registerFormRef.value?.clearValidate(['rawValue']);
+}, { flush: 'sync' });
+
+function clearDrafts(): void {
+  pendingDeleteId.value = undefined;
+  verificationCodes.value = {};
+  registerForm.providerProfileVersionId = '';
+  registerForm.rawValue = '';
+  registerFormRef.value?.clearValidate();
+}
+
+function resetView(): void {
+  clearDrafts();
+  endpoints.value = [];
+  profiles.value = [];
+  nextProfilePage.value = undefined;
+  loadingProfiles.value = false;
+  resendAvailableAt.value = {};
+  stopClock();
+  writing.value = undefined;
+  loading.value = false;
+  errorMessage.value = undefined;
+}
+
+function stopClock(): void {
+  if (resendClockTimer !== undefined) clearInterval(resendClockTimer);
+  resendClockTimer = undefined;
+}
+
+function updateClock(): void {
+  clockNow.value = Date.now();
+  if (!Object.keys(resendAvailableAt.value).some(isResendCooldown)) stopClock();
+  else resendClockTimer ??= setInterval(updateClock, 1000);
+}
+
+function isOwned(row: RecipientEndpointResponse): boolean {
+  return row.userId === session.currentUser?.id && isGuid(row.id) && isGuid(row.providerProfileVersionId);
+}
+
+/** 渠道目录按需续取。分页期间目录发生移动时拒绝重复行，不覆盖正在编辑的地址。 */
+function appendProfiles(page: Awaited<ReturnType<typeof listNotificationProviderProfiles>>, target: number): void {
+  const combined = [...profiles.value, ...page.items];
+  if (page.page !== target || page.pageSize !== profilePageSize
+    || new Set(combined.map(item => item.id)).size !== combined.length
+    || (!page.items.length && combined.length < page.total)) {
+    throw new Error('client.profile_page_mismatch');
   }
-});
+  profiles.value = combined;
+  nextProfilePage.value = target * profilePageSize < page.total ? target + 1 : undefined;
+  if (!selectedProfile.value) registerForm.providerProfileVersionId = availableProfiles.value[0]?.latestPublishedVersionId ?? '';
+}
 
-/** 同时加载可用邮件 Profile 与本人端点，任何失败都不伪造空成功状态。 */
+async function loadMoreProfiles(): Promise<void> {
+  const target = nextProfilePage.value;
+  if (!target || busy.value || !canUpdate.value) return;
+  const request = scope.begin('notifications.provider_profiles.read');
+  if (!request) return;
+  pendingDeleteId.value = undefined;
+  loadingProfiles.value = true;
+  try {
+    const page = await listNotificationProviderProfiles(target, profilePageSize, request.signal);
+    if (request.current()) appendProfiles(page, target);
+  } catch (error) {
+    if (request.current()) showProblem(error, t('notificationPreferences.loadProfilesFailed'));
+  } finally {
+    if (request.current()) loadingProfiles.value = false;
+    request.finish();
+  }
+}
+
+/** 刷新后只采用当前会话的完整结果。保留仍在冷却中的端点，但不复用验证码或删除确认。 */
 async function load(): Promise<void> {
+  if (!canRead.value || busy.value) return;
+  const request = scope.begin('notifications.preferences.read');
+  if (!request) return;
   loading.value = true;
   errorMessage.value = undefined;
+  clearDrafts();
+  profiles.value = [];
+  nextProfilePage.value = undefined;
+  endpoints.value = [];
   try {
-    const [profilePage, endpointItems] = await Promise.all([
+    const [page, items] = await Promise.all([
       session.can('notifications.provider_profiles.read')
-        ? listNotificationProviderProfiles(1, 100)
-        : Promise.resolve({ items: [] }),
-      listMyRecipientEndpoints()
+        ? listNotificationProviderProfiles(1, profilePageSize, request.signal)
+        : undefined,
+      listMyRecipientEndpoints(request.signal)
     ]);
-    profiles.value = profilePage.items;
-    endpoints.value = endpointItems;
-    const selectedStillAvailable = availableProfiles.value.some(profile =>
-      profile.latestPublishedVersionId === registerForm.providerProfileVersionId
-    );
-    if (!selectedStillAvailable) {
-      registerForm.providerProfileVersionId = availableProfiles.value[0]?.latestPublishedVersionId ?? '';
+    if (!request.current()) return;
+    if (items.some(item => !isOwned(item)) || new Set(items.map(item => item.id)).size !== items.length) {
+      throw new Error('client.endpoint_list_mismatch');
     }
+    endpoints.value = items;
+    if (page) appendProfiles(page, 1);
+    const pending = new Set(items.filter(endpointNeedsCodeVerification).map(item => item.id));
+    for (const id of Object.keys(resendAvailableAt.value)) {
+      if (!pending.has(id)) delete resendAvailableAt.value[id];
+    }
+    updateClock();
   } catch {
-    errorMessage.value = t('notificationPreferences.loadFailed');
+    if (request.current()) {
+      endpoints.value = [];
+      errorMessage.value = t('notificationPreferences.loadFailed');
+    }
   } finally {
-    loading.value = false;
-    void nextTick(updateTableHeight);
-  }
-}
-
-function passesRegisterValidation(): boolean {
-  return Boolean(registerForm.providerProfileVersionId.trim())
-    && Boolean(registerForm.rawValue.trim());
-}
-
-async function validateRegisterForm(): Promise<boolean> {
-  const form = registerFormRef.value;
-  if (!form) {
-    return false;
-  }
-  let formValid = true;
-  try {
-    await form.validate();
-  } catch {
-    formValid = false;
-  }
-  if (!passesRegisterValidation()) {
-    const fields = ['providerProfileVersionId', 'rawValue'] as const;
-    for (const field of fields) {
-      try {
-        await form.validateField(field);
-      } catch {
-        /* 单字段错误由表单项展示 */
-      }
+    if (request.current()) {
+      loading.value = false;
+      if (errorMessage.value) request.cancel();
+      void nextTick(updateTableHeight);
     }
-    return false;
+    request.finish();
   }
-  return formValid;
 }
 
-/** 登记待验证端点；请求体不携带用户、租户或验证状态。 */
+function validAddress(value: string): boolean {
+  if (!value || value.length > 256 || /\p{Cc}/u.test(value)) return false;
+  switch (selectedEndpointKind.value) {
+    case 'sms': return /^1[3-9][0-9]{9}$/.test(value);
+    case 'dingtalk':
+    case 'wecom': return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value);
+    default: return /^[^\s@<>]+@[^\s@<>]+$/.test(value);
+  }
+}
+
+/** 从校验开始串行处理，旧会话的响应不能改动当前表单或弹出结果提示。 */
+async function change(action: Action, id: string, success: string, work: (request: RequestScope) => Promise<boolean>): Promise<void> {
+  if (!canUpdate.value || busy.value || errorMessage.value) return;
+  const request = scope.begin('notifications.preferences.update');
+  if (!request) return;
+  pendingDeleteId.value = undefined;
+  writing.value = { action, id };
+  try {
+    const done = await work(request);
+    if (request.current() && done) showSuccess(success);
+  } catch (error) {
+    if (request.current()) showProblem(error, t('notificationPreferences.operationFailed'));
+  } finally {
+    if (request.current()) writing.value = undefined;
+    request.finish();
+  }
+}
+
+/** 只提交已校验的同一份草稿，不携带用户、租户或验证状态。 */
 async function createEndpoint(): Promise<void> {
-  if (!canUpdate.value || saving.value || !(await validateRegisterForm())) {
-    return;
-  }
-
-  saving.value = true;
-  errorMessage.value = undefined;
-  try {
-    await createMyRecipientEndpoint({
-      providerProfileVersionId: registerForm.providerProfileVersionId,
-      endpointKindKey: selectedEndpointKind.value,
-      rawValue: registerForm.rawValue.trim()
-    });
-    registerForm.rawValue = '';
-    registerFormRef.value?.clearValidate(['rawValue']);
-    endpoints.value = await listMyRecipientEndpoints();
-    showSuccess(t('notificationPreferences.createSuccess'));
-  } catch (error) {
-    showProblem(error, t('notificationPreferences.operationFailed'));
-  } finally {
-    saving.value = false;
-  }
+  const providerProfileVersionId = selectedProfile.value?.latestPublishedVersionId;
+  if (!providerProfileVersionId) return;
+  const endpointKindKey = selectedEndpointKind.value;
+  const rawValue = registerForm.rawValue.trim();
+  await change('create', providerProfileVersionId, t('notificationPreferences.createSuccess'), async request => {
+    const valid = await registerFormRef.value?.validate().catch(() => false);
+    if (!valid || !request.current() || selectedProfile.value?.latestPublishedVersionId !== providerProfileVersionId
+      || rawValue !== registerForm.rawValue.trim() || !validAddress(rawValue)) return false;
+    const created = await createMyRecipientEndpoint({ providerProfileVersionId, endpointKindKey, rawValue }, request.signal);
+    if (!request.current()) return false;
+    const status = endpointKindKey === 'sms' || endpointKindKey === 'email' ? 'pending' : 'verified';
+    if (!isOwned(created) || created.providerProfileVersionId !== providerProfileVersionId
+      || created.endpointKindKey !== endpointKindKey || created.verificationStatusKey !== status
+      || endpoints.value.some(item => item.id === created.id)) throw new Error('client.endpoint_receipt_mismatch');
+    endpoints.value = [created, ...endpoints.value];
+    registerForm.providerProfileVersionId = availableProfiles.value[0]?.latestPublishedVersionId ?? '';
+    return true;
+  });
 }
 
-/** 二次点击确认后删除本人端点，避免误操作立即使后续投递失去地址。 */
-async function removeEndpoint(endpointId: string): Promise<void> {
-  if (!canUpdate.value || deletingId.value) {
-    return;
-  }
-  if (pendingDeleteId.value !== endpointId) {
-    pendingDeleteId.value = endpointId;
-    return;
-  }
+function isCurrent(row: RecipientEndpointResponse): boolean {
+  return canUpdate.value && !busy.value && isOwned(row) && endpoints.value.includes(toRaw(row));
+}
 
-  deletingId.value = endpointId;
-  errorMessage.value = undefined;
-  try {
-    await deleteMyRecipientEndpoint(endpointId);
-    pendingDeleteId.value = undefined;
-    endpoints.value = await listMyRecipientEndpoints();
-    showSuccess(t('notificationPreferences.deleteSuccess'));
-  } catch (error) {
-    showProblem(error, t('notificationPreferences.operationFailed'));
-  } finally {
-    deletingId.value = undefined;
+/** 只有同一次读取中的当前行可以二次确认删除；刷新、其他写操作或切换上下文均使确认失效。 */
+async function removeEndpoint(row: RecipientEndpointResponse): Promise<void> {
+  if (!isCurrent(row)) return;
+  const id = row.id;
+  if (pendingDeleteId.value !== id) {
+    pendingDeleteId.value = id;
+    return;
   }
+  await change('delete', id, t('notificationPreferences.deleteSuccess'), async request => {
+    await deleteMyRecipientEndpoint(id, request.signal);
+    if (!request.current()) return false;
+    endpoints.value = endpoints.value.filter(item => item.id !== id);
+    delete verificationCodes.value[id];
+    delete resendAvailableAt.value[id];
+    updateClock();
+    if (!selectedProfile.value) registerForm.providerProfileVersionId = availableProfiles.value[0]?.latestPublishedVersionId ?? '';
+    return true;
+  });
 }
 
 /** 计算指定端点距离允许重发还剩多少秒；未进入冷却时返回 0。 */
@@ -281,43 +389,41 @@ function sendCodeLabel(endpointId: string): string {
     : t('notificationPreferences.sendCode');
 }
 
-async function sendVerification(endpointId: string): Promise<void> {
-  if (sendingId.value || isResendCooldown(endpointId) || !canUpdate.value) {
-    return;
-  }
-  sendingId.value = endpointId;
-  errorMessage.value = undefined;
-  try {
-    const response = await sendMyRecipientEndpointVerification(endpointId);
-    resendAvailableAt.value[endpointId] = response.resendAvailableAtUtc;
-    showSuccess(t('notificationPreferences.sendCodeSuccess'));
-  } catch (error) {
-    showProblem(error, t('notificationPreferences.operationFailed'));
-  } finally {
-    sendingId.value = undefined;
-  }
+function validCode(id: string): boolean {
+  return /^[0-9]{6}$/.test(verificationCodes.value[id]?.trim() ?? '');
 }
 
-async function verifyEndpoint(endpointId: string): Promise<void> {
-  const code = verificationCodes.value[endpointId]?.trim() ?? '';
-  if (!code || verifyingId.value || !canUpdate.value) {
-    return;
-  }
-  verifyingId.value = endpointId;
-  errorMessage.value = undefined;
-  try {
-    const verified = await verifyMyRecipientEndpoint(endpointId, code);
-    endpoints.value = endpoints.value.map(item =>
-      item.id === endpointId ? verified : item
-    );
-    verificationCodes.value[endpointId] = '';
-    delete resendAvailableAt.value[endpointId];
-    showSuccess(t('notificationPreferences.verifySuccess'));
-  } catch (error) {
-    showProblem(error, t('notificationPreferences.operationFailed'));
-  } finally {
-    verifyingId.value = undefined;
-  }
+async function sendVerification(row: RecipientEndpointResponse): Promise<void> {
+  if (!isCurrent(row) || !endpointNeedsCodeVerification(row) || isResendCooldown(row.id)) return;
+  const id = row.id;
+  await change('send', id, t('notificationPreferences.sendCodeSuccess'), async request => {
+    const response = await sendMyRecipientEndpointVerification(id, request.signal);
+    if (!request.current()) return false;
+    if (!Number.isFinite(Date.parse(response.resendAvailableAtUtc))) throw new Error('client.invalid_cooldown');
+    delete verificationCodes.value[id];
+    resendAvailableAt.value[id] = response.resendAvailableAtUtc;
+    updateClock();
+    return true;
+  });
+}
+
+async function verifyEndpoint(row: RecipientEndpointResponse): Promise<void> {
+  if (!isCurrent(row) || !endpointNeedsCodeVerification(row) || !validCode(row.id)) return;
+  const id = row.id;
+  const code = verificationCodes.value[id]!.trim();
+  await change('verify', id, t('notificationPreferences.verifySuccess'), async request => {
+    const verified = await verifyMyRecipientEndpoint(id, code, request.signal);
+    if (!request.current()) return false;
+    if (!isOwned(verified) || verified.id !== id || verified.providerProfileVersionId !== row.providerProfileVersionId
+      || verified.endpointKindKey !== row.endpointKindKey || verified.verificationStatusKey !== 'verified') {
+      throw new Error('client.endpoint_receipt_mismatch');
+    }
+    endpoints.value = endpoints.value.map(item => item.id === id ? verified : item);
+    delete verificationCodes.value[id];
+    delete resendAvailableAt.value[id];
+    updateClock();
+    return true;
+  });
 }
 
 /** 将服务端稳定状态键映射为本地化文案，未知值保持可识别而不显示成功色。 */
@@ -343,8 +449,7 @@ function profileLabel(profileVersionId: string): string {
 
 function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boolean {
   return endpoint.verificationStatusKey === 'pending'
-    && endpoint.endpointKindKey !== 'dingtalk'
-    && endpoint.endpointKindKey !== 'wecom';
+    && (endpoint.endpointKindKey === 'email' || endpoint.endpointKindKey === 'sms');
 }
 </script>
 
@@ -362,7 +467,7 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
       class="notification-preferences-error"
     />
 
-    <div class="notification-preferences-layout art-split-layout">
+    <div v-if="canRead" class="notification-preferences-layout art-split-layout">
       <ElCard class="notification-preferences-list art-table-card" shadow="never">
         <template #header>
           <div class="notification-preferences-list__header">
@@ -370,7 +475,7 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
               <h2>{{ t('notificationPreferences.endpointTitle') }}</h2>
               <p class="art-muted">{{ t('notificationPreferences.endpointHint') }}</p>
             </div>
-            <ElButton :loading="loading" data-testid="notification-preferences-load" @click="load">
+            <ElButton :disabled="busy" :loading="loading" data-testid="notification-preferences-load" @click="load">
               {{ t('notificationPreferences.refresh') }}
             </ElButton>
           </div>
@@ -443,22 +548,26 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
                       v-model="verificationCodes[row.id]"
                       data-testid="notification-preferences-code"
                       maxlength="6"
+                      :disabled="busy"
+                      autocomplete="one-time-code"
+                      :aria-label="t('notificationPreferences.codePlaceholder')"
                       inputmode="numeric"
                       :placeholder="t('notificationPreferences.codePlaceholder')"
                     />
                     <ElButton
-                      :loading="sendingId === row.id"
-                      :disabled="isResendCooldown(row.id)"
+                      :loading="writing?.action === 'send' && writing.id === row.id"
+                      :disabled="busy || isResendCooldown(row.id)"
                       data-testid="notification-preferences-send-code"
-                      @click="sendVerification(row.id)"
+                      @click="sendVerification(row as RecipientEndpointResponse)"
                     >
                       {{ sendCodeLabel(row.id) }}
                     </ElButton>
                     <ElButton
                       type="primary"
-                      :loading="verifyingId === row.id"
+                      :loading="writing?.action === 'verify' && writing.id === row.id"
+                      :disabled="busy || !validCode(row.id)"
                       data-testid="notification-preferences-verify"
-                      @click="verifyEndpoint(row.id)"
+                      @click="verifyEndpoint(row as RecipientEndpointResponse)"
                     >
                       {{ t('notificationPreferences.verifyCode') }}
                     </ElButton>
@@ -466,9 +575,10 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
                   <ElButton
                     text
                     type="danger"
-                    :loading="deletingId === row.id"
+                    :loading="writing?.action === 'delete' && writing.id === row.id"
+                    :disabled="busy"
                     data-testid="notification-preferences-delete"
-                    @click="removeEndpoint(row.id)"
+                    @click="removeEndpoint(row as RecipientEndpointResponse)"
                   >
                     {{ pendingDeleteId === row.id
                       ? t('notificationPreferences.confirmDelete')
@@ -479,14 +589,14 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
             </ElTableColumn>
 
             <template #empty>
-              <p v-if="!loading" class="art-empty-state">{{ t('notificationPreferences.empty') }}</p>
+              <p v-if="!loading && !errorMessage" class="art-empty-state">{{ t('notificationPreferences.empty') }}</p>
             </template>
           </ElTable>
         </div>
       </ElCard>
 
-      <div class="notification-preferences-side">
-        <ElCard v-if="canUpdate" class="notification-preferences-register art-form-card" shadow="never">
+      <div v-if="canUpdate && !loading && !errorMessage" class="notification-preferences-side">
+        <ElCard class="notification-preferences-register art-form-card" shadow="never">
           <template #header>
             <h2>{{ t('notificationPreferences.registerTitle') }}</h2>
           </template>
@@ -495,6 +605,7 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
             v-if="availableProfiles.length > 0"
             ref="registerFormRef"
             :model="registerForm"
+            :disabled="busy"
             :rules="registerRules"
             label-position="top"
             class="notification-preferences-register__form"
@@ -526,7 +637,7 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
             <ElFormItem>
               <ElButton
                 type="primary"
-                :loading="saving"
+                :loading="writing?.action === 'create'"
                 data-testid="notification-preferences-save"
                 @click="createEndpoint"
               >
@@ -536,12 +647,16 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
           </ElForm>
 
           <ElAlert
-            v-else
+            v-else-if="!nextProfilePage"
             data-testid="notification-preferences-no-profile"
             type="info"
-            :title="t('notificationPreferences.noProfile')"
+            :title="t(publishedProfiles.length ? 'notificationPreferences.allRegistered' : 'notificationPreferences.noProfile')"
             :closable="false"
           />
+          <ElButton v-if="nextProfilePage" :loading="loadingProfiles" :disabled="busy"
+            data-testid="notification-preferences-more-profiles" @click="loadMoreProfiles">
+            {{ t('notificationPreferences.moreProfiles') }}
+          </ElButton>
         </ElCard>
 
       </div>
@@ -667,7 +782,7 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
 }
 
 .notification-preferences-register__form :deep(.el-form-item) {
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 
 .notification-preferences-register__form :deep(.el-form-item:last-child) {
@@ -687,9 +802,20 @@ function endpointNeedsCodeVerification(endpoint: RecipientEndpointResponse): boo
 @media (max-width: 960px) {
   .notification-preferences-layout {
     flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .notification-preferences-list {
+    flex: none;
+  }
+
+  .notification-preferences-table-wrap {
+    flex: none;
+    height: 240px;
   }
 
   .notification-preferences-side {
+    min-width: 0;
     flex: none;
     max-width: none;
     width: 100%;

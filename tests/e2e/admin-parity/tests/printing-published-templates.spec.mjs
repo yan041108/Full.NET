@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const date='2026-10-08T00:00:00Z';
@@ -6,7 +7,7 @@ const json=(route,value)=>route.fulfill({status:200,contentType:'application/jso
 async function boot(page,permissions=['printing.published_templates.read','printing.published_templates.preview']){
  await page.addInitScript(()=>{localStorage.setItem('fullnet.admin.locale','zh-CN');window.__printCalls=0;window.print=()=>{window.__printCalls++;window.__printedText=document.querySelector('.printing-preview-html')?.textContent;};});
  await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Tenant',tenantId:id,actorScope:`tenant:${id.replaceAll('-', '')}`,scope:`tenant:${id.replaceAll('-', '')}`,
  isSuperAdministrator:false,passwordChangeRequired:false,permissions,sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
  await page.route('**/api/v1/navigation',route=>json(route,[{id:'printing-published-templates',parentId:null,routeName:'printing-published-templates',

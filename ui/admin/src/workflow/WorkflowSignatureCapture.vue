@@ -74,9 +74,12 @@ function selectFile(event: Event): void {
 </template>
 
 <style scoped>
-.workflow-signature { margin: 0; border: 1px solid var(--el-border-color); border-radius: 8px; padding: 16px; }
+/* fieldset 默认以内容最小宽度撑开，窄屏下应允许画布和文件选择器随抽屉收缩。 */
+.workflow-signature { box-sizing: border-box; min-inline-size: 0; margin: 0; border: 1px solid var(--el-border-color); border-radius: 8px; padding: 16px; }
 .workflow-signature p { color: var(--el-text-color-regular); margin: 8px 0; }
-.workflow-signature canvas { display: block; width: 100%; max-width: 480px; height: 180px; background: #fff; border: 1px solid var(--el-border-color); touch-action: none; }
+.workflow-signature canvas { box-sizing: border-box; display: block; width: 100%; max-width: 480px; height: 180px; background: #fff; border: 1px solid var(--el-border-color); touch-action: none; }
 .workflow-signature__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.workflow-signature__actions label,
+.workflow-signature__actions input { min-inline-size: 0; max-inline-size: 100%; }
 .workflow-signature__actions label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 </style>

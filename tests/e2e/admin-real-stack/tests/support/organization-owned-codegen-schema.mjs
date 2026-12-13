@@ -15,7 +15,7 @@ export function toOrganizationOwnedExplicitSchema(baseSchema) {
   };
   explicitSchema.scene = 'single';
   explicitSchema.relationships = [];
-  explicitSchema.columns.push(
+  const managed = [
     {
       databaseName: 'OrganizationUnitId',
       clrPropertyName: 'OrganizationUnitId',
@@ -96,6 +96,9 @@ export function toOrganizationOwnedExplicitSchema(baseSchema) {
       numericPrecision: null,
       numericScale: null
     }
-  );
+  ];
+  // 默认示例可能已经声明审计列，保留已有元数据，只补齐缺少的能力列。
+  const existing = new Set(explicitSchema.columns.map(column => column.databaseName));
+  explicitSchema.columns.push(...managed.filter(column => !existing.has(column.databaseName)));
   return explicitSchema;
 }

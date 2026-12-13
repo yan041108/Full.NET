@@ -12,14 +12,14 @@ internal sealed partial class EnterpriseRequestManagementService
         if (!IsDraft(request.Status)) error = InvalidStatus();
     }
 
-    partial void ValidateUpdateDomain(Guid id, UpdateEnterpriseRequestRequest request,
+    partial void ValidateUpdateDomain(Guid id, UpdateEnterpriseRequestRequest request, bool aggregateWrite,
         CancellationToken cancellationToken, ref Task<Error?>? validation)
     {
-        validation = ValidateDraftUpdateAsync(id, request, cancellationToken);
+        validation = ValidateDraftUpdateAsync(id, request, aggregateWrite, cancellationToken);
     }
 
     private async Task<Error?> ValidateDraftUpdateAsync(Guid id,
-        UpdateEnterpriseRequestRequest request, CancellationToken cancellationToken)
+        UpdateEnterpriseRequestRequest request, bool aggregateWrite, CancellationToken cancellationToken)
     {
         if (!IsDraft(request.Status)) return InvalidStatus();
         var existing = await queries.FindByIdAsync(id, cancellationToken).ConfigureAwait(false);
@@ -28,14 +28,17 @@ internal sealed partial class EnterpriseRequestManagementService
         if (request.Version != existing.Value!.Version) return InvalidVersion();
         // 相同快照之后发生提交会增加版本，生成 SQL 的版本 CAS 继续拒绝覆盖。
         if (!IsDraft(existing.Value!.Status)) return InvalidStatus();
-        // 没有明细的历史申请继续允许手填金额；有明细时合计只能通过整组编辑改变。
+        // 聚合事务先锁主单再改明细，此时数据库仍是旧合计。新合计在事务提交前按最终行校验。
+        if (aggregateWrite) return null;
+        // 单独编辑主单时，无明细的申请允许手填金额，有明细的申请须维持已有合计。
         var total = await queryExecutor.QuerySingleOrDefaultAsync<decimal?>(EnterpriseRequestLineSql.Sum,
             new Dictionary<string, object?> { ["RequestId"] = id }, cancellationToken).ConfigureAwait(false);
-        return total is { } amount && amount != request.TotalAmount
-            ? new Error(ValidationErrorCodes.Failed, "The total amount must match the request lines.", ErrorType.Validation,
-                new Dictionary<string, string[]> { ["TotalAmount"] = ["Edit the request lines to change their total amount."] })
-            : null;
+        return total is { } amount && amount != request.TotalAmount ? InvalidTotal() : null;
     }
+
+    internal static Error InvalidTotal() =>
+        new(ValidationErrorCodes.Failed, "The total amount must match the request lines.", ErrorType.Validation,
+            new Dictionary<string, string[]> { ["TotalAmount"] = ["The total amount must match the sum of line amounts."] });
 
     partial void ValidateDeleteDomain(EnterpriseRequestResponse existing, long? expectedVersion, ref Error? error)
     {
@@ -55,4 +58,14 @@ internal sealed partial class EnterpriseRequestManagementService
         EnterpriseRequestErrorCodes.VersionConflict,
         "The resource was updated concurrently.",
         ErrorType.Conflict);
+}
+
+/// <summary>新增和修改都按实际保存的明细验算，校验失败时主单和所有明细一并回滚。</summary>
+internal sealed partial class EnterpriseRequestAggregateService
+{
+    partial void ValidateAggregateDomain(EnterpriseRequestResponse master, IReadOnlyList<EnterpriseRequestDetailResponse> rows, ref Error? error)
+    {
+        if (rows.Count > 0 && rows.Sum(row => row.LineAmount) != master.TotalAmount)
+            error = EnterpriseRequestManagementService.InvalidTotal();
+    }
 }

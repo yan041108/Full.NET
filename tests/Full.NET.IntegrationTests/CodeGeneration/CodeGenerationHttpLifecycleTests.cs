@@ -322,6 +322,8 @@ public sealed class CodeGenerationHttpLifecycleTests
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.AreEqual((int)status, problem.RootElement.GetProperty("status").GetInt32());
         Assert.IsFalse(problem.RootElement.GetRawText().Contains("sensitive-body-marker", StringComparison.Ordinal));
+        Assert.AreEqual(CommonErrorCodes.RequestInvalid, problem.RootElement.GetProperty("code").GetString());
+        Assert.IsFalse(string.IsNullOrWhiteSpace(problem.RootElement.GetProperty("traceId").GetString()));
     }
 
     private static async Task<byte[]> DownloadAsync(HttpClient client, string token, Guid id)

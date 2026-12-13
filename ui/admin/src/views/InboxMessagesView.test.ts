@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { ElMessageBox } from 'element-plus';
+import { listHostUsers } from '../api/users';
+import { listTenantMembers } from '../api/tenant-members';
 import InboxMessagesView from './InboxMessagesView.vue';
 import { useSessionStore } from '../auth/session';
 import {
@@ -9,8 +12,11 @@ import {
   markAllInboxMessagesRead,
   markInboxMessageRead,
   sendHostInboxMessage,
+  sendTenantInboxMessage,
   archiveInboxMessages
 } from '../api/inbox-messages';
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('../api/inbox-messages', () => ({
   getInboxUnreadCount: vi.fn(),
@@ -18,8 +24,11 @@ vi.mock('../api/inbox-messages', () => ({
   markAllInboxMessagesRead: vi.fn(),
   markInboxMessageRead: vi.fn(),
   sendHostInboxMessage: vi.fn(),
+  sendTenantInboxMessage: vi.fn(),
   archiveInboxMessages: vi.fn().mockResolvedValue({ unreadCount: 0 })
 }));
+
+vi.mock('../api/tenant-members', () => ({ listTenantMembers: vi.fn() }));
 
 vi.mock('../api/users', () => ({
   listHostUsers: vi.fn().mockResolvedValue({
@@ -43,7 +52,8 @@ vi.mock('../api/users', () => ({
 
 vi.mock('../notifications/realtime', () => ({
   useNotificationsRealtime: () => ({
-    inboxRevision: { value: 0 }
+    inboxRevision: () => 0,
+    refreshUnreadCount: vi.fn()
   })
 }));
 
@@ -60,7 +70,21 @@ const unreadMessage = {
   createdByUserId: '01912345-6789-7abc-8def-0123456789ac'
 };
 
-function mountWithPermissions(permissions: string[]) {
+const readReceipt = { ...unreadMessage, status: 'read' as const, readAtUtc: '2026-07-27T00:00:00Z' };
+const sentReceipt = { ...unreadMessage, createdByUserId: '019bc2b1-2a40-7cc3-8992-a80de51bf296', title: '通知', content: '正文' };
+
+async function composeHost() {
+  const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.send', 'identity.users.read']);
+  await flushPromises();
+  await wrapper.get('[data-testid="inbox-messages-nav-compose"]').trigger('click');
+  await flushPromises();
+  wrapper.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', ['01912345-6789-7abc-8def-0123456789ad']);
+  await wrapper.get('.inbox-compose input[maxlength="200"]').setValue('通知');
+  await wrapper.get('.inbox-compose textarea').setValue('正文');
+  return wrapper;
+}
+
+function mountWithPermissions(permissions: string[], tenantId: string | null = null) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
@@ -69,9 +93,9 @@ function mountWithPermissions(permissions: string[]) {
     id: '019bc2b1-2a40-7cc3-8992-a80de51bf296',
     username: 'admin',
     displayName: '\u7ba1\u7406\u5458',
-    tenantId: null,
+    tenantId,
     actorScope: 'host',
-    scope: 'host',
+    scope: tenantId ? 'tenant:' + tenantId.replaceAll('-', '') : 'host',
     isSuperAdministrator: false,
     passwordChangeRequired: false,
     permissions,
@@ -79,11 +103,13 @@ function mountWithPermissions(permissions: string[]) {
     preferredLocale: 'zh-CN',
     profileVersion: 1
   };
-  return mount(InboxMessagesView, { global: { plugins: [pinia] } });
+  return mount(InboxMessagesView, { global: { plugins: [pinia], directives: { loading: {} } } });
 }
 
 describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(markInboxMessageRead).mockResolvedValue(readReceipt);
     listMock.mockReset().mockResolvedValue({
       items: [unreadMessage],
       page: 1,
@@ -91,6 +117,115 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
       total: 1
     });
     unreadMock.mockReset().mockResolvedValue({ unreadCount: 1 });
+  });
+
+  it('租户成员收信后标记已读、归档并按服务端回执刷新未读数', async () => {
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.mark_read',
+      'notifications.inbox.archive'], '019bc2b1-2a40-7cc3-8992-a80de51bf294');
+    await flushPromises();
+    expect(wrapper.get('.inbox-inbox-pane__count').text()).toBe('(1)');
+    unreadMock.mockResolvedValue({ unreadCount: 0 });
+    listMock.mockResolvedValue({ items: [{ ...unreadMessage, status: 'read', readAtUtc: '2026-07-27T00:00:00Z' }],
+      page: 1, pageSize: 20, total: 1 });
+    await wrapper.get('[data-testid="inbox-messages-mark-read"]').trigger('click');
+    await flushPromises();
+    expect(markInboxMessageRead).toHaveBeenCalledWith(unreadMessage.id, expect.any(AbortSignal));
+    expect(wrapper.get('.inbox-inbox-pane__count').text()).toBe('(0)');
+    listMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+    await wrapper.get('[data-testid="inbox-messages-archive"]').trigger('click');
+    await flushPromises();
+    expect(archiveInboxMessages).toHaveBeenCalledWith([unreadMessage.id], false, expect.any(AbortSignal));
+    expect(wrapper.text()).not.toContain(unreadMessage.title);
+    await wrapper.findAll('button').find(button => button.text() === '已归档')!.trigger('click');
+    await flushPromises();
+    const title = wrapper.get('[data-testid="inbox-messages-list-title"]');
+    expect(title.text()).toBe('已归档');
+    expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ archived: true }), expect.any(AbortSignal));
+    await wrapper.get('[data-testid="inbox-messages-nav-inbox"]').trigger('click');
+    await flushPromises();
+    expect(title.text()).toContain('收件箱');
+    expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ archived: false }), expect.any(AbortSignal));
+    expect(listHostUsers).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('只读用户被撤销权限后清空旧信件和详情，不再刷新本人收件箱', async () => {
+    const wrapper = mountWithPermissions(['notifications.inbox.read']);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', unreadMessage);
+      await flushPromises();
+      expect(wrapper.getComponent({ name: 'ElDrawer' }).text()).toContain(unreadMessage.content);
+      const session = useSessionStore();
+      session.currentUser = { ...session.currentUser!, permissions: [] };
+      await flushPromises();
+      expect(wrapper.getComponent({ name: 'ElDrawer' }).text()).not.toContain(unreadMessage.content);
+      expect(wrapper.text()).not.toContain(unreadMessage.title);
+      expect(listMock).toHaveBeenCalledTimes(1);
+      expect(unreadMock).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('标记后列表不再包含该消息时，已打开的详情使用已读回执', async () => {
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.mark_read']);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', unreadMessage);
+      await flushPromises();
+      const readAtUtc = '2026-07-27T00:00:00Z';
+      vi.mocked(markInboxMessageRead).mockResolvedValueOnce({ ...unreadMessage, status: 'read', readAtUtc });
+      listMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+      const drawer = wrapper.getComponent({ name: 'ElDrawer' });
+      await drawer.get('[data-testid="inbox-messages-detail-mark-read"]').trigger('click');
+      await flushPromises();
+      expect(drawer.text()).toContain(readAtUtc);
+      expect(drawer.find('[data-testid="inbox-messages-detail-mark-read"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('租户只使用本企业成员目录，多人发送失败后只重试未成功的收件人', async () => {
+    const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
+    const ids = [unreadMessage.id, unreadMessage.createdByUserId];
+    const members = ids.map(userId => ({ userId, id: userId, tenantId, username: userId, displayName: userId,
+      memberRole: 'Member', status: 'Active', createdAtUtc: '', updatedAtUtc: '', version: 1 }));
+    vi.mocked(listTenantMembers)
+      .mockResolvedValueOnce({ page: 1, pageSize: 100, total: 101, items: members.slice(0, 1) })
+      .mockResolvedValueOnce({ page: 2, pageSize: 100, total: 101, items: members.slice(1) });
+    const confirm = vi.spyOn(ElMessageBox, 'confirm')
+      .mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+    const send = vi.mocked(sendTenantInboxMessage).mockResolvedValueOnce(sentReceipt)
+      .mockRejectedValueOnce({ status: 409, code: 'notifications.rejected' }).mockResolvedValue({ ...sentReceipt, id: ids[1]! });
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.send', 'identity.tenant_members.read'], tenantId);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="inbox-messages-nav-compose"]').trigger('click');
+      await flushPromises();
+      expect(listHostUsers).not.toHaveBeenCalled();
+      expect(listTenantMembers).toHaveBeenCalledWith({ page: 1, pageSize: 100, status: 'Active' }, expect.any(AbortSignal));
+      await wrapper.get('[data-testid="inbox-messages-more-recipients"]').trigger('click');
+      await flushPromises();
+      expect(listTenantMembers).toHaveBeenLastCalledWith({ page: 2, pageSize: 100, status: 'Active' }, expect.any(AbortSignal));
+      expect(wrapper.find('[data-testid="inbox-messages-more-recipients"]').exists()).toBe(false);
+      expect(wrapper.findAllComponents({ name: 'ElOption' }).map(option => option.props('value'))).toEqual(ids);
+      wrapper.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', ids);
+      await wrapper.get('.inbox-compose input[maxlength="200"]').setValue('通知');
+      await wrapper.get('.inbox-compose textarea').setValue('正文');
+      const button = wrapper.get('[data-testid="inbox-messages-send"]');
+      await button.trigger('click');
+      await flushPromises();
+      expect(send).toHaveBeenCalledTimes(2);
+      await button.trigger('click');
+      await flushPromises();
+      expect(send.mock.calls.map(call => call[0])).toEqual([ids[0], ids[1], ids[1]]);
+      expect(sendHostInboxMessage).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+      wrapper.unmount();
+    }
   });
 
   it('\u4ec5\u6709 read \u65f6\u4e0d\u663e\u793a\u53d1\u9001\u4e0e\u5df2\u8bfb\u64cd\u4f5c', async () => {
@@ -114,6 +249,9 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
 
     expect(wrapper.find('[data-testid="inbox-messages-send"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="inbox-messages-recipient"]').exists()).toBe(true);
+    expect(wrapper.getComponent({ name: 'ElSelect' }).props('disabled')).toBe(true);
+    expect(listHostUsers).not.toHaveBeenCalled();
+    expect(listTenantMembers).not.toHaveBeenCalled();
     expect(wrapper.find('[data-testid="inbox-messages-mark-read"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="inbox-messages-mark-all-read"]').exists()).toBe(false);
   });
@@ -142,13 +280,180 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
     expect(wrapper.find('[data-testid="inbox-messages-mark-all-read"]').exists()).toBe(true);
   });
 
+  it('切换会话不等待旧列表，迟到的旧消息不能回填', async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof listInboxMessages>>>();
+    listMock.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ page: 1, pageSize: 20, total: 0, items: [] });
+    const wrapper = mountWithPermissions(['notifications.inbox.read']);
+    await flushPromises();
+    const session = useSessionStore();
+    session.currentUser = { ...session.currentUser!, sessionId: unreadMessage.id };
+    expect(listMock.mock.calls[0]![1]?.aborted).toBe(true);
+    await flushPromises();
+    expect(listMock).toHaveBeenCalledTimes(2);
+    pending.resolve({ page: 1, pageSize: 20, total: 1, items: [unreadMessage] });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(unreadMessage.title);
+    wrapper.unmount();
+  });
+
+  it('归档箱不保留收件箱选中项，也不允许单条或全部已读', async () => {
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.mark_read',
+      'notifications.inbox.mark_all_read', 'notifications.inbox.archive', 'notifications.inbox.archive_batch']);
+    await flushPromises();
+    wrapper.getComponent({ name: 'ElTable' }).vm.$emit('selection-change', [unreadMessage]);
+    await wrapper.get('[data-testid="inbox-toggle-archive"]').trigger('click');
+    await flushPromises();
+    for (const action of ['archive', 'archive-batch', 'mark-read', 'mark-all-read']) {
+      expect(wrapper.find(`[data-testid="inbox-messages-${action}"]`).exists()).toBe(false);
+    }
+    await wrapper.get('[data-testid="inbox-toggle-archive"]').trigger('click');
+    await flushPromises();
+    const archive = wrapper.get('[data-testid="inbox-messages-archive-batch"]');
+    expect(archive.attributes('disabled')).toBeDefined();
+    wrapper.getComponent({ name: 'ElTable' }).vm.$emit('selection-change', [{ ...unreadMessage }]);
+    await flushPromises();
+    await archive.trigger('click');
+    expect(archiveInboxMessages).not.toHaveBeenCalled();
+    wrapper.getComponent({ name: 'ElTable' }).vm.$emit('selection-change', [unreadMessage]);
+    await flushPromises();
+    await archive.trigger('click');
+    await flushPromises();
+    expect(archiveInboxMessages).toHaveBeenCalledWith([unreadMessage.id], true, expect.any(AbortSignal));
+    wrapper.unmount();
+  });
+
+  it('已读回执必须匹配消息，刷新发现撤回后移除旧详情正文', async () => {
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.mark_read']);
+    await flushPromises();
+    wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', unreadMessage);
+    await flushPromises();
+    const drawer = wrapper.getComponent({ name: 'ElDrawer' });
+    vi.mocked(markInboxMessageRead).mockResolvedValueOnce({ ...readReceipt, id: unreadMessage.createdByUserId });
+    await drawer.get('[data-testid="inbox-messages-detail-mark-read"]').trigger('click');
+    await flushPromises();
+    expect(listMock).toHaveBeenCalledTimes(1);
+    listMock.mockResolvedValueOnce({ items: [{ ...unreadMessage, revokedAtUtc: readReceipt.readAtUtc, content: '已撤回' }],
+      page: 1, pageSize: 20, total: 1 });
+    await drawer.get('[data-testid="inbox-messages-detail-mark-read"]').trigger('click');
+    await flushPromises();
+    expect(drawer.text()).not.toContain(unreadMessage.content);
+    expect(drawer.text()).toContain('已撤回');
+    expect(drawer.find('[data-testid="inbox-messages-detail-mark-read"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('发送确认期间撤销权限再恢复，旧确认不能触发投递', async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof ElMessageBox.confirm>>>();
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockReturnValueOnce(pending.promise);
+    const wrapper = await composeHost();
+    try {
+      await wrapper.get('[data-testid="inbox-messages-send"]').trigger('click');
+      expect(confirm).toHaveBeenCalledOnce();
+      const session = useSessionStore();
+      const original = session.currentUser!;
+      session.currentUser = { ...original, permissions: ['notifications.inbox.read'] };
+      session.currentUser = original;
+      pending.resolve('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+      await flushPromises();
+      expect(sendHostInboxMessage).not.toHaveBeenCalled();
+      expect(wrapper.find('.inbox-compose').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+      confirm.mockRestore();
+    }
+  });
+
+  it('多人发送中切换租户后取消请求，迟到回执不发送给下一人也不清空新草稿', async () => {
+    const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
+    const ids = [unreadMessage.id, unreadMessage.createdByUserId];
+    const items = ids.map(userId => ({ userId, id: userId, tenantId, username: userId, displayName: userId,
+      memberRole: 'Member', status: 'Active', createdAtUtc: '', updatedAtUtc: '', version: 1 }));
+    vi.mocked(listTenantMembers).mockResolvedValueOnce({ page: 1, pageSize: 100, total: 2, items });
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof sendTenantInboxMessage>>>();
+    const send = vi.mocked(sendTenantInboxMessage).mockReturnValueOnce(pending.promise);
+    const confirm = vi.spyOn(ElMessageBox, 'confirm')
+      .mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.send',
+      'identity.tenant_members.read'], tenantId);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="inbox-messages-nav-compose"]').trigger('click');
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', ids);
+      await wrapper.get('.inbox-compose input[maxlength="200"]').setValue('通知');
+      await wrapper.get('.inbox-compose textarea').setValue('正文');
+      await wrapper.get('[data-testid="inbox-messages-send"]').trigger('click');
+      await flushPromises();
+      const session = useSessionStore();
+      session.switching = true;
+      expect(send.mock.calls[0]![3]?.aborted).toBe(true);
+      session.currentUser = { ...session.currentUser!, tenantId: null, scope: 'host',
+        permissions: ['notifications.inbox.read', 'notifications.inbox.send', 'identity.users.read'] };
+      session.switching = false;
+      await flushPromises();
+      await wrapper.get('[data-testid="inbox-messages-nav-compose"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.getComponent({ name: 'ElSelect' }).props('modelValue')).toEqual([]);
+      await wrapper.get('.inbox-compose textarea').setValue('新草稿');
+      pending.resolve(sentReceipt);
+      await flushPromises();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(wrapper.get<HTMLTextAreaElement>('.inbox-compose textarea').element.value).toBe('新草稿');
+    } finally {
+      wrapper.unmount();
+      confirm.mockRestore();
+    }
+  });
+
+  it('全部已读请求跨会话返回时不能重置新会话未读数', async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof markAllInboxMessagesRead>>>();
+    const mark = vi.mocked(markAllInboxMessagesRead).mockReturnValueOnce(pending.promise);
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.mark_all_read']);
+    await flushPromises();
+    await wrapper.get('[data-testid="inbox-messages-mark-all-read"]').trigger('click');
+    const session = useSessionStore();
+    unreadMock.mockResolvedValue({ unreadCount: 3 });
+    session.currentUser = { ...session.currentUser!, sessionId: unreadMessage.id };
+    expect(mark.mock.calls[0]![0]?.aborted).toBe(true);
+    await flushPromises();
+    pending.resolve({ unreadCount: 0 });
+    await flushPromises();
+    expect(wrapper.get('.inbox-inbox-pane__count').text()).toBe('(3)');
+    expect(listMock).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it('网络中断和异常回执须先核对，保留或移除待发人均不会自动重发', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm')
+      .mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+    vi.mocked(sendHostInboxMessage).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(unreadMessage);
+    const wrapper = await composeHost();
+    try {
+      const button = wrapper.get('[data-testid="inbox-messages-send"]');
+      await button.trigger('click');
+      await flushPromises();
+      expect(button.attributes('disabled')).toBeDefined();
+      expect(wrapper.get('[role="alert"]').text()).toContain('Alice');
+      await wrapper.get('[data-testid="inbox-pending"]').trigger('click');
+      expect(sendHostInboxMessage).toHaveBeenCalledOnce();
+      await button.trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-testid="inbox-delivered"]').trigger('click');
+      expect(button.attributes('disabled')).toBeDefined();
+      expect(sendHostInboxMessage).toHaveBeenCalledTimes(2);
+    } finally {
+      wrapper.unmount();
+      confirm.mockRestore();
+    }
+  });
+
   it('个人归档使用独立权限，归档成功刷新列表与未读数', async () => {
     const wrapper = mountWithPermissions(['notifications.inbox.read', 'notifications.inbox.archive']);
     await flushPromises();
     expect(wrapper.find('[data-testid="inbox-messages-archive-batch"]').exists()).toBe(false);
     await wrapper.get('[data-testid="inbox-messages-archive"]').trigger('click');
     await flushPromises();
-    expect(archiveInboxMessages).toHaveBeenCalledWith([unreadMessage.id], false);
+    expect(archiveInboxMessages).toHaveBeenCalledWith([unreadMessage.id], false, expect.any(AbortSignal));
     expect(markInboxMessageRead).not.toHaveBeenCalled();
   });
 });

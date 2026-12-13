@@ -2,7 +2,7 @@
 import { translateRuntimeMessage } from '../i18n/runtimeMessage';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { ElButton, ElCard, ElInput, ElOption, ElSelect, ElTag } from 'element-plus';
+import { ElAlert, ElButton, ElCard, ElInput, ElOption, ElSelect, ElTag } from 'element-plus';
 import { isFullNetProblemDetails, type FullNetProblemDetails } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -25,14 +25,33 @@ const requests = ref<DataApprovalRequestResponse[]>([]);
 const scenarios = ref<DataApprovalScenarioResponse[]>([]);
 const selectedRequestId = ref<string>();
 const selectedRequest = ref<DataApprovalRequestResponse>();
-const scenarioKey = ref('serial_numbers.host_rule.update');
+const scenarioKey = ref('');
 const targetEntityId = ref('');
-const proposedChangeJson = ref('{"displayName":"Updated rule","description":null,"scope":0,"resetInterval":1,"pattern":"INV-{sequence:5}","minimumValue":1,"maximumValue":99999,"displayOrder":10,"isEnabled":true,"version":1}');
+const proposedChangeJson = ref('');
+const changeExample = computed(() => scenarioKey.value === 'serial_numbers.host_rule.disable'
+  ? '{"version":1}'
+  : '{"displayName":"Updated rule","description":null,"scope":0,"resetInterval":1,"pattern":"INV-{sequence:5}","minimumValue":1,"maximumValue":99999,"displayOrder":10,"isEnabled":true,"version":1}');
 const idempotencyKey = ref('');
 const loading = ref(false);
 const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const canCreate = computed(() => session.can('data_approvals.requests.create'));
+const targetValid = computed(() => {
+  const id = targetEntityId.value.trim();
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) && id !== '00000000-0000-0000-0000-000000000000';
+});
+const changeValid = computed(() => {
+  const json = proposedChangeJson.value.trim();
+  if (json.length > 65536) return false;
+  try {
+    const value: unknown = JSON.parse(json);
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+});
+const canSubmit = computed(() => canCreate.value && !loading.value && !changing.value &&
+  scenarios.value.some(item => item.scenarioKey === scenarioKey.value) && targetValid.value && changeValid.value);
 const canCancel = computed(() => session.can('data_approvals.requests.cancel'));
 const canRetry = computed(() => session.can('data_approvals.requests.retry'));
 const canRetryApply = computed(() => session.can('data_approvals.requests.retry_apply'));
@@ -54,7 +73,10 @@ async function load(): Promise<void> {
       listDataApprovalScenarios()
     ]);
     requests.value = result.items;
-    scenarios.value = scenarioList.filter(item => item.isEnabled);
+    scenarios.value = scenarioList.filter(item => item.isRegistered && item.isEnabled);
+    if (!scenarios.value.some(item => item.scenarioKey === scenarioKey.value)) {
+      scenarioKey.value = scenarios.value.length === 1 ? scenarios.value[0].scenarioKey : '';
+    }
   } catch (error: unknown) {
     problem.value = toProblem(error, 'dataApprovalRequests.loadFailed');
   } finally {
@@ -76,14 +98,15 @@ async function selectRequest(id: string): Promise<void> {
 }
 
 async function submitCreate(): Promise<void> {
+  if (!canSubmit.value) return;
   changing.value = true;
   problem.value = undefined;
   try {
     const created = await createDataApprovalRequest({
       scenarioKey: scenarioKey.value,
-      targetEntityId: targetEntityId.value,
+      targetEntityId: targetEntityId.value.trim(),
       proposedChangeJson: proposedChangeJson.value,
-      idempotencyKey: idempotencyKey.value || crypto.randomUUID()
+      idempotencyKey: idempotencyKey.value.trim() || crypto.randomUUID()
     });
     await load();
     await selectRequest(created.id);
@@ -199,7 +222,7 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
 
     <ElCard>
       <template #header>{{ t('dataApprovalRequests.listTitle') }}</template>
-      <div v-if="loading && !requests.length">{{ t('dataApprovalRequests.loadFailed') }}</div>
+      <div v-if="loading && !requests.length">{{ t('common.loading') }}</div>
       <div v-else-if="!requests.length">{{ t('dataApprovalRequests.emptyList') }}</div>
       <ul v-else class="request-list">
         <li v-for="item in requests" :key="item.id">
@@ -220,9 +243,14 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
     <PermissionGate code="data_approvals.requests.create">
       <ElCard>
         <template #header>{{ t('dataApprovalRequests.createTitle') }}</template>
-        <div class="form-grid">
+        <ElAlert
+          v-if="!loading && !problem && !scenarios.length"
+          data-testid="data-approval-no-scenario" type="info" :closable="false"
+          :title="t('dataApprovalRequests.noScenario')"
+        />
+        <div v-if="scenarios.length" class="form-grid">
           <label>{{ t('dataApprovalRequests.fieldScenario') }}
-            <ElSelect v-model="scenarioKey" data-testid="data-approval-scenario">
+            <ElSelect v-model="scenarioKey" :disabled="changing" data-testid="data-approval-scenario">
               <ElOption
                 v-for="item in scenarios"
                 :key="item.scenarioKey"
@@ -236,19 +264,22 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
             </ElSelect>
           </label>
           <label>{{ t('dataApprovalRequests.fieldTargetEntityId') }}
-            <ElInput v-model="targetEntityId" data-testid="data-approval-target-id" />
+            <ElInput v-model="targetEntityId" data-testid="data-approval-target-id" :aria-invalid="!targetValid" />
+            <small v-if="!targetValid">{{ t('dataApprovalRequests.targetHint') }}</small>
           </label>
           <label>{{ t('dataApprovalRequests.fieldProposedChangeJson') }}
-            <ElInput v-model="proposedChangeJson" type="textarea" :rows="6" data-testid="data-approval-proposed-json" />
+            <ElInput v-model="proposedChangeJson" type="textarea" :rows="6" :placeholder="changeExample" data-testid="data-approval-proposed-json" :aria-invalid="!changeValid" />
+            <small v-if="!changeValid">{{ t('dataApprovalRequests.jsonHint') }}</small>
           </label>
           <label>{{ t('dataApprovalRequests.fieldIdempotencyKey') }}
-            <ElInput v-model="idempotencyKey" data-testid="data-approval-idempotency-key" />
+            <ElInput v-model="idempotencyKey" maxlength="128" data-testid="data-approval-idempotency-key" />
           </label>
         </div>
         <ElButton
           v-if="canCreate"
           type="primary"
           data-testid="data-approval-create"
+          :disabled="!canSubmit"
           :loading="changing"
           @click="submitCreate"
         >

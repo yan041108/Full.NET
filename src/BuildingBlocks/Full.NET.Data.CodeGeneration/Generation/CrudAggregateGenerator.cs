@@ -130,11 +130,28 @@ internal static class CrudAggregateGenerator
             using Microsoft.Extensions.Options;
             namespace {{schema.RootNamespace}}.Generated;
 
-            internal sealed class {{root}}AggregateService(
+            internal sealed partial class {{root}}ManagementService
+            {
+                // 仅供主从事务调用。保留主单权限、草稿和版本校验，跨行约束由整组写入后统一判定。
+                internal Task<Result<{{root}}Response>> UpdateAggregateMasterAsync(Guid id, Update{{root}}AggregateRequest request, Guid actorUserId, CancellationToken token) =>
+                    ExecuteWriteAsync(inner => UpdateCoreAsync(id, request.Master, actorUserId, inner, aggregateWrite: true), token);
+            }
+
+            internal sealed partial class {{root}}AggregateService(
                 {{root}}ManagementService management, {{root}}QueryService queries,
                 {{root}}DetailManagementService details,
                 IQueryExecutor queryExecutor, ICommandTransaction transaction, IOptions<DatabaseOptions> databaseOptions{{(scoped ? ", ICurrentTenant currentTenant" : string.Empty)}})
             {
+                // 业务实现只检查本次事务形成的主从快照，失败结果交由外层事务统一回滚。
+                partial void ValidateAggregateDomain({{root}}Response master, IReadOnlyList<{{root}}DetailResponse> rows, ref Error? error);
+
+                private Result<{{root}}AggregateResponse> Complete({{root}}Response master, IReadOnlyList<{{root}}DetailResponse> rows)
+                {
+                    Error? error = null;
+                    ValidateAggregateDomain(master, rows, ref error);
+                    return error is null ? Result<{{root}}AggregateResponse>.Success(new(master, rows)) : Failure(error);
+                }
+
                 internal static Error Invalid() => new("{{schema.ModuleKey}}.{{schema.PermissionResourceName}}.invalid_aggregate", "The aggregate request is invalid or exceeds 128 detail rows.", ErrorType.Validation);
                 private static Result<{{root}}AggregateResponse> Failure(Error error) => Result<{{root}}AggregateResponse>.Failure(error);
                 private static {{root}}DetailResponse Map({{root}}DetailRecord record) => new({{string.Join(", ", child.Columns.Select(column => "record." + column.ClrPropertyName))}});
@@ -161,7 +178,7 @@ internal static class CrudAggregateGenerator
                         if (!result.IsSuccess) return Failure(result.Error!);
                         saved.Add(result.Value!);
                     }
-                    return Result<{{root}}AggregateResponse>.Success(new(master.Value!, saved));
+                    return Complete(master.Value!, saved);
                 }, token);
 
                 public Task<Result<{{root}}AggregateResponse>> UpdateAsync(Guid id, Update{{root}}AggregateRequest request, Guid actorUserId, CancellationToken token = default) => transaction.ExecuteResultAsync(async inner =>
@@ -170,7 +187,7 @@ internal static class CrudAggregateGenerator
                         || request.Added.Count + request.Updated.Count + request.Removed.Count > 256
                         || request.Added.Any(item => item is null) || request.Updated.Any(item => item is null || item.Input is null) || request.Removed.Any(item => item is null)) return Failure(Invalid());
                     // 主端 Version 更新先取得行锁；从端任何失败会把整个 Result 事务回滚。
-                    var master = await management.UpdateAsync(id, request.Master, actorUserId, inner).ConfigureAwait(false);
+                    var master = await management.UpdateAggregateMasterAsync(id, request, actorUserId, inner).ConfigureAwait(false);
                     if (!master.IsSuccess) return Failure(master.Error!);
                     var existing = await ReadDetailsAsync(master.Value!, inner).ConfigureAwait(false);
                     var touched = request.Updated.Select(item => item.Id).Concat(request.Removed.Select(item => item.Id)).ToArray();
@@ -191,7 +208,7 @@ internal static class CrudAggregateGenerator
                         var result = await details.CreateAsync(CreateDetail(input, master.Value!), actorUserId{{(owned ? ", master.Value!.OrganizationUnitId" : string.Empty)}}, inner).ConfigureAwait(false);
                         if (!result.IsSuccess) return Failure(result.Error!);
                     }
-                    return Result<{{root}}AggregateResponse>.Success(new(master.Value!, await ReadDetailsAsync(master.Value!, inner).ConfigureAwait(false)));
+                    return Complete(master.Value!, await ReadDetailsAsync(master.Value!, inner).ConfigureAwait(false));
                 }, token);
 
                 private async Task<IReadOnlyList<{{root}}DetailResponse>> ReadDetailsAsync({{root}}Response master, CancellationToken token)

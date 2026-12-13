@@ -8,3 +8,65 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .skip-link:focus-visible { transform: translateY(0); }
 ::selection { background: rgb(11 143 135 / 22%); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+
+/* 浅色后台的正文、状态和操作在白底与淡色底上均需保持可读。深色主题沿用自己的色板。 */
+:root:not(.dark):not([data-art-theme='dark']) main {
+  --el-text-color-secondary: #566477;
+  --art-gray-500: #596778;
+  --art-gray-600: #536173;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-tag:not(.el-tag--dark).el-tag--info,
+:root:not(.dark):not([data-art-theme='dark']) main .el-alert--info.is-light {
+  color: #465568;
+  --el-tag-text-color: #465568;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-tag:not(.el-tag--dark).el-tag--success {
+  --el-tag-text-color: #286234;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-alert--info.is-light .el-alert__description {
+  color: inherit;
+}
+:root:not(.dark):not([data-art-theme='dark']) main :is(.ai-chat-heading-row a, .ai-agent-tools-runs-link) {
+  color: #175eac;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .art-list-actions .el-button--warning:not(.is-plain) {
+  --el-button-bg-color: #945000;
+  --el-button-border-color: #945000;
+  --el-button-hover-bg-color: #753f00;
+  --el-button-hover-border-color: #753f00;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-button--danger.is-plain {
+  --el-button-text-color: #af242c;
+  --el-button-hover-bg-color: #af242c;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-input__count-inner {
+  color: var(--el-text-color-secondary);
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-alert--warning.is-light :is(.el-alert__title, .el-alert__description) {
+  color: #834800;
+}
+/* 表格中的浅色标签和文本按钮保留状态色，文字单独加深，避免改变深底按钮。 */
+:root:not(.dark):not([data-art-theme='dark']) main {
+  --el-text-color-placeholder: #596778;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-select__placeholder.is-transparent {
+  color: var(--el-text-color-placeholder);
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-tag:not(.el-tag--dark).el-tag--warning {
+  --el-tag-text-color: #834800;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-tag:not(.el-tag--dark, .super-admin-view__protected-badge).el-tag--danger {
+  --el-tag-text-color: #af242c;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-button--warning.is-plain {
+  --el-button-text-color: #834800;
+  --el-button-hover-bg-color: #834800;
+}
+:root:not(.dark):not([data-art-theme='dark']) main .el-button.is-link:not(.is-disabled) {
+  &.el-button--danger { color: #af242c; }
+  &.el-button--warning { color: #834800; }
+  &.el-button--success { color: #286234; }
+  &.el-button--info { color: #465568; }
+  &.el-button--primary { color: #175eac; }
+  &:hover { text-decoration: underline; }
+}

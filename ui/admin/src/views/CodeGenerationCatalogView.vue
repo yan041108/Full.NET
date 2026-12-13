@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -16,11 +16,12 @@ import {
 import type {
   CodeGenerationCatalogMetadataResponse,
   CodeGenerationCatalogMigrationDraftResponse,
-  CodeGenerationCatalogObjectResponse,
-  FullNetProblemDetails
+  CodeGenerationCatalogObjectResponse
 } from '@fullnet/client-contracts';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useHostOperationScope } from '../composables/useHostOperationScope';
+import { useSessionStore } from '../auth/session';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
@@ -41,7 +42,7 @@ const search = ref('');
 const loading = ref(false);
 const metadataLoading = ref(false);
 const draftLoading = ref(false);
-const problem = ref<FullNetProblemDetails>();
+const failed = ref(false);
 const draftTab = ref('sqlServer');
 
 const {
@@ -72,65 +73,117 @@ const filteredObjects = computed(() => {
 });
 
 const selectedObject = computed(() =>
-  objects.value.find(item => item.objectName === selectedName.value) ?? null);
+  filteredObjects.value.find(item => item.objectName === selectedName.value));
+const { canRead, begin } = useHostOperationScope(useSessionStore(), 'codegen.catalog.read', () => {
+  clearSelection();
+  loading.value = failed.value = false;
+  search.value = '';
+  kindFilter.value = 'all';
+  objects.value = [];
+}, loadObjects);
+let listRequest: ReturnType<typeof begin>;
+let metadataRequest: ReturnType<typeof begin>;
+let draftRequest: ReturnType<typeof begin>;
 
-const canGenerateDraft = computed(() =>
-  selectedObject.value?.objectKind === 'table');
+const canGenerateDraft = computed(() => canRead.value && !loading.value && !metadataLoading.value
+  && selectedObject.value?.objectKind === 'table' && metadata.value?.objectKind === 'table'
+  && metadata.value.objectName === selectedName.value);
+
+function clearSelection() {
+  metadataRequest?.cancel();
+  draftRequest?.cancel();
+  metadataRequest = draftRequest = undefined;
+  selectedName.value = null;
+  metadata.value = draft.value = null;
+  metadataLoading.value = draftLoading.value = false;
+  draftTab.value = 'sqlServer';
+}
+
+// 目录刷新或筛选隐藏当前对象时，旧列和 SQL 草案不得继续供操作员使用。
+watch(filteredObjects, rows => {
+  if (selectedName.value && !rows.some(row => row.objectName === selectedName.value)) {
+    clearSelection();
+    failed.value = false;
+  }
+}, { flush: 'sync' });
 
 async function loadObjects() {
+  const request = begin();
+  if (!request) return;
+  listRequest?.cancel();
+  listRequest = request;
+  clearSelection();
   loading.value = true;
-  problem.value = undefined;
+  failed.value = false;
+  objects.value = [];
   try {
-    objects.value = await listCodeGenerationCatalogObjects();
-    updateTableHeight();
-    if (selectedName.value
-      && !objects.value.some(item => item.objectName === selectedName.value)) {
-      selectedName.value = null;
-      metadata.value = null;
-      draft.value = null;
+    const rows = await listCodeGenerationCatalogObjects(request.signal);
+    if (!request.current()) return;
+    if (new Set(rows.map(row => row.objectName)).size !== rows.length
+      || rows.some(row => !row.objectName.trim() || !['table', 'view'].includes(row.objectKind))) {
+      failed.value = true;
+      return;
     }
-  } catch (error) {
-    problem.value = error as FullNetProblemDetails;
+    objects.value = rows;
+    updateTableHeight();
+  } catch {
+    if (request.current()) failed.value = true;
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
+    request.finish();
   }
 }
 
 async function selectObject(objectName: string) {
+  const row = filteredObjects.value.find(item => item.objectName === objectName);
+  if (!row || loading.value) return;
+  const request = begin();
+  if (!request) return;
+  clearSelection();
+  metadataRequest = request;
   selectedName.value = objectName;
-  metadata.value = null;
-  draft.value = null;
   metadataLoading.value = true;
-  problem.value = undefined;
+  failed.value = false;
   try {
-    metadata.value = await getCodeGenerationCatalogMetadata(objectName);
-  } catch (error) {
-    problem.value = error as FullNetProblemDetails;
+    const result = await getCodeGenerationCatalogMetadata(objectName, request.signal);
+    if (!request.current()) return;
+    if (result.objectName !== objectName || result.objectKind !== row.objectKind) {
+      failed.value = true;
+      return;
+    }
+    metadata.value = result;
+  } catch {
+    if (request.current()) failed.value = true;
   } finally {
-    metadataLoading.value = false;
+    if (request.current()) metadataLoading.value = false;
+    request.finish();
   }
 }
 
 async function generateDraft() {
-  if (!selectedName.value || !canGenerateDraft.value) {
-    return;
-  }
-
+  const name = selectedName.value;
+  if (!name || !canGenerateDraft.value || draftLoading.value) return;
+  const request = begin();
+  if (!request) return;
+  draftRequest = request;
   draftLoading.value = true;
-  problem.value = undefined;
+  draft.value = null;
+  failed.value = false;
   try {
-    draft.value = await generateCodeGenerationCatalogMigrationDraft(
-      selectedName.value
-    );
-    if (draft.value.warnings.length > 0) {
-      ElMessage.warning(t('codeGenerationCatalog.draftWarnings'));
-    } else {
-      ElMessage.success(t('codeGenerationCatalog.draftReady'));
+    const result = await generateCodeGenerationCatalogMigrationDraft(name, request.signal);
+    if (!request.current()) return;
+    if (result.tableName !== name) {
+      failed.value = true;
+      return;
     }
-  } catch (error) {
-    problem.value = error as FullNetProblemDetails;
+    draft.value = result;
+    if (result.warnings.length > 0) ElMessage.warning(t('codeGenerationCatalog.draftWarnings'));
+    else ElMessage.success(t('codeGenerationCatalog.draftReady'));
+  } catch {
+    if (request.current()) failed.value = true;
   } finally {
-    draftLoading.value = false;
+    if (request.current()) draftLoading.value = false;
+    request.finish();
   }
 }
 
@@ -140,16 +193,14 @@ function kindLabel(kind: string) {
     : t('codeGenerationCatalog.kindTable');
 }
 
-onMounted(() => {
-  void loadObjects();
-});
 </script>
 
 <template>
-  <div class="code-generation-catalog-view art-page-stack">
+  <div v-if="canRead" class="code-generation-catalog-view art-page-stack">
     <ArtTableHeader :title="t('codeGenerationCatalog.title')" />
     <p class="art-muted">{{ t('codeGenerationCatalog.description') }}</p>
 
+    <p v-if="failed" role="alert" class="art-inline-alert">{{ t('codeGenerationCatalog.requestFailed') }}</p>
     <div class="code-generation-catalog-layout">
       <ElCard ref="tableMainRef" class="code-generation-catalog-objects">
         <div class="code-generation-catalog-filters">
@@ -158,7 +209,7 @@ onMounted(() => {
             clearable
             :placeholder="t('codeGenerationCatalog.searchPlaceholder')"
           />
-          <ElSelect v-model="kindFilter" :placeholder="t('codeGenerationCatalog.kindFilter')">
+          <ElSelect v-model="kindFilter" :aria-label="t('codeGenerationCatalog.kindFilter')" :placeholder="t('codeGenerationCatalog.kindFilter')">
             <ElOption :label="t('codeGenerationCatalog.kindAll')" value="all" />
             <ElOption :label="t('codeGenerationCatalog.kindTable')" value="table" />
             <ElOption :label="t('codeGenerationCatalog.kindView')" value="view" />
@@ -252,7 +303,7 @@ onMounted(() => {
 <style scoped>
 .code-generation-catalog-layout {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 16px;
 }
 
@@ -298,7 +349,20 @@ onMounted(() => {
 
 @media (max-width: 1100px) {
   .code-generation-catalog-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .code-generation-catalog-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .code-generation-catalog-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+  .code-generation-catalog-detail-header {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
   }
 }
 </style>

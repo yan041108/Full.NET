@@ -64,10 +64,10 @@ describe('公开文档分享请求与轮询归属',()=>{
 describe('公开分享密码重试',()=>{
  it('要求密码后输错仍可改正，并使用本次分享凭据读取内容',async()=>{
   vi.mocked(api.accessDocumentShareByCode).mockRejectedValueOnce({status:400,code:'document.host_share.password_required',title:'需要密码'})
-   .mockRejectedValueOnce({status:403,code:'document.host_share.access_denied',title:'拒绝访问'}).mockResolvedValueOnce({...access,hasPassword:true});
+   .mockRejectedValueOnce({status:403,code:'document.host_share.access_denied',title:'Share access denied.'}).mockResolvedValueOnce({...access,hasPassword:true});
   await start();await wrapper!.get('[data-testid="document-public-share-password"]').setValue('wrong');
   await wrapper!.get('[data-testid="document-public-share-submit"]').trigger('click');await flushPromises();
-  expect(wrapper!.find('[data-testid="document-public-share-password"]').exists()).toBe(true);expect(wrapper!.text()).toContain('拒绝访问');
+  expect(wrapper!.find('[data-testid="document-public-share-password"]').exists()).toBe(true);expect(wrapper!.text()).toContain('无法访问该分享');
   await wrapper!.get('[data-testid="document-public-share-password"]').setValue('correct');
   await wrapper!.get('[data-testid="document-public-share-submit"]').trigger('click');await flushPromises();
   expect(api.accessDocumentShareByCode).toHaveBeenNthCalledWith(3,'OLD',{password:'correct',requestKey:expect.any(String)},expect.any(AbortSignal));

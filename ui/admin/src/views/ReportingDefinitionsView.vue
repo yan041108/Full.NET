@@ -109,7 +109,7 @@ function reading(key: string) { reads.get(key)?.abort(); const controller = new 
 function stopReads() { for (const controller of reads.values()) controller.abort(); reads.clear(); }
 function invalidateDetails() { reads.get('draft')?.abort(); reads.get('publish')?.abort(); publishOpen.value = false; publishTarget.value = undefined; }
 function unknown(error: unknown) { return !isFullNetProblemDetails(error) || error.status === 409 || (error.status ?? 500) >= 500; }
-const grantsOpen = ref(false), grantsDefinitionId = ref('');
+const grantsOpen = ref(false), grantTarget = ref<Pick<ReportingDefinitionSummary, 'id' | 'name'>>();
 const groups = ref<ReportingGroup[]>([]);
 const definitions = ref<ReportingDefinitionSummary[]>([]);
 const queryPorts = ref<ReportingQueryPortDefinition[]>([]);
@@ -309,7 +309,7 @@ function reset() {
   generation++; catalogEpoch.value++; for (const key of ['groups', 'ports', 'sources', 'definitions'] as const) catalogProblems[key] = undefined; requests.abort(); requests = new AbortController(); stopReads();
   groups.value = []; definitions.value = []; queryPorts.value = []; dataSourceOptions.value = []; versions.value = [];
   selectedGroupId.value = undefined; definitionPage.value = 1; definitionTotal.value = 0; versionPage.value = 1; versionTotal.value = 0; versionDefinitionId.value = '';
-  groupEditorOpen.value = false; definitionEditorOpen.value = false; versionsDrawerOpen.value = false; grantsOpen.value = false; versionGrantDefinition.value = undefined; grantsDefinitionId.value = '';
+  groupEditorOpen.value = false; definitionEditorOpen.value = false; versionsDrawerOpen.value = false; grantsOpen.value = false; versionGrantDefinition.value = undefined; grantTarget.value = undefined;
   editingGroup.value = null; editingDefinition.value = null; publishOpen.value = false; publishTarget.value = undefined; publishNote.value = '';
   definitionGroupId.value = undefined;
   Object.assign(groupForm, { name: '', sortOrder: '0', isEnabled: true });
@@ -868,9 +868,9 @@ function definitionAction(row: ReportingDefinitionSummary, action: (target: Repo
                   </PermissionGate>
                   <PermissionGate code="reporting.definition_grants.read">
                     <ArtTableActionButton v-if="row.latestPublishedVersionNumber > 0" type="view"
-                      :title="t('reportingGrants.title')" :disabled="acting"
-                      data-testid="reporting-definition-grants" @click="grantsDefinitionId = row.id; grantsOpen = true">
-                      {{ t('reportingGrants.title') }}
+                      :title="t('reportingGrants.publication')" :disabled="acting"
+                      data-testid="reporting-definition-grants" @click="grantTarget = { id: row.id, name: row.name }; grantsOpen = true">
+                      {{ t('reportingGrants.publication') }}
                     </ArtTableActionButton>
                   </PermissionGate>
                   <PermissionGate code="reporting.definitions.update">
@@ -1034,7 +1034,7 @@ function definitionAction(row: ReportingDefinitionSummary, action: (target: Repo
       </div>
     </ElDrawer>
     <ReportingTenantGrantsDialog v-if="versionGrantDefinition" :definition="versionGrantDefinition" @close="versionGrantDefinition = undefined" />
-    <ReportingDefinitionGrantsDialog v-model="grantsOpen" :definition-id="grantsDefinitionId" />
+    <ReportingDefinitionGrantsDialog v-model="grantsOpen" :definition-id="grantTarget?.id ?? ''" :definition-name="grantTarget?.name ?? ''" />
     <ElDialog ref="publicationDialog" @open="publicationLandmarks" @opened="publicationLandmarks" :model-value="publishOpen" v-on="{ 'update:modelValue': publicationControls.update }" :title="text('publish')" width="min(480px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="true" :show-close="true">
       <p>{{ publishTarget?.name }}</p><p data-testid="reporting-publication-target-version">{{ text('draftVersion') }} {{ publishTarget?.version }} · {{ t('reportingDefinitions.fieldPublishedVersion') }} {{ publishTarget?.latestPublishedVersionNumber }}</p><p>{{ text('publishHelp') }}</p>
       <ElAlert v-if="acting" type="info" :closable="false" :title="text('closePublishing')" />

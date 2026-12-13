@@ -33,10 +33,18 @@ async function search() {
   controller?.abort();
   result.value = undefined; error.value = '';
   if (!allowed.value) return;
+  if (![form.value.traceId, form.value.sessionId, form.value.userId, form.value.clientIpFingerprint].some(value => value?.trim())) {
+    loading.value = false;
+    error.value = t('logTimeline.identifierRequired');
+    return;
+  }
   const current = new AbortController(); controller = current; loading.value = true;
   try {
+    // ProblemDetails 可能返回完整的 W3C traceparent，时间线只按其中的 TraceId 检索。
+    const correlation = form.value.traceId?.trim();
+    const traceId = correlation?.match(/^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/i)?.[1] ?? correlation;
     const response = await getLogTimeline({ fromUtc: form.value.fromUtc ?? '', toUtc: form.value.toUtc ?? '',
-      traceId: form.value.traceId?.trim() || undefined, sessionId: form.value.sessionId?.trim() || undefined,
+      traceId: traceId || undefined, sessionId: form.value.sessionId?.trim() || undefined,
       userId: form.value.userId?.trim() || undefined, clientIpFingerprint: form.value.clientIpFingerprint?.trim() || undefined,
       limit: 200 }, current.signal);
     if (!current.signal.aborted) result.value = response;

@@ -35,7 +35,7 @@ describe('导入任务请求归属', () => {
     session.currentUser!.permissions = [read, 'import_export.import_tasks.cancel']; await flushPromises(); await detail();
     expect(wrapper!.find('[data-testid="import-export-task-cancel"]').exists()).toBe(true);
   });
-  it.each(['executing', 'execution_succeeded', 'cancelled'])('状态%s不得显示取消入口', async statusKey => {
+  it.each(['executing', 'execution_succeeded', 'execution_failed', 'canceled'])('状态%s不得显示取消入口', async statusKey => {
     vi.mocked(api.getImportExportTask).mockResolvedValue({ ...importTask, statusKey });
     await setup([read, 'import_export.import_tasks.cancel']); await detail();
     expect(wrapper!.find('[data-testid="import-export-task-cancel"]').exists()).toBe(false);
@@ -48,7 +48,7 @@ describe('导入任务请求归属', () => {
     await wrapper!.get('[data-testid="import-cancel-confirm"]').trigger('click');
     session.currentUser!.permissions = [read];
     expect(vi.mocked(api.cancelImportExportTask).mock.calls[0]?.[2]?.aborted).toBe(true);
-    pending.resolve({ ...importTask, statusKey: 'cancelled' }); await flushPromises();
+    pending.resolve({ ...importTask, statusKey: 'canceled' }); await flushPromises();
     expect(success).not.toHaveBeenCalled();
   });
   it('取消必须确认，放弃确认不发送请求', async () => {
@@ -86,6 +86,15 @@ describe('导入任务请求归属', () => {
     current.version = 2;
     await wrapper!.get('[data-testid="import-cancel-confirm"]').trigger('click'); await flushPromises();
     expect(api.cancelImportExportTask).not.toHaveBeenCalled(); expect(warning).toHaveBeenCalledOnce();
+  });
+  it('其他上传者的任务不提供错误回执，直接调用也不下载', async () => {
+    const task = { ...importTask, requestedByUserId: other.id, hasErrorReceipt: true };
+    vi.mocked(api.listImportExportTasks).mockResolvedValue({ items: [task], page: 1, pageSize: 20, total: 1 });
+    vi.mocked(api.getImportExportTask).mockResolvedValue(task);
+    await setup(); await detail();
+    expect(wrapper!.find('[data-testid="import-export-task-error-receipt"]').exists()).toBe(false);
+    await (wrapper!.vm as unknown as { downloadErrorReceipt(): Promise<void> }).downloadErrorReceipt();
+    expect(api.downloadImportExportTaskErrorReceipt).not.toHaveBeenCalled();
   });
   it('源工作簿已释放时仍可显式下载原任务的错误回执', async () => {
     vi.mocked(api.getImportExportTask).mockResolvedValue({
@@ -170,7 +179,7 @@ describe('导入任务请求归属', () => {
   it('恢复和重试共享互斥，失败后可以重新操作', async () => {
     const partial = { ...importTask, statusKey: 'execution_partial' }; vi.mocked(api.getImportExportTask).mockResolvedValue(partial);
     const pending = deferred<typeof importTask>(); vi.mocked(api.resumeImportExportTask).mockReturnValue(pending.promise);
-    vi.mocked(api.retryImportExportTask).mockResolvedValue(importTask); await setup(); await detail();
+    vi.mocked(api.retryImportExportTask).mockResolvedValue({ ...importTask, version: 2, statusKey: 'queued' }); await setup(); await detail();
     const buttons = wrapper!.findAllComponents(ElButton);
     buttons.find(button => button.attributes('data-testid') === 'import-export-task-resume')!.vm.$emit('click');
     buttons.find(button => button.attributes('data-testid') === 'import-export-task-retry')!.vm.$emit('click');

@@ -630,9 +630,14 @@ onMounted(async () => {
 
 .registration-policy-row :deep(.el-select) { width: min(240px, 100%); }
 
+/* 保存结束后立即恢复按钮文字的对比度。 */
+.registration-policy-row .el-button {
+  transition-property: background-color, border-color;
+}
+
 .registration-policy-hint {
   margin: 8px 0 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-regular);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -648,7 +653,7 @@ onMounted(async () => {
 .registration-ways-editor-hint {
   width: 100%;
   margin-top: 4px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-regular);
   font-size: 12px;
   line-height: 1.5;
 }

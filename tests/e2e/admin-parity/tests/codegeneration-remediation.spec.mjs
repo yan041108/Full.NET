@@ -16,7 +16,10 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const idle = { workspaceId, revision: 2, tipOperationId: planId, lastOperationId: planId, pendingOperationId: null, pendingKind: null, pendingClient: null, phase: 'idle' };
     let workspace = { ...idle, pendingOperationId: planId, pendingKind: 'apply', pendingClient: 'host', phase: 'locally_applied' };
-    await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
+    await page.addInitScript(() => {
+      localStorage.setItem('fullnet.admin.locale', 'zh-CN');
+      document.cookie = 'fullnet-csrf=codegen-session-fixture; Path=/; SameSite=Lax';
+    });
     await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'codegen-browser-fixture', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
     await page.route('**/api/v1/me', route => json(route, { id: actor, username: 'codegen-browser', displayName: '生成验收', tenantId: null,
       actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, sessionId: actor, preferredLocale: 'zh-CN', profileVersion: 1,
@@ -32,7 +35,10 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       operationKind: 'preview', status: 'succeeded', moduleKey: 'catalog', entityKey: 'product', schemaSha256: 'a'.repeat(64), artifactCount: 1,
       manifestSha256: 'b'.repeat(64), errorCode: null, requestedByUserId: actor, startedAtUtc: '2026-10-26T00:00:00Z', finishedAtUtc: '2026-10-26T00:00:01Z',
       sourceApplyRunId: null, publicationStatus: 'unavailable', commitSha: null }], page: 1, pageSize: 20, total: 1 }));
-    await page.route('**/api/v1/code-generation/runs/workspace', route => json(route, workspace));
+    let busy = true;
+    await page.route('**/api/v1/code-generation/runs/workspace', route => busy
+      ? json(route, { type: 'about:blank', title: 'Busy', status: 409, code: 'codegen.run.apply_busy' }, 409)
+      : json(route, workspace));
     await page.route('**/api/v1/code-generation/runs/workspace/recover', route => {
       recoveries.push(route.request().postDataJSON()); workspace = idle; return json(route, workspace);
     });
@@ -54,6 +60,11 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       return json(route, { runId: planId, previewRunId: previewId, artifactCount: 1, changedArtifactCount: 1, manifestSha256: 'b'.repeat(64), publicationStatus: 'pending', commitSha: 'a'.repeat(40) });
     });
     await page.goto('/#/code-generation/previews');
+    const workspaceStatus = page.getByTestId('codegen-workspace-status');
+    await expect(workspaceStatus).toContainText('工作区正在执行其他操作');
+    busy = false;
+    await workspaceStatus.getByRole('button').press('Enter');
+    await expect(workspaceStatus).toHaveCount(0);
     await expect(page.getByTestId('codegen-workspace-recover')).toBeVisible();
     await page.getByTestId('codegen-workspace-recover').click();
     await page.getByRole('dialog').getByRole('button', { name: '恢复已保存的操作', exact: true }).click();

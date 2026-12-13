@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const tenantId = id(1);
@@ -6,7 +7,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 async function setup(page, locale, hasPreview = true) {
   await page.addInitScript(selected => localStorage.setItem('fullnet.admin.locale', selected), locale);
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'quota-reader', displayName: 'Quota reader', actorScope: 'host', scope: 'host', tenantId: null,
     isSuperAdministrator: false, passwordChangeRequired: false, permissions: ['identity.navigation.read', 'tenancy.tenants.read', 'tenancy.tenant_packages.read', ...(hasPreview ? ['tenancy.tenant_quota.reconcile_usage_baseline'] : [])],
     sessionId: id(10), preferredLocale: locale, profileVersion: 1 }));

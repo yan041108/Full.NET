@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 test.use({ viewport: { width: Number(process.env.FULLNET_ADMIN_PARITY_VIEWPORT_WIDTH ?? 1440), height: 900 } });
 test.afterEach(async ({ page }, info) => {
@@ -15,7 +16,7 @@ const json = (route, value) => route.fulfill({ status: 200, contentType: 'applic
 async function boot(page, recycle = false, recycleRows = () => [doc, second]) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   const permissions = recycle ? ['read', 'restore', 'purge'].map(action => 'document.host_recycle_bin.' + action) : ['document.host_documents.read', 'document.host_permissions.read', 'document.host_permissions.set'];
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Host', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, permissions, sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 }));
   const routeName = recycle ? 'document-recycle-bin' : 'document-permissions', path = recycle ? '/document/recycle-bin' : '/document/permissions';
@@ -113,7 +114,7 @@ test('授权连续保存使用提交修订号，不使用文档列表旧版本',
 test('授权冲突阻止旧快照提交，重读后保留另一管理员的授权', async ({ page }) => {
   await boot(page); let writes = 0;
   await page.route('**/api/v1/document/host/permissions/snapshot/' + id, route => json(route, {
-    documentId: id, version: writes ? 9 : 7, permissions: writes ? [permission, added] : [permission]
+    documentId: id, visibilityMode: 'restricted', version: writes ? 9 : 7, permissions: writes ? [permission, added] : [permission]
   }));
   await page.route('**/api/v1/document/host/permissions', route => {
     const payload = route.request().postDataJSON(); writes++;

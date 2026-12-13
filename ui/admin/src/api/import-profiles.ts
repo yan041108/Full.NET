@@ -13,6 +13,15 @@ export function validImportMapping(value: ImportColumnMappingRequest, headers: r
     && new Set(value.columns.map(column => column.sourceHeader.trim())).size === headers.length
     && new TextEncoder().encode(JSON.stringify(value)).length <= 16384;
 }
+/** 配置保存和任务冻结共用同一列绑定。服务端按目标列排列，且只裁剪 Unicode 空白。 */
+export function matchesImportColumns(expected: Pick<ImportColumnMappingRequest, 'columns'> | undefined,
+  actual: ImportColumnMappingRequest['columns'] | null | undefined): boolean {
+  if (!expected) return actual == null;
+  if (!actual || actual.length !== expected.columns.length) return false;
+  const remaining = new Map(expected.columns.map(column =>
+    [column.targetColumn, column.sourceHeader.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')]));
+  return actual.every(column => remaining.get(column.targetColumn) === column.sourceHeader && remaining.delete(column.targetColumn));
+}
 function summary(value: unknown): value is ImportProfileSummary {
   try { readImportProfileSummary(value); } catch { return false; }
   const row = value as ImportProfileSummary;
@@ -41,8 +50,12 @@ export async function getImportProfile(schemaKey: string, worksheetKey: string, 
 export async function saveImportProfile(schemaKey: string, worksheetKey: string, id: string | undefined,
   name: string, configuration: ImportColumnMappingRequest, version: number, signal?: AbortSignal) {
   const request = { name, configuration, version };
-  return detail(id ? await importExportUpdateMyImportProfile(http, { schemaKey, worksheetKey, profileId: id, body: request }, signal)
+  const saved = detail(id ? await importExportUpdateMyImportProfile(http, { schemaKey, worksheetKey, profileId: id, body: request }, signal)
     : await importExportCreateMyImportProfile(http, { schemaKey, worksheetKey, body: request }, signal), configuration.headerColumns, id);
+  if (saved.summary.name !== name.trim() || saved.summary.version !== version + 1
+    || !matchesImportColumns(configuration, saved.configuration?.columns))
+    throw new TypeError('client.invalid_import_profile_receipt');
+  return saved;
 }
 export async function deleteImportProfile(schemaKey: string, worksheetKey: string, profileId: string, version: number, signal?: AbortSignal) {
   const value = await importExportDeleteMyImportProfile(http, { schemaKey, worksheetKey, profileId, body: { version } }, signal);

@@ -93,7 +93,7 @@ public sealed partial class DocumentBatchThreeTests
         var item = await CreateOfficeAsync(client, actor.AccessToken);
         item = await DocumentLifecycleTestSupport.PublishAsync(client, actor.AccessToken, item, CancellationToken.None);
         await JsonAsync<bool>(client, actor.AccessToken, HttpMethod.Post, Items + $"/{item.Id}/delete", new DeleteHostDocumentItemRequest(item.Version));
-        using var denied = await SendAsync(client, actor.AccessToken, HttpMethod.Post, "/api/v1/document/host/shares", new CreateHostDocumentShareRequest(item.Id, 1));
+        using var denied = await SendAsync(client, actor.AccessToken, HttpMethod.Post, "/api/v1/document/host/shares", new CreateHostDocumentShareRequest(item.Id, 1) { RequestKey = Guid.CreateVersion7() });
         Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode, await denied.Content.ReadAsStringAsync());
         await using var scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();

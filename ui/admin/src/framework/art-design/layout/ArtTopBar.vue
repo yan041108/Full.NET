@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Bell,
   ChatLineRound,
@@ -14,8 +14,10 @@ import {
 } from '@element-plus/icons-vue';
 import ArtLocaleDropdown from './ArtLocaleDropdown.vue';
 import ArtIconButton from './ArtIconButton.vue';
-import ArtNotificationPanel from './ArtNotificationPanel.vue';
-import ArtChatDrawer from './ArtChatDrawer.vue';
+import { useSessionStore } from '../../../auth/session';
+import { notificationTabs } from '../../../notifications/access';
+import { useRouter } from 'vue-router';
+import { canReadAiChat } from '../../../auth/ai-chat-access';
 import ArtUserMenu from './ArtUserMenu.vue';
 
 defineOptions({ name: 'ArtTopBar' });
@@ -42,12 +44,7 @@ const props = defineProps<{
   noticeTabNoticeLabel: string;
   noticeTabMessageLabel: string;
   noticeTabPendingLabel: string;
-  chatTitle: string;
-  chatOnlineLabel: string;
-  chatOfflineLabel: string;
-  chatInputPlaceholder: string;
-  chatSendLabel: string;
-  chatCloseLabel: string;
+  chatAvailable: boolean;
   settingsLabel: string;
   themeMode: 'light' | 'dark';
   themeToggleLabel: string;
@@ -78,9 +75,20 @@ const emit = defineEmits<{
   openSettings: [];
 }>();
 
-const isFullscreen = ref(false);
+const ArtNotificationPanel = defineAsyncComponent(() => import('./ArtNotificationPanel.vue'));
+const session = useSessionStore();
+const tabs = computed(() => notificationTabs(session));
+const noticeButton = ref<InstanceType<typeof ArtIconButton>>();
 const noticeOpen = ref(false);
-const chatOpen = ref(false);
+watch(() => JSON.stringify([session.state, session.switching, session.currentUser?.id, session.currentUser?.sessionId,
+  session.currentUser?.scope, session.currentUser?.actorScope, session.currentUser?.tenantId,
+  session.currentUser?.permissions, session.currentUser?.passwordChangeRequired]), () => {
+  noticeOpen.value = false;
+}, { flush: 'sync' });
+
+const isFullscreen = ref(false);
+const router = useRouter();
+const showChat = computed(() => props.chatAvailable && canReadAiChat(session));
 const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows');
 
 const menuIcon = computed(() => props.menuCollapsed ? Expand : Fold);
@@ -91,8 +99,9 @@ const fullscreenIcon = computed(() => FullScreen);
 const fullscreenButtonClass = computed(() =>
   isFullscreen.value ? 'art-header__exit-fullscreen-btn' : 'art-header__fullscreen-btn'
 );
+const showBadge = computed(() => tabs.value.includes('inbox') && props.notificationUnreadCount > 0);
 const notificationButtonLabel = computed(() =>
-  props.notificationUnreadCount > 0
+  showBadge.value
     ? `${props.notificationsLabel} (${props.notificationUnreadCount})`
     : props.notificationsLabel
 );
@@ -113,16 +122,20 @@ function onFullscreenChange(): void {
   isFullscreen.value = Boolean(document.fullscreenElement);
 }
 
+function dismissNotice(): void {
+  noticeOpen.value = false;
+  void nextTick(() => noticeButton.value?.$el.focus());
+}
+
 function toggleNotice(): void {
+  if (!tabs.value.length) return;
   noticeOpen.value = !noticeOpen.value;
-  if (noticeOpen.value) {
-    chatOpen.value = false;
-  }
 }
 
 function openChat(): void {
-  chatOpen.value = true;
+  if (!showChat.value) return;
   noticeOpen.value = false;
+  void router.push({ name: 'ai-chat' });
 }
 
 function onDocumentClick(event: MouseEvent): void {
@@ -175,6 +188,8 @@ onUnmounted(() => {
           type="button"
           class="art-header__search"
           :aria-label="searchPlaceholder"
+          aria-haspopup="dialog"
+          :disabled="switching"
           @click="emit('openSearch')"
         >
           <Search aria-hidden="true" />
@@ -197,13 +212,18 @@ onUnmounted(() => {
         <ArtLocaleDropdown v-if="showLanguage" :label="languageLabel" />
 
         <ArtIconButton
+          v-if="tabs.length"
+          ref="noticeButton"
           class="art-header__notice-btn"
+          aria-haspopup="dialog"
+          :aria-expanded="noticeOpen"
+          :aria-controls="noticeOpen ? 'art-notification-panel' : undefined"
           :icon="Bell"
           :label="notificationButtonLabel"
           @click.stop="toggleNotice"
         >
           <span
-            v-if="notificationUnreadCount > 0"
+            v-if="showBadge"
             class="art-header__badge art-header__badge--danger"
             aria-hidden="true"
           >
@@ -212,13 +232,12 @@ onUnmounted(() => {
         </ArtIconButton>
 
         <ArtIconButton
+          v-if="showChat"
           class="art-header__chat-btn"
           :icon="ChatLineRound"
           :label="chatLabel"
           @click="openChat"
-        >
-          <span class="art-header__badge art-header__badge--success" aria-hidden="true" />
-        </ArtIconButton>
+        />
 
         <ArtIconButton
           class="art-header__setting-btn"
@@ -266,7 +285,9 @@ onUnmounted(() => {
     <slot name="tabs" />
 
     <ArtNotificationPanel
-      v-model:open="noticeOpen"
+      v-if="noticeOpen && tabs.length"
+      @dismiss="dismissNotice"
+      @close="noticeOpen = false"
       :title="noticeTitle"
       :mark-read-label="noticeMarkReadLabel"
       :view-all-label="noticeViewAllLabel"
@@ -276,15 +297,6 @@ onUnmounted(() => {
       :tab-pending-label="noticeTabPendingLabel"
     />
 
-    <ArtChatDrawer
-      v-model:open="chatOpen"
-      :title="chatTitle"
-      :online-label="chatOnlineLabel"
-      :offline-label="chatOfflineLabel"
-      :input-placeholder="chatInputPlaceholder"
-      :send-label="chatSendLabel"
-      :close-label="chatCloseLabel"
-    />
   </header>
 </template>
 
@@ -385,11 +397,6 @@ onUnmounted(() => {
   background: var(--fullnet-color-danger);
 }
 
-.art-header__badge--success {
-  background: var(--fullnet-color-success);
-  animation: art-header-breathing 1.5s ease-in-out infinite;
-}
-
 @keyframes art-header-rotate180 {
   from { transform: rotate(0); }
   to { transform: rotate(180deg); }
@@ -419,12 +426,6 @@ onUnmounted(() => {
   0% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
   100% { transform: translateY(0); }
-}
-
-@keyframes art-header-breathing {
-  0% { opacity: 0.4; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.1); }
-  100% { opacity: 0.4; transform: scale(0.9); }
 }
 
 .art-header__refresh-btn:hover :deep(.art-icon-button__icon) {
@@ -457,11 +458,20 @@ onUnmounted(() => {
     padding-inline: 14px;
   }
 
-  .art-header__search,
+  .art-header__search {
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .art-header__search svg { width: 18px; height: 18px; }
+  .art-header__search span,
+  .art-header__search kbd,
   .art-header__fullscreen-btn,
   .art-header__exit-fullscreen-btn,
-  .art-header__notice-btn,
-  .art-header__chat-btn,
   .art-header__refresh-btn {
     display: none;
   }
@@ -476,8 +486,12 @@ onUnmounted(() => {
   }
 }
 
+@media (max-width: 369px) {
+  .art-header__bar { padding-inline: 6px; gap: 4px; }
+  .art-header__right { gap: 2px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .art-header__badge--success,
   .art-header__refresh-btn:hover :deep(.art-icon-button__icon),
   :deep(.art-header__language-btn:hover .art-icon-button__icon),
   :deep(.art-header__setting-btn:hover .art-icon-button__icon),

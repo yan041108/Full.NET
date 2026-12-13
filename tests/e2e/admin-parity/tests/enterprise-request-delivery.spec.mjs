@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
@@ -15,7 +16,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 
 async function setup(page, allowed = permissions) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', r => json(r, { accessToken: 'delivery-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, r => json(r, { accessToken: 'delivery-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', r => json(r, { id: id(6), username: 'delivery', displayName: 'Delivery operator', actorScope: 'tenant', scope: `tenant:${tenantId.replaceAll('-', '')}`,
     isSuperAdministrator: false, tenantId, permissions: allowed, sessionId: id(7), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));
   await page.route('**/api/v1/navigation', r => json(r, [{ id: 'enterprise-requests', parentId: null, routeName: 'enterprise-requests', path: '/enterprise-requests',

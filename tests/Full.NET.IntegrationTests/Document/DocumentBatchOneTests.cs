@@ -52,7 +52,9 @@ public sealed class DocumentBatchOneTests
         item = await UploadAsync(client, alice.AccessToken, item.Id, firstContent, uploadKey);
         Assert.AreEqual(1, item.SizeKb);
         var firstVersion = item.CurrentVersion!;
+        Assert.AreEqual(firstVersion.Id, item.AppliedVersionId);
         var replay = await UploadAsync(client, alice.AccessToken, item.Id, firstContent, uploadKey);
+        Assert.AreEqual(firstVersion.Id, replay.AppliedVersionId);
         Assert.AreEqual(firstVersion.Id, replay.CurrentVersion!.Id);
         Assert.AreEqual(item.Version, replay.Version);
         item = await JsonAsync<HostDocumentItemResponse>(client, alice.AccessToken, HttpMethod.Post, ItemPath(item.Id) + "/publish",
@@ -65,7 +67,7 @@ public sealed class DocumentBatchOneTests
         Assert.AreEqual("https://example.com/thumb.png", item.Thumbnail);
 
         var share = await JsonAsync<HostDocumentShareResponse>(client, alice.AccessToken, HttpMethod.Post,
-            "/api/v1/document/host/shares", new CreateHostDocumentShareRequest(item.Id, 1, "batch-one-secret", 1), HttpStatusCode.Created);
+            "/api/v1/document/host/shares", new CreateHostDocumentShareRequest(item.Id, 1, "batch-one-secret", 1) { RequestKey = Guid.CreateVersion7() }, HttpStatusCode.Created);
         var publicPath = $"/api/v1/document/public/shares/{share.ShareCode}";
         var open = new AccessHostDocumentShareRequest("batch-one-secret") { RequestKey = Guid.CreateVersion7() };
         // 相同请求并发重试都返回一次打开的结果，额度只消耗一次。
@@ -111,6 +113,11 @@ public sealed class DocumentBatchOneTests
         item = await UploadAsync(client, alice.AccessToken, item.Id, "version-two", Guid.CreateVersion7());
         var secondVersion = item.CurrentVersion!;
         Assert.AreEqual(2, secondVersion.VersionNumber);
+        // 首次响应丢失后，重放原始请求必须指回首次追加的版本，且不移动当前版本指针。
+        var historicalReplay = await UploadAsync(client, alice.AccessToken, item.Id, firstContent, uploadKey);
+        Assert.AreEqual(firstVersion.Id, historicalReplay.AppliedVersionId);
+        Assert.AreEqual(secondVersion.Id, historicalReplay.CurrentVersion!.Id);
+        Assert.AreEqual(item.Version, historicalReplay.Version);
         item = await JsonAsync<HostDocumentItemResponse>(client, alice.AccessToken, HttpMethod.Post,
             ItemPath(item.Id) + $"/versions/{firstVersion.Id}/rollback", new RollbackHostDocumentVersionRequest(item.Version));
         item = await JsonAsync<HostDocumentItemResponse>(client, alice.AccessToken, HttpMethod.Post,
@@ -212,6 +219,69 @@ public sealed class DocumentBatchOneTests
                 Assert.IsFalse(await claims.HasOpenClaimsAsync(fileId));
         }
         finally { tenant.Clear(); }
+    }
+
+    /// <summary>即使浏览器错过回执、并发重试或整批重试，也只能取得本人原请求的未变更分享。</summary>
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Share_creation_replays_per_actor_and_document_without_restoring_revoked_links(DatabaseProvider database)
+    {
+        using var factory = new FullNetApiFactory(database, database == DatabaseProvider.SqlServer
+            ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
+        await factory.InitializeAsync();
+        using var client = factory.CreateClientForHost("localhost");
+        string[] permissions = [HostDocumentPermissions.Read, HostDocumentPermissions.Create, HostDocumentPermissions.AddVersion,
+            HostDocumentPermissions.Publish, HostDocumentPermissionManagementPermissions.Set, HostDocumentSharePermissions.Create, HostDocumentSharePermissions.Read,
+            HostDocumentSharePermissions.UpdateStatus];
+        var owner = await factory.CreateHostIdentityAsync($"share-owner-{Guid.NewGuid():N}", permissions);
+        var token = owner.AccessToken;
+        const string path = "/api/v1/document/host/shares";
+        var draft = await JsonAsync<HostDocumentItemResponse>(client, token, HttpMethod.Post,
+            "/api/v1/document/host/items", new CreateHostDocumentItemRequest("Replay", null), HttpStatusCode.Created);
+        var item = await DocumentLifecycleTestSupport.PublishAsync(client, token, draft, CancellationToken.None);
+        var key = Guid.CreateVersion7();
+        var request = new CreateHostDocumentShareRequest(item.Id, 7, "test-password", 4) { RequestKey = key };
+        Task<HostDocumentShareResponse> CreateAsync(string actor) =>
+            JsonAsync<HostDocumentShareResponse>(client, actor, HttpMethod.Post, path, request, HttpStatusCode.Created);
+        var replies = await Task.WhenAll(CreateAsync(token), CreateAsync(token));
+        Assert.AreEqual(replies[0], replies[1]);
+        Assert.IsTrue(replies[0].HasPassword);
+        Assert.IsNull(replies[0].Password);
+
+        foreach (var changed in new[] { request with { Password = "other-pass" }, request with { Password = null },
+            request with { ValidDays = 8 }, request with { MaxAccessCount = null } })
+        {
+            using var conflict = await SendAsync(client, token, HttpMethod.Post, path, changed);
+            Assert.AreEqual(HttpStatusCode.Conflict, conflict.StatusCode);
+            StringAssert.Contains(await conflict.Content.ReadAsStringAsync(), DocumentErrorCodes.ShareRequestConflict);
+        }
+        using (var empty = await SendAsync(client, token, HttpMethod.Post, path, request with { RequestKey = Guid.Empty }))
+            Assert.AreEqual(HttpStatusCode.BadRequest, empty.StatusCode);
+
+        var other = await factory.CreateHostIdentityAsync($"share-other-{Guid.NewGuid():N}", permissions);
+        var independent = await CreateAsync(other.AccessToken);
+        Assert.AreNotEqual(replies[0].Id, independent.Id);
+        Assert.AreNotEqual(replies[0].ShareCode, independent.ShareCode);
+        var batch = new BatchCreateHostDocumentSharesRequest([item.Id, Guid.CreateVersion7()], 7, request.Password, 4) { RequestKey = key };
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var result = await JsonAsync<BatchCreateHostDocumentSharesResponse>(client, token, HttpMethod.Post, path + "/batch", batch);
+            Assert.AreEqual(1, result.SucceededCount);
+            Assert.AreEqual(replies[0], result.Results[0].Share);
+            Assert.IsFalse(result.Results[1].Succeeded);
+        }
+        using (var duplicate = await SendAsync(client, token, HttpMethod.Post, path + "/batch", batch with { DocumentIds = [item.Id, item.Id] }))
+            Assert.AreEqual(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        var disabled = await JsonAsync<HostDocumentShareResponse>(client, token, HttpMethod.Post,
+            $"{path}/{replies[0].Id:D}/status", new UpdateHostDocumentShareStatusRequest(false, replies[0].Version));
+        Assert.IsFalse(disabled.IsEnabled);
+        using var revoked = await SendAsync(client, token, HttpMethod.Post, path, request);
+        Assert.AreEqual(HttpStatusCode.Conflict, revoked.StatusCode);
+        await JsonAsync<HostDocumentPermissionResponse[]>(client, token, HttpMethod.Post,
+            "/api/v1/document/host/permissions", new SetHostDocumentPermissionsRequest(item.Id, [], "restricted", item.Version));
+        using var forbidden = await SendAsync(client, other.AccessToken, HttpMethod.Post, path, request);
+        Assert.AreEqual(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
     private static string ItemPath(Guid id) => $"/api/v1/document/host/items/{id}";

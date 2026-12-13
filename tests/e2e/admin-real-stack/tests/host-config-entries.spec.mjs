@@ -59,6 +59,45 @@ test('Host 管理员可从真实 API 加载系统配置项', async ({
   await expect(configRow.getByText(`真实栈配置 ${clientKind}`, { exact: true })).toBeVisible();
 });
 
+test('Vue 密钥配置只显示设置状态，替换后重新打开仍无明文', async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue', '仅验收 Vue 后台');
+  test.setTimeout(90_000);
+  const configKey = uniqueConfigKey('vue', 'e2e.secret');
+  const original = await createSettingsConfigEntryViaApi(request, 'vue', {
+    configKey, displayName: '隔离测试密钥', valueKind: 'secret', value: 'initial-fixture'
+  });
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /系统配置/);
+  const view = page.locator('.config-entries-view');
+  const search = view.locator('.art-search-bar');
+  await search.getByPlaceholder('搜索配置编码').fill(configKey);
+  await search.getByRole('button', { name: '查询' }).click();
+  const row = crudTableRow(view, 'vue', configKey);
+  await expect(row).toContainText('密钥已设置');
+  await expect(row).not.toContainText('initial-fixture');
+  const edit = row.getByTestId('config-entries-action-edit');
+  const dialog = page.getByRole('dialog');
+  const password = dialog.locator('input[type=password]');
+  await edit.click();
+  await expect(password).toHaveValue('');
+  await expect(dialog).toContainText('提交后会替换原值');
+  const submit = dialog.getByTestId('config-entries-editor-submit');
+  await submit.click();
+  await expect(dialog).toContainText('请输入配置值');
+  await password.fill('replacement-fixture');
+  const response = page.waitForResponse(result => result.request().method() === 'PUT'
+    && result.url().endsWith('/settings/config-entries/' + original.id));
+  await submit.click();
+  const saved = await response;
+  expect(saved.status()).toBe(200);
+  expect(await saved.json()).toMatchObject({ id: original.id, value: '', hasValue: true, version: original.version + 1 });
+  await expect(dialog).not.toBeVisible();
+  await expect(row).toContainText('密钥已设置');
+  await expect(row).not.toContainText('replacement-fixture');
+  await edit.click();
+  await expect(password).toHaveValue('');
+});
+
 test('受限 Host 账号访问系统配置 API 被拒绝且导航裁剪', async ({
   page,
   request

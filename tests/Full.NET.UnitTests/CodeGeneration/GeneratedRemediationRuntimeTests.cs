@@ -119,7 +119,9 @@ public sealed class GeneratedRemediationRuntimeTests
             && item.RelativePath.EndsWith(".g.cs", StringComparison.Ordinal) && !item.RelativePath.EndsWith("Endpoint.g.cs", StringComparison.Ordinal)))
         {
             var path = Path.Combine(directory.FullName, "tests", "Shared", "CodeGeneration", "Remediation", Path.GetFileName(artifact.RelativePath));
-            Assert.AreEqual(artifact.Content, File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), path);
+            // 原始字符串模板和 Git 检出文件可能采用不同换行，只统一 CRLF，保留其他字符逐字核对。
+            Assert.AreEqual(artifact.Content.Replace("\r\n", "\n", StringComparison.Ordinal),
+                File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal), path);
         }
     }
 

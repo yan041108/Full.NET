@@ -168,7 +168,8 @@
         "documentId",
         "validDays",
         "password",
-        "maxAccessCount"
+        "maxAccessCount",
+        "requestKey"
       ]
     },
     "UpdateHostDocumentShareStatusRequest": {

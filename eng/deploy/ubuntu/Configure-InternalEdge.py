@@ -165,6 +165,11 @@ map $uri $fullnet_csp {{
   default "frame-src 'self'; object-src 'none'; base-uri 'self'";
   /index.html "script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'";
 }}
+# 运行时入口与发布清单必须每次校验；Vite 内容哈希产物按不可变资源长期缓存。
+map $uri $fullnet_runtime_cache {{
+  default "no-store";
+  ~^/vform3/assets/ "public, max-age=604800, immutable";
+}}
 limit_req_zone $server_name zone=fullnet_global:10m rate=100r/s;
 limit_conn_zone $server_name zone=fullnet_connections:10m;
 server {{ listen {primary}:80 default_server; server_name _;
@@ -210,6 +215,19 @@ server {{
   location ^~ /assets/ {{ try_files $uri @previous_frontend_asset; expires 7d; }}
   location @previous_frontend_asset {{ root /srv/fullnet/web-asset-history; try_files $uri =404; expires 7d; }}
   location = /index.html {{ expires -1; }}
+  # VForm3 隔离帧不授予同源权限，opaque Origin 下的模块脚本、字体与清单读取都按跨源处理；
+  # 仅该专用静态目录返回无凭据 CORS 头，业务 API 不放宽。本块自带 add_header 后不再继承
+  # server 级响应头，因此重复保留静态资源需要的安全头。入口文档与发布清单 no-store，
+  # 带内容哈希的 /vform3/assets/ 长期缓存，避免每次打开编辑器重新下载约 3 MB 运行时包。
+  location ^~ /vform3/ {{
+    try_files $uri =404;
+    add_header Access-Control-Allow-Origin "*" always;
+    add_header Cross-Origin-Resource-Policy "cross-origin" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    add_header Cache-Control $fullnet_runtime_cache always;
+  }}
   location ~* \\.(?:js|css|woff2?|png|svg|bcmap)$ {{ try_files $uri =404; expires 7d; }}
   location ~ ^/(api|hubs|connect|identity|\\.well-known|openapi|scalar|health)(/|$) {{
     limit_req zone=fullnet_global burst=200 nodelay;

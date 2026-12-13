@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +19,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const json=(route,body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
     await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));
     await page.route('**/api/v1/**',route=>json(route,{type:'about:blank',status:503,code:'fixture.unexpected_request'},503));
-    await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'agui-controlled-ui-only',tokenType:'Bearer',expiresAtUtc:expiry}));
+    await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'agui-controlled-ui-only',tokenType:'Bearer',expiresAtUtc:expiry}));
     await page.route('**/api/v1/me',route=>json(route,{id:thread,username:'agui-controlled',displayName:'协议界面验收',tenantId:null,actorScope:'host',scope:'host',isSuperAdministrator:false,
       permissions:['identity.navigation.read','ai.agent_runs.read'],sessionId:thread,preferredLocale:'zh-CN',profileVersion:1,passwordChangeRequired:false}));
     await page.route('**/api/v1/navigation',route=>json(route,[{id:'runs',parentId:null,routeName:'ai-agent-runs',path:'/ai/agent-runs',componentKey:'ai-agent-runs',title:'Agent运行',caption:'Agent运行',icon:'chat',order:1,requiredPermission:'ai.agent_runs.read',children:[]}]));
@@ -41,13 +42,18 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     });
     const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
     try{
-      await page.goto('/ai/agent-runs');
+      await page.goto('/#/ai/agent-runs');
       await page.getByTestId('ai-agent-runs-id').fill(run);
       const load=page.getByTestId('ai-agent-runs-load');await load.focus();await load.press('Enter');
       await streamRequested;await expect(page.getByText(privateDefinition,{exact:true})).toBeVisible();
-      await page.screenshot({path:path.join(screenshots,`agui-${viewport.width}-before.png`),fullPage:true});
+      const summary = page.getByTestId('ai-agent-run-summary');
+      await expect(summary).toContainText(run);
+      await expect(summary.getByText('running', { exact: true })).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      await page.screenshot({path:path.join(screenshots,`agui-${viewport.width}-before.png`),fullPage:true,animations:'disabled'});
       release();
       await expect(page.getByTestId('ai-agent-runs-id')).toHaveValue('');
+      await expect(summary).toHaveCount(0);
       await expect(page.getByText(privateDefinition,{exact:true})).toHaveCount(0);
       await expect(page.getByText('PRIVATE_OWNED_EVENT',{exact:false})).toHaveCount(0);
       await expect(page.locator('.art-page-alert')).toBeVisible();

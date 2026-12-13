@@ -1229,7 +1229,7 @@ internal static class NativeApiE2EAssertions
                 client,
                 "/api/v1/document/host/shares/",
                 accessToken,
-                new CreateHostDocumentShareRequest(item.Id, 1),
+                new CreateHostDocumentShareRequest(item.Id, 1) { RequestKey = Guid.CreateVersion7() },
                 HttpStatusCode.Created,
                 cancellationToken)
             .ConfigureAwait(false);

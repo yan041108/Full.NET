@@ -15,7 +15,22 @@ describe('工作流表单适配层身份、并发及请求冻结', () => {
   it.each([{ id: other }, { draftRevision: 2 }, { draft: { ...draft, sections: [] } }])('保存拒绝错误资源、未递增修订或草稿 %j', async change => { vi.mocked(generated.workflowUpdateFormDraft).mockResolvedValue({ ...form, draftRevision: 3, ...change }); await expect(api.updateWorkflowFormDraft(form.id, 2, draft)).rejects.toThrow(); });
   it('状态变化核对记录版本而不要求草稿修订递增', async () => { vi.mocked(generated.workflowSetFormStatus).mockResolvedValue({ ...form, version: 2, statusKey: 'disabled' }); await expect(api.setWorkflowFormStatus(form.id, 'disabled', 1)).resolves.toMatchObject({ draftRevision: 2, version: 2 }); });
   it.each([{ id: other }, { statusKey: 'active' }, { version: 1 }])('状态响应拒绝错误身份、状态和未递增版本 %j', async change => { vi.mocked(generated.workflowSetFormStatus).mockResolvedValue({ ...form, version: 2, statusKey: 'disabled', ...change }); await expect(api.setWorkflowFormStatus(form.id, 'disabled', 1)).rejects.toThrow(); });
-  it('发布复制期望修订，不借用调用方后来改写的请求', async () => { const pending = deferred<ReturnType<typeof published>>(); vi.mocked(generated.workflowPublishForm).mockReturnValueOnce(pending.promise); const body = { expectedRevision: 2 }, action = api.publishWorkflowForm(form.id, body); body.expectedRevision = 9; pending.resolve(published()); await action; expect(vi.mocked(generated.workflowPublishForm).mock.calls[0]![1].body.expectedRevision).toBe(2); });
+  it('发布冻结设计修订、绑定修订、渲染器和目标列表', async () => {
+    const pending = deferred<ReturnType<typeof published>>();
+    vi.mocked(generated.workflowPublishForm).mockReturnValueOnce(pending.promise);
+    const body = { expectedRevision: 2, expectedBindingRevision: 2, targets: ['web'], rendererHash: 'a'.repeat(64) };
+    const action = api.publishWorkflowForm(form.id, body);
+    body.expectedRevision = 9;
+    body.targets[0] = 'changed';
+    const version = { ...published(), webRenderSchemaJson: JSON.stringify({
+      formConfig: { jsonVersion: 3 }, widgetList: [{ type: 'input', options: { name: 'summary' } }]
+    }) };
+    pending.resolve(version);
+    await expect(action).resolves.toEqual(version);
+    expect(vi.mocked(generated.workflowPublishForm).mock.calls[0]![1].body).toEqual({
+      expectedRevision: 2, expectedBindingRevision: 2, targets: ['web'], rendererHash: 'a'.repeat(64)
+    });
+  });
   it('发布拒绝其他表单版本', async () => { vi.mocked(generated.workflowPublishForm).mockResolvedValue({ ...published(), formDefinitionId: other }); await expect(api.publishWorkflowForm(form.id, { expectedRevision: 2 })).rejects.toThrow(); });
   it('历史目录拒绝重复版本编号和错表单', async () => { vi.mocked(generated.workflowListFormVersions).mockResolvedValue([published(), { ...published(), id: other }]); await expect(api.listWorkflowFormVersions(form.id)).rejects.toThrow(); vi.mocked(generated.workflowListFormVersions).mockResolvedValue([{ ...published(), formDefinitionId: other }]); await expect(api.listWorkflowFormVersions(form.id)).rejects.toThrow(); });
   it('目录拒绝重复组件键', async () => { vi.mocked(generated.workflowGetFormComponentCatalog).mockResolvedValue({ ...catalog, components: [...catalog.components, ...catalog.components] }); await expect(api.getWorkflowFormComponentCatalog()).rejects.toThrow(); });

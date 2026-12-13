@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const other = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
@@ -12,7 +13,7 @@ const json = (route, value) => route.fulfill({ status: 200, contentType: 'applic
 async function boot(page, config) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   const permission = 'document.' + config.plural;
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Host', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, permissions: ['read', 'create', 'update', 'delete'].map(action => permission + '.' + action), sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 }));
   const routeName = 'document-' + config.plural, path = '/document/' + config.plural;

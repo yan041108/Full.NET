@@ -41,12 +41,25 @@ describe('本人抄送读取、已读和业务跳转恢复', () => {
   it('完整目录校验失败不得提前记录前半页已读下界', async () => { await setup(); vi.mocked(api.listMyWorkflowCc).mockResolvedValueOnce([{ ...row, readAtUtc: receipt.readAtUtc }, { ...row, id: row.instanceId, stepId: 'bad' }]); await state().load(); expect(state().catalogReady).toBe(false); await state().load(); expect(state().catalogReady).toBe(true); expect(state().records[0]?.readAtUtc).toBeNull(); });
   it('外部伪造行不能标记或跳转', async () => { await setup(); await state().markRead({ ...row, id: row.instanceId }); await state().openBusinessDetail({ ...row, businessId: 'other' }); expect(api.markWorkflowCcRead).not.toHaveBeenCalled(); expect(push).not.toHaveBeenCalled(); });
   it('标记过程中单飞，不能夹入重复标记或列表读取', async () => { await setup(); const pending = deferred<typeof receipt>(); vi.mocked(api.markWorkflowCcRead).mockReturnValueOnce(pending.promise); const action = state().markRead(row); await state().markRead(row); await state().load(); expect(api.markWorkflowCcRead).toHaveBeenCalledOnce(); expect(api.listMyWorkflowCc).toHaveBeenCalledOnce(); pending.resolve(receipt); await action; });
-  it('业务导航只使用白名单路由和精确业务权限', async () => { await setup(); await state().openBusinessDetail(row); expect(push).toHaveBeenCalledWith({ name: 'enterprise-requests', query: { requestId: row.businessId } }); });
+  it('业务导航只使用白名单路由和精确业务权限', async () => { await setup([...all, 'enterprise_request.enterprise_request_lines.read']); await state().openBusinessDetail(row); expect(push).toHaveBeenCalledWith({ name: 'enterprise-requests', query: { requestId: row.businessId } }); });
   it('没有业务权限时不能导航', async () => { await setup(all.slice(0, 2)); await state().openBusinessDetail(row); expect(push).not.toHaveBeenCalled(); });
   it('未知业务类型不能当作 URL 跳转', async () => { const unknown = { ...row, businessType: 'https://evil.invalid' }; vi.mocked(api.listMyWorkflowCc).mockResolvedValueOnce([unknown]); await setup(); await state().openBusinessDetail(unknown); expect(push).not.toHaveBeenCalled(); });
   it('旧行回调不能借用新目录操作权限', async () => { await setup(); const click = wrapper.findAllComponents(ElButton).find(value => value.attributes('data-testid') === 'workflow-cc-mark-read')!.vm.$.vnode.props!.onClick as () => void; await state().load(); click(); await flushPromises(); expect(api.markWorkflowCcRead).not.toHaveBeenCalled(); });
   it('撤权取消在途标记，迟到回执不得回填或弹成功', async () => { const { session } = await setup(); const pending = deferred<typeof receipt>(); vi.mocked(api.markWorkflowCcRead).mockReturnValueOnce(pending.promise); const action = state().markRead(row); const signal = vi.mocked(api.markWorkflowCcRead).mock.calls[0]![1]!; session.currentUser!.permissions = []; expect(signal.aborted).toBe(true); pending.resolve(receipt); await action; expect(state().records).toEqual([]); expect(state().actingId).toBeUndefined(); expect(showSuccess).not.toHaveBeenCalled(); });
   it('离开路由取消在途列表并清空旧抄送', async () => { const { route } = await setup(); const pending = deferred<api.WorkflowCcResponse[]>(); vi.mocked(api.listMyWorkflowCc).mockReturnValueOnce(pending.promise); const action = state().load(); const signal = vi.mocked(api.listMyWorkflowCc).mock.calls.at(-1)![0]!; route.name = 'workflow-instances'; expect(signal.aborted).toBe(true); pending.resolve([row]); await action; expect(state().records).toEqual([]); });
-  it('注销后旧导航错误不能进入新页面状态', async () => { const { session } = await setup(); const pending = deferred<never>(); push.mockReturnValueOnce(pending.promise); const action = state().openBusinessDetail(row); session.state = 'anonymous'; pending.reject(Error('late navigation')); await action; expect(state().navigating).toBe(false); expect(wrapper.find('[role="alert"]').exists()).toBe(false); });
+  it('注销后旧导航错误不能进入新页面状态', async () => {
+    // 必须先具备主表和明细权限，确保注销发生在真实的导航等待期间。
+    const { session } = await setup([...all, 'enterprise_request.enterprise_request_lines.read']);
+    const pending = deferred<never>();
+    push.mockReturnValueOnce(pending.promise);
+    const action = state().openBusinessDetail(row);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(state().navigating).toBe(true);
+    session.state = 'anonymous';
+    pending.reject(Error('late navigation'));
+    await action;
+    expect(state().navigating).toBe(false);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
   it('KeepAlive 停用取消旧读取，重新激活只读取当前身份一次', async () => { const context = createShareSession(all), visible = ref(true), route = reactive({ name: 'workflow-cc', params: {}, query: {} }); const Host = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(WorkflowCcView) : undefined }) }); wrapper = mount(Host, { global: { plugins: [context.pinia], provide: { [routeLocationKey as symbol]: route, [routerKey as symbol]: { push } } } }); await flushPromises(); const view = wrapper.getComponent(WorkflowCcView), pending = deferred<api.WorkflowCcResponse[]>(); vi.mocked(api.listMyWorkflowCc).mockReturnValueOnce(pending.promise); const action = (view.vm as unknown as State).load(); const signal = vi.mocked(api.listMyWorkflowCc).mock.calls.at(-1)![0]!; visible.value = false; await nextTick(); expect(signal.aborted).toBe(true); pending.resolve([row]); await action; visible.value = true; await flushPromises(); expect(api.listMyWorkflowCc).toHaveBeenCalledTimes(3); expect((view.vm as unknown as State).catalogReady).toBe(true); });
 });

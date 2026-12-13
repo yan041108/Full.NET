@@ -71,19 +71,23 @@ assert.equal(
 // DCloud 的 H5 构建从公共 hoist 解析编译器，因此根工作区必须钉住与 Vue I18n 同版的实现。
 assert.equal(
   packageDefinition.pnpm.overrides['@intlify/message-compiler'],
-  '11.4.14',
+  '11.4.22',
   'vue-i18n 与 DCloud 公共依赖提升必须统一使用已验证的消息编译器版本'
 );
 assert.deepEqual(packageDefinition.pnpm.overrides, {
-  glob: '14.0.2',
-  'minimatch@>=7 <11.0.1': '11.0.1',
-  '@intlify/message-compiler': '11.4.14',
-  '@dcloudio/uni-cli-shared>@intlify/core-base': '11.4.14',
-  '@dcloudio/uni-cli-shared>@intlify/shared': '11.4.14',
+  glob: '14.0.6',
+  'minimatch@>=7 <11.0.10': '11.0.10',
+  '@intlify/message-compiler': '11.4.22',
+  '@dcloudio/uni-cli-shared>@intlify/core-base': '11.4.22',
+  '@dcloudio/uni-cli-shared>@intlify/shared': '11.4.22',
   '@intlify/message-resolver@9.1.9': '9.1.11',
   '@intlify/message-resolver@9.1.10': '9.1.11',
   '@jimp/jpeg>jpeg-js': '0.4.4',
-  '@dcloudio/uni-mp-weixin>ws': '8.21.0',
+  '@dcloudio/uni-mp-weixin>ws': '8.23.0',
+  'ws@>=7 <7.5.14': '7.5.14',
+  'ws@>=8 <8.23.0': '8.23.0',
+  'terser@>=5 <5.51.3': '5.51.3',
+  'protobufjs@>=7 <7.6.6': '7.6.6',
   '@dcloudio/uni-cli-shared>adm-zip': '0.6.1',
   browserslist: '4.28.8',
   'source-map-js': '1.2.2',
@@ -129,7 +133,7 @@ assert.equal(uniappDefinition.scripts.typecheck, 'vue-tsc --noEmit -p tsconfig.j
 assert.equal(uniappDefinition.scripts['build:h5'], 'uni build -p h5');
 assert.equal(uniappDefinition.scripts['build:mp-weixin'], 'uni build -p mp-weixin');
 assert.equal(uniappDefinition.scripts['build:mp-alipay'], 'uni build -p mp-alipay');
-assert.equal(uniappDefinition.dependencies['vue-i18n'], '11.4.14');
+assert.equal(uniappDefinition.dependencies['vue-i18n'], '11.4.22');
 assert.equal(uniappDefinition.devDependencies.vite, '6.4.5');
 assert.equal(uniappDefinition.devDependencies.vitest, '4.1.11');
 // 小程序内置 CSS 插件按 sass 名称加载，与 H5 共用同版 Embedded 实现。

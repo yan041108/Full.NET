@@ -239,7 +239,7 @@ onMounted(() => {
     <ElCard v-if="canReadRuns">
       <h2>{{ t('backupExecutor.runsTitle') }}</h2>
       <div class="backup-executor-filters">
-        <ElSelect v-model="filterTaskId" clearable :placeholder="t('backupExecutor.filterTask')">
+        <ElSelect v-model="filterTaskId" :aria-label="t('backupExecutor.filterTask')" clearable :placeholder="t('backupExecutor.filterTask')">
           <ElOption
             v-for="task in tasks"
             :key="task.id"
@@ -247,7 +247,7 @@ onMounted(() => {
             :value="task.id"
           />
         </ElSelect>
-        <ElSelect v-model="filterStatus" clearable :placeholder="t('backupExecutor.filterStatus')">
+        <ElSelect v-model="filterStatus" :aria-label="t('backupExecutor.filterStatus')" clearable :placeholder="t('backupExecutor.filterStatus')">
           <ElOption
             v-for="item in statusOptions"
             :key="item"

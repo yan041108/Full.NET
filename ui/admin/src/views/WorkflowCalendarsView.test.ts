@@ -15,6 +15,7 @@ const version = { id: versionId, calendarId: id, versionNumber: 1, contentHash: 
   calendar: { ...defaultWorkflowWorkCalendar(), timeZoneRules: 'rules' } };
 function setup(permissions = ['workflow.calendars.read', 'workflow.calendars.create', 'workflow.calendars.update', 'workflow.calendars.publish']) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id, username: 'tester', displayName: 'Tester', tenantId: id, actorScope: 'tenant', scope: 'tenant', isSuperAdministrator: false,
     passwordChangeRequired: false, permissions, sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { wrapper: mount(WorkflowCalendarsView, { attachTo: document.body, global: { plugins: [pinia], directives: { loading: ElLoading.directive } } }), session };

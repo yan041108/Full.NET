@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { waitForDialogAppearance } from '../support/dialog-appearance.mjs';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299',other='019bc2b1-2a40-7cc3-8992-a80de51bf298';
@@ -24,7 +26,7 @@ test('公开分享切换码后重读新分享，旧访问迟到不能覆盖',asy
  await page.route('**/api/v1/document/public/shares/NEW/content',route=>route.fulfill({status:200,contentType:'text/plain',body:'new'}));
  await page.goto('/#/document/share/OLD');await expect.poll(()=>started).toBe(true);
  await page.goto('/#/document/share/NEW');await expect(page.getByText('新分享文档',{exact:true})).toBeVisible();release();await expect.poll(()=>finished).toBe(true);await expect.poll(()=>oldCancelled).toBe(true);
- await expect(page.getByText('旧分享敏感文档')).toHaveCount(0);await expect(page.locator('iframe')).toBeVisible();
+ await expect(page.getByText('旧分享敏感文档')).toHaveCount(0);await expect(page.getByTestId('document-public-share-text')).toHaveText('new');
 });
 for(const change of [{documentItemId:other},{versionId:null}]){
  test('公开分享拒绝错配预览创建 '+Object.keys(change)[0],async({page})=>{
@@ -57,7 +59,7 @@ test('公开分享凭据贯穿固定版本的创建、轮询和 PDF 读取',asyn
 });
 async function hostBoot(page,rows=[]){
  await publicBoot(page);let lists=0;
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Host',tenantId:null,actorScope:'host',scope:'host',isSuperAdministrator:false,passwordChangeRequired:false,permissions:['document.host_preview_tasks.read','document.host_preview_tasks.create'],sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
  await page.route('**/api/v1/navigation',route=>json(route,[{id:'fixture',parentId:null,routeName:'document-preview-tasks',path:'/document/preview-tasks',componentKey:'document-preview-tasks',title:'文档预览任务',caption:'',icon:'document',order:1,requiredPermission:'document.host_preview_tasks.read',children:[]}]));
  await page.route('**/api/v1/document/public/preview-capabilities',route=>json(route,{enabled:true,allowedMimeTypes:[office],maxInputBytes:52428800,maxAttempts:3,providerKey:'fixture'}));
@@ -97,6 +99,7 @@ test('后台结果丢失后确认重新生成固定版本，保留原任务',asy
  await page.getByTestId('document-preview-task-regenerate').click();const dialog=page.getByRole('dialog');const inputs=page.getByTestId('document-preview-task-editor-form').locator('input');
  await expect(inputs.nth(0)).toHaveValue(id);await expect(inputs.nth(1)).toHaveValue(id);await expect(inputs.nth(0)).toBeDisabled();await expect(inputs.nth(1)).toBeDisabled();
  await expect(page.getByTestId('document-preview-regeneration-hint')).toContainText('原任务及其状态保留');expect(creates).toBe(0);
+ await waitForDialogAppearance(dialog);
  const box=await dialog.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);
  expect((await new AxeBuilder({page}).include('[role="dialog"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations).toEqual([]);
  await page.screenshot({path:path.resolve(info.outputDir,'..','document-preview-regenerate.png'),fullPage:true,animations:'disabled'});
@@ -117,7 +120,7 @@ test('公开分享输错密码后仍能输入正确密码完成预览',async({pa
   return route.fulfill({status:200,contentType:'text/plain',body:'controlled'});
  });
  await page.goto('/#/document/share/OLD');await page.getByTestId('document-public-share-password').fill('wrong');await page.getByTestId('document-public-share-submit').click();
- await expect(page.getByText('密码错误',{exact:true})).toBeVisible();await expect(page.getByTestId('document-public-share-password')).toBeVisible();
+ await expect(page.getByText('无法访问该分享',{exact:true})).toBeVisible();await expect(page.getByTestId('document-public-share-password')).toBeVisible();
  await page.getByTestId('document-public-share-password').fill('correct');await page.getByTestId('document-public-share-submit').click();
- await expect(page.getByText('密码分享文档',{exact:true})).toBeVisible();await expect(page.locator('iframe')).toBeVisible();expect(visits).toBe(3);
+ await expect(page.getByText('密码分享文档',{exact:true})).toBeVisible();await expect(page.getByTestId('document-public-share-text')).toHaveText('controlled');expect(visits).toBe(3);
 });

@@ -19,7 +19,7 @@ internal sealed class TenantInboxMessageService(
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
     IOutboxWriter outboxWriter,
-    IHostUserDirectory hostUserDirectory,
+    ITenantMemberSelectionDirectory tenantMembers,
     ICurrentTenant currentTenant,
     NotificationRealtimeDelivery realtimeDelivery,
     IClock clock,
@@ -42,7 +42,8 @@ internal sealed class TenantInboxMessageService(
             return validation;
         }
 
-        var recipient = await hostUserDirectory.FindActiveHostUserAsync(
+        // 收件候选可能已经过期，写入前由 Identity 按可信租户重新核对成员关系与账号状态。
+        var recipient = await tenantMembers.FindActiveTenantMemberAsync(
                 request.RecipientUserId,
                 cancellationToken)
             .ConfigureAwait(false);

@@ -63,7 +63,7 @@ describe('文档预览请求归属', () => {
     await wrapper!.get('[data-testid="document-preview-task-cancel"]').trigger('click'); await flushPromises();
     await wrapper!.get('[data-testid="document-preview-cancel-confirm"]').trigger('click');
     expect(api.cancelDocumentPreviewTask).toHaveBeenCalledOnce();
-    pending.resolve({ ...task, statusKey: 'cancelled' }); await flushPromises();
+    pending.resolve({ ...task, statusKey: 'cancelled', version: 2 }); await flushPromises();
     expect(api.listDocumentPreviewTasks).toHaveBeenCalledTimes(2);
   });
   it('确认期间任务版本变化不能沿用旧确认', async () => {
@@ -88,7 +88,7 @@ describe('文档预览请求归属', () => {
     await wrapper!.get('[data-testid="document-preview-cancel-confirm"]').trigger('click');
     session.currentUser!.tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
     expect(vi.mocked(api.cancelDocumentPreviewTask).mock.calls[0]?.[1]?.aborted).toBe(true);
-    pending.resolve({ ...task, statusKey: 'cancelled' }); await flushPromises();
+    pending.resolve({ ...task, statusKey: 'cancelled', version: 2 }); await flushPromises();
     expect(success).not.toHaveBeenCalled();
   });
   it('明确文件404显示不可用，不再重复打开PDF', async () => {
@@ -146,7 +146,7 @@ describe('文档预览请求归属', () => {
 
 describe('文档预览创建弹窗关闭', () => {
   it.each(['resolve','reject'] as const)('关闭同步取消，迟到%s不反馈或刷新，重开清空输入', async outcome => {
-    const pending=deferred<typeof task>();vi.mocked(api.createDocumentPreviewTask).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(task);
+    const pending=deferred<typeof task>();vi.mocked(api.createDocumentPreviewTask).mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ ...task, versionId: outputId });
     const success=vi.spyOn(ElMessage,'success');await setup();
     await wrapper!.get('[data-testid="document-preview-task-create"]').trigger('click');await flushPromises();
     const inputs=wrapper!.get('[data-testid="document-preview-task-editor-form"]').findAll('input');

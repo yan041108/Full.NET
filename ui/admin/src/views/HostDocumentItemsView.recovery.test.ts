@@ -4,13 +4,14 @@ import { ElDrawer, ElMessage } from 'element-plus';
 import { defineComponent, h, KeepAlive, ref } from 'vue';
 import HostDocumentItemsView from './HostDocumentItemsView.vue';
 import * as api from '../api/host-document-items';
+import * as feedback from '../feedback/fullNetMessage';
 import { listDocumentCategories } from '../api/host-document-categories';
 import { listDocumentTags } from '../api/host-document-tags';
 import { createDocumentPreviewTask } from '../api/document-preview-tasks';
 import { documentPreviewTask } from '../test/task-lifecycle-fixtures';
 import { createShareSession, shareDocument } from '../test/document-share-fixtures';
 import { deferred } from '../test/data-output-fixtures';
-vi.mock('../api/host-document-items', () => ({ listDocumentItems: vi.fn(), createDocumentItem: vi.fn(), updateDocumentItem: vi.fn(),
+vi.mock('../api/host-document-items', () => ({ listDocumentItems: vi.fn(), changeDocumentStatus: vi.fn(), createDocumentItem: vi.fn(), updateDocumentItem: vi.fn(),
   deleteDocumentItem: vi.fn(), restoreDocumentItem: vi.fn(), uploadDocumentVersion: vi.fn(), downloadDocumentContent: vi.fn(),
   previewDocumentContent: vi.fn(), openDocumentBlob: vi.fn(), listDocumentVersions: vi.fn(), rollbackDocumentVersion: vi.fn(), deleteDocumentVersion: vi.fn() }));
 vi.mock('../api/host-document-categories', () => ({ listDocumentCategories: vi.fn() }));
@@ -49,7 +50,166 @@ async function confirmed(name: string, ...args: unknown[]) {
   const action = call(name, ...args); await flushPromises();
   await wrapper!.get('[data-testid="host-document-confirm-accept"]').trigger('click'); await action;
 }
+const statusPermissions = [...permissions, 'document.host_shares.create', 'document.host_documents.publish',
+  'document.host_documents.archive', 'document.host_documents.unarchive'];
+const archived = { ...doc, version: doc.version + 1, status: 2 };
+const directory = () => wrapper!.vm as unknown as { items: typeof doc[]; total: number; selectedItems: typeof doc[] };
+describe('文档生命周期回执与分享选择', () => {
+  it('归档二次确认使用实际标题及文档编号，退出不写入', async () => {
+    await setup(statusPermissions);
+    const action = call('transitionStatus', { ...doc, title: '外部标题' }, 'archive'); await flushPromises();
+    const message = wrapper!.get('[data-testid="host-document-confirm-message"]').text();
+    expect(message).toContain(doc.title); expect(message).toContain(doc.documentNo); expect(message).toContain('分享链接将失效');
+    await wrapper!.get('[data-testid="host-document-confirm-dismiss"]').trigger('click'); await action;
+    expect(api.changeDocumentStatus).not.toHaveBeenCalled();
+  });
+  it('确认期间修订已变化，不能替新修订归档', async () => {
+    await setup(statusPermissions);
+    const action = call('transitionStatus', doc, 'archive'); await flushPromises();
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [{ ...doc, version: 3 }], page: 1, pageSize: 20, total: 1 });
+    await call('load'); await wrapper!.get('[data-testid="host-document-confirm-accept"]').trigger('click'); await action;
+    expect(api.changeDocumentStatus).not.toHaveBeenCalled();
+  });
+  it('缺少精确权限或状态不允许时不提交', async () => {
+    await setup();
+    await call('transitionStatus', doc, 'archive'); await call('transitionStatus', doc, 'publish');
+    expect(wrapper!.find('[data-testid="host-document-confirm-message"]').exists()).toBe(false);
+    expect(api.changeDocumentStatus).not.toHaveBeenCalled();
+  });
+  it('已归档行退出批量分享，补读失败或旧列表不能恢复原入口', async () => {
+    await setup(statusPermissions);
+    await call('onTableSelectionChange', [doc, { ...doc, id: oldVersion.id }]);
+    vi.mocked(api.changeDocumentStatus).mockResolvedValueOnce(archived);
+    vi.mocked(api.listDocumentItems).mockRejectedValueOnce(new Error('offline'));
+    const success = vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
+    await confirmed('transitionStatus', doc, 'archive');
+    expect(success).toHaveBeenCalledOnce(); expect(directory().items[0]).toMatchObject(archived);
+    expect(directory().selectedItems.map(item => item.id)).toEqual([oldVersion.id]);
+    await call('onTableSelectionChange', [doc]);
+    expect(directory().selectedItems).toEqual([]);
+    await call('load'); await call('transitionStatus', doc, 'archive');
+    expect(directory().items[0]?.status).toBe(2); expect(api.changeDocumentStatus).toHaveBeenCalledOnce();
+    expect(wrapper!.find('[data-testid="host-document-item-share"]').exists()).toBe(false);
+  });
+  it('状态筛选中已归档的文档移出原列表，陈旧补读不能将其插回', async () => {
+    await setup(statusPermissions); await call('handleSearch', { title: '', status: '1' }); await flushPromises();
+    vi.mocked(api.changeDocumentStatus).mockResolvedValueOnce(archived);
+    vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
+    await confirmed('transitionStatus', doc, 'archive');
+    expect(directory().items).toEqual([]); expect(directory().total).toBe(0);
+  });
+  it('错配回执和补读失败后只允许刷新核对，不重发或显示成功', async () => {
+    await setup(statusPermissions); const success = vi.spyOn(feedback, 'showSuccess');
+    const problem = vi.spyOn(feedback, 'showProblem').mockImplementation(() => {});
+    vi.mocked(api.changeDocumentStatus).mockResolvedValueOnce({ ...archived, id: oldVersion.id });
+    vi.mocked(api.listDocumentItems).mockRejectedValueOnce(new Error('offline'));
+    await confirmed('transitionStatus', doc, 'archive'); await call('transitionStatus', doc, 'archive');
+    expect(problem).toHaveBeenCalledOnce(); expect(success).not.toHaveBeenCalled();
+    expect(api.changeDocumentStatus).toHaveBeenCalledOnce(); expect(wrapper!.find('[data-testid="host-document-confirm-message"]').exists()).toBe(false);
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [archived], page: 1, pageSize: 20, total: 1 });
+    await call('load'); expect(directory().items[0]?.status).toBe(2);
+  });
+  it('晚到的归档回执不能覆盖已经观察到的恢复编辑结果', async () => {
+    await setup(statusPermissions);
+    const pending = deferred<typeof doc>();
+    vi.mocked(api.changeDocumentStatus).mockReturnValueOnce(pending.promise);
+    const success = vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
+    const action = confirmed('transitionStatus', doc, 'archive'); await flushPromises();
+    const latest = { ...doc, version: doc.version + 2, status: 0 };
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [latest], page: 1, pageSize: 20, total: 1 })
+      .mockResolvedValueOnce({ items: [archived], page: 1, pageSize: 20, total: 1 });
+    await call('load'); pending.resolve(archived); await action;
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('草稿'));
+    expect(directory().items).toEqual([latest]); expect(api.changeDocumentStatus).toHaveBeenCalledOnce();
+  });
+  it('归档后切换会话，迟到响应不反馈也不覆盖新目录', async () => {
+    const session = await setup(statusPermissions);
+    const pending = deferred<typeof doc>();
+    vi.mocked(api.changeDocumentStatus).mockReturnValueOnce(pending.promise);
+    const success = vi.spyOn(feedback, 'showSuccess');
+    const action = confirmed('transitionStatus', doc, 'archive'); await flushPromises();
+    session.currentUser!.sessionId = 'next'; await flushPromises();
+    expect(vi.mocked(api.changeDocumentStatus).mock.calls[0]?.[2]?.aborted).toBe(true);
+    pending.resolve(archived); await action;
+    expect(success).not.toHaveBeenCalled(); expect(directory().items[0]?.status).toBe(1);
+  });
+});
+const history = () => wrapper!.vm as unknown as {
+  versionHistoryVisible: boolean; versionHistoryPage: number; versionHistoryTotal: number;
+  versionHistory: typeof oldVersion[]; versionHistoryItem: typeof doc;
+};
+const historyPage = (page: number, total: number, items = [oldVersion]) => ({ page, pageSize: 20, total, items });
 describe('Host 文档删除恢复与历史版本确认结果', () => {
+  it('抽屉重开后旧请求不能修改新历史页的总数', async () => {
+    await setup();
+    const late = deferred<ReturnType<typeof historyPage>>();
+    vi.mocked(api.listDocumentVersions).mockReturnValueOnce(late.promise);
+    const opening = call('openVersionHistory', doc);
+    history().versionHistoryVisible = false;
+    await call('openVersionHistory', doc);
+    late.resolve(historyPage(1, 41)); await opening;
+    expect(history().versionHistoryTotal).toBe(1);
+  });
+  it('翻页失败时不提供旧行操作，重试只加载失败页', async () => {
+    await setup();
+    vi.mocked(api.listDocumentVersions).mockResolvedValueOnce(historyPage(1, 21)).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(historyPage(2, 21, [{ ...oldVersion, versionNumber: 3 }]));
+    await call('openVersionHistory', doc); await call('loadVersionHistory', 2);
+    expect(history().versionHistory).toEqual([]);
+    await call('deleteVersion', oldVersion); expect(wrapper!.find('[data-testid="host-document-confirm-accept"]').exists()).toBe(false);
+    await wrapper!.get('[data-testid="host-document-history-refresh"]').trigger('click'); await flushPromises();
+    expect(history().versionHistoryPage).toBe(2); expect(history().versionHistory[0]?.versionNumber).toBe(3);
+    expect(api.listDocumentVersions).toHaveBeenLastCalledWith(doc.id, expect.any(AbortSignal), 2, 20);
+  });
+  it('删除末页唯一版本后直接回到上一页，补读不能恢复已删除版本', async () => {
+    await setup();
+    vi.mocked(api.listDocumentVersions).mockResolvedValueOnce(historyPage(1, 21)).mockResolvedValueOnce(historyPage(2, 21))
+      .mockResolvedValueOnce(historyPage(1, 20));
+    vi.mocked(api.deleteDocumentVersion).mockResolvedValueOnce({ ...doc, version: doc.version + 1 });
+    await call('openVersionHistory', doc); await call('loadVersionHistory', 2); await confirmed('deleteVersion', oldVersion);
+    expect(vi.mocked(api.listDocumentVersions).mock.calls.map(args => args[2])).toEqual([1, 2, 1]);
+    expect(history().versionHistoryPage).toBe(1); expect(history().versionHistoryTotal).toBe(20);
+    expect(history().versionHistory).toEqual([]); expect(api.deleteDocumentVersion).toHaveBeenCalledOnce();
+  });
+  it.each(['rollbackVersion', 'deleteVersion'])('%s 回执必须与确认的实际文件一致', async kind => {
+    await setup(); await call('openVersionHistory', doc);
+    const wrong = { ...doc, version: doc.version + 1, currentVersion: {
+      ...(kind === 'rollbackVersion' ? oldVersion : doc.currentVersion), fileId: doc.id } };
+    vi.mocked(api.rollbackDocumentVersion).mockResolvedValueOnce(wrong); vi.mocked(api.deleteDocumentVersion).mockResolvedValueOnce(wrong);
+    const success = vi.spyOn(ElMessage, 'success'); await confirmed(kind, oldVersion);
+    expect(success).not.toHaveBeenCalled(); expect(history().versionHistoryItem.version).toBe(doc.version);
+    expect(api.listDocumentVersions).toHaveBeenCalledOnce();
+  });
+  it('切换中止在途版本读取，关闭抽屉并清空页码和总数', async () => {
+    const session = await setup();
+    vi.mocked(api.listDocumentVersions).mockResolvedValueOnce(historyPage(1, 23));
+    await call('openVersionHistory', doc);
+    const late = deferred<ReturnType<typeof historyPage>>();
+    vi.mocked(api.listDocumentVersions).mockReturnValueOnce(late.promise);
+    const reading = call('loadVersionHistory', 2);
+    session.switching = true;
+    expect(vi.mocked(api.listDocumentVersions).mock.lastCall?.[1]?.aborted).toBe(true);
+    late.resolve(historyPage(2, 23)); await reading;
+    expect(history().versionHistoryVisible).toBe(false); expect(history().versionHistory).toEqual([]);
+    expect(history().versionHistoryPage).toBe(1); expect(history().versionHistoryTotal).toBe(0);
+  });
+  it('删除提交后的新修订允许接入其他人刚上传的当前文件', async () => {
+    await setup(); await call('openVersionHistory', doc);
+    const latest = { ...doc.currentVersion, versionNumber: 3, id: doc.id, fileId: oldVersion.id, changeDescription: '并发上传' };
+    vi.mocked(api.deleteDocumentVersion).mockResolvedValueOnce({ ...doc, version: doc.version + 2, currentVersion: latest });
+    vi.mocked(api.listDocumentVersions).mockResolvedValueOnce(historyPage(1, 2, [latest]));
+    await confirmed('deleteVersion', oldVersion);
+    expect(history().versionHistoryItem.currentVersion).toEqual(latest); expect(history().versionHistory).toEqual([latest]);
+    expect(api.deleteDocumentVersion).toHaveBeenCalledOnce();
+  });
+  it('保留策略清空末页时只补读一次有效页', async () => {
+    await setup();
+    vi.mocked(api.listDocumentVersions).mockResolvedValueOnce(historyPage(1, 21)).mockResolvedValueOnce(historyPage(2, 20, []))
+      .mockResolvedValueOnce(historyPage(1, 20));
+    await call('openVersionHistory', doc); await call('loadVersionHistory', 2);
+    expect(vi.mocked(api.listDocumentVersions).mock.calls.map(args => args[2])).toEqual([1, 2, 1]);
+    expect(history().versionHistory).toEqual([oldVersion]); expect(history().versionHistoryTotal).toBe(20);
+  });
   it('仅有子操作权限不能直接创建或读取文档', async () => {
     await setup(permissions.filter(value => value !== 'document.host_documents.read')); await call('openCreate'); await call('create');
     expect(api.listDocumentItems).not.toHaveBeenCalled(); expect(api.createDocumentItem).not.toHaveBeenCalled();

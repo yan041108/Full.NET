@@ -24,6 +24,12 @@ describe('resolveLoginProblemTitle', () => {
     expect(resolveLoginProblemTitle(problem, value => value)).toBe(key);
   });
 
+  it.each([502, 503, 504])('将网关 %i 转为可操作的登录提示', status => {
+    expect(resolveLoginProblemTitle({
+      status, code: 'http.unexpected_response', title: 'Bad Gateway'
+    }, key => key)).toBe('auth.loginServiceUnavailable');
+  });
+
   it('从限流响应保留等待秒数', () => {
     const title = resolveLoginProblemTitle(
       { status: 429, code: 'hosting.rate_limit.exceeded', retryAfterSeconds: 8 },

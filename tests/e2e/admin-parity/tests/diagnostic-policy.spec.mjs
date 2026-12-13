@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -58,7 +59,7 @@ test('限时诊断策略导航、默认状态与恢复在两端保持一致', as
 });
 
 async function mockAuthenticatedSession(page) {
-  await page.route('**/api/v1/auth/refresh', route => route.fulfill({
+  await mockAuthenticatedRefresh(page, route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({

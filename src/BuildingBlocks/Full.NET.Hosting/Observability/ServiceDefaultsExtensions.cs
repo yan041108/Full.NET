@@ -2,6 +2,7 @@ using Full.NET.Hosting.Api;
 using Full.NET.Hosting.Serialization;
 using Full.NET.Localization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -248,6 +249,8 @@ public static class ServiceDefaultsExtensions
         });
 
         builder.Services.AddProblemDetails();
+        // 将绑定失败统一交给异常映射器，避免框架默认错误正文带出客户端字段名和 JSON 路径。
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddExceptionHandler<FullNetExceptionHandler>();
         builder.Services.AddFullNetJson();
         builder.Services.AddFullNetLocalization();

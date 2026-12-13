@@ -16,9 +16,10 @@ internal static class RegionsAdministrativeRegionAssertions
 {
     public static async Task VerifyAsync(
         FullNetApiFactory factory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool useSchemaTemplate = true)
     {
-        await factory.InitializeAsync(cancellationToken);
+        await factory.InitializeAsync(cancellationToken, useSchemaTemplate);
         using var client = factory.CreateClientForHost("localhost");
         await OpenApiRegionsAdministrativeRegionsContractAssertions.VerifyAsync(client, cancellationToken);
 

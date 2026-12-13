@@ -1,15 +1,27 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const settings = { minimumRetainedVersionsPerItem: 1, maximumRetainedHistoryVersions: 0, pollSeconds: 300, batchSize: 50, version: 7 };
-const statistics = { summary: { totalItems: 3, totalVersions: 5, totalSizeKb: 1024, totalSizeInfo: '1 MB' }, byType: [{ extension: 'pdf', count: 3, totalSizeKb: 1024 }], byCategory: [], shareCount: 1, todayAccessCount: 0, todayDownloadCount: 0, todayCreatedCount: 1, recycleBinCount: 0 };
+const statistics = {
+  summary: { totalItems: 3, totalVersions: 5, totalSizeKb: 1024, totalSizeBytes: 1048576, historySizeBytes: 0, totalSizeInfo: '1 MB' },
+  byType: [{ extension: 'pdf', count: 3, totalSizeKb: 1024 }],
+  byCategory: [],
+  shareCount: 1,
+  todayAccessCount: 0,
+  todayPreviewCount: 0,
+  todayShareAccessCount: 0,
+  todayDownloadCount: 0,
+  todayCreatedCount: 1,
+  recycleBinCount: 0
+};
 const log = { id, documentItemId: id, documentTitle: '旧访问日志', accessTypeKey: 'preview', sourceKey: 'authenticated', actorUserId: id, occurredAtUtc: '2026-10-10T00:00:00Z', clientIpFingerprint: null };
 const pageResult = { items: [log], page: 1, pageSize: 20, total: 100 };
 const json = (route, value) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
 async function boot(page, permissions = ['document.host_statistics.read', 'document.host_access_logs.read', 'document.host_documents.read', 'document.host_documents.update']) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Host', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, permissions, sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 }));
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'fixture', parentId: null, routeName: 'document-statistics', path: '/document/statistics', componentKey: 'document-statistics', title: '文档统计', caption: '', icon: 'document', order: 1, requiredPermission: 'document.host_statistics.read', children: [] }]));
   await page.route('**/api/v1/document/host/statistics', route => json(route, statistics));

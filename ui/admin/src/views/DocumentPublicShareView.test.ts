@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { reactive } from 'vue';
 import DocumentPublicShareView from './DocumentPublicShareView.vue';
+import { openDocumentBlob } from '../api/host-document-items';
 import { getDocumentPreviewCapabilities } from '../api/document-preview-tasks';
 import { publicDocumentPreviewTask } from '../test/task-lifecycle-fixtures';
 import {
@@ -137,6 +138,7 @@ describe('匿名 Office 预览凭据与生命周期', () => {
     expect(directMock).toHaveBeenCalledExactlyOnceWith('alpha', {
       previewGrant: 'access-only-grant', requestKey: expect.any(String), accessTypeKey: 'download'
     }, expect.any(AbortSignal));
+    expect(openDocumentBlob).toHaveBeenCalledWith(expect.any(Blob), officeAccess.fileName, 'download');
   });
 
   it('服务端关闭转换时不建任务且不把 Office 原文件装进预览框', async () => {
@@ -148,8 +150,10 @@ describe('匿名 Office 预览凭据与生命周期', () => {
   it('活动 HTML 按纯文本预览，不能获得同源脚本执行能力', async () => {
     accessMock.mockResolvedValueOnce({ ...officeAccess, mimeType: 'text/html' } as never);
     directMock.mockResolvedValueOnce(new Blob(['<script>parent.localStorage.clear()</script>'], { type: 'text/html' }));
-    render(); await flushPromises();
-    expect(vi.mocked(URL.createObjectURL).mock.calls[0]![0]).toMatchObject({ type: 'text/plain' });
+    const page = render(); await flushPromises();
+    expect(page.get('[data-testid="document-public-share-text"]').text()).toBe('<script>parent.localStorage.clear()</script>');
+    expect(page.find('iframe, script').exists()).toBe(false);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(createMock).not.toHaveBeenCalled();
   });
 

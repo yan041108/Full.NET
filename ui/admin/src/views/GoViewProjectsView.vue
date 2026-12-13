@@ -126,15 +126,15 @@ const createControls = computed(() => { const ticket = formOwner.value, window =
             <ArtTableActionGroup>
               <PermissionGate code="goview.projects.update">
                 <ArtTableActionButton type="edit"
-                  test-id="goview-project-edit"
+                  test-id="goview-project-edit" :title="t('goviewProjects.editCanvas')"
                   :disabled="!catalogReady || loading || creating || recovering" v-on="{ click: rowControls.get(row.id.toLowerCase())?.edit }"
                 >
                   {{ t('goviewProjects.editCanvas') }}
                 </ArtTableActionButton>
               </PermissionGate>
               <PermissionGate code="goview.projects.preview">
-                <ArtTableActionButton type="delete"
-                  test-id="goview-project-preview"
+                <ArtTableActionButton type="view"
+                  test-id="goview-project-preview" :title="t('goviewProjects.preview')"
                   :disabled="!catalogReady || loading || creating || recovering || !row.isEnabled || row.latestPublishedVersionNumber <= 0"
                   v-on="{ click: rowControls.get(row.id.toLowerCase())?.preview }"
                 >

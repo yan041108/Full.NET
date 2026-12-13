@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElForm,
   ElFormItem,
   ElInput,
-  ElMessage,
-  ElMessageBox,
   ElPagination,
   ElTable,
   ElTableColumn,
@@ -16,101 +14,39 @@ import {
 import { Plus } from '@element-plus/icons-vue';
 import type { FormInstance } from 'element-plus';
 import type {
-  FullNetProblemDetails,
   SettingsDictItem,
   SettingsDictType
 } from '@fullnet/client-contracts';
-import { isFullNetProblemDetails } from '@fullnet/client-contracts';
+import { useDictionaryDirectory } from '../composables/useDictionaryDirectory';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
 import ArtTableActionButton from '../framework/art-design/components/ArtTableActionButton.vue';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
 import ArtTableHeader, { type ArtTableColumnOption } from '../framework/art-design/components/ArtTableHeader.vue';
-import {
-  useArtClientPagination,
-  useArtCrudTableLayout
-} from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
 import PermissionGate from '../components/PermissionGate.vue';
-import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
-import {
-  createSettingsTenantDictItem,
-  createSettingsTenantDictType,
-  deleteSettingsTenantDictItem,
-  deleteSettingsTenantDictType,
-  disableSettingsTenantDictItem,
-  disableSettingsTenantDictType,
-  listSettingsTenantDictItems,
-  listSettingsTenantDictTypes,
-  updateSettingsTenantDictItem,
-  updateSettingsTenantDictType
-} from '../api/tenant-dict-types';
 
 defineOptions({ name: 'TenantDictTypesView' });
 
-type TypeEditorMode = 'create' | 'edit';
-type ItemEditorMode = 'create' | 'edit';
 // 对齐 Admin.NET：固定展示名称、编码、排序、状态、创建时间；描述与颜色放到可选列
 type DictTypeTableColumnKey = 'description' | 'createdAt';
 type DictItemTableColumnKey = 'color' | 'createdAt';
 
-interface TypeAppliedFilters {
-  code: string;
-  name: string;
-  status: '' | 'active' | 'inactive';
-}
-
-interface ItemAppliedFilters {
-  label: string;
-  value: string;
-  status: '' | 'active' | 'inactive';
-}
-
-const DICT_TYPE_CODE_PATTERN = /^[a-z][a-z0-9_-]{1,62}[a-z0-9]$/;
-
-const session = useSessionStore();
 const { t, locale } = useAdminI18n();
-const allDictTypes = ref<SettingsDictType[]>([]);
-const allDictItems = ref<SettingsDictItem[]>([]);
-const loading = ref(false);
-const itemsLoading = ref(false);
-const changing = ref(false);
-const problem = ref<FullNetProblemDetails>();
-const typeSearchForm = ref<Record<string, string | undefined>>({});
-const itemSearchForm = ref<Record<string, string | undefined>>({});
-const typeAppliedFilters = ref<TypeAppliedFilters>({ code: '', name: '', status: '' });
-const itemAppliedFilters = ref<ItemAppliedFilters>({ label: '', value: '', status: '' });
-const selectedType = ref<SettingsDictType>();
-const typeEditorOpen = ref(false);
-const itemEditorOpen = ref(false);
-const typeEditorMode = ref<TypeEditorMode>('create');
-const itemEditorMode = ref<ItemEditorMode>('create');
-const editingDictType = ref<SettingsDictType | null>(null);
-const editingDictItem = ref<SettingsDictItem | null>(null);
 const typeEditorFormRef = ref<FormInstance>();
 const itemEditorFormRef = ref<FormInstance>();
-const typeEditorForm = reactive({
-  code: '',
-  name: '',
-  description: '',
-  displayOrder: '0'
-});
-const itemEditorForm = reactive({
-  label: '',
-  value: '',
-  color: '',
-  displayOrder: '0'
-});
-const typeFieldErrors = reactive({
-  code: '',
-  name: '',
-  displayOrder: ''
-});
-const itemFieldErrors = reactive({
-  label: '',
-  value: '',
-  displayOrder: ''
-});
+const {
+  canRead, canCreate, canUpdate, canDisable, canDelete, loading, itemsLoading, changing, busy, problem,
+  selectedType, load, loadItems, openItems, closeItems, changeType, changeItem,
+  typePage, typePageSize, typeTotal, pagedDictTypes, typeSearchForm, handleTypeSearch, resetTypeSearch,
+  itemPage, itemPageSize, itemTotal, pagedDictItems, itemSearchForm, handleItemSearch, resetItemSearch,
+  typeEditorOpen, typeEditorMode, typeEditorForm, typeFieldErrors, openTypeCreate, openTypeEdit, submitTypeEditor,
+  itemEditorOpen, itemEditorMode, itemEditorForm, itemFieldErrors, openItemCreate, openItemEdit, submitItemEditor,
+  onTypeCodeBlur, validateTypeCode, validateTypeName, validateTypeDisplayOrder,
+  validateItemLabel, validateItemValue, validateItemDisplayOrder
+} = useDictionaryDirectory('tenant');
+
 // 默认对齐 Admin.NET：只保留描述为可选列，其余固定列对齐 Admin.NET 展示
 const typeColumnVisibility = ref<Record<DictTypeTableColumnKey, boolean>>({
   description: true,
@@ -129,7 +65,6 @@ const {
   tableBorder,
   tableHeaderBackground,
   tableHeaderCellStyle,
-  updateTableHeight,
   watchLoading
 } = useArtCrudTableLayout();
 
@@ -144,74 +79,6 @@ const {
   updateTableHeight: updateItemsTableHeight,
   watchLoading: watchItemsLoading
 } = useArtCrudTableLayout({ bottomOffset: 68 });
-
-const canCreate = computed(() => session.can('settings.tenant_dict_types.create'));
-const canUpdate = computed(() => session.can('settings.tenant_dict_types.update'));
-const canDisable = computed(() => session.can('settings.tenant_dict_types.disable'));
-// 硬删除仅对已禁用的租户字典类型/字典项开放，对应 Admin.NET DeleteDict。
-const canDelete = computed(() => session.can('settings.tenant_dict_types.delete'));
-
-const filteredDictTypes = computed(() => {
-  let rows = allDictTypes.value;
-  const filters = typeAppliedFilters.value;
-
-  if (filters.code.trim()) {
-    const keyword = filters.code.trim().toLowerCase();
-    rows = rows.filter(dictType => dictType.code.toLowerCase().includes(keyword));
-  }
-
-  if (filters.name.trim()) {
-    const keyword = filters.name.trim().toLowerCase();
-    rows = rows.filter(dictType => dictType.name.toLowerCase().includes(keyword));
-  }
-
-  if (filters.status === 'active') {
-    rows = rows.filter(dictType => dictType.isActive);
-  } else if (filters.status === 'inactive') {
-    rows = rows.filter(dictType => !dictType.isActive);
-  }
-
-  return rows;
-});
-
-const filteredDictItems = computed(() => {
-  let rows = allDictItems.value;
-  const filters = itemAppliedFilters.value;
-
-  if (filters.label.trim()) {
-    const keyword = filters.label.trim().toLowerCase();
-    rows = rows.filter(item => item.label.toLowerCase().includes(keyword));
-  }
-
-  if (filters.value.trim()) {
-    const keyword = filters.value.trim().toLowerCase();
-    rows = rows.filter(item => item.value.toLowerCase().includes(keyword));
-  }
-
-  if (filters.status === 'active') {
-    rows = rows.filter(item => item.isActive);
-  } else if (filters.status === 'inactive') {
-    rows = rows.filter(item => !item.isActive);
-  }
-
-  return rows;
-});
-
-const {
-  page: typePage,
-  pageSize: typePageSize,
-  total: typeTotal,
-  pagedItems: pagedDictTypes,
-  resetPage: resetTypePage
-} = useArtClientPagination(filteredDictTypes);
-
-const {
-  page: itemPage,
-  pageSize: itemPageSize,
-  total: itemTotal,
-  pagedItems: pagedDictItems,
-  resetPage: resetItemPage
-} = useArtClientPagination(filteredDictItems);
 
 // 固定列对齐 Admin.NET：序号、名称、编码、排序、状态
 const typeTableColumns = computed<ArtTableColumnOption[]>({
@@ -295,10 +162,6 @@ watch(selectedType, () => {
   void nextTick(updateItemsTableHeight);
 });
 
-onMounted(() => {
-  void load();
-});
-
 function isTypeColumnVisible(key: DictTypeTableColumnKey): boolean {
   return typeColumnVisibility.value[key];
 }
@@ -313,103 +176,6 @@ function typeRowIndex(index: number): number {
 
 function itemRowIndex(index: number): number {
   return (itemPage.value - 1) * itemPageSize.value + index + 1;
-}
-
-function normalizeDictTypeCode(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, '_');
-}
-
-function normalizeDictItemValue(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-function clearTypeFieldErrors(): void {
-  typeFieldErrors.code = '';
-  typeFieldErrors.name = '';
-  typeFieldErrors.displayOrder = '';
-}
-
-function clearItemFieldErrors(): void {
-  itemFieldErrors.label = '';
-  itemFieldErrors.value = '';
-  itemFieldErrors.displayOrder = '';
-}
-
-function validateTypeCode(): string {
-  if (typeEditorMode.value !== 'create') {
-    return '';
-  }
-  const code = normalizeDictTypeCode(typeEditorForm.code);
-  if (!code) {
-    return t('dictTypes.codeRequired');
-  }
-  if (!DICT_TYPE_CODE_PATTERN.test(code)) {
-    return t('dictTypes.codeInvalid');
-  }
-  return '';
-}
-
-function validateTypeName(): string {
-  const name = typeEditorForm.name.trim();
-  if (!name) {
-    return t('dictTypes.nameRequired');
-  }
-  if (name.length > 128) {
-    return t('dictTypes.nameInvalid');
-  }
-  return '';
-}
-
-function validateTypeDisplayOrder(): string {
-  const order = Number.parseInt(typeEditorForm.displayOrder, 10);
-  if (Number.isNaN(order)) {
-    return t('dictTypes.displayOrderInvalid');
-  }
-  return '';
-}
-
-function validateItemLabel(): string {
-  const label = itemEditorForm.label.trim();
-  if (!label) {
-    return t('dictItems.labelRequired');
-  }
-  if (label.length > 128) {
-    return t('dictItems.labelInvalid');
-  }
-  return '';
-}
-
-function validateItemValue(): string {
-  if (itemEditorMode.value !== 'create') {
-    return '';
-  }
-  const value = normalizeDictItemValue(itemEditorForm.value);
-  if (!value) {
-    return t('dictItems.valueRequired');
-  }
-  return '';
-}
-
-function validateItemDisplayOrder(): string {
-  const order = Number.parseInt(itemEditorForm.displayOrder, 10);
-  if (Number.isNaN(order)) {
-    return t('dictItems.displayOrderInvalid');
-  }
-  return '';
-}
-
-function applyTypeFieldErrors(): boolean {
-  typeFieldErrors.code = validateTypeCode();
-  typeFieldErrors.name = validateTypeName();
-  typeFieldErrors.displayOrder = validateTypeDisplayOrder();
-  return !typeFieldErrors.code && !typeFieldErrors.name && !typeFieldErrors.displayOrder;
-}
-
-function applyItemFieldErrors(): boolean {
-  itemFieldErrors.label = validateItemLabel();
-  itemFieldErrors.value = validateItemValue();
-  itemFieldErrors.displayOrder = validateItemDisplayOrder();
-  return !itemFieldErrors.label && !itemFieldErrors.value && !itemFieldErrors.displayOrder;
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -459,447 +225,13 @@ function tagStyleFromColor(color: string | null | undefined): Record<string, str
   }
   return undefined;
 }
-
-async function fetchAllDictTypes(): Promise<SettingsDictType[]> {
-  const pageLimit = 100;
-  const firstPage = await listSettingsTenantDictTypes(1, pageLimit);
-  const items = [...firstPage.items];
-  const totalPages = Math.ceil(firstPage.total / pageLimit);
-  for (let current = 2; current <= totalPages; current += 1) {
-    const nextPage = await listSettingsTenantDictTypes(current, pageLimit);
-    items.push(...nextPage.items);
-  }
-  return items;
-}
-
-async function fetchAllDictItems(dictTypeId: string): Promise<SettingsDictItem[]> {
-  const pageLimit = 100;
-  const firstPage = await listSettingsTenantDictItems(dictTypeId, 1, pageLimit);
-  const items = [...firstPage.items];
-  const totalPages = Math.ceil(firstPage.total / pageLimit);
-  for (let current = 2; current <= totalPages; current += 1) {
-    const nextPage = await listSettingsTenantDictItems(dictTypeId, current, pageLimit);
-    items.push(...nextPage.items);
-  }
-  return items;
-}
-
-async function load(): Promise<void> {
-  loading.value = true;
-  problem.value = undefined;
-  try {
-    allDictTypes.value = await fetchAllDictTypes();
-    if (selectedType.value) {
-      const refreshed = allDictTypes.value.find(item => item.id === selectedType.value!.id);
-      selectedType.value = refreshed;
-      if (refreshed) {
-        await loadItems(refreshed.id);
-      } else {
-        closeItems();
-      }
-    }
-    await nextTick(updateTableHeight);
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictTypes.loadFailed');
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function loadItems(dictTypeId: string): Promise<void> {
-  itemsLoading.value = true;
-  try {
-    allDictItems.value = await fetchAllDictItems(dictTypeId);
-    await nextTick(updateItemsTableHeight);
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictItems.loadFailed');
-  } finally {
-    itemsLoading.value = false;
-  }
-}
-
-function handleTypeSearch(params: Record<string, string | undefined>): void {
-  typeAppliedFilters.value = {
-    code: params.code ?? '',
-    name: params.name ?? '',
-    status: (params.status as TypeAppliedFilters['status']) ?? ''
-  };
-  resetTypePage();
-}
-
-function resetTypeSearch(): void {
-  typeAppliedFilters.value = { code: '', name: '', status: '' };
-  resetTypePage();
-}
-
-function handleItemSearch(params: Record<string, string | undefined>): void {
-  itemAppliedFilters.value = {
-    label: params.label ?? '',
-    value: params.value ?? '',
-    status: (params.status as ItemAppliedFilters['status']) ?? ''
-  };
-  resetItemPage();
-}
-
-function resetItemSearch(): void {
-  itemAppliedFilters.value = { label: '', value: '', status: '' };
-  resetItemPage();
-}
-
-async function openItems(dictType: SettingsDictType): Promise<void> {
-  selectedType.value = dictType;
-  problem.value = undefined;
-  itemAppliedFilters.value = { label: '', value: '', status: '' };
-  resetItemPage();
-  await loadItems(dictType.id);
-}
-
-function closeItems(): void {
-  selectedType.value = undefined;
-  allDictItems.value = [];
-}
-
-function openTypeCreate(): void {
-  typeEditorMode.value = 'create';
-  editingDictType.value = null;
-  typeEditorForm.code = '';
-  typeEditorForm.name = '';
-  typeEditorForm.description = '';
-  typeEditorForm.displayOrder = '0';
-  clearTypeFieldErrors();
-  typeEditorOpen.value = true;
-}
-
-function openTypeEdit(dictType: SettingsDictType): void {
-  if (changing.value || !dictType.isActive) {
-    return;
-  }
-  typeEditorMode.value = 'edit';
-  editingDictType.value = dictType;
-  typeEditorForm.code = dictType.code;
-  typeEditorForm.name = dictType.name;
-  typeEditorForm.description = dictType.description ?? '';
-  typeEditorForm.displayOrder = String(dictType.displayOrder);
-  clearTypeFieldErrors();
-  typeEditorOpen.value = true;
-}
-
-function onTypeCodeBlur(): void {
-  if (typeEditorMode.value !== 'create') {
-    return;
-  }
-  typeEditorForm.code = normalizeDictTypeCode(typeEditorForm.code);
-  typeFieldErrors.code = validateTypeCode();
-}
-
-async function submitTypeEditor(): Promise<void> {
-  if (changing.value) {
-    return;
-  }
-  if (typeEditorMode.value === 'create') {
-    typeEditorForm.code = normalizeDictTypeCode(typeEditorForm.code);
-  }
-  typeEditorForm.name = typeEditorForm.name.trim();
-  if (!applyTypeFieldErrors()) {
-    return;
-  }
-  if (typeEditorMode.value === 'create') {
-    await createDictType();
-    return;
-  }
-  await saveTypeEdit();
-}
-
-async function createDictType(): Promise<void> {
-  if (!canCreate.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await createSettingsTenantDictType(
-      typeEditorForm.code,
-      typeEditorForm.name,
-      typeEditorForm.description.trim() || null,
-      Number.parseInt(typeEditorForm.displayOrder, 10) || 0
-    );
-    typeEditorOpen.value = false;
-    ElMessage.success(t('dictTypes.createSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictTypes.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function saveTypeEdit(): Promise<void> {
-  const dictType = editingDictType.value;
-  if (!canUpdate.value || !dictType) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await updateSettingsTenantDictType(
-      dictType.id,
-      typeEditorForm.name,
-      typeEditorForm.description.trim() || null,
-      Number.parseInt(typeEditorForm.displayOrder, 10) || 0,
-      dictType.version
-    );
-    typeEditorOpen.value = false;
-    ElMessage.success(t('dictTypes.updateSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictTypes.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function disableDictType(dictType: SettingsDictType): Promise<void> {
-  if (changing.value || !dictType.isActive) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('dictTypes.confirmDisable', { name: dictType.code }),
-      t('dictTypes.disable'),
-      {
-        type: 'warning',
-        confirmButtonText: t('dictTypes.disable'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await disableSettingsTenantDictType(dictType.id);
-    ElMessage.success(t('dictTypes.disableSuccess'));
-    if (selectedType.value?.id === dictType.id) {
-      closeItems();
-    }
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = toProblem(error, 'dictTypes.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-// 硬删除已禁用的租户字典类型，二次确认后调用删除接口；删除成功后若当前选中类型被删则关闭字典项面板。
-async function deleteDictType(dictType: SettingsDictType): Promise<void> {
-  if (changing.value || dictType.isActive) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('dictTypes.confirmDelete', { name: dictType.code }),
-      t('dictTypes.delete'),
-      {
-        type: 'warning',
-        confirmButtonText: t('dictTypes.delete'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await deleteSettingsTenantDictType(dictType.id, dictType.version);
-    ElMessage.success(t('dictTypes.deleteSuccess'));
-    if (selectedType.value?.id === dictType.id) {
-      closeItems();
-    }
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = toProblem(error, 'dictTypes.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-function openItemCreate(): void {
-  if (!selectedType.value) {
-    return;
-  }
-  itemEditorMode.value = 'create';
-  editingDictItem.value = null;
-  itemEditorForm.label = '';
-  itemEditorForm.value = '';
-  itemEditorForm.color = '';
-  itemEditorForm.displayOrder = '0';
-  clearItemFieldErrors();
-  itemEditorOpen.value = true;
-}
-
-function openItemEdit(item: SettingsDictItem): void {
-  if (changing.value || !item.isActive) {
-    return;
-  }
-  itemEditorMode.value = 'edit';
-  editingDictItem.value = item;
-  itemEditorForm.label = item.label;
-  itemEditorForm.value = item.value;
-  itemEditorForm.color = item.color ?? '';
-  itemEditorForm.displayOrder = String(item.displayOrder);
-  clearItemFieldErrors();
-  itemEditorOpen.value = true;
-}
-
-async function submitItemEditor(): Promise<void> {
-  if (changing.value || !selectedType.value) {
-    return;
-  }
-  if (itemEditorMode.value === 'create') {
-    itemEditorForm.value = normalizeDictItemValue(itemEditorForm.value);
-  }
-  itemEditorForm.label = itemEditorForm.label.trim();
-  if (!applyItemFieldErrors()) {
-    return;
-  }
-  if (itemEditorMode.value === 'create') {
-    await createDictItem();
-    return;
-  }
-  await saveItemEdit();
-}
-
-async function createDictItem(): Promise<void> {
-  const dictType = selectedType.value;
-  if (!canCreate.value || !dictType) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await createSettingsTenantDictItem(
-      dictType.id,
-      itemEditorForm.label,
-      itemEditorForm.value,
-      itemEditorForm.color.trim() || null,
-      Number.parseInt(itemEditorForm.displayOrder, 10) || 0
-    );
-    itemEditorOpen.value = false;
-    ElMessage.success(t('dictItems.createSuccess'));
-    await loadItems(dictType.id);
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictItems.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function saveItemEdit(): Promise<void> {
-  const item = editingDictItem.value;
-  const dictType = selectedType.value;
-  if (!canUpdate.value || !item || !dictType) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await updateSettingsTenantDictItem(
-      item.id,
-      itemEditorForm.label,
-      itemEditorForm.color.trim() || null,
-      Number.parseInt(itemEditorForm.displayOrder, 10) || 0,
-      item.version
-    );
-    itemEditorOpen.value = false;
-    ElMessage.success(t('dictItems.updateSuccess'));
-    await loadItems(dictType.id);
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dictItems.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function disableDictItem(item: SettingsDictItem): Promise<void> {
-  const dictType = selectedType.value;
-  if (changing.value || !item.isActive || !dictType) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('dictItems.confirmDisable', { name: item.value }),
-      t('dictItems.disable'),
-      {
-        type: 'warning',
-        confirmButtonText: t('dictItems.disable'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await disableSettingsTenantDictItem(item.id);
-    ElMessage.success(t('dictItems.disableSuccess'));
-    await loadItems(dictType.id);
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = toProblem(error, 'dictItems.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-// 硬删除已禁用的租户字典项，二次确认后调用删除接口并刷新当前字典项列表。
-async function deleteDictItem(item: SettingsDictItem): Promise<void> {
-  const dictType = selectedType.value;
-  if (changing.value || item.isActive || !dictType) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('dictItems.confirmDelete', { name: item.value }),
-      t('dictItems.delete'),
-      {
-        type: 'warning',
-        confirmButtonText: t('dictItems.delete'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await deleteSettingsTenantDictItem(item.id, item.version);
-    ElMessage.success(t('dictItems.deleteSuccess'));
-    await loadItems(dictType.id);
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = toProblem(error, 'dictItems.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-function toProblem(
-  error: unknown,
-  fallbackKey:
-    | 'dictTypes.loadFailed'
-    | 'dictTypes.operationFailed'
-    | 'dictItems.loadFailed'
-    | 'dictItems.operationFailed'
-): FullNetProblemDetails {
-  return isFullNetProblemDetails(error)
-    ? error
-    : {
-        status: 500,
-        code: 'client.settings_dict_type_failed',
-        title: t(fallbackKey)
-      };
-}
 </script>
 
 <template>
-  <section class="tenant-dict-types-view art-page-stack art-full-height" :aria-busy="loading">
+  <section v-if="canRead" class="tenant-dict-types-view art-page-stack art-full-height" :aria-busy="loading">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('dictTypes.title') }}</h1>
 
-    <div v-if="problem" class="art-inline-alert" role="alert">
+    <div v-if="problem && !typeEditorOpen && !itemEditorOpen" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
@@ -930,7 +262,7 @@ function toProblem(
             :loading="loading"
             full-class="art-crud-table-main"
             layout="refresh,size,fullscreen,columns,settings"
-            @refresh="load"
+            @refresh="!changing && load()"
           >
             <template #left>
               <PermissionGate code="settings.tenant_dict_types.create">
@@ -939,6 +271,7 @@ function toProblem(
                   plain
                   :icon="Plus"
                   data-testid="tenant-dict-types-action-create"
+                  :disabled="busy"
                   @click="openTypeCreate"
                 >
                   {{ t('dictTypes.addDictType') }}
@@ -1037,12 +370,12 @@ function toProblem(
                 align="center"
               >
                 <template #default="{ row }">
-                  <ArtTableActionGroup>
+                  <ArtTableActionGroup @click.stop>
                     <ArtTableActionButton
                       type="view"
                       test-id="tenant-dict-types-action-manage-items"
                       :title="t('dictItems.manage')"
-                      :disabled="changing || itemsLoading"
+                      :disabled="changing || loading"
                       @click="openItems(row as SettingsDictType)"
                     />
                     <PermissionGate v-if="canUpdate" code="settings.tenant_dict_types.update">
@@ -1050,7 +383,7 @@ function toProblem(
                         type="edit"
                         test-id="tenant-dict-types-action-edit"
                         :title="t('dictTypes.edit')"
-                        :disabled="changing || !row.isActive"
+                        :disabled="busy || !row.isActive"
                         @click="openTypeEdit(row as SettingsDictType)"
                       />
                     </PermissionGate>
@@ -1059,8 +392,8 @@ function toProblem(
                         type="delete"
                         test-id="tenant-dict-types-action-disable"
                         :title="t('dictTypes.disable')"
-                        :disabled="changing"
-                        @click="disableDictType(row as SettingsDictType)"
+                        :disabled="busy"
+                        @click="changeType(row as SettingsDictType, 'disable')"
                       />
                     </PermissionGate>
                     <PermissionGate v-if="!row.isActive && canDelete" code="settings.tenant_dict_types.delete">
@@ -1068,8 +401,8 @@ function toProblem(
                         type="delete"
                         test-id="tenant-dict-types-action-delete"
                         :title="t('dictTypes.delete')"
-                        :disabled="changing"
-                        @click="deleteDictType(row as SettingsDictType)"
+                        :disabled="busy"
+                        @click="changeType(row as SettingsDictType, 'delete')"
                       />
                     </PermissionGate>
                   </ArtTableActionGroup>
@@ -1107,6 +440,7 @@ function toProblem(
               plain
               size="small"
               data-testid="dict-items-action-close"
+              :disabled="changing"
               @click="closeItems"
             >
               {{ t('dictItems.close') }}
@@ -1136,7 +470,7 @@ function toProblem(
             :loading="itemsLoading"
             full-class="art-crud-table-main"
             layout="refresh,size,columns,settings"
-            @refresh="selectedType && loadItems(selectedType.id)"
+            @refresh="!changing && selectedType && loadItems(selectedType.id)"
           >
             <template #left>
               <PermissionGate code="settings.tenant_dict_types.create">
@@ -1146,7 +480,7 @@ function toProblem(
                   :icon="Plus"
                   data-testid="dict-items-action-create"
                   @click="openItemCreate"
-                  :disabled="!selectedType"
+                  :disabled="busy || !selectedType"
                 >
                   {{ t('dictItems.addItem') }}
                 </el-button>
@@ -1264,7 +598,7 @@ function toProblem(
                         type="edit"
                         test-id="dict-items-action-edit"
                         :title="t('dictItems.edit')"
-                        :disabled="changing || !row.isActive"
+                        :disabled="busy || !row.isActive"
                         @click="openItemEdit(row as SettingsDictItem)"
                       />
                     </PermissionGate>
@@ -1273,8 +607,8 @@ function toProblem(
                         type="delete"
                         test-id="dict-items-action-disable"
                         :title="t('dictItems.disable')"
-                        :disabled="changing"
-                        @click="disableDictItem(row as SettingsDictItem)"
+                        :disabled="busy"
+                        @click="changeItem(row as SettingsDictItem, 'disable')"
                       />
                     </PermissionGate>
                     <PermissionGate v-if="!row.isActive && canDelete" code="settings.tenant_dict_types.delete">
@@ -1282,8 +616,8 @@ function toProblem(
                         type="delete"
                         test-id="dict-items-action-delete"
                         :title="t('dictItems.delete')"
-                        :disabled="changing"
-                        @click="deleteDictItem(row as SettingsDictItem)"
+                        :disabled="busy"
+                        @click="changeItem(row as SettingsDictItem, 'delete')"
                       />
                     </PermissionGate>
                   </ArtTableActionGroup>
@@ -1322,7 +656,9 @@ function toProblem(
       :show-confirm="typeEditorMode === 'create' ? canCreate : canUpdate"
       @confirm="submitTypeEditor"
     >
+      <div v-if="problem" class="art-inline-alert" role="alert">{{ problem.title }} <code translate="no">{{ problem.code }}</code></div>
       <el-form
+        :disabled="changing"
         ref="typeEditorFormRef"
         data-testid="tenant-dict-types-editor-form"
         :model="typeEditorForm"
@@ -1340,6 +676,7 @@ function toProblem(
             v-model="typeEditorForm.code"
             :placeholder="t('dictTypes.codePlaceholder')"
             @blur="onTypeCodeBlur"
+            :validate-event="false"
             @update:model-value="typeFieldErrors.code = validateTypeCode()"
           />
         </el-form-item>
@@ -1355,6 +692,7 @@ function toProblem(
           <el-input
             v-model="typeEditorForm.name"
             :placeholder="t('dictTypes.namePlaceholder')"
+            :validate-event="false"
             @update:model-value="typeFieldErrors.name = validateTypeName()"
           />
         </el-form-item>
@@ -1362,6 +700,7 @@ function toProblem(
         <el-form-item :label="t('dictTypes.descriptionLabel')">
           <el-input
             v-model="typeEditorForm.description"
+            maxlength="512"
             :placeholder="t('dictTypes.descriptionPlaceholder')"
             type="textarea"
             :rows="3"
@@ -1376,6 +715,7 @@ function toProblem(
           <el-input
             v-model="typeEditorForm.displayOrder"
             type="number"
+            :validate-event="false"
             @update:model-value="typeFieldErrors.displayOrder = validateTypeDisplayOrder()"
           />
         </el-form-item>
@@ -1392,7 +732,9 @@ function toProblem(
       :show-confirm="itemEditorMode === 'create' ? canCreate : canUpdate"
       @confirm="submitItemEditor"
     >
+      <div v-if="problem" class="art-inline-alert" role="alert">{{ problem.title }} <code translate="no">{{ problem.code }}</code></div>
       <el-form
+        :disabled="changing"
         ref="itemEditorFormRef"
         data-testid="dict-items-editor-form"
         :model="itemEditorForm"
@@ -1409,6 +751,7 @@ function toProblem(
           <el-input
             v-model="itemEditorForm.label"
             :placeholder="t('dictItems.labelPlaceholder')"
+            :validate-event="false"
             @update:model-value="itemFieldErrors.label = validateItemLabel()"
           />
         </el-form-item>
@@ -1422,6 +765,7 @@ function toProblem(
           <el-input
             v-model="itemEditorForm.value"
             :placeholder="t('dictItems.valuePlaceholder')"
+            :validate-event="false"
             @update:model-value="itemFieldErrors.value = validateItemValue()"
           />
         </el-form-item>
@@ -1432,6 +776,7 @@ function toProblem(
         <el-form-item :label="t('dictItems.color')">
           <el-input
             v-model="itemEditorForm.color"
+            maxlength="32"
             :placeholder="t('dictItems.colorPlaceholder')"
           />
         </el-form-item>
@@ -1443,6 +788,7 @@ function toProblem(
           <el-input
             v-model="itemEditorForm.displayOrder"
             type="number"
+            :validate-event="false"
             @update:model-value="itemFieldErrors.displayOrder = validateItemDisplayOrder()"
           />
         </el-form-item>
@@ -1502,6 +848,14 @@ function toProblem(
   padding-top: 8px;
 }
 
+/* 自定义校验提示可换行，窄屏下保留下一字段的完整输入区域。 */
+.tenant-dict-types-editor-form :deep(.el-form-item__error),
+.dict-items-editor-form :deep(.el-form-item__error) {
+  position: static;
+  flex-basis: 100%;
+  line-height: 1.4;
+}
+
 .art-sr-heading {
   position: absolute;
   width: 1px;
@@ -1518,6 +872,9 @@ function toProblem(
 @media (max-width: 1100px) {
   .tenant-dict-types-view__split {
     grid-template-columns: minmax(0, 1fr);
+    /* 与宿主字典保持同一窄屏布局，给主从表各自留出操作空间。 */
+    grid-auto-rows: minmax(38rem, 100%);
+    overflow-y: auto;
   }
 }
 </style>

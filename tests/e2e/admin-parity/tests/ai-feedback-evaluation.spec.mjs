@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const sample = { languageTag: 'zh-CN', question: '人工改写问题', expectedAnswer: '人工改写参考答案', evidence: '人工改写公开依据', shouldRefuse: false };
@@ -7,7 +8,7 @@ async function setup(page, allowed = true) {
   const prepares = [], admissions = [];
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'evaluation-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'evaluation-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: id(1), username: 'evaluation-test', displayName: '评估测试', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.chat.sessions.read', 'ai.knowledge_answer_feedback.review_read', ...(allowed ? ['ai.knowledge_answer_feedback.evaluation_prepare', 'ai.knowledge_answer_feedback.evaluation_admit'] : [])],
     sessionId: id(2), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));

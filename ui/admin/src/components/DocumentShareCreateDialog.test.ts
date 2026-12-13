@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { createShareSession } from '../test/document-share-fixtures';
+import { createShareSession, shareDocument } from '../test/document-share-fixtures';
 import DocumentShareCreateDialog from './DocumentShareCreateDialog.vue';
 
 describe('DocumentShareCreateDialog', () => {
@@ -9,11 +9,7 @@ describe('DocumentShareCreateDialog', () => {
     const wrapper = mount(DocumentShareCreateDialog, {
       props: {
         open: true,
-        presetDocument: {
-          id: '0198f36e-f7a7-7c52-9cbb-774e67411205',
-          title: 'Demo',
-          documentNo: 'DOC-1'
-        }
+        presetDocument: shareDocument
       },
       global: { plugins: [pinia] },
       attachTo: document.body

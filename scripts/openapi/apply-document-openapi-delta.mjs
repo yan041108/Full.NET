@@ -233,9 +233,10 @@ async function main() {
       },
       maxAccessCount: { ...int32, type: ['null', 'integer', 'string'] },
       password: { type: ['null', 'string'] },
+      requestKey: { format: 'uuid', type: 'string' },
       validDays: int32
     },
-    required: ['documentIds', 'validDays'],
+    required: ['documentIds', 'validDays', 'requestKey'],
     type: 'object'
   };
 

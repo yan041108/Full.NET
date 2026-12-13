@@ -52,6 +52,22 @@ it('转换能力关闭时不能从缺失结果绕过服务端能力门禁', asyn
   vi.mocked(api.getDocumentPreviewCapabilities).mockResolvedValue({ enabled: false, allowedMimeTypes: [], maxInputBytes: 1024, maxAttempts: 3, providerKey: 'disabled' });
   await setup(); await state().openPdf(source); state().openRegenerate(source); expect(state().editorOpen).toBe(false);
 });
+it('重试回执即使版本一致也不能更换源文件', async () => {
+  const failed = { ...source, statusKey: 'failed' };
+  vi.mocked(api.listDocumentPreviewTasks).mockResolvedValue({ items: [failed], page: 1, pageSize: 20, total: 1 });
+  vi.mocked(api.retryDocumentPreviewTask).mockResolvedValue({ ...created, sourceFileId: created.id });
+  await setup([read, 'document.host_preview_tasks.retry']); await state().retryTask(failed);
+  expect(state().receipt?.outcome).toBe('unconfirmed'); expect(state().selectedTask).toBeUndefined();
+  expect(api.getDocumentPreviewTask).not.toHaveBeenCalled();
+});
+it('详情确认结果已释放后，旧列表不能重新打开 PDF', async () => {
+  vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...source, outputAvailabilityKey: 'released' });
+  await setup();
+  const panel = wrapper!.vm as unknown as { openDetail(id: string): Promise<void>; detailVisible: boolean; load(): Promise<boolean> };
+  await panel.openDetail(source.id); panel.detailVisible = false; await panel.load(); await flushPromises();
+  await state().openPdf(source); expect(api.openDocumentPreviewTaskContent).not.toHaveBeenCalled();
+  expect(wrapper!.get('[data-testid="document-result-unavailable"]').text()).toContain('已释放');
+});
 it('独立重试权限可创建新任务，未知结果必须明确核对且确认不自动重发', async () => {
   const failed = { ...source, statusKey: 'failed' }; vi.mocked(api.listDocumentPreviewTasks).mockResolvedValue({ items: [failed], page: 1, pageSize: 20, total: 1 });
   vi.mocked(api.retryDocumentPreviewTask).mockRejectedValueOnce(new Error('lost')).mockResolvedValue(created);

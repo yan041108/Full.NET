@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
-import { ElAlert, ElButton, ElCard, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElPopconfirm, ElSelect, ElSwitch } from 'element-plus';
+import { ElAlert, ElButton, ElCard, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElMessageBox, ElSelect, ElSwitch } from 'element-plus';
 import { isFullNetProblemDetails, validateSavedQueryConfiguration, type FullNetProblemDetails, type SavedQueryConfiguration,
   type SavedQueryDefinition, type SavedQueryDetail, type SavedQuerySummary } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
@@ -18,16 +18,18 @@ const schema = ref<SavedQueryDefinition>(), selectedId = ref<string>(), selected
 const name = ref(''), sortBy = ref('id'), descending = ref(false), visibleColumns = ref<string[]>([]);
 const filterValues = reactive<Record<string, string>>(Object.create(null) as Record<string, string>);
 const problem = ref<FullNetProblemDetails>(), unavailable = ref(false), reloadRequired = ref(false), loading = ref(false), busy = ref(false);
-const defaultVersion = ref(0), hasDefault = ref(false), defaultUnavailable = ref(false);
-const mine = reactive({ items: [] as SavedQuerySummary[], cursors: [''], index: 0, next: null as string | null });
-const shared = reactive({ items: [] as SavedQuerySummary[], cursors: [''], index: 0, next: null as string | null });
+const readbackFailed = ref(false);
+const defaultVersion = ref(0), defaultId = ref<string>(), defaultUnavailable = ref(false);
+const confirmingDelete = ref(false);
+const mine = reactive({ items: [] as SavedQuerySummary[], cursors: [''], next: null as string | null });
+const shared = reactive({ items: [] as SavedQuerySummary[], cursors: [''], next: null as string | null });
 let template = props.defaults(), generation = 0, selectionVersion = 0, requests = new AbortController();
 const identity = () => [session.currentUser?.id, session.currentUser?.tenantId, session.currentUser?.sessionId, session.currentUser?.permissions.join('|')].join('|');
-const eligible = () => active.value && props.active && !session.switching && session.can(props.businessPermission)
+const eligible = () => active.value && props.active && !session.switching && !session.currentUser?.passwordChangeRequired && session.can(props.businessPermission)
   && !!session.currentUser?.permissions.includes('settings.query_schemes.read');
-const owner = computed(() => selected.value?.ownerUserId === session.currentUser?.id);
-const blocked = computed(() => !!props.disabled || loading.value || busy.value || unavailable.value || !eligible());
-const canChange = (code: string) => !blocked.value && !reloadRequired.value && session.can(`settings.query_schemes.${code}`);
+const owner = computed(() => !!selected.value && selected.value.ownerUserId === session.currentUser?.id);
+const blocked = computed(() => !!props.disabled || loading.value || busy.value || confirmingDelete.value || reloadRequired.value || unavailable.value || !eligible());
+const canChange = (code: string) => !blocked.value && session.can(`settings.query_schemes.${code}`);
 const selectedOutsidePage = computed(() => selected.value && ![...mine.items, ...shared.items].some(item => item.id === selected.value?.id) ? selected.value : undefined);
 
 function resetDraft(configuration = props.defaults()) {
@@ -51,24 +53,33 @@ function fail(error: unknown) {
   problem.value = isFullNetProblemDetails(error) ? error : { status: 500, code: 'client.query_scheme_failed', title: t('querySchemes.failed') };
 }
 function reset() {
+  if (confirmingDelete.value) { confirmingDelete.value = false; ElMessageBox.close(); }
   generation++; selectionVersion++; requests.abort(); requests = new AbortController(); schema.value = undefined;
-  selected.value = undefined; selectedId.value = undefined; name.value = ''; problem.value = undefined; reloadRequired.value = false;
-  loading.value = false; busy.value = false; unavailable.value = false; defaultVersion.value = 0; hasDefault.value = false; defaultUnavailable.value = false;
-  for (const source of [mine, shared]) { source.items = []; source.cursors = ['']; source.index = 0; source.next = null; }
+  selected.value = undefined; selectedId.value = undefined; name.value = ''; problem.value = undefined; reloadRequired.value = false; readbackFailed.value = false;
+  loading.value = false; busy.value = false; unavailable.value = false; defaultVersion.value = 0; defaultId.value = undefined; defaultUnavailable.value = false;
+  for (const source of [mine, shared]) { source.items = []; source.cursors = ['']; source.next = null; }
   resetDraft();
 }
-async function readList(isShared: boolean) {
+async function readList(isShared: boolean, target?: string[]) {
   const source = isShared ? shared : mine, current = generation;
-  const page = await listQuerySchemes(props.gridKey, isShared, source.cursors[source.index] || undefined, requests.signal);
+  const cursors = target ?? source.cursors;
+  const page = await listQuerySchemes(props.gridKey, isShared, cursors.at(-1) || undefined, requests.signal);
   if (current !== generation || !eligible()) return;
   if (!isShared && page.items.some(item => item.ownerUserId !== session.currentUser?.id)
     || isShared && page.items.some(item => !item.isShared || item.ownerUserId === session.currentUser?.id)) throw new TypeError('client.query_scheme_owner_mismatch');
-  source.items = page.items; source.next = page.nextCursor;
+  // 只有通过校验的新页才会推进游标。请求失败或服务端重复返回旧游标时保留当前列表和退回路径。
+  if (page.nextCursor && cursors.includes(page.nextCursor)) throw new TypeError('client.query_scheme_cursor_cycle');
+  source.items = page.items;
+  source.next = page.nextCursor;
+  source.cursors = cursors;
 }
 async function readDefault() {
   const current = generation, value = await getDefaultQueryScheme(props.gridKey, requests.signal);
   if (current !== generation || !eligible()) return undefined;
-  defaultVersion.value = value.version; hasDefault.value = value.scheme !== null; defaultUnavailable.value = value.isUnavailable;
+  if (value.scheme) checkDetail(value.scheme);
+  defaultVersion.value = value.version;
+  defaultId.value = value.scheme?.summary.id;
+  defaultUnavailable.value = value.isUnavailable;
   return value;
 }
 async function initialize() {
@@ -87,17 +98,35 @@ async function initialize() {
   } catch (error) { if (current === generation) { unavailable.value = true; fail(error); } }
   finally { if (current === generation) { loading.value = false; emit('ready'); } }
 }
+/** 先校验完整详情再替换草稿，避免错误回执切换编辑目标或带入未授权字段。 */
+function checkDetail(detail: SavedQueryDetail) {
+  const { summary, configuration: value } = detail;
+  if (summary.ownerUserId !== session.currentUser?.id && (!session.currentUser?.tenantId || !summary.isShared))
+    throw new TypeError('client.query_scheme_owner_mismatch');
+  if (!summary.isCompatible && value === null) return undefined;
+  if (!schema.value || !summary.isCompatible || !value || summary.schemaVersion !== schema.value.schemaVersion)
+    throw new TypeError('client.query_scheme_schema_mismatch');
+  return validateSavedQueryConfiguration(schema.value, value);
+}
+
+/** 服务端按字段键和列顺序规范化，比较实际配置时忽略序列化属性顺序。 */
+function configurationKey(value: SavedQueryConfiguration) {
+  return JSON.stringify([value.sortBy, value.descending,
+    value.filters.map(filter => [filter.fieldKey, filter.operatorKey, filter.value]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
+    value.columns.map(column => [column.columnKey, column.order, column.visible, column.width, column.fixed])]);
+}
+
 function acceptDetail(detail: SavedQueryDetail) {
-  if (detail.summary.isCompatible && detail.summary.schemaVersion !== schema.value?.schemaVersion) throw new TypeError('client.query_scheme_schema_mismatch');
-  selected.value = detail.summary; selectedId.value = detail.summary.id; name.value = detail.summary.name; reloadRequired.value = false;
-  resetDraft(detail.configuration ?? props.defaults());
+  const verified = checkDetail(detail);
+  selected.value = detail.summary; selectedId.value = detail.summary.id; name.value = detail.summary.name;
+  resetDraft(verified ?? props.defaults());
   if (detail.summary.isCompatible && detail.configuration) emit('apply', configuration());
 }
 async function choose(id?: string) {
-  if (blocked.value) return;
+  if (blocked.value) { selectedId.value = selected.value?.id; return; }
   const current = generation, version = ++selectionVersion; loading.value = true; problem.value = undefined;
   try {
-    if (!id) { selected.value = undefined; selectedId.value = undefined; name.value = ''; reloadRequired.value = false; resetDraft(); emit('apply', configuration()); return; }
+    if (!id) { selected.value = undefined; selectedId.value = undefined; name.value = ''; resetDraft(); emit('apply', configuration()); return; }
     const detail = await getQueryScheme(props.gridKey, id, requests.signal);
     if (current === generation && version === selectionVersion && eligible()) {
       if (detail.summary.id !== id) throw new TypeError('client.query_scheme_target_mismatch');
@@ -107,66 +136,105 @@ async function choose(id?: string) {
   finally { if (current === generation && version === selectionVersion) loading.value = false; }
 }
 function apply() {
-  if (blocked.value || reloadRequired.value || selected.value?.isCompatible === false) return;
+  if (blocked.value || selected.value?.isCompatible === false) return;
   try { problem.value = undefined; emit('apply', configuration()); } catch (error) { fail(error); }
 }
 async function mutation(action: () => Promise<void>) {
-  if (blocked.value || reloadRequired.value) return;
+  if (blocked.value) return;
   const current = generation; busy.value = true; problem.value = undefined;
+  let written = false;
   try {
     await action(); if (current !== generation || !eligible()) return;
+    written = true;
     await Promise.all([readList(false), session.currentUser?.tenantId ? readList(true) : Promise.resolve(), readDefault()]);
     if (current === generation && eligible()) showSuccess(t('querySchemes.saved'));
   } catch (error) {
     if (current !== generation) return; fail(error);
-    // 超时/未知结果或版本冲突必须先显式重读，保留输入但不能直接重放写入。
-    reloadRequired.value = !isFullNetProblemDetails(error) || error.status === 409 || (error.status ?? 500) >= 500;
+    // 写入后即使只有回读失败，也不能把已提交的动作当作可安全重试的写入。
+    readbackFailed.value = written;
+    reloadRequired.value = written || !isFullNetProblemDetails(error) || [404, 408, 409].includes(error.status) || error.status >= 500;
   } finally { if (current === generation) busy.value = false; }
 }
 async function save(copy: boolean) {
   if (!canChange(copy ? 'create' : 'update') || !copy && !owner.value) return;
   let value: SavedQueryConfiguration; try { value = configuration(); } catch (error) { fail(error); return; }
   if (!name.value.trim()) { problem.value = { status: 400, code: 'client.query_scheme_name_required', title: t('querySchemes.nameRequired') }; return; }
-  const current = generation;
+  const current = generation, original = copy ? undefined : selected.value;
+  const body = { name: name.value.trim(), schemaVersion: schema.value!.schemaVersion, configuration: value, version: original?.version ?? 0 };
   await mutation(async () => {
-    const detail = await saveQueryScheme(props.gridKey, copy ? undefined : selected.value!.id,
-      { name: name.value.trim(), schemaVersion: schema.value!.schemaVersion, configuration: value, version: copy ? 0 : selected.value!.version }, requests.signal);
-    if (current === generation && eligible()) acceptDetail(detail);
+    const detail = await saveQueryScheme(props.gridKey, original?.id, body, requests.signal);
+    if (current !== generation || !eligible()) return;
+    const result = detail.summary;
+    const saved = checkDetail(detail);
+    if (!saved || result.ownerUserId !== session.currentUser?.id || result.name !== body.name
+      || result.version !== body.version + 1 || result.isShared !== (original?.isShared ?? false)
+      || (original ? result.id !== original.id : result.id === selected.value?.id || mine.items.some(item => item.id === result.id))
+      || configurationKey(saved) !== configurationKey(value)) throw new TypeError('client.query_scheme_save_mismatch');
+    acceptDetail(detail);
   });
 }
 async function sharing() {
-  if (!canChange('share') || !owner.value || !session.currentUser?.tenantId) return;
+  const original = selected.value;
+  if (!canChange('share') || !owner.value || !session.currentUser?.tenantId || !original || (!original.isShared && !original.isCompatible)) return;
   const current = generation;
   await mutation(async () => {
-    const detail = await shareQueryScheme(props.gridKey, selected.value!.id, !selected.value!.isShared, selected.value!.version, requests.signal);
-    if (current === generation && eligible()) { selected.value = detail.summary; selectedId.value = detail.summary.id; }
+    const detail = await shareQueryScheme(props.gridKey, original.id, !original.isShared, original.version, requests.signal);
+    if (current !== generation || !eligible()) return;
+    checkDetail(detail);
+    const result = detail.summary;
+    if (result.id !== original.id || result.ownerUserId !== original.ownerUserId || result.isShared === original.isShared
+      || result.version !== original.version + 1 || result.name !== original.name || result.schemaVersion !== original.schemaVersion
+      || result.isCompatible !== original.isCompatible) throw new TypeError('client.query_scheme_share_mismatch');
+    selected.value = result;
   });
 }
 async function remove() {
-  if (!canChange('delete') || !owner.value) return;
+  const target = selected.value;
+  if (!canChange('delete') || !owner.value || !target) return;
   const current = generation;
+  confirmingDelete.value = true;
+  try {
+    await ElMessageBox.confirm(t('querySchemes.confirmDelete', { name: target.name, version: target.version }),
+      t('querySchemes.delete'), { type: 'warning' });
+  } catch (error) {
+    if (current === generation && error !== 'cancel' && error !== 'close') fail(error);
+    return;
+  } finally {
+    if (current === generation) confirmingDelete.value = false;
+  }
+  if (current !== generation || target !== selected.value || !canChange('delete') || !owner.value) return;
   await mutation(async () => {
-    await deleteQueryScheme(props.gridKey, selected.value!.id, selected.value!.version, requests.signal);
+    await deleteQueryScheme(props.gridKey, target.id, target.version, requests.signal);
     if (current === generation && eligible()) { selected.value = undefined; selectedId.value = undefined; name.value = ''; resetDraft(); emit('apply', configuration()); }
   });
 }
 async function setDefault(clear: boolean) {
-  if (!canChange('set_default') || !clear && (!selected.value || !selected.value.isCompatible)) return;
-  const current = generation;
+  const target = clear ? undefined : selected.value;
+  if (!canChange('set_default') || (clear ? !defaultId.value && !defaultUnavailable.value : !target?.isCompatible)) return;
+  const current = generation, version = defaultVersion.value;
+  const changed = defaultUnavailable.value || defaultId.value !== target?.id;
   await mutation(async () => {
-    const value = await setDefaultQueryScheme(props.gridKey, clear ? null : selected.value!.id, defaultVersion.value, requests.signal);
+    const value = await setDefaultQueryScheme(props.gridKey, target?.id ?? null, version, requests.signal);
     if (current !== generation || !eligible()) return;
-    defaultVersion.value = value.version; defaultUnavailable.value = value.isUnavailable; hasDefault.value = value.scheme !== null;
-    if (value.scheme) acceptDetail(value.scheme);
+    const result = value.scheme?.summary;
+    if (value.scheme) checkDetail(value.scheme);
+    if (value.isUnavailable || value.version !== version + Number(changed) || result?.id !== target?.id
+      || result?.ownerUserId !== target?.ownerUserId || result?.version !== target?.version)
+      throw new TypeError('client.query_scheme_default_mismatch');
+    // 个人默认只指向已保存版本，不能把返回的存储内容覆盖到用户正在输入的表单。
+    defaultVersion.value = value.version;
+    defaultUnavailable.value = false;
+    defaultId.value = result?.id;
   });
 }
 async function turn(isShared: boolean, forward: boolean) {
   if (blocked.value) return;
   const source = isShared ? shared : mine;
-  if (forward ? !source.next : source.index === 0) return;
-  if (forward) { source.cursors = [...source.cursors.slice(0, source.index + 1), source.next!]; source.index++; } else source.index--;
+  if (forward ? !source.next : source.cursors.length === 1) return;
+  const target = forward ? [...source.cursors, source.next!] : source.cursors.slice(0, -1);
   const current = generation; loading.value = true;
-  try { await readList(isShared); } catch (error) { if (current === generation) fail(error); }
+  problem.value = undefined;
+  try { await readList(isShared, target); } catch (error) { if (current === generation) fail(error); }
   finally { if (current === generation) loading.value = false; }
 }
 function reload() { if (props.disabled || busy.value) return; reset(); void initialize(); }
@@ -178,9 +246,9 @@ onDeactivated(() => { active.value = false; });
 
 <template>
   <ElCard v-if="eligible()" shadow="never" class="query-scheme-panel" data-testid="query-scheme-panel">
-    <template #header><div class="scheme-heading"><span>{{ t('querySchemes.title') }}</span><ElButton :disabled="disabled || busy" :loading="loading" data-testid="query-scheme-refresh" @click="reload">{{ t('common.refresh') }}</ElButton></div></template>
+    <template #header><div class="scheme-heading"><span>{{ t('querySchemes.title') }}</span><ElButton :disabled="disabled || busy || confirmingDelete" :loading="loading" data-testid="query-scheme-refresh" @click="reload">{{ t('common.refresh') }}</ElButton></div></template>
     <ElAlert v-if="problem" type="error" :closable="false" :title="problem.detail ?? problem.title ?? t('querySchemes.failed')" />
-    <ElAlert v-if="reloadRequired" type="warning" :closable="false" :title="t('querySchemes.reloadRequired')" />
+    <ElAlert v-if="reloadRequired" type="warning" :closable="false" :title="t(readbackFailed ? 'querySchemes.readbackFailed' : 'querySchemes.reloadRequired')" />
     <ElAlert v-if="defaultUnavailable" type="warning" :closable="false" :title="t('querySchemes.defaultUnavailable')" />
     <ElAlert v-if="selected?.isCompatible === false" type="warning" :closable="false" :title="t('querySchemes.incompatible')" />
     <ElForm v-if="schema" label-position="top" @submit.prevent="apply">
@@ -199,17 +267,18 @@ onDeactivated(() => { active.value = false; });
       </div>
       <ElFormItem :label="t('querySchemes.columns')"><ElCheckboxGroup v-model="visibleColumns" :disabled="blocked" :aria-label="t('querySchemes.columns')"><ElCheckbox v-for="key in schema.columnKeys" :key="key" :value="key">{{ fieldLabel(key) }}</ElCheckbox></ElCheckboxGroup></ElFormItem>
       <div class="scheme-actions">
-        <ElButton type="primary" :disabled="blocked || reloadRequired || selected?.isCompatible === false" data-testid="query-scheme-apply" @click="apply">{{ t('querySchemes.apply') }}</ElButton>
+        <ElButton type="primary" :disabled="blocked || selected?.isCompatible === false" data-testid="query-scheme-apply" @click="apply">{{ t('querySchemes.apply') }}</ElButton>
         <ElButton v-if="session.can('settings.query_schemes.create')" :disabled="!canChange('create')" data-testid="query-scheme-save-new" @click="save(true)">{{ t('querySchemes.saveNew') }}</ElButton>
         <ElButton v-if="owner && session.can('settings.query_schemes.update')" :disabled="!canChange('update')" data-testid="query-scheme-update" @click="save(false)">{{ t(selected?.isCompatible === false ? 'querySchemes.repair' : 'querySchemes.update') }}</ElButton>
         <ElButton v-if="selected && session.can('settings.query_schemes.set_default')" :disabled="!canChange('set_default') || !selected.isCompatible" data-testid="query-scheme-set-default" @click="setDefault(false)">{{ t('querySchemes.setDefault') }}</ElButton>
-        <ElButton v-if="(hasDefault || defaultUnavailable) && session.can('settings.query_schemes.set_default')" :disabled="!canChange('set_default')" data-testid="query-scheme-clear-default" @click="setDefault(true)">{{ t('querySchemes.clearDefault') }}</ElButton>
+        <ElButton v-if="(defaultId || defaultUnavailable) && session.can('settings.query_schemes.set_default')" :disabled="!canChange('set_default')" data-testid="query-scheme-clear-default" @click="setDefault(true)">{{ t('querySchemes.clearDefault') }}</ElButton>
         <ElButton v-if="owner && session.currentUser?.tenantId && session.can('settings.query_schemes.share')" :disabled="!canChange('share') || !selected?.isCompatible && !selected?.isShared" data-testid="query-scheme-share" @click="sharing">{{ t(selected?.isShared ? 'querySchemes.unshare' : 'querySchemes.share') }}</ElButton>
-        <ElPopconfirm v-if="owner && session.can('settings.query_schemes.delete')" :title="t('querySchemes.confirmDelete')" @confirm="remove"><template #reference><ElButton type="danger" plain class="scheme-delete" :disabled="!canChange('delete')" data-testid="query-scheme-delete">{{ t('querySchemes.delete') }}</ElButton></template></ElPopconfirm>
+        <ElButton v-if="owner && session.can('settings.query_schemes.delete')" type="danger" plain class="scheme-delete"
+          :disabled="!canChange('delete')" data-testid="query-scheme-delete" @click="remove">{{ t('querySchemes.delete') }}</ElButton>
       </div>
       <div class="scheme-pages">
-        <span>{{ t('querySchemes.mine') }}</span><ElButton :disabled="blocked || mine.index === 0" data-testid="query-scheme-mine-previous" @click="turn(false, false)">{{ t('taskCenter.previous') }}</ElButton><ElButton :disabled="blocked || !mine.next" data-testid="query-scheme-mine-next" @click="turn(false, true)">{{ t('taskCenter.next') }}</ElButton>
-        <template v-if="session.currentUser?.tenantId"><span>{{ t('querySchemes.shared') }}</span><ElButton :disabled="blocked || shared.index === 0" data-testid="query-scheme-shared-previous" @click="turn(true, false)">{{ t('taskCenter.previous') }}</ElButton><ElButton :disabled="blocked || !shared.next" data-testid="query-scheme-shared-next" @click="turn(true, true)">{{ t('taskCenter.next') }}</ElButton></template>
+        <span>{{ t('querySchemes.mine') }}</span><ElButton :disabled="blocked || mine.cursors.length === 1" data-testid="query-scheme-mine-previous" @click="turn(false, false)">{{ t('taskCenter.previous') }}</ElButton><ElButton :disabled="blocked || !mine.next" data-testid="query-scheme-mine-next" @click="turn(false, true)">{{ t('taskCenter.next') }}</ElButton>
+        <template v-if="session.currentUser?.tenantId"><span>{{ t('querySchemes.shared') }}</span><ElButton :disabled="blocked || shared.cursors.length === 1" data-testid="query-scheme-shared-previous" @click="turn(true, false)">{{ t('taskCenter.previous') }}</ElButton><ElButton :disabled="blocked || !shared.next" data-testid="query-scheme-shared-next" @click="turn(true, true)">{{ t('taskCenter.next') }}</ElButton></template>
       </div>
     </ElForm>
   </ElCard>

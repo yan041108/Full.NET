@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElCheckbox,
-  ElDatePicker,
   ElInput,
-  ElMessage,
-  ElMessageBox,
   ElOption,
   ElPagination,
   ElSelect,
@@ -26,10 +23,13 @@ import {
 } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
+import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
+import { useHostManagement } from '../composables/useHostManagement';
 import PermissionGate from '../components/PermissionGate.vue';
 import {
   batchPauseHostJobSchedules,
   batchResumeHostJobSchedules,
+  type ListHostJobSchedulesParams,
   createHostJobSchedule,
   deleteHostJobSchedule,
   listHostJobScheduleDefinitionOptions,
@@ -56,6 +56,8 @@ const IANA_TIME_ZONES = [
 const session = useSessionStore();
 const { t, locale } = useAdminI18n();
 const definitionOptions = ref<HostJobScheduleDefinitionOption[]>([]);
+const definitionsLoading = ref(false);
+const definitionsUnavailable = ref(false);
 const schedules = ref<HostJobSchedule[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
@@ -63,6 +65,7 @@ const total = ref(0);
 const filterSearch = ref('');
 const filterEnabled = ref<'all' | 'enabled' | 'paused'>('all');
 const filterTriggerKind = ref('');
+let appliedFilters: Pick<ListHostJobSchedulesParams, 'search' | 'isEnabled' | 'triggerKind'> = {};
 const jobDefinitionId = ref('');
 const triggerKind = ref<string>(JOB_TRIGGER_KINDS.cron);
 const cronExpression = ref('0 9 * * *');
@@ -85,131 +88,174 @@ const cronDescriptionKeys = new Set<MessageKey>([
   'jobs.cron.macro.yearly'
 ]);
 const loading = ref(false);
-const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
-const editingId = ref<string>();
+const editing = ref<HostJobSchedule>();
+const editingId = computed(() => editing.value?.id);
+const editConflict = ref(false);
 const canCreate = computed(() => session.can('jobs.schedules.create'));
 const canUpdate = computed(() => session.can('jobs.schedules.update'));
 const canPause = computed(() => session.can('jobs.schedules.pause'));
 const canResume = computed(() => session.can('jobs.schedules.resume'));
 const canDelete = computed(() => session.can('jobs.schedules.delete'));
-const canBatchPause = computed(() => session.can('jobs.schedules.pause'));
-const canBatchResume = computed(() => session.can('jobs.schedules.resume'));
-const showBatchActions = computed(() => canBatchPause.value || canBatchResume.value);
+const showBatchActions = computed(() => canPause.value || canResume.value);
 const selectedSchedules = ref<HostJobSchedule[]>([]);
 const hasSelectedSchedules = computed(() => selectedSchedules.value.length > 0);
 const showForm = computed(() =>
   editingId.value ? canUpdate.value : canCreate.value
 );
 const isCron = computed(() => triggerKind.value === JOB_TRIGGER_KINDS.cron);
+// 一次性触发器仅允许补跑一次。切回 Cron 时保留原来的策略选择。
+const activeMisfirePolicy = computed({
+  get: () => isCron.value ? misfirePolicy.value : JOB_MISFIRE_POLICIES.fireOnce,
+  set: (value: string) => { if (isCron.value) misfirePolicy.value = value; }
+});
 const misfirePolicyLabel = computed(() => ({
   [JOB_MISFIRE_POLICIES.skip]: t('hostJobSchedules.misfireSkip'),
   [JOB_MISFIRE_POLICIES.fireOnce]: t('hostJobSchedules.misfireFireOnce')
 }));
 
-onMounted(load);
+const { canRead, changing, begin, beginList, change, confirmation, confirmChange } = useHostManagement(
+  'jobs.schedules.read', resetView, reload, error => {
+    problem.value = toProblem(error);
+    if (editing.value && problem.value.code === 'jobs.schedule_concurrency_conflict') editConflict.value = true;
+  }
+);
+const busy = computed(() => loading.value || changing.value || !!confirmation.value);
+let listRequest: ReturnType<typeof begin>;
+let definitionsRequest: ReturnType<typeof begin>;
+let previewRequest: ReturnType<typeof begin>;
 
-watch([cronExpression, timeZoneId, triggerKind], () => {
-  void refreshCronPreview();
-});
+function resetView(): void {
+  loading.value = false;
+  problem.value = undefined;
+  schedules.value = [];
+  selectedSchedules.value = [];
+  definitionOptions.value = [];
+  definitionsLoading.value = definitionsUnavailable.value = false;
+  appliedFilters = {};
+  page.value = 1;
+  total.value = 0;
+  filterSearch.value = '';
+  filterEnabled.value = 'all';
+  filterTriggerKind.value = '';
+  cancelEdit();
+}
+
+// 创建所需的定义目录独立于计划列表。目录慢或不可用时，已有计划仍可按权限维护。
+async function loadDefinitions(): Promise<void> {
+  const request = begin('jobs.schedules.create');
+  if (!request) return;
+  definitionsRequest?.cancel();
+  definitionsRequest = request;
+  definitionsLoading.value = true;
+  definitionsUnavailable.value = false;
+  try {
+    const options = await listHostJobScheduleDefinitionOptions(request.signal);
+    if (!request.current()) return;
+    definitionOptions.value = options;
+    if (!editing.value && !options.some(option => option.id === jobDefinitionId.value)) {
+      jobDefinitionId.value = options[0]?.id ?? '';
+    }
+  } catch {
+    if (!request.current()) return;
+    definitionsUnavailable.value = true;
+    definitionOptions.value = [];
+    if (!editing.value) jobDefinitionId.value = '';
+  } finally {
+    if (request.current()) definitionsLoading.value = false;
+    request.finish();
+  }
+}
+
+function reload(): Promise<void> {
+  void loadDefinitions();
+  return load();
+}
 
 async function load(): Promise<void> {
+  const request = beginList();
+  if (!request) return;
+  listRequest?.cancel();
+  listRequest = request;
   loading.value = true;
   problem.value = undefined;
+  selectedSchedules.value = [];
   try {
-    await Promise.all([loadSchedules(), loadDefinitionOptions()]);
-    if (!jobDefinitionId.value && definitionOptions.value.length) {
-      jobDefinitionId.value = definitionOptions.value[0].id;
+    const result = await listHostJobSchedules({
+      page: page.value, pageSize: pageSize.value, ...appliedFilters
+    }, request.signal);
+    if (!request.current()) return;
+    schedules.value = result.items;
+    total.value = result.total;
+    pageSize.value = result.pageSize;
+    page.value = result.page;
+    const latest = result.items.find(item => item.id === editingId.value);
+    if (latest && latest.version !== editing.value?.version) editConflict.value = true;
+    const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+    if (page.value > lastPage) {
+      page.value = lastPage;
+      await load();
     }
   } catch (error: unknown) {
+    if (!request.current()) return;
+    schedules.value = [];
+    total.value = 0;
     problem.value = toProblem(error, 'hostJobSchedules.loadFailed');
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
+    request.finish();
   }
 }
 
-async function loadSchedules(): Promise<void> {
-  const isEnabled =
-    filterEnabled.value === 'all'
-      ? undefined
-      : filterEnabled.value === 'enabled';
-  const result = await listHostJobSchedules({
-    page: page.value,
-    pageSize: pageSize.value,
-    search: filterSearch.value || undefined,
-    isEnabled,
+// 翻页、写入和冲突读回只使用已提交的筛选条件，保留输入中的草稿。
+function applyFilters(): void {
+  if (busy.value) return;
+  appliedFilters = {
+    search: filterSearch.value.trim() || undefined,
+    isEnabled: filterEnabled.value === 'all' ? undefined : filterEnabled.value === 'enabled',
     triggerKind: filterTriggerKind.value || undefined
-  });
-  schedules.value = result.items;
-  page.value = result.page;
-  pageSize.value = result.pageSize;
-  total.value = result.total;
-  selectedSchedules.value = [];
+  };
+  onPageChange(1);
 }
 
-async function loadDefinitionOptions(): Promise<void> {
-  if (!canCreate.value) {
-    definitionOptions.value = [];
-    return;
-  }
-  definitionOptions.value = await listHostJobScheduleDefinitionOptions();
-}
-
-async function applyFilters(): Promise<void> {
-  page.value = 1;
-  loading.value = true;
-  problem.value = undefined;
-  try {
-    await loadSchedules();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostJobSchedules.loadFailed');
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onPageChange(nextPage: number): Promise<void> {
+function onPageChange(nextPage: number): void {
+  if (busy.value) return;
   page.value = nextPage;
-  loading.value = true;
-  problem.value = undefined;
-  try {
-    await loadSchedules();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'hostJobSchedules.loadFailed');
-  } finally {
-    loading.value = false;
-  }
+  void load();
 }
 
-async function refreshCronPreview(): Promise<void> {
-  if (!isCron.value || !canCreate.value && !canUpdate.value) {
-    cronPreviewUtc.value = undefined;
-    cronPreviewDescription.value = undefined;
-    cronPreviewOccurrences.value = [];
-    return;
-  }
+function clearPreview(): void {
+  previewRequest?.cancel();
+  previewRequest = undefined;
+  cronPreviewLoading.value = false;
+  cronPreviewUtc.value = undefined;
+  cronPreviewDescription.value = undefined;
+  cronPreviewOccurrences.value = [];
+}
+
+// 预览接口只接受创建权限。编辑权限本身不能授权预览。
+watch([cronExpression, timeZoneId, triggerKind, showForm], async () => {
+  clearPreview();
   const expression = cronExpression.value.trim();
   const zone = timeZoneId.value.trim();
-  if (!expression || !zone) {
-    cronPreviewUtc.value = undefined;
-    cronPreviewDescription.value = undefined;
-    cronPreviewOccurrences.value = [];
-    return;
-  }
+  if (!showForm.value || !isCron.value || !expression || !zone) return;
+  const request = begin('jobs.schedules.create');
+  if (!request) return;
+  previewRequest = request;
   cronPreviewLoading.value = true;
   try {
-    const preview = await previewHostJobScheduleCron(expression, zone);
+    const preview = await previewHostJobScheduleCron(expression, zone, request.signal);
+    if (!request.current()) return;
     cronPreviewUtc.value = preview.nextExecutionAtUtc;
     cronPreviewDescription.value = preview.humanDescription;
     cronPreviewOccurrences.value = preview.nextOccurrencesUtc;
   } catch {
-    cronPreviewUtc.value = undefined;
-    cronPreviewDescription.value = undefined;
-    cronPreviewOccurrences.value = [];
+    // 未完成的表达式可能暂时无效，不保留旧预览。
   } finally {
-    cronPreviewLoading.value = false;
+    if (request.current()) cronPreviewLoading.value = false;
+    request.finish();
   }
-}
+});
 
 function formatCronDescription(description: string): string {
   return cronDescriptionKeys.has(description as MessageKey)
@@ -217,53 +263,41 @@ function formatCronDescription(description: string): string {
     : description;
 }
 
-async function create(): Promise<void> {
-  if (changing.value || !canCreate.value || !jobDefinitionId.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await createHostJobSchedule(
-      jobDefinitionId.value,
-      triggerKind.value,
-      timeZoneId.value.trim(),
-      misfirePolicy.value,
-      isCron.value ? cronExpression.value.trim() : null,
-      isCron.value ? null : oneTimeAtUtc.value || null,
-      startTime.value || null,
-      endTime.value || null,
-      args.value.trim() || null
-    );
-    resetForm();
-    ElMessage.success(t('hostJobSchedules.createSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
+/** 日期控件仅承载 UTC 数字，不通过浏览器本地时区或 Cron 时区二次换算。 */
+function utcInput(value: string | null | undefined): string {
+  if (!value) return '';
+  const instant = new Date(value);
+  return Number.isFinite(instant.getTime()) ? instant.toISOString().slice(0, 19) : '';
+}
+
+function utcPayload(input: string, original?: string | null): string | null {
+  if (!input) return null;
+  // 控件可能省略零秒或补上零毫秒。未改动时间时保留服务端原始小数秒精度。
+  const seconds = input.length === 16 ? input + ':00' : input.replace(/\.0+$/, '');
+  return original && seconds === utcInput(original) ? original : seconds + 'Z';
 }
 
 function startEdit(item: HostJobSchedule): void {
-  editingId.value = item.id;
+  if (busy.value || !canUpdate.value || editing.value) return;
+  // 编辑版本与表单一起固定，翻页和刷新均不能替换提交版本。
+  editing.value = { ...item };
+  problem.value = undefined;
   jobDefinitionId.value = item.jobDefinitionId;
   triggerKind.value = item.triggerKind;
   cronExpression.value = item.cronExpression ?? '';
   timeZoneId.value = item.timeZoneId;
-  oneTimeAtUtc.value = item.oneTimeAtUtc ?? '';
-  startTime.value = item.startTime ?? '';
-  endTime.value = item.endTime ?? '';
+  oneTimeAtUtc.value = utcInput(item.oneTimeAtUtc);
+  startTime.value = utcInput(item.startTime);
+  endTime.value = utcInput(item.endTime);
   args.value = item.args ?? '';
   misfirePolicy.value = item.misfirePolicy;
 }
 
 function cancelEdit(): void {
-  editingId.value = undefined;
-  resetForm();
-}
-
-function resetForm(): void {
+  editing.value = undefined;
+  editConflict.value = false;
+  jobDefinitionId.value = definitionOptions.value[0]?.id ?? '';
+  problem.value = undefined;
   triggerKind.value = JOB_TRIGGER_KINDS.cron;
   cronExpression.value = '0 9 * * *';
   timeZoneId.value = 'UTC';
@@ -272,73 +306,59 @@ function resetForm(): void {
   endTime.value = '';
   args.value = '';
   misfirePolicy.value = JOB_MISFIRE_POLICIES.skip;
-  cronPreviewUtc.value = undefined;
-  cronPreviewDescription.value = undefined;
-  cronPreviewOccurrences.value = [];
+  clearPreview();
 }
 
-async function saveEdit(): Promise<void> {
-  const item = schedules.value.find(entry => entry.id === editingId.value);
-  if (!item || changing.value || !canUpdate.value) {
+function submitSchedule(): void {
+  const item = editing.value;
+  if (busy.value || editConflict.value || (!item && (definitionsLoading.value || !jobDefinitionId.value))) return;
+  const once = isCron.value ? null : utcPayload(oneTimeAtUtc.value, item?.oneTimeAtUtc);
+  const start = utcPayload(startTime.value, item?.startTime);
+  const end = utcPayload(endTime.value, item?.endTime);
+  if (!isCron.value && !once) {
+    problem.value = { status: 400, code: 'client.schedule_time_required', title: t('hostJobSchedules.timeRequired') };
     return;
   }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await updateHostJobSchedule(
-      item.id,
-      triggerKind.value,
-      timeZoneId.value.trim(),
-      misfirePolicy.value,
-      item.version,
-      isCron.value ? cronExpression.value.trim() : null,
-      isCron.value ? null : oneTimeAtUtc.value || null,
-      startTime.value || null,
-      endTime.value || null,
-      args.value.trim() || null
-    );
-    cancelEdit();
-    ElMessage.success(t('hostJobSchedules.updateSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
+  // 两个未编辑的时间可能仅小数秒不同，保留原值交由服务端按完整精度验证。
+  if (start && end && (start !== item?.startTime || end !== item?.endTime) && Date.parse(start) >= Date.parse(end)) {
+    problem.value = { status: 400, code: 'client.schedule_window_invalid', title: t('hostJobSchedules.windowInvalid') };
+    return;
   }
+  if (args.value.trim().length > 500) {
+    problem.value = { status: 400, code: 'client.schedule_args_too_long', title: t('hostJobSchedules.argsHelp') };
+    return;
+  }
+  problem.value = undefined;
+  change({
+    permission: item ? 'jobs.schedules.update' : 'jobs.schedules.create',
+    async write(signal) {
+      const fields = [triggerKind.value, timeZoneId.value.trim(), activeMisfirePolicy.value] as const;
+      const timing = [
+        isCron.value ? cronExpression.value.trim() : null,
+        once, start, end,
+        args.value.trim() || null
+      ] as const;
+      if (item) {
+        await updateHostJobSchedule(item.id, ...fields, item.version, ...timing, signal);
+        return t('hostJobSchedules.updateSuccess');
+      }
+      await createHostJobSchedule(jobDefinitionId.value, ...fields, ...timing, signal);
+      return t('hostJobSchedules.createSuccess');
+    },
+    success: cancelEdit
+  });
 }
 
-async function pause(item: HostJobSchedule): Promise<void> {
-  if (changing.value || !item.isEnabled || !canPause.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await pauseHostJobSchedule(item.id, item.version);
-    ElMessage.success(t('hostJobSchedules.pauseSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function resume(item: HostJobSchedule): Promise<void> {
-  if (changing.value || item.isEnabled || !canResume.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await resumeHostJobSchedule(item.id, item.version);
-    ElMessage.success(t('hostJobSchedules.resumeSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
+function toggleEnabled(item: HostJobSchedule): void {
+  if (busy.value || editing.value) return;
+  change({
+    permission: item.isEnabled ? 'jobs.schedules.pause' : 'jobs.schedules.resume',
+    async write(signal) {
+      const update = item.isEnabled ? pauseHostJobSchedule : resumeHostJobSchedule;
+      await update(item.id, item.version, signal);
+      return t(item.isEnabled ? 'hostJobSchedules.pauseSuccess' : 'hostJobSchedules.resumeSuccess');
+    }
+  });
 }
 
 function isScheduleSelected(item: HostJobSchedule): boolean {
@@ -355,102 +375,54 @@ function toggleScheduleSelection(item: HostJobSchedule, checked: boolean): void 
   selectedSchedules.value = selectedSchedules.value.filter(entry => entry.id !== item.id);
 }
 
-async function batchPauseSelected(): Promise<void> {
-  if (changing.value || !canBatchPause.value || selectedSchedules.value.length === 0) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const result = await batchPauseHostJobSchedules(
-      selectedSchedules.value.map(item => ({
-        scheduleId: item.id,
-        version: item.version
-      }))
-    );
-    ElMessage.success(
-      t('hostJobSchedules.batchPauseSummary', {
-        succeeded: result.succeededCount,
-        total: result.results.length
-      })
-    );
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function batchResumeSelected(): Promise<void> {
-  if (changing.value || !canBatchResume.value || selectedSchedules.value.length === 0) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const result = await batchResumeHostJobSchedules(
-      selectedSchedules.value.map(item => ({
-        scheduleId: item.id,
-        version: item.version
-      }))
-    );
-    ElMessage.success(
-      t('hostJobSchedules.batchResumeSummary', {
-        succeeded: result.succeededCount,
-        total: result.results.length
-      })
-    );
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function deleteSchedule(item: HostJobSchedule): Promise<void> {
-  if (changing.value || !canDelete.value) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('hostJobSchedules.confirmDelete'),
-      t('hostJobSchedules.delete'),
-      {
-        type: 'warning',
-        confirmButtonText: t('hostJobSchedules.delete'),
-        cancelButtonText: t('hostJobSchedules.cancel')
-      }
-    );
-    changing.value = true;
-    problem.value = undefined;
-    await deleteHostJobSchedule(item.id, item.version);
-    ElMessage.success(t('hostJobSchedules.deleteSuccess'));
-    await load();
-  } catch (error: unknown) {
-    if (error !== 'cancel' && error !== 'close') {
-      problem.value = toProblem(error);
+function batchChange(pause: boolean): void {
+  if (busy.value || editing.value || !hasSelectedSchedules.value) return;
+  const items = selectedSchedules.value.map(item => ({ scheduleId: item.id, version: item.version }));
+  change({
+    permission: pause ? 'jobs.schedules.pause' : 'jobs.schedules.resume',
+    async write(signal) {
+      const update = pause ? batchPauseHostJobSchedules : batchResumeHostJobSchedules;
+      const result = await update(items, signal);
+      const summary = t(pause ? 'hostJobSchedules.batchPauseSummary' : 'hostJobSchedules.batchResumeSummary', {
+        succeeded: result.succeededCount, total: result.results.length
+      });
+      const failed = result.results.length - result.succeededCount;
+      if (!failed) return summary;
+      return {
+        type: result.succeededCount ? 'warning' : 'error',
+        message: t('hostJobSchedules.batchFailures', { summary, failed })
+      } as const;
     }
-  } finally {
-    changing.value = false;
-  }
+  });
+}
+
+function deleteSchedule(item: HostJobSchedule): void {
+  if (busy.value || editing.value) return;
+  change({
+    permission: 'jobs.schedules.delete',
+    confirm: { title: t('hostJobSchedules.delete'), message: t('hostJobSchedules.confirmDelete') },
+    async write(signal) {
+      await deleteHostJobSchedule(item.id, item.version, signal);
+      return t('hostJobSchedules.deleteSuccess');
+    }
+  });
 }
 
 function scheduleExpression(item: HostJobSchedule): string {
   return item.triggerKind === JOB_TRIGGER_KINDS.cron
     ? item.cronExpression ?? '—'
-    : item.oneTimeAtUtc ?? '—';
+    : formatUtc(item.oneTimeAtUtc);
 }
 
 function formatUtc(value: string | null | undefined): string {
-  if (!value) {
+  if (!value || !Number.isFinite(Date.parse(value))) {
     return '—';
   }
   return new Intl.DateTimeFormat(locale.value, {
     dateStyle: 'short',
-    timeStyle: 'short'
-  }).format(new Date(value));
+    timeStyle: 'medium',
+    timeZone: 'UTC'
+  }).format(new Date(value)) + ' UTC';
 }
 
 function toProblem(
@@ -470,7 +442,7 @@ function toProblem(
 </script>
 
 <template>
-  <section class="host-job-schedules-view art-page-stack art-full-height" :aria-busy="loading">
+  <section v-if="canRead" class="host-job-schedules-view art-page-stack art-full-height" :aria-busy="loading">
     <header class="art-page-header">
       <p class="art-eyebrow">{{ t('hostJobSchedules.eyebrow') }}</p>
       <h1>{{ t('hostJobSchedules.title') }}</h1>
@@ -487,12 +459,19 @@ function toProblem(
       <template #header>
         <h2>{{ editingId ? t('hostJobSchedules.editTitle') : t('hostJobSchedules.createTitle') }}</h2>
       </template>
-      <form class="art-form-grid" @submit.prevent="editingId ? saveEdit() : create()">
+      <p v-if="editConflict" class="art-inline-alert" role="alert">{{ t('management.editConflict') }}</p>
+      <div v-if="!editingId && !definitionsLoading && !definitionOptions.length" class="art-inline-alert"
+        data-testid="host-job-schedules-definitions-status" role="status">
+        <span>{{ t(definitionsUnavailable ? 'hostJobSchedules.definitionsFailed' : 'hostJobSchedules.definitionsEmpty') }}</span>
+        <ElButton :disabled="changing" @click="loadDefinitions">{{ t('common.refresh') }}</ElButton>
+      </div>
+      <form class="art-form-grid" @submit.prevent="submitSchedule">
         <label v-if="!editingId">
           <span>{{ t('hostJobSchedules.fieldDefinition') }}</span>
           <ElSelect
             v-model="jobDefinitionId"
-            :disabled="changing"
+            :loading="definitionsLoading"
+            :disabled="changing || definitionsLoading || !definitionOptions.length"
             data-testid="host-job-schedules-definition"
           >
             <ElOption
@@ -554,10 +533,10 @@ function toProblem(
         </label>
         <label v-else>
           <span>{{ t('hostJobSchedules.fieldOneTimeAt') }}</span>
-          <ElDatePicker
+          <ElInput
             v-model="oneTimeAtUtc"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss[Z]"
+            type="datetime-local"
+            step="1"
             :disabled="changing"
             data-testid="host-job-schedules-one-time"
           />
@@ -575,7 +554,7 @@ function toProblem(
         </label>
         <label>
           <span>{{ t('hostJobSchedules.fieldMisfirePolicy') }}</span>
-          <ElSelect v-model="misfirePolicy" :disabled="changing" data-testid="host-job-schedules-misfire">
+          <ElSelect v-model="activeMisfirePolicy" :disabled="changing || !isCron" data-testid="host-job-schedules-misfire">
             <ElOption
               :label="misfirePolicyLabel[JOB_MISFIRE_POLICIES.skip]"
               :value="JOB_MISFIRE_POLICIES.skip"
@@ -588,20 +567,20 @@ function toProblem(
         </label>
         <label>
           <span>{{ t('hostJobSchedules.fieldStartTime') }}</span>
-          <ElDatePicker
+          <ElInput
             v-model="startTime"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss[Z]"
+            type="datetime-local"
+            step="1"
             :disabled="changing"
             data-testid="host-job-schedules-start-time"
           />
         </label>
         <label>
           <span>{{ t('hostJobSchedules.fieldEndTime') }}</span>
-          <ElDatePicker
+          <ElInput
             v-model="endTime"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss[Z]"
+            type="datetime-local"
+            step="1"
             :disabled="changing"
             data-testid="host-job-schedules-end-time"
           />
@@ -619,8 +598,9 @@ function toProblem(
           <small class="art-muted">{{ t('hostJobSchedules.argsHelp') }}</small>
         </label>
         <div class="art-form-actions">
-          <ElButton v-if="editingId" @click="cancelEdit">{{ t('hostJobSchedules.cancel') }}</ElButton>
-          <ElButton type="primary" native-type="submit" data-testid="host-job-schedules-submit" :loading="changing">
+          <ElButton v-if="editingId" :disabled="busy" @click="cancelEdit">{{ t('hostJobSchedules.cancel') }}</ElButton>
+          <ElButton type="primary" native-type="submit" data-testid="host-job-schedules-submit"
+            :disabled="busy || editConflict || (!editingId && (definitionsLoading || !jobDefinitionId))" :loading="changing">
             {{ editingId ? t('hostJobSchedules.save') : t('hostJobSchedules.create') }}
           </ElButton>
         </div>
@@ -636,7 +616,7 @@ function toProblem(
           <span>{{ t('hostJobSchedules.filterSearch') }}</span>
           <ElInput
             v-model="filterSearch"
-            :disabled="loading"
+            :disabled="busy"
             data-testid="host-job-schedules-filter-search"
           />
         </label>
@@ -644,7 +624,7 @@ function toProblem(
           <span>{{ t('hostJobSchedules.filterStatus') }}</span>
           <ElSelect
             v-model="filterEnabled"
-            :disabled="loading"
+            :disabled="busy"
             data-testid="host-job-schedules-filter-status"
           >
             <ElOption :label="t('hostJobSchedules.filterStatusAll')" value="all" />
@@ -656,7 +636,7 @@ function toProblem(
           <span>{{ t('hostJobSchedules.filterTriggerKind') }}</span>
           <ElSelect
             v-model="filterTriggerKind"
-            :disabled="loading"
+            :disabled="busy"
             data-testid="host-job-schedules-filter-trigger"
           >
             <ElOption :label="t('hostJobSchedules.filterTriggerAll')" value="" />
@@ -665,7 +645,7 @@ function toProblem(
           </ElSelect>
         </label>
         <div class="art-form-actions">
-          <ElButton type="primary" native-type="submit" data-testid="host-job-schedules-apply-filters">
+          <ElButton type="primary" native-type="submit" :disabled="busy" data-testid="host-job-schedules-apply-filters">
             {{ t('hostJobSchedules.applyFilters') }}
           </ElButton>
         </div>
@@ -675,9 +655,9 @@ function toProblem(
         <PermissionGate code="jobs.schedules.pause">
           <ElButton
             type="warning"
-            :disabled="!hasSelectedSchedules || changing"
+            :disabled="!hasSelectedSchedules || busy || !!editingId"
             data-testid="host-job-schedules-batch-pause"
-            @click="batchPauseSelected"
+            @click="batchChange(true)"
           >
             {{ t('hostJobSchedules.batchPause') }}
           </ElButton>
@@ -685,9 +665,9 @@ function toProblem(
         <PermissionGate code="jobs.schedules.resume">
           <ElButton
             type="primary"
-            :disabled="!hasSelectedSchedules || changing"
+            :disabled="!hasSelectedSchedules || busy || !!editingId"
             data-testid="host-job-schedules-batch-resume"
-            @click="batchResumeSelected"
+            @click="batchChange(false)"
           >
             {{ t('hostJobSchedules.batchResume') }}
           </ElButton>
@@ -702,8 +682,8 @@ function toProblem(
               <ElCheckbox
                 v-if="showBatchActions"
                 :model-value="isScheduleSelected(item)"
-                :disabled="changing"
-                data-testid="host-job-schedules-select"
+                :disabled="busy || !!editingId"
+                data-testid="host-job-schedules-select" :aria-label="item.jobDefinitionDisplayName"
                 @change="checked => toggleScheduleSelection(item, checked === true)"
               />
               <div>
@@ -773,17 +753,17 @@ function toProblem(
           </div>
           <div class="art-list-actions">
             <PermissionGate code="jobs.schedules.update">
-              <ElButton size="small" data-testid="host-job-schedules-edit" @click="startEdit(item)">
+              <ElButton size="small" :disabled="busy || !!editingId" data-testid="host-job-schedules-edit" @click="startEdit(item)">
                 {{ t('hostJobSchedules.edit') }}
               </ElButton>
             </PermissionGate>
             <PermissionGate v-if="item.isEnabled" code="jobs.schedules.pause">
-              <ElButton size="small" type="warning" data-testid="host-job-schedules-pause" @click="pause(item)">
+              <ElButton size="small" :disabled="busy || !!editingId" type="warning" data-testid="host-job-schedules-pause" @click="toggleEnabled(item)">
                 {{ t('hostJobSchedules.pause') }}
               </ElButton>
             </PermissionGate>
             <PermissionGate v-else code="jobs.schedules.resume">
-              <ElButton size="small" type="primary" data-testid="host-job-schedules-resume" @click="resume(item)">
+              <ElButton size="small" :disabled="busy || !!editingId" type="primary" data-testid="host-job-schedules-resume" @click="toggleEnabled(item)">
                 {{ t('hostJobSchedules.resume') }}
               </ElButton>
             </PermissionGate>
@@ -792,7 +772,7 @@ function toProblem(
                 size="small"
                 type="danger"
                 plain
-                :disabled="changing"
+                :disabled="busy || !!editingId"
                 data-testid="host-job-schedules-delete"
                 @click="deleteSchedule(item)"
               >
@@ -808,6 +788,7 @@ function toProblem(
         class="host-job-schedules-pagination"
         background
         layout="prev, pager, next, total"
+        :disabled="busy"
         :current-page="page"
         :page-size="pageSize"
         :total="total"
@@ -815,10 +796,37 @@ function toProblem(
         @current-change="onPageChange"
       />
     </ElCard>
+    <ArtFormDialog
+      v-if="confirmation?.confirm"
+      :open="true"
+      :title="confirmation.confirm.title"
+      :confirm-label="confirmation.confirm.title"
+      :cancel-label="t('users.cancel')"
+      width="min(460px, calc(100vw - 32px))"
+      @update:open="confirmation = undefined"
+      @confirm="confirmChange"
+    >
+      {{ confirmation.confirm.message }}
+    </ArtFormDialog>
   </section>
 </template>
 
 <style scoped>
+/* 编辑时会隐藏任务定义。每列按可用宽度等分，避免末列随日期框和策略选择器互换而反复伸缩。 */
+.host-job-schedules-view .art-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+}
+
+.host-job-schedules-view .art-form-grid > label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.host-job-schedules-view .art-form-actions {
+  align-self: end;
+}
+
 .host-job-schedules-list li {
   align-items: flex-start;
 }

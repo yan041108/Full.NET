@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(api.getDocumentPreviewCapabilities).mockResolvedValue({ enabled: true, providerKey: 'external_http', allowedMimeTypes: [], maxInputBytes: 1024, maxAttempts: 3 });
   vi.mocked(api.listDocumentPreviewTasks).mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
   vi.mocked(api.getDocumentPreviewTask).mockImplementation(async id => ({ ...task, id, documentTitle: id === otherId ? '新预览' : '链接预览' }));
-  vi.mocked(api.createDocumentPreviewTask).mockResolvedValue(task); vi.mocked(api.openDocumentPreviewTaskContent).mockResolvedValue();
+  vi.mocked(api.createDocumentPreviewTask).mockResolvedValue({ ...task, versionId: otherId }); vi.mocked(api.openDocumentPreviewTaskContent).mockResolvedValue();
 });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; ElMessage.closeAll(); vi.restoreAllMocks(); vi.useRealTimers(); });
 async function setup(query: LocationQueryRaw = { taskId: outputId }, permissions = [read], keepAlive = false, tenant = false) {
@@ -95,7 +95,7 @@ describe('文档预览详情及完整任务流程', () => {
     await vm().refreshResults(); await flushPromises(); expect(wrapper!.get('[data-testid="document-preview-detail-open-pdf"]').attributes('disabled')).toBeUndefined();
   });
   it('详情任务不在列表时，仍可按独立取消权限确认取消', async () => {
-    vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...task, statusKey: 'pending' }); vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValue({ ...task, statusKey: 'cancelled' });
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...task, statusKey: 'pending' }); vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValue({ ...task, statusKey: 'cancelled', version: 2 });
     await setup(undefined, [read, cancel]); await wrapper!.get('[data-testid="document-preview-detail-cancel"]').trigger('click');
     expect(api.cancelDocumentPreviewTask).not.toHaveBeenCalled(); await wrapper!.get('[data-testid="document-preview-cancel-confirm"]').trigger('click'); await flushPromises();
     expect(api.cancelDocumentPreviewTask).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: task.id, version: task.version }), expect.any(AbortSignal));
@@ -104,12 +104,12 @@ describe('文档预览详情及完整任务流程', () => {
     const pending = deferred<typeof task>(); vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...task, statusKey: 'pending' });
     vi.mocked(api.cancelDocumentPreviewTask).mockReturnValueOnce(pending.promise); const success = vi.spyOn(ElMessage, 'success'); await setup(undefined, [read, cancel]);
     await wrapper!.get('[data-testid="document-preview-detail-cancel"]').trigger('click'); await wrapper!.get('[data-testid="document-preview-cancel-confirm"]').trigger('click');
-    closeDetail(); expect(vi.mocked(api.cancelDocumentPreviewTask).mock.calls[0]![1]!.aborted).toBe(true); pending.resolve({ ...task, statusKey: 'cancelled' }); await flushPromises();
+    closeDetail(); expect(vi.mocked(api.cancelDocumentPreviewTask).mock.calls[0]![1]!.aborted).toBe(true); pending.resolve({ ...task, statusKey: 'cancelled', version: 2 }); await flushPromises();
     expect(success).not.toHaveBeenCalled(); expect(vm().changing).toBe(false);
   });
   it('在途详情与列表共用轮询，终态停止读取', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...task, statusKey: 'processing' }).mockResolvedValue(task);
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...task, statusKey: 'processing' }).mockResolvedValue({ ...task, version: 2 });
     await setup(); await vi.advanceTimersByTimeAsync(5000); await flushPromises(); expect(api.getDocumentPreviewTask).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(10000); await flushPromises(); expect(api.getDocumentPreviewTask).toHaveBeenCalledTimes(2);
   });
@@ -153,6 +153,7 @@ describe('文档预览详情及完整任务流程', () => {
     expect(success).not.toHaveBeenCalled(); expect(api.listDocumentPreviewTasks).toHaveBeenCalledOnce();
   });
   it('健康创建完成后立即打开结果详情，不依赖任务位于列表首页', async () => {
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...task, versionId: otherId, documentTitle: '链接预览' });
     await setup({}, [read, create]); await wrapper!.get('[data-testid="document-preview-task-create"]').trigger('click'); await flushPromises();
     vm().editorForm.documentItemId = task.documentItemId; await vm().submitCreate(); await flushPromises();
     expect(api.createDocumentPreviewTask).toHaveBeenCalledWith({ documentItemId: task.documentItemId, versionId: null }, expect.any(AbortSignal));

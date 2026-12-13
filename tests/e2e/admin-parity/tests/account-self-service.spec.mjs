@@ -26,7 +26,7 @@ for (const kind of ['register', 'recover-password']) {
       submissions.push(route.request().postDataJSON());
       if (registration) await json(route, { userId: id }, 201); else await route.fulfill({ status: 204 });
     });
-    await page.goto(`/#/${kind}`);
+    await page.goto(registration ? `/#/register?registrationWayId=${id}` : '/#/recover-password');
     const email = page.locator('input[name="email"]');
     await email.fill('user@example.test');
     await page.locator('select[name="locale"]').selectOption('zh-CN');
@@ -44,7 +44,7 @@ for (const kind of ['register', 'recover-password']) {
     expect(submissions).toEqual([]);
     await password.fill('Valid!Password123');
     await password.press('Enter');
-    await expect(page).toHaveURL(/#\/login$/);
+    await expect(page).toHaveURL(registration ? /#\/login\?redirect=(?:%2F|\/)tenant-context$/i : /#\/login$/);
     expect(submissions).toHaveLength(1);
     expect(submissions[0]).toMatchObject({ challengeId: id, challengeCode: '123456', ...(registration ? { email: 'user@example.test', password: 'Valid!Password123' } : { newPassword: 'Valid!Password123' }) });
   });
@@ -75,6 +75,35 @@ test('invitation: scrub token, wait for verification, preserve invited target an
   expect(requests).toEqual([{ email: invitation.email, purpose: 3, invitationId: id, invitationToken: 'fixture-token' }]);
 });
 
+test('同一标签页切换邀请后，旧验证响应不能覆盖新目标或凭据', async ({ page }) => {
+  const secondId = '01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f61';
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/auth/invitations/verify', async route => {
+    if (route.request().postDataJSON().invitationId === id) {
+      await pending;
+      return json(route, invitation);
+    }
+    return json(route, { ...invitation, invitationId: secondId, email: 'second@example.test' });
+  });
+  const first = page.waitForRequest('**/api/v1/auth/invitations/verify');
+  await page.goto(`/#/register?invitationId=${id}&invitationToken=first-token`);
+  const request = await first;
+  await page.locator('input[name="password"]').fill('First!Password123');
+  await page.goto(`/#/register?invitationId=${secondId}&invitationToken=second-token`);
+  const email = page.locator('input[name="email"]');
+  await expect(email).toHaveValue('second@example.test');
+  await expect(page).toHaveURL(/#\/register$/);
+  await expect(page.locator('input[name="password"]')).toHaveValue('');
+  release();
+  await (await request.response()).finished();
+  await page.route('**/api/v1/auth/register/email-challenge', route => json(route, challenge, 202));
+  const sent = page.waitForRequest('**/api/v1/auth/register/email-challenge');
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ invitationId: secondId, invitationToken: 'second-token', email: 'second@example.test' });
+  await expect(email).toHaveValue('second@example.test');
+});
+
 test('invitation: valid-looking response for another invitation fails closed', async ({ page }) => {
   let sends = 0;
   await page.route('**/api/v1/auth/invitations/verify', route => json(route, { ...invitation, invitationId: '01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f61' }));
@@ -92,7 +121,9 @@ test('malformed invitation cache renders safely and is removed', async ({ page }
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(key => sessionStorage.setItem(key, 'null'), invitationKey);
   await page.goto('/#/register');
-  await expect(page.getByRole('button', { name: 'Send code', exact: true })).toBeEnabled();
+  await expect(page.getByText('Use a valid registration link provided by the organization, or reopen your invitation.')).toBeVisible();
+  await page.locator('input[name="email"]').fill('user@example.test');
+  await expect(page.getByRole('button', { name: 'Send code', exact: true })).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Create account', exact: true })).toBeVisible();
   expect(await page.evaluate(key => sessionStorage.getItem(key), invitationKey)).toBeNull();
   expect(errors).toEqual([]);

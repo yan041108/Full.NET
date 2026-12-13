@@ -80,6 +80,7 @@ function mountWithPermissions(permissions: string[]) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = {
     id: '019bc2b1-2a40-7cc3-8992-a80de51bf296',
     username: 'admin',
@@ -130,8 +131,8 @@ describe('Vue Host 文档库页', () => {
     await wrapper.get('[data-testid="host-document-item-download"]').trigger('click');
     await flushPromises();
 
-    expect(downloadMock).toHaveBeenCalledWith(item.id);
-    expect(openBlobMock).toHaveBeenCalledOnce();
+    expect(downloadMock).toHaveBeenCalledWith(item.id, expect.any(AbortSignal));
+    expect(openBlobMock).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), undefined, 'download');
   });
 
   it('create-only 只显示创建按钮', async () => {
@@ -226,7 +227,7 @@ describe('Vue Host 文档库页', () => {
     wrapper.findComponent({ name: 'ArtFormDialog' }).vm.$emit('confirm');
     await flushPromises();
     expect(updateDocumentItem).toHaveBeenLastCalledWith(item, 'Spec', null,
-      { tagIds: [], categoryId: null, thumbnail: null, sort: 0 });
+      { tagIds: [], categoryId: null, thumbnail: null, sort: 0 }, expect.any(AbortSignal));
   });
 
   it.each([

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const chatId = id(1), messageId = id(2), userId = id(3), modelId = id(4);
 const feedbackPath = `/api/v1/ai/chat/sessions/${chatId}/messages/${messageId}/feedback`;
@@ -8,7 +9,7 @@ async function setup(page, writable = true) {
   let row = null;
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'feedback-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'feedback-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: userId, username: 'feedback-test', displayName: '反馈测试', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.chat.sessions.read', 'ai.knowledge_answer_feedback.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.index_read', ...(writable ? ['ai.knowledge_answer_feedback.submit', 'ai.knowledge_answer_feedback.withdraw'] : [])], sessionId: id(5), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'chat', parentId: null, routeName: 'ai-chat', path: '/ai/chat', componentKey: 'ai-chat', title: 'AI聊天', caption: 'AI聊天', icon: 'chat', order: 1, requiredPermission: 'ai.chat.sessions.read', children: [] }]));
@@ -27,7 +28,7 @@ async function setup(page, writable = true) {
     else { expect(new URL(route.request().url()).searchParams.get('version')).toBe(String(version)); row = { ...row, ratingKey: null, reasonKey: null, citationIds: [], statusKey: 'withdrawn', version: ++version }; }
     return json(route, row);
   });
-  await page.goto('/ai/chat'); await expect(page.getByTestId('feedback-open')).toBeVisible();
+  await page.goto('/#/ai/chat'); await expect(page.getByTestId('feedback-open')).toBeVisible();
   return { conflict: () => { conflict = true; }, revoke: () => { revoked = true; }, writes: () => writes };
 }
 test('回答反馈冲突保留选择，显式刷新后提交及撤回', async ({ page }) => {

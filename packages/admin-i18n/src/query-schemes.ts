@@ -17,7 +17,8 @@ export const querySchemesZh = {
   'querySchemes.share': '共享给当前租户',
   'querySchemes.unshare': '撤销共享',
   'querySchemes.delete': '删除个人方案',
-  'querySchemes.confirmDelete': '确认删除此方案？',
+  'querySchemes.confirmDelete': '确定删除“{name}”（版本 {version}）吗？',
+  'querySchemes.readbackFailed': '操作已完成，但未能更新方案列表或默认设置。请刷新核对，无需重复提交。',
   'querySchemes.invalidSuffix': '（已失效）',
   'querySchemes.incompatible': '此方案与当前业务版本不符，不能应用。创建者可修正后保存，或删除。',
   'querySchemes.defaultUnavailable': '原默认方案已删除、撤销共享或失效。请选择新的默认方案。',
@@ -31,6 +32,8 @@ export const querySchemesZh = {
   'shortcuts.localHint': '保存在当前浏览器，按账号和租户上下文分别记忆。',
   'shortcuts.empty': '尚无可访问的常用入口。',
   'shortcuts.limit': '最多保存 12 个常用入口。',
+  'shortcuts.readFailed': '浏览器无法读取常用入口，请重试。',
+  'shortcuts.navigationFailed': '未能打开此页面，请重试。',
   'shortcuts.unavailable': '浏览器无法保存常用入口。'
 };
 export const querySchemesEn: Record<keyof typeof querySchemesZh, string> = {
@@ -52,7 +55,8 @@ export const querySchemesEn: Record<keyof typeof querySchemesZh, string> = {
   'querySchemes.share': 'Share in current tenant',
   'querySchemes.unshare': 'Withdraw sharing',
   'querySchemes.delete': 'Delete personal query',
-  'querySchemes.confirmDelete': 'Delete this saved query?',
+  'querySchemes.confirmDelete': 'Delete “{name}” (version {version})?',
+  'querySchemes.readbackFailed': 'The change was saved, but the list or default could not be refreshed. Refresh to verify without resubmitting.',
   'querySchemes.invalidSuffix': ' (unavailable)',
   'querySchemes.incompatible': 'This query does not match the current business schema and cannot be applied. Its creator can repair or delete it.',
   'querySchemes.defaultUnavailable': 'Your previous default was deleted, withdrawn or became incompatible. Select a new default.',
@@ -66,5 +70,7 @@ export const querySchemesEn: Record<keyof typeof querySchemesZh, string> = {
   'shortcuts.localHint': 'Stored in this browser, separately for each account and tenant context.',
   'shortcuts.empty': 'No accessible favorites yet.',
   'shortcuts.limit': 'You can save up to 12 favorites.',
+  'shortcuts.readFailed': 'Could not read favorites from this browser. Try again.',
+  'shortcuts.navigationFailed': 'Could not open this page. Try again.',
   'shortcuts.unavailable': 'The browser could not save your favorites.'
 };

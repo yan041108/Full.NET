@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const scheduleId = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
@@ -18,7 +19,7 @@ for (const width of [1440, 390]) {
     await page.clock.setFixedTime(new Date(now));
     await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
     await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-    await page.route('**/api/v1/auth/refresh', route => json(route, {
+    await mockAuthenticatedRefresh(page, route => json(route, {
       accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z'
     }));
     await page.route('**/api/v1/me', route => json(route, {

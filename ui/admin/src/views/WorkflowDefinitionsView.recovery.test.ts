@@ -4,6 +4,8 @@ import { routeLocationKey } from 'vue-router';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { ElButton, ElDrawer } from 'element-plus';
 import type { WorkflowDefinitionDraft, WorkflowDefinitionResponse, WorkflowDefinitionVersionResponse, WorkflowSubmission } from '@fullnet/client-contracts';
+import { getWorkflowStarterSelections, listWorkflowStarterSelectionCandidates } from '../api/workflow-starter-selections';
+import WorkflowStarterSelectionPicker from '../workflow/WorkflowStarterSelectionPicker.vue';
 import View from './WorkflowDefinitionsView.vue';
 import * as api from '../api/workflow-definitions';
 import * as runtime from '../api/workflow-runtime';
@@ -14,6 +16,10 @@ import { deferred } from '../test/data-output-fixtures';
 import { workflowDefinition as definition, workflowDefinitionDraft as draft, workflowDefinitionCatalog as catalog, workflowDefinitionVersion as published, workflowStartForm, workflowStartedInstance } from '../test/workflow-definition-fixtures';
 import { workflowForm } from '../test/workflow-form-fixtures';
 vi.mock('../api/workflow-definitions', () => ({ createWorkflowDefinition: vi.fn(), getWorkflowDefinition: vi.fn(), getWorkflowNodeTypeCatalog: vi.fn(), updateWorkflowDefinitionDraft: vi.fn(), publishWorkflowDefinition: vi.fn(), setWorkflowDefinitionStatus: vi.fn(), deleteWorkflowDefinitionVersion: vi.fn() }));
+vi.mock('../api/workflow-starter-selections', () => ({
+  getWorkflowStarterSelections: vi.fn(async (id: string) => ({ definitionVersionId: id, items: [] })),
+  listWorkflowStarterSelectionCandidates: vi.fn()
+}));
 vi.mock('../api/workflow-runtime', () => ({ listWorkflowDefinitions: vi.fn(), listWorkflowDefinitionVersions: vi.fn(), getWorkflowStartForm: vi.fn(), startWorkflowInstance: vi.fn() }));
 vi.mock('../api/workflow-forms', () => ({ listWorkflowForms: vi.fn() }));
 vi.mock('../feedback/fullNetMessage', () => ({ showSuccess: vi.fn(), showWarning: vi.fn(), showProblem: vi.fn() }));
@@ -50,7 +56,85 @@ describe('定义管理及实例发起全流程恢复', () => {
   it('同一发起重试复用冻结输入和幂等键，未知结果先拦住直接重发', async () => { await setup(); await startWindow(); vi.mocked(runtime.startWorkflowInstance).mockRejectedValueOnce(failure); await state().submitStart(); const first = vi.mocked(runtime.startWorkflowInstance).mock.calls[0]!; await state().submitStart(); expect(runtime.startWorkflowInstance).toHaveBeenCalledOnce(); state().recover('start:' + published().id); state().finishRecovery(true); await state().submitStart(); expect(vi.mocked(runtime.startWorkflowInstance).mock.calls[1]!.slice(0, 5)).toEqual(first.slice(0, 5)); });
   it('发起失败触发状态重渲染时仍保留真实表单输入', async () => { await setup(); await startWindow(); const input = wrapper.get('[data-field-key="summary"] input'); await input.setValue('需要保留的采购理由'); vi.mocked(runtime.startWorkflowInstance).mockRejectedValueOnce(failure); await state().submitStart(); await flushPromises(); expect((wrapper.get('[data-field-key="summary"] input').element as HTMLInputElement).value).toBe('需要保留的采购理由'); expect(state().initialValues.summary).toBe('需要保留的采购理由'); });
   it('发起成功关闭抽屉并保留成功回执', async () => { await setup(); await startWindow(); await state().submitStart(); expect(state().selectedVersion).toBeUndefined(); expect(state().receipt).toMatchObject({ kind: 'start', outcome: 'succeeded' }); });
-  it('关闭在途发起后迟到成功不能关闭新抽屉或补写结果', async () => { await setup(); await startWindow(); const pending = deferred<typeof workflowStartedInstance>(); vi.mocked(runtime.startWorkflowInstance).mockReturnValueOnce(pending.promise); const action = state().submitStart(); state().closeStart(); await state().openStart(published()); pending.resolve(workflowStartedInstance); await action; expect(state().selectedVersion?.id).toBe(published().id); expect(state().receipt?.outcome).toBe('unconfirmed'); });
+  it('关闭在途发起后迟到成功不能关闭新抽屉或补写结果', async () => { await setup(); await startWindow(); const pending = deferred<typeof workflowStartedInstance>(); vi.mocked(runtime.startWorkflowInstance).mockReturnValueOnce(pending.promise); const action = state().submitStart(); await vi.waitFor(() => expect(runtime.startWorkflowInstance).toHaveBeenCalledOnce()); state().closeStart(); await state().openStart(published()); pending.resolve(workflowStartedInstance); await action; expect(state().selectedVersion?.id).toBe(published().id); expect(state().receipt?.outcome).toBe('unconfirmed'); });
+  it('撤权后恢复同一会话仍需确认，重填同一申请复用原键，切换会话后清除', async () => {
+    const { session } = await setup();
+    await startWindow();
+    vi.mocked(runtime.startWorkflowInstance).mockRejectedValue(failure);
+    await state().submitStart();
+    const first = vi.mocked(runtime.startWorkflowInstance).mock.calls[0]!;
+    session.currentUser = { ...session.currentUser!, permissions: [] };
+    await flushPromises();
+    expect(state().selectedVersion).toBeUndefined();
+    session.currentUser = { ...session.currentUser!, permissions };
+    await flushPromises();
+    await startWindow();
+    await state().submitStart();
+    expect(runtime.startWorkflowInstance).toHaveBeenCalledOnce();
+    state().recover('start:' + published().id);
+    state().finishRecovery(true);
+    await state().submitStart();
+    expect(vi.mocked(runtime.startWorkflowInstance).mock.calls[1]![4]).toBe(first[4]);
+    session.currentUser = { ...session.currentUser!, sessionId: '019bc2b1-2a40-7cc3-8992-a80de51bf298' };
+    await flushPromises();
+    await startWindow();
+    await state().submitStart();
+    expect(runtime.startWorkflowInstance).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(runtime.startWorkflowInstance).mock.calls[2]![4]).not.toBe(first[4]);
+  });
+  it('替换办理人使用新键，关闭重开后旧选择回调失效', async () => {
+    await setup();
+    const firstUser = published().publishedById;
+    const secondUser = '019bc2b1-2a40-7cc3-8992-a80de51bf287';
+    vi.mocked(getWorkflowStarterSelections).mockResolvedValue({
+      definitionVersionId: published().id,
+      items: [{ selectionKey: 'approval', nodeKey: 'approval', nodeName: '审批人', modeKey: 'single', maximumUsers: 1, rangeKey: 'all' }]
+    });
+    vi.mocked(listWorkflowStarterSelectionCandidates).mockResolvedValue({
+      items: [firstUser, secondUser].map((id, i) => ({ id, username: 'member' + i, displayName: '成员' + i })),
+      page: 1, pageSize: 20, total: 2
+    });
+    const select = async (id: string) => {
+      await wrapper.get('[data-testid="workflow-starter-candidate-' + id + '"]').trigger('click');
+      await flushPromises();
+    };
+    await startWindow();
+    await state().submitStart();
+    expect(runtime.startWorkflowInstance).not.toHaveBeenCalled();
+    await select(firstUser);
+    const oldSelect = wrapper.getComponent(WorkflowStarterSelectionPicker).vm.$.vnode.props!['onUpdate:modelValue'] as (value: object) => void;
+    vi.mocked(runtime.startWorkflowInstance).mockRejectedValue(failure);
+    await state().submitStart();
+    state().closeStart();
+    await startWindow();
+    await select(firstUser);
+    oldSelect({ stale: [definition.id] });
+    state().recover('start:' + published().id);
+    state().finishRecovery(true);
+    await state().submitStart();
+    const calls = vi.mocked(runtime.startWorkflowInstance).mock.calls;
+    expect(calls[1]![4]).toBe(calls[0]![4]);
+    expect(calls[1]![6]).toEqual({ approval: [firstUser] });
+    state().recover('start:' + published().id);
+    state().finishRecovery(true);
+    await select(secondUser);
+    await state().submitStart();
+    expect(runtime.startWorkflowInstance).toHaveBeenCalledTimes(3);
+    const last = vi.mocked(runtime.startWorkflowInstance).mock.calls[2]!;
+    expect(last[4]).not.toBe(calls[1]![4]);
+    expect(last[6]).toEqual({ approval: [secondUser] });
+  });
+  it('计算重试标识期间关闭窗口不发送，连续点击只发起一次', async () => {
+    await setup();
+    await startWindow();
+    const abandoned = state().submitStart();
+    state().closeStart();
+    await abandoned;
+    expect(runtime.startWorkflowInstance).not.toHaveBeenCalled();
+    await startWindow();
+    await Promise.all([state().submitStart(), state().submitStart()]);
+    expect(runtime.startWorkflowInstance).toHaveBeenCalledOnce();
+  });
   it('旧发起抽屉的关闭回调不能关闭重开的窗口', async () => { await setup(); await startWindow(); const close = wrapper.getComponent(ElDrawer).vm.$.vnode.props!.onClose as () => void; state().closeStart(); await state().openStart(published()); close(); expect(state().selectedVersion?.id).toBe(published().id); });
   it('旧状态按钮在新目录代次不能操作同一行', async () => { await setup(); const click = wrapper.findAllComponents(ElButton).find(value => value.attributes('data-testid') === 'workflow-definition-disable')!.vm.$.vnode.props!.onClick as () => void; await state().loadDefinitions(); click(); await flushPromises(); expect(api.setWorkflowDefinitionStatus).not.toHaveBeenCalled(); });
   it('路由离开使迟到定义详情失效', async () => { const { route } = await setup(); const pending = deferred<WorkflowDefinitionResponse>(); vi.mocked(api.getWorkflowDefinition).mockReturnValueOnce(pending.promise); const action = state().openEditor(definition); route.name = 'workflow-forms'; pending.resolve(definition); await action; expect(state().definitions).toEqual([]); expect(state().editingDefinition).toBeUndefined(); });

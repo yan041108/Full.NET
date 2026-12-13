@@ -27,11 +27,13 @@ export function resolveLoginProblemMessageKey(
       return 'auth.loginSessionUnavailable';
     case 'client.network_unavailable':
       return 'auth.loginNetworkUnavailable';
+    case 'http.unexpected_response':
+      if ([502, 503, 504].includes(problem.status)) return 'auth.loginServiceUnavailable';
+      break;
     case 'client.oidc_login_failed':
       return 'auth.oidcCenterFailed';
-    default:
-      return problem.status === 429 ? 'auth.loginRateLimited' : undefined;
   }
+  return problem.status === 429 ? 'auth.loginRateLimited' : undefined;
 }
 
 export function resolveLoginProblemTitle(

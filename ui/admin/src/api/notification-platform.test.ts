@@ -277,5 +277,17 @@ describe('notification-platform api', () => {
     expect(buildNonSecretConfig(numeric, { timeoutSeconds: '15' })).toEqual({ timeoutSeconds: 15 });
     expect(() => buildNonSecretConfig(numeric, { timeoutSeconds: '15s' }))
       .toThrow('client.unknown_provider_config_field');
+    for (const value of [true, ' ', '2e3', '0x10', '1.5', '9007199254740993']) {
+      expect(() => buildNonSecretConfig(numeric, { timeoutSeconds: value })).toThrow();
+    }
+    expect(() => parseNonSecretConfigJson('{"timeoutSeconds":"15"}', numeric)).toThrow();
+  });
+
+  it('拒绝缺失必填字段、超长文本和会被静默丢弃的持久化字段', () => {
+    expect(() => buildNonSecretConfig(descriptor, { endpointBaseUrl: '' })).toThrow();
+    expect(() => buildNonSecretConfig(descriptor, { endpointBaseUrl: 'a'.repeat(513) })).toThrow();
+    expect(() => parseNonSecretConfigJson('{"endpointBaseUrl":"ok","fromDisplayName":null}', descriptor)).toThrow();
+    const flag = { ...descriptor, nonSecretFields: [{ name: 'checked', typeKey: 'boolean', required: true }] };
+    expect(buildNonSecretConfig(flag, { checked: false })).toEqual({ checked: false });
   });
 });

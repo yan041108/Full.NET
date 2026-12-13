@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const tenant = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
@@ -9,17 +10,17 @@ const cases = [
     value: { id, groupId: id, dataSourceId: id, definitionKey: 'fixture', name: '报表授权样例', description: null,
       queryPortKey: 'fixture', parameterSchema: [], layoutConfigJson: '{}', latestPublishedVersionNumber: 2,
       isEnabled: true, createdAtUtc: date, updatedAtUtc: null, version: 1 },
-    version: { dataSourceId: id, queryPortKey: 'fixture', parameterSchema: [], layoutConfigJson: '{}' } },
+    version: { dataSourceId: id, queryPortKey: 'fixture' } },
   { module: 'printing', entity: 'templates', objectKey: 'templateId', path: '/printing/preview', component: 'printing-preview',
-    value: { id, templateKey: 'fixture', name: '打印授权样例', formSchemaKey: 'tenant-profile', layoutHtml: '<p>Frozen</p>',
+    value: { id, templateKey: 'fixture', name: '打印授权样例', formSchemaKey: 'tenant-profile',
       latestPublishedVersionNumber: 2, isEnabled: true, createdAtUtc: date, updatedAtUtc: null, version: 1 },
-    version: { layoutHtml: '<p>Frozen</p>' } }
+    version: {} }
 ];
 
 async function boot(page, item) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Host', tenantId: null,
     actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false,
     permissions: [`${item.module}.${item.entity}.read`, `${item.module}.${item.entity}.grant_tenants`],
@@ -27,10 +28,9 @@ async function boot(page, item) {
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'fixture', parentId: null, routeName: item.component,
     path: item.path, componentKey: item.component, title: '授权样例', caption: '', icon: 'document', order: 1,
     requiredPermission: `${item.module}.${item.entity}.read`, children: [] }]));
-  await page.route(`**/api/v1/${item.module}/${item.entity}`, route => json(route, [item.value]));
-  await page.route(`**/api/v1/${item.module}/${item.entity}?*`, route => json(route, [item.value]));
-  await page.route(`**/api/v1/${item.module}/${item.entity}/${id}/versions`, route => json(route, [1, 2].map(versionNumber => ({
-    id: versionNumber === 1 ? id : tenant, [item.objectKey]: id, versionNumber, ...item.version, changeNote: null, publishedByUserId: id, publishedAtUtc: date }))));
+  await page.route(`**/api/v1/${item.module}/${item.entity}?*`, route => json(route, { page: 1, pageSize: 20, total: 1, items: [item.value] }));
+  await page.route(`**/api/v1/${item.module}/${item.entity}/${id}/versions?*`, route => json(route, { page: 1, pageSize: 20, total: 2, items: [2, 1].map(versionNumber => ({
+    id: versionNumber === 1 ? id : tenant, [item.objectKey]: id, versionNumber, ...item.version, changeNote: null, publishedByUserId: id, publishedAtUtc: date })) }));
   await page.route(`**/api/v1/${item.module}/${item.entity}/${id}/versions/*/tenant-grants?*`, route => json(route, {
     items: [tenant], page: 1, pageSize: 20, total: 1 }));
   await page.goto(`/#${item.path}`);

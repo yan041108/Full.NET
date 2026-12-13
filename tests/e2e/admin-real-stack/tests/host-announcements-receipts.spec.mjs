@@ -128,3 +128,71 @@ test('Host 管理员可在「我收到的公告」标记已读并查看阅读统
   await expect(dialog.getByText('已读人数', { exact: true })).toBeVisible();
   await expect(dialog.locator('dd').first()).not.toHaveText('0');
 });
+
+test('公告隔离栈按版本编辑、发布、详情已读、撤回与归档恢复', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1',
+    '仅在自行启动的本地隔离栈发布测试公告');
+  const title = '公告验收-' + Date.now().toString(36);
+  const base = '/api/v1/notifications/host-announcements';
+  const received = '/api/v1/notifications/my-host-announcements';
+  const field = name => page.getByTestId('host-announcements-' + name);
+  const row = page.getByRole('row').filter({ hasText: title });
+  const errors = [];
+  const writes = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (['POST', 'PUT'].includes(req.method()) && (path.startsWith(base) || path.startsWith(received))) writes.push(path);
+  });
+
+  async function change(path, version, start) {
+    const response = page.waitForResponse(res => ['POST', 'PUT'].includes(res.request().method())
+      && new URL(res.url()).pathname === path);
+    await start();
+    const result = await response;
+    expect(result.ok()).toBe(true);
+    const saved = await result.json();
+    expect(saved.version).toBe(version);
+    return saved;
+  }
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /公告管理/);
+  await field('action-create').click();
+  await field('title').fill(title);
+  await field('content').fill('初始正文');
+  const draft = await change(base, 1, () => field('editor-submit').click());
+  const path = base + '/' + draft.id;
+  await row.getByTestId('host-announcements-edit').click();
+  await field('content').fill('编辑后正文');
+  const edited = await change(path, 2, () => field('editor-submit').click());
+  expect(edited.content).toBe('编辑后正文');
+  async function confirm(action, version) {
+    return change(path + '/' + action, version, async () => {
+      await row.getByTestId('host-announcements-' + action).click();
+      const box = page.locator('.el-message-box');
+      await expect(box).toContainText(title);
+      await box.locator('.el-button--primary').click();
+    });
+  }
+  expect((await confirm('publish', 3)).status).toBe('published');
+  await expect(row.getByTestId('host-announcements-retract')).toBeVisible();
+  await clickMainNavLink(page, /我收到的公告/);
+  await row.getByTestId('my-host-announcements-open-detail').click();
+  const drawer = page.getByTestId('my-host-announcements-detail-drawer');
+  await expect(drawer).toContainText('编辑后正文');
+  await expect(drawer.getByText('已读', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await clickMainNavLink(page, /公告管理/);
+  expect((await confirm('retract', 4)).status).toBe('retracted');
+  expect((await confirm('archive', 5)).archivedAtUtc).toBeTruthy();
+  await expect(row).toHaveCount(0);
+  await field('toggle-archive').click();
+  expect((await confirm('restore', 6)).archivedAtUtc).toBeNull();
+  await expect(row).toHaveCount(0);
+  await field('toggle-archive').click();
+  await expect(row.getByTestId('host-announcements-archive')).toBeVisible();
+  expect(writes).toEqual([base, path, path + '/publish', received + '/' + draft.id + '/read',
+    path + '/retract', path + '/archive', path + '/restore']);
+  expect(errors).toEqual([]);
+});

@@ -232,6 +232,8 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CHART_PATH" api
 
 主机名/Origin 也属于发布配置：`Tenancy:HostDomains` 必须精确登记内网入口，否则 `/api` 返回 `tenancy.host_not_found`；不要为此创建假租户或关闭租户隔离。身份 Origin 使用精确 HTTPS 白名单，代理只信任主节点 NGINX 的明确来源，网关覆盖客户端 XFF 并使用源 IP 亲和。
 
+VForm3 隔离帧不授予同源权限，其模块脚本、字体与 `runtime-release.json` 在 opaque Origin 下按跨源请求处理：网关必须为 `/vform3/` 目录返回无凭据的 `Access-Control-Allow-Origin: *` 与 `Cross-Origin-Resource-Policy: cross-origin`（`Configure-InternalEdge.py` 已生成 `location ^~ /vform3/`）。缺少这些响应头时编辑器会一直停在 `Loading VForm3…`；该规则不能套用到其他静态路径或业务 API。
+
 ### 9.5 已验证的数据保留与恢复
 
 - 存储 Provider 配置修复的 6 项单测通过；Helm 部署契约 22 项通过；Vue 类型检查和生产构建通过。
@@ -404,3 +406,22 @@ Vue 类型检查、生产构建及登录/路由相关 41 项回归测试通过�
 - 迁移账本保持 397 条，管理员账号及密码指纹、全部历史 Data Protection Key Ring 摘要与发布前一致；4 个常驻 Pod 1/1 就绪、两节点 Ready、`systemctl --failed` 为空。
 
 验收证据 `result-prepare.json`、`historical-file-check.json`、`gateway-upstreams.json`、`data-after.txt`、桌面/移动截图与 `SHA256SUMS` 封存于发布目录 `verification/`。回退时核对该目录 `previous-frontend.txt` 并再次原子切换；本轮无新增迁移，回退不涉及数据库。容量继续保持 `Capacity-not-verified`，公网入口、集中日志告警与异地备份仍未接入。
+
+## 17. 2026-12-11 网关 vform3 跨源静态入口发布
+
+发布标识 `20261211-edge-vform3-cors`。本轮只更新单入口 NGINX 配置与边缘脚本，应用镜像沿用 `20261211-update`，前端沿用 `20261211-form-validation`，未执行迁移、Seed 或应用滚动。
+
+VForm3 在隔离帧（opaque Origin）中加载 `/vform3/` 的模块脚本、字体与清单时被判为跨源请求。新增 `location ^~ /vform3/` 仅对该专用静态目录返回无凭据 CORS 头（`Access-Control-Allow-Origin "*"`、`Cross-Origin-Resource-Policy: cross-origin`、`nosniff`、`Referrer-Policy`、`Strict-Transport-Security`、`Cache-Control: no-store`），不返回 `Access-Control-Allow-Credentials`，业务 API 不放宽；`^~` 前缀匹配同时阻止通用扩展名 location 覆盖这些响应头。
+
+发布步骤：`Configure-InternalEdge.py` 与对应准入测试改动先在本机以 root 执行 21 项测试并全部通过；把原脚本与原 NGINX 配置保留到 `/etc/fullnet/release/history/20261211-edge-vform3-cors/`，更新 `/usr/local/lib/fullnet/Configure-InternalEdge.py` 后以 `--render "$PRIMARY_IP"` 生成候选，核对差异后安装到 `/etc/nginx/conf.d/fullnet.conf`，`nginx -t` 成功才 `systemctl reload nginx`；脚本在 `nginx -t` 失败时自动恢复原配置。
+
+候选配置同时补齐了此前未上线、但仓库脚本已包含的 24 小时 HSTS 与 `/index.html` 的 `script-src 'self'` CSP。当前 Vue 生产构建全部为同源模块、无内联脚本，已在验收中确认可用；这两项属于本次一并生效的安全头，回退时随原配置一并撤回。
+
+现场验收结果：
+
+- 配置摘要 `b00b44535f88ff52fff99928e64c6bbfbd20414120286d85909dd2974c2b3298`（原配置 `b840c7db…`），nginx 处于 active。
+- `/vform3/ace/mode-html.js` 返回 200，含上述无凭据 CORS 与安全头，不含 `Access-Control-Allow-Credentials`；`/index.html` 返回 200 且带 HSTS 与 CSP；匿名 `/api/v1/me` 仍为 401。
+- Edge 真实登录、主导航、桌面 1440×900 与移动 390×844、Secure Cookie、SignalR JSON 握手、S3 探针文件读取通过；两个跨节点 API 上游的网关来源登录与受保护读取通过。
+- 迁移账本仍 397 条，管理员指纹与 Data Protection Key Ring 摘要不变，4 个常驻 Pod 1/1 就绪，两节点 Ready，`systemctl --failed` 为空。
+
+证据（`edge-headers.txt`、`result-check.json`、`gateway-upstreams.json`、`data-after.txt` 与 `SHA256SUMS`）封存在 `/srv/fullnet/releases/20261211-edge-vform3-cors/verification/`。回退时把 history 目录中的 `fullnet.conf.before` 安装回 `/etc/nginx/conf.d/fullnet.conf`，执行 `nginx -t` 后 reload；边缘脚本可用同目录的 `Configure-InternalEdge.py.before` 还原。容量继续保持 `Capacity-not-verified`。

@@ -5,7 +5,7 @@ import { ElMessageBox, type MessageBoxData } from 'element-plus';
 import NotificationGovernanceView from './NotificationGovernanceView.vue';
 import { useSessionStore } from '../auth/session';
 import * as api from '../api/notification-platform';
-import { showProblem, showWarning } from '../feedback/fullNetMessage';
+import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
 
 vi.mock('../api/notification-platform', () => ({
   listNotificationProducerScenes: vi.fn(), createNotificationProducerScene: vi.fn(),
@@ -34,6 +34,7 @@ function page(kind: 'scenes' | 'quotas', actions: boolean | string[] = false, re
   const pinia = createPinia();
   setActivePinia(pinia);
   const resource = kind === 'scenes' ? 'producer_scenes' : 'quotas';
+  useSessionStore().state = 'authenticated';
   useSessionStore().currentUser = {
     id: scene.id, username: 'admin', displayName: '管理员', tenantId: null,
     actorScope: 'host', scope: 'host', isSuperAdministrator: false,
@@ -52,8 +53,8 @@ describe('通知治理控制面', () => {
     vi.mocked(api.listNotificationProducerScenes).mockResolvedValue({ items: [scene], page: 1, pageSize: 20, total: 1 });
     vi.mocked(api.listNotificationQuotaPolicies).mockResolvedValue({ items: [quota], page: 1, pageSize: 20, total: 1 });
     vi.mocked(api.getNotificationQuotaOutstanding).mockResolvedValue([{ dimensionKey: 'provider', stateKey: 'pending_reconciliation', count: 4 }]);
-    vi.mocked(api.updateNotificationProducerScene).mockResolvedValue(scene);
-    vi.mocked(api.updateNotificationQuotaPolicy).mockResolvedValue(quota);
+    vi.mocked(api.updateNotificationProducerScene).mockResolvedValue({ ...scene, version: 8, allowedChannelKeys: ['email', 'inbox'] });
+    vi.mocked(api.updateNotificationQuotaPolicy).mockResolvedValue({ ...quota, version: 10 });
     vi.restoreAllMocks();
   });
 
@@ -93,7 +94,7 @@ describe('通知治理控制面', () => {
     useSessionStore().currentUser!.permissions = [`notifications.${resource}.read`];
     await flushPromises();
     expect(wrapper.find('[data-testid="governance-save"]').exists()).toBe(false);
-    await wrapper.findComponent({ name: 'ElForm' }).trigger('submit');
+    expect(wrapper.getComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false);
     expect(api.updateNotificationProducerScene).not.toHaveBeenCalled();
     expect(api.updateNotificationQuotaPolicy).not.toHaveBeenCalled();
   });
@@ -108,7 +109,8 @@ describe('通知治理控制面', () => {
     expect(api.updateNotificationProducerScene).toHaveBeenCalledWith(scene.id, {
       policyCategoryKey: 'transactional', allowedChannelKeys: ['inbox', 'email'],
       emergencyOverrideAllowed: false, version: 7
-    });
+    }, expect.any(AbortSignal));
+    expect(showSuccess).toHaveBeenCalledOnce();
     expect(api.createNotificationProducerScene).not.toHaveBeenCalled();
   });
 
@@ -132,7 +134,8 @@ describe('通知治理控制面', () => {
     await flushPromises();
     expect(api.updateNotificationQuotaPolicy).toHaveBeenCalledWith(quota.id, {
       windowSeconds: 60, maxCount: 100, version: 9
-    });
+    }, expect.any(AbortSignal));
+    expect(showSuccess).toHaveBeenCalledOnce();
   });
 
   it('版本冲突统一反馈并保留编辑窗口', async () => {
@@ -145,6 +148,11 @@ describe('通知治理控制面', () => {
     await flushPromises();
     expect(showProblem).toHaveBeenCalledWith(problem, '治理配置保存未完成。');
     expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(true);
+    expect(wrapper.find('[data-testid="governance-save"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="governance-cancel"]').trigger('click');
+    await flushPromises();
+    expect(api.listNotificationProducerScenes).toHaveBeenCalledTimes(2);
+    expect(api.updateNotificationProducerScene).toHaveBeenCalledOnce();
   });
 
   it('确认窗口期间撤销权限后不发送启停命令', async () => {
@@ -191,7 +199,151 @@ describe('通知治理控制面', () => {
     useSessionStore().currentUser!.permissions = ['notifications.quotas.read'];
     await wrapper.setProps({ kind: 'quotas' });
     await flushPromises();
-    expect(api.listNotificationQuotaPolicies).toHaveBeenCalledWith(1, 20);
+    expect(api.listNotificationQuotaPolicies).toHaveBeenCalledWith(1, 20, expect.any(AbortSignal));
     expect(wrapper.findComponent({ name: 'ElTable' }).props('data')).toEqual([quota]);
+  });
+
+  const field = (name: string) => '[data-testid="governance-' + name + '"]';
+  const otherId = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
+
+  it('切换租户同步取消配额与台账读取，迟到结果不能覆盖新租户', async () => {
+    let finish!: (rows: typeof quota[]) => void;
+    vi.mocked(api.listNotificationQuotaPolicies).mockImplementationOnce(() => new Promise(resolve => {
+      finish = items => resolve({ items, total: items.length, page: 1, pageSize: 20 });
+    })).mockResolvedValueOnce({ items: [], total: 0, page: 1, pageSize: 20 });
+    vi.mocked(api.getNotificationQuotaOutstanding).mockResolvedValueOnce([{ dimensionKey: 'tenant', stateKey: 'pending', count: 10 }])
+      .mockResolvedValueOnce([]);
+    const wrapper = page('quotas', true);
+    const signal = vi.mocked(api.listNotificationQuotaPolicies).mock.calls[0]![2]!;
+    expect(api.getNotificationQuotaOutstanding).toHaveBeenCalledWith(signal);
+    const session = useSessionStore();
+    session.switching = true;
+    expect(signal.aborted).toBe(true);
+    await flushPromises();
+    expect(wrapper.find(field('create')).exists()).toBe(false);
+    session.currentUser = { ...session.currentUser!, tenantId: otherId, scope: 'tenant:' + otherId.replaceAll('-', '') };
+    session.switching = false;
+    await flushPromises();
+    finish([quota]);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('pending: 10');
+    expect(wrapper.find(field('edit')).exists()).toBe(false);
+    expect(wrapper.find(field('create')).exists()).toBe(true);
+  });
+
+  it('保存中切换会话，旧回执不能关闭新编辑框或提示成功', async () => {
+    let finish!: (value: typeof scene) => void;
+    vi.mocked(api.updateNotificationProducerScene).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const wrapper = page('scenes', true);
+    await flushPromises();
+    await wrapper.get(field('edit')).trigger('click');
+    const button = wrapper.get(field('save'));
+    await Promise.all([button.trigger('click'), button.trigger('click')]);
+    expect(api.updateNotificationProducerScene).toHaveBeenCalledOnce();
+    const session = useSessionStore();
+    session.currentUser = { ...session.currentUser!, sessionId: otherId };
+    expect(vi.mocked(api.updateNotificationProducerScene).mock.calls[0]![2]?.aborted).toBe(true);
+    await flushPromises();
+    await wrapper.get(field('create')).trigger('click');
+    await wrapper.get(field('producer')).setValue('next');
+    finish({ ...scene, version: 8 });
+    await flushPromises();
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(wrapper.get<HTMLInputElement>(field('producer')).element.value).toBe('next');
+    expect(api.listNotificationProducerScenes).toHaveBeenCalledTimes(2);
+  });
+
+  it('启停等待确认时阻止重复打开，切换账号再切回也不能复用旧确认', async () => {
+    let confirm!: () => void;
+    const box = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      confirm = () => resolve('confirm' as MessageBoxData);
+    }));
+    const wrapper = page('quotas', true);
+    await flushPromises();
+    const toggle = wrapper.get(field('toggle'));
+    await Promise.all([toggle.trigger('click'), toggle.trigger('click')]);
+    expect(box).toHaveBeenCalledOnce();
+    const session = useSessionStore();
+    const original = session.currentUser!;
+    session.currentUser = { ...original, id: otherId };
+    session.currentUser = original;
+    confirm();
+    await flushPromises();
+    expect(api.setNotificationQuotaPolicyEnabled).not.toHaveBeenCalled();
+    expect(wrapper.get<HTMLButtonElement>(field('toggle')).element.disabled).toBe(false);
+  });
+
+  it('启停回执状态与目标不符时不报告成功，刷新后再操作', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as MessageBoxData);
+    vi.mocked(api.setNotificationQuotaPolicyEnabled).mockResolvedValueOnce({ ...quota, version: 10 });
+    const wrapper = page('quotas', true);
+    await flushPromises();
+    await wrapper.get(field('toggle')).trigger('click');
+    await flushPromises();
+    expect(api.setNotificationQuotaPolicyEnabled).toHaveBeenCalledWith(quota.id,
+      { version: 9, isEnabled: false }, expect.any(AbortSignal));
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(showProblem).toHaveBeenCalledOnce();
+    expect(api.listNotificationQuotaPolicies).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ id: otherId }, { version: 9 }, { dimensionValue: 'other' }, { maxCount: 101 }])(
+    '拒绝错配或未推进的配额修改回执 %#', async fields => {
+      vi.mocked(api.updateNotificationQuotaPolicy).mockResolvedValueOnce({ ...quota, version: 10, ...fields });
+      const wrapper = page('quotas', true);
+      await flushPromises();
+      await wrapper.get(field('edit')).trigger('click');
+      await wrapper.get(field('save')).trigger('click');
+      await flushPromises();
+      expect(showSuccess).not.toHaveBeenCalled();
+      expect(showProblem).toHaveBeenCalledOnce();
+      expect(api.getNotificationQuotaOutstanding).toHaveBeenCalledTimes(2);
+    });
+
+  it('保留输入原文，拒绝小数、越界和空配额，合法边界仍可保存', async () => {
+    vi.mocked(api.updateNotificationQuotaPolicy).mockResolvedValueOnce({ ...quota, version: 10, windowSeconds: 1, maxCount: 2147483647 });
+    const wrapper = page('quotas', true);
+    await flushPromises();
+    await wrapper.get(field('edit')).trigger('click');
+    for (const value of ['1.5', '0', '-1', '2147483648', '1e3', '']) {
+      await wrapper.get(field('window')).setValue(value);
+      await wrapper.get(field('save')).trigger('click');
+      expect(wrapper.get<HTMLInputElement>(field('window')).element.value).toBe(value);
+    }
+    expect(api.updateNotificationQuotaPolicy).not.toHaveBeenCalled();
+    expect(showWarning).toHaveBeenCalledTimes(6);
+    await wrapper.get(field('window')).setValue('1');
+    await wrapper.get(field('limit')).setValue('2147483647');
+    await wrapper.get(field('save')).trigger('click');
+    await flushPromises();
+    expect(showSuccess).toHaveBeenCalledOnce();
+  });
+
+  it('场景标识按服务端长度和分隔符规则校验，不吞掉渠道空项', async () => {
+    const wrapper = page('scenes', true);
+    await flushPromises();
+    await wrapper.get(field('create')).trigger('click');
+    await wrapper.get(field('scene')).setValue('local');
+    for (const key of [' ', 'a b', 'a/b', 'a\\b', 'a'.repeat(129)]) {
+      await wrapper.get(field('producer')).setValue(key);
+      await wrapper.get(field('save')).trigger('click');
+    }
+    await wrapper.get(field('producer')).setValue('a');
+    await wrapper.get(field('channels')).setValue('inbox,,email');
+    await wrapper.get(field('save')).trigger('click');
+    expect(api.createNotificationProducerScene).not.toHaveBeenCalled();
+    expect(showWarning).toHaveBeenCalledTimes(6);
+  });
+
+  it('拒绝错页并清空操作，手动刷新恢复', async () => {
+    vi.mocked(api.listNotificationProducerScenes).mockResolvedValueOnce({ items: [scene], page: 2, pageSize: 20, total: 40 });
+    const wrapper = page('scenes', true);
+    await flushPromises();
+    expect(wrapper.text()).toContain('无法加载治理配置');
+    expect(wrapper.find(field('edit')).exists()).toBe(false);
+    expect(wrapper.get<HTMLButtonElement>(field('create')).element.disabled).toBe(true);
+    await wrapper.get(field('refresh')).trigger('click');
+    await flushPromises();
+    expect(wrapper.find(field('edit')).exists()).toBe(true);
   });
 });

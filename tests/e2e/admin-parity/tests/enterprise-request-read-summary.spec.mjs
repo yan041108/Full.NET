@@ -1,11 +1,12 @@
 import {expect,test} from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299',root='/api/v1/enterprise_request/enterprise-requests';
 const row={id,tenantId:id,organizationUnitId:id,requestNumber:'REQ-READ',title:'List snapshot',status:'Draft',totalAmount:'999.00',applicantUserId:id,version:'1',createdAtUtc:'2026-11-05T00:00:00Z',createdById:id,updatedAtUtc:null,updatedById:null,isDeleted:false,deletedAtUtc:null,deletedById:null};
 const json=(route,value)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(value)});
 for(const width of [1440,390])for(const language of ['zh-CN','en-US'])test(`只读申请摘要与本地化 ${language} ${width}`,async({page},info)=>{
  await page.setViewportSize({width,height:1000});await page.addInitScript(value=>localStorage.setItem('fullnet.admin.locale',value),language);
- await page.route('**/api/v1/**',route=>route.fulfill({status:404}));await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await page.route('**/api/v1/**',route=>route.fulfill({status:404}));await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'reader',displayName:'Reader',actorScope:'tenant',scope:`tenant:${id.replaceAll('-','')}`,tenantId:id,isSuperAdministrator:false,passwordChangeRequired:false,permissions:['identity.navigation.read','enterprise_request.enterprise_requests.read'],sessionId:id,preferredLocale:language,profileVersion:1}));
  await page.route('**/api/v1/navigation',route=>json(route,[{id:'requests',parentId:null,routeName:'enterprise-requests',path:'/enterprise-requests',componentKey:'enterprise-requests',title:'企业申请',caption:'',icon:'collection',order:1,requiredPermission:'enterprise_request.enterprise_requests.read',children:[]} ]));
  const reads=[];page.on('request',request=>{const url=new URL(request.url());if(url.pathname.startsWith(root))reads.push(url.pathname);});

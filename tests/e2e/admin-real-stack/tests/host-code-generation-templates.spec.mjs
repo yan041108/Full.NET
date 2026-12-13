@@ -160,6 +160,18 @@ function runHistory(view, clientKind) {
     : view.getByTestId('codegen-run-history');
 }
 
+// 每次提交都必须先取得当前预览对应的文件计划，再走一次明确确认。
+async function reviewAndApply(page, view, clientKind) {
+  if (clientKind === 'vue') {
+    await view.getByTestId('codegen-apply').click();
+    await expect(view.getByTestId('codegen-apply-plan')).toContainText('generated/acme/catalog/product/');
+    await view.getByTestId('codegen-apply-plan-confirm').click();
+  } else {
+    await view.getByRole('button', { name: '应用已审查预览', exact: true }).click();
+  }
+  await confirmApply(page, clientKind);
+}
+
 async function confirmApply(page, clientKind) {
   if (clientKind === 'vue') {
     const dialog = page.getByRole('dialog').last();
@@ -253,6 +265,9 @@ test('Host 管理员可通过双管理端持久化、更新并软删除生成模
     : JSON.parse(await (await focusTemplateSchema(templateView, clientKind)).inputValue());
   delete explicitSchema.hasVersion;
   explicitSchema.dataScope = 'tenant.required';
+  // 本场景使用无审计的硬删除模型，列集合必须与显式能力一致。
+  const managed = new Set(['CreatedAtUtc', 'CreatedById', 'UpdatedAtUtc', 'UpdatedById', 'IsDeleted', 'DeletedAtUtc', 'DeletedById']);
+  explicitSchema.columns = explicitSchema.columns.filter(column => !managed.has(column.databaseName));
   explicitSchema.entityCapabilities = {
     deleteMode: 'hard.delete',
     hasCreatedAudit: false,
@@ -335,14 +350,7 @@ test('Host 管理员可通过双管理端持久化、更新并软删除生成模
     response.request().method() === 'POST'
     && response.url().endsWith('/api/v1/code-generation/runs/apply')
   );
-  if (clientKind === 'vue') {
-    await previewView.getByTestId('codegen-apply').click();
-    await expect(previewView.getByTestId('codegen-apply-plan')).toContainText('generated/acme/catalog/product/');
-    await previewView.getByTestId('codegen-apply-plan-confirm').click();
-  } else {
-    await previewView.getByRole('button', { name: '应用已审查预览', exact: true }).click();
-  }
-  await confirmApply(page, clientKind);
+  await reviewAndApply(page, previewView, clientKind);
   const appliedResponse = await applyResponse;
   expect(appliedResponse.ok()).toBeTruthy();
   const applied = await appliedResponse.json();
@@ -408,7 +416,8 @@ test('Host 管理员可通过双管理端持久化、更新并软删除生成模
     && response.url().endsWith('/api/v1/code-generation/runs/preview')
   );
   await previewView.getByRole('button', { name: '生成预览', exact: true }).click();
-  expect((await secondPreviewResponse).ok()).toBeTruthy();
+  const secondPreview = await secondPreviewResponse;
+  expect(secondPreview.ok(), `预览 HTTP ${secondPreview.status()}`).toBeTruthy();
   await expect(previewView.getByText('acme_catalog_product', { exact: true }))
     .toBeVisible();
 
@@ -416,11 +425,7 @@ test('Host 管理员可通过双管理端持久化、更新并软删除生成模
     response.request().method() === 'POST'
     && response.url().endsWith('/api/v1/code-generation/runs/apply')
   );
-  await previewView.getByRole('button', {
-    name: '应用已审查预览',
-    exact: true
-  }).click();
-  await confirmApply(page, clientKind);
+  await reviewAndApply(page, previewView, clientKind);
   const secondAppliedResponse = await secondApplyResponse;
   expect(secondAppliedResponse.ok()).toBeTruthy();
   const secondApplied = await secondAppliedResponse.json();
@@ -525,6 +530,7 @@ test('Host 管理员可 Apply 组织归属模板并落盘写入授权 Feature', 
   await schemaTarget.fill(JSON.stringify(explicitSchema, null, 2));
   await fillTemplateName(templateView, clientKind, templateName);
   await templateSaveButton(templateView, clientKind).click();
+  await expectTemplateListed(templateView, clientKind, templateName);
 
   if (clientKind !== 'layui') {
     await openPreviewWorkspace(page, clientKind);
@@ -536,7 +542,17 @@ test('Host 管理员可 Apply 组织归属模板并落盘写入授权 Feature', 
       .filter({ hasText: templateName })
       .click();
   }
+  // 等待模板选中并核对预览输入，防止误用工作台默认示例。
+  await expect(schemaInput(view)).toHaveValue(/"ownershipMode"\s*:\s*"organization\.unit"/);
+  const previewRequest = clientKind === 'layui' ? undefined : page.waitForRequest(request =>
+    request.method() === 'POST' && request.url().endsWith('/api/v1/code-generation/runs/preview')
+  );
   await view.getByRole('button', { name: '生成预览', exact: true }).click();
+  if (previewRequest) {
+    const source = (await previewRequest).postDataJSON();
+    expect(source.templateId).toBeTruthy();
+    expect(source.templateVersion).toBe(1);
+  }
   await expect(view.getByText('acme_catalog_product', { exact: true }))
     .toBeVisible({ timeout: 15_000 });
   await view
@@ -550,11 +566,7 @@ test('Host 管理员可 Apply 组织归属模板并落盘写入授权 Feature', 
     response.request().method() === 'POST'
     && response.url().endsWith('/api/v1/code-generation/runs/apply')
   );
-  await view.getByRole('button', {
-    name: '应用已审查预览',
-    exact: true
-  }).click();
-  await confirmApply(page, clientKind);
+  await reviewAndApply(page, view, clientKind);
   const appliedResponse = await applyResponse;
   expect(appliedResponse.ok()).toBeTruthy();
   const applied = await appliedResponse.json();
@@ -675,36 +687,11 @@ test('Vue 工作台支持筛选、复制、列元数据与预览深链', async (
   const schema = JSON.parse(
     await (await focusTemplateSchema(templateView, 'vue')).inputValue()
   );
-  delete schema.hasVersion;
-  schema.entityCapabilities = {
-    deleteMode: 'hard.delete',
-    hasCreatedAudit: false,
-    hasUpdatedAudit: false,
-    hasDeletedAudit: false,
-    hasVersion: true,
-    ownershipMode: 'none'
-  };
-  schema.scene = 'single';
-  schema.relationships = [];
-  if (!schema.columns.some(column => column.ui)) {
-    schema.columns = schema.columns.map(column => ({
-      ...column,
-      ui: {
-        controlKind: column.scalarType === 'Boolean' ? 'switch' : 'text',
-        showInList: true,
-        includeInCreate: true,
-        includeInUpdate: true,
-        required: !column.isNullable,
-        sortable: true,
-        queryable: true,
-        queryKind: 'equals',
-        unique: false,
-        includeInImportExport: true
-      }
-    }));
-  }
-  await (await focusTemplateSchema(templateView, 'vue'))
-    .fill(JSON.stringify(schema, null, 2));
+  // 普通用户只填名称，不应为创建首个模板手工修正示例 JSON。
+  expect(schema.entityCapabilities.deleteMode).toBe('soft.delete');
+  expect(schema.columns.map(column => column.databaseName)).toEqual(expect.arrayContaining([
+    'CreatedAtUtc', 'CreatedById', 'UpdatedAtUtc', 'UpdatedById', 'IsDeleted', 'DeletedAtUtc', 'DeletedById'
+  ]));
   await fillTemplateName(templateView, 'vue', templateName);
   await templateSaveButton(templateView, 'vue').click();
   await expectTemplateListed(templateView, 'vue', templateName);
@@ -718,6 +705,15 @@ test('Vue 工作台支持筛选、复制、列元数据与预览深链', async (
   });
   await row.getByTestId('codegen-template-copy').click();
   await expect(templateView.locator('[data-testid="codegen-template-table"]')).toContainText(`${templateName} (copy)`);
+
+  // 改名后副本不再匹配已提交的名称条件，目录以服务端读回为准，编辑器保留已保存的版本。
+  const renamed = `renamed-${suffix}`;
+  await fillTemplateName(templateView, 'vue', renamed);
+  await templateUpdateButton(templateView, 'vue').click();
+  await expect(templateView.getByTestId('codegen-template-outside-page')).toBeVisible();
+  await expect(templateView.getByTestId('codegen-template-table')).not.toContainText(renamed);
+  await expect(templateNameInput(templateView, 'vue')).toHaveValue(renamed);
+  await expect(row).toBeVisible();
 
   await row.getByTestId('codegen-template-load').click();
   await templateView.getByRole('tab', { name: '列配置' }).click();

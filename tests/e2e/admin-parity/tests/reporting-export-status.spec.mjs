@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
@@ -11,7 +12,7 @@ async function boot(page, locale) {
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 })); const reads = []; let writes = 0, mode = 'ok';
   const rows = [...Array.from({ length: 60 }, (_, index) => record(1000 + index, 'succeeded')), ...Array.from({ length: 60 }, (_, index) => record(2000 + index, 'failed'))];
   await page.route('**/api/v1/reporting/**', route => { if (route.request().method() !== 'GET') writes++; return route.fulfill({ status: 404 }); });
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'reader', displayName: 'Reader', tenantId: id(8), actorScope: `tenant:${id(8).replaceAll('-', '')}`,
     scope: `tenant:${id(8).replaceAll('-', '')}`, isSuperAdministrator: false, passwordChangeRequired: false, sessionId: id(10), preferredLocale: locale, profileVersion: 1,
     permissions: ['identity.navigation.read', 'reporting.export_tasks.read'] }));

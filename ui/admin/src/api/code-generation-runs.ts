@@ -197,7 +197,8 @@ export async function executeTrackedCodeGenerationRollback(
 
   runs: readonly CodeGenerationRunResponse[],
 
-  targetApplyRunId: string
+  targetApplyRunId: string,
+  signal?: AbortSignal
 
 ): Promise<void> {
 
@@ -211,7 +212,7 @@ export async function executeTrackedCodeGenerationRollback(
 
   if (applyRunIds.length === 1) {
 
-    await rollbackTrackedCodeGeneration({ applyRunId: applyRunIds[0] });
+    await rollbackTrackedCodeGeneration({ applyRunId: applyRunIds[0] }, signal);
 
     return;
 
@@ -219,7 +220,7 @@ export async function executeTrackedCodeGenerationRollback(
 
 
 
-  await rollbackChainTrackedCodeGeneration({ applyRunIds });
+  await rollbackChainTrackedCodeGeneration({ applyRunIds }, signal);
 
 }
 

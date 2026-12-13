@@ -132,16 +132,13 @@ describe('workflow todo 管理 API', () => {
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          targetStepId,
-          expectedRevision: 3,
-          expectedFormRevision: runtimeDetail.submissionRevision,
-          fieldPatch: { summary: '补充材料' },
-          comment: '资料不完整',
-          idempotencyKey: 'return-001'
-        })
+        body: expect.any(String)
       },
       undefined
     );
+    expect(JSON.parse(String(vi.mocked(http.request).mock.calls[0]?.[1]?.body))).toEqual({
+      targetStepId, expectedRevision: 3, expectedFormRevision: runtimeDetail.submissionRevision,
+      fieldPatch: { summary: '补充材料' }, comment: '资料不完整', idempotencyKey: 'return-001'
+    });
   });
 });

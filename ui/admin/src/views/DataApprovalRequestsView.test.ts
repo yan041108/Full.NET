@@ -140,6 +140,36 @@ describe('Vue 数据审批请求页', () => {
     expect(wrapper.get('[data-testid="data-approval-status"]').text()).toBe('in_review');
   });
 
+  it('没有已启用场景时解释原因，不能提交预设场景', async () => {
+    vi.mocked(listDataApprovalScenarios).mockResolvedValueOnce([]);
+    const wrapper = mountWithPermissions(['data_approvals.requests.read', 'data_approvals.requests.create']);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="data-approval-no-scenario"]').text()).toContain('暂无已启用');
+    await wrapper.get('[data-testid="data-approval-create"]').trigger('click');
+    expect(createDataApprovalRequest).not.toHaveBeenCalled();
+  });
+
+  it('目标和 JSON 合法才允许提交，示例不能作为真实变更提交', async () => {
+    const wrapper = mountWithPermissions(['data_approvals.requests.read', 'data_approvals.requests.create']);
+    await flushPromises();
+    const button = wrapper.get('[data-testid="data-approval-create"]');
+    const input = wrapper.get('input[data-testid="data-approval-target-id"]');
+    const json = wrapper.get('textarea[data-testid="data-approval-proposed-json"]');
+    expect(button.attributes('disabled')).toBeDefined();
+    await input.setValue('  ' + request.targetEntityId + ' ');
+    expect(button.attributes('disabled')).toBeDefined();
+    await json.setValue('[]');
+    expect(button.attributes('disabled')).toBeDefined();
+    await json.setValue('{"version":1}');
+    expect(button.attributes('disabled')).toBeUndefined();
+    vi.mocked(createDataApprovalRequest).mockResolvedValueOnce(request);
+    await button.trigger('click');
+    await flushPromises();
+    expect(createDataApprovalRequest).toHaveBeenCalledWith(expect.objectContaining({
+      targetEntityId: request.targetEntityId, proposedChangeJson: '{"version":1}'
+    }));
+  });
+
   it('create-only 显示提交按钮', async () => {
     const wrapper = mountWithPermissions(['data_approvals.requests.read', 'data_approvals.requests.create']);
     await flushPromises();

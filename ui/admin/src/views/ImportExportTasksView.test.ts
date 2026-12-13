@@ -236,8 +236,8 @@ describe('Vue 导入任务页', () => {
     try {
       vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
       await flushPromises(); await wrapper.get('[data-testid="import-export-task-detail"]').trigger('click'); await flushPromises();
-      executeMock.mockResolvedValue({ ...baseTask, statusKey: 'queued', previewRows: [] });
-      getMock.mockResolvedValue({ ...baseTask, statusKey: 'execution_succeeded', succeededRowCount: 1, previewRows: [] });
+      executeMock.mockResolvedValue({ ...baseTask, statusKey: 'queued', version: 2, previewRows: [] });
+      getMock.mockResolvedValue({ ...baseTask, statusKey: 'execution_succeeded', version: 3, succeededRowCount: 1, previewRows: [] });
       await wrapper.get('[data-testid="import-export-task-execute"]').trigger('click'); await flushPromises();
       expect(wrapper.text()).toContain('排队中');
       await vi.advanceTimersByTimeAsync(5000); await flushPromises();

@@ -1,8 +1,9 @@
 import { isWorkflowTodoDetail, type WorkflowTodoDetail, type WorkflowTodoListItemResponse, type WorkflowTodoReturnTargetResponse, type WorkflowSubmission } from '@fullnet/client-contracts';
 import { workflowFormIdValid as idValid, workflowFormRevisionValid as revisionValid, workflowFormValueKey } from './workflow-form-guards';
 import { instanceStatuses, instanceTrim } from './workflow-instance-guards';
-export const todoStatuses = ['active', 'awaiting_before_countersign', 'awaiting_after_countersign', 'completed', 'cancelled'] as const;
-export const todoResultActions = ['approve', 'reject', 'return', 'cancel', 'cancelled'] as const;
+export const todoStatuses = ['active', 'before_countersign', 'completed', 'cancelled'] as const;
+export const todoResultActions = ['approve', 'complete', 'vote', 'release', 'reject', 'return', 'transfer',
+  'delegate', 'delegate_recall', 'reassign', 'cancel', 'withdraw', 'cancelled'] as const;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const nullableText = (value: unknown): boolean => value === null || typeof value === 'string';
@@ -20,8 +21,8 @@ export function validWorkflowTodoRow(value: unknown, history: boolean): value is
     || !nullableText(value.completedAtUtc) || !nullableText(value.resultActionKey) || !nullableText(value.businessTitle)
     || ![value.businessType, value.businessId, value.definitionKey, value.nodeKey].every(text)
     || !instanceStatuses.includes(value.instanceStatusKey as typeof instanceStatuses[number])) return false;
-  return history ? text(value.completedAtUtc) && text(value.resultActionKey) && !['active', 'awaiting_before_countersign'].includes(String(value.statusKey))
-    : ['active', 'awaiting_before_countersign'].includes(String(value.statusKey)) && value.completedAtUtc === null && value.resultActionKey === null;
+  return history ? text(value.completedAtUtc) && text(value.resultActionKey) && !['active', 'before_countersign'].includes(String(value.statusKey))
+    : ['active', 'before_countersign'].includes(String(value.statusKey)) && value.completedAtUtc === null && value.resultActionKey === null;
 }
 export function validWorkflowTodoPage(value: unknown, page: number, size: number, history: boolean): value is { items: WorkflowTodoListItemResponse[]; page: number; pageSize: number; total: number } {
   return record(value) && value.page === page && value.pageSize === size && Number.isSafeInteger(value.total) && Number(value.total) >= 0
@@ -29,7 +30,9 @@ export function validWorkflowTodoPage(value: unknown, page: number, size: number
     && new Set(value.items.map(row => row.id.toLowerCase())).size === value.items.length;
 }
 export function validWorkflowTodoTargets(value: unknown): value is WorkflowTodoReturnTargetResponse[] {
-  return Array.isArray(value) && value.every(row => record(row) && idValid(row.stepId) && idValid(row.assigneeUserId) && text(row.nodeKey) && text(row.completedAtUtc))
+  // 多人节点可以没有历史代表人，退回以服务端返回的步骤为准。
+  return Array.isArray(value) && value.every(row => record(row) && idValid(row.stepId)
+    && (row.assigneeUserId === null || idValid(row.assigneeUserId)) && text(row.nodeKey) && text(row.completedAtUtc))
     && new Set(value.map(row => row.stepId.toLowerCase())).size === value.length;
 }
 /** 票数与表单提交可由同一步骤的其他待办独立推进，不纳入待办自身修订的等值判断。 */

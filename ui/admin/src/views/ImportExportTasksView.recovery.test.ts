@@ -11,6 +11,7 @@ import { importTask } from '../test/task-lifecycle-fixtures';
 vi.mock('../api/import-export-tasks', () => ({ listImportExportTasks: vi.fn(), getImportExportTask: vi.fn(), executeImportExportTask: vi.fn(), resumeImportExportTask: vi.fn(), retryImportExportTask: vi.fn(), cancelImportExportTask: vi.fn(), downloadImportExportTaskErrorReceipt: vi.fn(), listStaticImportSchemas: vi.fn(), createImportExportTask: vi.fn(), downloadStaticImportTemplate: vi.fn() }));
 const read = 'import_export.import_tasks.read', execute = 'import_export.import_tasks.execute', cancel = 'import_export.import_tasks.cancel';
 const other = { ...importTask, id: '019bc2b1-2a40-7cc3-8992-a80de51bf298', schemaDisplayName: '另一任务' };
+const mapped = { ...importTask, columnMappings: [{ targetColumn: 'code', sourceHeader: '编号' }, { targetColumn: 'name', sourceHeader: '名称' }] };
 let wrapper: VueWrapper;
 interface State { items: typeof importTask[]; selectedTask?: typeof importTask; page: number; pageSize: number; total: number; drawerVisible: boolean; actionReceipt?: { taskId: string; outcome: string }; load: () => Promise<boolean>; openDetail: (id: string) => Promise<void>; refreshDetail: (id: string) => Promise<void>; runAction: (kind: 'execute' | 'resume' | 'retry' | 'cancel') => Promise<void>; requestCancellation: () => void; confirmCancellation: () => Promise<void> }
 const state = () => wrapper.vm as unknown as State;
@@ -31,6 +32,105 @@ async function setup(permissions = [read, execute, cancel]) {
   } } }); await flushPromises(); return { ...context, route };
 }
 describe('导入任务归属与失败恢复', () => {
+  it('冻结映射不能在详情刷新中被替换，重新核对前旧按钮不得写入', async () => {
+    await setup(); vi.mocked(api.getImportExportTask).mockResolvedValueOnce(mapped);
+    await state().openDetail(mapped.id); await flushPromises();
+    const executeOld = button('import-export-task-execute').vm.$.vnode.props!.onClick as () => void;
+    vi.mocked(api.getImportExportTask).mockResolvedValueOnce({ ...mapped, version: 2,
+      columnMappings: mapped.columnMappings.map((column, index) => ({ ...column, sourceHeader: index ? '编号' : '名称' })) });
+    await state().refreshDetail(mapped.id); await flushPromises();
+    expect(wrapper.find('[data-testid="import-task-stale-snapshot"]').exists()).toBe(true);
+    expect(state().selectedTask?.columnMappings).toEqual(mapped.columnMappings);
+    expect(button('import-export-task-execute').props('disabled')).toBe(true);
+    executeOld(); state().requestCancellation(); await flushPromises();
+    expect(api.executeImportExportTask).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="import-cancel-confirm"]').exists()).toBe(false);
+    vi.mocked(api.getImportExportTask).mockResolvedValueOnce({ ...mapped, columnMappings: [...mapped.columnMappings].reverse(), version: 2 });
+    await state().refreshDetail(mapped.id); await flushPromises();
+    expect(button('import-export-task-execute').props('disabled')).toBe(false);
+    expect(state().selectedTask?.version).toBe(2);
+  });
+  it.each([
+    ['execute', 'preview_succeeded', api.executeImportExportTask],
+    ['resume', 'execution_partial', api.resumeImportExportTask],
+    ['retry', 'execution_failed', api.retryImportExportTask],
+    ['cancel', 'queued', api.cancelImportExportTask]
+  ] as const)('%s 丢失冻结映射时按未知写入处理，跨抽屉核对映射后才解锁', async (kind, statusKey, operation) => {
+    const task = { ...mapped, statusKey };
+    await setup(); vi.mocked(api.getImportExportTask).mockResolvedValueOnce(task); await state().openDetail(task.id);
+    vi.mocked(operation).mockResolvedValueOnce({ ...importTask, statusKey: kind === 'cancel' ? 'canceled' : 'queued', version: 2 });
+    await state().runAction(kind);
+    expect(state().actionReceipt?.outcome).toBe('unconfirmed');
+    expect(state().selectedTask?.columnMappings).toEqual(task.columnMappings);
+    expect(ElMessage.success).not.toHaveBeenCalled();
+    state().drawerVisible = false; await state().openDetail(task.id);
+    expect(state().selectedTask).toBeUndefined();
+    vi.mocked(api.getImportExportTask).mockResolvedValueOnce({ ...task, version: 2 });
+    await state().refreshDetail(task.id);
+    expect(state().selectedTask?.version).toBe(2); expect(operation).toHaveBeenCalledTimes(1);
+    expect(button('import-export-task-' + kind).props('disabled')).toBe(false);
+  });
+  it.each([
+    { version: 1, statusKey: 'queued' },
+    { version: 2, statusKey: 'preview_succeeded' },
+    { version: 2, statusKey: 'queued', columnMappings: mapped.columnMappings }
+  ])('标准模板执行回执不得停留原版本、退回预检或新增映射 %j', async receipt => {
+    await setup(); await state().openDetail(importTask.id);
+    vi.mocked(api.executeImportExportTask).mockResolvedValueOnce({ ...importTask, ...receipt });
+    await state().runAction('execute'); await state().runAction('execute');
+    expect(state().actionReceipt?.outcome).toBe('unconfirmed');
+    expect(state().selectedTask?.version).toBe(1); expect(api.executeImportExportTask).toHaveBeenCalledOnce();
+  });
+  it('排队任务取消超时后轮询不能解锁，手动核对后恢复操作', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+      const queued = { ...mapped, statusKey: 'queued' };
+      vi.mocked(api.getImportExportTask).mockResolvedValue(queued);
+      vi.mocked(api.cancelImportExportTask).mockRejectedValueOnce(new Error('timeout'));
+      await setup(); await state().openDetail(mapped.id); await state().runAction('cancel');
+      await vi.advanceTimersByTimeAsync(6000); await flushPromises();
+      expect(api.getImportExportTask).toHaveBeenCalledOnce();
+      expect(button('import-export-task-cancel').props('disabled')).toBe(true);
+      await state().refreshDetail(mapped.id); await flushPromises();
+      expect(button('import-export-task-cancel').props('disabled')).toBe(false);
+      expect(api.cancelImportExportTask).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+  it('取消冲突后禁止按旧版本重发或执行，重读后按新版本确认', async () => {
+    await setup(); await state().openDetail(importTask.id);
+    vi.mocked(api.cancelImportExportTask).mockRejectedValueOnce({ status: 409, title: '冲突', code: 'import_export.task.cancel_conflict' });
+    await state().runAction('cancel'); await state().runAction('execute');
+    expect(state().actionReceipt?.outcome).toBe('failed'); expect(api.executeImportExportTask).not.toHaveBeenCalled();
+    state().requestCancellation(); await flushPromises();
+    expect(wrapper.find('[data-testid="import-cancel-confirm"]').exists()).toBe(false);
+    vi.mocked(api.getImportExportTask).mockResolvedValueOnce({ ...importTask, version: 2 });
+    await state().refreshDetail(importTask.id);
+    vi.mocked(api.cancelImportExportTask).mockResolvedValueOnce({ ...importTask, statusKey: 'canceled', version: 3 });
+    state().requestCancellation(); await state().confirmCancellation();
+    expect(api.cancelImportExportTask).toHaveBeenLastCalledWith(importTask.id, 2, expect.any(AbortSignal));
+  });
+  it('取消后同版本的旧状态不得恢复列表和详情操作，回写列表不含预览行或列映射', async () => {
+    await setup(); vi.mocked(api.getImportExportTask).mockResolvedValueOnce(mapped); await state().openDetail(mapped.id);
+    const stale = { ...mapped, version: 2 };
+    vi.mocked(api.cancelImportExportTask).mockResolvedValueOnce({ ...stale, statusKey: 'canceled' });
+    vi.mocked(api.listImportExportTasks).mockResolvedValueOnce({ items: [stale], page: 1, pageSize: 20, total: 1 });
+    await state().runAction('cancel');
+    expect(state().items[0]?.statusKey).toBe('canceled');
+    expect(state().items[0]).not.toHaveProperty('columnMappings');
+    expect(state().items[0]).not.toHaveProperty('previewRows');
+    vi.mocked(api.getImportExportTask).mockResolvedValueOnce(stale);
+    await state().refreshDetail(mapped.id); await flushPromises();
+    expect(state().selectedTask?.statusKey).toBe('canceled');
+    expect(wrapper.find('[data-testid="import-export-task-execute"]').exists()).toBe(false);
+  });
+  it('已确认执行后离开列表再按编号打开，不能降回早期版本', async () => {
+    await setup(); await state().openDetail(importTask.id); await state().runAction('execute');
+    state().drawerVisible = false;
+    vi.mocked(api.listImportExportTasks).mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, total: 0 });
+    await state().load(); await state().openDetail(importTask.id);
+    expect(state().selectedTask).toBeUndefined(); expect(api.executeImportExportTask).toHaveBeenCalledOnce();
+  });
   it('来源缺失保持失败回执并阻止重复排队，人工重读不自动重发', async () => {
     vi.mocked(api.executeImportExportTask).mockRejectedValueOnce({ status: 409, code: 'import_export.source.unavailable', title: 'Source unavailable' });
     await setup(); await state().openDetail(importTask.id); await state().runAction('execute');

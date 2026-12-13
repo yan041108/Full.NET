@@ -819,7 +819,7 @@ function toProblem(
               <template #default="{ row }">
                 <el-select
                   v-if="canAssignPackage"
-                  :model-value="row.tenantPackageId ?? ''"
+                  :model-value="row.tenantPackageId ?? ''" :aria-label="t('tenants.packageLabel')"
                   :placeholder="t('tenants.packageUnassigned')"
                   :disabled="changing"
                   size="small"

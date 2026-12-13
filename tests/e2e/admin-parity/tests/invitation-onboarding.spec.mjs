@@ -11,6 +11,7 @@ const invitation = { id, tenantId: id, targetEmail: 'invitee@example.test', targ
 for (const width of [1440, 390]) {
   test(`邀请注册链接与登录后显式接受 ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
+    await page.context().addCookies([{ name: 'fullnet-csrf', value: 'invite-session-fixture', url: new URL('/', info.project.use.baseURL).href }]);
     await page.addInitScript(() => { if (location.protocol === 'http:') localStorage.setItem('fullnet.admin.locale', 'zh-CN'); });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -19,6 +20,7 @@ for (const width of [1440, 390]) {
       const path = new URL(route.request().url()).pathname;
       if (path === '/api/v1/auth/invitations/verify') return json(route, { invitationId: id, tenantId: id, email: invitation.targetEmail, registrationWayId: id, expiresAtUtc: invitation.expiresAtUtc });
       if (path === '/api/v1/auth/refresh' || path === '/api/v1/auth/login') {
+        if (path.endsWith('/refresh')) expect(route.request().headers()['x-csrf-token']).toBe('invite-session-fixture');
         if (!authenticated && path.endsWith('/refresh')) return json(route, { status: 401, title: 'Anonymous', code: 'identity.session_not_active' }, 401);
         if (path.endsWith('/login')) expect(route.request().postDataJSON()).toEqual({ username: 'invitee', password: 'Original!2026Password' });
         authenticated = true;

@@ -81,12 +81,6 @@ const props = defineProps<{
     noticeTabNoticeLabel: string;
     noticeTabMessageLabel: string;
     noticeTabPendingLabel: string;
-    chatTitle: string;
-    chatOnlineLabel: string;
-    chatOfflineLabel: string;
-    chatInputPlaceholder: string;
-    chatSendLabel: string;
-    chatCloseLabel: string;
     logoutLabel: string;
     securitySettingsLabel: string;
     profileSettingsLabel: string;
@@ -132,6 +126,8 @@ const navigation = computed(() => buildShellNavigation({
   navigation: props.navigationTree,
   translate: props.translate
 }));
+const chatAvailable = computed(() => navigation.value.some(item =>
+  item.routeName === 'ai-chat' && item.componentKey === 'ai-chat' && item.path === '/ai/chat'));
 const navigationGroups = computed(() => buildShellNavigationGroups({
   navigation: props.navigationTree,
   translate: props.translate
@@ -242,6 +238,12 @@ function toggleMenu(): void {
 
 function closeMobileNav(): void {
   mobileNavOpen.value = false;
+}
+
+// 重选当前页不会触发路径监听。链接会阻止冒泡，在捕获阶段收起遮罩，分组展开不受影响。
+function closeOnCurrentMenuItem(event: MouseEvent): void {
+  if (!mobileNavOpen.value || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (event.target instanceof Element && event.target.closest('.el-menu-item.is-active')) closeMobileNav();
 }
 
 function focusMainContent(): void {
@@ -366,6 +368,7 @@ watch(navigationGroups, () => {
       v-if="showPrimarySidebar"
       class="art-admin-shell__sidebar"
       :class="{ 'is-open': mobileNavOpen }"
+      @click.capture="closeOnCurrentMenuItem"
     >
       <ArtSidebar
         :navigation="sidebarNavigationTree"
@@ -401,12 +404,7 @@ watch(navigationGroups, () => {
           :notice-tab-notice-label="labels.noticeTabNoticeLabel"
           :notice-tab-message-label="labels.noticeTabMessageLabel"
           :notice-tab-pending-label="labels.noticeTabPendingLabel"
-          :chat-title="labels.chatTitle"
-          :chat-online-label="labels.chatOnlineLabel"
-          :chat-offline-label="labels.chatOfflineLabel"
-          :chat-input-placeholder="labels.chatInputPlaceholder"
-          :chat-send-label="labels.chatSendLabel"
-          :chat-close-label="labels.chatCloseLabel"
+          :chat-available="chatAvailable"
           :settings-label="labels.settingsTitle"
           :logout-label="labels.logoutLabel"
           :security-settings-label="labels.securitySettingsLabel"

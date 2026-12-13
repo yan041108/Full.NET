@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -13,7 +14,7 @@ async function setup(page, decide = true) {
     scopeSummary: '本人聊天会话', expiresAtUtc: expiry, consumedAtUtc: null, version: 1, currency: null, costCeiling: null, reasonCode: null, targetResourceVersion: 1, createdAtUtc: now, updatedAtUtc: now };
   const json = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'parallel-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'parallel-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
   await page.route('**/api/v1/me', route => json(route, { id: id(7), username: 'parallel', displayName: '并行编排验收', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.agent_runs.read', 'ai.agent_runs.create', 'ai.agent_runs.resume', 'ai.chat.sessions.read', 'ai.chat.sessions.update', 'ai.agent_approvals.read', 'ai.agent_approvals.request', ...(decide ? ['ai.agent_approvals.decide'] : [])],
     sessionId: id(8), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));

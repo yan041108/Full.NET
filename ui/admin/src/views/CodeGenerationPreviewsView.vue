@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElButton, ElCard, ElInput, ElMessageBox, ElSwitch, ElTag } from 'element-plus';
 import 'element-plus/theme-chalk/el-switch.css';
@@ -23,6 +23,7 @@ import {
   type CodeGenerationTemplateResponse,
   type FullNetProblemDetails
 } from '@fullnet/client-contracts';
+import { useHostOperationScope } from '../composables/useHostOperationScope';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { codegenMutationPolicyText } from '../i18n/codegen-mutation-policy';
@@ -49,7 +50,7 @@ const session = useSessionStore();
 const route = useRoute();
 const { t, locale } = useAdminI18n();
 const mutationText = (key: Parameters<typeof codegenMutationPolicyText>[1]) => codegenMutationPolicyText(locale.value, key);
-const schemaText = ref(JSON.stringify({
+const initialSchema = JSON.stringify({
   ownerKey: 'acme',
   moduleKey: 'catalog',
   entityKey: 'product',
@@ -119,7 +120,8 @@ const schemaText = ref(JSON.stringify({
       numericScale: null
     }
   ]
-}, null, 2));
+}, null, 2);
+const schemaText = ref(initialSchema);
 const editableSchema = computed(() => {
   try {
     const value: unknown = JSON.parse(schemaText.value);
@@ -153,6 +155,13 @@ const rollingBackId = ref<string>();
 const publishingId = ref<string>();
 const lastPublication = ref<CodeGenerationRunPublicationResponse>();
 const workspaceState = ref<CodeGenerationWorkspaceStateResponse>();
+const workspaceProblem = ref<FullNetProblemDetails>();
+const checkingWorkspace = ref(false);
+const workspaceBlocked = computed(() => checkingWorkspace.value || !!workspaceProblem.value
+  || !!workspaceState.value?.pendingOperationId || (canReadRuns.value && !workspaceState.value));
+// 已发出的请求允许在原工作区推进版本后重放，同一账号切换到另一个工作区时必须保留原请求。
+const retryWorkspaceChanged = computed(() => applyAttempted.value && !!reviewedPlan.value && !!workspaceState.value
+  && reviewedPlan.value.workspaceId !== workspaceState.value.workspaceId);
 const recoveringWorkspace = ref(false);
 const workspaceRecovered = ref(false);
 const workspacePhaseLabels = {
@@ -174,7 +183,7 @@ const reviewedPreview = ref<{
   artifactCount: number;
 }>();
 const integrationEnabled = ref(false);
-const integrationTarget = ref<CodeGenerationIntegrationTarget>({
+const emptyTarget = (): CodeGenerationIntegrationTarget => ({
   moduleName: '',
   moduleProjectPath: '',
   moduleEntryPointPath: '',
@@ -188,6 +197,7 @@ const integrationTarget = ref<CodeGenerationIntegrationTarget>({
     vueComponentPath: ''
   }
 });
+const integrationTarget = ref(emptyTarget());
 const canReadTemplates = computed(
   () => session.can('codegen.templates.read')
 );
@@ -206,98 +216,172 @@ const selectedArtifact = computed<CodeGenerationPreviewArtifact | undefined>(
   )
 );
 
-onMounted(() => {
+const downloadingRunId = ref<string>();
+const writing = computed(() => applying.value || recoveringWorkspace.value || !!rollingBackId.value || !!publishingId.value);
+const scope = useHostOperationScope(session, 'codegen.previews.read', resetView, resumeView);
+const { canRead: canAccess } = scope;
+type RequestScope = ReturnType<typeof scope.begin>;
+let previewRequest: RequestScope;
+let planRequest: RequestScope;
+let syncRequest: RequestScope;
+let templateRequest: RequestScope;
+let historyRequest: RequestScope;
+let schemaRevision = 0;
+
+function begin(permission: string): RequestScope {
+  return canAccess.value ? scope.begin(permission) : undefined;
+}
+
+function resetView(): void {
+  // 清理内存中的旧会话数据，不删除原账号等待核对的幂等请求。
+  schemaRevision++;
+  previewRequest = planRequest = syncRequest = templateRequest = historyRequest = undefined;
+  templates.value = [];
+  selectedTemplate.value = undefined;
+  schemaText.value = initialSchema;
+  preview.value = undefined;
+  selectedPath.value = '';
+  catalogSyncPreview.value = undefined;
+  reviewedPreview.value = undefined;
+  reviewedPlan.value = undefined;
+  pendingApply.value = undefined;
+  applyAttempted.value = false;
+  runs.value = [];
+  workspaceState.value = undefined;
+  workspaceProblem.value = undefined;
+  workspaceRecovered.value = false;
+  lastPublication.value = undefined;
+  problem.value = undefined;
+  rollingBackId.value = publishingId.value = downloadingRunId.value = undefined;
+  loading.value = templateLoading.value = runLoading.value = catalogSyncLoading.value = false;
+  applying.value = checkingWorkspace.value = recoveringWorkspace.value = false;
+  integrationEnabled.value = false;
+  integrationTarget.value = emptyTarget();
+}
+
+function resumeView(): void {
+  if (!canAccess.value) return;
   restoreApplyReview();
-  void loadTemplates().then(() => loadTemplateFromQuery());
+  const revision = schemaRevision;
+  void loadTemplates().then(() => {
+    if (revision === schemaRevision) void loadTemplateFromQuery();
+  });
   void loadRuns();
-});
+}
 
-onActivated(() => {
-  void loadTemplates().then(() => loadTemplateFromQuery());
-  void loadRuns();
-});
-
-watch(
-  () => route.query.templateId,
-  () => {
-    void loadTemplateFromQuery();
-  }
-);
+watch(() => route.query.templateId, () => { void loadTemplateFromQuery(); });
+watch([integrationEnabled, integrationTarget], invalidatePlan, { deep: true, flush: 'sync' });
 
 async function loadRuns(): Promise<void> {
-  if (!canReadRuns.value || runLoading.value) {
-    return;
-  }
-
+  const request = begin('codegen.runs.read');
+  if (!request) return;
+  historyRequest?.cancel();
+  historyRequest = request;
   runLoading.value = true;
+  // 历史列表失败也要独立核对工作区，不能以空状态推断允许写入。
+  const workspace = loadWorkspaceState();
   try {
-    runs.value = (await listCodeGenerationRuns()).items;
-    await loadWorkspaceState();
+    const page = await listCodeGenerationRuns(undefined, request.signal);
+    if (request.current()) runs.value = page.items;
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_run_list_failed');
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_run_list_failed');
   } finally {
-    runLoading.value = false;
+    if (request.current()) runLoading.value = false;
+    request.finish();
   }
+  await workspace;
 }
 
 async function loadWorkspaceState(): Promise<void> {
-  if (!canReadRuns.value || !canApplyRuns.value || !canRollbackRuns.value) return;
+  if ((!canApplyRuns.value && !canRollbackRuns.value) || checkingWorkspace.value) return;
+  const request = begin('codegen.runs.read');
+  if (!request) return;
+  checkingWorkspace.value = true;
   try {
-    workspaceState.value = await getCodeGenerationWorkspaceState();
-    if (workspaceState.value.pendingOperationId) workspaceRecovered.value = false;
+    const state = await getCodeGenerationWorkspaceState(request.signal);
+    if (!request.current()) return;
+    if (state.pendingOperationId || state.workspaceId !== workspaceState.value?.workspaceId) workspaceRecovered.value = false;
+    workspaceState.value = state;
+    workspaceProblem.value = undefined;
+    const plan = reviewedPlan.value;
+    if (plan && !applyAttempted.value && !matchesWorkspace(plan)) {
+      clearApplyReview();
+      problem.value = readProblem(undefined, 'client.codegen_plan_mismatch');
+    }
   } catch (error: unknown) {
-    if (isFullNetProblemDetails(error) && ['codegen.run.apply_disabled', 'codegen.run.apply_busy'].includes(error.code)) return;
-    problem.value = readProblem(error, 'client.codegen_workspace_state_failed');
+    if (!request.current()) return;
+    workspaceState.value = undefined;
+    workspaceRecovered.value = false;
+    workspaceProblem.value = readProblem(error, 'client.codegen_workspace_state_failed');
+  } finally {
+    if (request.current()) checkingWorkspace.value = false;
+    request.finish();
   }
 }
 
 async function recoverWorkspace(): Promise<void> {
-  const operationId = workspaceState.value?.pendingOperationId;
-  if (!canApplyRuns.value || !canRollbackRuns.value || !operationId || workspaceState.value?.pendingClient !== 'host' || recoveringWorkspace.value) return;
+  const original = workspaceState.value;
+  const operationId = original?.pendingOperationId;
+  if (writing.value || checkingWorkspace.value || !canRollbackRuns.value || !operationId
+    || workspaceState.value?.pendingClient !== 'host') return;
+  const request = begin('codegen.runs.apply');
+  if (!request) return;
+  recoveringWorkspace.value = true;
   try {
     await ElMessageBox.confirm(t('codeGeneration.workspaceRecoverConfirm', { id: operationId }), t('codeGeneration.workspaceRecover'), {
       type: 'warning', confirmButtonText: t('codeGeneration.workspaceRecover'), cancelButtonText: t('status.back')
     });
-  } catch { return; }
-  recoveringWorkspace.value = true;
-  try {
-    workspaceState.value = await recoverCodeGenerationWorkspace({ operationId });
+    if (!request.current() || checkingWorkspace.value || !canRollbackRuns.value || workspaceState.value !== original
+      || operationId !== workspaceState.value?.pendingOperationId || workspaceState.value.pendingClient !== 'host') return;
+    const state = await recoverCodeGenerationWorkspace({ operationId }, request.signal);
+    if (!request.current()) return;
+    if (state.workspaceId !== original.workspaceId || state.revision < original.revision || state.pendingOperationId) {
+      workspaceRecovered.value = false;
+      problem.value = readProblem(undefined, 'client.codegen_receipt_mismatch');
+      await loadWorkspaceState();
+      return;
+    }
+    workspaceState.value = state;
     workspaceRecovered.value = true;
     await loadRuns();
-  } catch (error: unknown) { problem.value = readProblem(error, 'client.codegen_workspace_recovery_failed'); }
-  finally { recoveringWorkspace.value = false; }
+  } catch (error: unknown) {
+    if (request.current() && error !== 'cancel' && error !== 'close') {
+      problem.value = readProblem(error, 'client.codegen_workspace_recovery_failed');
+    }
+  } finally {
+    if (request.current()) recoveringWorkspace.value = false;
+    request.finish();
+  }
 }
 
 async function loadTemplates(): Promise<void> {
-  if (!canReadTemplates.value || templateLoading.value) {
-    return;
-  }
-
+  if (templateLoading.value) return;
+  const request = begin('codegen.templates.read');
+  if (!request) return;
   templateLoading.value = true;
   problem.value = undefined;
   try {
-    templates.value = (await listCodeGenerationTemplates()).items;
+    const page = await listCodeGenerationTemplates(1, 20, {}, request.signal);
+    if (request.current()) templates.value = page.items;
   } catch (error: unknown) {
-    problem.value = readProblem(
-      error,
-      'client.codegen_template_list_failed'
-    );
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_template_list_failed');
   } finally {
-    templateLoading.value = false;
+    if (request.current()) templateLoading.value = false;
+    request.finish();
   }
 }
 
 function loadTemplate(template: CodeGenerationTemplateResponse): void {
+  if (!canAccess.value || !canReadTemplates.value) return;
   invalidateReviewedPreview();
   selectedTemplate.value = template;
   schemaText.value = JSON.stringify(template.schema, null, 2);
 }
 
 async function loadTemplateFromQuery(): Promise<void> {
-  if (!canReadTemplates.value) {
-    return;
-  }
-
+  if (!canAccess.value || !canReadTemplates.value) return;
+  templateRequest?.cancel();
+  templateRequest = undefined;
   const raw = route.query.templateId;
   const templateId = Array.isArray(raw) ? raw[0] : raw;
   if (!templateId || typeof templateId !== 'string') {
@@ -310,21 +394,27 @@ async function loadTemplateFromQuery(): Promise<void> {
     return;
   }
 
-  templateLoading.value = true;
+  const request = begin('codegen.templates.read');
+  if (!request) return;
+  invalidateReviewedPreview();
+  templateRequest = request;
   problem.value = undefined;
   try {
-    const template = await getCodeGenerationTemplate(templateId);
+    const template = await getCodeGenerationTemplate(templateId, request.signal);
+    if (!request.current()) return;
+    if (template.id !== templateId) throw new Error('client.codegen_template_mismatch');
     const index = templates.value.findIndex(item => item.id === template.id);
     if (index < 0) {
       templates.value = [template, ...templates.value];
     } else {
       templates.value.splice(index, 1, template);
     }
+    templateRequest = undefined;
     loadTemplate(template);
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_template_list_failed');
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_template_list_failed');
   } finally {
-    templateLoading.value = false;
+    request.finish();
   }
 }
 
@@ -382,8 +472,11 @@ async function generatePreview(): Promise<void> {
     return;
   }
 
-  loading.value = true;
+  const request = begin('codegen.runs.execute');
+  if (!request) return;
   invalidateReviewedPreview();
+  previewRequest = request;
+  loading.value = true;
   try {
     const selected = selectedTemplate.value;
     const source = selected
@@ -393,21 +486,42 @@ async function generatePreview(): Promise<void> {
           templateVersion: selected.version
         }
       : { schema: input };
-    const tracked = await previewTrackedCodeGeneration(source);
+    const tracked = await previewTrackedCodeGeneration(source, request.signal);
+    if (!request.current()) return;
     preview.value = tracked.preview;
     reviewedPreview.value = { runId: tracked.runId, artifactCount: tracked.preview.artifacts.length };
     selectedPath.value = preview.value.artifacts[0]?.path ?? '';
     await loadRuns();
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_preview_failed');
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_preview_failed');
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
+    request.finish();
   }
 }
 
+// 集成路径只影响规划，Schema 变化还会使已显示的产物、同步差异和下载目标失效。
+function invalidatePlan(): void {
+  if (planRequest) {
+    planRequest.cancel();
+    planRequest = undefined;
+    applying.value = false;
+  }
+  if (!applyAttempted.value && reviewedPlan.value) clearApplyReview();
+}
+
 function invalidateReviewedPreview(): void {
+  schemaRevision++;
+  templateRequest?.cancel();
+  previewRequest?.cancel();
+  syncRequest?.cancel();
+  templateRequest = previewRequest = syncRequest = undefined;
+  loading.value = catalogSyncLoading.value = false;
+  catalogSyncPreview.value = undefined;
+  preview.value = undefined;
+  selectedPath.value = '';
   reviewedPreview.value = undefined;
-  if (!applyAttempted.value) clearApplyReview();
+  invalidatePlan();
 }
 
 function applyStorageKey(): string {
@@ -415,7 +529,7 @@ function applyStorageKey(): string {
 }
 
 function saveApplyReview(): void {
-  sessionStorage.setItem(applyStorageKey(), JSON.stringify({ plan: reviewedPlan.value, request: pendingApply.value, attempted: applyAttempted.value }));
+  sessionStorage.setItem(applyStorageKey(), JSON.stringify({ plan: reviewedPlan.value, request: pendingApply.value, attempted: true }));
 }
 
 function restoreApplyReview(): void {
@@ -424,18 +538,18 @@ function restoreApplyReview(): void {
     const saved: unknown = JSON.parse(sessionStorage.getItem(applyStorageKey()) ?? 'null');
     if (!saved || typeof saved !== 'object' || !('plan' in saved) || !('request' in saved) || !('attempted' in saved)
       || !isCodeGenerationRunApplyPlanResponse(saved.plan) || !isCodeGenerationRunApplyRequest(saved.request)
-      || typeof saved.attempted !== 'boolean' || saved.request.planId !== saved.plan.planId || saved.request.planSha256 !== saved.plan.planSha256) return;
+      || saved.attempted !== true || saved.request.planId !== saved.plan.planId || saved.request.planSha256 !== saved.plan.planSha256) return;
     reviewedPlan.value = saved.plan;
     pendingApply.value = saved.request;
     applyAttempted.value = saved.attempted;
-  } catch { sessionStorage.removeItem(applyStorageKey()); }
+  } catch { clearApplyReview(); }
 }
 
 function clearApplyReview(): void {
   reviewedPlan.value = undefined;
   pendingApply.value = undefined;
   applyAttempted.value = false;
-  sessionStorage.removeItem(applyStorageKey());
+  try { sessionStorage.removeItem(applyStorageKey()); } catch { /* 禁止存储时仍清除内存状态。 */ }
 }
 
 async function previewCatalogColumnSync(): Promise<void> {
@@ -449,17 +563,21 @@ async function previewCatalogColumnSync(): Promise<void> {
     return;
   }
 
+  const request = begin('codegen.catalog.read');
+  if (!request) return;
+  syncRequest = request;
   catalogSyncLoading.value = true;
   catalogSyncPreview.value = undefined;
   try {
-    catalogSyncPreview.value = await syncCodeGenerationCatalogColumns(
-      input.databaseTableName,
-      input.columns
-    );
+    const result = await syncCodeGenerationCatalogColumns(input.databaseTableName, input.columns, request.signal);
+    if (!request.current()) return;
+    if (result.tableName !== input.databaseTableName) throw new Error('client.codegen_table_mismatch');
+    catalogSyncPreview.value = result;
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_catalog_sync_failed');
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_catalog_sync_failed');
   } finally {
-    catalogSyncLoading.value = false;
+    if (request.current()) catalogSyncLoading.value = false;
+    request.finish();
   }
 }
 
@@ -494,35 +612,55 @@ function hasCatalogSyncChanges(
     || previewSync.skippedColumnNames.length > 0;
 }
 
+function matchesWorkspace(plan: CodeGenerationRunApplyPlanResponse): boolean {
+  const state = workspaceState.value;
+  return !state || (state.workspaceId === plan.workspaceId && state.revision === plan.workspaceRevision);
+}
+
 async function applyReviewedPreview(): Promise<void> {
   const reviewed = reviewedPreview.value;
-  if (!canApplyRuns.value
-    || applying.value
-    || reviewedPlan.value
-    || !reviewed) {
-    return;
-  }
-
+  if (workspaceBlocked.value || writing.value || reviewedPlan.value || !reviewed) return;
+  const request = begin('codegen.runs.apply');
+  if (!request) return;
+  planRequest = request;
   applying.value = true;
   problem.value = undefined;
   try {
-    reviewedPlan.value = await prepareTrackedCodeGenerationApply({ previewRunId: reviewed.runId, integrationTarget: buildIntegrationTarget() });
-    pendingApply.value = { planId: reviewedPlan.value.planId, planSha256: reviewedPlan.value.planSha256, idempotencyKey: crypto.randomUUID() };
+    const plan = await prepareTrackedCodeGenerationApply({
+      previewRunId: reviewed.runId, integrationTarget: buildIntegrationTarget()
+    }, request.signal);
+    if (!request.current() || reviewedPreview.value !== reviewed) return;
+    if (plan.previewRunId !== reviewed.runId || !matchesWorkspace(plan) || workspaceBlocked.value) {
+      problem.value = readProblem(undefined, 'client.codegen_plan_mismatch');
+      await loadWorkspaceState();
+      return;
+    }
+    pendingApply.value = { planId: plan.planId, planSha256: plan.planSha256, idempotencyKey: crypto.randomUUID() };
+    reviewedPlan.value = plan;
     applyAttempted.value = false;
-    saveApplyReview();
     await nextTick();
-    document.getElementById('codegen-reviewed-plan')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (request.current()) document.getElementById('codegen-reviewed-plan')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_apply_plan_failed');
-  } finally { applying.value = false; }
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_apply_plan_failed');
+  } finally {
+    if (request.current()) {
+      applying.value = false;
+      planRequest = undefined;
+    }
+    request.finish();
+  }
 }
 
 async function confirmReviewedPlan(): Promise<void> {
-  if (!canApplyRuns.value || applying.value || !reviewedPlan.value || !pendingApply.value) return;
-  const request = pendingApply.value;
+  const plan = reviewedPlan.value;
+  const input = pendingApply.value;
+  if (workspaceBlocked.value || retryWorkspaceChanged.value || writing.value || !plan || !input) return;
+  const request = begin('codegen.runs.apply');
+  if (!request) return;
+  applying.value = true;
   try {
     await ElMessageBox.confirm(
-      t('codeGeneration.applyPlanConfirm', { count: reviewedPlan.value.files.length }),
+      t('codeGeneration.applyPlanConfirm', { count: plan.files.length }),
       t('codeGeneration.apply'),
       {
         type: 'warning',
@@ -530,54 +668,83 @@ async function confirmReviewedPlan(): Promise<void> {
         cancelButtonText: t('status.back')
       }
     );
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') return;
-    problem.value = readProblem(error, 'client.codegen_apply_failed');
-    return;
-  }
-
-  applying.value = true;
-  problem.value = undefined;
-  try {
+    if (!request.current() || workspaceBlocked.value || pendingApply.value !== input || reviewedPlan.value !== plan) return;
+    // 确认框打开期间工作区可能已切换，按原有读取权限重新核对，不自动创建另一份计划。
+    if (canReadRuns.value) await loadWorkspaceState();
+    if (!request.current() || workspaceBlocked.value || retryWorkspaceChanged.value
+      || pendingApply.value !== input || reviewedPlan.value !== plan) return;
+    if (!applyAttempted.value && !matchesWorkspace(plan)) {
+      clearApplyReview();
+      problem.value = readProblem(undefined, 'client.codegen_plan_mismatch');
+      return;
+    }
+    problem.value = undefined;
+    try {
+      saveApplyReview();
+    } catch {
+      // 首次执行前必须能保存重试凭据。失败时保留本次审查，不误报为服务端已收到请求。
+      problem.value = readProblem(undefined, 'client.codegen_review_storage_failed');
+      return;
+    }
     applyAttempted.value = true;
-    saveApplyReview();
-    lastPublication.value = await applyTrackedCodeGeneration(request);
+    const result = await applyTrackedCodeGeneration(input, request.signal);
+    if (!request.current()) return;
+    if (result.previewRunId !== plan.previewRunId) {
+      problem.value = readProblem(undefined, 'client.codegen_receipt_mismatch');
+      return;
+    }
+    lastPublication.value = result;
     clearApplyReview();
     invalidateReviewedPreview();
     await loadRuns();
   } catch (error: unknown) {
+    if (!request.current() || error === 'cancel' || error === 'close') return;
     problem.value = readProblem(error, 'client.codegen_apply_failed');
-    if (['codegen.run.stale_apply_preview', 'codegen.run.invalid_apply_preview', 'codegen.run.apply_conflict'].includes(problem.value.code))
+    if (['codegen.run.stale_apply_preview', 'codegen.run.invalid_apply_preview', 'codegen.run.apply_conflict'].includes(problem.value.code)) {
       clearApplyReview();
+      await loadWorkspaceState();
+    }
   } finally {
-    applying.value = false;
+    if (request.current()) applying.value = false;
+    request.finish();
   }
 }
 
 async function retryPublication(runId: string): Promise<void> {
-  if (!canApplyRuns.value || publishingId.value) return;
+  if (writing.value) return;
+  const request = begin('codegen.runs.apply');
+  if (!request) return;
   publishingId.value = runId;
   problem.value = undefined;
   try {
-    lastPublication.value = await retryCodeGenerationPublication(runId);
+    const result = await retryCodeGenerationPublication(runId, request.signal);
+    if (!request.current()) return;
+    if (result.runId !== runId) {
+      problem.value = readProblem(undefined, 'client.codegen_receipt_mismatch');
+      return;
+    }
+    lastPublication.value = result;
     await loadRuns();
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_publication_failed');
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_publication_failed');
   } finally {
-    publishingId.value = undefined;
+    if (request.current()) publishingId.value = undefined;
+    request.finish();
   }
 }
 
-const downloadingRunId = ref<string>();
 async function downloadReviewedArtifacts(): Promise<void> {
   if (reviewedPreview.value) await downloadArtifacts(reviewedPreview.value.runId);
 }
 async function downloadArtifacts(runId: string): Promise<void> {
-  if (!canDownloadRuns.value || downloadingRunId.value) return;
+  if (downloadingRunId.value) return;
+  const request = begin('codegen.runs.download');
+  if (!request) return;
   downloadingRunId.value = runId;
   problem.value = undefined;
   try {
-    const blob = await downloadCodeGenerationArtifacts(runId);
+    const blob = await downloadCodeGenerationArtifacts(runId, request.signal);
+    if (!request.current()) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -585,20 +752,28 @@ async function downloadArtifacts(runId: string): Promise<void> {
     link.click();
     URL.revokeObjectURL(url);
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_preview_failed');
-  } finally { downloadingRunId.value = undefined; }
+    if (request.current()) problem.value = readProblem(error, 'client.codegen_preview_failed');
+  } finally {
+    if (request.current()) downloadingRunId.value = undefined;
+    request.finish();
+  }
 }
 
 async function rollbackApply(run: CodeGenerationRunResponse): Promise<void> {
   if (!canRollbackRuns.value
-    || rollingBackId.value
+    || workspaceBlocked.value
+    || writing.value || runLoading.value
     || run.operationKind !== 'apply'
     || run.status !== 'succeeded') {
     return;
   }
 
+  const request = begin('codegen.runs.rollback');
+  if (!request) return;
+  const history = runs.value;
+  rollingBackId.value = run.id;
   try {
-    const applyRunIds = buildCodeGenerationRollbackApplyRunIds(runs.value, run.id);
+    const applyRunIds = buildCodeGenerationRollbackApplyRunIds(history, run.id);
     const confirmKey = applyRunIds.length > 1
       ? 'codeGeneration.rollbackChainConfirm'
       : 'codeGeneration.rollbackConfirm';
@@ -618,21 +793,18 @@ async function rollbackApply(run: CodeGenerationRunResponse): Promise<void> {
         cancelButtonText: t('status.back')
       }
     );
+    // 对话框展示的是这次历史快照，不能确认后改用另一个回滚链。
+    if (!request.current() || workspaceBlocked.value || runLoading.value || history !== runs.value) return;
+    problem.value = undefined;
+    await executeTrackedCodeGenerationRollback(history, run.id, request.signal);
+    if (request.current()) await loadRuns();
   } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') return;
-    problem.value = readProblem(error, 'client.codegen_rollback_failed');
-    return;
-  }
-
-  rollingBackId.value = run.id;
-  problem.value = undefined;
-  try {
-    await executeTrackedCodeGenerationRollback(runs.value, run.id);
-    await loadRuns();
-  } catch (error: unknown) {
-    problem.value = readProblem(error, 'client.codegen_rollback_failed');
+    if (request.current() && error !== 'cancel' && error !== 'close') {
+      problem.value = readProblem(error, 'client.codegen_rollback_failed');
+    }
   } finally {
-    rollingBackId.value = undefined;
+    if (request.current()) rollingBackId.value = undefined;
+    request.finish();
   }
 }
 
@@ -652,21 +824,29 @@ function readProblem(
   error: unknown,
   fallbackCode: string
 ): FullNetProblemDetails {
-  if (!isFullNetProblemDetails(error)) return clientProblem(fallbackCode);
+  const problem = isFullNetProblemDetails(error) ? error : clientProblem(fallbackCode);
   const labels = {
+    'codegen.run.apply_disabled': 'codeGeneration.workspaceDisabled',
+    'codegen.run.apply_busy': 'codeGeneration.workspaceBusy',
+    'codegen.run.recovery_required': 'codeGeneration.workspaceNeedsReview',
+    'client.codegen_plan_mismatch': 'codeGeneration.planMismatch',
+    'client.codegen_receipt_mismatch': 'codeGeneration.receiptMismatch',
+    'client.codegen_workspace_state_failed': 'codeGeneration.workspaceCheckFailed',
+    'client.codegen_review_storage_failed': 'codeGeneration.reviewStorageFailed',
     'codegen.run.archive_expired': 'codeGeneration.archiveExpired',
     'codegen.run.archive_unavailable': 'codeGeneration.archiveUnavailable',
     'codegen.run.archive_corrupt': 'codeGeneration.archiveCorrupt',
     'codegen.run.archive_capacity': 'codeGeneration.archiveCapacity',
     'codegen.run.archive_busy': 'codeGeneration.archiveBusy'
   } as const;
-  const label = labels[error.code as keyof typeof labels];
-  return label ? { ...error, title: t(label) } : error;
+  const label = labels[problem.code as keyof typeof labels];
+  return label ? { ...problem, title: t(label) } : problem;
 }
 </script>
 
 <template>
   <section
+    v-if="canAccess"
     class="codegen-workbench art-page-stack"
     :aria-busy="loading"
   >
@@ -691,6 +871,10 @@ function readProblem(
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
     </div>
 
+    <div v-if="workspaceProblem" class="art-inline-alert" role="status" data-testid="codegen-workspace-status">
+      <span>{{ workspaceProblem.title || t('codeGeneration.workspaceCheckFailed') }}</span>
+      <ElButton :loading="checkingWorkspace" @click="loadWorkspaceState">{{ t('codeGeneration.workspaceRefresh') }}</ElButton>
+    </div>
     <div v-if="workspaceState?.pendingOperationId" role="status" data-testid="codegen-workspace-recovery">
       <h2>{{ t('codeGeneration.workspacePending') }}</h2>
       <p>{{ t(workspacePhaseLabels[workspaceState.phase]) }} · <code translate="no">{{ workspaceState.pendingOperationId }}</code></p>
@@ -846,7 +1030,7 @@ function readProblem(
               plain
               data-testid="codegen-apply"
               :loading="applying"
-              :disabled="!reviewedPreview || applying || !!reviewedPlan"
+              :disabled="workspaceBlocked || !reviewedPreview || writing || !!reviewedPlan"
               @click="applyReviewedPreview"
             >
               {{ t('codeGeneration.reviewApplyPlan') }}
@@ -868,7 +1052,7 @@ function readProblem(
           <code v-if="lastPublication.commitSha" translate="no">{{ lastPublication.commitSha.slice(0, 12) }}</code>
           <PermissionGate code="codegen.runs.apply">
             <ElButton v-if="lastPublication.publicationStatus === 'pending'" data-testid="codegen-retry-publication"
-              :loading="publishingId === lastPublication.runId" :disabled="!!publishingId"
+              :loading="publishingId === lastPublication.runId" :disabled="writing"
               @click="retryPublication(lastPublication.runId)">{{ t('codeGeneration.retryPublication') }}</ElButton>
           </PermissionGate>
         </div>
@@ -1004,7 +1188,11 @@ function readProblem(
           </table>
         </div>
         <PermissionGate code="codegen.runs.apply">
-          <ElButton type="primary" data-testid="codegen-apply-plan-confirm" :disabled="applying" @click="confirmReviewedPlan">
+          <div v-if="retryWorkspaceChanged" role="status" data-testid="codegen-retry-workspace-changed">
+            <span>{{ t('codeGeneration.retryWorkspaceChanged') }}</span>
+            <ElButton :loading="checkingWorkspace" @click="loadWorkspaceState">{{ t('codeGeneration.workspaceRefresh') }}</ElButton>
+          </div>
+          <ElButton type="primary" data-testid="codegen-apply-plan-confirm" :disabled="writing || workspaceBlocked || retryWorkspaceChanged" @click="confirmReviewedPlan">
             {{ t(applyAttempted ? 'codeGeneration.retryReviewedApply' : 'codeGeneration.confirmReviewedApply') }}
           </ElButton>
           <ElButton v-if="!applyAttempted" :disabled="applying" @click="clearApplyReview">{{ t('status.back') }}</ElButton>
@@ -1038,7 +1226,7 @@ function readProblem(
           <span v-if="run.operationKind !== 'preview'">{{ publicationLabel(run.publicationStatus) }}</span>
           <PermissionGate code="codegen.runs.apply">
             <ElButton v-if="run.status === 'succeeded' && run.publicationStatus === 'pending'" data-testid="codegen-retry-history-publication"
-              :loading="publishingId === run.id" :disabled="!!publishingId"
+              :loading="publishingId === run.id" :disabled="writing"
               @click="retryPublication(run.id)">{{ t('codeGeneration.retryPublication') }}</ElButton>
           </PermissionGate>
           <code translate="no">{{ run.id }}</code>
@@ -1066,7 +1254,7 @@ function readProblem(
               size="small"
               data-testid="codegen-rollback"
               :loading="rollingBackId === run.id"
-              :disabled="!!rollingBackId"
+              :disabled="workspaceBlocked || writing || runLoading"
               @click="rollbackApply(run)"
             >
               {{ t('codeGeneration.rollback') }}

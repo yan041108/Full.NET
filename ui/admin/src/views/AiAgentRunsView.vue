@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import 'element-plus/theme-chalk/el-alert.css';
+import 'element-plus/theme-chalk/el-descriptions.css';
+import 'element-plus/theme-chalk/el-descriptions-item.css';
+import { showSuccess, showWarning } from '../feedback/fullNetMessage';
 import {
   ElAlert,
   ElButton,
@@ -8,7 +12,6 @@ import {
   ElDescriptions,
   ElDescriptionsItem,
   ElInput,
-  ElMessage,
   ElOption,
   ElSelect,
   ElTable,
@@ -16,7 +19,7 @@ import {
   ElTag
 } from 'element-plus';
 import type { AgUiRunProgressState, AiAgentRunResponse, CreateAiAgentRunRequest, FullNetProblemDetails } from '@fullnet/client-contracts';
-import { isFullNetProblemDetails } from '@fullnet/client-contracts';
+import { isFullNetProblemDetails, isGuid } from '@fullnet/client-contracts';
 import PermissionGate from '../components/PermissionGate.vue';
 import AiPromptPanel from '../components/AiPromptPanel.vue';
 import AiAgentReconciliationPanel from '../components/AiAgentReconciliationPanel.vue';
@@ -25,6 +28,7 @@ import AiWorkflowApprovalPanel from '../components/AiWorkflowApprovalPanel.vue';
 import AiPersonalScheduleCompletionReceiptPanel from '../components/AiPersonalScheduleCompletionReceiptPanel.vue';
 import { aiWorkflowText } from '../i18n/ai-workflow';
 import type { AiPromptVersionResponse } from '@fullnet/client-contracts';
+import { isEffectiveSessionContext, isTenantSessionContext } from '../auth/tenant-session-context';
 import { useSessionStore } from '../auth/session';
 import { promptText } from '../i18n/prompts';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -45,6 +49,10 @@ const { t, locale } = useAdminI18n();
 const workflowText = (key: Parameters<typeof aiWorkflowText>[1]) => aiWorkflowText(locale.value, key);
 const session = useSessionStore();
 const route = useRoute();
+const pageActive = ref(true);
+const canRead = computed(() => pageActive.value && route.name === 'ai-agent-runs' && !session.switching
+  && session.currentUser?.passwordChangeRequired === false && isEffectiveSessionContext(session.currentUser)
+  && session.can('ai.agent_runs.read'));
 const promptVersion = ref<AiPromptVersionResponse>();
 function selectPrompt(version: AiPromptVersionResponse | undefined) {
   promptVersion.value = version;
@@ -69,13 +77,28 @@ const pendingAction = shallowRef<{ runId: string; kind: 'cancel' | 'resume' }>()
 let contextEpoch = 0;
 let loadEpoch = 0;
 let contextController = new AbortController();
-const current = (epoch: number) => epoch === contextEpoch && !contextController.signal.aborted;
-// 会话及租户变化同时取消表单请求和事件流，旧模型、正文和运行状态不跨上下文显示。
-watch(() => [session.currentUser, session.currentContextName, session.switching], () => {
-  ++contextEpoch; ++loadEpoch; contextController.abort(); contextController = new AbortController(); stopStream();
-  selectPrompt(undefined); createPrompt.value = ''; createModelId.value = ''; createTargetId.value = ''; runIdInput.value = '';
-  activeRun.value = undefined; progress.value = undefined; events.value = []; problem.value = undefined; loading.value = false; pendingCreate = undefined; pendingAction.value = undefined;
-  if (!session.switching) void loadModels();
+let detailController: AbortController | undefined;
+let linkOnActivation: string | undefined;
+const current = (epoch: number) => epoch === contextEpoch && canRead.value && !contextController.signal.aborted;
+
+function clearRun() {
+  ++loadEpoch;
+  detailController?.abort(); detailController = undefined;
+  stopStream();
+  activeRun.value = undefined; progress.value = undefined; events.value = [];
+  runIdInput.value = ''; problem.value = undefined; loading.value = false;
+}
+
+// 会话、租户及页面变化同时取消表单请求和事件流，不用新身份重放旧任务链接。
+function resetContext() {
+  ++contextEpoch; contextController.abort(); contextController = new AbortController();
+  clearRun(); pendingCreate = undefined; pendingAction.value = undefined; linkOnActivation = undefined;
+  selectPrompt(undefined); createPrompt.value = ''; createModelId.value = ''; createTargetId.value = '';
+  createDefinitionKey.value = 'fullnet-single-text-v1';
+}
+watch(() => [session.state, session.currentUser, session.currentContextName, session.switching], () => {
+  resetContext();
+  void loadModels();
 }, { deep: true, flush: 'sync' });
 
 const definitionOptions = [
@@ -102,33 +125,67 @@ function stopStream(): void {
   streaming.value = false;
 }
 
+function validRunId(id: unknown): id is string {
+  return isGuid(id) && id !== '00000000-0000-0000-0000-000000000000';
+}
+
+// 流接入、流中途和补读均可能失去访问资格。暂时的网络故障不等同于撤权。
+function clearIfInaccessible(error: unknown): boolean {
+  if (!isFullNetProblemDetails(error) || ![401, 403, 404].includes(error.status)) return false;
+  clearRun(); pendingAction.value = undefined;
+  problem.value = error;
+  return true;
+}
+
+function editRunId(value: string) {
+  // 输入框指向另一运行时，原运行的操作按钮和事件流必须一起失效。
+  if ((detailController || activeRun.value) && value.trim().toLowerCase() !== runIdInput.value.trim().toLowerCase()) clearRun();
+  runIdInput.value = value;
+}
+
 async function loadRun(runId?: string): Promise<void> {
+  if (!canRead.value) return;
   const targetId = (runId ?? runIdInput.value).trim();
-  if (!targetId) {
+  clearRun();
+  runIdInput.value = targetId;
+  if (!validRunId(targetId)) {
+    showWarning(t('aiAgentRuns.invalidId'));
     return;
   }
 
-  stopStream();
-  const epoch = contextEpoch; const request = ++loadEpoch;
+  const epoch = contextEpoch, request = loadEpoch;
+  const controller = new AbortController();
+  detailController = controller;
   loading.value = true;
-  problem.value = undefined;
-  events.value = [];
-  progress.value = undefined;
-  activeRun.value = undefined;
   try {
-    const result = await getAiAgentRun(targetId, contextController.signal);
+    const result = await getAiAgentRun(targetId, controller.signal);
     if (!current(epoch) || request !== loadEpoch) return;
     if (result.id.toLowerCase() !== targetId.toLowerCase()) throw new Error('client.invalid_ai_agent_run_response');
     activeRun.value = result;
-    runIdInput.value = activeRun.value.id;
-    await startEventStream(activeRun.value.id);
+    runIdInput.value = result.id;
+    await startEventStream(result.id);
   } catch (error: unknown) {
-    if (!current(epoch) || request !== loadEpoch) return;
-    activeRun.value = undefined;
+    if (!current(epoch) || request !== loadEpoch || clearIfInaccessible(error)) return;
     problem.value = toProblem(error, 'aiAgentRuns.loadFailed');
   } finally {
+    if (detailController === controller) detailController = undefined;
     if (current(epoch) && request === loadEpoch) loading.value = false;
   }
+}
+
+// AG-UI 起止帧直接携带运行 ID，持久事件包在 value 中，快照则以定义键标识来源。
+function matchesRunEvent(event: AgUiStreamEvent, run: AiAgentRunResponse): boolean {
+  const payload = event.payload;
+  if (!payload || typeof payload !== 'object') return false;
+  if (event.eventType === 'STATE_SNAPSHOT') {
+    const snapshot = 'snapshot' in payload && payload.snapshot;
+    return !!snapshot && typeof snapshot === 'object' && 'definitionKey' in snapshot && snapshot.definitionKey === run.definitionKey;
+  }
+  const data = event.eventType === 'CUSTOM' && 'value' in payload ? payload.value : payload;
+  if (data && typeof data === 'object' && 'runId' in data) {
+    return typeof data.runId === 'string' && data.runId.toLowerCase() === run.id.toLowerCase();
+  }
+  return event.eventType !== 'RUN_STARTED' && event.eventType !== 'RUN_FINISHED';
 }
 
 async function startEventStream(runId: string): Promise<void> {
@@ -144,9 +201,12 @@ async function startEventStream(runId: string): Promise<void> {
         if (event.eventType === 'RUN_ERROR' && typeof event.payload === 'object' && event.payload !== null
           && (event.payload as Record<string, unknown>).code === 'authorization.permission_denied') {
           // 流已建立后仍可能撤权；清除已显示的私有运行，不能靠静默刷新失败继续保留旧内容。
-          ++loadEpoch; stopStream(); loading.value = false;
-          activeRun.value = undefined; progress.value = undefined; events.value = []; runIdInput.value = ''; pendingAction.value = undefined;
-          problem.value = { code: 'authorization.permission_denied', status: 403, type: 'https://full.net/errors/authorization.permission_denied', title: t('aiAgentRuns.streamFailed') };
+          clearIfInaccessible({ code: 'authorization.permission_denied', status: 403, title: t('aiAgentRuns.streamFailed') });
+          return;
+        }
+        if (!activeRun.value || !matchesRunEvent(event, activeRun.value)) {
+          clearRun();
+          problem.value = { code: 'client.invalid_ai_agent_run_stream_event', status: 500, title: t('aiAgentRuns.streamFailed') };
           return;
         }
         events.value.push(event);
@@ -159,9 +219,9 @@ async function startEventStream(runId: string): Promise<void> {
         problem.value = { code: 'client.stream_failed', title: message, status: 500, type: 'about:blank' };
       }
     }, controller.signal);
-    if (current(epoch) && !controller.signal.aborted) await refreshRunQuietly(runId);
+    if (current(epoch) && !controller.signal.aborted) await refreshRunQuietly(runId, controller.signal);
   } catch (error: unknown) {
-    if (current(epoch) && !controller.signal.aborted) {
+    if (current(epoch) && !controller.signal.aborted && !clearIfInaccessible(error)) {
       problem.value = toProblem(error, 'aiAgentRuns.streamFailed');
     }
   } finally {
@@ -169,21 +229,25 @@ async function startEventStream(runId: string): Promise<void> {
   }
 }
 
-async function refreshRunQuietly(runId: string): Promise<void> {
+async function refreshRunQuietly(runId: string, signal: AbortSignal): Promise<void> {
   const epoch = contextEpoch; const request = loadEpoch;
   try {
-    const result = await getAiAgentRun(runId, contextController.signal);
-    if (current(epoch) && request === loadEpoch && result.id.toLowerCase() === runId.toLowerCase()) activeRun.value = result;
-  } catch {
-    // 流结束后刷新失败不覆盖已有状态。
+    const result = await getAiAgentRun(runId, signal);
+    if (!current(epoch) || signal.aborted || request !== loadEpoch) return;
+    const previous = activeRun.value;
+    if (previous && result.id.toLowerCase() === runId.toLowerCase() && result.definitionKey === previous.definitionKey
+      && result.definitionVersion === previous.definitionVersion && result.createdAtUtc === previous.createdAtUtc
+      && (result.updatedAtUtc === previous.updatedAtUtc || Date.parse(result.updatedAtUtc) >= Date.parse(previous.updatedAtUtc))) activeRun.value = result;
+  } catch (error) {
+    if (current(epoch) && !signal.aborted && request === loadEpoch) clearIfInaccessible(error);
   }
 }
 
 async function handleCreate(): Promise<void> {
-  if (loading.value || session.switching || !session.can('ai.agent_runs.create')) return;
-  const epoch = contextEpoch;
+  if (!canRead.value || loading.value || !session.can('ai.agent_runs.create')) return;
+  const epoch = contextEpoch, selection = loadEpoch;
   if (!createModelId.value || (creatingWorkflow.value ? !createTargetId.value : !createPrompt.value.trim())) {
-    ElMessage.warning(t('aiAgentRuns.createValidation'));
+    showWarning(t('aiAgentRuns.createValidation'));
     return;
   }
 
@@ -206,19 +270,20 @@ async function handleCreate(): Promise<void> {
     const created = await createAiAgentRun(attempt.body, contextController.signal);
     if (!current(epoch)) return;
     if (pendingCreate === attempt) pendingCreate = undefined;
-    runIdInput.value = created.runId;
-    await loadRun(created.runId);
-    if (!current(epoch)) return;
-    ElMessage.success(t('aiAgentRuns.createSucceeded'));
+    if (selection !== loadEpoch) return;
+    const refresh = loadRun(created.runId), refreshedSelection = loadEpoch;
+    await refresh;
+    if (!current(epoch) || refreshedSelection !== loadEpoch) return;
+    showSuccess(t('aiAgentRuns.createSucceeded'));
   } catch (error: unknown) {
-    if (current(epoch)) problem.value = toProblem(error, 'aiAgentRuns.createFailed');
+    if (current(epoch) && selection === loadEpoch) problem.value = toProblem(error, 'aiAgentRuns.createFailed');
   } finally {
-    if (current(epoch)) loading.value = false;
+    if (current(epoch) && selection === loadEpoch) loading.value = false;
   }
 }
 
 async function handleAction(kind: 'cancel' | 'resume'): Promise<void> {
-  if (!activeRun.value || pendingAction.value || session.switching || !session.can(`ai.agent_runs.${kind}`)
+  if (!canRead.value || !activeRun.value || pendingAction.value || !session.can(`ai.agent_runs.${kind}`)
     || !(kind === 'cancel' ? canCancel.value : canResume.value)) return;
   const epoch = contextEpoch; const selection = loadEpoch; const runId = activeRun.value.id;
   const operation = { runId, kind }; pendingAction.value = operation; problem.value = undefined;
@@ -233,7 +298,7 @@ async function handleAction(kind: 'cancel' | 'resume'): Promise<void> {
     if (pendingAction.value === operation) pendingAction.value = undefined;
     await refresh;
     if (current(epoch) && refreshedSelection === loadEpoch && activeRun.value?.id === runId)
-      ElMessage.success(t(kind === 'cancel' ? 'aiAgentRuns.cancelSucceeded' : 'aiAgentRuns.resumeSucceeded'));
+      showSuccess(t(kind === 'cancel' ? 'aiAgentRuns.cancelSucceeded' : 'aiAgentRuns.resumeSucceeded'));
   } catch (error: unknown) {
     if (selected()) problem.value = toProblem(error, kind === 'cancel' ? 'aiAgentRuns.cancelFailed' : 'aiAgentRuns.resumeFailed');
   } finally {
@@ -244,22 +309,34 @@ async function handleAction(kind: 'cancel' | 'resume'): Promise<void> {
 function handleCancel(): Promise<void> { return handleAction('cancel'); }
 function handleResume(): Promise<void> { return handleAction('resume'); }
 
-onBeforeUnmount(() => {
-  ++contextEpoch; contextController.abort(); pendingCreate = undefined; pendingAction.value = undefined;
-  stopStream();
+function leavePage() {
+  pageActive.value = false;
+  resetContext();
+}
+onBeforeUnmount(leavePage);
+onDeactivated(leavePage);
+onActivated(() => {
+  if (pageActive.value) return;
+  pageActive.value = true;
+  void loadModels();
+  // 路由先于缓存组件激活，只消费停用期间的新导航，不回放旧链接。
+  const id = linkOnActivation;
+  linkOnActivation = undefined;
+  if (id && route.query.taskId === id && isTenantSessionContext(session.currentUser)) void loadRun(id);
 });
 
-// 聚合入口只传标识；来源详情重新校验本人归属，不把列表状态当作执行凭据。
-watch(() => [route?.query.taskId, session.currentUser?.id, session.currentUser?.tenantId, session.switching,
-  session.can('ai.agent_runs.read')], () => {
-  const id = route?.query.taskId;
-  if (typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
-    && id !== '00000000-0000-0000-0000-000000000000' && session.currentUser?.tenantId
-    && !session.switching && session.can('ai.agent_runs.read')) void loadRun(id);
-}, { immediate: true });
+// 只有显式导航才能选择另一条运行，移除或替换链接时立即丢弃旧详情。
+watch([() => route.name, () => route.query.taskId], ([name, id], previous) => {
+  if (name !== 'ai-agent-runs') { resetContext(); return; }
+  if (previous.length) clearRun();
+  linkOnActivation = undefined;
+  if (!isTenantSessionContext(session.currentUser) || !validRunId(id)) return;
+  if (!pageActive.value) linkOnActivation = id;
+  else void loadRun(id);
+}, { immediate: true, flush: 'sync' });
 
 async function loadModels() {
-  if (!session.can('ai.model_configs.read') || session.switching) return;
+  if (!canRead.value || !session.can('ai.agent_runs.create') || !session.can('ai.model_configs.read')) return;
   const epoch = contextEpoch;
   try {
     const result = await listAiModelConfigs({ page: 1, pageSize: 100, isEnabled: true }, contextController.signal);
@@ -270,7 +347,7 @@ void loadModels();
 </script>
 
 <template>
-  <section class="ai-agent-runs-view art-page-stack" :aria-busy="loading || streaming || !!pendingAction">
+  <section v-if="canRead" class="ai-agent-runs-view art-page-stack" :aria-busy="loading || streaming || !!pendingAction">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('aiAgentRuns.title') }}</h1>
 
     <ElAlert
@@ -285,7 +362,8 @@ void loadModels();
     <ElCard shadow="never">
       <div class="ai-agent-runs-toolbar">
         <ElInput
-          v-model="runIdInput"
+          :model-value="runIdInput" @update:model-value="editRunId"
+          :aria-label="t('aiAgentRuns.runIdPlaceholder')"
           :placeholder="t('aiAgentRuns.runIdPlaceholder')"
           data-testid="ai-agent-runs-id"
         />
@@ -330,7 +408,7 @@ void loadModels();
         <template #header>{{ t('aiAgentRuns.createTitle') }}</template>
         <div class="ai-agent-runs-create-form">
           <ElButton v-if="promptVersion" data-testid="prompt-clear-binding" @click="selectPrompt(undefined)">{{ promptText(locale, 'clear') }} · v{{ promptVersion.version }}</ElButton>
-          <ElSelect v-model="createDefinitionKey" :disabled="!!promptVersion" :placeholder="t('aiAgentRuns.fieldDefinition')">
+          <ElSelect v-model="createDefinitionKey" :aria-label="t('aiAgentRuns.fieldDefinition')" :disabled="!!promptVersion" :placeholder="t('aiAgentRuns.fieldDefinition')">
             <ElOption
               v-for="option in definitionOptions"
               :key="option.value"
@@ -355,11 +433,12 @@ void loadModels();
       </ElCard>
     </PermissionGate>
 
-    <ElCard v-if="activeRun" shadow="never">
+    <ElCard v-if="activeRun" shadow="never" data-testid="ai-agent-run-summary">
       <template #header>{{ t('aiAgentRuns.runSummary') }}</template>
-      <ElDescriptions :column="1" border>
+      <ElDescriptions :column="1" border class="run-summary">
+        <ElDescriptionsItem :label="t('aiAgentRuns.fieldRunId')"><code translate="no">{{ activeRun.id }}</code></ElDescriptionsItem>
         <ElDescriptionsItem :label="t('aiAgentRuns.fieldStatus')">
-          <ElTag>{{ activeRun.statusKey }}</ElTag>
+          <ElTag disable-transitions>{{ activeRun.statusKey }}</ElTag>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="t('aiAgentRuns.fieldDefinition')">{{ activeRun.definitionKey }}</ElDescriptionsItem>
         <ElDescriptionsItem :label="t('aiAgentRuns.fieldDeadline')">{{ activeRun.deadlineAtUtc }}</ElDescriptionsItem>
@@ -412,17 +491,45 @@ void loadModels();
   align-items: center;
 }
 
-.ai-agent-runs-create-card {
-  margin-top: 16px;
+.ai-agent-runs-toolbar > :deep(.el-input) {
+  flex: 1 1 350px;
+  min-width: 0;
+}
+
+.ai-agent-runs-view > .art-page-alert {
+  flex-shrink: 0;
+  margin-bottom: 16px;
+}
+
+.art-page-alert :deep(.el-alert__title) {
+  color: var(--el-text-color-primary);
+}
+
+.run-summary :deep(.el-descriptions__label) {
+  width: 124px;
+}
+
+.run-summary :deep(.el-descriptions__content) {
+  overflow-wrap: anywhere;
+}
+
+.run-summary :deep(.el-tag) {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+}
+
+@media (max-width: 540px) {
+  .run-summary :deep(.el-descriptions__cell) {
+    display: block;
+    width: 100%;
+  }
 }
 
 .ai-agent-runs-create-form {
   display: grid;
   gap: 12px;
-}
-
-.ai-agent-runs-events-card {
-  margin-top: 16px;
 }
 
 .ai-agent-runs-event-payload {

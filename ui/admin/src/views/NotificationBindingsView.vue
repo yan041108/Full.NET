@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref, shallowRef, toRaw, watch } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -7,7 +7,6 @@ import {
   ElForm,
   ElFormItem,
   ElInput,
-  ElMessage,
   ElOption,
   ElPagination,
   ElSelect,
@@ -19,11 +18,15 @@ import {
 } from 'element-plus';
 import {
   isFullNetProblemDetails,
+  isGuid,
   type FullNetProblemDetails,
   type NotificationBindingResponse,
   type NotificationBindingTargetInput,
   type NotificationProviderProfileResponse
 } from '@fullnet/client-contracts';
+import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
+import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
+import { bindingBody, matchesPublication, readBindingDraft, stableKey, validBinding, validCondition, validTargets } from './notificationBindingDraft';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import PermissionGate from '../components/PermissionGate.vue';
@@ -39,12 +42,15 @@ import {
 /** FanOut 必须显式列出目标并确认；Enabled Profile 不会自动进入扇出列表。 */
 const session = useSessionStore();
 const { t } = useAdminI18n();
-const items = ref<NotificationBindingResponse[]>([]);
+const items = shallowRef<NotificationBindingResponse[]>([]);
 const profiles = ref<NotificationProviderProfileResponse[]>([]);
 const page = ref(1);
-const pageSize = ref(20);
+const pageSize = 20;
 const total = ref(0);
-const selectedId = ref<string>();
+const nextProfilePage = ref<number>();
+const loadingProfiles = ref(false);
+const selected = shallowRef<NotificationBindingResponse>();
+const savedBody = ref('');
 const editorFormRef = ref<FormInstance>();
 const editorForm = reactive({
   bindingKey: '',
@@ -60,14 +66,38 @@ const loading = ref(false);
 const { tableMainRef, tableHeight, syncTableLayout } = useArtPagedTableInCard(loading);
 const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
-const canCreate = computed(() => session.can('notifications.bindings.create'));
-const canUpdate = computed(() => session.can('notifications.bindings.update'));
-const canPublish = computed(() => session.can('notifications.bindings.publish'));
-const selected = computed(() => items.value.find(item => item.id === selectedId.value));
+const stale = ref(false);
+const canRead = computed(() => {
+  const user = session.currentUser;
+  if (!user || session.switching || !session.can('notifications.bindings.read')) return false;
+  return user.tenantId === null ? user.scope === 'host'
+    : isGuid(user.tenantId) && user.scope === 'tenant:' + user.tenantId.replaceAll('-', '').toLowerCase();
+});
+const canCreate = computed(() => canRead.value && session.can('notifications.bindings.create'));
+const canUpdate = computed(() => canRead.value && session.can('notifications.bindings.update'));
+const canPublish = computed(() => canRead.value && session.can('notifications.bindings.publish'));
+const canListProfiles = computed(() => (canCreate.value || canUpdate.value) && session.can('notifications.provider_profiles.read'));
 const isFanOut = computed(() => editorForm.dispatchModeKey === 'fan_out');
 const isMatch = computed(() => editorForm.dispatchModeKey === 'match');
-const showForm = computed(() => selected.value ? (canUpdate.value || canPublish.value) : canCreate.value);
-const showSplitLayout = computed(() => showForm.value);
+const busy = computed(() => loading.value || changing.value);
+const showForm = computed(() => !loading.value && !problem.value &&
+  (selected.value ? (canUpdate.value || canPublish.value) : canCreate.value));
+const editable = computed(() => !stale.value && (selected.value ? canUpdate.value : canCreate.value));
+const dirty = computed(() => !!selected.value && JSON.stringify(bindingBody(editorForm)) !== savedBody.value);
+const publishReady = computed(() => canPublish.value && !!selected.value && !busy.value && !stale.value && !dirty.value
+  && (!isFanOut.value || editorForm.fanOutAck) && (!isMatch.value || editorForm.targets.every(validCondition))
+  && (editorForm.dispatchModeKey !== 'single' || editorForm.targets.length === 1));
+const scope = useAuthorizedViewScope(session, resetView, load);
+type ScopedRequest = NonNullable<ReturnType<typeof scope.begin>>;
+let profileRequest: ScopedRequest | undefined;
+
+watch(() => session.switching, switching => {
+  scope.invalidate();
+  if (!switching) void load();
+}, { flush: 'sync' });
+
+// 扇出确认只覆盖当前路由和明确列出的目标，任何改动均需重新确认。
+watch(() => JSON.stringify(bindingBody(editorForm)), () => { editorForm.fanOutAck = false; }, { flush: 'sync' });
 const editorRules = computed<FormRules>(() => {
   const requiredMessage = t('notificationBindings.validationRequired');
   const requiredTextRule = {
@@ -90,6 +120,10 @@ const editorRules = computed<FormRules>(() => {
         validator: (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
           if (!Array.isArray(value) || value.length === 0) {
             callback(new Error(t('notificationBindings.validationTargetsRequired')));
+            return;
+          }
+          if (!validTargets(editorForm.targets) || (editorForm.dispatchModeKey === 'single' && value.length !== 1)) {
+            callback(new Error(t('notificationBindings.validationTargetCount')));
             return;
           }
           if (isMatch.value && editorForm.targets.some(item => !validCondition(item))) {
@@ -124,45 +158,114 @@ const editorRules = computed<FormRules>(() => {
   return rules;
 });
 
-onMounted(load);
+function resetView(): void {
+  resetCreateForm();
+  items.value = [];
+  profiles.value = [];
+  profileRequest = undefined;
+  nextProfilePage.value = undefined;
+  page.value = 1;
+  total.value = 0;
+  loading.value = changing.value = loadingProfiles.value = false;
+  problem.value = undefined;
+}
 
-async function load(): Promise<void> {
+/** 读取渠道目录需要独立权限。目录故障不应阻止查看或发布已保存的路由。 */
+async function loadProfiles(target: number): Promise<void> {
+  if (!canListProfiles.value || loadingProfiles.value) return;
+  const request = scope.begin('notifications.provider_profiles.read');
+  if (!request) return;
+  profileRequest = request;
+  loadingProfiles.value = true;
+  try {
+    const result = await listNotificationProviderProfiles(target, 100, request.signal);
+    if (!request.current()) return;
+    const combined = [...profiles.value, ...result.items];
+    if (result.page !== target || result.pageSize !== 100
+      || new Set(combined.map(profile => profile.profileKey)).size !== combined.length
+      || (!result.items.length && combined.length < result.total)) throw new Error('client.binding_profiles_mismatch');
+    profiles.value = combined;
+    nextProfilePage.value = target * 100 < result.total ? target + 1 : undefined;
+  } catch (error) {
+    if (request.current()) {
+      nextProfilePage.value = target;
+      showProblem(error, t('notificationBindings.profilesFailed'));
+    }
+  } finally {
+    if (request.current()) loadingProfiles.value = false;
+    request.finish();
+  }
+}
+
+async function load(target = page.value, saved?: NotificationBindingResponse): Promise<void> {
+  if (!canRead.value || busy.value) return;
+  const request = scope.begin('notifications.bindings.read');
+  if (!request) return;
   loading.value = true;
   problem.value = undefined;
+  items.value = [];
+  resetCreateForm();
+  if (!saved) {
+    profileRequest?.cancel();
+    loadingProfiles.value = false;
+    profiles.value = [];
+    nextProfilePage.value = undefined;
+    void loadProfiles(1);
+  }
   try {
-    const [bindingPage, profilePage] = await Promise.all([
-      listNotificationBindings(page.value, pageSize.value),
-      listNotificationProviderProfiles(1, 100)
-    ]);
-    items.value = bindingPage.items;
-    page.value = bindingPage.page;
-    pageSize.value = bindingPage.pageSize;
-    total.value = bindingPage.total;
-    profiles.value = profilePage.items;
-  } catch (error: unknown) {
+    const result = await listNotificationBindings(target, pageSize, request.signal);
+    if (!request.current()) return;
+    if (result.page !== target || result.pageSize !== pageSize || result.items.some(row => !validBinding(row))
+      || new Set(result.items.map(row => row.id)).size !== result.items.length) {
+      throw new Error('client.binding_list_mismatch');
+    }
+    items.value = result.items;
+    page.value = target;
+    total.value = result.total;
+    // 写后只重新选中刚确认过的版本；并发更新和跨页不会替旧草稿换上新版本。
+    if (saved && (canUpdate.value || canPublish.value)) {
+      const row = result.items.find(item => item.id === saved.id);
+      if (row && row.version === saved.version && row.bindingKey === saved.bindingKey
+        && row.draftJson === saved.draftJson && row.draftDispatchModeKey === saved.draftDispatchModeKey) applySelection(row);
+    }
+  } catch (error) {
+    if (!request.current()) return;
+    page.value = 1;
+    total.value = 0;
     problem.value = toProblem(error, 'notificationBindings.loadFailed');
   } finally {
-    loading.value = false;
-    void syncTableLayout();
+    if (request.current()) {
+      loading.value = false;
+      void syncTableLayout();
+    }
+    request.finish();
   }
 }
 
 function selectItem(item: NotificationBindingResponse): void {
-  selectedId.value = item.id;
+  if (busy.value || !(canUpdate.value || canPublish.value) || !items.value.includes(toRaw(item))) return;
+  applySelection(toRaw(item));
+}
+
+function applySelection(item: NotificationBindingResponse): void {
+  resetCreateForm();
+  const draft = readBindingDraft(item);
+  if (!draft) {
+    showWarning(t('notificationBindings.invalidDraft'));
+    return;
+  }
+  selected.value = item;
   editorForm.bindingKey = item.bindingKey;
-  editorForm.dispatchModeKey = item.draftDispatchModeKey;
-  editorForm.fanOutAck = false;
-  const draft = parseDraft(item.draftJson);
-  editorForm.producerKey = draft.producerKey;
-  editorForm.sceneKey = draft.sceneKey;
-  editorForm.channelKey = draft.channelKey;
-  editorForm.targets = draft.targets;
+  Object.assign(editorForm, draft);
   initializeConditions();
+  savedBody.value = JSON.stringify(bindingBody(editorForm));
   clearEditorValidation();
 }
 
 function resetCreateForm(): void {
-  selectedId.value = undefined;
+  selected.value = undefined;
+  savedBody.value = '';
+  stale.value = false;
   editorForm.bindingKey = '';
   editorForm.dispatchModeKey = 'single';
   editorForm.producerKey = '';
@@ -182,34 +285,18 @@ function onDispatchModeChange(): void {
 
 /** 条件只引用声明过的模板参数和常量；页面不接受表达式或脚本。 */
 function initializeConditions(): void {
-  if (!isMatch.value) return;
+  if (!isMatch.value) {
+    editorForm.targets = editorForm.targets.map(({ profileKey, order }) => ({ profileKey, order }));
+    return;
+  }
   editorForm.targets = editorForm.targets.map(item => item.condition ? item
     : { ...item, condition: { parameterName: '', operatorKey: 'equals', expectedValue: '' } });
 }
 
-function validCondition(item: NotificationBindingTargetInput): boolean {
-  const condition = item.condition;
-  return !!condition && typeof condition.parameterName === 'string' && typeof condition.operatorKey === 'string'
-    && (condition.expectedValue == null || typeof condition.expectedValue === 'string')
-    && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(condition.parameterName.trim())
-    && ['equals', 'not_equals', 'exists'].includes(condition.operatorKey)
-    && (condition.operatorKey === 'exists' || !!condition.expectedValue?.trim())
-    && (condition.expectedValue?.trim().length ?? 0) <= 256;
-}
-
 function passesEditorValidation(): boolean {
-  if (!selected.value && !editorForm.bindingKey.trim()) {
-    return false;
-  }
-  if (!editorForm.dispatchModeKey.trim()) {
-    return false;
-  }
-  if (!editorForm.producerKey.trim() || !editorForm.sceneKey.trim() || !editorForm.channelKey.trim()) {
-    return false;
-  }
-  if (editorForm.targets.length === 0) {
-    return false;
-  }
+  if (![editorForm.bindingKey, editorForm.producerKey, editorForm.sceneKey, editorForm.channelKey].every(stableKey)
+    || !['single', 'match', 'failover', 'fan_out'].includes(editorForm.dispatchModeKey)
+    || !validTargets(editorForm.targets) || (editorForm.dispatchModeKey === 'single' && editorForm.targets.length !== 1)) return false;
   if (isMatch.value && editorForm.targets.some(item => !validCondition(item))) return false;
   if (editorForm.dispatchModeKey === 'fan_out' && !editorForm.fanOutAck) {
     return false;
@@ -217,44 +304,16 @@ function passesEditorValidation(): boolean {
   return true;
 }
 
-async function showEditorValidationErrors(): Promise<void> {
+async function validateEditorForm(request: ScopedRequest): Promise<boolean> {
   const form = editorFormRef.value;
-  if (!form) {
-    return;
-  }
-  const fields: string[] = ['dispatchModeKey', 'producerKey', 'sceneKey', 'channelKey', 'targets'];
-  if (!selected.value) {
-    fields.unshift('bindingKey');
-  }
-  if (editorForm.dispatchModeKey === 'fan_out') {
-    fields.push('fanOutAck');
-  }
-  for (const field of fields) {
-    try {
-      await form.validateField(field);
-    } catch {
-      /* 单字段错误由表单项展示 */
-    }
-  }
-}
-
-async function validateEditorForm(): Promise<boolean> {
-  const form = editorFormRef.value;
-  if (!form) {
+  if (!form) return false;
+  const valid = await form.validate().catch(() => false);
+  if (!request.current()) return false;
+  if (!valid || !passesEditorValidation()) {
+    showWarning(t('notificationBindings.invalidForm'));
     return false;
   }
-  let formValid = true;
-  try {
-    await form.validate();
-  } catch {
-    formValid = false;
-  }
-  const logicValid = passesEditorValidation();
-  if (!logicValid) {
-    await showEditorValidationErrors();
-    return false;
-  }
-  return formValid;
+  return true;
 }
 
 function clearEditorValidation(): void {
@@ -263,94 +322,74 @@ function clearEditorValidation(): void {
 
 function addTarget(): void {
   const profileKey = targetProfileKey.value.trim();
-  if (!profileKey || editorForm.targets.some(item => item.profileKey === profileKey)) {
+  if (busy.value || !editable.value || !canListProfiles.value || !profiles.value.some(item => item.profileKey === profileKey)
+    || editorForm.targets.length >= 16 || !profileKey || editorForm.targets.some(item => item.profileKey === profileKey)) {
     return;
   }
-  editorForm.targets = [...editorForm.targets, { profileKey, order: editorForm.targets.length + 1 }];
+  editorForm.targets = [...editorForm.targets, { profileKey, order: 0 }]
+    .map((target, index) => ({ ...target, order: index + 1 }));
   initializeConditions();
   targetProfileKey.value = '';
-  void editorFormRef.value?.validateField('targets');
+  void editorFormRef.value?.validateField('targets').catch(() => undefined);
 }
 
 function removeTarget(profileKey: string): void {
+  if (busy.value || !editable.value) return;
   editorForm.targets = editorForm.targets
     .filter(item => item.profileKey !== profileKey)
     .map((item, index) => ({ ...item, order: index + 1 }));
-  void editorFormRef.value?.validateField('targets');
+  void editorFormRef.value?.validateField('targets').catch(() => undefined);
 }
 
-function buildBody() {
-  return {
-    dispatchModeKey: editorForm.dispatchModeKey,
-    producerKey: editorForm.producerKey.trim(),
-    sceneKey: editorForm.sceneKey.trim(),
-    channelKey: editorForm.channelKey.trim(),
-    targets: editorForm.targets.map(item => ({ ...item, condition: item.condition ? {
-      parameterName: item.condition.parameterName.trim(), operatorKey: item.condition.operatorKey,
-      expectedValue: item.condition.operatorKey === 'exists' ? null : item.condition.expectedValue?.trim()
-    } : undefined }))
-  };
-}
+type Operation = 'create' | 'update' | 'publish';
 
-async function createItem(): Promise<void> {
-  if (changing.value || !(await validateEditorForm())) {
-    return;
-  }
-  if (changing.value || !canCreate.value) return;
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const saved = await createNotificationBinding({ bindingKey: editorForm.bindingKey.trim(), ...buildBody() });
-    ElMessage.success(t('notificationBindings.createSuccess'));
-    selectItem(saved);
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function saveItem(): Promise<void> {
+/** 发布只引用服务端已保存版本。表单校验和写入共用同一会话与操作锁。 */
+async function submit(action: Operation): Promise<void> {
   const current = selected.value;
-  if (!current || changing.value || !(await validateEditorForm())) {
-    return;
-  }
-  if (changing.value || !canUpdate.value || selected.value?.id !== current.id) return;
+  if (busy.value || !showForm.value || stale.value || (current && !items.value.includes(current))) return;
+  if (action === 'publish' && !publishReady.value) return;
+  if (action === 'create' && (current || !canCreate.value)) return;
+  if (action === 'update' && (!current || !canUpdate.value)) return;
+  const permission = action === 'create' ? 'notifications.bindings.create'
+    : action === 'update' ? 'notifications.bindings.update' : 'notifications.bindings.publish';
+  const request = scope.begin(permission);
+  if (!request) return;
+  const key = editorForm.bindingKey.trim();
+  const body = bindingBody(editorForm);
+  const snapshot = JSON.stringify(body);
   changing.value = true;
-  problem.value = undefined;
+  let saved: NotificationBindingResponse | undefined;
   try {
-    const saved = await updateNotificationBinding(current.id, {
-      ...buildBody(),
-      version: current.version
-    });
-    ElMessage.success(t('notificationBindings.saveSuccess'));
-    selectItem(saved);
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
+    if (action !== 'publish' && !(await validateEditorForm(request))) return;
+    if (!request.current() || current !== selected.value || key !== editorForm.bindingKey.trim()
+      || snapshot !== JSON.stringify(bindingBody(editorForm)) || (isFanOut.value && !editorForm.fanOutAck)) return;
+    const result = !current
+      ? await createNotificationBinding({ bindingKey: key, ...body }, request.signal)
+      : action === 'publish'
+        ? await publishNotificationBinding(current.id, current.version, request.signal)
+        : await updateNotificationBinding(current.id, { ...body, version: current.version }, request.signal);
+    if (!request.current()) return;
+    const draft = readBindingDraft(result);
+    if (!validBinding(result) || result.bindingKey !== key || !draft || JSON.stringify(bindingBody(draft)) !== snapshot
+      || (current && (result.id !== current.id || result.version <= current.version))
+      || (current && action === 'update' && result.draftRevision <= current.draftRevision)
+      || (current && action === 'publish' && (result.draftRevision !== current.draftRevision || !matchesPublication(result, body)))) {
+      stale.value = true;
+      throw new Error('client.binding_receipt_mismatch');
+    }
+    saved = result;
+    showSuccess(t(action === 'create' ? 'notificationBindings.createSuccess'
+      : action === 'publish' ? 'notificationBindings.publishSuccess' : 'notificationBindings.saveSuccess'));
+  } catch (error) {
+    if (!request.current()) return;
+    if (current && isFullNetProblemDetails(error) && (error.code === 'notifications.binding_concurrency_conflict'
+      || error.code === 'notifications.binding_not_found')) stale.value = true;
+    showProblem(error, t('notificationBindings.operationFailed'));
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
-}
-
-async function publishItem(): Promise<void> {
-  const current = selected.value;
-  if (!current || changing.value || !canPublish.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const saved = await publishNotificationBinding(current.id, current.version);
-    ElMessage.success(t('notificationBindings.publishSuccess'));
-    selectItem(saved);
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
+  if (saved && request.current()) await load(current ? page.value : 1, saved);
 }
 
 function modeLabel(modeKey: string): string {
@@ -369,33 +408,9 @@ function modeLabel(modeKey: string): string {
 }
 
 function publishStateLabel(item: NotificationBindingResponse): string {
-  return item.latestPublishedVersionNumber == null
-    ? t('notificationTemplates.draftState')
-    : `${t('notificationTemplates.publishedState')} v${item.latestPublishedVersionNumber}`;
-}
-
-function parseDraft(json: string): {
-  producerKey: string;
-  sceneKey: string;
-  channelKey: string;
-  targets: NotificationBindingTargetInput[];
-} {
-  try {
-    const parsed = JSON.parse(json) as {
-      producerKey?: unknown;
-      sceneKey?: unknown;
-      channelKey?: unknown;
-      targets?: NotificationBindingTargetInput[];
-    };
-    return {
-      producerKey: typeof parsed.producerKey === 'string' ? parsed.producerKey : '',
-      sceneKey: typeof parsed.sceneKey === 'string' ? parsed.sceneKey : '',
-      channelKey: typeof parsed.channelKey === 'string' ? parsed.channelKey : '',
-      targets: Array.isArray(parsed.targets) ? parsed.targets : []
-    };
-  } catch {
-    return { producerKey: '', sceneKey: '', channelKey: '', targets: [] };
-  }
+  if (!item.latestPublishedVersionId) return t('notificationTemplates.draftState');
+  const label = t('notificationTemplates.publishedState');
+  return item.latestPublishedVersionNumber == null ? label : label + ' v' + item.latestPublishedVersionNumber;
 }
 
 function toProblem(
@@ -420,15 +435,19 @@ function toProblem(
     </div>
 
     <div
+      v-if="canRead"
       class="notification-bindings-layout art-split-layout"
-      :class="{ 'is-list-only': !showSplitLayout }"
+      :class="{ 'is-list-only': !showForm }"
     >
       <ElCard class="notification-bindings-list art-table-card" shadow="never">
         <template #header>
           <div class="notification-bindings-list__header">
             <h2>{{ t('notificationBindings.listTitle') }}</h2>
+            <ElButton size="small" :loading="loading" :disabled="busy" data-testid="notification-bindings-refresh" @click="load()">
+              {{ t('notificationPreferences.refresh') }}
+            </ElButton>
             <PermissionGate code="notifications.bindings.create">
-              <ElButton plain size="small" data-testid="notification-bindings-reset" @click="resetCreateForm">
+              <ElButton plain size="small" :disabled="busy || !!problem" data-testid="notification-bindings-reset" @click="resetCreateForm">
                 {{ t('notificationBindings.reset') }}
               </ElButton>
             </PermissionGate>
@@ -450,6 +469,7 @@ function toProblem(
             <template #default="{ row }">
               <button
                 type="button"
+                :disabled="busy || !(canUpdate || canPublish)"
                 class="notification-bindings-table__key"
                 data-testid="notification-bindings-load"
                 translate="no"
@@ -470,7 +490,7 @@ function toProblem(
             <template #default="{ row }">
               <ElTag
                 size="small"
-                :type="row.latestPublishedVersionNumber == null ? 'info' : 'success'"
+                :type="!row.latestPublishedVersionId ? 'info' : 'success'"
               >
                 {{ publishStateLabel(row as NotificationBindingResponse) }}
               </ElTag>
@@ -478,7 +498,7 @@ function toProblem(
           </ElTableColumn>
 
           <template #empty>
-            <p class="art-empty-state">{{ t('notificationBindings.emptyList') }}</p>
+            <p v-if="!loading && !problem" class="art-empty-state">{{ t('notificationBindings.emptyList') }}</p>
           </template>
         </ElTable>
 
@@ -490,7 +510,8 @@ function toProblem(
           :current-page="page"
           :page-size="pageSize"
           :total="total"
-          @current-change="value => { page = value; void load(); }"
+          :disabled="busy"
+          @current-change="load"
         />
         </div>
       </ElCard>
@@ -504,6 +525,7 @@ function toProblem(
           ref="editorFormRef"
           :model="editorForm"
           :rules="editorRules"
+          :disabled="busy || stale"
           label-position="top"
           class="notification-bindings-editor__grid"
           @submit.prevent
@@ -511,7 +533,6 @@ function toProblem(
           <ElFormItem
             v-if="selected"
             :label="t('notificationBindings.fieldKey')"
-            required
           >
             <ElInput
               v-model="editorForm.bindingKey"
@@ -530,7 +551,7 @@ function toProblem(
           </ElFormItem>
           <ElFormItem prop="dispatchModeKey" :label="t('notificationBindings.fieldMode')" required>
             <ElSelect
-              v-model="editorForm.dispatchModeKey"
+              v-model="editorForm.dispatchModeKey" :disabled="busy || !editable"
               data-testid="notification-bindings-mode"
               :teleported="false"
               @change="onDispatchModeChange"
@@ -542,13 +563,13 @@ function toProblem(
             </ElSelect>
           </ElFormItem>
           <ElFormItem prop="producerKey" :label="t('notificationBindings.fieldProducer')" required>
-            <ElInput v-model="editorForm.producerKey" data-testid="notification-bindings-producer" maxlength="128" />
+            <ElInput v-model="editorForm.producerKey" :disabled="busy || !editable" data-testid="notification-bindings-producer" maxlength="128" />
           </ElFormItem>
           <ElFormItem prop="sceneKey" :label="t('notificationBindings.fieldScene')" required>
-            <ElInput v-model="editorForm.sceneKey" data-testid="notification-bindings-scene" maxlength="128" />
+            <ElInput v-model="editorForm.sceneKey" :disabled="busy || !editable" data-testid="notification-bindings-scene" maxlength="128" />
           </ElFormItem>
           <ElFormItem prop="channelKey" :label="t('notificationBindings.fieldChannel')" required>
-            <ElInput v-model="editorForm.channelKey" data-testid="notification-bindings-channel" maxlength="64" />
+            <ElInput v-model="editorForm.channelKey" :disabled="busy || !editable" data-testid="notification-bindings-channel" maxlength="64" />
           </ElFormItem>
 
           <p class="notification-bindings-editor__full notification-bindings-editor__hint art-muted">
@@ -561,7 +582,7 @@ function toProblem(
             :label="t('notificationBindings.addTarget')"
             required
           >
-            <div class="notification-bindings-targets__row">
+            <div v-if="editable && canListProfiles" class="notification-bindings-targets__row">
               <ElSelect
                 v-model="targetProfileKey"
                 data-testid="notification-bindings-target"
@@ -576,26 +597,31 @@ function toProblem(
                   :value="item.profileKey"
                 />
               </ElSelect>
-              <ElButton data-testid="notification-bindings-target-add" @click="addTarget">
+              <ElButton :disabled="busy || !targetProfileKey || editorForm.targets.length >= 16" data-testid="notification-bindings-target-add" @click="addTarget">
                 {{ t('notificationBindings.addTarget') }}
               </ElButton>
             </div>
+            <ElButton v-if="editable && canListProfiles && nextProfilePage" :loading="loadingProfiles"
+              data-testid="notification-bindings-more-profiles" @click="loadProfiles(nextProfilePage)">
+              {{ t('notificationBindings.moreProfiles') }}
+            </ElButton>
+            <p v-if="editable && !canListProfiles" class="art-muted">{{ t('notificationBindings.profilesDenied') }}</p>
             <ul v-if="editorForm.targets.length" class="notification-bindings-target-list">
               <li v-for="item in editorForm.targets" :key="item.profileKey">
                 <span translate="no">{{ item.order }}. {{ item.profileKey }}</span>
-                <ElButton link data-testid="notification-bindings-target-remove" @click="removeTarget(item.profileKey)">
+                <ElButton v-if="editable" link data-testid="notification-bindings-target-remove" @click="removeTarget(item.profileKey)">
                   {{ t('notificationBindings.removeTarget') }}
                 </ElButton>
                 <div v-if="isMatch && item.condition" class="notification-bindings-condition">
-                  <ElInput v-model="item.condition.parameterName" :aria-label="t('notificationBindings.conditionParameter')"
+                  <ElInput v-model="item.condition.parameterName" :disabled="busy || !editable" :aria-label="t('notificationBindings.conditionParameter')"
                     :placeholder="t('notificationBindings.conditionParameter')" maxlength="32" data-testid="notification-condition-parameter" />
-                  <ElSelect v-model="item.condition.operatorKey" :aria-label="t('notificationBindings.conditionOperator')"
+                  <ElSelect v-model="item.condition.operatorKey" :disabled="busy || !editable" :aria-label="t('notificationBindings.conditionOperator')"
                     :teleported="false" data-testid="notification-condition-operator">
                     <ElOption :label="t('notificationBindings.conditionEquals')" value="equals" />
                     <ElOption :label="t('notificationBindings.conditionNotEquals')" value="not_equals" />
                     <ElOption :label="t('notificationBindings.conditionExists')" value="exists" />
                   </ElSelect>
-                  <ElInput v-if="item.condition.operatorKey !== 'exists'" v-model="item.condition.expectedValue"
+                  <ElInput v-if="item.condition.operatorKey !== 'exists'" v-model="item.condition.expectedValue" :disabled="busy || !editable"
                     :aria-label="t('notificationBindings.conditionValue')" :placeholder="t('notificationBindings.conditionValue')"
                     maxlength="256" data-testid="notification-condition-value" />
                 </div>
@@ -610,21 +636,25 @@ function toProblem(
             data-testid="notification-bindings-fanout"
           >
             <p>{{ t('notificationBindings.fanOutWarning') }}</p>
-            <ElFormItem prop="fanOutAck" class="notification-bindings-fanout-ack">
+            <ElFormItem prop="fanOutAck" required class="notification-bindings-fanout-ack">
               <ElCheckbox v-model="editorForm.fanOutAck" data-testid="notification-bindings-fanout-ack">
                 {{ t('notificationBindings.fanOutAck') }}
               </ElCheckbox>
             </ElFormItem>
           </div>
 
+          <p v-if="stale" role="alert" class="notification-bindings-editor__full">{{ t('notificationBindings.stale') }}</p>
+          <p v-else-if="dirty && canPublish" class="notification-bindings-editor__full art-muted" role="status">
+            {{ t('notificationBindings.unsaved') }}
+          </p>
           <div class="notification-bindings-editor__full art-form-actions">
             <PermissionGate code="notifications.bindings.create">
               <ElButton
                 v-if="!selected"
                 data-testid="notification-bindings-create"
                 type="primary"
-                :disabled="changing"
-                @click="createItem"
+                :disabled="busy || !editable"
+                @click="submit('create')"
               >
                 {{ t('notificationBindings.create') }}
               </ElButton>
@@ -634,8 +664,8 @@ function toProblem(
                 v-if="selected"
                 data-testid="notification-bindings-save"
                 type="primary"
-                :disabled="changing"
-                @click="saveItem"
+                :disabled="busy || !editable"
+                @click="submit('update')"
               >
                 {{ t('notificationBindings.save') }}
               </ElButton>
@@ -644,13 +674,13 @@ function toProblem(
               <ElButton
                 v-if="selected"
                 data-testid="notification-bindings-publish"
-                :disabled="changing"
-                @click="publishItem"
+                :disabled="!publishReady"
+                @click="submit('publish')"
               >
                 {{ t('notificationBindings.publish') }}
               </ElButton>
             </PermissionGate>
-            <ElButton plain data-testid="notification-bindings-reset-form" @click="resetCreateForm">
+            <ElButton v-if="canCreate" plain data-testid="notification-bindings-reset-form" @click="resetCreateForm">
               {{ t('notificationBindings.reset') }}
             </ElButton>
           </div>
@@ -699,12 +729,13 @@ function toProblem(
 .notification-bindings-list__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .notification-bindings-list__header h2 {
   margin: 0;
+  margin-right: auto;
   font-size: 16px;
   font-weight: 600;
 }
@@ -758,6 +789,12 @@ function toProblem(
 
 .notification-bindings-editor__grid :deep(.el-form-item) {
   margin-bottom: 0;
+}
+
+.notification-bindings-editor__grid :deep(.el-form-item__error) {
+  position: static;
+  width: 100%;
+  line-height: 1.4;
 }
 
 .notification-bindings-editor__grid :deep(.el-form-item__label) {
@@ -827,8 +864,11 @@ function toProblem(
 }
 
 @media (max-width: 768px) {
-  .notification-bindings-layout { flex-direction: column; }
-  .notification-bindings-list { width: 100%; flex-basis: auto; }
+  .notification-bindings-layout { flex-direction: column; overflow-y: auto; }
+  .notification-bindings-list { width: 100%; flex: none; height: 360px; }
+  .notification-bindings-layout:not(.is-list-only) .notification-bindings-editor { flex: none; overflow: visible; }
+  .notification-bindings-editor__grid .art-form-actions { flex-wrap: wrap; }
+  .notification-bindings-fanout-ack :deep(.el-checkbox) { white-space: normal; height: auto; }
   .notification-bindings-editor__grid { grid-template-columns: 1fr; }
   .notification-bindings-condition { grid-template-columns: 1fr; }
 }

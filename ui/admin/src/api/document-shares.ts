@@ -14,7 +14,6 @@ import {
   isHostDocumentSharePage,
   isHostDocumentShareResponse,
   isUpdateHostDocumentShareStatusRequest,
-  isGuid,
   type AccessHostDocumentShareRequest,
   type BatchCreateHostDocumentSharesRequest,
   type BatchCreateHostDocumentSharesResponse,
@@ -25,6 +24,7 @@ import {
   type HostDocumentPreviewTaskResponse,
   type UpdateHostDocumentShareStatusRequest
 } from '@fullnet/client-contracts';
+import { maxShareDocuments, nonNilGuid, validSharePassword } from '../utils/documentShareCreation';
 import { http } from './http';
 
 export type {
@@ -75,20 +75,35 @@ export async function listDocumentShares(
   return value;
 }
 
+type SharePolicy = Omit<CreateHostDocumentShareRequest, 'documentId'>;
+
+function validPolicy({ requestKey, validDays, password, maxAccessCount }: SharePolicy): boolean {
+  return nonNilGuid(requestKey) && Number.isInteger(validDays) && validDays >= 1 && validDays <= 365 && validSharePassword(password)
+    && (maxAccessCount == null || (Number.isInteger(maxAccessCount) && maxAccessCount > 0 && maxAccessCount <= 2147483647));
+}
+
+/** 原请求重放也必须满足初始修订和访问策略都吻合的回执才可交付链接。 */
+function matchesCreation(share: HostDocumentShareResponse, policy: SharePolicy): boolean {
+  return nonNilGuid(share.id) && !!share.shareCode.trim() && share.version === 1 && share.isEnabled && share.accessCount === 0
+    && share.hasPassword === !!policy.password && share.maxAccessCount === (policy.maxAccessCount ?? null)
+    && Date.parse(share.expireTime) - Date.parse(share.createdAtUtc) === policy.validDays * 86400000;
+}
+
 /** 创建文档分享；请求与响应都必须通过运行时契约校验。 */
 export async function createDocumentShare(
   req: CreateHostDocumentShareRequest,
   signal?: AbortSignal
 ): Promise<HostDocumentShareResponse> {
-  if (!isCreateHostDocumentShareRequest(req)) {
+  const snapshot = { ...req };
+  if (!isCreateHostDocumentShareRequest(snapshot) || !nonNilGuid(snapshot.documentId) || !validPolicy(snapshot)) {
     throw new Error('client.invalid_create_document_share_request');
   }
-  const documentId = req.documentId;
-  const value = await documentHostCreateDocumentShare(http, { body: req }, signal);
+  const value = await documentHostCreateDocumentShare(http, { body: snapshot }, signal, { retryUnauthorized: false });
   if (!isHostDocumentShareResponse(value)) {
     throw new Error('client.invalid_document_share');
   }
-  if (value.documentId.toLowerCase() !== documentId.toLowerCase()) throw new Error('client.invalid_document_share_identity');
+  if (value.documentId.toLowerCase() !== snapshot.documentId.toLowerCase() || !matchesCreation(value, snapshot))
+    throw new Error('client.invalid_document_share_identity');
   return value;
 }
 
@@ -121,21 +136,32 @@ export async function batchCreateDocumentShares(
   req: BatchCreateHostDocumentSharesRequest,
   signal?: AbortSignal
 ): Promise<BatchCreateHostDocumentSharesResponse> {
-  // 按请求文档的多重集合校验结果，允许合法乱序及 UUID 大小写差异。
+  // 每份文档仅允许一个结果，允许乱序及 UUID 大小写差异。
+  if (!Array.isArray(req.documentIds) || !req.documentIds.length || req.documentIds.length > maxShareDocuments
+    || !req.documentIds.every(nonNilGuid) || !validPolicy(req)) throw new Error('client.invalid_create_document_share_request');
   const documentIds = [...req.documentIds];
-  const value = await documentHostBatchCreateDocumentShares(http, { body: req }, signal);
-  const remaining = new Map<string, number>();
-  for (const id of documentIds) remaining.set(id.toLowerCase(), (remaining.get(id.toLowerCase()) ?? 0) + 1);
+  const remaining = new Set(documentIds.map(id => id.toLowerCase()));
+  if (remaining.size !== documentIds.length) throw new Error('client.invalid_create_document_share_request');
+  const snapshot = { ...req, documentIds };
+  const value = await documentHostBatchCreateDocumentShares(http, { body: snapshot }, signal, { retryUnauthorized: false });
+  const shareIds = new Set<string>();
+  const codes = new Set<string>();
   let succeeded = 0;
   if (value.results.length !== documentIds.length) throw new Error('client.invalid_document_share_batch');
   for (const item of value.results) {
     const key = item.documentId.toLowerCase();
-    const count = remaining.get(key) ?? 0;
-    if (count === 0 || (item.succeeded
-      ? !isHostDocumentShareResponse(item.share) || item.share.documentId.toLowerCase() !== key
-      : item.share !== null)) throw new Error('client.invalid_document_share_batch');
-    remaining.set(key, count - 1);
-    if (item.succeeded) succeeded++;
+    if (!remaining.delete(key)) throw new Error('client.invalid_document_share_batch');
+    if (!item.succeeded) {
+      if (item.share !== null || !item.errorCode?.trim()) throw new Error('client.invalid_document_share_batch');
+      continue;
+    }
+    const share = item.share;
+    if (item.errorCode !== null || !isHostDocumentShareResponse(share) || share.documentId.toLowerCase() !== key
+      || !matchesCreation(share, snapshot) || shareIds.has(share.id.toLowerCase()) || codes.has(share.shareCode))
+      throw new Error('client.invalid_document_share_batch');
+    shareIds.add(share.id.toLowerCase());
+    codes.add(share.shareCode);
+    succeeded++;
   }
   if (succeeded !== value.succeededCount) throw new Error('client.invalid_document_share_batch');
   return value;
@@ -149,7 +175,6 @@ function publicShareInput(shareCode: string, req: AccessHostDocumentShareRequest
   const { password, requestKey, previewGrant, accessTypeKey } = req;
   return { shareCode: code, body: { password, requestKey, previewGrant, accessTypeKey } };
 }
-const nonNilGuid = (value: string) => isGuid(value) && value !== '00000000-0000-0000-0000-000000000000';
 function checkPublicPreviewTask(task: Omit<HostDocumentPreviewTaskResponse, 'outputAvailabilityKey'> & { outputAvailabilityKey?: unknown }): asserts task is HostDocumentPreviewTaskResponse {
   if (task.outputAvailabilityKey != null
     || !nonNilGuid(task.id) || !nonNilGuid(task.documentItemId) || !nonNilGuid(task.sourceFileId)

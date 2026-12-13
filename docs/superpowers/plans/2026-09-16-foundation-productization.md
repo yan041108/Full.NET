@@ -4018,26 +4018,201 @@ P0 涵盖首个业务交付门槛和当前候选的关键运维或隔离阻断�
 
 F09–F11 使用受控已有成员与站内通知即可验证业务接入，不等待公开注册、真实邮件或全部 Workflow 新节点；实际触达的权限/隔离/恢复缺陷必须在该批修复。F13–F14 可以独立于真实支付渠道推进。P2 不是前一 P2 的完成依赖，按实际消费者就绪程度选择；所有预设只承担自己选用能力的门禁。
 
+### 8.2.1 当前剩余任务与执行条件（2026-12-12 复核）
+
+按 2026-11-23 的 main 基线 `1f5e1ee6a7847066067d199dcf9d7c1637271010`、§8.424 及后续证据复核。**7 个主工作包仍有现场验收缺口，Quill 到期项已完成本地替换与验证。** F12-R3 自动续费为 Deferred，不计入当前执行项。主工作包复用已验实现，现场验证按实际部署版本和授权范围单独记录。
+
+2026-12-12 后台本地复核覆盖租户 AI 本人历史只读、时间线查询、站内信收发与撤权、工作区冲突重试、区域清单缺失和登录页对比度。未启用租户模型调用或计费。管理端 10 个测试文件 90 项及 Edge 定向 11 项通过。以上结果不代表已部署新管理端或已完成全路由验收。
+
+同日补验普通成员入口和业务申请。注册与密码恢复支持中英文表单、键盘提交及验证码重发。切换邀请、账号或租户后丢弃旧回执，接受成功后刷新失败只重试读取。申请弹窗关闭后旧校验不得提交新草稿，未确认写入保留人工核对，审批进度支持键盘翻页和关闭后恢复焦点。管理端定向 178 项、多语言 9 项及生产构建通过。Edge 分批通过 23 项，覆盖账号和邀请 16 项、审批进度 3 项、申请保存恢复及提交和删除确认 4 项。浏览器使用受控接口并分端口运行两种认证模式，未向外部发送邮件、调用真实身份提供方或执行现场部署。
+
+同日复核 [FD-02 待办办理](../../../ui/admin/src/views/WorkflowTodosView.vue)。当前页面按办理人、步骤、表单和业务单据核对详情与回执。写入超时、关闭在途抽屉或收到不匹配的实例回执后，同一身份在当前缓存页面内须重读并人工核实，确认操作不会重发，相同输入重试复用幂等键。此保护不跨整页刷新。前加签等待状态及已办筛选按服务端契约处理，多人退回允许无代表人。退回目标和加签信息可分别重试。管理端 5 个文件 127 项、[受控 HTTP 浏览器待办场景](../../../tests/e2e/admin-parity/tests/workflow-recovery-lifecycle.spec.mjs) 4 项及生产构建通过，包括同会话撤权恢复、列表刷新失败和手机端原位核实。本批未执行真实后端联调。
+
+同日修复[企业申请样板](../../../samples/enterprise-request/README.md)的 Host 权限与租户数据范围不一致问题。主单四项权限仅在租户会话生效，未选择租户的管理员不再看到该菜单，列表、详情、创建、修改和删除均在授权阶段返回 403。SQL Server 和 MySQL 的[权限与并发测试](../../../tests/Full.NET.IntegrationTests/EnterpriseRequest/EnterpriseRequestSecurityMatrixAssertions.cs)及普通成员访问测试共 4 项通过。[真实浏览器](../../../tests/e2e/admin-real-stack/tests/enterprise-request.spec.mjs)通过显式装配样板的 SQL Server 隔离应用验证 2 项，覆盖 Host 深链拒绝和租户草稿创建、详情、编辑、主从精度回读、取消及确认删除。官方宿主仍不包含应用样板。
+
+同日补验 [FD-02 退回轮次](../../../tests/e2e/admin-real-stack/tests/enterprise-request-return.spec.mjs)。修复窄屏签名框超出抽屉的问题，签名与意见绑定定向测试 1 项通过。SQL Server 隔离应用及真实 Worker 验证退回期间业务冻结、同键重投、重新办理和站内通知，320 与 390 像素下检查签名框、画布及文件选择器边界，1 项通过。
+
+同日完成[主从审批与导入联调](../../../tests/e2e/admin-real-stack/tests/enterprise-request-foundation.spec.mjs)。生成器 `2026.12.12.1` 为主从创建和更新提供提交前的整单校验。企业申请使用最终明细合计，单独编辑主单仍校验原合计。错误金额回滚全部写入，修正后可复用原版本。后台重开明细按业务行号展示。导入用例选择企业申请工作表并核对下载文件、创建回执和任务详情。
+
+生成对照 3 项、管理端主从编辑 10 项、申请页导入入口 9 项及 Vue 类型检查通过。SQL Server 和 MySQL 各通过[明细合计与回滚](../../../tests/Full.NET.IntegrationTests/EnterpriseRequest/EnterpriseRequestAccessMatrixTests.AggregateTotals.cs)、提交冻结及通用主从事务测试，共 6 项。SQL Server 隔离应用通过真实浏览器 3 项，覆盖 10.00 → 25.00 → 10.00 的主从编辑、审批回写及通知、驳回、XLSX 导入、附件和报表下载与打印预览。未执行现场部署。
+
+同日修复[工作流定义与实例发起恢复](../../../ui/admin/src/views/WorkflowDefinitionsView.recovery.test.ts)原有 22 项失败。发布后补读失败保留成功回执，旧详情和已删除版本不会覆盖新状态。发起结果未知时须人工核对，确认只解除限制。页面实例在同一会话内以申请摘要匹配重试键，重新打开抽屉后重填相同内容可复用，替换办理人或切换会话使用新键。未提供跨页面销毁或刷新后的幂等保证。定义页、恢复场景、接口校验、办理人选择、模拟和版本对比共 84 项通过，Vue 类型检查通过。
+
+同日修复[工作流表单恢复](../../../ui/admin/src/views/WorkflowFormsView.recovery.test.ts)原有 24 项失败。VForm3 按定义、独立画布的顺序读取，拒绝错表和旧修订，保存核对完整配置与新修订。发布前核对绑定修订和目标运行时，发布后核对返回的 Web 画布，允许服务端重新投影业务字段。关闭窗口或切换身份后，迟到的画布读取不会触发保存。恢复、页面、表单 API 及 VForm3 组件共 104 项通过，Vue 类型检查通过。
+
+两页的写入回执与刷新按钮共用一行，避免写入状态变化挤压表格。调整后复跑页面测试 90 项通过，已含在上述两批中。[Edge 受控接口场景](../../../tests/e2e/admin-parity/tests/shell-parity.spec.mjs) 7 项通过，覆盖 VForm3 画布保存、动态路由、子流程、比例会签和三类网关的保存回显。复跑未再出现 ResizeObserver 循环提示。
+
+同日完成[发起重试与表单确认](../../../tests/e2e/admin-parity/tests/workflow-start-recovery.spec.mjs)受控 HTTP 浏览器验收。普通租户成员收到业务编号不匹配的回执后，关闭重开仍须核对。按 Esc 取消后保持禁用，确认只解锁，手动重试才发送第二次请求。相同申请复用原键，更换办理人使用新键。缺少表单读取权限时不显示发起入口，不请求表单或办理人。首轮确认框底部在 320、390 像素下分别溢出 42、7 像素。流程定义与表单页改用随视口调整的弹窗宽度，确认按钮可换行。修复后 Edge 5 项通过，含 1280、390、320 像素和表单创建回执不匹配场景。两页组件测试复跑 90 项通过，Vue 类型检查通过。未执行现场部署或真实渠道调用。
+
+2026-12-12 [Host 运营管理](../../../tests/e2e/admin-parity/tests/host-operations.spec.mjs)本地补验。任务计划固定打开编辑时的版本，筛选或刷新不能把旧草稿升级成新版本提交。配置项展示实际启用状态，去除不会保存的内置参数选项。两页在冲突后读回列表并保留草稿，切换会话时取消旧请求和待确认操作。Edge 受控 HTTP 4 项通过，覆盖配置分组修改与禁用、计划停启、两页冲突重开与清理、区域文件预览与清单读回。SQL Server 和 MySQL 隔离库分别通过[配置项](../../../tests/Full.NET.IntegrationTests/Settings/SettingsConfigEntryManagementAssertions.cs)、[任务计划](../../../tests/Full.NET.IntegrationTests/Jobs/JobsScheduleAssertions.cs)、[区域导入](../../../tests/Full.NET.IntegrationTests/Regions/RegionsAdministrativeRegionAssertions.cs)及[临时工作区模板应用](../../../tests/Full.NET.IntegrationTests/CodeGeneration/CodeGenerationRunAssertions.cs)用例。浏览器与双库分别验收，未在已部署环境执行写入。
+
+区域 JSON 导入使用文件提供的 `datasetVersion`，如 `1.0.2`，每段 1 至 3 位数字，共 1 至 4 段。替换模式必须提供完整父链，无效行或重复编码会拒绝整批。合并模式校验现存父链，所有行均无效时拒绝导入。未改变的记录保持原版本。预览和应用各验证五类异常输入，均返回 400，区域数量、样本详情和最新清单保持不变。应用成功后按实际数据集键重新读取清单核对回执。
+
+2026-12-12 [代码生成模板与预览](../../../tests/e2e/admin-real-stack/tests/host-code-generation-templates.spec.mjs)完成本地受控工作区验收。默认模板补齐审计和软删除列，只填名称即可创建。仅有读取权限时可查看模板内容。无效 JSON 保留在编辑页，切换会话会取消旧请求和确认。修改输入或集成路径后撤销未执行的旧计划，确认应用时核对预览、工作区和版本。响应丢失或回执不匹配时沿用原幂等键核对。
+
+Vue 组件与 API 测试 44 项、真实栈辅助与契约测试 6 项、Edge 受控 HTTP 桌面和窄屏场景 4 项通过，后台类型检查通过。SQL Server 隔离环境分批通过 [预览](../../../tests/e2e/admin-real-stack/tests/host-code-generation-previews.spec.mjs) 3 项和模板 4 项，覆盖文件哈希、两次应用后逆序回滚、组织归属授权代码落盘、版本冲突、软删除和受限账号。复验中本地代理曾拒绝连接，最后一次模板 4 项均通过。未在部署环境写入文件或执行远程发布。
+
+2026-12-12 [宿主和租户字典](../../../ui/admin/src/composables/useDictionaryDirectory.ts)共用请求取消、表单校验与写入确认逻辑。宿主保留服务端分页，租户保留本地筛选。关闭或切换字典时清空原有子项，拒绝与当前类型不符的响应。切换账号或租户、撤销权限、刷新替换待确认记录后，旧确认不能继续写入。排序字段按有符号 32 位整数校验，不再截断小数。
+
+[字典单测](../../../ui/admin/src/composables/useDictionaryDirectory.test.ts) 16 项、Edge 受控 HTTP 4 项、SQL Server 隔离环境 [宿主](../../../tests/e2e/admin-real-stack/tests/host-dict-types.spec.mjs) 与 [租户](../../../tests/e2e/admin-real-stack/tests/host-tenant-dict-types.spec.mjs) 4 项分批通过。390 像素宽下验证机器值与排序错误同时可见且不遮挡下一字段，无效输入无写请求，有效提交一次，关闭再打开可以读回。受限账号在两个上下文均返回 403 且菜单隐藏。此结果只覆盖隔离环境，未变更部署站点授权。
+
+2026-12-12 [钉钉审批同步和微信小程序绑定](../../../ui/admin/src/composables/useNotificationProviderPage.ts)完成本地补验。列表区分未启用、读取失败与正常空页，详情只取自当前会话的最新一页。微信绑定支持刷新和中英文状态。钉钉登记在校验前防止重复提交，校验工作流实例、发起人和部门编号，收到与草稿不同的已有登记时保留输入提示核对。手动选择表格行时核对原始对象，避免误拒绝 Vue 包装后的当前行或接受过期行。
+
+[页面单测](../../../ui/admin/src/views/NotificationProviderPages.test.ts) 19 项和 [Edge 受控 HTTP](../../../tests/e2e/admin-parity/tests/notification-provider-pages.spec.mjs) 4 项通过，覆盖宿主桌面和租户窄屏的登记、手动选中、重试、撤销状态和故障恢复。SQL Server 隔离环境在默认配置和临时启用列表接口两种配置下分别通过 [钉钉](../../../tests/e2e/admin-real-stack/tests/phase-c-59-dingtalk-approval-sync.spec.mjs) 与 [微信](../../../tests/e2e/admin-real-stack/tests/phase-c-61-wechat-miniprogram-bindings.spec.mjs) 的页面读取及刷新。未连接第三方，不能据此确认真实出站、回调、OpenId 交换或订阅送达。
+
+2026-12-12 [投递运维](../../../ui/admin/src/views/NotificationDeliveriesView.vue)将手工查询和详情撤回分开。编辑意图编号立即作废原查询，确认框展示实际目标。撤回提交后，同一意图的旧版本在两个入口同时失效。对账、转死信与重试逐项校验权限、状态和回执。切换会话、租户或离开页面后，旧请求不能回填数据或继续确认。
+
+[页面单测](../../../ui/admin/src/views/NotificationDeliveriesView.test.ts)和关联 API 单测共 27 项、[受控浏览器](../../../tests/e2e/admin-parity/tests/notification-delivery-targets.spec.mjs)桌面与 390 像素窄屏共 2 项通过。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-intent-attachments.spec.mjs)创建两条本人站内信，只提交一次撤回。读回确认第一条状态和版本不变，第二条已撤回且版本加一。
+
+2026-12-12 [通知偏好](../../../ui/admin/src/views/NotificationSendingPreferencesView.vue)在切换账号、切换租户或撤权时取消在途请求，刷新后丢弃旧草稿。仅允许保存当前目录内的渠道，按本人、渠道、记录编号和版本校验回执。[页面](../../../ui/admin/src/views/NotificationSendingPreferencesView.test.ts)与编辑器单测共 22 项通过。页面直接加载开关和提示样式，不依赖先访问其他页面。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-platform.spec.mjs)在 390 像素宽度下核对开关可见性、原生及无障碍状态，确认仅提交一次站内信渠道偏好，刷新后恢复已保存的值。未调用外部发送渠道。
+
+2026-12-12 [收件端点](../../../ui/admin/src/views/NotificationPreferencesView.vue)按账号、会话、租户和权限隔离读取与写入。切换配置清除地址，刷新清除验证码和删除确认，保留当前端点尚未结束的重发倒计时。只有待验证的邮箱和手机号显示验证码入口。钉钉和企业微信按账号标识校验，已登记的配置版本不再重复提供。渠道配置超过 100 个时可按需加载下一页。
+
+[页面单测](../../../ui/admin/src/views/NotificationPreferencesView.test.ts)与关联 API 单测共 31 项、[Edge 受控 HTTP](../../../tests/e2e/admin-parity/tests/notification-recipient-endpoints.spec.mjs)桌面和 390 像素窄屏共 2 项通过。浏览器使用模拟响应验证四类地址格式提示、分页、验证码发送、冷却和校验请求。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-platform.spec.mjs)启用本地企业微信渠道目录，登记测试标识后核对掩码、刷新取消删除确认、重新确认删除及读回。另两项 [钉钉](../../../tests/e2e/admin-real-stack/tests/phase-c-58-dingtalk-card-adapter.spec.mjs)与[企业微信](../../../tests/e2e/admin-real-stack/tests/phase-c-60-wecom-text-adapter.spec.mjs)页面用例分别进入通知偏好和收件端点，三项均通过。未连接外部渠道，未验证真实验证码送达。
+
+2026-12-12 [通知场景目录与发送配额](../../../ui/admin/src/views/NotificationGovernanceView.vue)在切换账号、会话、租户、权限或路由时清除旧草稿、列表和台账，取消在途请求。启停确认显示业务标识与操作方向，确认期间阻止重复提交。更新时核对记录、业务标识和新版本，冲突后保留草稿供核对，刷新后才能重新编辑。配额输入保留原文，拒绝小数、零和超出正 32 位整数范围的值。
+
+[页面单测](../../../ui/admin/src/views/NotificationGovernanceView.test.ts) 31 项和通知 API 单测 9 项通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/notification-governance.spec.mjs)在宿主桌面和租户 390 像素窄屏分别模拟配额冲突，确认刷新后使用新版本保存。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-governance.spec.mjs)场景和配额各 1 项通过，核对新建、编辑、取消停用、确认停用及刷新读回，取消未发出写请求。未发送通知或连接外部渠道。
+
+2026-12-12 [场景绑定](../../../ui/admin/src/views/NotificationBindingsView.vue)分开读取绑定和渠道配置，渠道目录按权限和分页加载。切换账号、租户或撤权时取消在途请求，过期版本不能继续保存或发布。有未保存改动时阻止发布，扇出目标变更和保存后须重新确认。[草稿与发布回执](../../../ui/admin/src/views/notificationBindingDraft.ts)按绑定、版本、路由、目标顺序和条件核对。列表仅返回已发布版本 ID 时仍显示已发布。
+
+[页面单测](../../../ui/admin/src/views/NotificationBindingsView.test.ts) 25 项和通知 API 单测 9 项通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/notification-binding-scope.spec.mjs)在宿主桌面和租户 390 像素窄屏验证无渠道目录权限的读取、版本冲突后的刷新和重新保存，切换为单发后不再提交隐藏条件。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-platform.spec.mjs)通过扇出和条件匹配 2 项，核对两条本地渠道配置的发布顺序和版本，以及比较常量与存在判断的保存。未创建发送意图或连接外部邮件服务。
+
+2026-12-12 [渠道配置](../../../ui/admin/src/views/NotificationProviderProfilesView.vue)切换会话、租户或权限时清空编辑区并中止旧请求。切换类型清除原字段和密钥引用，编辑时留空保留已保存引用。未保存的修改不能直接发布或启停，版本冲突需刷新后再编辑。缺少适配器时仍允许按权限停用已有配置。
+
+[页面单测](../../../ui/admin/src/views/NotificationProviderProfilesView.test.ts) 18 项和通知 API 单测 10 项通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/notification-provider-profiles.spec.mjs)在宿主桌面和租户 390 像素窄屏验证类型切换、冲突锁定和刷新保存。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-provider-profiles.spec.mjs)读回创建、保存、发布、启用和停用后的版本 1 至 5，另通过 SMTP 无回执标签用例。未创建消息或连接邮件服务。
+
+2026-12-12 [通知模板](../../../ui/admin/src/views/NotificationTemplatesView.vue)按模板权限读取列表，仅为有新建和渠道目录权限的用户读取额外渠道。目录失败保留站内信入口。发布权限不包含编辑权限，发布分级随所选模板重置。草稿未保存、参数尚未添加或当前版本冲突时禁止发布。读取已保存的整数和布尔参数时按请求契约补齐空的长度限制，异常参数定义不会被替换为空数组提交。
+
+[页面单测](../../../ui/admin/src/views/NotificationTemplatesView.test.ts) 16 项和通知 API 单测 10 项通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/notification-templates.spec.mjs)在宿主桌面和租户 390 像素窄屏验证无目录权限、参数名校验、冲突保留输入和刷新保存。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/notification-templates.spec.mjs)通过创建、修改正文和发布站内信模板，读回必填整数参数和已发布版本。未发送通知。
+
+2026-12-13 [公告管理](../../../ui/admin/src/views/HostAnnouncementsView.vue)和[我收到的公告](../../../ui/admin/src/views/MyHostAnnouncementsView.vue)仅在宿主会话读取。切换账号、进入租户、撤权或离开页面会取消在途请求，旧确认不能提交。关闭详情后，迟到的正文不会触发自动已读。自动标记失败可在原详情重试。管理端按编号、版本、状态和受众核对写入结果。编辑中发现版本变化时保留输入，阻止旧草稿继续保存。[受众目录](../../../ui/admin/src/composables/useAnnouncementAudience.ts)按权限分页加载用户、租户和机构，切换租户后丢弃旧机构树，保留同一草稿已选择的其他租户机构。
+
+[管理页](../../../ui/admin/src/views/HostAnnouncementsView.test.ts)、[收件页](../../../ui/admin/src/views/MyHostAnnouncementsView.test.ts)、[受众目录](../../../ui/admin/src/composables/useAnnouncementAudience.test.ts)及两组 API 单测共 38 项通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/announcement-scope.spec.mjs)在 1440 和 390 像素宽度下验证关闭慢详情不标记、重开只标记一次和未读数刷新。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/host-announcements-receipts.spec.mjs)及[权限场景](../../../tests/e2e/admin-real-stack/tests/host-announcements.spec.mjs)共 5 项通过，覆盖从创建、编辑、发布、详情已读到撤回、归档和恢复，核对版本 1 至 6、阅读统计和受限账号导航。只在隔离栈发布测试公告。
+
+2026-12-13 [消息中心](../../../ui/admin/src/views/InboxMessagesView.vue)与[工作台](../../../ui/admin/src/components/NotificationWorkbench.vue)在会话、权限或页面激活状态改变时取消请求，清除旧身份的消息、草稿、详情与候选。收件箱按当前页选择归档，归档箱不再提供已读和重复归档操作。多人发送逐人核对回执，明确拒绝时保留待发人。断线或回执不匹配时暂停发送，用户可查看已发送记录，再回到草稿移除已送达者或保留待发者。核对状态仅保留在当前页面会话中，取消请求不能撤销服务端已提交的投递。
+
+[租户发信服务](../../../src/Modules/Full.NET.Modules.Notifications/Features/SendTenantInboxMessages/TenantInboxMessageService.cs)在通知写入事务前使用 Identity 的 `ITenantMemberSelectionDirectory`，按可信租户查询活动成员和账号状态。成员退出与投递之间未增加跨模块锁，通知和 Outbox 仍在原事务内写入。
+
+[消息中心](../../../ui/admin/src/views/InboxMessagesView.test.ts)、[工作台](../../../ui/admin/src/components/NotificationWorkbench.test.ts)和 [API](../../../ui/admin/src/api/inbox-messages.test.ts) 共 22 项单测及定向类型检查通过。[受控浏览器](../../../tests/e2e/admin-parity/tests/inbox-session.spec.mjs)在 1440 和 390 像素宽度下通过批量归档，移动端另验证租户候选过滤及异常回执核对。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/inbox-messages.spec.mjs)通过 4 项，覆盖本人发送、已发送记录、详情已读、归档保留未读事实及受限账号访问。
+
+2026-12-13 [顶部通知面板](../../../ui/admin/src/framework/art-design/layout/ArtNotificationPanel.vue)移除示例数据。打开时按当前栏目查询前五条未读站内信、宿主收件公告或待办，按各自权限提供查看全部和全部已读。没有任何来源读取权限时隐藏入口。切换身份、租户或撤权时关闭面板并取消请求。[顶部徽标](../../../ui/admin/src/notifications/realtime.ts)只统计站内信。权限不足、强制改密或身份切换时归零，不查询收件箱。公告和会话撤销仍可独立处理。
+
+[面板](../../../ui/admin/src/framework/art-design/layout/ArtNotificationPanel.test.ts)、[实时状态](../../../ui/admin/src/notifications/realtime.test.ts)、收件箱及壳层语言资源的定向单测共 40 项通过，Vue 定向类型检查通过。[Edge 受控浏览器](../../../tests/e2e/admin-parity/tests/notification-panel.spec.mjs)与[菜单夹具](../../../tests/e2e/admin-parity/tests/menu-layout.spec.mjs)共 4 项通过，覆盖 1440 和 390 像素宽度、加载失败重试、键盘关闭及权限裁剪。[重连和受限账号](../../../tests/e2e/admin-real-stack/tests/notifications-reconnect.spec.mjs)在独立 SQL Server LocalDB、Redis、API 与 Worker 环境通过 2 项，确认断线期间收到的站内信在重连后可见，全部已读同步徽标和收件箱。首次 Docker 启动超时，恢复后在 SQL Server、Redis 容器栈复验这 2 项，均通过。
+
+2026-12-13 [顶栏 AI 对话](../../../ui/admin/src/framework/art-design/layout/ArtTopBar.vue)移除示例聊天抽屉。仅在导航已发布且账号拥有会话读取权限时直达[对话页](../../../ui/admin/src/views/AiChatView.vue)，打开前不预取历史。租户只读本人历史。会话目录按 50 条续载，按编号合并。更早消息按最早记录的时间和编号向前加载，保留已读窗口。切换对话时分开保存页面内草稿，切换身份、撤权或强制改密时清除旧数据和待确认操作。读取返回 403 时清空历史，404 时移除失效会话，临时故障时允许保留已读内容重试。
+
+[对话页](../../../ui/admin/src/views/AiChatView.test.ts)、API 和壳层定向单测共 64 项通过，Vue 定向类型检查通过。[历史页](../../../tests/e2e/admin-parity/tests/ai-chat-history.spec.mjs)、菜单、答案反馈、引用和评估的受控浏览器场景共 13 项通过，覆盖 1440 和 390 像素宽度。[SQL Server、Redis 隔离栈](../../../tests/e2e/admin-real-stack/tests/phase-c-73-ai-chat.spec.mjs)通过宿主入口和空会话维护 2 项，验证新建、重命名后重载、取消删除、确认删除及读回 404。测试模型配置已停用，未调用外部模型或验证计费。
+
+2026-12-13 [全局搜索](../../../ui/admin/src/framework/art-design/layout/ArtGlobalSearch.vue)在窄屏保留搜索按钮，打开后聚焦输入框。输入法选词不触发菜单跳转或关闭弹窗，切换身份时不能重开搜索。[业务对象](../../../ui/admin/src/components/ObjectSearchPanel.vue)翻页遇到网络故障、超时或页码不符时提示失败页码，重试只读该来源的目标页。操作说明见[业务对象搜索](../../development/object-search.md)。
+
+定向单测 25 项及 Vue 定向类型检查通过。[Edge 受控浏览器](../../../tests/e2e/admin-parity/tests/accessibility-i18n.spec.mjs)等 4 项通过，其中 320 像素场景模拟组合输入按键，核对第 2 页失败后仍重试第 2 页、关闭后焦点回到搜索按钮。[SQL Server 隔离栈](../../../tests/e2e/admin-real-stack/tests/object-search.spec.mjs)通过 1 项，桌面由键盘搜索宿主文档并打开详情，切换租户后在 390 像素宽度点击搜索按钮，确认旧关键词已清空，检索并打开当前租户申请。
+
+2026-12-13 [个人常用入口](../../../ui/admin/src/components/PersonalShortcuts.vue)在同一站点的多个标签页同步收藏和取消。保存前重读当前账号和租户的列表，读取失败时暂停写入并提供刷新。支持 Web Locks 时按存储键依次写入，其他浏览器仍可能发生并发覆盖。切换账号、租户、撤权或关闭搜索时取消排队的写入。[查询方案](../../../ui/admin/src/components/QuerySchemePanel.vue)仅在新页通过归属和游标校验后更新当前位置，个人及租户共享列表均可在翻页失败后按原方向重试。详见[操作说明](../../development/query-schemes.md)。
+
+收藏和全局搜索定向单测 17 项、查询方案面板及 API 单测 18 项、Vue 定向类型检查通过。[Edge 受控浏览器](../../../tests/e2e/admin-parity/tests/accessibility-i18n.spec.mjs)通过 3 项，覆盖两个标签页同时收藏、取消同步、重新打开及键盘跳转。[SQL Server 隔离栈](../../../tests/Full.NET.IntegrationTests/Browser/QuerySchemesBrowserUiTests.cs)使用一次性邀请凭据建立读者成员关系，[浏览器用例](../../../tests/e2e/admin-real-stack/tests/query-schemes.spec.mjs)通过 1 项，核对默认方案恢复、共享只读及两个账号的收藏独立。登录夹具清空浏览器存储后仅放回首个账号的收藏，确认第二个账号看不到该收藏，新增后原记录保持不变。
+
+2026-12-13 [查询方案写入](../../../ui/admin/src/components/QuerySchemePanel.vue)在替换表单前校验方案归属、版本、名称、共享状态及配置。设置默认和切换共享状态保留当前草稿。冲突、超时或回执异常后不能通过清空选择或切换方案恢复写入。已写入但回读失败时单独提示刷新，避免重复提交。删除确认展示已保存名称和版本，切换身份、撤权或强制改密后关闭确认，迟到结果不能触发删除。见[操作说明](../../development/query-schemes.md)。
+
+[面板](../../../ui/admin/src/components/QuerySchemePanel.test.ts)及 API 定向单测共 41 项、Vue 定向类型检查通过。[SQL Server 隔离栈浏览器用例](../../../tests/e2e/admin-real-stack/tests/query-schemes.spec.mjs)通过 1 项。带着未保存的名称和条件设置默认后，草稿仍在，重新加载恢复已保存值。另存副本后取消删除未发出请求，再次确认只删除指定编号与版本的副本。原方案仍有默认设置，另一账号可只读使用原共享方案。
+
+2026-12-13 [个人导入配置](../../development/import-profiles.md)保存时核对名称、版本和逐列绑定。冲突或结果未知时，清空选择、重选或切换自定义模式不能绕过重读。保存成功但刷新失败时提示只需重读。删除确认绑定已保存名称和版本，切换作用域后旧确认失效。创建任务时核对冻结映射，异常时先核对已有任务。[取消任务](../../development/import-task-cancellation.md)统一核对任务编号、状态和版本。
+
+[配置编辑](../../../ui/admin/src/components/ImportProfileEditor.test.ts)、上传和任务接口共 49 项定向单测、Vue 定向类型检查通过。SQL Server 隔离栈浏览器通过 2 项。[个人映射](../../../tests/e2e/admin-real-stack/tests/import-profiles.spec.mjs)保存、改名、重新打开后核对五列，取消删除未发请求，确认删除后仍能用相同映射上传并执行成功。[标准模板](../../../tests/e2e/admin-real-stack/tests/import-task-cancellation.spec.mjs)创建任务后放弃取消未发请求，确认取消携带原版本，刷新详情和“我的任务”均显示已取消。
+
+2026-12-13 [导入任务详情](../../../ui/admin/src/views/ImportExportTasksView.vue)在刷新和接收执行、恢复、重试、取消回执时核对冻结列绑定。异常回执保留原详情，取消冲突或写入结果不明后需手动核对原任务，轮询不能解锁。执行失败的任务不再显示取消入口。按编号重新打开已确认写入的任务时核对来源、版本和同版本状态，列表不保留回执中的预览行或映射。见[映射说明](../../development/import-profiles.md)与[取消和恢复说明](../../development/import-task-cancellation.md)。
+
+[操作与恢复](../../../ui/admin/src/views/ImportExportTasksView.recovery.test.ts)等 8 个文件共 153 项定向单测、Vue 定向类型检查通过。SQL Server 隔离栈浏览器通过 2 项。[自定义映射](../../../tests/e2e/admin-real-stack/tests/import-profiles.spec.mjs)执行成功后再次读取详情，原任务的五列绑定保持一致。[标准模板取消](../../../tests/e2e/admin-real-stack/tests/import-task-cancellation.spec.mjs)刷新详情后与本人任务状态一致。
+
+2026-12-13 [我的任务](../../../ui/admin/src/components/MyTaskSourcePanel.vue)与[导入详情](../../../ui/admin/src/tasks/importTaskState.ts)共用来源、版本和冻结映射检查。源工作簿过期或清理后不再提供执行、继续和重试。结果不明时需在原行核对状态，列表刷新与轮询不会重发写入。修正[导入错误回执接口](../../../src/Modules/Full.NET.Modules.ImportExport/Features/ManageImportTasks/Endpoint.cs)与 §8.118 来源保留规则的偏差，按[操作说明](../../development/import-task-cancellation.md)使用任务读取权限，保留本人、租户、会话及来源能力校验。执行类操作权限保持不变。AI 运行仅跳转详情。
+
+前端定向单测 118 项、Vue 定向类型检查、导入契约检查 1 项、[错误回执授权单测](../../../tests/Full.NET.UnitTests/ImportExport/ImportExportReceiptDownloadAuthorizationTests.cs) 13 项通过。[SQL Server 和 MySQL 下载授权](../../../tests/Full.NET.IntegrationTests/Reporting/OutputDownloadAuthorizationTests.cs)共 4 项通过，覆盖本人有权读取但不能恢复、缺任务或来源权限、非本人、会话撤销与报表发布授权撤销和恢复。SQL Server 隔离栈浏览器通过 2 项，覆盖[映射执行与刷新](../../../tests/e2e/admin-real-stack/tests/import-profiles.spec.mjs)和[本人任务操作](../../../tests/e2e/admin-real-stack/tests/import-task-cancellation.spec.mjs)。同文件名的旧任务保持已取消，新任务经详情核对后仅排队一次。
+
+2026-12-13 [报表导出](../../../ui/admin/src/views/ReportingExportTasksView.vue)在取消前保留任务版本和原始参数。回执错配或详情版本回退时保持待核对，手动确认已取消后同步列表与对应回执。已释放结果关闭详情后仍禁止下载，关闭来源链接仅移除当前任务 ID。[发布授权弹窗](../../../ui/admin/src/components/ReportingDefinitionGrantsDialog.vue)显示目标报表名称，区分发布授权和按版本授权。详见[取消与恢复](../../development/reporting-task-cancellation.md)。
+
+前端 14 个相关文件 297 项单测和定向类型检查通过。SQL Server 隔离栈浏览器验证[发布授权和两处下载文件一致](../../../tests/e2e/admin-real-stack/tests/reporting-publication.spec.mjs)、[取消确认及终态回查](../../../tests/e2e/admin-real-stack/tests/reporting-task-cancellation.spec.mjs)共 2 项，外部报表数据源使用受控替身。SQL Server 与 MySQL 验证[取消与领取竞争](../../../tests/Full.NET.IntegrationTests/Reporting/ReportingExportCancellationTests.cs)及[结果下载权限](../../../tests/Full.NET.IntegrationTests/Reporting/OutputDownloadAuthorizationTests.cs)共 4 项通过。
+
+2026-12-13 [AI 运行详情](../../../ui/admin/src/views/AiAgentRunsView.vue)在切换租户、失去读取资格、离开页面或更换运行时中止旧读取与事件流。重新激活缓存页面仅响应新导航，运行链接不会随身份变化重放。流接入及补读返回 401、403、404 时清除旧摘要和事件。运行标识、定义或创建时间不匹配的结果不能接管当前页面。手机端可核对完整运行 ID，重选当前菜单也会关闭侧栏遮罩。
+
+6 个前端文件 73 项定向单测和类型检查通过。Edge 受控接口场景 8 项通过，覆盖[本人任务与只读详情](../../../tests/e2e/admin-parity/tests/my-agent-tasks.spec.mjs)、[流内撤权](../../../tests/e2e/admin-parity/tests/ai-agui-admission.spec.mjs)、切换运行及迟到响应。SQL Server 和 MySQL [本人查询](../../../tests/Full.NET.IntegrationTests/Api/MyAgentTasksApiTests.cs)各 1 项通过，核对主体隔离、状态筛选、游标与详情权限。未调用外部模型，未新增租户写入或计费权限。
+
+2026-12-13 [文档预览任务](../../../ui/admin/src/views/DocumentPreviewTasksView.vue)在留空版本时展示服务端锁定的实际版本，指定历史版本时仍[校验创建回执](../../../ui/admin/src/tasks/documentPreviewTaskState.ts)。取消需核对任务版本，结果不明时可通过详情确认。旧列表不能把已确认的终态恢复成待处理，关闭详情后仍禁止打开已释放的 PDF。重试和重新生成须沿用原文档版本及源文件，并产生独立任务。
+
+12 个前端文件共 214 项定向单测和 Vue 定向类型检查通过。SQL Server 隔离栈[浏览器用例](../../../tests/e2e/admin-real-stack/tests/document-preview-task-controls.spec.mjs)验证留空版本创建、退出确认不写入、取消和独立重试，并检查移动端布局与可访问性。SQL Server、MySQL 各通过 1 项[取消、清理与释放测试](../../../tests/Full.NET.IntegrationTests/Document/DocumentBatchThreeTests.cs)。浏览器流程未启动转换 Worker，外部 Office 转换仍待现场验证。
+
+2026-12-13 [文档库版本历史](../../../ui/admin/src/views/HostDocumentItemsView.vue)切换页码时清空旧行，读失败后可在抽屉内重试。关闭抽屉、切换身份或撤权后，旧请求不能覆盖版本行与总数。删除末页唯一版本后回到上一页，历史补读失败不会重发写入。[回滚和删除回执](../../../ui/admin/src/api/document-version-state.ts)核对文档修订、版本指针和文件，区分事务内回滚与删除提交后再读取的并发更新。
+
+前端 7 个相关文件 129 项定向单测、Vue 定向类型检查通过。Edge [受控接口用例](../../../tests/e2e/admin-parity/tests/document-version-history.spec.mjs)在 1440、390 像素宽度下均通过，覆盖失败重试、退出确认、末页删除及回滚。SQL Server 与 MySQL 隔离库各通过 1 项[文档接口集成测试](../../../tests/Full.NET.IntegrationTests/Document/DocumentHostItemAssertions.cs)，覆盖回滚、删除及当前版本保护。
+
+2026-12-13 [文档库](../../../ui/admin/src/views/HostDocumentItemsView.vue)归档前显示文档标题、编号及分享链接失效提示。恢复编辑回到草稿，原链接保持停用。[客户端状态校验](../../../packages/client-contracts/src/document-items.ts)只接受草稿、已发布、已归档，新建仅允许草稿。[状态变更](../../../ui/admin/src/guards/document-status.ts)核对来源状态、修订与文件，刷新失败保留已确认结果，迟到响应不能覆盖更高修订。草稿、归档或待核对的文档不能加入批量分享。
+
+后台 118 项定向单测、客户端契约 11 项、多语言 9 项及 Vue 定向类型检查通过。Edge [受控接口用例](../../../tests/e2e/admin-parity/tests/document-batch-one.spec.mjs)在 1440 和 390 像素宽度下通过，覆盖放弃确认、归档后列表刷新失败、移除分享选择和恢复编辑。SQL Server 与 MySQL 隔离库各通过 1 项[文档生命周期集成测试](../../../tests/Full.NET.IntegrationTests/Document/DocumentBatchOneTests.cs)，核实归档后禁止编辑及恢复编辑后原分享仍不可用。
+
+2026-12-13 [文档库上传新版本](../../../ui/admin/src/views/HostDocumentItemsView.vue)将选中的文件绑定到文档及修订，切换目标、修订变化或撤权时清除旧选择。回执丢失后，保留同一文件手动重试可复用原请求键。重新选择文件会发起新上传。[回执校验](../../../ui/admin/src/api/document-version-state.ts)区分本次追加的版本与文档当前版本，刷新失败时仍保留已确认的上传结果。
+
+后台 135 项定向单测、多语言 9 项和 Vue 定向类型检查通过。SQL Server 和 MySQL 各通过 1 项[文档生命周期集成测试](../../../tests/Full.NET.IntegrationTests/Document/DocumentBatchOneTests.cs)，第二版上传后重试第一版仍返回第一版标识，文档修订和当前指针不变。[SQL Server 隔离栈 Edge 用例](../../../tests/e2e/admin-real-stack/tests/document-preview-task-controls.spec.mjs)在真实 API 提交后丢弃首次响应，验证手动重试仍只有第一版、文件选择框复位、按当前版本创建预览、取消及独立重试。未启动外部转换服务。
+
+2026-12-13 [文档分享创建](../../../ui/admin/src/components/DocumentShareCreateDialog.vue)按页加载已发布且有当前版本的文档，文档库批量创建限制为 1 至 50 份不重复文档。口令首尾空白会提示修正。[单条及批量创建](../../../ui/admin/src/api/document-shares.ts)关闭认证失败后的自动重发，核对文档、口令保护、访问次数上限、有效期和初始修订。回执丢失或无法确认时清空口令，同一组件内重新选择相关文档仍提示先核对，确认动作本身不发送请求。刷新后的重试支持见下文。
+
+后台 137 项定向单测、多语言 9 项、Vue 定向类型检查和 Edge [受控接口用例](../../../tests/e2e/admin-parity/tests/document-share-management.spec.mjs) 7 项通过。SQL Server 隔离栈 [Edge 用例](../../../tests/e2e/admin-real-stack/tests/document-shares.spec.mjs) 3 项通过，覆盖带口令与访问上限的创建、禁用后拒绝匿名访问、提交后丢失回执再核对原链接且只发出一次创建请求。SQL Server 和 MySQL 各通过 1 项[分享安全集成测试](../../../tests/Full.NET.IntegrationTests/Document/DocumentShareSecurityAssertions.cs)。
+
+2026-12-13 [分享创建服务](../../../src/Modules/Full.NET.Modules.Document/Features/ManageHostDocumentShares/HostDocumentShareManagementService.cs)和[创建弹窗](../../../ui/admin/src/components/DocumentShareCreateDialog.vue)已支持按原请求重试。单条与批量创建均须提交非空 UUID `requestKey`。每次新建生成新键，每份文档分别按 Host 用户、文档与请求键判重。重试重新检查权限、发布状态和原策略。已使用、过期、停用、修订变化或参数不符的原分享不能重放，单条返回 409，批量按文档返回失败码。先执行 384 号[SQL Server](../../../src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/SqlServer/384_DocumentShareCreation.sql)或 [MySQL](../../../src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/384_DocumentShareCreation.sql) 迁移，再同步更新 API 和调用方。旧分享不回填请求键。
+
+同一标签页按 Host 账号与文档暂存未确认的请求键、有效期、访问上限和是否设置口令。刷新或认证会话轮换后可显式重试，受保护链接需重新输入口令。未保存口令、哈希或分享链接。浏览器禁用会话存储时仅保留当前组件内的提示。另建链接需要先确认核对，确认动作本身不发请求。
+
+SQL Server 与 MySQL 共通过 6 项定向集成测试，覆盖[并发、跨用户、部分成功和撤权](../../../tests/Full.NET.IntegrationTests/Document/DocumentBatchOneTests.cs)、[迁移中断恢复](../../../tests/Full.NET.IntegrationTests/Migrations/Migration384DocumentShareCreationTests.cs)及分享安全。双库运行时 OpenAPI 快照与客户端生成检查通过。SQL Server [Edge 真实栈](../../../tests/e2e/admin-real-stack/tests/document-shares.spec.mjs) 3 项通过，丢弃首次回执并刷新页面后，显式重试返回同一分享，列表只有一条记录。[受控接口](../../../tests/e2e/admin-parity/tests/document-share-management.spec.mjs) 7 项、后台单测 145 项、客户端 3 项、多语言 9 项、服务端单测 1 项、文档 AOT 架构检查 2 项、Vue 定向类型检查和 Host.Api AOT 编译分析通过。未执行原生发布。SQL 安全检查 17 项通过。384 号双库脚本单独命名检查无违规，仓库命名检查 36/37 通过，未通过项涉及 127、144、180、182、195、197、380 号既有迁移。
+
+2026-12-13 [Host 后台会话处理](../../../ui/admin/src/composables/useHostOperationScope.ts)覆盖系统配置、任务计划、行政区域及代码生成目录、模板、预览。切换身份、强制改密、撤权或页面停用时取消请求并清理待确认操作。[代码生成目录](../../../ui/admin/src/views/CodeGenerationCatalogView.vue)按对象和类型核对异步结果，刷新或筛选隐藏选中对象时清空详情，避免展示其他表的草案。
+
+[行政区域](../../../ui/admin/src/views/AdministrativeRegionsView.vue)修改名称时保留同一版本的简称、全称、邮编、区号、拼音和经纬度，详情缺字段时禁止覆盖。区域树刷新后旧删除确认失效。[任务计划](../../../ui/admin/src/api/host-job-schedules.ts)按计划编号、修订和目标状态校验回执，批量操作核对逐项结果与成功数，部分失败显示警告，全部失败显示错误，随后刷新列表。
+
+[系统配置](../../../src/Modules/Full.NET.Modules.Settings/Features/ManageHostConfigEntries/HostConfigEntryManagementService.cs)创建和更新在去除首尾空白后校验完整备注，超出 512 字符返回 400。页面分别提示备注、分组和配置值超过 512、64、4000 字符，失焦后保留错误信息。[配置双库测试](../../../tests/Full.NET.IntegrationTests/Settings/SettingsConfigEntryManagementAssertions.cs)覆盖超长拒绝、拒绝后用同一键创建、上限保存及失败后原值和版本读回。
+
+后台定向单测 99 项、多语言 9 项、[Edge 受控接口](../../../tests/e2e/admin-parity/tests/host-operations.spec.mjs) 5 项通过，包含 1440 和 390 像素宽度的目录切换。配置长度校验补充后单独复跑配置用例通过。SQL Server 隔离栈通过[行政区域](../../../tests/e2e/admin-real-stack/tests/host-administrative-regions.spec.mjs) 4 项和[任务计划批量操作](../../../tests/e2e/admin-real-stack/tests/host-job-schedules-batch.spec.mjs)、计划及配置访问共 8 项，覆盖改名后重新打开详情及批量停启的三种结果。SQL Server 和 MySQL 分别通过[区域生命周期](../../../tests/Full.NET.IntegrationTests/Regions/RegionsAdministrativeRegionAssertions.cs)和配置管理，共 4 项。Vue 定向类型检查和 Host.Api AOT 编译分析通过，未执行原生发布。
+
+2026-12-13 [系统配置](../../../ui/admin/src/views/ConfigEntriesView.vue)默认隐藏密钥输入，列表仅显示是否设置。切换类型、取消或操作失败清空密钥草稿。含换行的密钥可显式选择多行明文输入，避免单行框吞掉换行。[配置客户端](../../../ui/admin/src/api/config-entries.ts)拒绝明文密钥、重复行和错页，保存时检查配置标识、类型、版本和表单元数据，禁用允许幂等返回。
+
+[受控工作区](../../../ui/admin/src/views/CodeGenerationPreviewsView.vue)在具备运行读取权限时于确认后再次查询工作区状态。首次执行前发现工作区或修订变化则撤销未执行的计划。待重试请求只允许在原工作区跨版本核对，工作区切换后保留原幂等键并提示重新检查。浏览器无法保存重试信息时不发送本次请求。恢复回执不匹配时重新核对工作区，不提示成功。
+
+[模板目录](../../../ui/admin/src/views/CodeGenerationTemplatesView.vue)创建、复制、更新和删除后按已提交的筛选条件读回当前页。改名后不再匹配时保留编辑器中的已保存版本，删除末页唯一记录后补读新末页。刷新失败时提示已保存，重试只重读目录。
+
+[任务计划](../../../ui/admin/src/views/HostJobSchedulesView.vue)选择一次性触发时固定使用 `fire_once`，切回 Cron 沿用之前的策略。一次性触发、起止窗口和列表时刻使用 UTC，未改动的时间保留原始小数秒精度。提交前检查一次性时间、起止顺序和参数长度。
+
+后台定向单测 74 项、多语言 9 项及 Vue 定向类型检查通过。[运营页](../../../tests/e2e/admin-parity/tests/host-operations.spec.mjs)和[工作区恢复](../../../tests/e2e/admin-parity/tests/codegeneration-remediation.spec.mjs)共 5 项受控浏览器用例通过。SQL Server 隔离栈通过[配置](../../../tests/e2e/admin-real-stack/tests/host-config-entries.spec.mjs) 3 项、[模板与临时工作区](../../../tests/e2e/admin-real-stack/tests/host-code-generation-templates.spec.mjs) 3 项及[一次性计划](../../../tests/e2e/admin-real-stack/tests/host-job-schedules-batch.spec.mjs) 1 项，模板应用与回滚重复验收只计一次。一次性计划读回断言通过，Vite 记录一次 `ResizeObserver loop completed with undelivered notifications`，仍待定位。随后处理控件补齐零毫秒的情况，复跑计划单测和类型检查通过，未重跑真实栈。
+
+2026-12-13 [任务计划页](../../../ui/admin/src/views/HostJobSchedulesView.vue)已复现并修复上一批记录的 `ResizeObserver` 错误。编辑时隐藏任务定义会使日期框和策略选择器交替占用自动宽度列，改用按容器宽度等分的网格。创建所需的定义目录单独读取，慢请求和失败均不阻塞已有计划的维护。翻页和写入后的刷新只使用已提交的筛选条件。
+
+[行政区域导入](../../../ui/admin/src/views/AdministrativeRegionsView.vue)按移除、更新、新增的顺序分页显示差异，更新项列出具体字段。[预览校验](../../../ui/admin/src/api/administrative-regions.ts)核对编码归属、重复项、层级、跳过数量和操作模式。确认时重新请求预览，差异变化则显示最新明细并等待再次确认。应用后核对各类计数、清单记录数及数据集身份，核对失败提示刷新。两次预览和应用是独立请求，最后一次预览至提交期间仍可能并发变更，服务端尚未将应用绑定到已确认的快照。
+
+任务计划 16 项、区域 27 项、多语言 9 项定向单测与两组 Vue 类型检查通过。[Edge 受控接口](../../../tests/e2e/admin-parity/tests/host-operations.spec.mjs) 4 项通过，覆盖 1280 和 390 像素宽度下反复切换编辑、待移除对象变化和明细跨页。SQL Server 隔离栈通过[一次性计划及批量停启](../../../tests/e2e/admin-real-stack/tests/host-job-schedules-batch.spec.mjs) 2 项和[区域合并导入](../../../tests/e2e/admin-real-stack/tests/host-administrative-regions.spec.mjs) 1 项。未再观察到布局循环错误，合并导入确认两次预览、一次应用及最新清单读回。替换差异变化只使用受控接口验证。
+
 2026-12-13 补齐行政区域导入的服务端并发保护。预览令牌绑定完整数据集和行政区域树版本。新增、更新、删除、基线补录和导入共享同一个版本行，导入在事务中验证并推进版本，再提交区域及清单。旧预览返回 HTTP 409，Vue 刷新差异并等待再次确认。数据集版本已使用时返回独立冲突码。替换先断开待移除节点的父链，再分批删除，避免依赖数据库处理父子记录的顺序。相关实现见[行政区域导入服务](../../../src/Modules/Full.NET.Modules.Regions/Features/ManageAdministrativeRegions/AdministrativeRegionImportService.cs)。
 
-SQL Server 和 MySQL 的 4 项隔离测试通过，覆盖过期预览、预览后新增、并发提交、审核后替换和迁移重跑。差异计算 2 项、区域前端 28 项、多语言 9 项及 OpenAPI 3 项定向测试、Vue 类型检查与 Host.Api Native AOT 分析通过。双库运行时 OpenAPI 导出一致，客户端生成产物一致。
+SQL Server 和 MySQL 的 4 项隔离测试通过，覆盖过期预览、预览后新增、并发提交、审核后替换和迁移重跑。差异计算 2 项、区域前端 28 项、多语言 9 项及 OpenAPI 3 项定向测试、Vue 类型检查与 Host.Api Native AOT 分析通过。双库运行时 OpenAPI 导出一致，客户端生成产物一致。PostgreSQL、Oracle 同步迁移脚本，实库尚待验证。
 
 Edge 受控接口和 SQL Server 真实本地栈各通过 1 项定向验证。真实栈覆盖预览后的编辑、服务端拒绝、页面刷新差异、用户再次确认，以及应用回执和最新清单核对。用例等待列表加载完成，并用浏览器当前会话执行并发编辑。相关用例见[行政区域浏览器验收](../../../tests/e2e/admin-real-stack/tests/host-administrative-regions.spec.mjs)。
 
-### 8.2.1 当前剩余任务与执行条件（2026-11-23）
+2026-12-13 行政区域导入补验 PostgreSQL 17 和 Oracle Database Free 23。使用现有隔离夹具从空库或空 schema 执行正式迁移，复用 SQL Server 和 MySQL 的生命周期断言，覆盖过期预览、并发提交只写入一次、基线补录幂等和重新确认后的父子节点替换。[补充数据库生命周期](../../../tests/Full.NET.IntegrationTests/Api/RegionsApiAdditionalProvidersTests.cs)
 
-本表按 main 基线 `1f5e1ee6a7847066067d199dcf9d7c1637271010` 及 §8.424 核对，作为后续“继续”的具体队列；§8.2 上表保留工作包分组，后续历史追加记录只提供证据。**未完成为 7 个主工作包，另有 1 项 Quill 修复/到期处置；F12-R3 自动续费为 Deferred，不计入当前执行项。** 主工作包的现有实现和隔离验证不重复开发，现场证据不足也不据此标记完成。本轮按 §8.424 在目标部署完成 F15-R2 固定候选的停写、排空、三阶段发布与运行封存，但 D08 业务复验仍缺授权会话，且报表导出准入保持暂停，故不关闭 F15-R2。
+四种数据库各通过 1 项区域生命周期测试和 1 项 385 号迁移恢复测试，共 8 项。迁移恢复用例模拟已建表但初始版本行缺失，并验证重放保留已推进的版本。范围为本地隔离验收，正式发布基线仍按仓库规则执行。[迁移恢复断言](../../../tests/Full.NET.IntegrationTests/Migrations/Migration385RegionsTreeRevisionTests.cs)
+
+以下场景已在 SQL Server 和 MySQL 隔离库通过，现场仍需使用授权账号及目标配置复验。
+
+- [普通成员收件](../../../tests/Full.NET.IntegrationTests/Notifications/NotificationTenantMemberInboxTests.cs)使用独立账号和一次性邀请凭据，验证收件、未读数、阅读时间与个人归档。无发送和批量归档权限时均返回 403。入企前、退出后及收件账号不存在时，发信均返回相同的 404 和错误码，发件记录只包含在籍期间的成功投递。
+- [普通成员申请与审批](../../../tests/Full.NET.IntegrationTests/EnterpriseRequest/EnterpriseRequestAccessMatrixTests.ApprovalRevocation.cs)使用签发的邀请凭据加入目标租户。只读成员提交返回 403，草稿状态和版本保持不变。重复提交沿用同一版本，办理权限撤销后暂停审批，恢复授权后重试只生成一次审批审计。成员查询到的流程实例、提交版本和终态版本与单据一致。连同个人收件、部门与租户范围、文档权限和历史下载撤权，两库共 8 项通过。
+- [代码生成](../../../tests/Full.NET.IntegrationTests/CodeGeneration/CodeGenerationHttpLifecycleTests.cs)通过本地 Kestrel 和临时工作区验证模板预览、确认应用、幂等重放、回滚及重启后下载。绑定错误保留 400 或 415，返回稳定错误码和跟踪标识，隐藏请求内容。
+- [行政区域](../../../tests/Full.NET.IntegrationTests/Regions/RegionsAdministrativeRegionAssertions.cs)验证清单导入与子树删除。旧版本请求返回 409，保留父子记录。MySQL 在同一事务内从叶节点逐层删除并在最后校验根节点版本。
 
 | 优先级 | 原任务 | 实际剩余范围与验收出口 | 当前执行条件 |
 | --- | --- | --- | --- |
-| P1，现场前置 | F15-R2 | 对固定候选完成目标部署，核对历史未知报表资源并按授权处置，复验 D08-01—D08-10 的实际发布差集；复用已验源码升级、排空、原文件续用、镜像固定及候选绑定 | SSH 认证已恢复，固定候选已按 §8.424 发布并封存运行证据；剩余为授权导出会话下的 503 验证与原文件复核、导出准入恢复，以及 D08 需登录的业务项。未知资源不能凭计划直接删除 |
+| P1，现场前置 | F15-R2 | 复验 D08-01—D08-10 实际发布差集，核对授权导出会话下的暂停与恢复受理证据，以及适用的历史文件 | §8.424 已封存固定候选发布证据。[12 月 9 日发布记录](../../../code-wiki/ubuntu-production-deployment.md)第 10 节确认报表任务为零且已恢复准入。仍需按目标版本核对需登录的业务项 |
 | P1 | D08-13 | 目标双 Worker 实例采集真实准入/拒绝/超时和长时积压，验证恢复排空、租约/保留许可及无重复推进；不重做已验退避与独立进程接管 | 依赖目标部署可访问和本项受控施压范围；先只读采样，再执行对应精确场景，不以本地已验竞争代替现场结果 |
 | P2，可与现场其他项配合 | D08-14 | 在目标安装/启用已交付监控，核对实际 Host 与外部采集源的新鲜度、实例标签、告警触发/恢复送达和实际 CNI/PVC/节点条件 | 依赖目标访问、选定采集源及通知接收配置；不把合成指标、受控接收端或隔离集群当作正式送达。2026-11-23 已在目标安装监控基线并核验抓取/标签/规则加载（§8.425），通知送达与应用指标导出仍待补 |
 | P1，选定邮件渠道 | F03-R1 | 通过目标正式通知 Worker 对尚缺证据的用途完成外部收件与挑战消费，关联同一业务意图并核对失败归属 | 依赖目标访问、受控账号及所选外部收件配置；既有 163 TLS/认证和受控 SMTP 用途证据复用 |
 | P1，SaaS 选装 | F12-R1 | 使用获准测试商户完成建单/查询/回调/退款及渠道对账，保持回调幂等和资金事实一致 | 缺获准真实测试商户及回调连通条件；不猜测凭据，不将开发授权解释为真实收费授权 |
 | P1，恢复联动 | F15-R3 | 对目标所选 Provider、邮件/交易渠道及实际部署介质完成联合恢复，核对原业务/密钥/文件、外发对账与恢复边界 | 依赖目标和对应渠道条件；复用既有双库联合恢复、通知/支付受控恢复与候选组件介质证据，不重复通用探针 |
 | P1，容量独立判定 | F16-R1 | 真实物理多主机/Redis 故障域、跨节点业务接管及明确模型的容量测量，记录硬件、数据、规模、RPO/RTO 与限制 | 依赖目标拓扑、故障域与受控演练条件；原生发布和单机接管已验，不能据此关闭真实多机或容量，保持 Capacity-not-verified |
-| 期限项，2026-11-23 到期（已到期） | Dependency-QuillReview | 根据正式修复发行完成实际升级与 HTML 边界验证，或按明确批准的替代方案实施并移除例外 | 复用 §8.402、§8.426 与 §8.427 的复核、到期实测与缓解回归：上游仍无修复（latest 仍 2.0.3），评估器按 UTC 日期自 2026-11-24 起 fail-closed，HTML 边界缓解回归 11/11 通过。不自动延期例外或接受残余风险，缺少修复/替代决策时保持开放 |
+| 本地已完成，2026-12-12 | Dependency-QuillReview | VForm 隔离运行包改用 Tiptap 3.35.2，删除 Quill 2.0.3 依赖和到期例外。HTML 白名单、只读切换、编辑回传及客户端依赖审计通过 | 生产构建的渲染摘要已核对，SQL Server 与 MySQL 设计资产往返测试通过。上线前按[运行包切换说明](../../../packages/admin-form-designer/README.md)完成旧绑定流程，再同步切换 API、Worker 和管理端，重新发布有关表单 |
 
 **推进与停止条件：** 可访问条件恢复后先推进 F15-R2 的只读核对，随后按依赖执行对应验收；现场配置、资源处置和故障注入仍受其具体授权约束。已有未答的 SSH 用户名/本机密钥路径问题保持待补齐，不重复尝试失败公钥、不更换猜测账号或关闭主机校验。若当前没有可执行的原任务，不追加一般优化、辅助工具或重复复验来替代主工作包进展；报告阻断即可。只有本轮实际发现且有证据的缺陷，才回到其原工作包修复并做直接验证。F06-R1、C02-R2、F12-R2 及 §8.419—8.423 已关闭差集不重新排期，其他专项独立维护，不计入上述主工作包数量。
 

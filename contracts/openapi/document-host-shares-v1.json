@@ -125,7 +125,8 @@
         "documentIds",
         "validDays",
         "password",
-        "maxAccessCount"
+        "maxAccessCount",
+        "requestKey"
       ]
     },
     "BatchCreateHostDocumentSharesResponse": {
@@ -148,7 +149,8 @@
         "documentId",
         "validDays",
         "password",
-        "maxAccessCount"
+        "maxAccessCount",
+        "requestKey"
       ]
     },
     "UpdateHostDocumentShareStatusRequest": {

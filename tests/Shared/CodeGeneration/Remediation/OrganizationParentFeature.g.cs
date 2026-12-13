@@ -336,7 +336,7 @@ CancellationToken cancellationToken = default)
 
 
     // 领域读取只在存在实现时执行，普通生成 CRUD 不增加数据库往返。
-    partial void ValidateUpdateDomain(Guid id, UpdateOrganizationParentRequest request,
+    partial void ValidateUpdateDomain(Guid id, UpdateOrganizationParentRequest request, bool aggregateWrite,
         CancellationToken cancellationToken, ref Task<Error?>? validation);
 
     public Task<Result<OrganizationParentResponse>> UpdateAsync(
@@ -356,7 +356,7 @@ CancellationToken cancellationToken = default)
         Guid organizationParentId,
         UpdateOrganizationParentRequest request,
         Guid actorUserId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool aggregateWrite = false)
     {
         EnsureTenantContext();
 
@@ -387,7 +387,7 @@ CancellationToken cancellationToken = default)
     }
 
         Task<Error?>? domainValidation = null;
-        ValidateUpdateDomain(organizationParentId, request, cancellationToken, ref domainValidation);
+        ValidateUpdateDomain(organizationParentId, request, aggregateWrite, cancellationToken, ref domainValidation);
         if (domainValidation is not null)
         {
             var domainError = await domainValidation.ConfigureAwait(false);

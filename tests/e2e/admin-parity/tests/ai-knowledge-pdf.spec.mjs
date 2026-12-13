@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const baseId = '01900000-0000-7000-8000-000000000001';
 const docId = '01900000-0000-7000-8000-000000000002';
@@ -31,7 +32,7 @@ async function setup(page, allowSource = true, broken = false) {
   const pdf = broken ? Buffer.from('broken pdf') : samplePdf();
   const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'pdf-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'pdf-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, {
     id: userId, username: 'pdf-test', displayName: 'PDF测试', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.versions_read', ...(allowSource ? ['ai.knowledge_documents.source_read'] : [])],

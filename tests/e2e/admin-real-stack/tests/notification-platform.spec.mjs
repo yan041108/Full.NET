@@ -12,6 +12,202 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('通知偏好在隔离栈只保存本人站内信渠道并刷新读回', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1',
+    '仅在自行启动的隔离栈更改当前测试账号偏好');
+  const path = '/api/v1/notifications/my-preferences';
+  const writes = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', req => {
+    if (req.method() === 'PUT' && new URL(req.url()).pathname.startsWith(path + '/')) {
+      writes.push({ path: new URL(req.url()).pathname, body: req.postDataJSON() });
+    }
+  });
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /通知偏好/, '通知');
+  const card = page.locator('[data-channel="inbox"]');
+  const toggle = card.getByTestId('preference-enabled');
+  const enabled = toggle.getByRole('switch');
+  await expect(toggle).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 直接进入偏好页也必须加载开关样式，不能靠先访问其他页面带入。
+  await expect(toggle.locator('.el-switch__core')).toBeVisible();
+  await expect(enabled).toHaveCSS('opacity', '0');
+  const previous = await enabled.isChecked();
+  await toggle.click();
+  await expect(enabled).toHaveAttribute('aria-checked', String(!previous));
+  await expect(enabled).toBeChecked({ checked: !previous });
+  const receipt = page.waitForResponse(res => res.request().method() === 'PUT'
+    && new URL(res.url()).pathname === path + '/inbox');
+  await card.getByTestId('preference-save').click();
+  const response = await receipt;
+  expect(response.status()).toBe(200);
+  const saved = await response.json();
+  expect(saved).toMatchObject({ channelKey: 'inbox', channelOptedOut: previous });
+  await expect(page.getByTestId('preferences-refresh')).toBeEnabled();
+  // 修改后不提交，再刷新，确认页面展示服务端的值。
+  await toggle.click();
+  await expect(enabled).toBeChecked({ checked: previous });
+  const read = page.waitForResponse(res => res.request().method() === 'GET' && new URL(res.url()).pathname === path);
+  await page.getByTestId('preferences-refresh').click();
+  expect(await (await read).json()).toContainEqual(saved);
+  await expect(enabled).toBeChecked({ checked: !previous });
+  expect(writes).toEqual([{ path: path + '/inbox', body: { channelKey: 'inbox',
+    channelOptedOut: previous, marketingConsentGranted: false, quietHoursJson: null } }]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('收件端点在隔离栈登记并删除本人企业微信账号', async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1'
+    || process.env.Notifications__Providers__WeCom__Enabled !== 'true',
+    '仅在自行启动且启用企业微信目录的隔离栈中登记测试标识，不发送消息');
+  const api = process.env.FULLNET_E2E_API_URL ?? 'http://localhost:5149';
+  const token = await loginHostAdminAccessToken(request, 'vue');
+  const headers = { Authorization: 'Bearer ' + token, Origin: adminOrigin('vue') };
+  const profiles = api + '/api/v1/notifications/provider-profiles';
+  const key = 'local-wecom-' + Date.now();
+  // 不设置真实凭据，只准备本次测试的已发布渠道目录。
+  const draft = await request.post(profiles, { headers, data: { profileKey: key,
+    providerTypeKey: 'im.wecom', nonSecretConfig: { corpId: 'local-test', agentId: '10001' }, secretReference: null } });
+  expect(draft.status()).toBe(201);
+  let profile = await draft.json();
+  for (const action of ['publish', 'enable']) {
+    const result = await request.post(profiles + '/' + profile.id + '/' + action, { headers, data: { version: profile.version } });
+    expect(result.status()).toBe(200);
+    profile = await result.json();
+  }
+  const base = '/api/v1/notifications/my-recipient-endpoints';
+  const writes = [];
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith(base) && req.method() !== 'GET') writes.push([req.method(), path]);
+  });
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /收件端点/, '通知');
+  const field = name => page.getByTestId('notification-preferences-' + name);
+  await field('profile').click();
+  await page.getByRole('option', { name: key, exact: true }).click();
+  const input = field('wecom-user-id');
+  await expect(input).toHaveAttribute('type', 'text');
+  await input.fill('local_account_6742');
+  const creating = page.waitForResponse(res => new URL(res.url()).pathname === base && res.request().method() === 'POST');
+  await field('save').click();
+  const response = await creating;
+  expect(response.status()).toBe(201);
+  const row = await response.json();
+  expect(row).toMatchObject({ providerProfileVersionId: profile.latestPublishedVersionId,
+    endpointKindKey: 'wecom', maskedValue: '****6742', verificationStatusKey: 'verified' });
+  const list = field('endpoint-list');
+  await expect(list).toContainText(row.maskedValue);
+  await expect(list).not.toContainText('local_account_6742');
+  const target = list.getByRole('row').filter({ hasText: row.maskedValue });
+  await expect(target).toContainText('已验证');
+  await expect(target.getByTestId('notification-preferences-send-code')).toHaveCount(0);
+  const remove = target.getByTestId('notification-preferences-delete');
+  await remove.click();
+  await expect(remove).toContainText('再次点击确认删除');
+  const refresh = async () => {
+    const read = page.waitForResponse(res => new URL(res.url()).pathname === base && res.request().method() === 'GET');
+    await field('load').click();
+    return (await read).json();
+  };
+  expect(await refresh()).toContainEqual(row);
+  await expect(remove).toHaveText('删除');
+  expect(writes).toEqual([['POST', base]]);
+  await remove.click();
+  await remove.click();
+  await expect(target).toHaveCount(0);
+  expect((await refresh()).some(item => item.id === row.id)).toBe(false);
+  expect(writes).toEqual([['POST', base], ['DELETE', base + '/' + row.id]]);
+});
+
+test('场景绑定在隔离栈只发布重新确认的扇出目标', async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1'
+    || process.env.Notifications__Providers__Smtp__Enabled !== 'true',
+    '只在自行启动的隔离栈内使用本地渠道目录，不发送邮件');
+  const api = process.env.FULLNET_E2E_API_URL ?? 'http://localhost:5149';
+  const token = await loginHostAdminAccessToken(request, 'vue');
+  const headers = { Authorization: 'Bearer ' + token, Origin: adminOrigin('vue') };
+  const profiles = api + '/api/v1/notifications/provider-profiles';
+  const key = 'local.fan.' + Date.now().toString(36);
+  const targets = [];
+  // 仅建立配置版本和路由，不提供真实凭据，不创建通知意图。
+  for (const suffix of ['a', 'b']) {
+    const profileKey = key + '.' + suffix;
+    const draft = await request.post(profiles, { headers, data: { profileKey, providerTypeKey: 'email.smtp',
+      nonSecretConfig: { host: '127.0.0.1', port: 2525, secureSocketMode: 'starttls',
+        username: 'local', fromAddress: 'local@example.test' }, secretReference: null } });
+    expect(draft.status()).toBe(201);
+    let profile = await draft.json();
+    for (const action of ['publish', 'enable']) {
+      const response = await request.post(profiles + '/' + profile.id + '/' + action, { headers, data: { version: profile.version } });
+      expect(response.status()).toBe(200);
+      profile = await response.json();
+    }
+    targets.push({ profileKey, profileVersionId: profile.latestPublishedVersionId, order: targets.length + 1 });
+  }
+
+  const base = '/api/v1/notifications/bindings';
+  const writes = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== 'GET' && path.startsWith(base)) writes.push([path, req.postDataJSON()]);
+  });
+  await loginAsHostAdmin(page);
+  await clickMainNavLink(page, /场景绑定/, '通知');
+  const field = name => page.getByTestId('notification-bindings-' + name);
+  await field('key').fill(key);
+  await field('producer').fill('local.test');
+  await field('scene').fill(key);
+  await field('channel').fill('email');
+  await field('mode').click();
+  await page.getByRole('option', { name: /扇出/ }).click();
+  const ack = page.getByRole('checkbox', { name: /显式选择扇出目标/ });
+  for (const target of targets) {
+    await field('target').click();
+    await page.getByRole('option', { name: target.profileKey, exact: true }).click();
+    await field('target-add').click();
+    await expect(ack).not.toBeChecked();
+    await field('create').click();
+    await expect(field('fanout')).toContainText('请确认扇出目标');
+    expect(writes).toEqual([]);
+    await field('fanout-ack').click();
+    await expect(ack).toBeChecked();
+  }
+  const created = page.waitForResponse(res => new URL(res.url()).pathname === base && res.request().method() === 'POST');
+  await field('create').click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const binding = await response.json();
+  await expect(field('publish')).toBeDisabled();
+  await expect(ack).not.toBeChecked();
+  await field('fanout-ack').click();
+  await expect(field('publish')).toBeEnabled();
+  const path = base + '/' + binding.id + '/publish';
+  const published = page.waitForResponse(res => new URL(res.url()).pathname === path && res.request().method() === 'POST');
+  await field('publish').click();
+  const receipt = await published;
+  expect(receipt.status()).toBe(200);
+  const saved = await receipt.json();
+  expect(JSON.parse(saved.latestBindingTargetsJson)).toEqual(targets);
+  await expect(page.getByRole('row').filter({ hasText: key })).toContainText('已发布');
+  await expect(field('publish')).toBeDisabled();
+  await field('scene').fill(key + '.new');
+  await field('fanout-ack').click();
+  await expect(field('publish')).toBeDisabled();
+  await expect(page.getByText('请先保存草稿，再发布当前配置。')).toBeVisible();
+  expect(writes).toEqual([
+    [base, { bindingKey: key, dispatchModeKey: 'fan_out', producerKey: 'local.test', sceneKey: key, channelKey: 'email',
+      targets: targets.map(({ profileKey, order }) => ({ profileKey, order })) }],
+    [path, { version: binding.version }]
+  ]);
+  expect(errors).toEqual([]);
+});
+
 test('Match 条件编辑保存受控比较与存在规则', async ({ page, request }, testInfo) => {
   // 该真实栈场景包含 API 建档、两次登录、双次保存及窄屏键盘验收，单独给足场景预算。
   test.setTimeout(90_000);

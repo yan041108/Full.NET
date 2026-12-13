@@ -470,7 +470,7 @@ function toProblem(
         <ElInput v-model="maximumValue" data-testid="serial-rule-maximum" inputmode="numeric" :placeholder="t('serialNumberRules.fieldMaximum')" />
         <p class="art-muted" data-testid="serial-rule-range-hint">{{ t('serialNumberRules.hintRange') }}</p>
         <p class="art-muted" data-testid="serial-rule-sequence-hint">{{ t('serialNumberRules.hintSequence') }}</p>
-        <ElInput v-model="displayOrder" data-testid="serial-rule-display-order" inputmode="numeric" />
+        <ElInput v-model="displayOrder" :aria-label="t('serialNumberRules.sortDisplayOrder')" data-testid="serial-rule-display-order" inputmode="numeric" />
         <div class="art-form-actions">
           <PermissionGate code="serial_numbers.rules.create">
             <ElButton v-if="!selectedRule" data-testid="serial-rule-create" type="primary" :disabled="changing" @click="createRule">

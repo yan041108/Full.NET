@@ -82,6 +82,48 @@ test('Host 管理员在租户上下文中可从真实 API 加载并创建租户�
   await expect(itemsPanel.getByText(itemValue, { exact: true })).toBeVisible({
     timeout: 15_000
   });
+
+  if (clientKind !== 'vue') return;
+  // 使用开发租户自己的字典，验证窄屏表单、写入回执和重新打开后的持久化结果。
+  await page.setViewportSize({ width: 390, height: 844 });
+  const itemsPane = dictTypesView.locator('.tenant-dict-types-view__pane').last();
+  const itemPath = `/api/v1/settings/tenant-dict-types/${dictType.id}/items`;
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === itemPath) writes.push(req.postDataJSON());
+  });
+  await itemsPane.getByTestId('dict-items-action-create').click();
+  const editor = page.getByRole('dialog');
+  const submit = editor.getByTestId('dict-items-editor-submit');
+  const value = uniqueCode(clientKind, 'e2e_new');
+  await editor.getByLabel('显示文本', { exact: true }).fill('窄屏租户项');
+  await editor.getByLabel('机器值', { exact: true }).fill('bad value');
+  await editor.getByLabel('显示顺序', { exact: true }).fill('1.5');
+  await submit.click();
+  const error = editor.getByText(/请输入 2 至 128 位机器值/);
+  await expect(error).toBeVisible();
+  await expect(editor.getByText(/之间的整数/)).toBeVisible();
+  const bounds = await error.boundingBox();
+  const color = await editor.getByLabel('颜色', { exact: true }).boundingBox();
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(color.y);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(writes).toHaveLength(0);
+  await editor.getByLabel('机器值', { exact: true }).fill(value);
+  await editor.getByLabel('显示顺序', { exact: true }).fill('7');
+  const created = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).pathname === itemPath);
+  await submit.click();
+  const response = await created;
+  expect(response.ok()).toBeTruthy();
+  expect(await response.json()).toMatchObject({ dictTypeId: dictType.id, value, displayOrder: 7 });
+  await expect(editor).toBeHidden();
+  await expect(itemsPanel.getByText(value, { exact: true })).toBeVisible();
+  await itemsPane.getByTestId('dict-items-action-close').click();
+  await expect(itemsPanel.getByText(value, { exact: true })).toHaveCount(0);
+  const reread = page.waitForResponse(res => res.request().method() === 'GET' && new URL(res.url()).pathname === itemPath);
+  await dictTypeRow.getByRole('button', { name: '字典项', exact: true }).click();
+  expect((await (await reread).json()).items).toContainEqual(expect.objectContaining({ value, label: '窄屏租户项' }));
+  await expect(itemsPanel.getByText(value, { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(1);
 });
 
 test('受限 Host 账号在租户上下文中访问租户数据字典 API 被拒绝且导航裁剪', async ({

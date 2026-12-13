@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const path = '/api/v1/calendar/my-personal-schedules';
@@ -14,7 +15,7 @@ test('个人日程提交失败保留输入，再次打开可用并按本地钟�
   await page.clock.setFixedTime(new Date(createdAtUtc));
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, {
+  await mockAuthenticatedRefresh(page, route => json(route, {
     accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z'
   }));
   await page.route('**/api/v1/me', route => json(route, {

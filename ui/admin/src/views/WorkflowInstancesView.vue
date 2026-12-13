@@ -279,7 +279,7 @@ const showApprovalProgress = computed(() => {
 
       <form class="workflow-instances__filters" v-on="{ submit: listControls.submit }">
         <el-select
-          :model-value="statusFilter" v-on="{ 'update:model-value': listControls.status }"
+          :model-value="statusFilter" :aria-label="t('workflowInstances.filters.status')" v-on="{ 'update:model-value': listControls.status }"
           clearable
           data-testid="workflow-instance-status-filter"
           :placeholder="t('workflowInstances.filters.status')"
@@ -839,7 +839,7 @@ const showApprovalProgress = computed(() => {
 }
 
 .workflow-instances__landing span {
-  color: var(--el-border-color-darker);
+  color: var(--el-text-color-secondary);
   font-size: clamp(2.5rem, 8vw, 5.5rem);
   font-weight: 800;
   letter-spacing: -0.08em;

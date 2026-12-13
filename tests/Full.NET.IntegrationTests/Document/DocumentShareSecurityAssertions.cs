@@ -203,7 +203,7 @@ internal static class DocumentShareSecurityAssertions
                     documentId,
                     ValidDays: 7,
                     Password: password,
-                    MaxAccessCount: 1)),
+                    MaxAccessCount: 1) { RequestKey = Guid.CreateVersion7() }),
             cancellationToken);
         Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
         var share = await response.Content.ReadFromJsonAsync<HostDocumentShareResponse>(cancellationToken);

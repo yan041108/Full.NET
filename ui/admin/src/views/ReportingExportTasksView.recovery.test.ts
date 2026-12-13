@@ -19,7 +19,7 @@ const state = () => wrapper.vm as unknown as State;
 const button = (id: string) => wrapper.findAllComponents(ElButton).find(item => item.attributes('data-testid') === id)!;
 beforeEach(() => {
   vi.resetAllMocks(); vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close() {} }));
-  vi.mocked(api.listReportingExportTasks).mockResolvedValue({ items: [{ ...queued }], page: 1, pageSize: 20, total: 1 }); vi.mocked(api.getReportingExportTask).mockResolvedValue({ ...queued }); vi.mocked(api.createReportingExportTask).mockResolvedValue({ ...queued }); vi.mocked(api.cancelReportingExportTask).mockResolvedValue({ ...queued, statusKey: 'canceled' });
+  vi.mocked(api.listReportingExportTasks).mockResolvedValue({ items: [{ ...queued }], page: 1, pageSize: 20, total: 1 }); vi.mocked(api.getReportingExportTask).mockResolvedValue({ ...queued }); vi.mocked(api.createReportingExportTask).mockResolvedValue({ ...queued }); vi.mocked(api.cancelReportingExportTask).mockResolvedValue({ ...queued, statusKey: 'canceled', version: 2 });
   vi.mocked(listReportingPublishedDefinitions).mockResolvedValue(publicationPage([{ ...publishedExportDefinition }]));
 });
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); });
@@ -118,10 +118,51 @@ describe('报表导出目录与任务恢复', () => {
     await setup(); state().requestCancellation(queued); vi.mocked(api.listReportingExportTasks).mockRejectedValueOnce(new Error('offline')); await state().confirmCancellation(); expect(state().items[0]?.statusKey).toBe('canceled'); expect(state().receipt).toMatchObject({ kind: 'cancel', taskId: exportTask.id, outcome: 'succeeded' });
   });
   it('早发列表与后来旧排队状态不能恢复已确认取消', async () => {
-    await setup(); state().requestCancellation(queued); const pending = deferred<typeof exportTask>(); vi.mocked(api.cancelReportingExportTask).mockReturnValueOnce(pending.promise); const cancelling = state().confirmCancellation(); const old = deferred<Awaited<ReturnType<typeof api.listReportingExportTasks>>>(); vi.mocked(api.listReportingExportTasks).mockReturnValueOnce(old.promise); const reading = state().load(); pending.resolve({ ...queued, statusKey: 'canceled' }); await cancelling; old.resolve({ items: [queued], page: 1, pageSize: 20, total: 1 }); await reading; expect(state().items[0]?.statusKey).toBe('canceled');
+    await setup(); state().requestCancellation(queued); const pending = deferred<typeof exportTask>(); vi.mocked(api.cancelReportingExportTask).mockReturnValueOnce(pending.promise); const cancelling = state().confirmCancellation(); const old = deferred<Awaited<ReturnType<typeof api.listReportingExportTasks>>>(); vi.mocked(api.listReportingExportTasks).mockReturnValueOnce(old.promise); const reading = state().load(); pending.resolve({ ...queued, statusKey: 'canceled', version: 2 }); await cancelling; old.resolve({ items: [queued], page: 1, pageSize: 20, total: 1 }); await reading; expect(state().items[0]?.statusKey).toBe('canceled');
   });
   it('未知取消不因目录读取解除，详情核对同一来源后才可手动再取消', async () => {
     await setup(); state().requestCancellation(queued); vi.mocked(api.cancelReportingExportTask).mockRejectedValueOnce(new Error('lost')); await state().confirmCancellation(); await state().load(); state().requestCancellation(queued); await state().confirmCancellation(); expect(api.cancelReportingExportTask).toHaveBeenCalledOnce(); await state().openDetail(exportTask.id); state().requestCancellation(queued); await state().confirmCancellation(); expect(api.cancelReportingExportTask).toHaveBeenCalledTimes(2);
+  });
+  it.each([{ version: 1 }, { version: 2, parameters: [{ parameterKey: 'text', value: '' }] }])('取消回执未推进版本或改写原参数时保持待核对 %j', async change => {
+    await setup();
+    const source = { ...queued, parameters: [{ parameterKey: 'text', value: null }] };
+    vi.mocked(api.getReportingExportTask).mockResolvedValueOnce(source);
+    vi.mocked(api.cancelReportingExportTask).mockResolvedValueOnce({ ...source, statusKey: 'canceled', ...change });
+    state().requestCancellation(queued); await state().confirmCancellation();
+    expect(state().receipt?.outcome).toBe('unconfirmed');
+    expect(state().items[0]?.statusKey).toBe('queued');
+    expect(ElMessage.success).not.toHaveBeenCalled();
+  });
+  it('列表取消丢失回执后以写前详情核对，旧版本或参数改变均不能解锁，终态覆盖旧列表', async () => {
+    await setup();
+    const source = { ...queued, version: 4, parameters: [{ parameterKey: 'text', value: ' ' }, { parameterKey: 'n', value: null }] };
+    vi.mocked(api.getReportingExportTask).mockResolvedValueOnce(source)
+      .mockResolvedValueOnce({ ...source, version: 3 })
+      .mockResolvedValueOnce({ ...source, parameters: [] })
+      .mockResolvedValueOnce({ ...source, version: 5, statusKey: 'canceled', parameters: [...source.parameters].reverse() });
+    vi.mocked(api.cancelReportingExportTask).mockRejectedValueOnce(new Error('lost'));
+    state().requestCancellation(queued); await state().confirmCancellation();
+    await state().openDetail(source.id); expect(state().selectedTask).toBeUndefined();
+    await state().refreshDetail(source.id); expect(state().selectedTask).toBeUndefined();
+    state().requestCancellation(queued); await state().confirmCancellation();
+    expect(api.cancelReportingExportTask).toHaveBeenCalledExactlyOnceWith(source.id, 4, expect.any(AbortSignal));
+    await state().refreshDetail(source.id); expect(state().selectedTask?.statusKey).toBe('canceled');
+    expect(state().receipt?.outcome).toBe('succeeded');
+    state().detailVisible = false; await state().load();
+    expect(state().items[0]?.statusKey).toBe('canceled');
+    expect(api.cancelReportingExportTask).toHaveBeenCalledOnce();
+  });
+  it('已释放结果关闭详情后仍不可下载，迟到的登记状态不能重新开放', async () => {
+    vi.mocked(api.listReportingExportTasks).mockResolvedValue({ items: [exportTask], page: 1, pageSize: 20, total: 1 });
+    vi.mocked(api.getReportingExportTask).mockResolvedValueOnce({ ...exportTask, outputAvailabilityKey: 'released' })
+      .mockResolvedValueOnce({ ...exportTask, outputAvailabilityKey: 'registered' });
+    await setup(['reporting.export_tasks.download']); await state().openDetail(exportTask.id); await flushPromises();
+    await state().refreshDetail(exportTask.id);
+    expect(state().selectedTask?.outputAvailabilityKey).toBe('released');
+    state().detailVisible = false; await state().load(); await flushPromises();
+    expect(button('reporting-export-download').props('disabled')).toBe(true);
+    await wrapper.get('[data-testid="reporting-export-download"]').trigger('click');
+    expect(api.downloadReportingExportTask).not.toHaveBeenCalled();
   });
   it('取消结果来源定义错配不能记录成功', async () => {
     await setup(); state().requestCancellation(queued); vi.mocked(api.cancelReportingExportTask).mockResolvedValueOnce({ ...queued, statusKey: 'canceled', definitionId: otherId }); await state().confirmCancellation(); expect(state().items[0]?.statusKey).toBe('queued'); expect(state().receipt?.outcome).toBe('unconfirmed');

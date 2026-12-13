@@ -13,6 +13,7 @@ import {
   type RealtimeMessage
 } from '@fullnet/client-contracts';
 import type { InboxUnreadCount } from '@fullnet/client-contracts';
+import { notificationPermissions, notificationUser } from './access';
 import { getInboxUnreadCount } from '../api/inbox-messages';
 
 /** Vue 端通知实时状态，只暴露 UI 真正需要的未读数与修订号。 */
@@ -20,6 +21,7 @@ export interface VueNotificationsRealtimeState {
   unreadCount: Ref<number>;
   inboxRevision: Ref<number>;
   announcementRevision: Ref<number>;
+  refreshUnreadCount(): Promise<void>;
   whenSettled(): Promise<void>;
   dispose(): Promise<void>;
 }
@@ -29,7 +31,7 @@ export interface VueNotificationsRealtimeOptions {
   session: NotificationsRealtimeSession;
   enabled?: boolean;
   hubPath?: string;
-  loadUnreadCount?: () => Promise<InboxUnreadCount>;
+  loadUnreadCount?: (signal: AbortSignal) => Promise<InboxUnreadCount>;
   onSessionRevoked?: (sessionId: string) => void;
   realtimeFactory?: (
     options: NotificationsRealtimeOptions
@@ -45,6 +47,7 @@ const fallbackState: VueNotificationsRealtimeState = {
   unreadCount: ref(0),
   inboxRevision: ref(0),
   announcementRevision: ref(0),
+  refreshUnreadCount: async () => undefined,
   whenSettled: async () => undefined,
   dispose: async () => undefined
 };
@@ -58,6 +61,7 @@ export function createVueNotificationsRealtime(
       unreadCount: ref(0),
       inboxRevision: ref(0),
       announcementRevision: ref(0),
+      refreshUnreadCount: async () => undefined,
       whenSettled: async () => undefined,
       dispose: async () => undefined
     };
@@ -66,15 +70,17 @@ export function createVueNotificationsRealtime(
   const unreadCount = ref(0);
   const inboxRevision = ref(0);
   const announcementRevision = ref(0);
-  let sessionGeneration = 0;
-  let loadTransition = Promise.resolve();
   let disposed = false;
-  let refreshEnabled = false;
-  let loading = false;
-  let pendingLoad: { generation: number; refreshInbox: boolean } | undefined;
+  let canReceiveAnnouncements = false;
+  let inboxKey: string | undefined;
+  let active: AbortController | undefined;
+  let queued = false;
+  let refreshInbox = false;
+  let loadTransition = Promise.resolve();
 
   /** 仅把实时消息转换为本地修订号或刷新提示，真正未读数仍以 HTTP 权威值为准。 */
   const onMessage = (message: RealtimeMessage): void => {
+    if (disposed) return;
     if (message.code === NOTIFICATIONS_REALTIME_CODES.sessionRevoked) {
       const sessionId = readSessionId(message.data);
       if (sessionId !== undefined) {
@@ -83,20 +89,16 @@ export function createVueNotificationsRealtime(
       return;
     }
 
+    if (message.code === NOTIFICATIONS_REALTIME_CODES.announcementPublished) {
+      if (canReceiveAnnouncements) announcementRevision.value++;
+      return;
+    }
+    if (!inboxKey) return;
     if (message.code === NOTIFICATIONS_REALTIME_CODES.inboxMessageReceived) {
       inboxRevision.value++;
-      return;
-    }
-
-    if (message.code === NOTIFICATIONS_REALTIME_CODES.inboxUnreadCountChanged) {
-      // 徽标必须以当前会话作用域的 HTTP 未读数为准；SignalR 载荷只提示刷新。
+    } else if (message.code === NOTIFICATIONS_REALTIME_CODES.inboxUnreadCountChanged) {
       inboxRevision.value++;
-      void queueUnreadCountLoad(sessionGeneration, false);
-      return;
-    }
-
-    if (message.code === NOTIFICATIONS_REALTIME_CODES.announcementPublished) {
-      announcementRevision.value++;
+      void refreshUnreadCount();
     }
   };
 
@@ -104,66 +106,73 @@ export function createVueNotificationsRealtime(
     ?? createNotificationsRealtimeController)({
     session: options.session,
     onMessage,
-    onReconnected: () => queueUnreadCountLoad(sessionGeneration, true),
+    onReconnected: () => {
+      if (canReceiveAnnouncements) announcementRevision.value++;
+      return queueLoad(true);
+    },
     hubPath: options.hubPath
   });
   const unsubscribeSession = options.session.subscribe(snapshot => {
-    const generation = ++sessionGeneration;
-    refreshEnabled = snapshot.state === 'authenticated'
-      && !snapshot.switching
-      && snapshot.currentUser?.passwordChangeRequired !== true;
-    pendingLoad = undefined;
-    if (snapshot.state !== 'authenticated') {
-      unreadCount.value = 0;
-      return;
-    }
-
-    if (snapshot.switching) {
-      // 上下文切换会先让旧 Access Token 失效；此窗口不得补拉旧作用域数据，避免其 401 触发 Refresh 覆盖新令牌。
-      return;
-    }
-
-    void queueUnreadCountLoad(generation, false);
+    const user = notificationUser(snapshot);
+    canReceiveAnnouncements = user?.tenantId === null && (user.permissions.includes(notificationPermissions.notices)
+      || user.permissions.includes('notifications.announcements.read'));
+    const key = user?.permissions.includes(notificationPermissions.inbox)
+      ? JSON.stringify([user.id, user.sessionId, user.actorScope, user.scope, user.tenantId]) : undefined;
+    if (key === inboxKey) return;
+    inboxKey = key;
+    resetUnreadCount();
+    if (key) void refreshUnreadCount();
   });
 
-  /** 最多保留一个在途请求和一个合并刷新，防止通知风暴形成无界 Promise 链。 */
-  function queueUnreadCountLoad(
-    generation: number,
-    refreshInbox: boolean
-  ): Promise<void> {
-    if (disposed || !refreshEnabled || generation !== sessionGeneration) return Promise.resolve();
-    pendingLoad = {
-      generation,
-      refreshInbox: refreshInbox || (pendingLoad?.generation === generation && pendingLoad.refreshInbox)
-    };
-    if (!loading) {
-      loading = true;
-      loadTransition = drainLoads();
+  function resetUnreadCount(): void {
+    active?.abort();
+    active = undefined;
+    queued = refreshInbox = false;
+    unreadCount.value = 0;
+    // 即使旧传输不响应取消，新会话也能立即查询和完成等待。
+    loadTransition = Promise.resolve();
+  }
+
+  function refreshUnreadCount(): Promise<void> {
+    return queueLoad(false);
+  }
+
+  /** 每个会话最多保留一个在途请求和一次后续刷新。实时载荷不直接决定徽标。 */
+  function queueLoad(refreshPage: boolean): Promise<void> {
+    if (disposed || !inboxKey) return Promise.resolve();
+    queued = true;
+    refreshInbox ||= refreshPage;
+    if (!active) {
+      active = new AbortController();
+      loadTransition = drainLoads(active);
     }
     return loadTransition;
   }
 
-  async function drainLoads(): Promise<void> {
-    while (!disposed && refreshEnabled && pendingLoad) {
-      const { generation, refreshInbox } = pendingLoad;
-      pendingLoad = undefined;
-      try {
-        const loadUnreadCount = options.loadUnreadCount ?? getInboxUnreadCount;
-        const response = await loadUnreadCount();
-        if (!disposed && generation === sessionGeneration) {
+  async function drainLoads(controller: AbortController): Promise<void> {
+    const load = options.loadUnreadCount ?? getInboxUnreadCount;
+    try {
+      while (queued && !controller.signal.aborted) {
+        queued = false;
+        try {
+          const response = await load(controller.signal);
+          if (controller.signal.aborted) return;
+          if (queued || !Number.isSafeInteger(response.unreadCount) || response.unreadCount < 0) continue;
           unreadCount.value = response.unreadCount;
-          if (refreshInbox) {
-            inboxRevision.value++;
-          }
+          if (refreshInbox) inboxRevision.value++;
+        } catch {
+          // 同一会话短暂离线保留已核实的数字，跨会话时已清零。
+        } finally {
+          if (!controller.signal.aborted && !queued) refreshInbox = false;
         }
-      } catch {
-        // 初始未读数失败保持零值，实时连接和站内信页面仍可独立恢复。
       }
+    } finally {
+      if (active === controller) active = undefined;
     }
-    loading = false;
   }
 
   return {
+    refreshUnreadCount,
     unreadCount,
     inboxRevision,
     announcementRevision,
@@ -176,8 +185,7 @@ export function createVueNotificationsRealtime(
       }
 
       disposed = true;
-      pendingLoad = undefined;
-      sessionGeneration++;
+      resetUnreadCount();
       unsubscribeSession();
       await realtime.dispose();
       await loadTransition;

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
@@ -13,7 +14,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 
 async function setup(page, allowed = permissions, locale = 'zh-CN') {
   await page.addInitScript(selected => localStorage.setItem('fullnet.admin.locale', selected), locale);
-  await page.route('**/api/v1/auth/refresh', r => json(r, { accessToken: 'billing-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, r => json(r, { accessToken: 'billing-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', r => json(r, { id: id(9), username: 'billing', displayName: 'Billing operator', actorScope: 'host', scope: 'host',
     isSuperAdministrator: false, tenantId: null, permissions: allowed, sessionId: id(10), preferredLocale: locale, profileVersion: 1, passwordChangeRequired: false }));
   await page.route('**/api/v1/navigation', r => json(r, [
@@ -127,7 +128,7 @@ for (const width of [1440, 390]) {
       }
       reads++; return json(r, current);
     });
-    await page.goto('/tenant-packages'); await page.getByTestId('package-offer-edit').click();
+    await page.goto('/#/tenant-packages'); await page.getByTestId('package-offer-edit').click();
     await page.setViewportSize({ width, height: 1000 });
     await expect(page.getByTestId('package-offer-amount')).toHaveValue('9007199254740993');
     await expect(page.getByTestId('package-offer-seats')).toHaveValue('9223372036854775807');

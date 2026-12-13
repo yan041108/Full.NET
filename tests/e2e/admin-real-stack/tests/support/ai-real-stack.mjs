@@ -47,6 +47,14 @@ export async function createAiModelConfigViaApi(request, clientKind, body, acces
   return { response, accessToken: token };
 }
 
+/** 停用本次测试登记的临时模型，不触发连通性测试。 */
+export async function disableAiModelConfigViaApi(request, clientKind, modelConfigId, accessToken = null) {
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
+  return request.post(`${modelConfigsPath}/${modelConfigId}/disable`, {
+    headers: authHeaders(clientKind, token)
+  });
+}
+
 /** 连通性测试（不声称真实供应商可达）。 */
 export async function testAiModelConfigViaApi(
   request,

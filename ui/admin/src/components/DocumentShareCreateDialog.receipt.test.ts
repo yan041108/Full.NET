@@ -19,7 +19,7 @@ const read = 'document.host_documents.read', create = 'document.host_shares.crea
 let wrapper: VueWrapper | undefined; let visible = ref(true);
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 beforeEach(() => {
-  vi.resetAllMocks(); vi.mocked(shares.batchCreateDocumentShares).mockResolvedValue(receipt);
+  sessionStorage.clear(); vi.resetAllMocks(); vi.mocked(shares.batchCreateDocumentShares).mockResolvedValue(receipt);
   vi.mocked(listDocumentItems).mockResolvedValue({ items: [doc], page: 1, pageSize: 100, total: 1 });
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
@@ -42,6 +42,17 @@ function dialog() { return wrapper!.getComponent(ArtFormDialog); }
 async function submit() { await vm().submitCreate(); await flushPromises(); }
 
 describe('批量文档分享结果回执', () => {
+  it('批量响应丢失后显式重试复用请求键，确认部分成功后清除待核对项', async () => {
+    vi.mocked(shares.batchCreateDocumentShares).mockRejectedValueOnce(new Error('offline'));
+    await setup(); await submit();
+    expect(dialog().props('showConfirm')).toBe(false);
+    await wrapper!.get('[data-testid="document-share-retry"]').trigger('click'); await flushPromises();
+    const calls = vi.mocked(shares.batchCreateDocumentShares).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![0]).toEqual(calls[0]![0]);
+    expect(JSON.stringify(sessionStorage)).not.toContain(calls[0]![0].requestKey);
+    expect(wrapper!.emitted('batchCreated')).toEqual([[1, 2]]);
+  });
   it('乱序结果按原文档展示成功链接与失败码，不自动关闭', async () => {
     await setup(); vm().editorForm.password = 'fixture-password'; await submit();
     expect(wrapper!.text()).toContain('失败文档'); expect(wrapper!.text()).toContain('document.document_not_found');

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from './http';
 import {
   createDocumentItem,
+  changeDocumentStatus,
   openDocumentBlob,
   safeDocumentPreviewBlob,
   downloadDocumentContent,
@@ -62,6 +63,27 @@ describe('host-document-items api', () => {
     requestBlobMock.mockReset();
   });
 
+  it.each([['publish', 0, 1], ['archive', 1, 2], ['unarchive', 2, 0]] as const)('%s 只发送原修订一次并按发送时的文件核对回执', async (action, source, target) => {
+    const current = { ...item, status: source, currentVersion: { ...item.currentVersion } };
+    requestMock.mockResolvedValueOnce({ ...item, id: item.id.toUpperCase(), status: target, version: 3 });
+    const signal = new AbortController().signal;
+    const result = changeDocumentStatus(current, action, signal);
+    current.version = 10; current.currentVersion.fileId = item.id;
+    await expect(result).resolves.toMatchObject({ status: target, version: 3 });
+    expect(requestMock).toHaveBeenCalledExactlyOnceWith(`/api/v1/document/host/items/${item.id}/${action}`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 2 }) }), signal, { retryUnauthorized: false });
+  });
+  it.each([{ id: item.currentVersion.id }, { version: 2 }, { version: 4 }, { status: 0 }, { currentVersion: null },
+    { currentVersion: { ...item.currentVersion, fileId: item.id } }, { deletedAtUtc: item.createdAtUtc }])('拒绝错误归档回执 %j', async patch => {
+    requestMock.mockResolvedValueOnce({ ...item, status: 2, version: 3, ...patch });
+    await expect(changeDocumentStatus(item, 'archive')).rejects.toThrow('client.invalid_document_status_change');
+  });
+  it('非法来源状态、无文件发布和无效版本不能发请求', async () => {
+    await expect(changeDocumentStatus(item, 'publish')).rejects.toThrow();
+    await expect(changeDocumentStatus({ ...item, currentVersion: null, status: 0 }, 'publish')).rejects.toThrow();
+    await expect(changeDocumentStatus({ ...item, version: 0 }, 'archive')).rejects.toThrow();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
   it('lists document items', async () => {
     requestMock.mockResolvedValueOnce({
       items: [item],
@@ -102,7 +124,8 @@ describe('host-document-items api', () => {
       undefined
     );
 
-    requestMock.mockResolvedValueOnce({ ...item, version: 3 });
+    requestMock.mockResolvedValueOnce({ ...item, version: 3, appliedVersionId: item.currentVersion.id,
+      currentVersion: { ...item.currentVersion, sizeBytes: 5 } });
     const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
     await expect(uploadDocumentVersion(item.id, file))
       .resolves.toMatchObject({ version: 3 });
@@ -110,7 +133,7 @@ describe('host-document-items api', () => {
       2,
       `/api/v1/document/host/items/${item.id}/versions/upload`,
       expect.objectContaining({ method: 'POST' }),
-      undefined
+      undefined, { retryUnauthorized: false }
     );
   });
 
@@ -150,15 +173,30 @@ describe('host-document-items api', () => {
       categoryId: null, thumbnail: '/cover.png', sort: 7, tagIds: [item.id], version: item.version });
   });
 
-  it('同一文件上传重试保留请求键', async () => {
-    requestMock.mockResolvedValue(item);
+  it.each([{ id: item.createdByUserId }, { appliedVersionId: null }, { appliedVersionId: undefined },
+    { appliedVersionId: '00000000-0000-0000-0000-000000000000' }, { appliedVersionId: item.createdByUserId },
+    { currentVersion: null }, { currentVersion: { ...item.currentVersion, sizeBytes: 1 } },
+    { deletedAtUtc: item.createdAtUtc }])('首次上传拒绝文档或版本错配 %j', async change => {
+    requestMock.mockResolvedValueOnce({ ...item, appliedVersionId: item.currentVersion.id, ...change });
+    await expect(uploadDocumentVersion(item.id, new File(['123456789012'], 'doc.txt'))).rejects.toThrow();
+  });
+  it('空文件不能发起上传', async () => {
+    await expect(uploadDocumentVersion(item.id, new File([], 'empty.txt'))).rejects.toThrow();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+  it('同一文件上传重试保留请求键，重放允许文档已有更新的当前版本', async () => {
+    requestMock.mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce({ ...item, appliedVersionId: item.createdByUserId });
     const file = new File(['same'], 'same.txt', { type: 'text/plain' });
-    await uploadDocumentVersion(item.id, file);
-    await uploadDocumentVersion(item.id, file);
+    await expect(uploadDocumentVersion(item.id.toUpperCase(), file)).rejects.toThrow('lost');
+    await expect(uploadDocumentVersion(item.id, file)).resolves.toMatchObject({ appliedVersionId: item.createdByUserId });
     const first = requestMock.mock.calls[0]![1]!.body as FormData;
     const second = requestMock.mock.calls[1]![1]!.body as FormData;
     expect(first.get('requestKey')).toEqual(expect.any(String));
     expect(second.get('requestKey')).toBe(first.get('requestKey'));
+    requestMock.mockResolvedValueOnce({ ...item, id: item.createdByUserId, appliedVersionId: item.currentVersion.id,
+      currentVersion: { ...item.currentVersion, sizeBytes: file.size } });
+    await uploadDocumentVersion(item.createdByUserId, file);
+    expect((requestMock.mock.calls[2]![1]!.body as FormData).get('requestKey')).not.toBe(first.get('requestKey'));
   });
   it('分页组合条件包含零值状态，并将清空值与未修改值区分', async () => {
     requestMock.mockResolvedValueOnce({ items: [], page: 3, pageSize: 10, total: 100 });
@@ -180,17 +218,20 @@ describe('host-document-items api', () => {
     vi.useFakeTimers();
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:document');
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const clicked: HTMLAnchorElement[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this); });
     try {
       openDocumentBlob(new Blob(['pdf'], { type: 'application/pdf' }));
       openDocumentBlob(new Blob(['zip'], { type: 'application/zip' }));
-      expect(clicked[0]).toMatchObject({ target: '_blank', rel: 'noopener noreferrer', download: '' });
-      expect(clicked[1]!.download).toBe('document');
+      openDocumentBlob(new Blob(['pdf'], { type: 'application/pdf' }), 'manual.pdf', 'download');
+      expect(open).toHaveBeenCalledExactlyOnceWith('blob:document', '_blank', 'noopener,noreferrer');
+      expect(clicked.map(link => link.download)).toEqual(['document.zip', 'manual.pdf']);
+      expect(create.mock.calls.map(([blob]) => (blob as Blob).type)).toEqual(['application/pdf', 'application/octet-stream', 'application/octet-stream']);
       expect(revoke).not.toHaveBeenCalled();
       vi.advanceTimersByTime(60_000);
-      expect(revoke).toHaveBeenCalledTimes(2);
-    } finally { create.mockRestore(); revoke.mockRestore(); click.mockRestore(); vi.useRealTimers(); }
+      expect(revoke).toHaveBeenCalledTimes(3);
+    } finally { create.mockRestore(); revoke.mockRestore(); click.mockRestore(); open.mockRestore(); vi.useRealTimers(); }
   });
 
 });

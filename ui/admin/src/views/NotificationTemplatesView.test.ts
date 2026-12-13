@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { showSuccess, showWarning } from '../feedback/fullNetMessage';
 import { ElLoading } from 'element-plus';
 import NotificationTemplatesView from './NotificationTemplatesView.vue';
 import { useSessionStore } from '../auth/session';
@@ -18,6 +19,10 @@ vi.mock('../api/notification-platform', () => ({
   listNotificationTemplates: vi.fn(),
   publishNotificationTemplate: vi.fn(),
   updateNotificationTemplate: vi.fn()
+}));
+
+vi.mock('../feedback/fullNetMessage', () => ({
+  showSuccess: vi.fn(), showWarning: vi.fn(), showProblem: vi.fn()
 }));
 
 const listMock = vi.mocked(listNotificationTemplates);
@@ -69,6 +74,7 @@ function mountWithPermissions(permissions: string[]) {
 
 describe('Vue 通知模板页', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     listMock.mockReset().mockResolvedValue({
       items: [template],
       page: 1,
@@ -208,6 +214,116 @@ describe('Vue 通知模板页', () => {
       draftSubject: 'Shipped',
       draftBody: { text: 'Your order shipped' },
       parameterSchema: { schemaVersion: 1, parameters: [] }
-    });
+    }, expect.any(AbortSignal));
+  });
+
+  const field = (name: string) => '[data-testid="notification-templates-' + name + '"]';
+  const permissions = (...actions: string[]) => actions.map(action => 'notifications.templates.' + action);
+  const page = { items: [template], page: 1, pageSize: 20, total: 1 };
+
+  it('没有模板读取权限时不请求列表或额外渠道', async () => {
+    const wrapper = mountWithPermissions([...permissions('create'), 'notifications.provider_profiles.read']);
+    await flushPromises();
+    expect(typesMock).not.toHaveBeenCalled();
+    expect(listMock).not.toHaveBeenCalled();
+    expect(wrapper.find(field('create')).exists()).toBe(false);
+  });
+
+  it('模板创建权限不隐含渠道目录权限', async () => {
+    const wrapper = mountWithPermissions(permissions('read', 'create'));
+    await flushPromises();
+    expect(typesMock).not.toHaveBeenCalled();
+    expect(wrapper.get(field('channel')).text()).toContain('inbox');
+  });
+
+  it('可选渠道目录失败不阻止读取模板或创建站内信', async () => {
+    typesMock.mockRejectedValueOnce(new Error('offline'));
+    const wrapper = mountWithPermissions([...permissions('read', 'create'), 'notifications.provider_profiles.read']);
+    await flushPromises();
+    expect(typesMock).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(showWarning).toHaveBeenCalledTimes(1);
+    expect(wrapper.get(field('channel')).text()).toContain('inbox');
+    expect(wrapper.get(field('load')).text()).toBe(template.templateKey);
+  });
+
+  it('只有发布权限时不能修改正文或参数，沿用当前模板最近一次分级', async () => {
+    const published = { ...template, latestContentClassificationKey: 's2', latestPublishedVersionNumber: 1 };
+    listMock.mockResolvedValueOnce({ ...page, items: [published] });
+    vi.mocked(publishNotificationTemplate).mockResolvedValueOnce({ ...published, version: 2 });
+    const wrapper = mountWithPermissions(permissions('read', 'publish'));
+    await flushPromises();
+    await wrapper.get(field('load')).trigger('click');
+    expect(wrapper.get(field('subject')).attributes('disabled')).toBeDefined();
+    expect(wrapper.find(field('parameter-add')).exists()).toBe(false);
+    expect(wrapper.find(field('save')).exists()).toBe(false);
+    await wrapper.get(field('publish')).trigger('click');
+    await flushPromises();
+    expect(publishNotificationTemplate).toHaveBeenCalledWith(template.id,
+      { version: 1, contentClassificationKey: 's2' }, expect.any(AbortSignal));
+  });
+
+  it('待添加参数和未保存正文均阻止发布，未添加的参数不能静默丢弃', async () => {
+    const wrapper = mountWithPermissions(permissions('read', 'update', 'publish'));
+    await flushPromises();
+    await wrapper.get(field('load')).trigger('click');
+    await wrapper.get(field('parameter-name')).setValue('count');
+    expect(wrapper.get(field('publish')).attributes('disabled')).toBeDefined();
+    await wrapper.get(field('save')).trigger('click');
+    await flushPromises();
+    expect(updateNotificationTemplate).not.toHaveBeenCalled();
+    expect(showWarning).toHaveBeenCalledTimes(1);
+    await wrapper.get(field('parameter-add')).trigger('click');
+    expect(wrapper.get(field('publish')).attributes('disabled')).toBeDefined();
+    await wrapper.get(field('parameter-remove')).trigger('click');
+    expect(wrapper.get(field('publish')).attributes('disabled')).toBeUndefined();
+    await wrapper.get(field('body')).setValue('本地修改');
+    expect(wrapper.get(field('publish')).attributes('disabled')).toBeDefined();
+  });
+
+  it.each(['bad', '{"schemaVersion":2,"parameters":[]}',
+    '{"schemaVersion":1,"parameters":[{"name":"count","typeKey":"integer","required":true,"maxLength":10}]}'
+  ])('拒绝异常参数定义，不能将其作为空参数草稿继续保存或发布 %s', async draftParameterSchemaJson => {
+    listMock.mockResolvedValueOnce({ ...page, items: [{ ...template, draftParameterSchemaJson }] });
+    const wrapper = mountWithPermissions(permissions('read', 'update', 'publish'));
+    await flushPromises();
+    await wrapper.get(field('load')).trigger('click');
+    expect(showWarning).toHaveBeenCalledTimes(1);
+    expect(wrapper.find(field('publish')).exists()).toBe(false);
+    expect(wrapper.find(field('save')).exists()).toBe(false);
+  });
+
+  it('保存期间切换租户终止旧请求，迟到结果不会刷新新租户', async () => {
+    let done!: (result: typeof template) => void;
+    const update = vi.mocked(updateNotificationTemplate);
+    update.mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+    const wrapper = mountWithPermissions(permissions('read', 'update'));
+    await flushPromises();
+    await wrapper.get(field('load')).trigger('click');
+    const button = wrapper.get(field('save'));
+    await Promise.all([button.trigger('click'), button.trigger('click')]);
+    await flushPromises();
+    expect(update).toHaveBeenCalledTimes(1);
+    const session = useSessionStore();
+    const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
+    session.currentUser = { ...session.currentUser!, tenantId, scope: 'tenant:' + tenantId.replaceAll('-', '') };
+    expect(update.mock.calls[0][2]?.aborted).toBe(true);
+    done(template);
+    await flushPromises();
+    expect(listMock).toHaveBeenCalledTimes(2);
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(wrapper.find(field('body')).exists()).toBe(false);
+  });
+
+  it('表单校验开始时撤权不再写入', async () => {
+    const wrapper = mountWithPermissions(permissions('read', 'update'));
+    await flushPromises();
+    await wrapper.get(field('load')).trigger('click');
+    const click = wrapper.get(field('save')).trigger('click');
+    const session = useSessionStore();
+    session.currentUser = { ...session.currentUser!, permissions: permissions('read') };
+    await click;
+    await flushPromises();
+    expect(updateNotificationTemplate).not.toHaveBeenCalled();
+    expect(wrapper.find(field('save')).exists()).toBe(false);
   });
 });

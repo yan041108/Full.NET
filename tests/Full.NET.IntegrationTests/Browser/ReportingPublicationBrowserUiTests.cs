@@ -9,7 +9,6 @@ using Full.NET.IntegrationTests.Reporting;
 using Full.NET.Modules.Reporting.Contracts;
 using Full.NET.Modules.Reporting.Features.ManageExportTasks;
 using Full.NET.Modules.Tenancy.Contracts;
-using Full.NET.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -85,14 +84,10 @@ public sealed class ReportingPublicationBrowserUiTests
                 ReportingExportTaskPermissions.Download, .. (cancelPending ? new[] { ReportingExportTaskPermissions.Cancel } : []), "platform.my_tasks.read"], password: FullNetApiFactory.TestPassword);
             var email = memberName + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(member.UserId, email, memberName);
             client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, token, tenant.Id));
-            using var invite = await client.PostAsJsonAsync("/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-            Assert.AreEqual(HttpStatusCode.OK, invite.StatusCode, await invite.Content.ReadAsStringAsync());
-            var invitation = await invite.Content.ReadFromJsonAsync<JsonElement>();
             using var memberClient = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(address) };
             memberClient.DefaultRequestHeaders.Host = "localhost";
             memberClient.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(memberClient, memberName));
-            using (var accept = await memberClient.PostAsJsonAsync($"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }))
-                Assert.AreEqual(HttpStatusCode.OK, accept.StatusCode, await accept.Content.ReadAsStringAsync());
+            await IntegrationTestTenantContextHelper.InviteMemberAsync(client, memberClient, tenant.Id, member.UserId, email);
             using var worker = await IntegrationWorkerHostFactory.BuildAsync(DatabaseProvider.SqlServer, factory.ConnectionString,
                 new Dictionary<string, string?> { ["FullNet:Reporting:Export:PollSeconds"] = "5" }, "Reporting.Browser.Worker", nameof(ReportingExportTaskHostedProcessor),
                 fileRootPath: Path.Combine(temporary, "files"), configureServices: services =>

@@ -17,6 +17,7 @@ import {
 } from '@fullnet/client-contracts';
 import { http } from './http';
 import { openDocumentBlob } from './host-document-items';
+import { matchesCreatedPreview, validPreviewRevision } from '../tasks/documentPreviewTaskState';
 
 /** 分页查询 Office 预览转换任务。 */
 export async function listDocumentPreviewTasks(
@@ -37,7 +38,8 @@ export async function listDocumentPreviewTasks(
   );
   if (!isHostDocumentPreviewTaskPage(value) || value.page !== page || value.pageSize !== pageSize
     || new Set(value.items.map(row => row.id.toLowerCase())).size !== value.items.length
-    || value.items.some(row => row.id === '00000000-0000-0000-0000-000000000000' || statusKey !== undefined && row.statusKey !== statusKey || documentItemId !== undefined && row.documentItemId.toLowerCase() !== documentItemId.toLowerCase())) {
+    || value.items.some(row => !validPreviewRevision(row.version) || row.id === '00000000-0000-0000-0000-000000000000'
+      || statusKey !== undefined && row.statusKey !== statusKey || documentItemId !== undefined && row.documentItemId.toLowerCase() !== documentItemId.toLowerCase())) {
     throw new Error('client.invalid_document_preview_task_page');
   }
   return value;
@@ -59,9 +61,7 @@ export async function createDocumentPreviewTask(
   if (!isHostDocumentPreviewTaskResponse(value)) {
     throw new Error('client.invalid_document_preview_task');
   }
-  // 当前文件用null表示；显式历史版本必须与创建请求相同，UUID文本大小写不改变身份。
-  if (value.documentItemId.toLowerCase() !== snapshot.documentItemId.toLowerCase()
-    || (value.versionId?.toLowerCase() ?? null) !== (snapshot.versionId?.toLowerCase() ?? null))
+  if (!matchesCreatedPreview(value, snapshot))
     throw new Error('client.invalid_document_preview_task_identity');
   return value;
 }
@@ -75,7 +75,7 @@ export async function getDocumentPreviewTask(
   if (!isHostDocumentPreviewTaskResponse(value)) {
     throw new Error('client.invalid_document_preview_task');
   }
-  if (value.id.toLowerCase() !== taskId.toLowerCase()) throw new Error('client.invalid_document_preview_task_identity');
+  if (!validPreviewRevision(value.version) || value.id.toLowerCase() !== taskId.toLowerCase()) throw new Error('client.invalid_document_preview_task_identity');
   return value;
 }
 
@@ -101,9 +101,13 @@ export function getDocumentPreviewCapabilities(signal?: AbortSignal): Promise<Do
 }
 /** 取消携带页面读取的版本，避免误取消并发完成任务。 */
 export async function cancelDocumentPreviewTask(task: HostDocumentPreviewTaskResponse, signal?: AbortSignal): Promise<HostDocumentPreviewTaskResponse> {
-  const value = await documentHostCancelPreviewTask(http, { taskId: task.id, body: { version: task.version } }, signal);
-  if (!isHostDocumentPreviewTaskResponse(value) || value.id.toLowerCase() !== task.id.toLowerCase()
-    || value.statusKey !== 'cancelled' || value.version < task.version) throw new Error('client.invalid_document_preview_task');
+  const { id, version, statusKey } = task;
+  const expectedVersion = statusKey === 'cancelled' ? version : version + 1;
+  if (!validPreviewRevision(version) || !validPreviewRevision(expectedVersion)) throw new Error('client.invalid_document_preview_task');
+  const value = await documentHostCancelPreviewTask(http, { taskId: id, body: { version } }, signal, { retryUnauthorized: false });
+  if (!isHostDocumentPreviewTaskResponse(value) || value.id.toLowerCase() !== id.toLowerCase()
+    || value.statusKey !== 'cancelled' || value.version !== expectedVersion)
+    throw new Error('client.invalid_document_preview_task');
   return value;
 }
 /** 人工重试产生新任务与新上传身份。 */

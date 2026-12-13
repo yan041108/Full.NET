@@ -12,6 +12,7 @@ const target = '0198f36e-f7a7-7c52-9cbb-774e67411204';
 const grant = (): any => ({ id, revision: 1, statusKey: 'proposed', sourceTenantScopeKey: 'host', targetTenantScopeKey: `tenant:${target.replaceAll('-', '')}`, sourceActorId: id, targetActorId: null, offer: { schemaVersion: 1, sourceDefinitionId: id, sourceFormVersionId: id, targetWorkflowKey: 'approval', inputFieldKeys: ['title'], outputFieldKeys: ['title'], maximumTargetActivations: 64, expiresAtUtc: '2030-01-01T00:00:00Z' }, acceptance: null, policyHash: null, targetSummary: null, expiresAtUtc: '2030-01-01T00:00:00Z', createdAtUtc: '2026-01-01T00:00:00Z', acceptedAtUtc: null, revokedAtUtc: null, revokedById: null, revokedByScopeKey: null });
 function setup(actions = ['read', 'propose', 'accept', 'revoke'], tenantId: string | null = null) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id, username: 'actor', displayName: 'Actor', tenantId, actorScope: tenantId ? 'tenant' : 'host', scope: tenantId ? 'tenant' : 'host', isSuperAdministrator: false, passwordChangeRequired: false, permissions: actions.map(a => `workflow.collaboration_grants.${a}`), sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { wrapper: mount(View, { global: { plugins: [pinia] } }), session };
 }

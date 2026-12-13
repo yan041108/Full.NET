@@ -39,12 +39,14 @@ public sealed class QuerySchemesBrowserUiTests
             using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(address) }; client.DefaultRequestHeaders.Host = "localhost";
             var token = await EnterpriseRequestAssertions.LoginAndEnterAcmeTenantAsync(client, default); client.DefaultRequestHeaders.Authorization = new("Bearer", token);
             var unit = await EnterpriseRequestAssertions.CreateOrganizationUnitAsync(client, token, default);
-            var actor = await EnterpriseRequestAssertions.GetCurrentUserIdAsync(client, token, default);
+            var owner = await client.GetFromJsonAsync<CurrentUserResponse>("/api/v1/me");
+            Assert.IsNotNull(owner);
+            Assert.IsNotNull(owner.TenantId);
             var suffix = Guid.CreateVersion7().ToString("N")[..12];
             foreach (var title in new[] { "Literal_%[~ " + suffix, "Literal ordinary " + suffix })
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enterprise_request/enterprise-requests")
-                { Content = JsonContent.Create(new { requestNumber = "QUERY-" + Guid.CreateVersion7().ToString("N"), title, status = "Draft", totalAmount = "0.00", applicantUserId = actor }) };
+                { Content = JsonContent.Create(new { requestNumber = "QUERY-" + Guid.CreateVersion7().ToString("N"), title, status = "Draft", totalAmount = "0.00", applicantUserId = owner.Id }) };
                 request.Headers.Add(OrganizationRequestHeaders.OrganizationUnitId, unit.ToString("D"));
                 using var created = await client.SendAsync(request); Assert.AreEqual(HttpStatusCode.Created, created.StatusCode, await created.Content.ReadAsStringAsync());
             }
@@ -52,12 +54,10 @@ public sealed class QuerySchemesBrowserUiTests
             var reader = await factory.CreateHostIdentityAsync(readerName, ["identity.navigation.read", "tenancy.tenants.read", "tenancy.tenants.switch",
                 "enterprise_request.enterprise_requests.read", QuerySchemePermissions.Read, QuerySchemePermissions.SetDefault], password: FullNetApiFactory.TestPassword);
             var email = readerName + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(reader.UserId, email, readerName);
-            using var invite = await client.PostAsJsonAsync("/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-            Assert.AreEqual(HttpStatusCode.OK, invite.StatusCode, await invite.Content.ReadAsStringAsync()); var invitation = await invite.Content.ReadFromJsonAsync<JsonElement>();
             using var member = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(address) }; member.DefaultRequestHeaders.Host = "localhost";
             member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, readerName));
-            using (var accepted = await member.PostAsJsonAsync($"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }))
-                Assert.AreEqual(HttpStatusCode.OK, accepted.StatusCode, await accepted.Content.ReadAsStringAsync());
+            // 用签发的一次性凭据证明邀请归属，同时核对受邀读者和当前租户。
+            await IntegrationTestTenantContextHelper.InviteMemberAsync(client, member, owner.TenantId.Value, reader.UserId, email);
             var start = new ProcessStartInfo("node") { WorkingDirectory = Path.Combine(repository, "tests/e2e/admin-real-stack"),
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             foreach (var argument in new[] { Path.Combine(repository, "tests/e2e/admin-real-stack/node_modules/@playwright/test/cli.js"), "test",

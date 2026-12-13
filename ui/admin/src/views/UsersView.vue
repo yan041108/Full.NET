@@ -2149,7 +2149,7 @@ function toSubmitProblem(error: unknown): FullNetProblemDetails {
           <div class="users-org-panel__title">{{ t('users.orgTreeTitle') }}</div>
           <el-select
             v-if="orgTenantOptions.length > 0"
-            v-model="selectedOrgTenantId"
+            v-model="selectedOrgTenantId" :aria-label="t('users.orgTenantPlaceholder')"
             class="users-org-panel__tenant"
             filterable
             :placeholder="t('users.orgTenantPlaceholder')"

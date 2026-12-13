@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setMockSessionCookie } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 test.use({ viewport: { width: Number(process.env.FULLNET_ADMIN_PARITY_VIEWPORT_WIDTH ?? 1440), height: 1000 } });
@@ -9,6 +10,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 async function boot(page) {
   const state = { reads: 0, writes: 0, status: 'Pending', version: 4, conflict: false, pending: undefined };
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
+  await setMockSessionCookie(page.context());
   await page.route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/auth/refresh') return json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' });

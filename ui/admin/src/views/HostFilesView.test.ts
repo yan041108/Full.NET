@@ -42,6 +42,7 @@ function mountWithPermissions(permissions: string[]) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = {
     id: '019bc2b1-2a40-7cc3-8992-a80de51bf296',
     username: 'admin',
@@ -98,7 +99,7 @@ describe('Vue Host \u6587\u4ef6\u7ba1\u7406\u9875', () => {
     const wrapper = mountWithPermissions(['files.files.read']);
     await flushPromises();
     const oldSignal = vi.mocked(listHostFolderTree).mock.calls[0]![1]!;
-    wrapper.findComponent({ name: 'ArtTableHeader' }).vm.$emit('refresh');
+    await wrapper.get('[data-testid="host-files-folder-refresh"]').trigger('click');
     await flushPromises();
     expect(oldSignal.aborted).toBe(true);
     rejectOld(new Error('old directory failure'));
@@ -144,7 +145,7 @@ describe('Vue Host \u6587\u4ef6\u7ba1\u7406\u9875', () => {
     await wrapper.get('[data-testid="host-files-download"]').trigger('click');
     await flushPromises();
 
-    expect(downloadMock).toHaveBeenCalledWith(sampleFile.id);
+    expect(downloadMock).toHaveBeenCalledWith(sampleFile.id, expect.any(AbortSignal));
     expect(openBlobMock).toHaveBeenCalled();
   });
 });

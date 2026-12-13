@@ -1,6 +1,7 @@
 import type { MessageKey } from '@fullnet/admin-i18n';
 
 const failureMessages = new Map<string, MessageKey>([
+  ['document.preview.cancelled', 'documentPreviewTasks.cancelSuccess'],
   ['document.office_preview.lease_expired', 'documentPreviewTasks.leaseExpired'],
   ['document.office_preview.output_too_large', 'documentPreviewTasks.outputTooLarge'],
   ['document.office_preview.input_too_large', 'documentPreviewTasks.inputTooLarge'],

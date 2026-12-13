@@ -35,7 +35,21 @@ test('业务申请在退回轮次中保持冻结，幂等重投后重新办理�
   const accessibility = await new AxeBuilder({ page }).include('.workflow-todos').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations.filter(item => ['critical', 'serious'].includes(item.impact))).toEqual([]);
   await page.screenshot({ path: path.join(evidence, 'enterprise-return-desktop.png'), animations: 'disabled' });
-  await page.setViewportSize({ width: 390, height: 844 }); await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  // 整页不溢出时，抽屉仍可能把签名框和文件选择器的右侧裁掉。
+  const signature = page.locator('.el-drawer__body .workflow-signature');
+  await expect(signature).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => signature.evaluate(field => {
+      const body = field.closest('.el-drawer__body');
+      const bounds = body.getBoundingClientRect();
+      return document.documentElement.scrollWidth <= innerWidth + 1
+        && [field, field.querySelector('canvas'), field.querySelector('input[type=file]')].every(element => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        });
+    })).toBe(true);
+  }
   await target.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(evidence, 'enterprise-return-mobile.png'), animations: 'disabled' }); await page.setViewportSize({ width: 1440, height: 1000 });
   let replayed = false;
   // 用真实 HTTP 重投相同幂等请求；后台可同时推进轮次，第二次仍必须返回原固定回执。

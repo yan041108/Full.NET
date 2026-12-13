@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import {
   adminOrigin,
+  clickMainNavLink,
+  loginAsHostAdmin,
+  trackUiAccessToken,
   loginHostAdminAccessToken,
   uploadHostFileViaApi
 } from './support/real-stack-auth.mjs';
@@ -115,6 +118,76 @@ function intentBody(templateKey, userId, idempotencyKey, attachmentFileIds) {
     attachmentFileIds
   };
 }
+
+test('投递运维只撤回明确读取并确认的站内信意图', async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1',
+    '仅在自行启动的隔离栈内创建站内信');
+  const origin = adminOrigin('vue');
+  // 同一账号再次登录会使测试预登录的会话失效，准备数据与最终核对均使用当前页面会话。
+  const accessToken = trackUiAccessToken(page);
+  await loginAsHostAdmin(page);
+  const token = accessToken();
+  const headers = authHeaders(token, origin);
+  const self = await getCurrentUserId(request, token, origin);
+  const stamp = Date.now().toString(36);
+  await ensureAttachmentsProducerScene(request, token, origin);
+  const key = `e2e.withdraw.${stamp}`;
+  const template = await createTemplate(request, headers, key, 'inbox');
+  await publishTemplate(request, headers, template);
+  const intents = apiBaseUrl + '/api/v1/notifications/intents';
+  const create = async suffix => {
+    const response = await request.post(intents, {
+      headers, data: intentBody(key, self, `withdraw-${stamp}-${suffix}`, [])
+    });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const first = await create('a');
+  const second = await create('b');
+  expect(first.id).not.toBe(second.id);
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/revoke')) {
+      writes.push({ path: new URL(req.url()).pathname, body: req.postDataJSON() });
+    }
+  });
+  await clickMainNavLink(page, /投递运维/, '通知');
+  const input = page.getByTestId('notification-intent-id');
+  const load = page.getByTestId('notification-intent-load');
+  const target = page.getByTestId('notification-intent-target');
+  const revoke = page.getByTestId('notification-intent-revoke');
+  await input.fill(first.id);
+  await load.click();
+  await expect(target).toContainText(first.id);
+  await expect(revoke).toBeEnabled();
+  await input.fill(second.id);
+  await expect(target).toHaveCount(0);
+  await expect(revoke).toBeDisabled();
+  await load.click();
+  await expect(target).toContainText(second.id);
+  await revoke.click();
+  const dialog = page.getByRole('dialog').filter({ hasText: second.id });
+  await dialog.getByRole('textbox').fill('撤回隔离验收通知');
+  const result = page.waitForResponse(res => res.request().method() === 'POST' && res.url().endsWith('/revoke'));
+  await dialog.locator('.el-message-box__btns .el-button--primary').click();
+  const response = await result;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ crossedSendBoundary: 0, revokedInboxMessages: 1 });
+  await expect(page.getByTestId('notification-revocation-result')).toContainText(second.id);
+  await expect(revoke).toBeDisabled();
+  await load.click();
+  await expect(target).toContainText('已撤回');
+  await expect(revoke).toBeDisabled();
+  expect(writes).toEqual([{ path: `/api/v1/notifications/intents/${second.id}/revoke`,
+    body: { revision: second.revision, reason: '撤回隔离验收通知' } }]);
+  for (const intent of [first, second]) {
+    const read = await request.get(intents + '/' + intent.id, { headers: authHeaders(accessToken(), origin) });
+    expect(read.status()).toBe(200);
+    const revoked = intent.id === second.id;
+    expect(await read.json()).toMatchObject({ id: intent.id, statusKey: revoked ? 'revoked' : first.statusKey,
+      revision: intent.revision + (revoked ? 1 : 0) });
+  }
+});
 
 test('Inbox Intent 拒绝附件引用（清单 43）', async ({ request }, testInfo) => {
   const clientKind = testInfo.project.metadata.clientKind;

@@ -55,7 +55,8 @@ watch([open, () => props.requestId], () => {
       const master = result.master;
       Object.assign(form, { organizationUnitId: master.organizationUnitId, requestNumber: master.requestNumber, title: master.title,
         status: master.status, totalAmount: master.totalAmount, applicantUserId: master.applicantUserId });
-      rows.value = result.details.map(editRequestLine);
+      // 接口按记录 ID 返回。仅在载入时按业务行号排列，编辑行号时不移动输入焦点。
+      rows.value = result.details.map(editRequestLine).sort((left, right) => left.lineNumber - right.lineNumber);
     });
   }
 }, { immediate: true, flush: 'sync' });

@@ -13,7 +13,6 @@ import {
   jobsPreviewHostJobScheduleCron,
   jobsResumeHostJobSchedule,
   jobsUpdateHostJobSchedule,
-  readBatchChangeHostJobScheduleStateResponse,
   type BatchChangeHostJobScheduleStateResponse,
   type HostJobSchedule,
   type HostJobScheduleCronPreview,
@@ -117,7 +116,8 @@ export async function createHostJobSchedule(
     },
     signal
   );
-  if (!isHostJobSchedule(value)) {
+  if (!isHostJobSchedule(value) || value.jobDefinitionId.toLowerCase() !== jobDefinitionId.toLowerCase()
+    || value.version !== 1 || !value.isEnabled) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
@@ -156,7 +156,7 @@ export async function updateHostJobSchedule(
     },
     signal
   );
-  if (!isHostJobSchedule(value)) {
+  if (!matchesChange(value, id, version)) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
@@ -177,7 +177,7 @@ export async function pauseHostJobSchedule(
     },
     signal
   );
-  if (!isHostJobSchedule(value)) {
+  if (!matchesChange(value, id, version, false)) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
@@ -198,10 +198,38 @@ export async function resumeHostJobSchedule(
     },
     signal
   );
-  if (!isHostJobSchedule(value)) {
+  if (!matchesChange(value, id, version, true)) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
+  return value;
+}
+
+/** 状态写入在事务内回读，只有本次修订和目标状态一致时才向用户确认。 */
+function matchesChange(value: unknown, id: string, version: number, enabled?: boolean): value is HostJobSchedule {
+  return isHostJobSchedule(value) && value.id.toLowerCase() === id.toLowerCase()
+    && value.version === version + 1 && (enabled === undefined || value.isEnabled === enabled);
+}
+
+/** 生成客户端已检查响应结构，这里按计划 ID 核对逐条结果，不能用汇总数替代逐项确认。 */
+function verifyBatch(
+  value: BatchChangeHostJobScheduleStateResponse,
+  items: Array<{ scheduleId: string; version: number }>,
+  enabled: boolean
+) {
+  const expected = new Map(items.map(item => [item.scheduleId.toLowerCase(), item.version]));
+  const valid = expected.size === items.length && value.results.length === items.length
+    && value.succeededCount === value.results.filter(result => result.succeeded).length
+    && value.results.every(result => {
+      const id = result.scheduleId.toLowerCase();
+      const version = expected.get(id);
+      if (version === undefined) return false;
+      expected.delete(id);
+      return result.succeeded
+        ? result.errorCode === null && matchesChange(result.schedule, id, version, enabled)
+        : result.schedule === null && !!result.errorCode?.trim();
+    });
+  if (!valid) throw new Error('client.invalid_host_job_schedule_batch');
   return value;
 }
 
@@ -215,7 +243,7 @@ export async function batchPauseHostJobSchedules(
     { body: { items } },
     signal
   );
-  return readBatchChangeHostJobScheduleStateResponse(value);
+  return verifyBatch(value, items, false);
 }
 
 /** 批量恢复 Host 作业计划并返回逐条结果。 */
@@ -228,7 +256,7 @@ export async function batchResumeHostJobSchedules(
     { body: { items } },
     signal
   );
-  return readBatchChangeHostJobScheduleStateResponse(value);
+  return verifyBatch(value, items, true);
 }
 
 /** 删除 Host 作业计划。 */

@@ -1261,6 +1261,7 @@
       "comment": "文档分享表",
       "columns": {
         "AccessCount": "访问次数",
+        "ActorUserId": "创建分享的 Host 用户标识，原有分享为空",
         "CreatedAtUtc": "创建时间(UTC)",
         "DocumentId": "文档标识",
         "ExpireTime": "过期时间",
@@ -1269,6 +1270,7 @@
         "MaxAccessCount": "最大访问次数",
         "PasswordHash": "密码哈希",
         "PolicyRevision": "分享策略修订号，不随访问计数变化",
+        "RequestKey": "同一操作者对同一文档的创建请求键，原有分享为空",
         "ShareCode": "分享码",
         "TenantId": "租户标识；NULL 表示 Host 级",
         "Version": "乐观并发版本号"
@@ -3434,8 +3436,6 @@
         "ZipCode": "邮政编码"
       }
     },
-    "fn_regions_dataset_manifest": {
-      "comment": "行政区划数据集清单表",
     "fn_regions_tree_revision": {
       "comment": "行政区域树写入版本",
       "columns": {
@@ -3443,6 +3443,8 @@
         "Revision": "已提交的区域树版本"
       }
     },
+    "fn_regions_dataset_manifest": {
+      "comment": "行政区划数据集清单表",
       "columns": {
         "AppliedAtUtc": "Applied At(UTC)",
         "AppliedByUserId": "应用操作人用户标识",

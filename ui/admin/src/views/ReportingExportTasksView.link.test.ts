@@ -39,6 +39,13 @@ describe('报表导出详情与结果入口', () => {
     await setup({ taskId }); expect(api.getReportingExportTask).not.toHaveBeenCalled();
   });
   it('无读取权限不读取链接', async () => { await setup(undefined, []); expect(api.getReportingExportTask).not.toHaveBeenCalled(); });
+  it('关闭链接详情仅移除任务 ID，保留其余查询条件且不再打开', async () => {
+    await setup({ taskId: outputId, page: '2' });
+    wrapper!.getComponent(ElDrawer).vm.$emit('update:modelValue', false); await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(wrapper!.getComponent(ElDrawer).props('modelValue')).toBe(false);
+    expect(api.getReportingExportTask).toHaveBeenCalledOnce();
+  });
   it('记录变化中止旧详情并忽略迟到内容', async () => {
     const pending = deferred<typeof exportTask>(); vi.mocked(api.getReportingExportTask).mockReturnValueOnce(pending.promise); await setup();
     const signal = vi.mocked(api.getReportingExportTask).mock.calls[0]![1]!;
@@ -55,7 +62,7 @@ describe('报表导出详情与结果入口', () => {
   });
   it('详情取消使用独立权限和确认，列表没有该任务也可以取消', async () => {
     vi.mocked(api.getReportingExportTask).mockResolvedValue({ ...exportTask, statusKey: 'queued' });
-    vi.mocked(api.cancelReportingExportTask).mockResolvedValue({ ...exportTask, statusKey: 'canceled' });
+    vi.mocked(api.cancelReportingExportTask).mockResolvedValue({ ...exportTask, statusKey: 'canceled', version: 2 });
     await setup(undefined, ['reporting.export_tasks.read', 'reporting.export_tasks.cancel']);
     await wrapper!.get('[data-testid="reporting-export-detail-cancel"]').trigger('click'); await flushPromises();
     expect(api.cancelReportingExportTask).not.toHaveBeenCalled(); await wrapper!.get('[data-testid="reporting-cancel-confirm"]').trigger('click'); await flushPromises();
@@ -63,7 +70,7 @@ describe('报表导出详情与结果入口', () => {
   });
   it('详情在途任务与列表共用轮询，终态停止读取', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    vi.mocked(api.getReportingExportTask).mockResolvedValueOnce({ ...exportTask, statusKey: 'processing' }).mockResolvedValue(exportTask);
+    vi.mocked(api.getReportingExportTask).mockResolvedValueOnce({ ...exportTask, statusKey: 'processing' }).mockResolvedValue({ ...exportTask, version: 2 });
     await setup(); await vi.advanceTimersByTimeAsync(5000); await flushPromises();
     expect(api.getReportingExportTask).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(10000); await flushPromises(); expect(api.getReportingExportTask).toHaveBeenCalledTimes(2);

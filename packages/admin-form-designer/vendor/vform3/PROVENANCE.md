@@ -12,7 +12,7 @@
 
 1. 旧 `import.meta.globEager` 转为当前 Vite eager glob；保留完整注册集合。原版 VueDraggable CommonJS 包使用当前 Vue 与 SortableJS，避免旧 UMD 全局运行时。
 2. Ace worker/HTML mode、图标、模板及格式化依赖本地化；保留全部工具栏，按各开发端口隔离产物。
-3. Quill 2 保留上游值与事件协议；HTML 导入、变更和 semantic HTML 导出由 DOMPurify 清理。低风险公告 [GHSA-v3m3-f69x-jf25](https://github.com/advisories/GHSA-v3m3-f69x-jf25) 的精确路径、缓解和限期见根目录安全策略，不能把它表述为上游已修复。
+3. 富文本控件使用 MIT 许可的 Tiptap Core 和 Starter Kit。构建适配器移除上游未使用的 Quill 构造器导入，保留组件值及事件绑定。DOMPurify 按允许格式清理导入、粘贴与变更回传。旧 Quill 依赖和对应安全例外已移除。
 4. 原版开关初始化可能早于父表单引用，字段校验延后到 nextTick；HTML 展示字段生成 SFC 时补齐字符串表达式与属性转义，Vue 3 导出结果纳入编译验证。
 5. 上游存储备份改用帧内内存 localStorage；保留原版历史操作，实际保存通过受保护 API/数据库完成。导入切换新实例并从空画布初始化，避免旧备份和退场控件影响新选择；撤销栈保留空画布起点，根扩展在宿主读写及 JSON 导出时保留。
 6. 脚本、CSS、HTML、事件及编辑器完整存在于无同源权限的 iframe。父文档限制 frame-src，帧内只允许专用静态/演示路径；固定消息协议校验来源、窗口、通道及请求，不传递管理端凭据。Axios 不读取沙箱无权访问的 XSRF Cookie。

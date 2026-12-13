@@ -24,7 +24,7 @@ internal sealed class Sm2SignatureService(
             return ValidationFailed();
         }
 
-        var keyResult = await keyQueryService.FindByKeyKeyAsync(request.KeyKey, cancellationToken)
+        var keyResult = await keyQueryService.FindSigningKeyAsync(request.KeyKey, cancellationToken)
             .ConfigureAwait(false);
         if (!keyResult.IsSuccess)
         {

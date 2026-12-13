@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -150,6 +150,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => listRequest?.abort());
+// 路由缓存保留页面实例，离开页面时需主动收起挂载到 body 的分配弹窗。
+onDeactivated(() => { editorOpen.value = false; });
 
 function isColumnVisible(key: AssignmentTableColumnKey): boolean {
   return columnVisibility.value[key];

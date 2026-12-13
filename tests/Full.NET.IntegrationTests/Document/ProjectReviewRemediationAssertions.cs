@@ -52,7 +52,7 @@ internal static class ProjectReviewRemediationAssertions
             Assert.AreEqual(0L, page.Total);
         }
         using (var deniedShare = await SendAsync(client, alice.AccessToken, HttpMethod.Post, "/api/v1/document/host/shares",
-            new CreateHostDocumentShareRequest(document.Id, 1, null, null)))
+            new CreateHostDocumentShareRequest(document.Id, 1, null, null) { RequestKey = Guid.CreateVersion7() }))
             Assert.AreEqual(HttpStatusCode.Forbidden, deniedShare.StatusCode);
         using (var invalidLevel = await SendAsync(client, alice.AccessToken, HttpMethod.Post, "/api/v1/document/host/permissions",
             new SetHostDocumentPermissionsRequest(document.Id, [new(alice.UserId, new[] { "anything" })], "restricted", document.Version)))

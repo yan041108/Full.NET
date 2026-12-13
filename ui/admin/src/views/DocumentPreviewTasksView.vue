@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { translateRuntimeMessage } from '../i18n/runtimeMessage';
 import 'element-plus/theme-chalk/el-alert.css';
+import 'element-plus/theme-chalk/el-descriptions.css';
+import { matchesCreatedPreview, validPreviewRevision } from '../tasks/documentPreviewTaskState';
 import { documentPreviewFailureLabel } from './documentPreviewFailureLabel';
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
@@ -66,6 +68,7 @@ let cancelSequence = 0;
 const cancelHandlers = ref<{ confirm: () => void; dismiss: () => void; update: (open: boolean) => void }>();
 const cancelDialogVisible = computed({ get: () => !!cancelConfirmation.value, set: value => { if (!value) cancelConfirmation.value = undefined; } });
 const unavailableFiles = useUnavailableResultFiles();
+const releasedTasks = ref(new Set<string>());
 const problem = ref<FullNetProblemDetails>();
 const capabilityEnabled = ref(false);
 const detailProblem = ref<FullNetProblemDetails>();
@@ -79,7 +82,7 @@ const appliedDocumentItemId = ref('');
 const statusDraft = ref('all'), appliedStatus = ref<string>();
 const statusKeys = ['preparing', 'pending', 'processing', 'succeeded', 'failed', 'cancelled'] as const;
 let invalidQuery = false;
-const confirmedCancellations = new Map<string, HostDocumentPreviewTaskResponse>();
+const confirmedTerminals = new Map<string, HostDocumentPreviewTaskResponse>();
 const editorOpen = ref(false);
 const regenerationOrigin = ref<HostDocumentPreviewTaskResponse>();
 const detailVisible = ref(false); const detailLoading = ref(false);
@@ -120,10 +123,10 @@ const tableRows = computed(() => {
 });
 const scope = useAuthorizedViewScope(session, () => {
   lookupSequence.value++; taskLookup.value = ''; lookupProblem.value = undefined;
-  statusDraft.value = 'all'; appliedStatus.value = undefined; invalidQuery = false; confirmedCancellations.clear();
+  statusDraft.value = 'all'; appliedStatus.value = undefined; invalidQuery = false; confirmedTerminals.clear();
   linkBlocked = true; linkedTaskId = undefined; detailVisible.value = false; clearDetail();
   cancelConfirmation.value = undefined;
-  unavailableFiles.reset(); capabilityEnabled.value = false; pollingFailed.value = false;
+  unavailableFiles.reset(); releasedTasks.value.clear(); capabilityEnabled.value = false; pollingFailed.value = false;
   items.value = []; total.value = 0; page.value = 1; problem.value = undefined;
   editorOpen.value = false; filterDocumentItemId.value = ''; appliedDocumentItemId.value = ''; editorForm.documentItemId = ''; editorForm.versionId = '';
   loading.value = false; changing.value = false;
@@ -137,7 +140,7 @@ let actionRequest: ReturnType<typeof scope.begin>;
 let detailActionRequest: ReturnType<typeof scope.begin>;
 let pdfRequest: ReturnType<typeof scope.begin>;
 let pdfTarget: HostDocumentPreviewTaskResponse | undefined;
-const host = () => pageActive.value && !session.switching && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null;
+const host = () => pageActive.value && !session.switching && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null && !session.currentUser.passwordChangeRequired;
 const canRead = () => host() && (!route || route.name === 'document-preview-tasks') && session.can('document.host_preview_tasks.read');
 const canCreate = () => canRead() && capabilityEnabled.value && session.can('document.host_preview_tasks.create');
 const begin = (permission: string) => canRead() ? scope.begin(permission) : undefined;
@@ -226,11 +229,24 @@ async function refreshDetail(id: string, open = false): Promise<void> {
   try {
     const task = await getDocumentPreviewTask(id, request.signal);
     if (!request.current()) return;
-    if (task.id.toLowerCase() !== id.toLowerCase()) throw new Error('client.invalid_document_preview_task_identity');
-    if (!Number.isSafeInteger(task.version) || task.version < 1 || [detailBaseline, cancellationBlocks.value.get(id.toLowerCase()), selectedTask.value].some(baseline => baseline && (!sameTaskSource(task, baseline) || task.version < baseline.version))) throw new Error('client.invalid_document_preview_task_identity');
+    const key = id.toLowerCase(), blocked = cancellationBlocks.value.get(key);
+    const listed = items.value.find(row => sameId(row.id, id));
+    if (!sameId(task.id, id) || !validPreviewRevision(task.version)
+      || [detailBaseline, blocked, selectedTask.value, listed, confirmedTerminals.get(key)]
+        .some(previous => previous && !matchesTaskUpdate(task, previous)))
+      throw new Error('client.invalid_document_preview_task_identity');
     detailBaseline = { ...task };
-    selectedTask.value = task;
-    const next = new Map(cancellationBlocks.value); next.delete(id.toLowerCase()); cancellationBlocks.value = next;
+    acceptTaskDetail(task);
+    if (task.outputAvailabilityKey === 'released') releasedTasks.value.add(key);
+    if (blocked) {
+      cancellationBlocks.value.delete(key);
+      if (task.statusKey === 'cancelled') {
+        // 人工补读不能覆盖用户后来发起的其他操作回执。
+        if (receipt.value?.kind === 'cancel' && receipt.value.outcome === 'unconfirmed' && sameId(receipt.value.taskId, task.id)) {
+          receipt.value = { ...receipt.value, outcome: 'succeeded', errorCode: undefined };
+        }
+      }
+    }
   } catch (error) {
     if (request.current()) detailProblem.value = toProblem(error);
   } finally { if (request.current()) detailLoading.value = false; request.finish(); }
@@ -239,6 +255,11 @@ const sameId = (left: string | null | undefined, right: string | null | undefine
 function sameTaskSource(left: HostDocumentPreviewTaskResponse, right: HostDocumentPreviewTaskResponse): boolean {
   return sameId(left.id, right.id) && sameId(left.documentItemId, right.documentItemId) && sameId(left.versionId, right.versionId)
     && sameId(left.sourceFileId, right.sourceFileId) && sameId(left.requestedByUserId, right.requestedByUserId);
+}
+function matchesTaskUpdate(task: HostDocumentPreviewTaskResponse, previous: HostDocumentPreviewTaskResponse): boolean {
+  return sameTaskSource(task, previous) && task.version >= previous.version
+    && (previous.statusKey === task.statusKey || isRunning(previous) && task.version > previous.version)
+    && (previous.statusKey !== 'succeeded' || sameId(task.outputFileId, previous.outputFileId));
 }
 const detailControls = computed(() => {
   const owner = detailOwner.value, target = detailTargetId.value, task = selectedTask.value ? { ...selectedTask.value } : undefined;
@@ -253,13 +274,11 @@ function findTask(id: string): HostDocumentPreviewTaskResponse | undefined {
 function currentTask(row: HostDocumentPreviewTaskResponse): HostDocumentPreviewTaskResponse | undefined {
   const current = findTask(row.id);
   return current && current.version === row.version && current.statusKey === row.statusKey
-    && sameId(current.documentItemId, row.documentItemId) && sameId(current.versionId, row.versionId)
-    && sameId(current.sourceFileId, row.sourceFileId) && sameId(current.outputFileId, row.outputFileId)
-    && sameId(current.requestedByUserId, row.requestedByUserId) ? current : undefined;
+    && sameTaskSource(current, row) && sameId(current.outputFileId, row.outputFileId) ? current : undefined;
 }
 // PDF 由适配器执行最终打开；目录/详情变更必须先同步取消信号，阻止迟到 Blob 打开。
 watch([items, selectedTask, detailVisible], () => {
-  if (pdfTarget && !currentTask(pdfTarget)) {
+  if (pdfTarget && (!currentTask(pdfTarget) || resultUnavailable(pdfTarget))) {
     cancelAction(pdfRequest); pdfRequest = undefined; pdfTarget = undefined;
   }
 }, { flush: 'sync', deep: true });
@@ -362,14 +381,37 @@ async function applyFilter(): Promise<void> {
   await load();
 }
 function rowsForQuery(rows: HostDocumentPreviewTaskResponse[], statusKey?: string): HostDocumentPreviewTaskResponse[] {
-  // 已确认取消是当前会话内的权威下界；陈旧源页不能把任务恢复为待执行。
+  // 迟到的旧页不能回退详情已确认的终态。同一版本也不能指向不同的状态或文件。
   const current = rows.map(row => {
-    const confirmed = confirmedCancellations.get(row.id.toLowerCase());
     const existing = items.value.find(item => sameId(item.id, row.id));
-    return confirmed && sameTaskSource(confirmed, row) && confirmed.version >= row.version ? confirmed : existing && existing.version > row.version ? existing : row;
+    const confirmed = confirmedTerminals.get(row.id.toLowerCase());
+    const selected = sameId(row.id, selectedTask.value?.id) ? selectedTask.value : undefined;
+    let latest = row;
+    for (const previous of [confirmed, existing, selected]) {
+      if (!previous) continue;
+      const stale = latest.version < previous.version;
+      if (!(stale ? matchesTaskUpdate(previous, latest) : matchesTaskUpdate(latest, previous))) {
+        // 拒绝矛盾的回包时列表本身不变，仍须阻止在途 PDF 打开。
+        if (sameId(pdfTarget?.id, row.id)) cancelAction(pdfRequest);
+        throw new Error('client.invalid_document_preview_task_identity');
+      }
+      if (stale) latest = previous;
+    }
+    return latest;
   });
   if (statusKey && current.some(row => row.statusKey !== statusKey)) throw new Error('client.invalid_document_preview_task_page');
+  for (const task of current) {
+    if (task.outputAvailabilityKey === 'released') releasedTasks.value.add(task.id.toLowerCase());
+  }
   return current;
+}
+
+// 明确释放是终态。列表和详情共用判断，手工刷新只清理可恢复的读取失败。
+function resultAvailability(task: HostDocumentPreviewTaskResponse) {
+  return releasedTasks.value.has(task.id.toLowerCase()) ? 'released' : task.outputAvailabilityKey;
+}
+function resultUnavailable(task: HostDocumentPreviewTaskResponse) {
+  return unavailableFiles.isUnavailable(task.id.toLowerCase(), resultAvailability(task));
 }
 
 function openCreate() {
@@ -384,7 +426,7 @@ function openCreate() {
 function canRegenerate(row: HostDocumentPreviewTaskResponse): boolean {
   const current = currentTask(row);
   return canCreate() && current?.statusKey === 'succeeded' && !!current.versionId && validId(current.versionId)
-    && unavailableFiles.isUnavailable(current.id, current.outputAvailabilityKey);
+    && resultUnavailable(current);
 }
 function openRegenerate(row: HostDocumentPreviewTaskResponse): void {
   if (!canRegenerate(row) || changing.value || detailLoading.value || editorOpen.value || cancelDialogVisible.value) return;
@@ -408,8 +450,8 @@ async function retryTask(row: HostDocumentPreviewTaskResponse): Promise<void> {
   if (detailVisible.value && sameId(selectedTask.value?.id, target.id)) detailActionRequest = request;
   try {
     const result = await retryDocumentPreviewTask(target.id, request.signal); if (!request.current()) return;
-    if (!validId(result.id) || sameId(result.id, target.id) || !sameId(result.documentItemId, target.documentItemId)
-      || target.versionId && !sameId(result.versionId, target.versionId) || !sameId(result.requestedByUserId, session.currentUser?.id)) throw Error('client.invalid_document_preview_task_retry');
+    if (!matchesCreatedPreview(result, target) || sameId(result.id, target.id) || !sameId(result.sourceFileId, target.sourceFileId)
+      || !sameId(result.requestedByUserId, session.currentUser?.id)) throw Error('client.invalid_document_preview_task_retry');
     mutation!.dispatched = false; receipt.value = { ...receipt.value!, taskId: result.id, versionId: result.versionId, outcome: 'succeeded' };
     finishAction(request); detailActionRequest = undefined;
     clearDetail(); detailTargetId.value = result.id; selectedTask.value = result; detailVisible.value = true;
@@ -442,10 +484,10 @@ async function submitCreate() {
   try {
     const created = await createDocumentPreviewTask(target, request.signal);
     if (!request.current()) return;
-    if (!validId(created.id) || original && sameId(created.id, original.id) || !Number.isSafeInteger(created.version) || created.version < 1 || !sameId(created.documentItemId, target.documentItemId) || !sameId(created.versionId, target.versionId)
+    if (!matchesCreatedPreview(created, target) || original && (sameId(created.id, original.id) || !sameId(created.sourceFileId, original.sourceFileId))
       || !sameId(created.requestedByUserId, session.currentUser?.id)) throw new Error('client.invalid_document_preview_task_identity');
     mutation!.dispatched = false; listRequest?.cancel(); detailRequest?.cancel(); loading.value = false; detailLoading.value = false;
-    receipt.value = { ...receipt.value!, taskId: created.id, outcome: 'succeeded' };
+    receipt.value = { ...receipt.value!, taskId: created.id, versionId: created.versionId, outcome: 'succeeded' };
     if ((!appliedDocumentItemId.value || sameId(appliedDocumentItemId.value, created.documentItemId)) && (!appliedStatus.value || appliedStatus.value === created.statusKey) && page.value === 1) {
       const existed = items.value.some(row => sameId(row.id, created.id));
       items.value = [created, ...items.value.filter(row => !sameId(row.id, created.id))].slice(0, pageSize.value); if (!existed) total.value++;
@@ -488,13 +530,13 @@ function acknowledgeCreate(): void {
 async function openPdf(row: HostDocumentPreviewTaskResponse) {
   const current = currentTask(row);
   const task = current ? { ...current } : undefined;
-  if (task?.statusKey !== 'succeeded' || detailLoading.value || changing.value || editorOpen.value || cancelDialogVisible.value || !canRead() || unavailableFiles.isUnavailable(task.id, task.outputAvailabilityKey)) {
+  if (task?.statusKey !== 'succeeded' || detailLoading.value || changing.value || editorOpen.value || cancelDialogVisible.value || !canRead() || resultUnavailable(task)) {
     return;
   }
   const request = beginAction('document.host_preview_tasks.read'); if (!request) return;
   pdfRequest = request; pdfTarget = task;
   if (detailVisible.value && sameId(selectedTask.value?.id, task.id)) detailActionRequest = request;
-  const fileRequest = unavailableFiles.begin(task.id);
+  const fileRequest = unavailableFiles.begin(task.id.toLowerCase());
   try {
     await openDocumentPreviewTaskContent(task.id, request.signal);
     if (request.current() && fileRequest.current() && currentTask(task)) fileRequest.markReadable();
@@ -544,14 +586,10 @@ async function confirmCancellation(token = cancelSequence) {
   try {
     const result = await cancelDocumentPreviewTask(current, request.signal);
     if (!request.current()) return;
-    if (!sameTaskSource(result, current) || result.statusKey !== 'cancelled' || !Number.isSafeInteger(result.version) || result.version < current.version) throw new Error('client.invalid_document_preview_task_cancellation');
+    if (!sameTaskSource(result, current) || result.statusKey !== 'cancelled' || !validPreviewRevision(result.version) || result.version !== current.version + 1) throw new Error('client.invalid_document_preview_task_cancellation');
     mutation!.dispatched = false; listRequest?.cancel(); detailRequest?.cancel(); loading.value = false; detailLoading.value = false;
     receipt.value = { ...receipt.value!, outcome: 'succeeded' };
-    confirmedCancellations.set(taskId.toLowerCase(), { ...result });
-    const wasListed = items.value.some(item => sameId(item.id, taskId));
-    items.value = items.value.flatMap(item => sameId(item.id, taskId) && item.version <= result.version ? appliedStatus.value && appliedStatus.value !== result.statusKey ? [] : [result] : [item]);
-    if (wasListed && appliedStatus.value && appliedStatus.value !== result.statusKey) total.value = Math.max(0, total.value - 1);
-    if (detailVisible.value && sameId(selectedTask.value?.id, taskId)) selectedTask.value = result;
+    acceptTaskDetail(result);
     ElMessage.success(t('documentPreviewTasks.cancelSuccess'));
     await load();
   } catch (error) {
@@ -559,6 +597,16 @@ async function confirmCancellation(token = cancelSequence) {
   } finally {
     finishAction(request);
   }
+}
+
+// 详情可能先于分页返回。只更新当前页已有的行，避免把精确查到的页外任务插入列表。
+function acceptTaskDetail(result: HostDocumentPreviewTaskResponse): void {
+  if (!isRunning(result)) confirmedTerminals.set(result.id.toLowerCase(), { ...result });
+  if (detailVisible.value && sameId(detailTargetId.value, result.id)) selectedTask.value = result;
+  const wasListed = items.value.some(item => sameId(item.id, result.id));
+  const visible = !appliedStatus.value || appliedStatus.value === result.statusKey;
+  items.value = items.value.flatMap(item => sameId(item.id, result.id) ? (visible ? [result] : []) : [item]);
+  if (wasListed && !visible) total.value = Math.max(0, total.value - 1);
 }
 
 function toProblem(
@@ -673,7 +721,15 @@ function toProblem(
             :header-cell-style="tableHeaderCellStyle"
             class="art-crud-data-table"
           >
-            <el-table-column :label="t('documentPreviewTasks.documentTitle')" prop="documentTitle" min-width="180" />
+            <el-table-column :label="t('documentPreviewTasks.documentTitle')" prop="documentTitle" min-width="180">
+              <template #default="{ row }">
+                <span>{{ row.documentTitle }}</span>
+                <div class="document-preview-tasks-view__mobile-state">
+                  {{ statusLabel(row.statusKey) }}
+                  <span v-if="row.errorCode"> · {{ documentPreviewFailureLabel(row.errorCode, t) }}</span>
+                </div>
+              </template>
+            </el-table-column>
             <el-table-column :label="t('documentPreviewTasks.documentItemId')" prop="documentItemId" min-width="280" />
             <el-table-column :label="t('documentPreviewTasks.status')" width="140">
               <template #default="{ row }">
@@ -697,7 +753,7 @@ function toProblem(
                       type="view"
                       test-id="document-preview-task-open-pdf"
                       :title="t('documentPreviewTasks.openPdf')"
-                      :disabled="changing || editorOpen || cancelDialogVisible || unavailableFiles.isUnavailable(row.id)"
+                      :disabled="changing || editorOpen || cancelDialogVisible || resultUnavailable(row as HostDocumentPreviewTaskResponse)"
                       v-on="{ click: row.pdf }"
                     />
                   </PermissionGate>
@@ -707,7 +763,7 @@ function toProblem(
                     data-testid="document-preview-task-cancel" :data-task-id="row.id" :disabled="changing || editorOpen"
                     v-on="{ click: row.cancel }">{{ t('common.cancel') }}</ElButton>
                 </ArtTableActionGroup>
-                <p v-if="unavailableFiles.isUnavailable(row.id)" class="document-preview-tasks-view__result-status" data-testid="document-result-unavailable" role="status">{{ t('dataOutput.resultUnavailable') }}</p>
+                <p v-if="resultUnavailable(row as HostDocumentPreviewTaskResponse)" class="document-preview-tasks-view__result-status" data-testid="document-result-unavailable" role="status">{{ t(resultAvailability(row as HostDocumentPreviewTaskResponse) === 'released' ? 'dataOutput.released' : 'dataOutput.resultUnavailable') }}</p>
                 <ElButton v-if="canRegenerate(row as HostDocumentPreviewTaskResponse)" data-testid="document-preview-task-regenerate" :disabled="changing || editorOpen || cancelDialogVisible" v-on="{ click: row.regenerate }">{{ t('documentPreviewTasks.regenerate') }}</ElButton>
               </template>
             </el-table-column>
@@ -745,7 +801,7 @@ function toProblem(
           <ElDescriptionsItem :label="t('documentPreviewTasks.documentItemId')">{{ selectedTask.documentItemId }}</ElDescriptionsItem>
           <ElDescriptionsItem :label="t('documentPreviewTasks.status')">{{ statusLabel(selectedTask.statusKey) }}</ElDescriptionsItem>
           <ElDescriptionsItem v-if="selectedTask.statusKey === 'succeeded' && canRead()" :label="t('dataOutput.resultAvailability')">
-            <span role="status" data-testid="document-preview-result-availability">{{ t(unavailableFiles.availabilityMessageKey(selectedTask.id, selectedTask.outputAvailabilityKey)) }}</span>
+            <span role="status" data-testid="document-preview-result-availability">{{ t(unavailableFiles.availabilityMessageKey(selectedTask.id.toLowerCase(), resultAvailability(selectedTask))) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="t('documentPreviewTasks.provider')">{{ selectedTask.providerKey }}</ElDescriptionsItem>
           <ElDescriptionsItem :label="t('documentPreviewTasks.createdAtUtc')">{{ selectedTask.createdAtUtc }}</ElDescriptionsItem>
@@ -753,7 +809,7 @@ function toProblem(
         </ElDescriptions>
         <template v-if="selectedTask">
           <ElButton v-if="selectedTask.statusKey === 'succeeded'" data-testid="document-preview-detail-open-pdf"
-            :disabled="detailLoading || changing || editorOpen || cancelDialogVisible || unavailableFiles.isUnavailable(selectedTask.id, selectedTask.outputAvailabilityKey)"
+            :disabled="detailLoading || changing || editorOpen || cancelDialogVisible || resultUnavailable(selectedTask)"
              v-on="{ click: detailControls.pdf }">{{ t('documentPreviewTasks.openPdf') }}</ElButton>
           <ElButton v-if="canRegenerate(selectedTask)" data-testid="document-preview-detail-regenerate" :disabled="changing || detailLoading || editorOpen || cancelDialogVisible" v-on="{ click: detailControls.regenerate }">{{ t('documentPreviewTasks.regenerate') }}</ElButton>
           <ElButton v-if="retryEligible(selectedTask)" data-testid="document-preview-detail-retry" :disabled="changing || detailLoading || editorOpen || cancelDialogVisible || retryBlocked(selectedTask)" v-on="{ click: detailControls.retry }">{{ t('documentPreviewTasks.retryTask') }}</ElButton>
@@ -795,6 +851,8 @@ function toProblem(
     <ElDialog v-if="cancelConfirmation && cancelHandlers" :key="cancelSequence" :model-value="true"
       :title="t('documentPreviewTasks.cancelConfirmTitle')" width="min(480px, 100vw)" :close-on-click-modal="false"
       v-on="{ 'update:modelValue': cancelHandlers.update }">
+      <p class="document-preview-identity">{{ cancelConfirmation.documentTitle }}</p>
+      <p>{{ lookupText('taskId') }} <code class="document-preview-identity" translate="no">{{ cancelConfirmation.id }}</code></p>
       <p>{{ t('documentPreviewTasks.cancelConfirmDescription') }}</p>
       <template #footer>
         <ElButton data-testid="document-preview-cancel-dismiss" v-on="{ click: cancelHandlers.dismiss }">{{ t('common.cancel') }}</ElButton>
@@ -808,6 +866,11 @@ function toProblem(
 .document-preview-tasks-view {
   flex: 1;
   min-height: 0;
+}
+
+[data-testid="document-preview-receipt"] {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .document-preview-tasks-view :deep(.art-table-card) {
@@ -842,7 +905,10 @@ function toProblem(
 .document-preview-lookup__controls :deep(.el-input) { flex: 1 1 240px; max-width: 520px; }
 .document-preview-identity { overflow-wrap: anywhere; }
 .document-preview-status-filter { width: 200px; }
+.document-preview-tasks-view__mobile-state { display: none; }
 @media (max-width: 640px) {
+  .document-preview-tasks-view__mobile-state { display: block; overflow-wrap: anywhere; }
+  .document-preview-tasks-view :deep(.art-table-card .el-card__body) { overflow-y: auto; }
   .document-module-inline-query :deep(.el-form-item) { display: flex; flex-wrap: wrap; max-width: 100%; margin-right: 0; }
   .document-module-inline-query :deep(.el-form-item__content) { min-width: 0; max-width: 100%; }
   .document-preview-tasks-view__filter { max-width: 100%; margin-right: 0; }

@@ -1,5 +1,23 @@
 import { defineConfig } from '@playwright/test';
 
+const legacyPort = Number(process.env.FULLNET_PARITY_LEGACY_PORT ?? 15173);
+const bffPort = Number(process.env.FULLNET_PARITY_BFF_PORT ?? 15178);
+if (legacyPort === bffPort || [legacyPort, bffPort].some(port => !Number.isInteger(port) || port < 1 || port > 65535)) {
+  throw new Error('两种认证模式需要不同的有效端口。');
+}
+
+// 认证模式在 Vite 启动时确定。两类邀请旅程各用独立端口，避免同一页面混用两种会话协议。
+function adminServer(port, mode) {
+  return {
+    command: `pnpm --dir ../../.. --filter @fullnet/admin exec vite --host 127.0.0.1 --port ${port} --logLevel error`,
+    url: `http://127.0.0.1:${port}`,
+    env: { VITE_REALTIME_ENABLED: 'false', VITE_IDENTITY_AUTH_MODE: mode },
+    reuseExistingServer: !process.env.CI,
+    stdout: process.env.PLAYWRIGHT_WEBSERVER_LOGS === '1' ? 'pipe' : 'ignore',
+    stderr: 'pipe'
+  };
+}
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -18,19 +36,12 @@ export default defineConfig({
     channel: process.env.GITHUB_ACTIONS ? undefined : 'msedge',
     trace: 'retain-on-failure'
   },
-  webServer: {
-    command: 'pnpm --dir ../../.. --filter @fullnet/admin exec vite --host 127.0.0.1 --port 15173 --logLevel error',
-    url: 'http://127.0.0.1:15173',
-    env: { VITE_REALTIME_ENABLED: 'false' },
-    reuseExistingServer: !process.env.CI,
-    stdout: process.env.PLAYWRIGHT_WEBSERVER_LOGS === '1' ? 'pipe' : 'ignore',
-    stderr: process.env.PLAYWRIGHT_WEBSERVER_LOGS === '1' ? 'pipe' : 'pipe'
-  },
+  webServer: [adminServer(legacyPort, 'legacy'), adminServer(bffPort, 'oidc-center')],
   projects: [
     {
       name: 'vue-admin',
       metadata: { clientKind: 'vue' },
-      use: { baseURL: 'http://127.0.0.1:15173' }
+      use: { baseURL: `http://127.0.0.1:${legacyPort}` }
     }
   ]
 });

@@ -17,6 +17,8 @@ import {
   updateWorkflowDefinitionDraft
 } from '../api/workflow-definitions';
 import { listWorkflowForms } from '../api/workflow-forms';
+import { workflowDefinition as definition, workflowDefinitionVersion, workflowStartForm, workflowDefinitionCatalog } from '../test/workflow-definition-fixtures';
+import { workflowForm } from '../test/workflow-form-fixtures';
 import WorkflowDefinitionsView from './WorkflowDefinitionsView.vue';
 
 vi.mock('../api/workflow-runtime', () => ({
@@ -40,37 +42,7 @@ vi.mock('../api/workflow-starter-selections', () => ({
   listWorkflowStarterSelectionCandidates: vi.fn()
 }));
 
-const definition = {
-  businessTitleTemplate: null,
-  id: '01912345-6789-7abc-8def-0123456789ab',
-  definitionKey: 'purchase.approval', statusKey: 'active',
-  draft: {
-    schemaVersion: 1,
-    nodes: [
-      { nodeKey: 'start', nodeTypeKey: 'start', nodeSchemaVersion: 1, config: { nextNodeKeys: ['approval'] } },
-      { nodeKey: 'approval', nodeTypeKey: 'human.approval', nodeSchemaVersion: 1, config: { nextNodeKeys: ['end'] } },
-      { nodeKey: 'end', nodeTypeKey: 'end', nodeSchemaVersion: 1, config: { nextNodeKeys: [] } }
-    ]
-  },
-  draftRevision: 2,
-  latestPublishedVersionId: '01912345-6789-7abc-8def-0123456789ac',
-  version: 2,
-  createdAtUtc: '2026-08-30T00:00:00Z',
-  updatedAtUtc: null
-};
-
-const version = {
-  businessTitleTemplate: null,
-  id: definition.latestPublishedVersionId,
-  definitionId: definition.id,
-  formVersionId: '01912345-6789-7abc-8def-0123456789ad',
-  versionNumber: 1,
-  schemaVersion: 1,
-  canonicalJson: '{}',
-  contentHash: 'hash',
-  publishedById: '01912345-6789-7abc-8def-0123456789ae',
-  publishedAtUtc: '2026-08-30T00:00:00Z'
-};
+const version = workflowDefinitionVersion();
 
 function mountWithPermissions(
   permissions: string[],
@@ -79,13 +51,14 @@ function mountWithPermissions(
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = {
-    id: '01912345-6789-7abc-8def-0123456789af',
+    id: version.publishedById,
     username: 'starter',
     displayName: '发起人',
     tenantId: '01912345-6789-7abc-8def-0123456789a1',
     actorScope: 'tenant',
-    scope: 'tenant',
+    scope: 'tenant:0191234567897abc8def0123456789a1',
     isSuperAdministrator: false,
     passwordChangeRequired: false,
     permissions,
@@ -96,7 +69,10 @@ function mountWithPermissions(
   return mount(WorkflowDefinitionsView, {
     global: {
       plugins: [pinia],
-      stubs: { WorkflowVue3Designer: designerStub }
+      stubs: {
+        WorkflowVue3Designer: designerStub,
+        ElDialog: { props: ['modelValue'], template: '<div v-if="modelValue"><slot /><slot name="footer" /></div>' }
+      }
     }
   });
 }
@@ -113,58 +89,12 @@ describe('WorkflowDefinitionsView', () => {
   beforeEach(() => {
     vi.mocked(listWorkflowDefinitions).mockReset().mockResolvedValue([definition]);
     vi.mocked(listWorkflowDefinitionVersions).mockReset().mockResolvedValue([version]);
-    vi.mocked(getWorkflowStartForm).mockReset().mockResolvedValue({
-      version: {
-        id: version.formVersionId,
-        formDefinitionId: definition.id,
-        versionNumber: 1,
-        schemaVersion: 1,
-        adapterVersion: 1,
-        componentCatalogVersion: 1,
-        formSchemaJson: '{}',
-        webRenderSchemaJson: '{}',
-        contentHash: 'form-hash',
-        publishedById: version.publishedById,
-        publishedAtUtc: version.publishedAtUtc
-      },
-      schema: {
-        schemaVersion: 1,
-        adapterVersion: 1,
-        sections: [{
-          sectionKey: 'request',
-          fields: [{
-            fieldKey: 'summary',
-            fieldTypeKey: 'text',
-            required: true,
-            constraints: {}
-          }]
-        }]
-      }
-    });
+    vi.mocked(getWorkflowStartForm).mockReset().mockResolvedValue(workflowStartForm);
     vi.mocked(startWorkflowInstance).mockReset();
     vi.mocked(createWorkflowDefinition).mockReset();
     vi.mocked(getWorkflowDefinition).mockReset().mockResolvedValue(definition);
-    vi.mocked(getWorkflowNodeTypeCatalog).mockReset().mockResolvedValue({
-      catalogVersion: 1,
-      definitionSchemaVersion: 1,
-      nodeTypes: ['start', 'human.approval', 'notify.cc', 'gateway.exclusive', 'end'].map(nodeTypeKey => ({
-        nodeTypeKey,
-        nodeSchemaVersion: 1,
-        designable: true,
-        publishable: !['notify.cc', 'gateway.exclusive'].includes(nodeTypeKey),
-        executable: !['notify.cc', 'gateway.exclusive'].includes(nodeTypeKey),
-        supportsFieldPolicies: nodeTypeKey === 'human.approval'
-      }))
-    });
-    vi.mocked(listWorkflowForms).mockReset().mockResolvedValue([{
-      id: '01912345-6789-7abc-8def-0123456789a4',
-      formKey: 'purchase.form', statusKey: 'active', version: 1,
-      draft: { schemaVersion: 1, adapterVersion: 1, sections: [] },
-      draftRevision: 1,
-      latestPublishedVersionId: version.formVersionId,
-      createdAtUtc: version.publishedAtUtc,
-      updatedAtUtc: null
-    }]);
+    vi.mocked(getWorkflowNodeTypeCatalog).mockReset().mockResolvedValue(workflowDefinitionCatalog);
+    vi.mocked(listWorkflowForms).mockReset().mockResolvedValue([{ ...workflowForm, latestPublishedVersionId: version.formVersionId }]);
     vi.mocked(updateWorkflowDefinitionDraft).mockReset().mockResolvedValue({ ...definition, draftRevision: 3 });
     vi.mocked(publishWorkflowDefinition).mockReset().mockResolvedValue(version);
   });
@@ -205,7 +135,7 @@ describe('WorkflowDefinitionsView', () => {
     });
     const wrapper = mountWithPermissions([
       'workflow.definitions.read',
-      'workflow.instances.start'
+      'workflow.forms.read', 'workflow.instances.start'
     ]);
     await flushPromises();
     await wrapper.get('[data-testid="workflow-definition-versions"]').trigger('click');
@@ -218,13 +148,14 @@ describe('WorkflowDefinitionsView', () => {
     await wrapper.get('[data-testid="workflow-start-submit"]').trigger('click');
     await flushPromises();
 
+    await vi.waitFor(() => expect(startWorkflowInstance).toHaveBeenCalledOnce());
     expect(startWorkflowInstance).toHaveBeenCalledWith(
       version.id,
       'purchase',
       'PO-001',
       { summary: '采购审批' },
       expect.any(String),
-      undefined,
+      expect.any(AbortSignal),
       {}
     );
   });
@@ -243,27 +174,39 @@ describe('WorkflowDefinitionsView', () => {
     expect(wrapper.find('[data-testid="workflow-vue3-designer-stub"]').exists()).toBe(true);
     await wrapper.get('[data-testid="workflow-definition-save"]').trigger('click');
     await flushPromises();
-    expect(updateWorkflowDefinitionDraft).toHaveBeenCalledWith(definition.id, 2, definition.draft, '');
+    expect(updateWorkflowDefinitionDraft).toHaveBeenCalledWith(definition.id, 2, definition.draft, '', expect.any(AbortSignal));
 
     await wrapper.get('[data-testid="workflow-definition-publish"]').trigger('click');
     await flushPromises();
-    expect(publishWorkflowDefinition).toHaveBeenCalledWith(definition.id, 3, version.formVersionId);
+    expect(publishWorkflowDefinition).toHaveBeenCalledWith(definition.id, 3, version.formVersionId, expect.any(AbortSignal));
   });
 
   it('未知提交结果保留同一启动键，修改输入后使用新键', async () => {
     vi.mocked(startWorkflowInstance).mockRejectedValue(new TypeError('network unavailable'));
-    const wrapper = mountWithPermissions(['workflow.definitions.read', 'workflow.instances.start']);
+    const wrapper = mountWithPermissions(['workflow.definitions.read', 'workflow.forms.read', 'workflow.instances.start']);
     try {
       await flushPromises(); await wrapper.get('[data-testid="workflow-definition-versions"]').trigger('click'); await flushPromises();
       await wrapper.get('[data-testid="workflow-definition-start"]').trigger('click'); await flushPromises();
       await wrapper.get('[data-testid="workflow-business-type"]').setValue('purchase');
+      const unlock = async (count: number) => {
+        await vi.waitFor(() => expect(wrapper.find('[data-testid="workflow-start-recover"]').exists()).toBe(true));
+        expect(wrapper.get('[data-testid="workflow-start-submit"]').attributes('disabled')).toBeDefined();
+        await wrapper.get('[data-testid="workflow-start-recover"]').trigger('click');
+        await wrapper.get('[data-testid="workflow-recovery-confirm"]').trigger('click');
+        await flushPromises();
+        expect(startWorkflowInstance).toHaveBeenCalledTimes(count);
+      };
       await wrapper.get('[data-testid="workflow-business-id"]').setValue('PO-retry');
       await wrapper.get('[data-field-key="summary"] input').setValue('采购审批');
       await wrapper.get('[data-testid="workflow-start-submit"]').trigger('click'); await flushPromises();
+      await unlock(1);
       await wrapper.get('[data-testid="workflow-start-submit"]').trigger('click'); await flushPromises();
+      await vi.waitFor(() => expect(startWorkflowInstance).toHaveBeenCalledTimes(2));
       expect(vi.mocked(startWorkflowInstance).mock.calls[0]?.[4]).toBe(vi.mocked(startWorkflowInstance).mock.calls[1]?.[4]);
+      await unlock(2);
       await wrapper.get('[data-field-key="summary"] input').setValue('新的申请');
       await wrapper.get('[data-testid="workflow-start-submit"]').trigger('click'); await flushPromises();
+      await vi.waitFor(() => expect(startWorkflowInstance).toHaveBeenCalledTimes(3));
       expect(vi.mocked(startWorkflowInstance).mock.calls[2]?.[4]).not.toBe(vi.mocked(startWorkflowInstance).mock.calls[1]?.[4]);
     } finally { wrapper.unmount(); }
   });
@@ -272,7 +215,7 @@ describe('WorkflowDefinitionsView', () => {
     let resolve!: (value: Awaited<ReturnType<typeof getWorkflowStartForm>>) => void;
     const form = await getWorkflowStartForm(version.formVersionId);
     vi.mocked(getWorkflowStartForm).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
-    const wrapper = mountWithPermissions(['workflow.definitions.read', 'workflow.instances.start']);
+    const wrapper = mountWithPermissions(['workflow.definitions.read', 'workflow.forms.read', 'workflow.instances.start']);
     try {
       await flushPromises(); await wrapper.get('[data-testid="workflow-definition-versions"]').trigger('click'); await flushPromises();
       await wrapper.get('[data-testid="workflow-definition-start"]').trigger('click'); await flushPromises();
@@ -298,6 +241,19 @@ describe('WorkflowDefinitionsView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('client.workflow_designer_not_ready');
   });
 
+  it('只有模拟权限可读取表单并打开只读设计器，不能保存或发布', async () => {
+    const wrapper = mountWithPermissions(['workflow.definitions.read', 'workflow.definitions.simulate', 'workflow.forms.read']);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="workflow-definition-simulate"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('[data-testid="workflow-simulation-open"]').exists()).toBe(true);
+      expect(wrapper.getComponent(WorkflowVue3DesignerStub).vm.$attrs.disabled).toBe(true);
+      expect(wrapper.find('[data-testid="workflow-definition-save"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="workflow-definition-publish"]').exists()).toBe(false);
+    } finally { wrapper.unmount(); }
+  });
+
   it('仅有定义编辑权限时不读取表单目录且仍可打开设计器', async () => {
     const wrapper = mountWithPermissions([
       'workflow.definitions.read',
@@ -313,8 +269,8 @@ describe('WorkflowDefinitionsView', () => {
   });
 
   it('发布成功后的权威状态刷新失败时转成稳定 ProblemDetails', async () => {
-    vi.mocked(getWorkflowDefinition)
-      .mockResolvedValueOnce(definition)
+    vi.mocked(listWorkflowDefinitions)
+      .mockResolvedValueOnce([definition])
       .mockRejectedValueOnce(new Error('client.workflow_definition_refresh_failed'));
     const wrapper = mountWithPermissions([
       'workflow.definitions.read',
@@ -329,6 +285,7 @@ describe('WorkflowDefinitionsView', () => {
     await flushPromises();
 
     expect(publishWorkflowDefinition).toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="workflow-definition-receipt"]').text()).toContain('发布流程定义');
     expect(wrapper.get('[role="alert"]').text()).toContain('client.workflow_failed');
   });
 });

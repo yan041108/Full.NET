@@ -1,4 +1,5 @@
 export interface CreateHostDocumentShareRequest {
+  requestKey: string;
   documentId: string;
   validDays: number;
   password?: string | null;
@@ -75,6 +76,7 @@ function shareResponseHasForbiddenCredentialFields(value: Record<string, unknown
 export function isCreateHostDocumentShareRequest(value: unknown): value is CreateHostDocumentShareRequest {
   return isRecord(value)
     && isGuid(value.documentId)
+    && isGuid(value.requestKey) && value.requestKey !== '00000000-0000-0000-0000-000000000000'
     && Number.isInteger(value.validDays)
     && (value.password === undefined || isNullableString(value.password))
     && (value.maxAccessCount === undefined || value.maxAccessCount === null || Number.isInteger(value.maxAccessCount));

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => '01900000-0000-7000-8000-' + String(n).padStart(12, '0');
 const [baseId, docId, versionId, sourceId] = [1, 2, 3, 4].map(id), now = '2026-10-28T00:00:00Z';
@@ -23,7 +24,7 @@ async function setup(page) {
     revisions.unshift({ receipt, blocks: structuredClone(blocks) }); return receipt;
   }
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'edit-fixture', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'edit-fixture', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: id(20), username: 'editor', displayName: '校对编辑', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     sessionId: id(21), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false, permissions: ['identity.navigation.read', 'ai.knowledge_bases.read',
       'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.versions_read', 'ai.knowledge_corrections.read', 'ai.knowledge_corrections.edit', 'ai.knowledge_corrections.restore'] }));
@@ -62,7 +63,7 @@ async function setup(page) {
   });
   await page.route(root + '/source', route => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(original) }));
   page.on('request', request => { if (/\/(?:index|publications|embeddings)(?:\/|\?|$)/.test(new URL(request.url()).pathname)) forbidden++; });
-  await page.goto('/ai/knowledge-documents'); await page.getByTestId('knowledge-base-select').click(); await page.getByRole('option', { name: '编辑验收库', exact: true }).click();
+  await page.goto('/#/ai/knowledge-documents'); await page.getByTestId('knowledge-base-select').click(); await page.getByRole('option', { name: '编辑验收库', exact: true }).click();
   await page.getByTestId('knowledge-versions').click(); await page.getByTestId('knowledge-correction').click();
   return { conflict: () => { conflict = true; }, writes: () => writes, forbidden: () => forbidden };
 }

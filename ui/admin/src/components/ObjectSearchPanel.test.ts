@@ -48,6 +48,37 @@ describe('分组对象搜索', () => {
     expect(load).toHaveBeenLastCalledWith('Find', 2, expect.any(AbortSignal)); await wrapper.get('[data-search-object]').trigger('click'); await flushPromises();
     expect(router.currentRoute.value.name).toBe('objects'); expect(router.currentRoute.value.query).toEqual({ requestId: id });
   });
+  it.each(['请求失败', '超时', '响应页码不符'])('下一页%s后只重试失败页，再向前翻页也能重试', async failure => {
+    const first = { ...result(), items: Array.from({ length: 5 }, (_, index) => ({
+      id: id.slice(0, -1) + index, title: 'First ' + index, number: null })), hasMore: true };
+    const load = vi.fn().mockResolvedValueOnce(first);
+    if (failure === '请求失败') load.mockRejectedValueOnce(new Error('offline'));
+    else if (failure === '超时') load.mockImplementationOnce(() => new Promise(() => {}));
+    else load.mockResolvedValueOnce(first);
+    load.mockResolvedValueOnce(result('Second', 2)).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(first);
+    const other = vi.fn().mockResolvedValue(result('Other'));
+    const { wrapper } = await render([source('one', load), source('two', other)]);
+    await start();
+    const group = wrapper.get('[data-search-source="one"]');
+    const click = async (label: string) => {
+      await group.findAll('button').find(button => button.text() === label)!.trigger('click');
+      await flushPromises();
+    };
+    await click('下一页');
+    if (failure === '超时') await vi.advanceTimersByTimeAsync(8000);
+    expect(group.find('[data-search-object]').exists()).toBe(false);
+    expect(group.text()).toContain('暂时不可用');
+    await click('重试读取');
+    expect(load).toHaveBeenLastCalledWith('Find', 2, expect.any(AbortSignal));
+    expect(group.text()).toContain('Second');
+    await click('上一页');
+    expect(group.text()).toContain('第 1 页');
+    await click('重试读取');
+    expect(load.mock.calls.map(call => call[1])).toEqual([1, 2, 2, 1, 1]);
+    expect(group.text()).toContain('First 0');
+    expect(other).toHaveBeenCalledOnce();
+  });
+
   it('切换作用域、关闭或撤销来源立即清空并取消，不接受旧上下文结果', async () => {
     let resolve!: (value: ObjectSearchPage) => void; const load = vi.fn().mockImplementation(() => new Promise<ObjectSearchPage>(done => { resolve = done; }));
     const { wrapper } = await render([source('one', load)]); await start(); const signal = load.mock.calls[0]![2] as AbortSignal;

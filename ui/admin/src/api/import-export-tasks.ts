@@ -20,6 +20,7 @@ import {
   type StaticImportSchemaDefinition
 } from '@fullnet/client-contracts';
 import { http } from './http';
+import { matchesImportColumns } from './import-profiles';
 
 /** 下载当前静态 Schema 的真实 XLSX 模板，复用统一认证与二进制请求边界。 */
 export async function downloadStaticImportTemplate(schemaKey: string, worksheetKey: string, signal?: AbortSignal): Promise<Blob> {
@@ -104,6 +105,7 @@ export async function createImportExportTask(
   // 服务端创建入口只去除首尾空白，Schema/工作表机器键仍按精确大小写匹配。
   if (value.id === '00000000-0000-0000-0000-000000000000' || value.schemaKey !== trimImportKey(schemaKey) || value.worksheetKey !== trimImportKey(worksheetKey))
     throw new Error('client.invalid_import_export_task_identity');
+  if (!matchesImportColumns(columnMapping, value.columnMappings)) throw new Error('client.invalid_import_export_task_mapping');
   return value;
 }
 
@@ -134,13 +136,10 @@ export async function retryImportExportTask(
   return readTaskResult(value, taskId);
 }
 
-/** 在安全检查点取消任务；返回值继续校验任务身份和完整结构。 */
-
 /** 取消携带详情版本；服务端只停止原上传者尚未领取的工作，不回滚已经写入的业务行。 */
 export async function cancelImportExportTask(taskId: string, version: number, signal?: AbortSignal): Promise<ImportExportTaskDetailResponse> {
-  const value = await importExportCancelImportTask(http, { taskId, body: { version } }, signal);
-  if (!isImportExportTaskDetailResponse(value) || value.id.toLowerCase() !== taskId.toLowerCase()
-    || value.statusKey !== 'canceled' || value.version < version) throw new Error('client.invalid_import_export_task');
+  const value = readTaskResult(await importExportCancelImportTask(http, { taskId, body: { version } }, signal), taskId);
+  if (value.statusKey !== 'canceled' || value.version < version) throw new Error('client.invalid_import_export_task');
   return value;
 }
 

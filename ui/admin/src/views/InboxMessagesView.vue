@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import NotificationWorkbench from '../components/NotificationWorkbench.vue';
 import { EditPen, Message, Promotion } from '@element-plus/icons-vue';
@@ -10,7 +10,8 @@ import {
   ElDrawer,
   ElIcon,
   ElInput,
-  ElMessage,
+  ElForm,
+  ElFormItem,
   ElMessageBox,
   ElOption,
   ElPagination,
@@ -25,10 +26,12 @@ import type {
   InboxMessage,
   SentInboxMessage
 } from '@fullnet/client-contracts';
-import { isFullNetProblemDetails } from '@fullnet/client-contracts';
+import { isFullNetProblemDetails, isGuid } from '@fullnet/client-contracts';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
-import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
+import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
+import { showProblem, showSuccess } from '../feedback/fullNetMessage';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -39,9 +42,12 @@ import {
   markAllInboxMessagesRead,
   markInboxMessageRead,
   sendHostInboxMessage,
+  sendTenantInboxMessage,
   archiveInboxMessages
 } from '../api/inbox-messages';
 import { listHostUsers } from '../api/users';
+import { listTenantMembers } from '../api/tenant-members';
+import { notificationUser } from '../notifications/access';
 import { useNotificationsRealtime } from '../notifications/realtime';
 
 defineOptions({ name: 'InboxMessagesView' });
@@ -63,8 +69,8 @@ const selectedMessages = ref<InboxMessage[]>([]);
 const archived = ref(false);
 const sceneFilter = ref('');
 const { t } = useAdminI18n();
-const pagedItems = ref<InboxMessage[]>([]);
-const sentItems = ref<SentInboxMessage[]>([]);
+const pagedItems = shallowRef<InboxMessage[]>([]);
+const sentItems = shallowRef<SentInboxMessage[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
@@ -72,19 +78,24 @@ const unreadCount = ref(0);
 const recipientUserIds = ref<string[]>([]);
 const title = ref('');
 const content = ref('');
-const hostUserOptions = ref<HostUser[]>([]);
+type RecipientOption = Pick<HostUser, 'id' | 'username' | 'displayName'>;
+const hostUserOptions = ref<RecipientOption[]>([]);
 const hostUsersLoading = ref(false);
+const nextRecipientPage = ref<number | null>(1);
 const loading = ref(false);
 const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ title: '', status: '' });
 const detailOpen = ref(false);
-const detailRecord = ref<InboxDetailRecord | null>(null);
+const detailRecord = shallowRef<InboxDetailRecord | null>(null);
 const detailTitle = computed(() => detailRecord.value?.message.title ?? t('inboxMessages.detailTitle'));
-const canSend = computed(() => session.can('notifications.inbox.send'));
-const canMarkRead = computed(() => session.can('notifications.inbox.mark_read'));
-const canMarkAllRead = computed(() => session.can('notifications.inbox.mark_all_read'));
+const canRead = computed(() => !!notificationUser(session) && session.can('notifications.inbox.read'));
+const canSend = computed(() => canRead.value && session.can('notifications.inbox.send'));
+const canChooseRecipients = computed(() => canSend.value && session.can(
+  session.currentUser?.tenantId ? 'identity.tenant_members.read' : 'identity.users.read'
+));
+const uncertainId = ref('');
 const notificationsRealtime = useNotificationsRealtime();
 const activePane = ref<InboxPane>('inbox');
 const showInboxPane = computed(() => activePane.value === 'inbox');
@@ -106,9 +117,8 @@ const {
   tableBorder,
   tableHeaderBackground,
   tableHeaderCellStyle,
-  updateTableHeight,
-  watchLoading
-} = useArtCrudTableLayout();
+  syncTableLayout
+} = useArtPagedTableInCard(loading);
 
 const searchItems = computed<ArtSearchBarItem[]>(() => {
   const items: ArtSearchBarItem[] = [
@@ -133,168 +143,213 @@ const searchItems = computed<ArtSearchBarItem[]>(() => {
   return items;
 });
 
-watchLoading(loading);
+const readyToSend = computed(() => showComposePane.value && canChooseRecipients.value && !changing.value
+  && !uncertainId.value && recipientUserIds.value.length > 0
+  && recipientUserIds.value.every(id => hostUserLabelById.value.has(id))
+  && !!title.value.trim() && !!content.value.trim());
 
-watch([page, pageSize], () => {
-  if (activePane.value !== 'compose') {
-    void load();
-  }
-});
-
-watch(activePane, () => {
-  page.value = 1;
-  if (activePane.value !== 'compose') {
-    void load();
-  }
-});
-
-onMounted(() => {
-  void load();
-  if (canSend.value) {
-    void ensureHostUserOptions();
-  }
-});
-
-watch(notificationsRealtime.inboxRevision, () => {
-  void load();
-});
+const scope = useAuthorizedViewScope(session, resetView, load);
+let listRequest: ReturnType<typeof scope.begin>;
+let reloadRequested = false;
+let lastReadReceipt: InboxMessage | undefined;
+watch(() => session.switching, switching => {
+  scope.invalidate();
+  if (!switching) void load();
+}, { flush: 'sync' });
+watch(notificationsRealtime.inboxRevision, () => { void load(); });
 
 function rowIndex(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1;
 }
 
-function hostUserLabel(user: HostUser): string {
+function hostUserLabel(user: RecipientOption): string {
   return `${user.displayName} (${user.username})`;
 }
 
-function openCompose(): void {
-  activePane.value = 'compose';
-  void ensureHostUserOptions();
+function clearDetail(): void {
+  lastReadReceipt = undefined;
+  detailOpen.value = false;
+  detailRecord.value = null;
 }
 
-function openInbox(): void {
-  activePane.value = 'inbox';
+function resetList(): void {
+  listRequest?.cancel();
+  listRequest = undefined;
+  reloadRequested = false;
+  loading.value = false;
+  selectedMessages.value = [];
+  pagedItems.value = [];
+  sentItems.value = [];
+  total.value = 0;
+  clearDetail();
+  page.value = 1;
+  searchForm.value = {};
+  appliedFilters.value = { title: '', status: '' };
+  sceneFilter.value = '';
+  problem.value = undefined;
 }
 
-function openSent(): void {
-  activePane.value = 'sent';
-  void ensureHostUserOptions();
+function switchPane(pane: InboxPane, showArchived = false): void {
+  if (changing.value || !canRead.value || (pane !== 'inbox' && !canSend.value)) return;
+  if (activePane.value === pane && archived.value === showArchived) return;
+  resetList();
+  activePane.value = pane;
+  archived.value = showArchived;
+  if (pane !== 'inbox') void ensureHostUserOptions();
+  if (pane !== 'compose') void load();
 }
 
 function recipientLabel(recipientUserId: string): string {
   return hostUserLabelById.value.get(recipientUserId) ?? recipientUserId;
 }
 
+function currentRow(row: InboxMessage): boolean {
+  return canRead.value && showInboxPane.value && pagedItems.value.includes(toRaw(row));
+}
+
 function openInboxDetail(row: InboxMessage): void {
-  detailRecord.value = { mode: 'inbox', message: row };
+  if (!currentRow(row)) return;
+  detailRecord.value = { mode: 'inbox', message: toRaw(row) };
   detailOpen.value = true;
 }
 
-async function archiveMessages(ids: string[], batch: boolean): Promise<void> {
-  if (changing.value || !session.can(batch ? 'notifications.inbox.archive_batch' : 'notifications.inbox.archive')) return;
-  changing.value = true;
-  try {
-    unreadCount.value = (await archiveInboxMessages(ids, batch)).unreadCount;
-    selectedMessages.value = [];
-    detailOpen.value = false;
-    await load();
-  } catch (error) { problem.value = toProblem(error, 'inboxMessages.loadFailed'); }
-  finally { changing.value = false; }
+function openSentDetail(row: SentInboxMessage): void {
+  if (!showSentPane.value || !sentItems.value.includes(toRaw(row))) return;
+  detailRecord.value = { mode: 'sent', message: toRaw(row) };
+  detailOpen.value = true;
 }
 
 function openResource(message: InboxMessage): void {
   const link = message.deepLink;
-  if (!link || message.revokedAtUtc) return;
+  if (!link || message.revokedAtUtc || !currentRow(message) || !detailOpen.value
+    || detailRecord.value?.message !== message) return;
   const todo = link.resourceTypeKey === 'workflow_todo';
   if (!session.can(todo ? 'workflow.todos.read' : 'workflow.instances.read')) return;
   void router.push({ name: todo ? 'workflow-todos' : 'workflow-instances', query: { resourceId: link.resourceId } });
 }
 
-function openSentDetail(row: SentInboxMessage): void {
-  detailRecord.value = { mode: 'sent', message: row };
-  detailOpen.value = true;
-}
-
-async function markReadFromDetail(): Promise<void> {
-  if (detailRecord.value?.mode !== 'inbox' || detailRecord.value.message.status === 'read') {
-    return;
-  }
-
-  await markRead(detailRecord.value.message);
-  const updated = pagedItems.value.find(item => item.id === detailRecord.value!.message.id);
-  if (updated && detailRecord.value?.mode === 'inbox') {
-    detailRecord.value = { mode: 'inbox', message: updated };
-  }
+function clearDraft(): void {
+  recipientUserIds.value = [];
+  uncertainId.value = '';
+  title.value = '';
+  content.value = '';
 }
 
 function discardCompose(): void {
-  recipientUserIds.value = [];
-  title.value = '';
-  content.value = '';
-  activePane.value = 'inbox';
+  if (changing.value || !showComposePane.value) return;
+  clearDraft();
+  switchPane('inbox');
 }
 
-async function ensureHostUserOptions(): Promise<void> {
-  if (hostUsersLoading.value || hostUserOptions.value.length > 0) {
+function resolveDelivery(delivered: boolean): void {
+  if (!showComposePane.value || !uncertainId.value || changing.value) return;
+  if (delivered) recipientUserIds.value = recipientUserIds.value.filter(id => id !== uncertainId.value);
+  uncertainId.value = '';
+}
+
+async function ensureHostUserOptions(loadMore = false): Promise<void> {
+  const pageNumber = nextRecipientPage.value;
+  const user = session.currentUser;
+  if (!user || !canChooseRecipients.value || hostUsersLoading.value || !pageNumber || (!loadMore && pageNumber !== 1)) {
     return;
   }
+  const request = scope.begin(user.tenantId ? 'identity.tenant_members.read' : 'identity.users.read');
+  if (!request) return;
   hostUsersLoading.value = true;
   try {
-    const result = await listHostUsers(1, 200);
-    hostUserOptions.value = result.items.filter(user => user.isActive);
+    let options: RecipientOption[];
+    let hasMore: boolean;
+    if (user.tenantId) {
+      const result = await listTenantMembers({ page: pageNumber, pageSize: 100, status: 'Active' }, request.signal);
+      hasMore = result.page * result.pageSize < result.total;
+      options = result.items.filter(member => member.tenantId === user.tenantId && member.status === 'Active')
+        .map(member => ({ id: member.userId, username: member.username, displayName: member.displayName }));
+    } else {
+      const result = await listHostUsers(pageNumber, 200, request.signal);
+      hasMore = result.page * result.pageSize < result.total;
+      options = result.items.filter(item => item.isActive);
+    }
+    if (!request.current() || !canChooseRecipients.value) return;
+    const unique = new Map(hostUserOptions.value.map(option => [option.id, option]));
+    for (const option of options) if (isGuid(option.id)) unique.set(option.id, option);
+    hostUserOptions.value = [...unique.values()];
+    nextRecipientPage.value = hasMore ? pageNumber + 1 : null;
+  } catch (error) {
+    if (request.current()) showProblem(error, t('inboxMessages.loadFailed'));
   } finally {
-    hostUsersLoading.value = false;
+    if (request.current()) hostUsersLoading.value = false;
+    request.finish();
   }
 }
 
-let loadingTask: Promise<void> | undefined;
-let reloadRequested = false;
-let loadVersion = 0;
-let disposed = false;
-onUnmounted(() => { disposed = true; loadVersion += 1; reloadRequested = false; });
+function resetView(): void {
+  resetList();
+  clearDraft();
+  changing.value = false;
+  hostUsersLoading.value = false;
+  nextRecipientPage.value = 1;
+  hostUserOptions.value = [];
+  archived.value = false;
+  activePane.value = 'inbox';
+  unreadCount.value = 0;
+  pageSize.value = 20;
+}
 
+/** 同一轮只保留一次后续刷新，切换身份或文件夹无需等待旧请求结束。 */
 async function load(): Promise<void> {
-  if (disposed || activePane.value === 'compose') return;
-  loadVersion += 1;
-  reloadRequested = true;
-  if (loadingTask) return loadingTask;
-  loadingTask = drainReloads();
-  try { await loadingTask; }
-  finally {
-    loadingTask = undefined;
-    if (reloadRequested && !disposed) void load();
+  if (!canRead.value || activePane.value === 'compose') return;
+  if (listRequest) {
+    reloadRequested = true;
+    return;
   }
-}
-
-/** 一个请求组执行期间只保留一次后续刷新，实时提示不能扩大并发。 */
-async function drainReloads(): Promise<void> {
+  const request = scope.begin('notifications.inbox.read');
+  if (!request) return;
+  listRequest = request;
   loading.value = true;
   try {
-    while (reloadRequested && !disposed) {
+    do {
       reloadRequested = false;
-      const version = loadVersion;
-      const pane = activePane.value;
-      const request = { page: page.value, pageSize: pageSize.value, ...appliedFilters.value };
-      if (pane === 'compose') continue;
+      const query = { page: page.value, pageSize: pageSize.value, title: appliedFilters.value.title };
       try {
-        const unread = await getInboxUnreadCount();
-        if (pane === 'sent' && !canSend.value) continue;
-        const result = pane === 'sent'
-          ? { pane: 'sent' as const, page: await listSentInboxMessages({ page: request.page, pageSize: request.pageSize, title: request.title }) }
-          : { pane: 'received' as const, page: await listInboxMessages({ ...request, archived: archived.value, sceneKey: sceneFilter.value }) };
-        // 旧页面/筛选结果不得覆盖较新的刷新要求。
-        if (disposed || version !== loadVersion) continue;
+        const unread = await getInboxUnreadCount(request.signal);
+        if (!request.current()) return;
+        if (reloadRequested) continue;
+        if (showSentPane.value) {
+          const result = await listSentInboxMessages(query, request.signal);
+          if (!request.current()) return;
+          if (reloadRequested) continue;
+          sentItems.value = result.items;
+          total.value = result.total;
+          const message = result.items.find(item => item.id === detailRecord.value?.message.id);
+          if (message) detailRecord.value = { mode: 'sent', message };
+          else clearDetail();
+        } else {
+          const result = await listInboxMessages({ ...query, status: appliedFilters.value.status,
+            archived: archived.value, sceneKey: sceneFilter.value }, request.signal);
+          if (!request.current()) return;
+          if (reloadRequested) continue;
+          selectedMessages.value = [];
+          pagedItems.value = result.items;
+          total.value = result.total;
+          const message = result.items.find(item => item.id === detailRecord.value?.message.id);
+          if (message) detailRecord.value = { mode: 'inbox', message };
+          else if (!lastReadReceipt || detailRecord.value?.message !== lastReadReceipt) clearDetail();
+          lastReadReceipt = undefined;
+        }
         problem.value = undefined;
         unreadCount.value = unread.unreadCount;
-        if (result.pane === 'sent') sentItems.value = result.page.items;
-        else pagedItems.value = result.page.items;
-        total.value = result.page.total;
-        await nextTick(updateTableHeight);
-      } catch (error: unknown) {
-        if (!disposed && version === loadVersion) problem.value = toProblem(error);
+      } catch (error) {
+        if (request.current() && !reloadRequested) problem.value = toProblem(error);
       }
+    } while (reloadRequested && request.current());
+  } finally {
+    if (request.current()) {
+      listRequest = undefined;
+      loading.value = false;
+      void syncTableLayout();
     }
-  } finally { loading.value = false; }
+    request.finish();
+  }
 }
 
 function handleSearch(params: Record<string, string | undefined>): void {
@@ -313,83 +368,117 @@ function resetSearch(): void {
 }
 
 async function send(): Promise<void> {
+  const user = session.currentUser;
+  if (!user || !readyToSend.value) return;
   const recipients = [...new Set(recipientUserIds.value)];
-  if (
-    changing.value
-    || !canSend.value
-    || recipients.length === 0
-    || !title.value.trim()
-    || !content.value.trim()
-  ) {
-    return;
-  }
-
-  try {
-    await ElMessageBox.confirm(
-      t('inboxMessages.confirmSend', { count: recipients.length }),
-      t('inboxMessages.send'),
-      {
-        type: 'warning',
-        confirmButtonText: t('inboxMessages.send'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-  } catch {
-    return;
-  }
-
-  changing.value = true;
-  problem.value = undefined;
   const normalizedTitle = title.value.trim();
   const normalizedContent = content.value.trim();
+  const request = scope.begin('notifications.inbox.send');
+  if (!request) return;
+  changing.value = true;
   try {
-    for (const recipientUserId of recipients) {
-      await sendHostInboxMessage(recipientUserId, normalizedTitle, normalizedContent);
+    try {
+      await ElMessageBox.confirm(t('inboxMessages.confirmSend', { count: recipients.length }), t('inboxMessages.send'), {
+        type: 'warning', confirmButtonText: t('inboxMessages.send'), cancelButtonText: t('users.cancel')
+      });
+    } catch {
+      return;
     }
-    recipientUserIds.value = [];
-    title.value = '';
-    content.value = '';
-    ElMessage.success(t('inboxMessages.sendSuccess'));
-    activePane.value = 'inbox';
-    page.value = 1;
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'inboxMessages.operationFailed');
+
+    const sendMessage = user.tenantId ? sendTenantInboxMessage : sendHostInboxMessage;
+    const receipts = new Set<string>();
+    for (const id of recipients) {
+      if (!request.current() || !canChooseRecipients.value || !hostUserLabelById.value.has(id)) return;
+      try {
+        const receipt = await sendMessage(id, normalizedTitle, normalizedContent, request.signal);
+        if (!request.current()) return;
+        if (!isGuid(receipt.id) || receipts.has(receipt.id) || receipt.createdByUserId !== user.id
+          || receipt.title !== normalizedTitle || receipt.content !== normalizedContent
+          || receipt.status !== 'unread' || receipt.readAtUtc !== null) {
+          throw new Error('client.invalid_inbox_receipt');
+        }
+        receipts.add(receipt.id);
+        recipientUserIds.value = recipientUserIds.value.filter(value => value !== id);
+      } catch (error) {
+        if (!request.current()) return;
+        // 断线可能发生在提交后，先让用户核对已发送记录，避免直接重发。
+        if (isFullNetProblemDetails(error) && error.status >= 400 && error.status < 500 && error.status !== 408) {
+          showProblem(error, t('inboxMessages.operationFailed'));
+        } else {
+          uncertainId.value = id;
+          showProblem(error, t('inboxMessages.operationFailed'));
+        }
+        return;
+      }
+    }
+    if (recipients.includes(user.id)) void notificationsRealtime.refreshUnreadCount();
+    clearDraft();
+    showSuccess(t('inboxMessages.sendSuccess'));
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
+  switchPane('inbox');
+}
+
+async function changeInbox(permission: string, action: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  if (changing.value || loading.value || !canRead.value || !showInboxPane.value || archived.value) return;
+  const request = scope.begin(permission);
+  if (!request) return;
+  changing.value = true;
+  try {
+    await action(request.signal);
+    if (!request.current()) return;
+    void notificationsRealtime.refreshUnreadCount();
+    await load();
+  } catch (error) {
+    if (request.current()) showProblem(error, t('inboxMessages.operationFailed'));
+  } finally {
+    if (request.current()) changing.value = false;
+    request.finish();
+  }
+}
+
+async function archiveMessages(rows: InboxMessage[], batch: boolean): Promise<void> {
+  if (!rows.length || rows.length > 100 || rows.some(row => !currentRow(row) || row.archivedAtUtc)) return;
+  const ids = [...new Set(rows.map(row => row.id))];
+  await changeInbox(batch ? 'notifications.inbox.archive_batch' : 'notifications.inbox.archive', async signal => {
+    const result = await archiveInboxMessages(ids, batch, signal);
+    if (signal.aborted) return;
+    unreadCount.value = result.unreadCount;
+    selectedMessages.value = [];
+    pagedItems.value = pagedItems.value.filter(row => !ids.includes(row.id));
+    clearDetail();
+    if (!pagedItems.value.length && page.value > 1) page.value--;
+    showSuccess(t('inboxMessages.archiveSuccess'));
+  });
 }
 
 async function markRead(item: InboxMessage): Promise<void> {
-  if (changing.value || item.status === 'read' || !canMarkRead.value) {
-    return;
-  }
-  changing.value = true;
-  try {
-    await markInboxMessageRead(item.id);
-    ElMessage.success(t('inboxMessages.markReadSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'inboxMessages.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  if (!currentRow(item) || item.status !== 'unread' || item.archivedAtUtc || item.revokedAtUtc) return;
+  await changeInbox('notifications.inbox.mark_read', async signal => {
+    const updated = await markInboxMessageRead(item.id, signal);
+    if (signal.aborted) return;
+    if (updated.id !== item.id || updated.status !== 'read' || !updated.readAtUtc || updated.revokedAtUtc || updated.archivedAtUtc) {
+      throw new Error('client.invalid_inbox_read_receipt');
+    }
+    // 仅看未读时刷新会移除该行。已撤回或被新查询替换的详情不能被旧回执覆盖。
+    if (detailOpen.value && detailRecord.value?.message === item) {
+      lastReadReceipt = updated;
+      detailRecord.value = { mode: 'inbox', message: updated };
+    }
+    showSuccess(t('inboxMessages.markReadSuccess'));
+  });
 }
 
 async function markAllRead(): Promise<void> {
-  if (changing.value || unreadCount.value === 0 || !canMarkAllRead.value) {
-    return;
-  }
-  changing.value = true;
-  try {
-    await markAllInboxMessagesRead();
-    ElMessage.success(t('inboxMessages.markAllReadSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'inboxMessages.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  if (unreadCount.value <= 0) return;
+  await changeInbox('notifications.inbox.mark_all_read', async signal => {
+    const result = await markAllInboxMessagesRead(signal);
+    if (signal.aborted) return;
+    unreadCount.value = result.unreadCount;
+    showSuccess(t('inboxMessages.markAllReadSuccess'));
+  });
 }
 
 function statusLabel(status: InboxMessage['status']): string {
@@ -398,19 +487,16 @@ function statusLabel(status: InboxMessage['status']): string {
     : t('inboxMessages.statusUnread');
 }
 
-function toProblem(
-  error: unknown,
-  fallbackKey: 'inboxMessages.loadFailed' | 'inboxMessages.operationFailed' = 'inboxMessages.loadFailed'
-): FullNetProblemDetails {
+function toProblem(error: unknown): FullNetProblemDetails {
   return isFullNetProblemDetails(error)
     ? error
-    : { status: 500, code: 'client.inbox_message_failed', title: t(fallbackKey) };
+    : { status: 500, code: 'client.inbox_message_failed', title: t('inboxMessages.loadFailed') };
 }
 </script>
 
 <template>
   <section class="inbox-messages-view art-page-stack art-full-height" :aria-busy="loading">
-    <NotificationWorkbench />
+    <NotificationWorkbench v-if="canRead" />
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('inboxMessages.title') }}</h1>
 
     <div v-if="problem" class="art-inline-alert" role="alert">
@@ -419,14 +505,14 @@ function toProblem(
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
     </div>
 
-    <div class="inbox-mailbox">
-      <aside class="inbox-mailbox__sidebar" aria-label="inbox navigation">
+    <div v-if="canRead" class="inbox-mailbox">
+      <aside class="inbox-mailbox__sidebar" :aria-label="t('inboxMessages.folders')">
         <PermissionGate code="notifications.inbox.send">
           <el-button
             type="primary"
             class="inbox-mailbox__compose-btn"
             data-testid="inbox-messages-nav-compose"
-            @click="openCompose"
+            :disabled="changing" @click="switchPane('compose')"
           >
             <el-icon><EditPen /></el-icon>
             {{ t('inboxMessages.navCompose') }}
@@ -440,7 +526,7 @@ function toProblem(
             class="inbox-mailbox__nav-item"
             :class="{ 'is-active': showInboxPane }"
             data-testid="inbox-messages-nav-inbox"
-            @click="openInbox"
+            :disabled="changing" @click="switchPane('inbox')"
           >
             <span class="inbox-mailbox__nav-item-main">
               <el-icon><Message /></el-icon>
@@ -459,7 +545,7 @@ function toProblem(
               class="inbox-mailbox__nav-item"
               :class="{ 'is-active': showSentPane }"
               data-testid="inbox-messages-nav-sent"
-              @click="openSent"
+              :disabled="changing" @click="switchPane('sent')"
             >
               <span class="inbox-mailbox__nav-item-main">
                 <el-icon><Promotion /></el-icon>
@@ -486,7 +572,7 @@ function toProblem(
                 type="primary"
                 data-testid="inbox-messages-send"
                 :loading="changing"
-                :disabled="recipientUserIds.length === 0 || !title.trim() || !content.trim()"
+                :disabled="!readyToSend"
                 @click="send"
               >
                 {{ t('inboxMessages.send') }}
@@ -494,17 +580,22 @@ function toProblem(
             </div>
           </header>
 
-          <form class="inbox-compose__form" @submit.prevent="send">
-            <label class="inbox-compose__field">
-              <span>{{ t('inboxMessages.recipientUsers') }}</span>
+          <el-form class="inbox-compose__form" label-position="top" @submit.prevent="send">
+            <div v-if="uncertainId" role="alert" class="inbox-compose__notice">
+              <p>{{ t('inboxMessages.checkDelivery', { recipient: recipientLabel(uncertainId) }) }}</p>
+              <el-button data-testid="inbox-delivered" @click="resolveDelivery(true)">{{ t('inboxMessages.removeDelivered') }}</el-button>
+              <el-button data-testid="inbox-pending" @click="resolveDelivery(false)">{{ t('inboxMessages.keepPending') }}</el-button>
+            </div>
+            <el-form-item class="inbox-compose__field" required :label="t('inboxMessages.recipientUsers')">
               <el-select
                 v-model="recipientUserIds"
+                :disabled="changing || !!uncertainId || !canChooseRecipients"
                 multiple
                 filterable
                 collapse-tags
                 collapse-tags-tooltip
                 :loading="hostUsersLoading"
-                :placeholder="t('inboxMessages.recipientUsersPlaceholder')"
+                :placeholder="t(canChooseRecipients ? 'inboxMessages.recipientUsersPlaceholder' : 'inboxMessages.directoryRequired')"
                 data-testid="inbox-messages-recipient"
               >
                 <el-option
@@ -514,23 +605,27 @@ function toProblem(
                   :value="user.id"
                 />
               </el-select>
-            </label>
-            <label class="inbox-compose__field">
-              <span>{{ t('inboxMessages.fieldTitle') }}</span>
-              <el-input v-model="title" maxlength="200" data-testid="inbox-messages-title" />
-            </label>
-            <label class="inbox-compose__field inbox-compose__field--grow">
-              <span>{{ t('inboxMessages.fieldContent') }}</span>
+            </el-form-item>
+            <el-button
+              v-if="canChooseRecipients && nextRecipientPage && !hostUsersLoading"
+              text :disabled="changing" data-testid="inbox-messages-more-recipients"
+              @click="ensureHostUserOptions(true)"
+            >{{ t(nextRecipientPage === 1 ? 'inboxMessages.retryRecipients' : 'inboxMessages.moreRecipients') }}</el-button>
+            <el-form-item class="inbox-compose__field" required :label="t('inboxMessages.fieldTitle')">
+              <el-input v-model="title" :disabled="changing || !!uncertainId" maxlength="200" data-testid="inbox-messages-title" />
+            </el-form-item>
+            <el-form-item class="inbox-compose__field inbox-compose__field--grow" required :label="t('inboxMessages.fieldContent')">
               <el-input
                 v-model="content"
+                :disabled="changing || !!uncertainId"
                 type="textarea"
                 :rows="12"
                 maxlength="4000"
                 resize="none"
                 data-testid="inbox-messages-content"
               />
-            </label>
-          </form>
+            </el-form-item>
+          </el-form>
         </div>
 
         <div v-if="showInboxPane" class="inbox-inbox-pane">
@@ -559,25 +654,25 @@ function toProblem(
               >
                 <template #left>
                   <h2 data-testid="inbox-messages-list-title">
-                    {{ t('inboxMessages.navInbox') }}
-                    <span class="inbox-inbox-pane__count">({{ unreadCount }})</span>
+                    {{ t(archived ? 'inboxMessages.archived' : 'inboxMessages.navInbox') }}
+                    <span v-if="!archived" class="inbox-inbox-pane__count">({{ unreadCount }})</span>
                   </h2>
-                  <PermissionGate code="notifications.inbox.mark_all_read">
+                  <PermissionGate v-if="!archived" code="notifications.inbox.mark_all_read">
                     <el-button
                       plain
                       data-testid="inbox-messages-mark-all-read"
-                      :disabled="changing || unreadCount === 0"
+                      :disabled="changing || loading || unreadCount === 0"
                       @click="markAllRead"
                     >
                       {{ t('inboxMessages.markAllRead') }}
                     </el-button>
                   </PermissionGate>
-                  <PermissionGate code="notifications.inbox.archive_batch">
-                    <el-button data-testid="inbox-messages-archive-batch" :disabled="changing || selectedMessages.length === 0" @click="archiveMessages(selectedMessages.map(m => m.id), true)">
+                  <PermissionGate v-if="!archived" code="notifications.inbox.archive_batch">
+                    <el-button data-testid="inbox-messages-archive-batch" :disabled="changing || loading || selectedMessages.length === 0" @click="archiveMessages(selectedMessages, true)">
                       {{ t('inboxMessages.archiveBatch') }}
                     </el-button>
                   </PermissionGate>
-                  <el-button @click="archived = !archived; page = 1; load()">{{ t(archived ? 'inboxMessages.navInbox' : 'inboxMessages.archived') }}</el-button>
+                  <el-button data-testid="inbox-toggle-archive" :disabled="changing" @click="switchPane('inbox', !archived)">{{ t(archived ? 'inboxMessages.navInbox' : 'inboxMessages.archived') }}</el-button>
                   <el-input v-model="sceneFilter" :placeholder="t('inboxMessages.sceneFilter')" clearable @change="page = 1; load()" />
                 </template>
               </ArtTableHeader>
@@ -597,7 +692,7 @@ function toProblem(
                   @row-click="openInboxDetail"
                   @selection-change="selectedMessages = $event"
                 >
-                  <el-table-column v-if="session.can('notifications.inbox.archive_batch')" type="selection" width="48" />
+                  <el-table-column v-if="!archived && session.can('notifications.inbox.archive_batch')" type="selection" width="48" />
                   <el-table-column :label="t('users.columnIndex')" width="72" align="center">
                     <template #default="{ $index }">{{ rowIndex($index) }}</template>
                   </el-table-column>
@@ -625,9 +720,9 @@ function toProblem(
 
                   <el-table-column :label="t('inboxMessages.createdAt')" min-width="180" prop="createdAtUtc" />
 
-                  <el-table-column :label="t('users.columnActions')" width="120" fixed="right" align="center">
+                  <el-table-column :label="t('users.columnActions')" width="190" fixed="right" align="center">
                     <template #default="{ row }">
-                      <PermissionGate v-if="row.status === 'unread' && !row.revokedAtUtc" code="notifications.inbox.mark_read">
+                      <PermissionGate v-if="!archived && !row.archivedAtUtc && row.status === 'unread' && !row.revokedAtUtc" code="notifications.inbox.mark_read">
                         <el-button
                           plain
                           size="small"
@@ -638,8 +733,8 @@ function toProblem(
                           {{ t('inboxMessages.markRead') }}
                         </el-button>
                       </PermissionGate>
-                      <PermissionGate v-if="!row.archivedAtUtc" code="notifications.inbox.archive">
-                        <el-button data-testid="inbox-messages-archive" :disabled="changing" @click.stop="archiveMessages([row.id], false)">{{ t('inboxMessages.archive') }}</el-button>
+                      <PermissionGate v-if="!archived && !row.archivedAtUtc" code="notifications.inbox.archive">
+                        <el-button data-testid="inbox-messages-archive" :disabled="changing" @click.stop="archiveMessages([row as InboxMessage], false)">{{ t('inboxMessages.archive') }}</el-button>
                       </PermissionGate>
                     </template>
                   </el-table-column>
@@ -648,7 +743,7 @@ function toProblem(
                 </el-table>
 
                 <div class="art-table__pagination center custom-pagination">
-                  <el-pagination
+                  <el-pagination class="art-table-pagination" @change="load()"
                     v-model:current-page="page"
                     v-model:page-size="pageSize"
                     :total="total"
@@ -745,7 +840,7 @@ function toProblem(
                 </el-table>
 
                 <div class="art-table__pagination center custom-pagination">
-                  <el-pagination
+                  <el-pagination class="art-table-pagination" @change="load()"
                     v-model:current-page="page"
                     v-model:page-size="pageSize"
                     :total="total"
@@ -764,7 +859,7 @@ function toProblem(
     <el-drawer
       v-model="detailOpen"
       :title="detailTitle"
-      size="480px"
+      size="min(480px, 100vw)"
       data-testid="inbox-messages-detail-drawer"
     >
       <template v-if="detailRecord">
@@ -803,17 +898,17 @@ function toProblem(
         </dl>
         <div v-if="detailRecord.mode === 'inbox'" class="inbox-message-detail__actions">
           <p v-if="detailRecord.message.revokedAtUtc">{{ t('inboxMessages.revoked') }}</p>
-          <el-button v-if="detailRecord.message.deepLink && !detailRecord.message.revokedAtUtc && session.can(detailRecord.message.deepLink.resourceTypeKey === 'workflow_todo' ? 'workflow.todos.read' : 'workflow.instances.read')"
+          <el-button v-if="detailRecord.message.deepLink && currentRow(detailRecord.message) && !detailRecord.message.revokedAtUtc && session.can(detailRecord.message.deepLink.resourceTypeKey === 'workflow_todo' ? 'workflow.todos.read' : 'workflow.instances.read')"
             @click="openResource(detailRecord.message)">{{ t('inboxMessages.openResource') }}</el-button>
           <PermissionGate
-            v-if="detailRecord.message.status === 'unread' && !detailRecord.message.revokedAtUtc"
+            v-if="!archived && !detailRecord.message.archivedAtUtc && detailRecord.message.status === 'unread' && !detailRecord.message.revokedAtUtc"
             code="notifications.inbox.mark_read"
           >
             <el-button
               type="primary"
               data-testid="inbox-messages-detail-mark-read"
               :disabled="changing"
-              @click="markReadFromDetail"
+              @click="markRead(detailRecord.message)"
             >
               {{ t('inboxMessages.markRead') }}
             </el-button>
@@ -999,9 +1094,15 @@ function toProblem(
 }
 
 .inbox-compose__field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  margin: 0;
+}
+
+.inbox-compose__notice {
+  overflow-wrap: anywhere;
+}
+
+.inbox-compose__notice .el-button {
+  margin: 4px;
 }
 
 .inbox-compose__field--grow {
@@ -1030,5 +1131,16 @@ function toProblem(
   flex-direction: column;
   min-height: 0;
   padding: 0;
+}
+
+@media (max-width: 760px) {
+  .inbox-mailbox { flex-direction: column; overflow: auto; }
+  .inbox-mailbox__sidebar, .inbox-mailbox__nav { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .inbox-mailbox__sidebar { flex: none; padding: 8px; border-right: 0; }
+  .inbox-mailbox__section-label { display: none; }
+  .inbox-mailbox__compose-btn { width: auto; }
+  .inbox-mailbox__main { min-height: 480px; }
+  .inbox-compose__header { flex-wrap: wrap; padding: 8px; }
+  .inbox-compose__form { padding: 12px; }
 }
 </style>

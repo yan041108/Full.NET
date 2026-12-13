@@ -94,6 +94,8 @@ test('UI：企业微信渠道 Profile 与投递/偏好页冒烟（清单 60，Vu
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 
   await clickMainNavLink(page, /通知偏好/, '通知');
+  await expect(page.locator('[data-channel="inbox"]')).toBeVisible();
+  await clickMainNavLink(page, /收件端点/, '通知');
   await expect(page.getByTestId('notification-preferences-endpoint-list')).toBeVisible();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

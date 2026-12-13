@@ -138,8 +138,8 @@ onActivated(() => { if (inactive) { inactive = false; void loadOAuthProviders();
           <h2 id="login-oidc-title" class="art-login-form__title">{{ t('auth.title') }}</h2>
           <p class="art-login-form__subtitle">{{ t('auth.oidcCenterSubtitle') }}</p>
           <div v-if="problem" class="art-inline-alert" role="alert" aria-live="assertive">
-            <strong translate="no">{{ problem.code }}</strong>
-            <span>{{ problemTitle }}</span>
+            <strong>{{ problemTitle }}</strong>
+            <code translate="no">{{ problem.code }}</code>
             <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
           </div>
           <el-button
@@ -168,6 +168,7 @@ onActivated(() => { if (inactive) { inactive = false; void loadOAuthProviders();
               id="login-username"
               v-model.trim="username"
               name="username"
+              required
               autocomplete="username"
               spellcheck="false"
               maxlength="128"
@@ -182,19 +183,19 @@ onActivated(() => { if (inactive) { inactive = false; void loadOAuthProviders();
               id="login-password"
               v-model="password"
               name="password"
+              required
               type="password"
               autocomplete="current-password"
               maxlength="1024"
               :disabled="submitting"
               show-password
               :placeholder="t('auth.passwordPlaceholder')"
-              @keyup.enter="submit"
             />
           </div>
 
           <div v-if="problem" class="art-inline-alert" role="alert" aria-live="assertive">
-            <strong translate="no">{{ problem.code }}</strong>
-            <span>{{ problemTitle }}</span>
+            <strong>{{ problemTitle }}</strong>
+            <code translate="no">{{ problem.code }}</code>
             <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
           </div>
 

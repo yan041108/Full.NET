@@ -24,6 +24,13 @@ Worker 使用相同静态模块清单和 `FullNetHostProfile.Worker`。应用 Mi
 
 `integration-target.json` 是开发者主动执行生成器时的接入目标，执行该接入会修改目标组合根；它不表示官方预设默认启用示例。
 
+## 访问与验证
+
+主单和明细都要求租户上下文。Host 管理员须先进入目标租户，未进入时不显示企业申请菜单，直接访问业务接口返回 403。进入租户后，仍需满足对应操作权限及数据范围。
+
+- 在 SQL Server 和 MySQL 上运行 `Enterprise_security_matrix_preserves_scope_ownership_and_concurrent_version`，验证 Host 拒绝、租户数据范围及版本冲突。
+- 通过 [Real_browser_application_crud_with_sql_server](../../tests/Full.NET.IntegrationTests/Browser/EnterpriseRequestFoundationBrowserUiTests.cs) 启动显式装配样板的隔离应用，验证 Host 导航裁剪及租户草稿增删改查。此入口负责准备组织、当前用户和应用地址，不能直接对官方宿主运行 `enterprise-request.spec.mjs`。
+
 ## 快速开始
 
 ```bash
@@ -47,6 +54,8 @@ dotnet run --project src/Tools/Full.NET.CodeGeneration.Cli -- plan-module-integr
 头单与明细 Schema 均启用 `entityCapabilities.hasMutationPolicy`。应用自有的 `Features/DraftMutations` 实现并注册生成的强类型策略；重新生成覆盖 `.g.cs` 时业务规则仍保留。普通创建仅允许草稿，提交后禁止主单更新/删除、明细新增/更新/删除及聚合更新，明细不能改挂父单。明细写入与提交操作通过同一主单行锁串行化；状态由提交及 Workflow 结果回写推进。策略在本模块命令事务内执行，不以 UI 隐藏替代服务端约束。
 
 页面“创建主从单据”一次保存主单和最多 128 行明细；“主从明细”按权限提供查看/草稿编辑。聚合读取和更新同时要求明细读取权限，写入使用独立主单创建/更新权限；未开放独立明细 HTTP 路由。数量最多四位小数，单价/金额最多两位，客户端保留十进制字符串与 Int64 字符串版本；不在浏览器用浮点数计算权威业务金额。冲突后保留本地输入，关闭重开获取最新快照。
+
+没有明细的草稿允许手填总额。有明细时，单独编辑主单必须保持总额与现有明细合计一致。整单创建或编辑时，[领域校验](src/Full.NET.Modules.EnterpriseRequest/Features/EnterpriseRequestManagementDomain.cs)按本次保存后的有效明细验算总额。合计不符返回 400 和 `totalAmount` 字段错误，主单、明细和版本一起回滚，修正后可用原版本重试。
 
 基础主单“创建/编辑”弹窗关闭、切换企业或会话时清空输入；旧保存和关闭回调不能操作后来打开的弹窗。关闭正在保存的弹窗只取消网络等待，不能证明服务端回滚。此时以及操作返回未知结果时，当前页面保留原操作类型、申请编号与编辑目标 ID，并阻止新的基础主单操作；先刷新列表或通过原业务入口核对，再明确确认“已核对原操作结果”。确认只解锁，不重发请求，也不代替服务器查询或保证原操作未发生。标记按操作者、会话与企业隔离；页面内提示不能替代业务记录核对。
 

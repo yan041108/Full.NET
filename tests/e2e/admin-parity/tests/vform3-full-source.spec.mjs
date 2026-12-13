@@ -71,7 +71,7 @@ test('VForm 3 原版全部字段与内置扩展：设计、属性、预览及源
   await frame.getByRole('button', { name: '预览', exact: true }).click();
   const dialog = frame.locator('.el-dialog').filter({ has: frame.locator('.render-form') });
   await expect(dialog.locator('.render-form')).toBeVisible();
-  await expect(dialog.locator('.ql-editor')).toHaveCount(1);
+  await expect(dialog.locator('.fn-rich-editor [role="textbox"]')).toHaveCount(1);
   await expect(dialog.locator('.el-upload')).toHaveCount(2);
   await expect(dialog.locator('.el-cascader')).toHaveCount(1);
   await expect(dialog.locator('.el-alert').getByText(alertSchema.options.title, { exact: true })).toBeVisible();
@@ -145,10 +145,15 @@ test('VForm 3 富文本 HTML 边界：保留正常格式并清理恶意事件属
   const rich = structuredClone(advancedFields.find(field => field.type === 'rich-editor'));
   rich.id = 'rich'; rich.options.name = 'rich'; rich.options.label = '富文本';
   await rpc(page, 'render', { json: { widgetList: [rich], formConfig: getDefaultFormConfig() }, data: { rich: '<p><strong>保留格式</strong><img src="/vform3/missing.png" onerror="window.__xss=1"></p>' } });
-  await expect(frame.locator('.ql-editor strong')).toHaveText('保留格式');
-  expect(await frame.locator('.ql-editor').innerHTML()).not.toContain('onerror');
+  const editor = frame.locator('.fn-rich-editor [role="textbox"]');
+  await expect(editor.locator('strong')).toHaveText('保留格式');
+  expect(await editor.innerHTML()).not.toContain('onerror');
   expect(await frame.locator('body').evaluate(() => window.__xss)).toBeUndefined();
   expect((await rpc(page, 'getFormData')).rich).not.toContain('onerror');
+  await editor.press('End');
+  await editor.pressSequentially(' edited');
+  await editor.press('Tab');
+  expect((await rpc(page, 'getFormData')).rich).toContain(' edited');
 });
 
 test('VForm 3 布局、导入导出与拖拽：表格、标签页、卡片和栅格保持结构', async ({ page }) => {

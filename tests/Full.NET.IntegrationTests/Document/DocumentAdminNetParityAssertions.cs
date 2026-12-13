@@ -139,7 +139,7 @@ internal static class DocumentAdminNetParityAssertions
                        HttpMethod.Post,
                        SharesPath,
                        readerToken,
-                       new CreateHostDocumentShareRequest(documentId, ValidDays: 7)),
+                       new CreateHostDocumentShareRequest(documentId, ValidDays: 7) { RequestKey = Guid.CreateVersion7() }),
                    cancellationToken))
         {
             Assert.AreEqual(HttpStatusCode.Forbidden, createShareResponse.StatusCode);
@@ -204,7 +204,7 @@ internal static class DocumentAdminNetParityAssertions
                        HttpMethod.Post,
                        SharesPath,
                        token,
-                       new CreateHostDocumentShareRequest(documentId, ValidDays: 3)),
+                       new CreateHostDocumentShareRequest(documentId, ValidDays: 3) { RequestKey = Guid.CreateVersion7() }),
                    cancellationToken))
         {
             Assert.AreEqual(HttpStatusCode.Created, createResponse.StatusCode);

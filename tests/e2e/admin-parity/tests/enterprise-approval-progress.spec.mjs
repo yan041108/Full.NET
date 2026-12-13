@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
@@ -25,7 +26,7 @@ for (const { locale, width, height } of [
     await page.setViewportSize({ width, height });
     await page.addInitScript(value => localStorage.setItem('fullnet.admin.locale', value), locale);
     await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-    await page.route('**/api/v1/auth/refresh', route => json(route,
+    await mockAuthenticatedRefresh(page, route => json(route,
       { accessToken: 'fixture-access', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
     await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: '夹具',
       tenantId: id, actorScope: `tenant:${id.replaceAll('-', '')}`, scope: `tenant:${id.replaceAll('-', '')}`,
@@ -45,6 +46,14 @@ for (const { locale, width, height } of [
     await expect(dialog.locator('.approval-progress').first().locator('dd').first()).toHaveText(locale === 'zh-CN' ? '已通过' : 'Approved');
     await expect(dialog.getByTestId('notification-persisted')).toHaveText('1');
     await expect(dialog).toBeVisible();
+    const content = dialog.getByRole('region', { name: label, exact: true });
+    const body = dialog.locator('.el-dialog__body');
+    await content.focus();
+    await expect(content).toBeFocused();
+    await content.press('Home');
+    await expect.poll(() => body.evaluate(element => element.scrollTop)).toBe(0);
+    await content.press('PageDown');
+    await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     // 内容超过视口时通过真实滚轮到达页脚，不能以 Playwright 自动滚入掩盖不可用的容器。
     await page.mouse.move(width / 2, height / 2);
     await page.mouse.wheel(0, 2500);

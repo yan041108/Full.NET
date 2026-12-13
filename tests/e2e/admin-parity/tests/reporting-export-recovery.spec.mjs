@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 test.use({ viewport: { width: Number(process.env.FULLNET_ADMIN_PARITY_VIEWPORT_WIDTH ?? 1440), height: 1000 } });
@@ -13,7 +14,7 @@ const json = (route, body) => route.fulfill({ status: 200, contentType: 'applica
 async function boot(page, rows = [task]) {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: '查看者', tenantId: id,
     actorScope: `tenant:${id.replaceAll('-', '')}`, scope: `tenant:${id.replaceAll('-', '')}`, isSuperAdministrator: false,
     passwordChangeRequired: false, permissions: ['reporting.export_tasks.read', 'reporting.export_tasks.create', 'reporting.export_tasks.cancel', 'reporting.published_definitions.read'],

@@ -1,4 +1,4 @@
-import { isRecord, isInteger, type PagedResult } from '@fullnet/client-contracts';
+import { isGuid, isRecord, type PagedResult } from '@fullnet/client-contracts';
 import {
   documentHostAddItemVersion,
   documentHostItempublish,
@@ -26,15 +26,19 @@ import {
 } from '@fullnet/client-contracts';
 import { http } from './http';
 import { openContentBlob } from '../utils/openContentBlob';
+import { matchesUploadedVersion, matchesVersionChange } from './document-version-state';
+import { canChangeDocumentStatus, matchesDocumentStatusChange, type DocumentStatusAction } from '../guards/document-status';
 
 // 同一文件对象的失败重试保留操作身份，重新选择文件会获得新的身份。
 const uploadKeys = new WeakMap<File, Map<string, string>>();
-function uploadRequestKey(itemId: string, file: File): string {
+function uploadRequest(itemId: string, file: File) {
   let keys = uploadKeys.get(file);
   if (!keys) { keys = new Map(); uploadKeys.set(file, keys); }
-  let key = keys.get(itemId);
-  if (!key) { key = crypto.randomUUID(); keys.set(itemId, key); }
-  return key;
+  const id = itemId.toLowerCase();
+  const previous = keys.get(id);
+  const requestKey = previous ?? crypto.randomUUID();
+  keys.set(id, requestKey);
+  return { requestKey, retry: previous !== undefined };
 }
 
 export interface ListDocumentItemsOptions {
@@ -149,13 +153,16 @@ export async function uploadDocumentVersion(
   file: File,
   signal?: AbortSignal
 ): Promise<HostDocumentItemResponse> {
+  if (!isGuid(itemId) || itemId === '00000000-0000-0000-0000-000000000000' || file.size === 0)
+    throw new Error('client.invalid_document_upload');
+  const { requestKey, retry } = uploadRequest(itemId, file);
   const value = await documentHostUploadItemVersion(
     http,
-    { itemId, file, requestKey: uploadRequestKey(itemId, file) },
-    signal
+    { itemId, file, requestKey },
+    signal, { retryUnauthorized: false }
   );
-  if (!isHostDocumentItemResponse(value)) {
-    throw new Error('client.invalid_document_item');
+  if (!isHostDocumentItemResponse(value) || !matchesUploadedVersion(value, itemId, file, retry)) {
+    throw new Error('client.invalid_document_upload_receipt');
   }
   return value;
 }
@@ -174,7 +181,13 @@ export async function listDocumentVersions(
   signal?: AbortSignal, page = 1, pageSize = 20
 ): Promise<PagedResult<HostDocumentVersionResponse>> {
   const value = await documentHostListItemVersions(http, { itemId, page, pageSize }, signal);
-  if (!isRecord(value) || !isHostDocumentVersionList(value.items) || !isInteger(value.page) || !isInteger(value.pageSize) || typeof value.total !== 'number') {
+  const emptyId = '00000000-0000-0000-0000-000000000000';
+  if (!isRecord(value) || !isHostDocumentVersionList(value.items) || value.page !== page || value.pageSize !== pageSize
+    || !Number.isSafeInteger(value.total) || value.total < 0 || value.items.length > pageSize
+    || value.items.length > Math.max(0, value.total - (page - 1) * pageSize)
+    || value.items.some(row => row.id === emptyId || row.fileId === emptyId || row.versionNumber < 1)
+    || new Set(value.items.map(row => row.id.toLowerCase())).size !== value.items.length
+    || new Set(value.items.map(row => row.versionNumber)).size !== value.items.length) {
     throw new Error('client.invalid_document_version_list');
   }
   return value as unknown as PagedResult<HostDocumentVersionResponse>;
@@ -205,7 +218,9 @@ export function safeDocumentPreviewBlob(blob: Blob): Blob {
 }
 
 /** 复用文档/文件一致的内容策略与有界对象 URL 生命周期。 */
-export function openDocumentBlob(blob: Blob, fileName?: string): void { openContentBlob(blob, fileName); }
+export function openDocumentBlob(blob: Blob, fileName?: string, mode: 'preview' | 'download' = 'preview'): void {
+  openContentBlob(blob, fileName, mode);
+}
 
 /** 将已上传文件追加为文档项的新版本。 */
 export async function addDocumentVersion(
@@ -283,12 +298,12 @@ export async function rollbackDocumentVersion(
       versionId,
       body: { version }
     },
-    signal
+    signal, { retryUnauthorized: false }
   );
   if (!isHostDocumentItemResponse(value)) {
     throw new Error('client.invalid_document_item');
   }
-  if (value.id.toLowerCase() !== itemId.toLowerCase()) throw new Error('client.invalid_document_item_identity');
+  if (!matchesVersionChange('rollback', value, itemId, version, versionId)) throw new Error('client.invalid_document_item_identity');
   return value;
 }
 
@@ -306,12 +321,12 @@ export async function deleteDocumentVersion(
       versionId,
       body: { version }
     },
-    signal
+    signal, { retryUnauthorized: false }
   );
   if (!isHostDocumentItemResponse(value)) {
     throw new Error('client.invalid_document_item');
   }
-  if (value.id.toLowerCase() !== itemId.toLowerCase()) throw new Error('client.invalid_document_item_identity');
+  if (!matchesVersionChange('delete', value, itemId, version, versionId)) throw new Error('client.invalid_document_item_identity');
   return value;
 }
 
@@ -319,9 +334,12 @@ export async function deleteDocumentVersion(
 export type { HostDocumentItemPage, HostDocumentItemResponse, HostDocumentVersionResponse };
 
 /** 显式状态命令由服务端按精确权限及并发版本验证。 */
-export async function changeDocumentStatus(item: HostDocumentItemResponse, action: 'publish' | 'archive' | 'unarchive', signal?: AbortSignal): Promise<HostDocumentItemResponse> {
+export async function changeDocumentStatus(item: HostDocumentItemResponse, action: DocumentStatusAction, signal?: AbortSignal): Promise<HostDocumentItemResponse> {
+  if (!canChangeDocumentStatus(item, action)) throw new Error('client.invalid_document_status_change');
+  const before = { ...item, currentVersion: item.currentVersion && { ...item.currentVersion } };
   const command = { publish: documentHostItempublish, archive: documentHostItemarchive, unarchive: documentHostItemunarchive }[action];
-  const value = await command(http, { itemId: item.id, body: { version: item.version } }, signal);
-  if (!isHostDocumentItemResponse(value)) throw new Error('client.invalid_document_item');
+  const value = await command(http, { itemId: before.id, body: { version: before.version } }, signal, { retryUnauthorized: false });
+  if (!isHostDocumentItemResponse(value) || !matchesDocumentStatusChange(before, action, value))
+    throw new Error('client.invalid_document_status_change');
   return value;
 }

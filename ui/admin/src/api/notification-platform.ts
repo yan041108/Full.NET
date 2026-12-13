@@ -77,17 +77,19 @@ import {
 import { http } from './http';
 
 /** 当前作用域的投递状态与回执覆盖汇总。 */
-export function getNotificationDeliverySummary() { return notificationsGetDeliverySummary(http, {}); }
+export function getNotificationDeliverySummary(signal?: AbortSignal) {
+  return notificationsGetDeliverySummary(http, {}, signal);
+}
 
 /** 人工停止失败/未知投递并保留未决额度，不能当作未发送证明。 */
-export function deadLetterNotificationDelivery(deliveryId: string, revision: number, reason: string) {
-  return notificationsDeadLetterDelivery(http, { deliveryId, body: { revision, reason } });
+export function deadLetterNotificationDelivery(deliveryId: string, revision: number, reason: string, signal?: AbortSignal) {
+  return notificationsDeadLetterDelivery(http, { deliveryId, body: { revision, reason } }, signal);
 }
 
 /** 人工证据只确认调用事实，不提升为可信送达。 */
 export function reconcileNotificationDelivery(deliveryId: string, revision: number,
-  outcomeKey: 'confirmed_accepted' | 'confirmed_not_called', evidenceReference: string) {
-  return notificationsReconcileDelivery(http, { deliveryId, body: { revision, outcomeKey, evidenceReference } });
+  outcomeKey: 'confirmed_accepted' | 'confirmed_not_called', evidenceReference: string, signal?: AbortSignal) {
+  return notificationsReconcileDelivery(http, { deliveryId, body: { revision, outcomeKey, evidenceReference } }, signal);
 }
 
 /** 受控非密钥字段类型；未知 TypeKey 或密钥字段必须失败关闭，禁止退回自由 JSON 编辑。 */
@@ -400,15 +402,15 @@ export function buildNonSecretConfig(
       continue;
     }
 
-    if (field.typeKey === 'string' && typeof raw === 'string') {
+    if (field.typeKey === 'string' && typeof raw === 'string' && raw.length <= 512) {
       result[name] = raw;
       continue;
     }
 
-    // Schema 驱动表单用 input[type=number] 仍会给出十进制字符串，只接受完整整数。
-    if (field.typeKey === 'integer') {
+    // 表单输入可能为字符串，禁止隐式布尔转换、指数写法和超出 JS 精确范围的整数。
+    if (field.typeKey === 'integer' && (typeof raw === 'number' || (typeof raw === 'string' && /^-?\d+$/.test(raw)))) {
       const parsed = typeof raw === 'number' ? raw : Number(raw);
-      if (Number.isInteger(parsed)) {
+      if (Number.isSafeInteger(parsed)) {
         result[name] = parsed;
         continue;
       }
@@ -422,10 +424,13 @@ export function buildNonSecretConfig(
     throw new Error('client.unknown_provider_config_field');
   }
 
+  if (descriptor.nonSecretFields.some(field => field.required && !Object.hasOwn(result, field.name))) {
+    throw new Error('client.invalid_provider_config');
+  }
   return result;
 }
 
-/** 将用户输入的 JSON 文本解析为受控非密钥配置；结构不合法时统一返回客户端错误码。 */
+/** 读取已保存草稿时不允许丢字段或隐式转换，以免把异常配置当作正常草稿再次发布。 */
 export function parseNonSecretConfigJson(
   json: string,
   descriptor: NotificationProviderTypeDescriptor
@@ -441,7 +446,11 @@ export function parseNonSecretConfigJson(
     throw new Error('client.invalid_provider_config');
   }
 
-  return buildNonSecretConfig(descriptor, parsed as Record<string, unknown>);
+  const config = buildNonSecretConfig(descriptor, parsed as Record<string, unknown>);
+  if (Object.entries(parsed).some(([key, value]) => config[key] !== value)) {
+    throw new Error('client.invalid_provider_config');
+  }
+  return config;
 }
 
 /** 导出通知模板、渠道、绑定与投递模型，供配置页、详情页与重试流程共享同一契约。 */

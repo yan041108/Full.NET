@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -161,9 +162,32 @@ test('双端全局搜索与主题切换', async ({ page }, testInfo) => {
   await expect(page.locator('html')).toHaveAttribute('data-art-theme', 'dark');
 });
 
+async function mockNoticeDashboard(page) {
+  await page.route('**/api/v1/platform/host-dashboard-summary', route => route.fulfill({ json: {
+    activeTenantCount: 0, onlineSessionCount: 1, todayRequestCount: 0, todayErrorRate: 0,
+    recentActivities: [], accessTrafficTrend: null, businessEntries: []
+  } }));
+}
+
+test('Vue 没有任何来源权限时不挂载通知面板和铃铛', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue', '仅验证 Vue 顶栏');
+  await mockNoticeDashboard(page);
+  await page.goto('/');
+  await expect(page.locator('.art-header__setting-btn')).toBeVisible();
+  await expect(page.locator('.art-header__notice-btn')).toHaveCount(0);
+  await expect(page.locator('.art-notification-panel')).toHaveCount(0);
+});
+
 test('双端通知面板可打开', async ({ page }, testInfo) => {
   const clientKind = testInfo.project.metadata.clientKind;
 
+  if (clientKind === 'vue') {
+    await mockNoticeDashboard(page);
+    await mockAuthenticatedSession(page, ['notifications.inbox.read', 'notifications.announcements.received.read', 'workflow.todos.read']);
+    const empty = route => route.fulfill({ json: { items: [], page: 1, pageSize: 5, total: 0 } });
+    await page.route('**/api/v1/notifications/my-inbox-messages?*', empty);
+    await page.route('**/api/v1/workflow/todos/mine?*', empty);
+  }
   await page.goto('/');
 
   if (clientKind === 'vue') {
@@ -171,7 +195,7 @@ test('双端通知面板可打开', async ({ page }, testInfo) => {
     await expect(page.locator('.art-notification-panel')).toBeVisible();
     await expect(page.locator('.art-notification-panel__title')).toHaveText('通知');
     await expect(page.locator('.art-notification-panel__tabs li')).toHaveCount(3);
-    await page.locator('.art-notification-panel__tabs li').nth(2).click();
+    await page.locator('.art-notification-panel__tabs').getByRole('button', { name: '待办' }).click();
     await expect(page.locator('.art-notification-panel__empty')).toContainText('待办');
   } else {
     await page.locator('[data-shell-notifications-open]').click();
@@ -183,21 +207,16 @@ test('双端通知面板可打开', async ({ page }, testInfo) => {
   }
 });
 
-test('双端聊天抽屉可打开并发送消息', async ({ page }, testInfo) => {
+test('聊天入口遵循当前端授权范围', async ({ page }, testInfo) => {
   const clientKind = testInfo.project.metadata.clientKind;
   const messageText = 'E2E 测试消息';
 
+  if (clientKind === 'vue') await mockNoticeDashboard(page);
   await page.goto('/');
 
   if (clientKind === 'vue') {
-    await page.getByRole('button', { name: '消息' }).click();
-    await expect(page.locator('.art-chat-drawer')).toBeVisible();
-    await expect(page.locator('.art-chat-drawer strong')).toHaveText('Art Bot');
-    await expect(page.locator('.art-chat-drawer__message')).toHaveCount(5);
-    await page.locator('.art-chat-drawer textarea').fill(messageText);
-    await page.getByRole('button', { name: '发送' }).click();
-    await expect(page.locator('.art-chat-drawer__message')).toHaveCount(6);
-    await expect(page.locator('.art-chat-drawer__message.is-me').last()).toContainText(messageText);
+    await expect(page.locator('.art-header__setting-btn')).toBeVisible();
+    await expect(page.locator('.art-header__chat-btn, .art-chat-drawer')).toHaveCount(0);
   } else {
     await page.locator('[data-shell-chat-open]').click();
     await expect(page.locator('[data-shell-chat]')).toBeVisible();
@@ -227,8 +246,8 @@ test('双端多标签页随路由累积并可关闭', async ({ page }, testInfo)
   await expect(tabItem).toHaveCount(1);
 });
 
-async function mockAuthenticatedSession(page) {
-  await page.route('**/api/v1/auth/refresh', route => route.fulfill({
+async function mockAuthenticatedSession(page, notificationPermissions = []) {
+  await mockAuthenticatedRefresh(page, route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
@@ -249,6 +268,7 @@ async function mockAuthenticatedSession(page) {
       isSuperAdministrator: true,
       scope: 'host',
       permissions: [
+        ...notificationPermissions,
         'identity.navigation.read',
         'platform.dashboard.read',
         'tenancy.tenants.read',

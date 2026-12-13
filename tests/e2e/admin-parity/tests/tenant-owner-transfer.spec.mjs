@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setMockSessionCookie } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 
@@ -13,6 +14,7 @@ async function boot(page, initialize = false) {
   const state = { reads: 0, memberReads: 0, writes: 0, checks: 0, refreshes: 0, pending: undefined, receipt: undefined,
     initialize, owner: initialize ? null : { ...original }, target: { ...target }, unauthorized: false, denied: false };
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
+  await setMockSessionCookie(page.context());
   await page.route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/auth/refresh') { state.refreshes++; return json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }); }

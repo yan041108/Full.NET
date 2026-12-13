@@ -1,3 +1,5 @@
+import { isGuid } from '@fullnet/client-contracts';
+
 const key = 'fullnet.registration.invitation';
 export interface RegistrationInvitation { invitationId: string; invitationToken: string }
 // undefined 表示尚未读取，null 表示本应用已明确清除，避免受限存储重新带回旧凭据。
@@ -11,10 +13,16 @@ export function rememberRegistrationInvitation(value: RegistrationInvitation): v
 export function readRegistrationInvitation(): RegistrationInvitation | undefined {
   if (transient !== undefined) return transient ?? undefined;
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    const serialized = sessionStorage.getItem(key);
+    if (serialized === null) return undefined;
+    const value: unknown = JSON.parse(serialized);
     if (typeof value === 'object' && value !== null && 'invitationId' in value && 'invitationToken' in value
-      && typeof value.invitationId === 'string' && typeof value.invitationToken === 'string') return value as RegistrationInvitation;
+      && isGuid(value.invitationId) && value.invitationId !== '00000000-0000-0000-0000-000000000000'
+      && typeof value.invitationToken === 'string' && value.invitationToken.trim()) {
+      return { invitationId: value.invitationId, invitationToken: value.invitationToken };
+    }
   } catch { /* 损坏或不可访问的存储不构成邀请证明。 */ }
+  forgetRegistrationInvitation();
   return undefined;
 }
 export function forgetRegistrationInvitation(): void {

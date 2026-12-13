@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setMockSessionCookie } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = '01912345-6789-7abc-8def-0123456789ab';
@@ -14,6 +15,7 @@ for (const width of [1440, 390]) {
         isActive: true, version: 3, lifecycleStatus: 'Active', provisioningStatus: 'Completed' };
       const writes = [], errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      await setMockSessionCookie(page.context());
       await page.route('**/api/v1/**', route => {
         const path = new URL(route.request().url()).pathname;
         if (path === '/api/v1/auth/refresh') return json(route, { accessToken: 'lifecycle-browser', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' });

@@ -12,6 +12,7 @@ internal static class CryptographySql
         CreatedAtUtc, UpdatedAtUtc
         """;
 
+    // 目录跨作用域共享，仅保存公钥元数据。签名路径另行要求宿主上下文。
     public static readonly SqlStatement ListKeys =
         new(
             "cryptography.list_keys",
@@ -20,7 +21,7 @@ internal static class CryptographySql
             FROM fn_cryptography_key
             ORDER BY SortOrder, KeyKey
             """,
-            SqlDataScope.HostOnly);
+            SqlDataScope.Global);
 
     public static readonly SqlStatement FindKeyById =
         new(
@@ -30,7 +31,7 @@ internal static class CryptographySql
             FROM fn_cryptography_key
             WHERE Id = @Id
             """,
-            SqlDataScope.HostOnly);
+            SqlDataScope.Global);
 
     public static readonly SqlStatement FindKeyByKeyKey =
         new(
@@ -41,4 +42,7 @@ internal static class CryptographySql
             WHERE KeyKey = @KeyKey
             """,
             SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindVerificationKey =
+        new("cryptography.find_verification_key", FindKeyByKeyKey.Text, SqlDataScope.Global);
 }

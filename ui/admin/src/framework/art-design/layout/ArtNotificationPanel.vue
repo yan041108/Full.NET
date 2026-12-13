@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import {
-  Bell,
-  ChatDotRound,
-  Message,
-  Star,
-  User
-} from '@element-plus/icons-vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { Bell, ChatDotRound, Close, Message, Tickets } from '@element-plus/icons-vue';
 import { ElButton } from 'element-plus';
-import type { Component } from 'vue';
+import { useRouter } from 'vue-router';
+import { listInboxMessages, markAllInboxMessagesRead } from '../../../api/inbox-messages';
+import { listMyHostAnnouncements, markAllMyHostAnnouncementsRead } from '../../../api/my-host-announcements';
+import { listMyWorkflowTodos } from '../../../api/workflow-todos';
+import { useSessionStore } from '../../../auth/session';
+import { useAuthorizedViewScope } from '../../../composables/useAuthorizedViewScope';
+import { showProblem, showSuccess } from '../../../feedback/fullNetMessage';
+import { useAdminI18n } from '../../../i18n/adminI18n';
+import { notificationPermissions, notificationTabs, type NotificationTab } from '../../../notifications/access';
+import { useNotificationsRealtime } from '../../../notifications/realtime';
 
 defineOptions({ name: 'ArtNotificationPanel' });
 
@@ -22,193 +25,204 @@ const props = defineProps<{
   tabPendingLabel: string;
 }>();
 
-const open = defineModel<boolean>('open', { default: false });
-
-const show = ref(false);
-const visible = ref(false);
-const barActiveIndex = ref(0);
-let visibilityTimer: number | undefined;
-
-type NoticeType = 'email' | 'message' | 'collection' | 'user' | 'notice';
-
-interface NoticeItem {
-  title: string;
-  time: string;
-  type: NoticeType;
-}
-
-interface MessageItem {
-  title: string;
-  time: string;
-  avatarText: string;
-  avatarColor: string;
-}
-
-interface PendingItem {
-  title: string;
-  time: string;
-}
-
-const noticeList = ref<NoticeItem[]>([
-  { title: '新增国际化', time: '2024-6-13 0:10', type: 'notice' },
-  { title: '冷月呆呆给你发了一条消息', time: '2024-4-21 8:05', type: 'message' },
-  { title: '小肥猪关注了你', time: '2020-3-17 21:12', type: 'collection' },
-  { title: '新增使用文档', time: '2024-02-14 0:20', type: 'notice' },
-  { title: '小肥猪给你发了一封邮件', time: '2024-1-20 0:15', type: 'email' },
-  { title: '菜单 mock 本地真实数据', time: '2024-1-17 22:06', type: 'notice' }
-]);
-
-const msgList = ref<MessageItem[]>([
-  { title: '池不胖 关注了你', time: '2021-2-26 23:50', avatarText: '池', avatarColor: '#5c7cfa' },
-  { title: '唐不苦 关注了你', time: '2021-2-21 8:05', avatarText: '唐', avatarColor: '#22b8cf' },
-  { title: '中小鱼 关注了你', time: '2020-1-17 21:12', avatarText: '中', avatarColor: '#51cf66' },
-  { title: '何小荷 关注了你', time: '2021-01-14 0:20', avatarText: '何', avatarColor: '#fcc419' },
-  { title: '誶誶淰 关注了你', time: '2020-12-20 0:15', avatarText: '誶', avatarColor: '#ff6b6b' },
-  { title: '冷月呆呆 关注了你', time: '2020-12-17 22:06', avatarText: '冷', avatarColor: '#845ef7' }
-]);
-
-const pendingList = ref<PendingItem[]>([]);
-
-const barList = computed(() => [
-  { name: props.tabNoticeLabel, num: noticeList.value.length },
-  { name: props.tabMessageLabel, num: msgList.value.length },
-  { name: props.tabPendingLabel, num: pendingList.value.length }
-]);
-
-const currentTabIsEmpty = computed(() => {
-  const data = [noticeList.value, msgList.value, pendingList.value][barActiveIndex.value];
-  return !data || data.length === 0;
+const emit = defineEmits<{ dismiss: []; close: [] }>();
+const session = useSessionStore();
+const router = useRouter();
+const { t, locale } = useAdminI18n();
+const realtime = useNotificationsRealtime();
+const tabs = computed(() => notificationTabs(session));
+const labels = computed(() => ({ inbox: props.tabMessageLabel, notices: props.tabNoticeLabel, todos: props.tabPendingLabel }));
+const icons = { inbox: ChatDotRound, notices: Bell, todos: Tickets };
+const routes = { inbox: 'inbox-messages', notices: 'my-host-announcements', todos: 'workflow-todos' };
+const active = ref<NotificationTab>(tabs.value[0] ?? 'inbox');
+const panel = ref<HTMLElement>();
+const loading = ref(false);
+const changing = ref(false);
+const failed = ref(false);
+const total = ref(0);
+const rows = shallowRef<Array<{ id: string; title: string; time: string }>>([]);
+const markPermission = computed(() => {
+  if (!tabs.value.includes(active.value) || active.value === 'todos') return;
+  const permission = active.value === 'inbox'
+    ? 'notifications.inbox.mark_all_read' : 'notifications.announcements.received.mark_all_read';
+  return session.can(permission) ? permission : undefined;
 });
 
-const noticeStyleMap: Record<NoticeType, { icon: Component; className: string }> = {
-  email: { icon: Message, className: 'is-warning' },
-  message: { icon: ChatDotRound, className: 'is-success' },
-  collection: { icon: Star, className: 'is-danger' },
-  user: { icon: User, className: 'is-info' },
-  notice: { icon: Bell, className: 'is-theme' }
-};
-
-function getNoticeStyle(type: NoticeType) {
-  return noticeStyleMap[type] ?? noticeStyleMap.notice;
-}
-
-function animateOpen(value: boolean): void {
-  if (visibilityTimer !== undefined) {
-    window.clearTimeout(visibilityTimer);
-    visibilityTimer = undefined;
+const scope = useAuthorizedViewScope(session, reset, load);
+let query: ReturnType<typeof scope.begin>;
+let queued = false;
+// 重试按钮会随加载状态卸载，焦点落到文档时 Escape 仍应关闭当前面板。
+function dismissOnEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && !event.defaultPrevented) {
+    event.preventDefault();
+    emit('dismiss');
   }
+}
+onMounted(() => {
+  panel.value?.focus();
+  document.addEventListener('keydown', dismissOnEscape);
+});
+onBeforeUnmount(() => document.removeEventListener('keydown', dismissOnEscape));
+watch(() => session.switching, () => scope.invalidate(), { flush: 'sync' });
+watch(realtime.inboxRevision, () => { if (active.value === 'inbox') refresh(); });
+watch(realtime.announcementRevision, () => { if (active.value === 'notices') refresh(); });
 
-  if (value) {
-    visible.value = true;
-    show.value = true;
-    return;
+function reset(): void {
+  query?.cancel();
+  query = undefined;
+  queued = loading.value = changing.value = failed.value = false;
+  rows.value = [];
+  total.value = 0;
+}
+
+function select(tab: NotificationTab): void {
+  if (tab === active.value || changing.value || !tabs.value.includes(tab)) return;
+  reset();
+  active.value = tab;
+  void load();
+}
+
+function refresh(): void {
+  if (loading.value || changing.value) queued = true;
+  else void load();
+}
+
+/** 只读取当前标签的前五条，徽标和全部已读均使用服务端完整范围。 */
+async function load(): Promise<void> {
+  const tab = active.value;
+  if (!tabs.value.includes(tab) || loading.value || changing.value) return;
+  const request = scope.begin(notificationPermissions[tab]);
+  if (!request) return;
+  query = request;
+  loading.value = true;
+  failed.value = queued = false;
+  const page = { page: 1, pageSize: 5 };
+  try {
+    if (tab === 'inbox') {
+      const result = await listInboxMessages({ ...page, status: 'unread' }, request.signal);
+      if (!request.current()) return;
+      rows.value = result.items.map(item => ({ id: item.id, title: item.title, time: item.createdAtUtc }));
+      total.value = result.total;
+    } else if (tab === 'notices') {
+      const result = await listMyHostAnnouncements({ ...page, isRead: false }, request.signal);
+      if (!request.current()) return;
+      rows.value = result.items.map(item => ({ id: item.id, title: item.title, time: item.publishedAtUtc }));
+      total.value = result.total;
+    } else {
+      const result = await listMyWorkflowTodos(page, request.signal);
+      if (!request.current()) return;
+      rows.value = result.items.map(item => ({ id: item.id, title: item.businessTitle || item.nodeKey, time: item.arrivedAtUtc }));
+      total.value = result.total;
+    }
+  } catch {
+    if (request.current()) {
+      failed.value = true;
+      rows.value = [];
+      total.value = 0;
+    }
+  } finally {
+    request.finish();
+    if (request.current()) {
+      query = undefined;
+      loading.value = false;
+      if (queued) void load();
+    }
   }
-
-  show.value = false;
-  visibilityTimer = window.setTimeout(() => {
-    visible.value = false;
-    visibilityTimer = undefined;
-  }, 350);
 }
 
-watch(open, value => animateOpen(value), { immediate: true });
-
-function changeBar(index: number): void {
-  barActiveIndex.value = index;
+async function markAll(): Promise<void> {
+  const permission = markPermission.value;
+  if (!permission || changing.value || loading.value || failed.value || total.value <= 0) return;
+  const request = scope.begin(permission);
+  if (!request) return;
+  const inbox = active.value === 'inbox';
+  changing.value = true;
+  try {
+    const result = await (inbox ? markAllInboxMessagesRead : markAllMyHostAnnouncementsRead)(request.signal);
+    if (!request.current()) return;
+    if (!Number.isSafeInteger(result.unreadCount) || result.unreadCount < 0) throw new Error('client.invalid_unread_count');
+    if (inbox) {
+      void realtime.refreshUnreadCount();
+      realtime.inboxRevision.value++;
+    } else {
+      realtime.announcementRevision.value++;
+    }
+    showSuccess(t(inbox ? 'inboxMessages.markAllReadSuccess' : 'myHostAnnouncements.markAllReadSuccess'));
+  } catch (error) {
+    if (request.current()) showProblem(error, t(inbox ? 'inboxMessages.operationFailed' : 'myHostAnnouncements.operationFailed'));
+  } finally {
+    if (request.current()) {
+      changing.value = false;
+      if (queued) void load();
+    }
+    request.finish();
+  }
 }
 
-function closePanel(): void {
-  open.value = false;
+function viewAll(): void {
+  if (!tabs.value.includes(active.value) || changing.value) return;
+  void router.push({ name: routes[active.value] });
+  emit('close');
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString(locale.value);
 }
 </script>
 
 <template>
   <div
-    v-show="visible"
+    v-if="tabs.includes(active)"
+    id="art-notification-panel"
+    ref="panel"
     class="art-notification-panel art-card-sm"
-    :class="{ 'is-open': show }"
     role="dialog"
+    tabindex="-1"
     :aria-label="title"
     @click.stop
   >
     <div class="art-notification-panel__header">
       <span class="art-notification-panel__title">{{ title }}</span>
-      <button type="button" class="art-notification-panel__mark-read">
+      <button v-if="markPermission" type="button" class="art-notification-panel__mark-read"
+        :disabled="loading || changing || failed || total <= 0" @click="markAll">
         {{ markReadLabel }}
       </button>
+      <button type="button" class="art-notification-panel__close" :aria-label="t('shell.tabMenu.close')" @click="emit('dismiss')">
+        <Close aria-hidden="true" />
+      </button>
     </div>
-
     <ul class="art-notification-panel__tabs">
-      <li
-        v-for="(item, index) in barList"
-        :key="item.name"
-        :class="{ 'is-active': barActiveIndex === index }"
-        @click="changeBar(index)"
-      >
-        {{ item.name }} ({{ item.num }})
+      <li v-for="tab in tabs" :key="tab" :class="{ 'is-active': tab === active }">
+        <button type="button" :aria-pressed="tab === active" :disabled="changing" @click="select(tab)">
+          {{ labels[tab] }}<span v-if="active === tab && !loading && !failed"> ({{ total }})</span>
+        </button>
       </li>
     </ul>
-
     <div class="art-notification-panel__body">
-      <div class="art-notification-panel__scroll">
-        <ul v-show="barActiveIndex === 0" class="art-notification-panel__list">
-          <li
-            v-for="(item, index) in noticeList"
-            :key="index"
-            class="art-notification-panel__item"
-          >
-            <span
-              class="art-notification-panel__icon"
-              :class="getNoticeStyle(item.type).className"
-            >
-              <component :is="getNoticeStyle(item.type).icon" aria-hidden="true" />
+      <div class="art-notification-panel__scroll" :aria-busy="loading || changing">
+        <p v-if="loading" class="art-notification-panel__empty" role="status">{{ t('common.loading') }}</p>
+        <div v-else-if="failed" class="art-notification-panel__empty" role="alert">
+          <p>{{ t('common.loadFailed') }}</p>
+          <el-button text @click="load">{{ t('common.refresh') }}</el-button>
+        </div>
+        <ul v-else-if="rows.length" class="art-notification-panel__list">
+          <li v-for="item in rows" :key="item.id" class="art-notification-panel__item">
+            <span class="art-notification-panel__icon is-theme">
+              <component :is="icons[active]" aria-hidden="true" />
             </span>
             <div>
-              <h4>{{ item.title }}</h4>
-              <p>{{ item.time }}</p>
+              <h4 translate="no">{{ item.title }}</h4>
+              <time :datetime="item.time">{{ formatTime(item.time) }}</time>
             </div>
           </li>
         </ul>
-
-        <ul v-show="barActiveIndex === 1" class="art-notification-panel__list">
-          <li
-            v-for="(item, index) in msgList"
-            :key="index"
-            class="art-notification-panel__item"
-          >
-            <span
-              class="art-notification-panel__avatar"
-              :style="{ background: item.avatarColor }"
-            >
-              {{ item.avatarText }}
-            </span>
-            <div>
-              <h4>{{ item.title }}</h4>
-              <p>{{ item.time }}</p>
-            </div>
-          </li>
-        </ul>
-
-        <ul v-show="barActiveIndex === 2" class="art-notification-panel__list">
-          <li
-            v-for="(item, index) in pendingList"
-            :key="index"
-            class="art-notification-panel__item art-notification-panel__item--plain"
-          >
-            <div>
-              <h4>{{ item.title }}</h4>
-              <p>{{ item.time }}</p>
-            </div>
-          </li>
-        </ul>
-
-        <div v-show="currentTabIsEmpty" class="art-notification-panel__empty">
+        <div v-else class="art-notification-panel__empty" role="status">
           <Message aria-hidden="true" />
-          <p>{{ emptyLabel.replace('{name}', barList[barActiveIndex]?.name ?? '') }}</p>
+          <p>{{ emptyLabel.replace('{name}', labels[active]) }}</p>
         </div>
       </div>
-
-      <el-button class="art-notification-panel__view-all" @click="closePanel">
+      <el-button class="art-notification-panel__view-all" :disabled="changing" @click="viewAll">
         {{ viewAllLabel }}
       </el-button>
     </div>
@@ -223,23 +237,12 @@ function closePanel(): void {
   z-index: 80;
   width: 360px;
   max-width: calc(100vw - 24px);
-  height: 500px;
+  height: min(500px, calc(100dvh - var(--art-header-height) - 16px));
   overflow: hidden;
   border: 1px solid var(--art-card-border);
   border-radius: var(--art-custom-radius, 8px);
   background: var(--art-default-box-color);
   box-shadow: var(--art-shadow-soft);
-  opacity: 0;
-  transform: scaleY(0.9);
-  transform-origin: top;
-  transition: opacity 0.3s ease, transform 0.3s ease;
-  pointer-events: none;
-}
-
-.art-notification-panel.is-open {
-  opacity: 1;
-  transform: scaleY(1);
-  pointer-events: auto;
 }
 
 .art-notification-panel__header {
@@ -254,6 +257,8 @@ function closePanel(): void {
   font-weight: 600;
 }
 
+.art-notification-panel__close,
+.art-notification-panel__tabs button,
 .art-notification-panel__mark-read {
   padding: 4px 6px;
   border: 0;
@@ -264,13 +269,19 @@ function closePanel(): void {
   cursor: pointer;
 }
 
+.art-notification-panel__title { margin-right: auto; }
+.art-notification-panel__close { display: flex; margin-left: 6px; }
+.art-notification-panel__close svg { width: 16px; height: 16px; }
+.art-notification-panel__tabs button { padding: 0; height: 100%; color: inherit; font-size: inherit; }
+.art-notification-panel button:disabled { opacity: 0.55; cursor: not-allowed; }
+.art-notification-panel__close:hover,
 .art-notification-panel__mark-read:hover {
   background: var(--art-hover-color);
 }
 
 .art-notification-panel__tabs {
   display: flex;
-  gap: 20px;
+  gap: 12px;
   margin: 0;
   padding: 0 14px;
   list-style: none;
@@ -278,11 +289,10 @@ function closePanel(): void {
 }
 
 .art-notification-panel__tabs li {
-  height: 50px;
-  overflow: hidden;
+  min-height: 48px;
   color: var(--art-gray-700);
   font-size: 13px;
-  line-height: 50px;
+  line-height: 1.3;
   cursor: pointer;
   user-select: none;
 }
@@ -315,11 +325,7 @@ function closePanel(): void {
   align-items: center;
   gap: 14px;
   padding: 14px;
-  cursor: pointer;
-}
-
-.art-notification-panel__item:hover {
-  background: rgb(0 0 0 / 4%);
+  overflow-wrap: anywhere;
 }
 
 .art-notification-panel__item h4 {
@@ -329,7 +335,8 @@ function closePanel(): void {
   line-height: 1.4;
 }
 
-.art-notification-panel__item p {
+.art-notification-panel__item time {
+  display: block;
   margin: 6px 0 0;
   color: var(--art-gray-500);
   font-size: 12px;
@@ -349,41 +356,9 @@ function closePanel(): void {
   height: 18px;
 }
 
-.art-notification-panel__icon.is-warning {
-  background: rgb(230 162 60 / 12%);
-  color: #e6a23c;
-}
-
-.art-notification-panel__icon.is-success {
-  background: rgb(103 194 58 / 12%);
-  color: #67c23a;
-}
-
-.art-notification-panel__icon.is-danger {
-  background: rgb(245 108 108 / 12%);
-  color: #f56c6c;
-}
-
-.art-notification-panel__icon.is-info {
-  background: rgb(144 147 153 / 12%);
-  color: #909399;
-}
-
 .art-notification-panel__icon.is-theme {
   background: rgb(64 158 255 / 12%);
   color: var(--art-theme-color);
-}
-
-.art-notification-panel__avatar {
-  display: grid;
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
 }
 
 .art-notification-panel__empty {
@@ -413,7 +388,7 @@ function closePanel(): void {
     right: 0;
     width: 100%;
     max-width: 100%;
-    height: 80vh;
+    height: min(80dvh, calc(100dvh - var(--art-header-height) - 12px));
     border-radius: 0;
   }
 }

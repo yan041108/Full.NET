@@ -346,7 +346,11 @@ public sealed record CreateHostDocumentShareRequest(
     Guid DocumentId,
     int ValidDays,
     string? Password = null,
-    int? MaxAccessCount = null);
+    int? MaxAccessCount = null)
+{
+    /// <summary>创建意图标识，同一操作者针对同一文档重试须复用原值。</summary>
+    public required Guid RequestKey { get; init; }
+}
 
 /// <summary>Host 文档分享批量创建的有界上限。</summary>
 public static class HostDocumentShareBatchLimits
@@ -368,7 +372,11 @@ public sealed record BatchCreateHostDocumentSharesRequest(
     IReadOnlyList<Guid> DocumentIds,
     int ValidDays,
     string? Password = null,
-    int? MaxAccessCount = null);
+    int? MaxAccessCount = null)
+{
+    /// <summary>创建意图标识，同一操作者针对同一文档重试须复用原值。</summary>
+    public required Guid RequestKey { get; init; }
+}
 
 /// <summary>批量创建分享的单条结果。</summary>
 /// <remarks>

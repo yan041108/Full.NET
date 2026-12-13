@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh, setMockSessionCookie } from '../support/authenticated-session.mjs';
 
 const id = '01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f60';
 const token = { accessToken: 'fixture-access', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' };
@@ -22,7 +23,7 @@ test('OAuth 成功标记不能代替实际认证恢复', async ({ page }) => {
 
 test('OAuth 真实 App 状态转换只恢复一次并离开回调页', async ({ page }) => {
   let refreshes = 0;
-  await page.route('**/api/v1/auth/refresh', route => { refreshes++; return json(route, token); });
+  await mockAuthenticatedRefresh(page, route => { refreshes++; return json(route, token); });
   await page.route('**/api/v1/me', route => json(route, user));
   await page.route('**/api/v1/navigation', route => json(route, navigation));
   await page.goto('/#/oauth/callback?oauth=success');
@@ -61,9 +62,10 @@ test('离开登录页后迟到错误不影响恢复密码页', async ({ page }) 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('跨标签刷新保持互斥且不回传完成广播，退出同步到另一标签', async ({ page, context }) => {
+test('跨标签完成广播不会触发重复刷新或回传，退出同步到另一标签', async ({ page, context }) => {
   let refreshes = 0;
   await context.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
+  await setMockSessionCookie(context);
   await context.route('**/api/v1/auth/refresh', route => { refreshes++; return json(route, token); });
   await context.route('**/api/v1/me', route => json(route, user));
   await context.route('**/api/v1/navigation', route => json(route, navigation));
@@ -75,17 +77,31 @@ test('跨标签刷新保持互斥且不回传完成广播，退出同步到另�
     await peer.goto('/#/oauth/callback?oauth=success'); await expect(peer.locator('.art-admin-shell')).toBeVisible();
     await expect(page.locator('.art-admin-shell')).toBeVisible();
     const before = refreshes;
+    await peer.evaluate(() => {
+      const channel = new BroadcastChannel('fullnet.session.refresh');
+      channel.onmessage = event => {
+        if (event.data?.sourceId === 'browser-probe' && event.data.type === 'refresh-complete') {
+          channel.postMessage({ type: 'probe-received' });
+          channel.close();
+        }
+      };
+    });
     await page.evaluate(() => {
       const channel = new BroadcastChannel('fullnet.session.refresh');
-      window.__sessionProbe = { channel, completions: 0 };
-      channel.onmessage = event => { if (event.data?.type === 'refresh-complete') window.__sessionProbe.completions++; };
+      window.__sessionProbe = { channel, completions: 0, received: false };
+      channel.onmessage = event => {
+        if (event.data?.type === 'refresh-complete') window.__sessionProbe.completions++;
+        if (event.data?.type === 'probe-received') window.__sessionProbe.received = true;
+      };
       channel.postMessage({ type: 'refresh-complete', success: true, sourceId: 'browser-probe' });
     });
-    await expect.poll(() => refreshes).toBe(before + 2);
+    // 完成通知只告知结果，接收端的有效会话无需再次刷新。
+    await expect.poll(() => page.evaluate(() => window.__sessionProbe.received)).toBe(true);
+    expect(refreshes).toBe(before);
     await expect(page.locator('.art-admin-shell')).toBeVisible(); await expect(peer.locator('.art-admin-shell')).toBeVisible();
     expect(await page.evaluate(() => window.__sessionProbe.completions)).toBe(0);
     await page.evaluate(() => window.__sessionProbe.channel.postMessage({ type: 'session-cleared', sourceId: 'browser-probe' }));
     await expect(page.locator('input[name="password"]')).toBeVisible(); await expect(peer.locator('input[name="password"]')).toBeVisible();
-    expect(refreshes).toBe(before + 2);
+    expect(refreshes).toBe(before);
   } finally { await page.evaluate(() => window.__sessionProbe?.channel.close()); await peer.close(); }
 });

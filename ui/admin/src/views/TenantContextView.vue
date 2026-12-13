@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ElButton,
@@ -48,9 +48,15 @@ const myInvitations = ref<MyTenantInvitation[]>([]);
 const invitationPage = ref(1);
 const invitationTotal = ref(0);
 const loadingInvitations = ref(false);
+const invitationLoadFailed = ref(false);
+const refreshingContext = ref(false);
 const acceptingInvitationId = ref<string | null>(null);
 const invitationToken = ref('');
 const acceptingByToken = ref(false);
+const accepting = computed(() => acceptingByToken.value || acceptingInvitationId.value !== null);
+const invitationBusy = computed(() => session.switching || refreshingContext.value || accepting.value);
+let invitationContext = 0;
+let invitationRequest = 0;
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ keyword: '' });
 const canSwitch = computed(() => session.can('tenancy.tenants.switch'));
@@ -96,65 +102,96 @@ const loading = computed(() => session.switching);
 
 watchLoading(loading);
 
+// 会话切换时同步作废旧分页和写入回执，避免旧账号的邮箱或凭据出现在新上下文。
+watch([() => session.currentUser?.id, () => session.currentUser?.sessionId,
+  () => session.currentUser?.tenantId, () => session.switching], ([userId], [previousUserId]) => {
+  if (previousUserId && previousUserId !== userId) forgetRegistrationInvitation();
+  invitationContext++;
+  invitationRequest++;
+  myInvitations.value = [];
+  invitationPage.value = 1;
+  invitationTotal.value = 0;
+  invitationToken.value = '';
+  invitationLoadFailed.value = false;
+  loadingInvitations.value = false;
+  acceptingInvitationId.value = null;
+  acceptingByToken.value = false;
+  refreshingContext.value = false;
+  if (!session.switching && session.currentUser) void loadMyInvitations();
+}, { flush: 'sync' });
+onBeforeUnmount(() => { invitationContext++; invitationRequest++; });
+
 async function loadMyInvitations(): Promise<void> {
+  if (session.switching || !session.currentUser) return;
+  const request = ++invitationRequest;
   loadingInvitations.value = true;
+  invitationLoadFailed.value = false;
   try {
     const result = await listMyTenantInvitations(invitationPage.value, 20);
+    if (request !== invitationRequest) return;
+    const lastPage = Math.max(1, Math.ceil(result.total / 20));
+    if (result.items.length === 0 && invitationPage.value > lastPage) {
+      invitationPage.value = lastPage;
+      return loadMyInvitations();
+    }
     myInvitations.value = result.items;
     invitationTotal.value = result.total;
   } catch {
+    if (request !== invitationRequest) return;
     myInvitations.value = [];
+    invitationTotal.value = 0;
+    invitationLoadFailed.value = true;
   } finally {
-    loadingInvitations.value = false;
+    if (request === invitationRequest) loadingInvitations.value = false;
   }
 }
 
 async function refreshInvitationContext(): Promise<void> {
-  try { await session.reloadContext(); await loadMyInvitations(); }
-  catch (error: unknown) { showProblem(error, t('tenant.acceptInvitationFailed')); }
-}
-
-async function acceptInvitation(invitation: MyTenantInvitation): Promise<void> {
-  if (acceptingInvitationId.value) {
-    return;
-  }
-
-  acceptingInvitationId.value = invitation.id;
+  if (invitationBusy.value || loadingInvitations.value) return;
+  const context = invitationContext;
+  refreshingContext.value = true;
   try {
-    const result = await acceptMyTenantInvitation(invitation.id);
-    if (result.status === 'Active') showSuccess(t('tenant.acceptInvitationSuccess'));
-    else showWarning(onboarding('processing'));
     await session.reloadContext();
-    await loadMyInvitations();
-  } catch (error: unknown) {
-    showProblem(error, t('tenant.acceptInvitationFailed'));
+    if (context === invitationContext) await loadMyInvitations();
+  } catch {
+    if (context === invitationContext) invitationLoadFailed.value = true;
   } finally {
-    acceptingInvitationId.value = null;
+    if (context === invitationContext) refreshingContext.value = false;
   }
 }
 
-async function acceptByToken(): Promise<void> {
-  if (acceptingByToken.value) return;
+async function acceptInvitation(invitation?: MyTenantInvitation): Promise<void> {
+  if (!session.currentUser || invitationBusy.value || loadingInvitations.value) return;
+  if (invitation && !myInvitations.value.includes(invitation)) return;
   const token = invitationToken.value.trim();
-  if (token.length < 16) {
+  if (!invitation && token.length < 16) {
     showWarning(t('tenant.invitationTokenPlaceholder'));
     return;
   }
 
-  acceptingByToken.value = true;
+  const context = invitationContext;
+  if (invitation) acceptingInvitationId.value = invitation.id;
+  else acceptingByToken.value = true;
   try {
-    const result = await acceptTenantInvitationByToken(token);
-    invitationToken.value = '';
-    forgetRegistrationInvitation();
+    const result = invitation ? await acceptMyTenantInvitation(invitation.id) : await acceptTenantInvitationByToken(token);
+    if (context !== invitationContext) return;
+    const saved = readRegistrationInvitation();
+    const consumedSaved = invitation ? saved?.invitationId === invitation.id : saved?.invitationToken === token;
+    if (consumedSaved) forgetRegistrationInvitation();
+    if (!invitation || (consumedSaved && saved?.invitationToken === token)) invitationToken.value = '';
     if (result.status === 'Active') showSuccess(t('tenant.acceptInvitationSuccess'));
     else showWarning(onboarding('processing'));
-    await session.reloadContext();
-    await loadMyInvitations();
   } catch (error: unknown) {
-    showProblem(error, t('tenant.acceptInvitationFailed'));
+    if (context === invitationContext) showProblem(error, t('tenant.acceptInvitationFailed'));
+    return;
   } finally {
-    acceptingByToken.value = false;
+    if (context === invitationContext) {
+      acceptingInvitationId.value = null;
+      acceptingByToken.value = false;
+    }
   }
+  // 已经收到接受回执，后续读取失败时仅重试刷新，不能提示用户再次提交。
+  await refreshInvitationContext();
 }
 
 async function finishLeavingTenant(): Promise<void> {
@@ -202,7 +239,7 @@ function resetSearch(): void {
 
 /** 切换入口统一复用 Store 的上下文切换能力，并按目标上下文决定跳转到首页还是留在上下文页。 */
 async function selectContext(tenantId: string | null): Promise<void> {
-  if (session.switching) {
+  if (invitationBusy.value || !canSwitch.value) {
     return;
   }
 
@@ -253,7 +290,7 @@ function toProblem(error: unknown): FullNetProblemDetails {
       <el-button
         v-if="canSwitch && session.currentUser?.tenantId"
         :loading="session.switching && pendingTenantId === null"
-        :disabled="session.switching"
+        :disabled="invitationBusy"
         data-testid="return-host"
         @click="selectContext(null)"
       >
@@ -264,7 +301,7 @@ function toProblem(error: unknown): FullNetProblemDetails {
           v-if="canLeaveTenant"
           type="danger"
           plain
-          :disabled="session.switching"
+          :disabled="invitationBusy"
           data-testid="leave-current-tenant"
           @click="leaveOpen = true"
         >
@@ -294,13 +331,14 @@ function toProblem(error: unknown): FullNetProblemDetails {
         <p class="tenant-context-view__section-subtitle">{{ t('tenant.myInvitationsSubtitle') }}</p>
       </template>
 
-      <p v-if="myInvitations.length === 0" class="tenant-context-view__hint">
+      <p v-if="invitationLoadFailed" class="art-inline-alert" role="alert">{{ onboarding('loadFailed') }}</p>
+      <p v-else-if="!loadingInvitations && myInvitations.length === 0" class="tenant-context-view__hint">
         {{ t('tenant.myInvitationsEmpty') }}
         {{ onboarding('tokenHint') }}
       </p>
 
       <el-table
-        v-else
+        v-else-if="myInvitations.length"
         :data="myInvitations"
         style="width: 100%; margin-bottom: 16px;"
       >
@@ -318,6 +356,7 @@ function toProblem(error: unknown): FullNetProblemDetails {
               type="primary"
               link
               :loading="acceptingInvitationId === row.id"
+              :disabled="invitationBusy || loadingInvitations"
               data-testid="accept-tenant-invitation"
               @click="acceptInvitation(row as MyTenantInvitation)"
             >
@@ -327,14 +366,15 @@ function toProblem(error: unknown): FullNetProblemDetails {
         </el-table-column>
       </el-table>
       <el-pagination v-model:current-page="invitationPage" :page-size="20" :total="invitationTotal"
-        layout="prev, pager, next, total" @current-change="loadMyInvitations" />
-      <el-button :loading="loadingInvitations" data-testid="refresh-my-invitations" @click="refreshInvitationContext">{{ onboarding('refresh') }}</el-button>
+        :disabled="invitationBusy || loadingInvitations" layout="prev, pager, next, total" @current-change="loadMyInvitations" />
+      <el-button :loading="loadingInvitations || refreshingContext" :disabled="invitationBusy" data-testid="refresh-my-invitations" @click="refreshInvitationContext">{{ onboarding('refresh') }}</el-button>
 
 
       <div class="tenant-context-view__token-row">
         <span>{{ t('tenant.invitationTokenTitle') }}</span>
         <el-input
           v-model="invitationToken"
+          :disabled="invitationBusy"
           :aria-label="t('tenant.invitationTokenTitle')"
           :placeholder="t('tenant.invitationTokenPlaceholder')"
           maxlength="256"
@@ -344,8 +384,9 @@ function toProblem(error: unknown): FullNetProblemDetails {
           type="primary"
           plain
           :loading="acceptingByToken"
+          :disabled="invitationBusy || loadingInvitations"
           data-testid="accept-tenant-invitation-token"
-          @click="acceptByToken"
+          @click="acceptInvitation()"
         >
           {{ t('tenant.invitationTokenSubmit') }}
         </el-button>
@@ -416,7 +457,7 @@ function toProblem(error: unknown): FullNetProblemDetails {
                   class="art-contrast-primary"
                   :data-tenant-id="row.id"
                   :loading="session.switching && pendingTenantId === row.id"
-                  :disabled="session.switching"
+                  :disabled="invitationBusy"
                   type="primary"
                   size="small"
                   @click="selectContext(row.id)"

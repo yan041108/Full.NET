@@ -69,17 +69,30 @@ internal static class SettingsConfigEntryManagementAssertions
             "hello",
             10);
 
+        // 超长描述应在写入前被拒绝，同一配置键随后仍可按长度上限创建。
+        var description = new string('测', 512);
+        using var tooLong = CreateBearerJsonRequest(
+            HttpMethod.Post,
+            "/api/v1/settings/config-entries",
+            adminToken,
+            body with { Description = description + "试" });
+        using var rejected = await client.SendAsync(tooLong, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.BadRequest, rejected.StatusCode);
+        using var validation = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync(cancellationToken));
+        Assert.AreEqual(ValidationErrorCodes.Failed, validation.RootElement.GetProperty("code").GetString());
+
         using var firstRequest = CreateBearerJsonRequest(
             HttpMethod.Post,
             "/api/v1/settings/config-entries",
             adminToken,
-            body);
+            body with { Description = $" {description} " });
         using var firstResponse = await client.SendAsync(firstRequest, cancellationToken);
         Assert.AreEqual(HttpStatusCode.Created, firstResponse.StatusCode);
         var created = await firstResponse.Content.ReadFromJsonAsync<ConfigEntryResponse>(
             cancellationToken);
         Assert.IsNotNull(created);
         Assert.AreEqual(configKey, created.ConfigKey);
+        Assert.AreEqual(description, created.Description);
         Assert.AreEqual("hello", created.Value);
         Assert.IsTrue(created.HasValue);
 
@@ -168,7 +181,7 @@ internal static class SettingsConfigEntryManagementAssertions
             HttpMethod.Put,
             $"/api/v1/settings/config-entries/{created.Id:D}",
             adminToken,
-            new UpdateConfigEntryRequest("更新后名称", "新描述", null, "false", 2, created.Version));
+            new UpdateConfigEntryRequest("更新后名称", "新描述", "运营", "false", 2, created.Version));
         using var updateResponse = await client.SendAsync(updateRequest, cancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, updateResponse.StatusCode);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ConfigEntryResponse>(
@@ -191,6 +204,38 @@ internal static class SettingsConfigEntryManagementAssertions
         Assert.AreEqual(
             SettingsErrorCodes.ConfigEntryVersionConflict,
             problem.RootElement.GetProperty("code").GetString());
+
+        using var tooLong = CreateBearerJsonRequest(
+            HttpMethod.Put,
+            $"/api/v1/settings/config-entries/{created.Id:D}",
+            adminToken,
+            new UpdateConfigEntryRequest("不应写入", new string('字', 513), null, "true", 3, updated.Version));
+        using var rejected = await client.SendAsync(tooLong, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.BadRequest, rejected.StatusCode);
+        using var validation = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync(cancellationToken));
+        Assert.AreEqual(ValidationErrorCodes.Failed, validation.RootElement.GetProperty("code").GetString());
+
+        // 陈旧和超长写入失败后，独立读回详情、分组和列表，确认值与修订未被修改。
+        using var reader = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/settings/config-entries/{created.Id:D}");
+        reader.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var detail = await client.SendAsync(reader, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, detail.StatusCode);
+        Assert.AreEqual("运营", updated.GroupName);
+        Assert.AreEqual(updated, await detail.Content.ReadFromJsonAsync<ConfigEntryResponse>(cancellationToken));
+        using var list = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/settings/config-entries?configKey={configKey}");
+        list.Headers.Authorization = reader.Headers.Authorization;
+        using var result = await client.SendAsync(list, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, result.StatusCode);
+        var page = await result.Content.ReadFromJsonAsync<PagedConfigEntryResponses>(cancellationToken);
+        Assert.IsNotNull(page);
+        Assert.AreEqual(updated, page.Items.Single());
+        using var groups = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/config-entries/groups");
+        groups.Headers.Authorization = reader.Headers.Authorization;
+        using var groupResult = await client.SendAsync(groups, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, groupResult.StatusCode);
+        var names = await groupResult.Content.ReadFromJsonAsync<string[]>(cancellationToken);
+        Assert.IsNotNull(names);
+        Assert.Contains("运营", names);
     }
 
     private static async Task VerifyGetByKeyAndDisableAsync(
@@ -255,6 +300,28 @@ internal static class SettingsConfigEntryManagementAssertions
             cancellationToken);
         Assert.IsNotNull(disabled);
         Assert.IsFalse(disabled.IsActive);
+        Assert.IsTrue(disabled.Version > created.Version);
+
+        var path = $"/api/v1/settings/config-entries/{created.Id:D}";
+        using var stale = CreateBearerJsonRequest(
+            HttpMethod.Post, path + "/delete", adminToken, new DeleteConfigEntryRequest(created.Version));
+        using var conflict = await client.SendAsync(stale, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.Conflict, conflict.StatusCode);
+        using var delete = CreateBearerJsonRequest(
+            HttpMethod.Post, path + "/delete", adminToken, new DeleteConfigEntryRequest(disabled.Version));
+        using var deleted = await client.SendAsync(delete, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var detail = new HttpRequestMessage(HttpMethod.Get, path);
+        detail.Headers.Authorization = byKeyRequest.Headers.Authorization;
+        using var missing = await client.SendAsync(detail, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+        using var after = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/settings/config-entries?configKey={configKey}");
+        after.Headers.Authorization = byKeyRequest.Headers.Authorization;
+        using var result = await client.SendAsync(after, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, result.StatusCode);
+        var empty = await result.Content.ReadFromJsonAsync<PagedConfigEntryResponses>(cancellationToken);
+        Assert.IsNotNull(empty);
+        Assert.AreEqual(0, empty.Items.Length);
     }
 
     private static async Task VerifyExactConfigEntryActionPermissionBoundariesAsync(

@@ -140,7 +140,7 @@ onUnmounted(stop);
         <ElFormItem :label="tr('query')"><ElInput v-model="query" :maxlength="512" :aria-label="tr('query')" data-testid="search-query" /></ElFormItem>
         <p>{{ tr('queryHint') }}</p>
         <ElCheckbox v-if="canDiagnose" v-model="diagnostics" :disabled="busy" data-testid="search-diagnostics">{{ tr('diagnostics') }}</ElCheckbox>
-        <div class="search-actions"><ElButton native-type="submit" :disabled="busy || metadataBusy || changed || !query.trim() || !metadata?.embeddingModelConfigId" data-testid="search-submit">{{ tr('search') }}</ElButton>
+        <div class="search-actions"><ElButton native-type="submit" :disabled="busy || metadataBusy || changed || !query.trim() || !metadata?.embeddingModelConfigId || !metadata.embeddingModelVersion" data-testid="search-submit">{{ tr('search') }}</ElButton>
           <ElButton v-if="busy" data-testid="search-cancel" @click="clearResult">{{ tr('cancel') }}</ElButton></div>
       </ElForm>
       <p v-if="busy" role="status">{{ tr('loading') }}</p>
@@ -164,7 +164,11 @@ onUnmounted(stop);
           <ElButton data-testid="search-relations" @click="openRelations(hit)">{{ tr('relationsTitle') }}</ElButton>
         </article>
       </template>
-      <p v-else-if="!busy && !changed && !failed">{{ tr('ready') }}</p>
+      <ElAlert
+        v-else-if="metadata && (!metadata.embeddingModelConfigId || !metadata.embeddingModelVersion)"
+        :title="tr('policyRequired')" type="warning" :closable="false" data-testid="search-policy-required"
+      />
+      <p v-else-if="!busy && !metadataBusy && !changed && !failed">{{ tr('ready') }}</p>
     </template>
   </ElCard>
   <AiKnowledgeSourceDialog v-if="preview" v-model:open="sourceOpen" :knowledge-base-id="preview.source.knowledgeBaseId" :document-id="preview.source.documentId" :version-id="preview.source.versionId" :citation="sourceCitation" @unavailable="contextUnavailable" />

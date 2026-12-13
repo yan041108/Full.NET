@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkflowTodoDetail, WorkflowTodoListItemResponse } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
-import { ElMessage, ElPagination } from 'element-plus';
+import { ElPagination } from 'element-plus';
+import * as feedback from '../feedback/fullNetMessage';
 
 import {
   listWorkflowTodoCountersignCandidates,
@@ -122,17 +123,24 @@ const detail: WorkflowTodoDetail = {
   pendingCount: 1
 };
 
+const countersignReceipt = {
+  id: todo.instanceId, definitionVersionId: '01912345-6789-7abc-8def-0123456789a2',
+  formVersionId: detail.formVersionId, businessTitle: null, businessType: todo.businessType,
+  businessId: todo.businessId, statusKey: 'active', revision: 4, activeTodoId: todo.id, startedAtUtc: todo.arrivedAtUtc
+};
+
 function mountWithPermissions(permissions: string[]) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = {
     id: '01912345-6789-7abc-8def-0123456789ae',
     username: 'approver',
     displayName: '审批人',
     tenantId: '01912345-6789-7abc-8def-0123456789aa',
     actorScope: 'tenant',
-    scope: 'tenant',
+    scope: 'tenant:0191234567897abc8def0123456789aa',
     isSuperAdministrator: false,
     passwordChangeRequired: false,
     permissions,
@@ -161,7 +169,7 @@ describe('WorkflowTodosView', () => {
         expect(wrapper.get('[data-testid="workflow-todo-delegate-recall"]').attributes('disabled')).toBeDefined();
         await wrapper.get('[data-testid="workflow-todo-comment"]').setValue('收回办理');
         await wrapper.get('[data-testid="workflow-todo-delegate-recall"]').trigger('click'); await flushPromises();
-        expect(recallWorkflowTodoDelegation).toHaveBeenCalledWith(historyTodo.id, 7, 9, '收回办理', expect.any(String));
+        expect(recallWorkflowTodoDelegation).toHaveBeenCalledWith(historyTodo.id, 7, 9, '收回办理', expect.any(String), expect.any(AbortSignal));
       } else expect(recallWorkflowTodoDelegation).not.toHaveBeenCalled();
       expect(delegateWorkflowTodo).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
@@ -177,7 +185,7 @@ describe('WorkflowTodosView', () => {
         await wrapper.get('[data-testid="workflow-todo-delegate-target"]').setValue('01912345-6789-7abc-8def-0123456789b3');
         await wrapper.get('[data-testid="workflow-todo-delegate-submit"]').trigger('click'); await flushPromises();
         expect(delegateWorkflowTodo).toHaveBeenCalledWith(detail.id, '01912345-6789-7abc-8def-0123456789b3', detail.revision,
-          detail.submissionRevision, null, expect.any(String), undefined);
+          detail.submissionRevision, null, expect.any(String), undefined, expect.any(AbortSignal));
       } else { expect(listWorkflowTodoDelegationCandidates).not.toHaveBeenCalled(); expect(delegateWorkflowTodo).not.toHaveBeenCalled(); }
       expect(transferWorkflowTodo).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
@@ -200,7 +208,7 @@ describe('WorkflowTodosView', () => {
         expect(wrapper.get('[data-testid="workflow-todo-vote"]').attributes('disabled')).toBeDefined();
         await wrapper.get('[data-testid="workflow-vote-choice"]').setValue('yes');
         await wrapper.get('[data-testid="workflow-todo-vote"]').trigger('click'); await flushPromises();
-        expect(voteWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, 7, 'yes', { summary: 'private-answer' }, null, expect.any(String), undefined);
+        expect(voteWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, 7, 'yes', { summary: 'private-answer' }, null, expect.any(String), undefined, expect.any(AbortSignal));
       } else expect(voteWorkflowTodo).not.toHaveBeenCalled();
       expect(approveWorkflowTodo).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
@@ -216,7 +224,7 @@ describe('WorkflowTodosView', () => {
       expect(wrapper.find('[data-testid="workflow-todo-approve"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="workflow-todo-complete"]').exists()).toBe(allowed);
       if (allowed) { await wrapper.get('[data-testid="workflow-todo-complete"]').trigger('click'); await flushPromises();
-        expect(completeWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, detail.submissionRevision, {}, null, expect.any(String)); }
+        expect(completeWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, detail.submissionRevision, {}, null, expect.any(String), undefined, expect.any(AbortSignal)); }
       else expect(completeWorkflowTodo).not.toHaveBeenCalled();
       expect(approveWorkflowTodo).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
@@ -237,7 +245,7 @@ describe('WorkflowTodosView', () => {
     expect(wrapper.get('[data-testid="workflow-todo-approve"]').attributes('disabled')).toBeDefined();
     await wrapper.get('[data-testid="workflow-todo-comment"]').setValue('确认同意');
     await wrapper.get('[data-testid="workflow-todo-approve"]').trigger('click'); await flushPromises();
-    expect(approveWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, detail.submissionRevision, {}, '确认同意', expect.any(String), fileId);
+    expect(approveWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, detail.submissionRevision, {}, '确认同意', expect.any(String), fileId, expect.any(AbortSignal));
     wrapper.unmount();
   });
   it('原版渲染器尚未就绪时禁止办理，即使实例已有满足必填的值', async () => {
@@ -289,7 +297,7 @@ describe('WorkflowTodosView', () => {
     vi.mocked(cancelWorkflowTodoCountersign).mockReset();
     vi.mocked(getWorkflowTodoCountersignChain).mockReset();
     vi.mocked(listWorkflowTodoCountersignCandidates).mockReset();
-    vi.mocked(getWorkflowTodoCountersignChain).mockRejectedValue({ status: 404 });
+    vi.mocked(getWorkflowTodoCountersignChain).mockRejectedValue({ status: 404, code: 'workflow.todo.countersign_chain_not_found', title: '无活动加签' });
     vi.mocked(listWorkflowTodoCountersignCandidates).mockResolvedValue({
       items: [{ id: '01912345-6789-7abc-8def-0123456789b3', username: 'reviewer', displayName: '加签人' }],
       page: 1, pageSize: 20, total: 1
@@ -331,7 +339,7 @@ describe('WorkflowTodosView', () => {
   });
 
   it('仅转办权限可读取本人候选，失败重试复用幂等键，变更目标使用新键', async () => {
-    vi.mocked(transferWorkflowTodo).mockRejectedValue(new Error('network'));
+    vi.mocked(transferWorkflowTodo).mockRejectedValue({status: 422, code: 'fixture.validation', title: '输入校验失败'});
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.transfer']);
     await flushPromises(); await wrapper.get('[data-testid="workflow-todo-open"]').trigger('click'); await flushPromises();
     expect(listWorkflowTodoTransferCandidates).toHaveBeenCalledWith(detail.id, 1, 20, expect.any(AbortSignal));
@@ -382,7 +390,7 @@ describe('WorkflowTodosView', () => {
     if (change === 'switching') session.switching = true;
     else session.currentUser = {
       ...session.currentUser!,
-      ...(change === 'tenant' ? { tenantId: '01912345-6789-7abc-8def-0123456789b1' }
+      ...(change === 'tenant' ? { tenantId: '01912345-6789-7abc-8def-0123456789b1', scope: 'tenant:0191234567897abc8def0123456789b1' }
         : change === 'account' ? { id: '01912345-6789-7abc-8def-0123456789b2' }
         : change === 'session' ? { sessionId: '01912345-6789-7abc-8def-0123456789b4' }
         : change === 'scope' ? { scope: 'host', actorScope: 'host', tenantId: null }
@@ -431,7 +439,7 @@ describe('WorkflowTodosView', () => {
     const wrapper = mountWithPermissions(['workflow.todos.read']);
     await flushPromises();
     const session = useSessionStore();
-    session.currentUser = { ...session.currentUser!, tenantId: '01912345-6789-7abc-8def-0123456789b1' };
+    session.currentUser = { ...session.currentUser!, tenantId: '01912345-6789-7abc-8def-0123456789b1', scope: 'tenant:0191234567897abc8def0123456789b1' };
     await flushPromises();
     old.reject({ status: 500, code: 'old.list_failed', title: '旧列表错误' });
     await flushPromises();
@@ -467,7 +475,7 @@ describe('WorkflowTodosView', () => {
     if (action === 'cancel') vi.mocked(getWorkflowTodoCountersignChain).mockResolvedValue({
       chainId: todo.id, directionKey: 'before', statusKey: 'active', items: []
     });
-    const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close() {} }));
+    const success = vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.approve', 'workflow.todos.reject', 'workflow.todos.return', 'workflow.todos.countersign']);
     try {
       await flushPromises();
@@ -502,7 +510,7 @@ describe('WorkflowTodosView', () => {
     await wrapper.get('[data-testid="workflow-todo-open"]').trigger('click'); await flushPromises();
     await wrapper.get('[data-testid="workflow-todo-approve"]').trigger('click');
     const session = useSessionStore();
-    session.currentUser = { ...session.currentUser!, tenantId: '01912345-6789-7abc-8def-0123456789b1' }; await flushPromises();
+    session.currentUser = { ...session.currentUser!, tenantId: '01912345-6789-7abc-8def-0123456789b1', scope: 'tenant:0191234567897abc8def0123456789b1' }; await flushPromises();
     await wrapper.get('[data-testid="workflow-todo-open"]').trigger('click'); await flushPromises();
     await wrapper.get('[data-testid="workflow-todo-approve"]').trigger('click');
     expect(approveWorkflowTodo).toHaveBeenCalledTimes(2);
@@ -538,7 +546,7 @@ describe('WorkflowTodosView', () => {
   it('前加签等待中仅展示只读表单与取消链，取消后刷新恢复的新待办', async () => {
     vi.mocked(getWorkflowTodo).mockResolvedValue({ ...detail, statusKey: 'before_countersign' });
     vi.mocked(getWorkflowTodoCountersignChain).mockResolvedValue({ chainId: todo.id, directionKey: 'before', statusKey: 'active', items: [] });
-    vi.mocked(cancelWorkflowTodoCountersign).mockResolvedValue({} as Awaited<ReturnType<typeof cancelWorkflowTodoCountersign>>);
+    vi.mocked(cancelWorkflowTodoCountersign).mockResolvedValue(countersignReceipt);
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.approve', 'workflow.todos.return', 'workflow.todos.countersign']);
     try {
       await flushPromises();
@@ -550,7 +558,7 @@ describe('WorkflowTodosView', () => {
       expect(listWorkflowTodoCountersignCandidates).not.toHaveBeenCalled();
       expect(wrapper.findComponent({ name: 'WorkflowFormRenderer' }).props('fieldPolicies')).toEqual({ summary: 'readOnly' });
       await wrapper.get('[data-testid="workflow-todo-countersign-cancel"]').trigger('click'); await flushPromises();
-      expect(cancelWorkflowTodoCountersign).toHaveBeenCalledWith(detail.id, detail.revision, null, expect.any(String));
+      expect(cancelWorkflowTodoCountersign).toHaveBeenCalledWith(detail.id, detail.revision, null, expect.any(String), expect.any(AbortSignal));
       expect(listMyWorkflowTodos).toHaveBeenCalledTimes(2);
     } finally { wrapper.unmount(); }
   });
@@ -572,7 +580,7 @@ describe('WorkflowTodosView', () => {
     vi.mocked(getWorkflowTodo).mockResolvedValue({ ...detail, approvalModeKey: 'all', requiredApprovalCount: 2, pendingCount: 2 });
     vi.mocked(listWorkflowTodoCountersignCandidates).mockResolvedValueOnce({ items: [{ id: first, username: 'first', displayName: 'First' }], page: 1, pageSize: 20, total: 21 })
       .mockResolvedValueOnce({ items: [{ id: second, username: 'second', displayName: 'Second' }], page: 2, pageSize: 20, total: 21 });
-    vi.mocked(countersignWorkflowTodo).mockResolvedValue({} as Awaited<ReturnType<typeof countersignWorkflowTodo>>);
+    vi.mocked(countersignWorkflowTodo).mockResolvedValue(countersignReceipt);
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.countersign']);
     try {
       await flushPromises(); await wrapper.get('[data-testid="workflow-todo-open"]').trigger('click'); await flushPromises();
@@ -583,14 +591,14 @@ describe('WorkflowTodosView', () => {
       expect(wrapper.get('[data-testid="workflow-todo-countersign-assignees"]').findAll('option').map(option => option.attributes('value'))).toEqual([first, second]);
       await wrapper.get('[data-testid="workflow-todo-countersign-assignees"]').setValue([first, second]);
       await wrapper.get('[data-testid="workflow-todo-countersign-submit"]').trigger('click'); await flushPromises();
-      expect(countersignWorkflowTodo).toHaveBeenCalledWith(detail.id, 'before', [first, second], detail.revision, null, expect.any(String));
+      expect(countersignWorkflowTodo).toHaveBeenCalledWith(detail.id, 'before', [first, second], detail.revision, null, expect.any(String), expect.any(AbortSignal));
     } finally { wrapper.unmount(); }
   });
 
   it('历史原待办可取消尚未结束的后加签，不枚举候选或开放新的审批动作', async () => {
     vi.mocked(getWorkflowTodo).mockResolvedValue({ ...detail, statusKey: 'completed' });
     vi.mocked(getWorkflowTodoCountersignChain).mockResolvedValue({ chainId: todo.id, directionKey: 'after', statusKey: 'active', items: [] });
-    vi.mocked(cancelWorkflowTodoCountersign).mockResolvedValue({} as Awaited<ReturnType<typeof cancelWorkflowTodoCountersign>>);
+    vi.mocked(cancelWorkflowTodoCountersign).mockResolvedValue(countersignReceipt);
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.countersign', 'workflow.todos.approve']);
     try {
       await flushPromises(); await wrapper.get('[data-testid="workflow-todo-open"]').trigger('click'); await flushPromises();
@@ -598,15 +606,15 @@ describe('WorkflowTodosView', () => {
       expect(wrapper.find('[data-testid="workflow-todo-approve"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="workflow-todo-countersign-submit"]').exists()).toBe(false);
       await wrapper.get('[data-testid="workflow-todo-countersign-cancel"]').trigger('click'); await flushPromises();
-      expect(cancelWorkflowTodoCountersign).toHaveBeenCalledWith(detail.id, detail.revision, null, expect.any(String));
+      expect(cancelWorkflowTodoCountersign).toHaveBeenCalledWith(detail.id, detail.revision, null, expect.any(String), expect.any(AbortSignal));
     } finally { wrapper.unmount(); }
   });
 
   it.each(['countersign', 'cancel'] as const)('当前 %s 成功后关闭详情、刷新列表并只提示一次', async action => {
     const execute = action === 'countersign' ? countersignWorkflowTodo : cancelWorkflowTodoCountersign;
-    vi.mocked(execute).mockResolvedValue({} as Awaited<ReturnType<typeof approveWorkflowTodo>>);
+    vi.mocked(execute).mockResolvedValue(countersignReceipt);
     if (action === 'cancel') vi.mocked(getWorkflowTodoCountersignChain).mockResolvedValue({ chainId: todo.id, directionKey: 'before', statusKey: 'active', items: [] });
-    const success = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close() {} }));
+    const success = vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.countersign']);
     try {
       await flushPromises();
@@ -700,7 +708,7 @@ describe('WorkflowTodosView', () => {
       detail.submissionRevision,
       { decision: '同意' },
       null,
-      expect.any(String)
+      expect.any(String), undefined, expect.any(AbortSignal)
     );
   });
 
@@ -838,11 +846,12 @@ describe('WorkflowTodosView', () => {
       detail.submissionRevision,
       {},
       '资料不完整',
-      expect.any(String)
+      expect.any(String), undefined, expect.any(AbortSignal)
     );
   });
 
   it('已办页签加载历史分页并只读展示动作快照', async () => {
+    vi.mocked(getWorkflowTodo).mockResolvedValueOnce({ ...detail, id: historyTodo.id, statusKey: 'completed', allowedActions: [] });
     const wrapper = mountWithPermissions(['workflow.todos.read']);
     await flushPromises();
 

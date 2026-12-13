@@ -46,11 +46,11 @@ function buildListQuery(query: InboxMessageListQuery): string {
 }
 
 /** 归档与已读分开，批量入口使用独立精确权限。 */
-export async function archiveInboxMessages(ids: string[], batch: boolean): Promise<InboxUnreadCount> {
+export async function archiveInboxMessages(ids: string[], batch: boolean, signal?: AbortSignal): Promise<InboxUnreadCount> {
   const value = batch
-    ? await notificationsArchiveMyInboxMessages(http, { body: { messageIds: ids } })
-    : await notificationsArchiveMyInboxMessage(http, { messageId: ids[0]! });
-  if (!isInboxUnreadCount(value)) throw new Error('client.invalid_inbox_unread_count');
+    ? await notificationsArchiveMyInboxMessages(http, { body: { messageIds: ids } }, signal)
+    : await notificationsArchiveMyInboxMessage(http, { messageId: ids[0]! }, signal);
+  if (!isInboxUnreadCount(value) || value.unreadCount < 0) throw new Error('client.invalid_inbox_unread_count');
   return value;
 }
 
@@ -100,7 +100,7 @@ export async function getInboxUnreadCount(
   signal?: AbortSignal
 ): Promise<InboxUnreadCount> {
   const value = await notificationsGetMyInboxUnreadCount(http, {}, signal);
-  if (!isInboxUnreadCount(value)) {
+  if (!isInboxUnreadCount(value) || value.unreadCount < 0) {
     throw new Error('client.invalid_inbox_unread_count');
   }
 
@@ -129,10 +129,20 @@ export async function markAllInboxMessagesRead(
   signal?: AbortSignal
 ): Promise<InboxUnreadCount> {
   const value = await notificationsMarkAllMyInboxMessagesRead(http, {}, signal);
-  if (!isInboxUnreadCount(value)) {
+  if (!isInboxUnreadCount(value) || value.unreadCount < 0) {
     throw new Error('client.invalid_inbox_unread_count');
   }
 
+  return value;
+}
+
+/** 租户发送入口由服务端会话确定当前租户及收件人资格。 */
+export async function sendTenantInboxMessage(recipientUserId: string, title: string, content: string, signal?: AbortSignal): Promise<InboxMessage> {
+  const value = await request<unknown>('/api/v1/notifications/tenant-inbox-messages', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipientUserId, title, content })
+  }, signal);
+  if (!isInboxMessage(value)) throw new Error('client.invalid_inbox_message');
   return value;
 }
 

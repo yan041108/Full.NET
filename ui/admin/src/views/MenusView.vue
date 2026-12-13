@@ -961,7 +961,7 @@ function toProblem(
                     code="identity.menus.disable"
                   >
                     <el-switch
-                      :model-value="row.isActive"
+                      :model-value="row.isActive" :aria-label="row.title + ' · ' + t('users.status')"
                       :disabled="changing"
                       @change="(value: string | number | boolean) => onStatusChange(row as MenuTreeRow, Boolean(value))"
                     />
@@ -971,7 +971,7 @@ function toProblem(
                     code="identity.menus.update"
                   >
                     <el-switch
-                      :model-value="row.isActive"
+                      :model-value="row.isActive" :aria-label="row.title + ' · ' + t('users.status')"
                       :disabled="changing"
                       @change="(value: string | number | boolean) => onStatusChange(row as MenuTreeRow, Boolean(value))"
                     />

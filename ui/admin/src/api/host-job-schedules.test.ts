@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from './http';
 import {
+  batchPauseHostJobSchedules,
+  batchResumeHostJobSchedules,
   createHostJobSchedule,
   listHostJobScheduleDefinitionOptions,
   listHostJobSchedules,
@@ -138,5 +140,41 @@ describe('host-job-schedules api', () => {
       }),
       undefined
     );
+  });
+
+  const items = [{ scheduleId: schedule.id, version: 1 }, { scheduleId: definitionId, version: 2 }];
+  const paused = { scheduleId: schedule.id, succeeded: true, errorCode: null, message: null,
+    schedule: { ...schedule, isEnabled: false, version: 2 } };
+  const failed = { scheduleId: definitionId, succeeded: false, errorCode: 'jobs.schedule_concurrency_conflict',
+    message: null, schedule: null };
+
+  it('按 ID 匹配乱序的逐项结果，接受真实部分失败', async () => {
+    const batch = { succeededCount: 1, results: [failed, paused] };
+    requestMock.mockResolvedValueOnce(batch);
+    await expect(batchPauseHostJobSchedules(items)).resolves.toEqual(batch);
+  });
+
+  it.each([
+    { succeededCount: 2, results: [paused, failed] },
+    { succeededCount: 1, results: [paused] },
+    { succeededCount: 2, results: [paused, paused] },
+    { succeededCount: 1, results: [paused, { ...failed, errorCode: null }] },
+    { succeededCount: 1, results: [paused, { ...failed, schedule: schedule }] },
+    { succeededCount: 1, results: [{ ...paused, schedule: { ...paused.schedule, version: 1 } }, failed] },
+    { succeededCount: 1, results: [{ ...paused, schedule: { ...paused.schedule, id: definitionId } }, failed] }
+  ])('拒绝无法对应所选计划和修订的批量结果 %#', async batch => {
+    requestMock.mockResolvedValueOnce(batch);
+    await expect(batchPauseHostJobSchedules(items)).rejects.toThrow('client.invalid_host_job_schedule_batch');
+  });
+
+  it('恢复操作不接受仍为暂停状态的成功回执', async () => {
+    requestMock.mockResolvedValueOnce({ succeededCount: 1, results: [paused, failed] });
+    await expect(batchResumeHostJobSchedules(items)).rejects.toThrow('client.invalid_host_job_schedule_batch');
+  });
+
+  it.each([{ ...paused.schedule, id: definitionId }, { ...paused.schedule, version: 3 },
+    { ...paused.schedule, isEnabled: true }])('单条暂停核对对象、修订和状态 %#', async result => {
+    requestMock.mockResolvedValueOnce(result);
+    await expect(pauseHostJobSchedule(schedule.id, 1)).rejects.toThrow('client.invalid_host_job_schedule');
   });
 });

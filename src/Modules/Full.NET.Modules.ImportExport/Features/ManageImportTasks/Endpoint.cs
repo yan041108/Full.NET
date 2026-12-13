@@ -291,7 +291,8 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .ProducesProblem(StatusCodes.Status409Conflict)
-        .RequireAuthorization(FullNetPermissionPolicies.For(ImportExportPermissions.ImportTasksExecute));
+        // 历史错误回执是只读结果，服务层还会核对原上传者、会话及来源字段权限。
+        .RequireAuthorization(FullNetPermissionPolicies.For(ImportExportPermissions.ImportTasksRead));
     }
 
     private static bool TryResolveUserId(HttpContext httpContext, out Guid userId)

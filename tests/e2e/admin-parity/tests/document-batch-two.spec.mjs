@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '01912345-6789-7abc-8def-0123456789ab';
 const versionId = '01912345-6789-7abc-8def-0123456789ac';
@@ -19,7 +20,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       tags: [], createdAtUtc: '2026-10-24T00:00:00Z', createdByUserId: user, updatedAtUtc: null,
       updatedByUserId: null, deletedAtUtc: null, deletedByUserId: null, version: 1 };
     await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-    await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'document-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+    await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'document-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
     await page.route('**/api/v1/me', route => json(route, { id: user, username: 'document-test', displayName: '文档测试', tenantId: null,
       actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, sessionId: user, preferredLocale: 'zh-CN', profileVersion: 1,
       permissions: ['identity.navigation.read', 'document.host_documents.read', 'document.host_documents.update', 'document.host_documents.add_version',

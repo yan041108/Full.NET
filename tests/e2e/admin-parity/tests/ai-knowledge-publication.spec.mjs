@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -18,7 +19,7 @@ async function setup(page, { state = 'approved', reviewer = false, manage = true
     pendingPublicationId: state ? proposalId : null, publicationState: 'draft', headVersion: 0 }));
   const json = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'publication-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'publication-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
   await page.route('**/api/v1/me', route => json(route, { id: user, username: 'publication', displayName: '知识发布验收', tenantId: null,
     actorScope: 'host', scope: 'host', isSuperAdministrator: false, sessionId: id(9), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false,
     permissions: ['identity.navigation.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.index_read',

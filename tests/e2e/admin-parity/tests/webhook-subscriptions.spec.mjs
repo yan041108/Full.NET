@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { waitForDialogAppearance } from '../support/dialog-appearance.mjs';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299', second='019bc2b1-2a40-7cc3-8992-a80de51bf298';
@@ -7,7 +9,7 @@ const json=(route,value)=>route.fulfill({status:200,contentType:'application/jso
 async function boot(page,permissions=['webhooks.subscriptions.read','webhooks.subscriptions.manage','webhooks.subscriptions.set_status']) {
  await page.setViewportSize({width:Number(process.env.FULLNET_ADMIN_PARITY_VIEWPORT_WIDTH??1440),height:1000});
  await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Tenant',tenantId:id,actorScope:`tenant:${id.replaceAll('-','')}`,scope:`tenant:${id.replaceAll('-','')}`,isSuperAdministrator:false,passwordChangeRequired:false,permissions,sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
  await page.route('**/api/v1/navigation',route=>json(route,[{id:'fixture',parentId:null,routeName:'webhook-subscriptions',path:'/webhooks/subscriptions',componentKey:'webhook-subscriptions',title:'Webhook 订阅',caption:'',icon:'link',order:1,requiredPermission:'webhooks.subscriptions.read',children:[]}]));
  const state={rows:[{...subscription}],lists:0,creates:0,statuses:0};
@@ -26,6 +28,7 @@ test('公开签名 KeyId 可读取并横向查看，页面不回显秘密',async
 
 test('订阅暂停与恢复明确确认，旧历史保留且移动弹窗可见',async({page},info)=>{
  const state=await boot(page);await page.getByTestId('webhook-status').click();const dialog=page.getByRole('dialog');await expect(dialog).toContainText('已发出的 HTTP 请求');expect(state.statuses).toBe(0);
+ await waitForDialogAppearance(dialog);
  const box=await dialog.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);
  expect((await new AxeBuilder({page}).include('[role="dialog"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations).toEqual([]);
  await page.screenshot({path:path.resolve(info.outputDir,'..','webhook-status-confirm.png'),fullPage:true,animations:'disabled'});

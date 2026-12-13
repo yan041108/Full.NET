@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const grantId = id(1), tenantId = id(2), actor = id(3), expiry = '2099-01-01T00:00:00Z';
@@ -8,7 +9,7 @@ async function setup(page, revoke = true) {
     acceptance: null, policyHash: null, targetSummary: null, expiresAtUtc: expiry, createdAtUtc: '2026-10-28T00:00:00Z', acceptedAtUtc: null, revokedAtUtc: null, revokedById: null, revokedByScopeKey: null };
   const json = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'grant-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'grant-test', tokenType: 'Bearer', expiresAtUtc: expiry }));
   await page.route('**/api/v1/me', route => json(route, { id: actor, username: 'collaboration', displayName: '协作授权验收', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'workflow.collaboration_grants.read', ...(revoke ? ['workflow.collaboration_grants.revoke'] : [])], sessionId: id(6), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'grants', parentId: null, routeName: 'workflow-collaboration-grants', path: '/workflow/collaboration-grants', componentKey: 'workflow-collaboration-grants', title: '协作授权', caption: '双方同意', icon: 'workflow', order: 1, requiredPermission: 'workflow.collaboration_grants.read', children: [] }]));

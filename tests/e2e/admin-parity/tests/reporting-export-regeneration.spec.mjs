@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
@@ -10,7 +11,7 @@ async function boot(page, locale, firstSubmission = 'accepted', sourceStatus = '
   const source = { ...original, statusKey: sourceStatus, outputFileId: sourceStatus === 'succeeded' ? original.outputFileId : null };
   await page.setViewportSize({ width: 1440, height: 1000 }); await page.addInitScript(value => localStorage.setItem('fullnet.admin.locale', value), locale);
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 })); const writes = []; let catalogReads = 0, latest;
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'operator', displayName: 'Operator', tenantId: id(8), actorScope: `tenant:${id(8).replaceAll('-', '')}`,
     scope: `tenant:${id(8).replaceAll('-', '')}`, isSuperAdministrator: false, passwordChangeRequired: false, sessionId: id(10), preferredLocale: locale, profileVersion: 1,
     permissions: ['identity.navigation.read', 'reporting.export_tasks.read', 'reporting.export_tasks.create', ...(allowDownload ? ['reporting.export_tasks.download'] : []), 'reporting.published_definitions.read'] }));

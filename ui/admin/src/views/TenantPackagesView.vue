@@ -74,6 +74,14 @@ const columnVisibility = ref<Record<PackageTableColumnKey, boolean>>({
   status: true
 });
 const enforcementPhase = ref('');
+const enforcementLabel = computed(() => {
+  switch (enforcementPhase.value) {
+    case 'Compatibility': return t('tenancy.entitlements.phaseCompatibility');
+    case 'Shadow': return t('tenancy.entitlements.phaseShadow');
+    case 'Enforced': return t('tenancy.entitlements.phaseEnforced');
+    default: return enforcementPhase.value || '—';
+  }
+});
 const enforcementVersion = ref(0);
 const enforcementLoading = ref(false);
 
@@ -424,14 +432,14 @@ function toProblem(
             </el-button>
           </div>
         </template>
-        <p data-testid="entitlement-enforcement-phase" translate="no">{{ enforcementPhase || '—' }}</p>
+        <p data-testid="entitlement-enforcement-phase">{{ enforcementLabel }}</p>
         <PermissionGate code="tenancy.tenant_entitlements.manage_enforcement">
           <el-button
             size="small"
             :disabled="enforcementLoading || enforcementPhase === 'Shadow'"
             @click="setEnforcementPhase('Shadow')"
           >
-            Shadow
+            {{ t('tenancy.entitlements.switchShadow') }}
           </el-button>
           <el-button
             size="small"
@@ -439,7 +447,7 @@ function toProblem(
             :disabled="enforcementLoading || enforcementPhase === 'Enforced'"
             @click="setEnforcementPhase('Enforced')"
           >
-            Enforced
+            {{ t('tenancy.entitlements.switchEnforced') }}
           </el-button>
         </PermissionGate>
       </el-card>
@@ -667,6 +675,20 @@ function toProblem(
 
 .tenant-packages-editor-form {
   padding-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .tenant-packages-view {
+    overflow-y: auto;
+  }
+
+  .tenant-packages-view > .el-card {
+    flex-shrink: 0;
+  }
+
+  .tenant-packages-view :deep(.art-table-card) {
+    min-height: 24rem;
+  }
 }
 
 .art-sr-heading {

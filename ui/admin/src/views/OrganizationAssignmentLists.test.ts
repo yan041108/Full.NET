@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { ElPagination } from 'element-plus';
+import { defineComponent, h, KeepAlive, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSessionStore } from '../auth/session';
 import ArtSearchBar from '../framework/art-design/components/ArtSearchBar.vue';
+import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import { listOrganizationUserUnits, listAssignableOrganizationUserUnitUsers } from '../api/org-user-units';
 import { listOrganizationUserPositions, listAssignableOrganizationUserPositionUsers } from '../api/org-user-positions';
 import OrgUserUnitsView from './OrgUserUnitsView.vue';
@@ -39,16 +41,43 @@ for (const target of cases) {
       target.list.mockResolvedValue({ items: [sample], page: 1, pageSize: 20, total: 25 });
     });
 
-    function mountView() {
+    function session(permissions: string[]) {
       const pinia = createPinia();
       setActivePinia(pinia);
+      useSessionStore().state = 'authenticated';
       useSessionStore().currentUser = {
         id: sample.userId, username: 'reader', displayName: '只读用户', tenantId: sample.unitId,
         actorScope: 'tenant', scope: 'tenant', isSuperAdministrator: false, passwordChangeRequired: false,
-        permissions: [target.permission], sessionId: sample.id, preferredLocale: 'zh-CN', profileVersion: 1
+        permissions, sessionId: sample.id, preferredLocale: 'zh-CN', profileVersion: 1
       };
+      return pinia;
+    }
+
+    function mountView() {
+      const pinia = session([target.permission]);
       return mount(target.component, { global: { plugins: [pinia], directives: { loading: () => {} } } });
     }
+
+    it('离开缓存的归属页面时收起分配弹窗，返回时保持关闭', async () => {
+      const active = ref(true);
+      const pinia = session([target.permission, target.permission.replace('.read', '.create')]);
+      const wrapper = mount(defineComponent({
+        setup: () => () => h(KeepAlive, null, () => active.value ? h(target.component) : null)
+      }), { global: { plugins: [pinia], directives: { loading: () => {} } } });
+      try {
+        await wrapper.get('[data-testid$="action-create"]').trigger('click');
+        const dialog = wrapper.getComponent(ArtFormDialog);
+        expect(dialog.props('open')).toBe(true);
+        active.value = false;
+        await flushPromises();
+        expect(dialog.props('open')).toBe(false);
+        active.value = true;
+        await flushPromises();
+        expect(wrapper.getComponent(ArtFormDialog).props('open')).toBe(false);
+      } finally {
+        wrapper.unmount();
+      }
+    });
 
     it('使用后端总数，翻页重新请求，搜索和重置回到第一页', async () => {
       const wrapper = mountView();

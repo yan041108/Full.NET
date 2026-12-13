@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.resetAllMocks(); vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close() {} }));
   vi.mocked(api.getDocumentPreviewCapabilities).mockResolvedValue({ enabled: true, providerKey: 'external_http', allowedMimeTypes: [], maxInputBytes: 1024, maxAttempts: 3 });
   vi.mocked(api.listDocumentPreviewTasks).mockResolvedValue({ items: [{ ...pendingTask }], page: 1, pageSize: 20, total: 1 });
-  vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...pendingTask }); vi.mocked(api.createDocumentPreviewTask).mockResolvedValue({ ...pendingTask }); vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValue({ ...pendingTask, statusKey: 'cancelled', version: 2 });
+  vi.mocked(api.getDocumentPreviewTask).mockResolvedValue({ ...pendingTask }); vi.mocked(api.createDocumentPreviewTask).mockResolvedValue({ ...pendingTask, versionId: otherId }); vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValue({ ...pendingTask, statusKey: 'cancelled', version: 2 });
 });
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); });
 async function setup() {
@@ -68,6 +68,16 @@ describe('文档预览任务结果与恢复', () => {
   it.each(['bad-id', '00000000-0000-0000-0000-000000000000'])('非法创建文档 %s 在请求前拒绝', async id => {
     await setup(); edit(id); await state().submitCreate(); expect(api.createDocumentPreviewTask).not.toHaveBeenCalled();
   });
+  it('当前版本创建成功后展示实际版本，补读不能替换源文件', async () => {
+    await setup(); edit();
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...pendingTask, versionId: otherId, sourceFileId: otherId });
+    await state().submitCreate(); await flushPromises();
+    expect(api.createDocumentPreviewTask).toHaveBeenCalledExactlyOnceWith({ documentItemId: task.documentItemId, versionId: null }, expect.any(AbortSignal));
+    expect(state().receipt).toMatchObject({ outcome: 'succeeded', taskId: task.id, versionId: otherId });
+    expect(wrapper.get('[data-testid="document-preview-receipt"]').text()).toContain(otherId);
+    expect(state().selectedTask).toMatchObject({ versionId: otherId, sourceFileId: task.sourceFileId });
+    expect(wrapper.find('[data-testid="document-preview-detail-problem"]').exists()).toBe(true);
+  });
   it('非法历史版本在请求前拒绝，不回退当前版本', async () => {
     await setup(); edit(task.documentItemId, 'bad-id'); await state().submitCreate(); expect(api.createDocumentPreviewTask).not.toHaveBeenCalled();
   });
@@ -107,6 +117,44 @@ describe('文档预览任务结果与恢复', () => {
   it('取消未知门槛不因列表读取解除，详情核对后才可人工再取消', async () => {
     await setup(); state().requestCancellation(pendingTask); vi.mocked(api.cancelDocumentPreviewTask).mockRejectedValueOnce(new Error('lost')); await state().confirmCancellation(); await state().load(); state().requestCancellation(pendingTask); await state().confirmCancellation(); expect(api.cancelDocumentPreviewTask).toHaveBeenCalledOnce();
     await state().openDetail(task.id); state().requestCancellation(pendingTask); await state().confirmCancellation(); expect(api.cancelDocumentPreviewTask).toHaveBeenCalledTimes(2);
+  });
+  it('取消结果版本未增加时须手动核对，确认已取消后不会恢复旧行', async () => {
+    await setup(); state().requestCancellation(pendingTask);
+    vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValueOnce({ ...pendingTask, statusKey: 'cancelled' });
+    await state().confirmCancellation(); expect(state().receipt?.outcome).toBe('unconfirmed');
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...pendingTask, statusKey: 'cancelled', version: 2 });
+    await state().openDetail(task.id);
+    expect(state().receipt?.outcome).toBe('succeeded'); expect(state().items[0]?.statusKey).toBe('cancelled');
+    state().detailVisible = false; await state().load();
+    expect(state().items[0]?.statusKey).toBe('cancelled'); expect(api.cancelDocumentPreviewTask).toHaveBeenCalledOnce();
+  });
+  it('已确认取消后，关闭重开不能接入同标识但来源或终态改变的详情', async () => {
+    await setup(); state().requestCancellation(pendingTask); await state().confirmCancellation();
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...pendingTask, version: 3 });
+    await state().openDetail(task.id); expect(state().selectedTask).toBeUndefined();
+    vi.mocked(api.listDocumentPreviewTasks).mockResolvedValueOnce({ items: [{ ...pendingTask, documentItemId: otherId, version: 4 }], page: 1, pageSize: 20, total: 1 });
+    expect(await state().load()).toBe(false); expect(state().items[0]?.statusKey).toBe('cancelled');
+  });
+  it('详情先确认转换成功时，迟到的待处理页不能重新提供取消操作', async () => {
+    await setup();
+    const stale = deferred<Awaited<ReturnType<typeof api.listDocumentPreviewTasks>>>();
+    vi.mocked(api.listDocumentPreviewTasks).mockReturnValueOnce(stale.promise);
+    const loading = state().load();
+    vi.mocked(api.getDocumentPreviewTask).mockResolvedValueOnce({ ...task, version: 3 });
+    await state().openDetail(task.id); state().detailVisible = false;
+    stale.resolve({ items: [pendingTask], page: 1, pageSize: 20, total: 1 }); await loading;
+    expect(state().items[0]).toMatchObject({ statusKey: 'succeeded', version: 3 });
+    state().requestCancellation(pendingTask); await state().confirmCancellation();
+    expect(api.cancelDocumentPreviewTask).not.toHaveBeenCalled();
+  });
+  it('同版本列表不能改变任务状态，已完成任务也不能更换结果文件', async () => {
+    await setup();
+    const page = (row: typeof task) => ({ items: [row], page: 1, pageSize: 20, total: 1 });
+    vi.mocked(api.listDocumentPreviewTasks).mockResolvedValueOnce(page({ ...pendingTask, statusKey: 'processing' }))
+      .mockResolvedValueOnce(page({ ...task, version: 3 })).mockResolvedValueOnce(page({ ...task, version: 4, outputFileId: otherId }));
+    expect(await state().load()).toBe(false); expect(state().items[0]?.statusKey).toBe('pending');
+    expect(await state().load()).toBe(true);
+    expect(await state().load()).toBe(false); expect(state().items[0]?.outputFileId).toBe(task.outputFileId);
   });
   it('取消响应不能改变来源文档，错配结果保留未知', async () => {
     await setup(); state().requestCancellation(pendingTask); vi.mocked(api.cancelDocumentPreviewTask).mockResolvedValueOnce({ ...pendingTask, statusKey: 'cancelled', documentItemId: otherId }); await state().confirmCancellation(); expect(state().items[0]?.statusKey).toBe('pending'); expect(state().receipt?.outcome).toBe('unconfirmed');

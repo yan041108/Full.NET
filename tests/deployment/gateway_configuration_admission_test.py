@@ -238,6 +238,30 @@ class GatewayConfigurationAdmissionTests(unittest.TestCase):
         self.assertIn('proxy_bind 192.168.1.10;', output)
         configure.assert_not_called()
 
+    def test_render_allows_opaque_origin_runtime_assets_only(self):
+        # 隔离帧无同源权限，模块脚本/字体在 opaque Origin 下必须由静态目录返回无凭据 CORS 头；
+        # ^~ 前缀匹配同时阻止通用扩展名 location 覆盖这些响应头。
+        with patch.object(EDGE.os, 'geteuid', return_value=1000):
+            status, output, errors, _ = self.main(['--render', self.arguments[0]])
+        self.assertEqual(status, 0, errors)
+        self.assertIn('location ^~ /vform3/ {', output)
+        runtime = output.split('location ^~ /vform3/ {', 1)[1].split('}', 1)[0]
+        self.assertIn('try_files $uri =404;', runtime)
+        self.assertIn('add_header Access-Control-Allow-Origin "*" always;', runtime)
+        self.assertIn('add_header Cross-Origin-Resource-Policy "cross-origin" always;', runtime)
+        self.assertIn('add_header X-Content-Type-Options nosniff always;', runtime)
+        self.assertIn('add_header Referrer-Policy strict-origin-when-cross-origin always;', runtime)
+        self.assertIn('add_header Strict-Transport-Security "max-age=86400" always;', runtime)
+        self.assertIn('add_header Cache-Control $fullnet_runtime_cache always;', runtime)
+        self.assertNotIn('Access-Control-Allow-Credentials', runtime)
+        cache_map = output.split('map $uri $fullnet_runtime_cache {', 1)[1].split('}', 1)[0]
+        self.assertIn('default "no-store";', cache_map)
+        self.assertIn('~^/vform3/assets/ "public, max-age=604800, immutable";', cache_map)
+        # 无凭据 CORS 只能出现在 /vform3/ 专用 location，不能复制到 443 server 级或其他路径。
+        https_server = output.split('listen 192.168.1.10:443', 1)[1]
+        self.assertNotIn('Access-Control-Allow-Origin', https_server.split('location ^~ /vform3/', 1)[0])
+        self.assertEqual(output.count('Access-Control-Allow-Origin'), 1)
+
     def test_error_after_admission_marks_possible_changes_and_redacts_response(self):
         output, errors = io.StringIO(), io.StringIO()
         with (patch.object(EDGE, 'configure', side_effect=subprocess.CalledProcessError(1, 'private-command', stderr='private-response')),

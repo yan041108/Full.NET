@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
@@ -10,7 +11,7 @@ test('Host 浏览器按所选发布版本授权、取消确认、撤销，并在
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));
  await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'fixture',displayName:'Host',tenantId:null,actorScope:'host',scope:'host',
   isSuperAdministrator:false,passwordChangeRequired:false,permissions:['printing.templates.read','printing.templates.grant_tenants'],
   sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
@@ -21,11 +22,11 @@ test('Host 浏览器按所选发布版本授权、取消确认、撤销，并在
  for (const path of ['groups','query-ports']) await page.route(`**/api/v1/printing/${path}`,route=>{directoryReads++;return route.fulfill({status:403});});
  let dataSourceReads=0;
  await page.route('**/api/v1/printing/data-sources?*',route=>{dataSourceReads++;return route.fulfill({status:403});});
- await page.route('**/api/v1/printing/templates',route=>json(route,[{id,templateKey:'fixture',name:'打印夹具',formSchemaKey:'printing.tenant_profile_card',layoutHtml:'<div>Draft</div>',latestPublishedVersionNumber:2,isEnabled:true,
-  createdAtUtc:date,updatedAtUtc:null,version:1}]));
- await page.route(`**/api/v1/printing/templates/${id}/versions`,route=>json(route,[1,2].map(versionNumber=>({id:versionNumber===1?id:tenant,
-  templateId:id,versionNumber,layoutHtml:'<div>Frozen</div>',changeNote:null,
-  publishedByUserId:id,publishedAtUtc:date}))));
+ await page.route('**/api/v1/printing/templates?*',route=>json(route,{page:1,pageSize:20,total:1,items:[{id,templateKey:'fixture',name:'打印夹具',formSchemaKey:'printing.tenant_profile_card',latestPublishedVersionNumber:2,isEnabled:true,
+  createdAtUtc:date,updatedAtUtc:null,version:1}]}));
+ await page.route(`**/api/v1/printing/templates/${id}/versions?*`,route=>json(route,{page:1,pageSize:20,total:2,items:[1,2].map(versionNumber=>({id:versionNumber===1?id:tenant,
+  templateId:id,versionNumber,changeNote:null,
+  publishedByUserId:id,publishedAtUtc:date}))}));
  const granted=new Set();const writes=[];let wait=false;let pending=false;let release;
  const waiting=new Promise(resolve=>{release=resolve;});
  await page.route(`**/api/v1/printing/templates/${id}/versions/*/tenant-grants?*`,async route=>{

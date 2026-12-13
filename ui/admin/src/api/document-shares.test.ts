@@ -68,6 +68,7 @@ describe('document-shares api', () => {
     await expect(
       createDocumentShare({
         documentId: share.documentId,
+        requestKey: share.id,
         validDays: 7,
         password: 'Share@2026',
         maxAccessCount: 10
@@ -80,12 +81,14 @@ describe('document-shares api', () => {
         method: 'POST',
         body: JSON.stringify({
           documentId: share.documentId,
+          requestKey: share.id,
           validDays: 7,
           password: 'Share@2026',
           maxAccessCount: 10
         })
       }),
-      undefined
+      undefined,
+      { retryUnauthorized: false }
     );
 
     await expect(updateDocumentShareStatus(share.id, { isEnabled: false, version: 1 }))

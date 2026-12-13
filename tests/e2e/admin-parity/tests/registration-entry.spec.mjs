@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setMockSessionCookie } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = '01900000-0000-7000-8000-000000000001';
@@ -10,6 +11,7 @@ for (const width of [1440, 390]) {
       localStorage.setItem('fullnet.admin.locale', 'zh-CN');
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { window.__registrationLink = value; } } });
     });
+    await setMockSessionCookie(page.context());
     await page.route('**/api/v1/**', route => {
       const path = new URL(route.request().url()).pathname;
       if (path === '/api/v1/auth/refresh') return json(route, { accessToken: 'entry-test', tokenType: 'Bearer', expiresAtUtc: '2030-01-01T00:00:00Z' });
@@ -65,7 +67,7 @@ for (const width of [1440, 390]) {
     await signup.getByRole('button', { name: '发送验证码', exact: true }).click();
     await signup.getByLabel('邮箱验证码', { exact: true }).fill('123456');
     await signup.getByRole('button', { name: '注册', exact: true }).click();
-    await expect(signup).toHaveURL(/#\/login$/);
+    await expect(signup).toHaveURL(/#\/login\?redirect=\/tenant-context$/);
     expect(submitted.registrationWayId).toBe(id);
     expect(submitted).not.toHaveProperty('tenantId');
     await signup.close();

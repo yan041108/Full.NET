@@ -130,7 +130,7 @@ onMounted(() => {
           <template #default="{ row }">
             <ArtTableActionGroup>
               <PermissionGate code="files.storage_providers.test">
-                <ArtTableActionButton type="view"
+                <ArtTableActionButton type="view" :title="t('storageProviders.testConnection')"
                   v-if="row.supportsConnectivityTest"
                   :loading="testingKey === row.providerKey"
                   @click="runConnectivityTest(row)"

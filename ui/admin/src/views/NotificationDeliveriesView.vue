@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -17,6 +17,7 @@ import {
 } from 'element-plus';
 import {
   isFullNetProblemDetails,
+  isGuid,
   type FullNetProblemDetails,
   type NotificationDeliveryReceiptResponse,
   type NotificationDeliveryResponse
@@ -32,7 +33,8 @@ import {
   reconcileNotificationDelivery,
   deadLetterNotificationDelivery
 } from '../api/notification-platform';
-import { getNotificationIntent, revokeNotificationIntent } from '../api/notification-intents';
+import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
+import { getNotificationIntent, revokeNotificationIntent, type NotificationIntentResponse } from '../api/notification-intents';
 import { useSessionStore } from '../auth/session';
 
 const statusKeys = [
@@ -52,10 +54,23 @@ type DeliveryStatusKey = typeof statusKeys[number];
 /** Unknown 保留待对账语义；人工重试、转死信与业务撤回使用各自精确权限。 */
 const { t, locale } = useAdminI18n();
 const session = useSessionStore();
-const intentRevision = ref<number>();
+type IntentTarget = { id: string; revision: number; revoked: boolean };
+const canRead = computed(() => {
+  const user = session.currentUser;
+  if (session.switching || !user || !session.can('notifications.deliveries.read')) return false;
+  return user.tenantId === null ? user.scope === 'host'
+    : isGuid(user.tenantId) && user.scope === 'tenant:' + user.tenantId.replaceAll('-', '').toLowerCase();
+});
+const canRevoke = computed(() => canRead.value && session.can('notifications.intents.read')
+  && session.can('notifications.intents.revoke'));
+// 手工查询和详情各自持有撤回目标，不共享版本号、按钮状态或查询结果。
 const intentLookupId = ref('');
-const loadedIntentId = ref<string>();
+const lookupTarget = ref<IntentTarget>();
+const detailTarget = ref<IntentTarget>();
+const lookupLoading = ref(false);
+const lookupProblem = ref<FullNetProblemDetails>();
 const revocationResult = ref('');
+const summaryLoading = ref(false);
 const summary = ref<Array<{ channelKey: string; providerTypeKey: string; statusKey: string; count: number; receiptModeKey: string; oldestCreatedAtUtc: string }>>([]);
 const summaryUnavailable = ref(false);
 const items = ref<NotificationDeliveryResponse[]>([]);
@@ -93,6 +108,10 @@ const retryRules = computed<FormRules>(() => {
             callback(new Error(message));
             return;
           }
+          if (!validReason(value) || value.includes('://')) {
+            callback(new Error(t('notificationDeliveries.invalidRetryReason')));
+            return;
+          }
           callback();
         },
         trigger: ['blur', 'change'] as const
@@ -101,163 +120,285 @@ const retryRules = computed<FormRules>(() => {
   };
 });
 
-onMounted(() => { void load(); void loadSummary(); });
+const scope = useAuthorizedViewScope(session, resetView, resume);
+type ViewRequest = NonNullable<ReturnType<typeof scope.begin>>;
+let listRequest: ViewRequest | undefined;
+let summaryRequest: ViewRequest | undefined;
+let detailRequest: ViewRequest | undefined;
+let lookupRequest: ViewRequest | undefined;
+const busy = computed(() => changing.value || loading.value || detailLoading.value || lookupLoading.value);
 
-async function loadSummary(): Promise<void> {
-  if (!session.can('notifications.deliveries.read')) return;
-  try { summary.value = [...await getNotificationDeliverySummary()]; summaryUnavailable.value = false; }
-  catch { summaryUnavailable.value = true; }
+watch(intentLookupId, resetLookup, { flush: 'sync' });
+watch(() => session.switching, switching => {
+  scope.invalidate();
+  if (!switching) resume();
+}, { flush: 'sync' });
+
+function resetLookup(): void {
+  lookupRequest?.cancel();
+  lookupRequest = undefined;
+  lookupLoading.value = false;
+  lookupTarget.value = undefined;
+  lookupProblem.value = undefined;
 }
 
-async function load(): Promise<void> {
+function clearDetail(): void {
+  detailRequest?.cancel();
+  detailRequest = undefined;
+  detailLoading.value = false;
+  selected.value = undefined;
+  selectedId.value = undefined;
+  detailTarget.value = undefined;
+  attachmentCount.value = null;
+  retryForm.reason = '';
+  retryFormRef.value?.clearValidate();
+}
+
+function resetView(): void {
+  clearDetail();
+  resetLookup();
+  listRequest = summaryRequest = undefined;
+  items.value = [];
+  summary.value = [];
+  summaryLoading.value = summaryUnavailable.value = false;
+  intentLookupId.value = revocationResult.value = '';
+  changing.value = loading.value = false;
+  problem.value = undefined;
+  page.value = 1;
+  total.value = 0;
+}
+
+function resume(): void {
+  void load();
+  void loadSummary();
+}
+
+async function loadSummary(): Promise<void> {
+  if (!canRead.value) return;
+  const request = scope.begin('notifications.deliveries.read');
+  if (!request) return;
+  summaryRequest?.cancel();
+  summaryRequest = request;
+  summaryLoading.value = true;
+  try {
+    const data = await getNotificationDeliverySummary(request.signal);
+    if (!request.current()) return;
+    summary.value = [...data];
+    summaryUnavailable.value = false;
+  } catch {
+    if (!request.current()) return;
+    summary.value = [];
+    summaryUnavailable.value = true;
+  } finally {
+    if (request.current()) summaryLoading.value = false;
+    request.finish();
+  }
+}
+
+async function load(target = page.value, keepUpdated = false): Promise<void> {
+  if (!canRead.value) return;
+  const request = scope.begin('notifications.deliveries.read');
+  if (!request) return;
+  listRequest?.cancel();
+  listRequest = request;
+  if (!keepUpdated) clearDetail();
   loading.value = true;
   problem.value = undefined;
   try {
-    const result = await listNotificationDeliveries(page.value, pageSize.value);
+    const result = await listNotificationDeliveries(target, pageSize.value, request.signal);
+    if (!request.current()) return;
+    if (result.page !== target || result.pageSize !== pageSize.value) throw new Error('client.delivery_page_mismatch');
     items.value = result.items;
     page.value = result.page;
-    pageSize.value = result.pageSize;
     total.value = result.total;
-  } catch (error: unknown) {
+    const current = selected.value;
+    if (current) {
+      const row = result.items.find(item => item.id === current.id);
+      if (!row || row.intentId !== current.intentId || row.revision !== current.revision || row.statusKey !== current.statusKey) {
+        clearDetail();
+      }
+    }
+  } catch (error) {
+    if (!request.current()) return;
+    items.value = [];
+    total.value = 0;
+    clearDetail();
     problem.value = toProblem(error, 'notificationDeliveries.loadFailed');
   } finally {
-    loading.value = false;
-    void syncTableLayout();
+    if (request.current()) {
+      loading.value = false;
+      void syncTableLayout();
+    }
+    request.finish();
   }
+}
+
+function validRevision(value: number | undefined): value is number {
+  return value !== undefined && Number.isSafeInteger(value) && value > 0;
+}
+
+function targetOf(intent: NotificationIntentResponse, id: string): IntentTarget | undefined {
+  if (intent.id.toLowerCase() !== id.toLowerCase() || !validRevision(intent.revision)) return undefined;
+  return { id: intent.id, revision: intent.revision, revoked: intent.statusKey === 'revoked' };
 }
 
 async function selectItem(item: NotificationDeliveryResponse): Promise<void> {
+  if (!canRead.value || changing.value || loading.value || !items.value.includes(item)) return;
+  const request = scope.begin('notifications.deliveries.read');
+  if (!request) return;
+  clearDetail();
+  detailRequest = request;
   selectedId.value = item.id;
   detailLoading.value = true;
   problem.value = undefined;
-  attachmentCount.value = null;
-  intentRevision.value = undefined;
-  loadedIntentId.value = undefined;
-  revocationResult.value = '';
-  retryForm.reason = '';
-  retryFormRef.value?.clearValidate();
   try {
-    selected.value = await getNotificationDelivery(item.id);
+    const result = await getNotificationDelivery(item.id, request.signal);
+    if (!request.current()) return;
+    if (result.id !== item.id || result.intentId !== item.intentId || !validRevision(result.revision)
+      || result.revision < item.revision) throw new Error('client.delivery_identity_mismatch');
     if (session.can('notifications.intents.read')) {
-      const intent = await getNotificationIntent(item.intentId);
+      const intent = await getNotificationIntent(result.intentId, request.signal);
+      if (!request.current()) return;
+      if (intent.id !== result.intentId) throw new Error('client.intent_identity_mismatch');
       attachmentCount.value = intent.attachments.length;
-      intentRevision.value = intent.revision;
-      loadedIntentId.value = intent.id;
+      detailTarget.value = targetOf(intent, result.intentId);
     }
-  } catch (error: unknown) {
-    selected.value = undefined;
-    problem.value = toProblem(error);
+    selected.value = result;
+  } catch (error) {
+    if (request.current()) {
+      selectedId.value = undefined;
+      problem.value = toProblem(error);
+    }
   } finally {
-    detailLoading.value = false;
+    if (request.current()) detailLoading.value = false;
+    request.finish();
   }
 }
 
-async function revokeIntent(): Promise<void> {
-  if (!loadedIntentId.value || intentRevision.value === undefined || changing.value || !session.can('notifications.intents.revoke')) return;
-  const intentId = loadedIntentId.value;
-  const revision = intentRevision.value;
-  const answer = await ElMessageBox.prompt(t('notificationDeliveries.revokePrompt'), t('notificationDeliveries.revoke'), {
-    inputValidator: (value: string) => value.trim().length > 0 && value.trim().length <= 128
-  }).catch(() => undefined);
-  if (!answer || !session.can('notifications.intents.revoke') || loadedIntentId.value !== intentId) return;
-  changing.value = true;
+async function loadIntentForRevocation(): Promise<void> {
+  if (changing.value || !canRevoke.value) return;
+  resetLookup();
+  const id = intentLookupId.value.trim().toLowerCase();
+  if (!isGuid(id) || id === '00000000-0000-0000-0000-000000000000') {
+    lookupProblem.value = { status: 400, code: 'client.invalid_intent_id', title: t('notificationDeliveries.invalidIntentId') };
+    return;
+  }
+  const request = scope.begin('notifications.intents.read');
+  if (!request) return;
+  lookupRequest = request;
+  lookupLoading.value = true;
   try {
-    const result = await revokeNotificationIntent(intentId, revision, answer.value.trim());
-    revocationResult.value = t('notificationDeliveries.revokedResult', { count: result.crossedSendBoundary });
-    intentRevision.value = undefined;
-    await load();
-  } catch (error) { problem.value = toProblem(error); }
-  finally { changing.value = false; }
+    const intent = await getNotificationIntent(id, request.signal);
+    if (!request.current()) return;
+    const target = targetOf(intent, id);
+    if (!target) throw new Error('client.intent_identity_mismatch');
+    lookupTarget.value = target;
+  } catch (error) {
+    if (request.current()) lookupProblem.value = toProblem(error);
+  } finally {
+    if (request.current()) lookupLoading.value = false;
+    request.finish();
+  }
 }
 
-async function loadIntentForRevocation(): Promise<void> {
-  if (changing.value || !session.can('notifications.intents.read') || !session.can('notifications.intents.revoke')) return;
-  const id = intentLookupId.value.trim();
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+function validReason(value: string): boolean {
+  const text = value.trim();
+  return text.length > 0 && text.length <= 128 && !/\p{Cc}/u.test(text);
+}
+
+async function askReason(title: string, message: string, id: string): Promise<string | undefined> {
+  const answer = await ElMessageBox.prompt(message + ' ' + id, title, {
+    inputValidator: value => validReason(value ?? '') || t('notificationDeliveries.invalidReason')
+  }).catch(() => undefined);
+  return answer && validReason(answer.value) ? answer.value.trim() : undefined;
+}
+
+// 从打开确认框或开始表单校验起串行执行，换号、切换租户或离开页面会取消原请求。
+async function change(permission: string, action: (request: ViewRequest) => Promise<void>): Promise<void> {
+  if (!canRead.value || busy.value) return;
+  const request = scope.begin(permission);
+  if (!request) return;
   changing.value = true;
-  intentRevision.value = undefined;
-  loadedIntentId.value = undefined;
+  problem.value = undefined;
   try {
-    const intent = await getNotificationIntent(id);
-    loadedIntentId.value = intent.id;
-    intentRevision.value = intent.statusKey === 'revoked' ? undefined : intent.revision;
-  } catch (error) { problem.value = toProblem(error); }
-  finally { changing.value = false; }
+    await action(request);
+  } catch (error) {
+    if (request.current()) problem.value = toProblem(error);
+  } finally {
+    if (request.current()) changing.value = false;
+    request.finish();
+  }
+}
+
+async function revokeIntent(source: 'lookup' | 'detail'): Promise<void> {
+  const owner = source === 'lookup' ? lookupTarget : detailTarget;
+  const target = owner.value;
+  if (!target || target.revoked || !canRevoke.value) return;
+  await change('notifications.intents.revoke', async request => {
+    const reason = await askReason(t('notificationDeliveries.revoke'), t('notificationDeliveries.revokePrompt'), target.id);
+    if (!reason || !request.current() || owner.value !== target || !canRevoke.value) return;
+    // 请求送出后，两个入口指向同一意图的旧版本都不能再用。失败时必须重新读取。
+    if (lookupTarget.value?.id === target.id) resetLookup();
+    if (detailTarget.value?.id === target.id) clearDetail();
+    revocationResult.value = '';
+    const result = await revokeNotificationIntent(target.id, target.revision, reason, request.signal);
+    if (!request.current()) return;
+    revocationResult.value = target.id + ' · ' + t('notificationDeliveries.revokedResult', { count: result.crossedSendBoundary });
+    await Promise.all([load(page.value, true), loadSummary()]);
+  });
 }
 
 function canRetryStatus(statusKey: string): boolean {
   return statusKey === 'failed' || statusKey === 'dead_lettered';
 }
 
-async function deadLetter(): Promise<void> {
-  const row = selected.value;
-  if (!row || changing.value || !session.can('notifications.deliveries.dead_letter')) return;
-  const answer = await ElMessageBox.prompt(t('notificationDeliveries.deadLetterPrompt'), t('notificationDeliveries.deadLetter'), {
-    inputValidator: (value: string) => value.trim().length > 0 && value.trim().length <= 128
-  }).catch(() => undefined);
-  if (!answer || !session.can('notifications.deliveries.dead_letter') || selected.value?.id !== row.id) return;
-  changing.value = true;
-  try { selected.value = await deadLetterNotificationDelivery(row.id, row.revision, answer.value.trim()); await load(); await loadSummary(); }
-  catch (error) { problem.value = toProblem(error); }
-  finally { changing.value = false; }
-}
+type Disposition = 'retry' | 'dead_letter' | 'confirmed_accepted' | 'confirmed_not_called';
 
-async function reconcile(outcomeKey: 'confirmed_accepted' | 'confirmed_not_called'): Promise<void> {
+async function changeDelivery(action: Disposition): Promise<void> {
   const row = selected.value;
-  if (!row || changing.value || !session.can('notifications.deliveries.reconcile')) return;
-  const answer = await ElMessageBox.prompt(t('notificationDeliveries.reconcilePrompt'),
-    t(outcomeKey === 'confirmed_accepted' ? 'notificationDeliveries.confirmCalled' : 'notificationDeliveries.confirmNotCalled'), {
-      inputValidator: (value: string) => value.trim().length > 0 && value.trim().length <= 128
-    }).catch(() => undefined);
-  if (!answer || !session.can('notifications.deliveries.reconcile') || selected.value?.id !== row.id) return;
-  changing.value = true;
-  try {
-    selected.value = await reconcileNotificationDelivery(row.id, row.revision, outcomeKey, answer.value.trim());
-    await load(); await loadSummary();
-  } catch (error) { problem.value = toProblem(error); }
-  finally { changing.value = false; }
-}
-
-async function validateRetryForm(): Promise<boolean> {
-  const form = retryFormRef.value;
-  if (!form) {
-    return false;
-  }
-  if (!retryForm.reason.trim()) {
-    try {
-      await form.validate();
-    } catch {
-      /* 展示字段错误 */
+  if (!row || !validRevision(row.revision)) return;
+  const retry = action === 'retry';
+  const stop = action === 'dead_letter';
+  if (retry && (!canRetryStatus(row.statusKey) || detailTarget.value?.revoked)) return;
+  if (stop && row.statusKey !== 'unknown' && row.statusKey !== 'failed') return;
+  if (!retry && !stop && row.statusKey !== 'unknown' && row.statusKey !== 'dead_lettered') return;
+  const permission = retry ? 'notifications.deliveries.retry'
+    : stop ? 'notifications.deliveries.dead_letter' : 'notifications.deliveries.reconcile';
+  await change(permission, async request => {
+    let reason: string | undefined;
+    if (retry) {
+      const valid = await retryFormRef.value?.validate().catch(() => false);
+      reason = retryForm.reason.trim();
+      if (!valid || !validReason(reason) || reason.includes('://')) return;
+    } else {
+      const title = stop ? t('notificationDeliveries.deadLetter')
+        : t(action === 'confirmed_accepted' ? 'notificationDeliveries.confirmCalled' : 'notificationDeliveries.confirmNotCalled');
+      reason = await askReason(title, t(stop ? 'notificationDeliveries.deadLetterPrompt' : 'notificationDeliveries.reconcilePrompt'), row.id);
     }
-    return false;
-  }
-  try {
-    await form.validate();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function retryItem(): Promise<void> {
-  const current = selected.value;
-  if (!current || changing.value || !(await validateRetryForm())) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    selected.value = await retryNotificationDelivery(current.id, {
-      revision: current.revision,
-      reason: retryForm.reason.trim()
-    });
-    ElMessage.success(t('notificationDeliveries.retrySuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
-  } finally {
-    changing.value = false;
-  }
+    if (!reason || !request.current() || selected.value !== row) return;
+    try {
+      const updated = action === 'retry'
+        ? await retryNotificationDelivery(row.id, { revision: row.revision, reason }, request.signal)
+        : action === 'dead_letter'
+          ? await deadLetterNotificationDelivery(row.id, row.revision, reason, request.signal)
+          : await reconcileNotificationDelivery(row.id, row.revision, action, reason, request.signal);
+      if (!request.current()) return;
+      const expected = retry ? 'accepted' : stop ? 'dead_lettered' : action === 'confirmed_accepted' ? 'sent' : 'failed';
+      if (updated.id !== row.id || updated.intentId !== row.intentId || updated.statusKey !== expected
+        || !validRevision(updated.revision) || updated.revision <= row.revision) {
+        throw new Error('client.delivery_receipt_mismatch');
+      }
+      selected.value = updated;
+      retryForm.reason = '';
+      if (retry) ElMessage.success(t('notificationDeliveries.retrySuccess'));
+      await Promise.all([load(page.value, true), loadSummary()]);
+    } catch (error) {
+      if (!request.current()) return;
+      // 结果不明或版本冲突时撤下旧操作入口，重新读取后才能再次操作。
+      clearDetail();
+      throw error;
+    }
+  });
 }
 
 function receiptLabel(receipt: NotificationDeliveryReceiptResponse): string {
@@ -352,13 +493,15 @@ function toProblem(
 </script>
 
 <template>
-  <section class="notification-deliveries-view art-page-stack art-full-height" :aria-busy="loading">
+  <section v-if="canRead" class="notification-deliveries-view art-page-stack art-full-height" :aria-busy="busy">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('notificationDeliveries.title') }}</h1>
     <p class="art-sr-heading">{{ t('notificationDeliveries.description') }}</p>
-    <ElCard>
-      <h2>{{ t('notificationDeliveries.summary') }}</h2>
-      <p v-if="revocationResult" role="status">{{ revocationResult }}</p>
-      <ElButton @click="loadSummary">{{ t('notificationDeliveries.refreshSummary') }}</ElButton>
+    <ElCard class="delivery-summary">
+      <div class="delivery-heading">
+        <h2>{{ t('notificationDeliveries.summary') }}</h2>
+        <ElButton :loading="summaryLoading" :disabled="changing" @click="loadSummary">{{ t('notificationDeliveries.refreshSummary') }}</ElButton>
+      </div>
+      <p v-if="revocationResult" data-testid="notification-revocation-result" role="status">{{ revocationResult }}</p>
       <p v-if="summaryUnavailable" role="status">{{ t('notificationDeliveries.summaryUnavailable') }}</p>
       <ElTable :data="summary">
         <ElTableColumn prop="channelKey" :label="t('notificationDeliveries.fieldChannel')" />
@@ -369,13 +512,22 @@ function toProblem(
         <ElTableColumn prop="receiptModeKey" :label="t('notificationDeliveries.receiptCoverage')" />
       </ElTable>
       <p>{{ t('notificationDeliveries.receiptCoverageHint') }}</p>
-      <PermissionGate code="notifications.intents.read">
-        <PermissionGate code="notifications.intents.revoke">
-          <ElInput v-model="intentLookupId" :placeholder="t('notificationDeliveries.intentLookup')" />
-          <ElButton :disabled="changing" @click="loadIntentForRevocation">{{ t('notificationDeliveries.loadIntent') }}</ElButton>
-          <ElButton :disabled="changing || intentRevision === undefined" @click="revokeIntent">{{ t('notificationDeliveries.revoke') }}</ElButton>
-        </PermissionGate>
-      </PermissionGate>
+      <div v-if="canRevoke">
+        <div class="intent-lookup">
+          <ElInput v-model="intentLookupId" data-testid="notification-intent-id" clearable :disabled="changing"
+            :aria-label="t('notificationDeliveries.intentLookup')" :placeholder="t('notificationDeliveries.intentLookup')"
+            @keyup.enter="loadIntentForRevocation" />
+          <ElButton data-testid="notification-intent-load" :loading="lookupLoading" :disabled="changing"
+            @click="loadIntentForRevocation">{{ t('notificationDeliveries.loadIntent') }}</ElButton>
+          <ElButton data-testid="notification-intent-revoke" :disabled="busy || !lookupTarget || lookupTarget.revoked"
+            @click="revokeIntent('lookup')">{{ t('notificationDeliveries.revoke') }}</ElButton>
+        </div>
+        <p v-if="lookupProblem" class="art-inline-alert" role="alert">{{ lookupProblem.title }}</p>
+        <p v-if="lookupTarget" role="status" data-testid="notification-intent-target">
+          {{ t('notificationDeliveries.intentTarget') }} <code translate="no">{{ lookupTarget.id }}</code>
+          · {{ lookupTarget.revoked ? t('notificationDeliveries.alreadyRevoked') : 'v' + lookupTarget.revision }}
+        </p>
+      </div>
     </ElCard>
 
     <div v-if="problem" class="art-inline-alert" role="alert">
@@ -386,7 +538,11 @@ function toProblem(
     <div class="notification-deliveries-layout art-split-layout">
       <ElCard class="notification-deliveries-list art-table-card" shadow="never">
         <template #header>
-          <h2>{{ t('notificationDeliveries.listTitle') }}</h2>
+          <div class="delivery-heading">
+            <h2>{{ t('notificationDeliveries.listTitle') }}</h2>
+            <ElButton data-testid="notification-deliveries-refresh" :loading="loading" :disabled="changing"
+              @click="load()">{{ t('common.refresh') }}</ElButton>
+          </div>
         </template>
 
         <div ref="tableMainRef" class="art-crud-table-main">
@@ -412,6 +568,7 @@ function toProblem(
                 class="notification-deliveries-table__id"
                 data-testid="notification-deliveries-load"
                 translate="no"
+                :disabled="changing || loading"
                 @click.stop="void selectItem(row as NotificationDeliveryResponse)"
               >
                 {{ row.id }}
@@ -457,7 +614,8 @@ function toProblem(
           :current-page="page"
           :page-size="pageSize"
           :total="total"
-          @current-change="value => { page = value; void load(); }"
+          :disabled="changing"
+          @current-change="value => !changing && load(value)"
         />
         </div>
       </ElCard>
@@ -476,16 +634,19 @@ function toProblem(
         </p>
 
         <div v-else-if="selected" class="notification-deliveries-detail__body">
-          <p v-if="revocationResult" role="status">{{ revocationResult }}</p>
-          <PermissionGate v-if="intentRevision !== undefined" code="notifications.intents.revoke">
-            <ElButton :disabled="changing" @click="revokeIntent">{{ t('notificationDeliveries.revoke') }}</ElButton>
-          </PermissionGate>
+          <p>{{ t('notificationDeliveries.fieldDeliveryId') }} <code translate="no">{{ selected.id }}</code></p>
+          <div v-if="canRevoke && detailTarget" data-testid="notification-delivery-target">
+            <p>{{ t('notificationDeliveries.intentTarget') }} <code translate="no">{{ detailTarget.id }}</code></p>
+            <span v-if="detailTarget.revoked">{{ t('notificationDeliveries.alreadyRevoked') }}</span>
+            <ElButton v-else data-testid="notification-delivery-revoke" :disabled="busy"
+              @click="revokeIntent('detail')">{{ t('notificationDeliveries.revoke') }}</ElButton>
+          </div>
           <PermissionGate v-if="selected.statusKey === 'unknown' || selected.statusKey === 'failed'" code="notifications.deliveries.dead_letter">
-            <ElButton :disabled="changing" @click="deadLetter">{{ t('notificationDeliveries.deadLetter') }}</ElButton>
+            <ElButton data-testid="notification-delivery-dead-letter" :disabled="busy" @click="changeDelivery('dead_letter')">{{ t('notificationDeliveries.deadLetter') }}</ElButton>
           </PermissionGate>
           <PermissionGate v-if="selected.statusKey === 'unknown' || selected.statusKey === 'dead_lettered'" code="notifications.deliveries.reconcile">
-            <ElButton data-testid="notification-reconcile-accepted" :disabled="changing" @click="reconcile('confirmed_accepted')">{{ t('notificationDeliveries.confirmCalled') }}</ElButton>
-            <ElButton data-testid="notification-reconcile-not-called" :disabled="changing" @click="reconcile('confirmed_not_called')">{{ t('notificationDeliveries.confirmNotCalled') }}</ElButton>
+            <ElButton data-testid="notification-reconcile-accepted" :disabled="busy" @click="changeDelivery('confirmed_accepted')">{{ t('notificationDeliveries.confirmCalled') }}</ElButton>
+            <ElButton data-testid="notification-reconcile-not-called" :disabled="busy" @click="changeDelivery('confirmed_not_called')">{{ t('notificationDeliveries.confirmNotCalled') }}</ElButton>
           </PermissionGate>
           <div v-if="tenantHoldMessage" class="art-inline-alert" role="status" data-testid="notification-deliveries-tenant-hold">
             <span>{{ tenantHoldMessage }}</span>
@@ -568,11 +729,12 @@ function toProblem(
             </ul>
           </section>
 
-          <PermissionGate v-if="canRetryStatus(selected.statusKey)" code="notifications.deliveries.retry">
+          <PermissionGate v-if="canRetryStatus(selected.statusKey) && !detailTarget?.revoked" code="notifications.deliveries.retry">
             <ElForm
               ref="retryFormRef"
               :model="retryForm"
               :rules="retryRules"
+              :disabled="busy"
               label-position="top"
               class="notification-deliveries-retry-form"
               @submit.prevent
@@ -591,7 +753,7 @@ function toProblem(
                   data-testid="notification-deliveries-retry"
                   type="primary"
                   :disabled="changing"
-                  @click="retryItem"
+                  @click="changeDelivery('retry')"
                 >
                   {{ t('notificationDeliveries.retry') }}
                 </ElButton>
@@ -607,6 +769,37 @@ function toProblem(
 <style scoped>
 .notification-deliveries-view {
   min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.delivery-summary {
+  flex: none;
+}
+
+.delivery-heading, .intent-lookup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.delivery-heading {
+  justify-content: space-between;
+}
+
+.delivery-heading h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.intent-lookup .el-input {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.intent-lookup .el-button {
+  margin: 0;
 }
 
 .notification-deliveries-layout {
@@ -751,6 +944,22 @@ function toProblem(
 
 .notification-deliveries-retry-form :deep(.el-form-item:last-child) {
   margin-bottom: 0;
+}
+
+@media (max-width: 960px) {
+  .notification-deliveries-layout {
+    flex: none;
+    flex-direction: column;
+  }
+
+  .notification-deliveries-list {
+    flex: none;
+    height: 390px;
+  }
+
+  .notification-deliveries-detail {
+    flex: none;
+  }
 }
 
 .delivery-status--unknown {

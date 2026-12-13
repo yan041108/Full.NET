@@ -43,7 +43,14 @@ internal sealed class CryptographyKeyQueryService(
             : Result<CryptographyKeyResponse>.Success(Map(record));
     }
 
-    internal async Task<Result<CryptographyKeyRecord>> FindByKeyKeyAsync(
+    internal Task<Result<CryptographyKeyRecord>> FindSigningKeyAsync(string keyKey, CancellationToken cancellationToken) =>
+        FindByKeyKeyAsync(CryptographySql.FindKeyByKeyKey, keyKey, cancellationToken);
+
+    internal Task<Result<CryptographyKeyRecord>> FindVerificationKeyAsync(string keyKey, CancellationToken cancellationToken) =>
+        FindByKeyKeyAsync(CryptographySql.FindVerificationKey, keyKey, cancellationToken);
+
+    private async Task<Result<CryptographyKeyRecord>> FindByKeyKeyAsync(
+        SqlStatement statement,
         string keyKey,
         CancellationToken cancellationToken)
     {
@@ -56,7 +63,7 @@ internal sealed class CryptographyKeyQueryService(
         }
 
         var record = await queryExecutor.QuerySingleOrDefaultAsync<CryptographyKeyRecord>(
-                CryptographySql.FindKeyByKeyKey,
+                statement,
                 CryptographySqlParameters.Create(("KeyKey", keyKey.Trim())),
                 cancellationToken)
             .ConfigureAwait(false);

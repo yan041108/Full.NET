@@ -25134,6 +25134,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "security": [
@@ -79208,6 +79218,10 @@
               "string"
             ]
           },
+          "requestKey": {
+            "format": "uuid",
+            "type": "string"
+          },
           "validDays": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -79219,7 +79233,8 @@
         },
         "required": [
           "documentIds",
-          "validDays"
+          "validDays",
+          "requestKey"
         ],
         "type": "object"
       },
@@ -82848,6 +82863,10 @@
               "string"
             ]
           },
+          "requestKey": {
+            "format": "uuid",
+            "type": "string"
+          },
           "validDays": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -82859,7 +82878,8 @@
         },
         "required": [
           "documentId",
-          "validDays"
+          "validDays",
+          "requestKey"
         ],
         "type": "object"
       },

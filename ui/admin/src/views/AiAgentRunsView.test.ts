@@ -1,13 +1,17 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
+import { defineComponent, h, KeepAlive, reactive, ref } from 'vue';
+import { createOutputSession, deferred } from '../test/data-output-fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiAgentRunsView from './AiAgentRunsView.vue';
-import { ElMessage } from 'element-plus';
+import { showSuccess, showWarning } from '../feedback/fullNetMessage';
 import { cancelAiAgentRun, resumeAiAgentRun, createAiAgentRun, getAiAgentRun, streamAiAgentRunEvents } from '../api/ai-agent-runs';
 import { listAiModelConfigs } from '../api/ai-model-configs';
 import { useSessionStore } from '../auth/session';
 
-const taskRoute = vi.hoisted(() => ({ query: {} as Record<string, string> }));
+const taskRoute = reactive({ name: 'ai-agent-runs', query: {} as Record<string, string> });
+vi.mock('../feedback/fullNetMessage', async original => ({
+  ...await original<typeof import('../feedback/fullNetMessage')>(), showSuccess: vi.fn(), showWarning: vi.fn()
+}));
 vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => taskRoute }));
 
 vi.mock('../api/ai-agent-runs', () => ({
@@ -30,9 +34,11 @@ const listModelsMock = vi.mocked(listAiModelConfigs);
 const wrappers: VueWrapper[] = [];
 const createRunMock = vi.mocked(createAiAgentRun);
 function mountView(allowCreate = false) {
-  const pinia = createPinia();
-  setActivePinia(pinia);
-  if (allowCreate) vi.spyOn(useSessionStore(), 'can').mockReturnValue(true);
+  const { pinia, session } = createOutputSession(['ai.agent_runs.read']);
+  if (allowCreate) {
+    session.currentUser = { ...session.currentUser!, actorScope: 'host', tenantId: null, scope: 'host',
+      permissions: ['ai.agent_runs.read', 'ai.agent_runs.create', 'ai.agent_runs.cancel', 'ai.agent_runs.resume', 'ai.model_configs.read'] };
+  }
   const wrapper = mount(AiAgentRunsView, { global: { plugins: [pinia], stubs: { AiPromptPanel: true, AiAgentReconciliationPanel: { props: ['runId'], template: '<div data-testid="test-reconciliation">{{ runId }}</div>' } } } });
   wrappers.push(wrapper); return wrapper;
 }
@@ -45,7 +51,7 @@ describe('AiAgentRunsView', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    taskRoute.query = {};
+    taskRoute.name = 'ai-agent-runs'; taskRoute.query = {};
     listModelsMock.mockResolvedValue({ items: [], page: 1, pageSize: 100, total: 0 });
     streamMock.mockResolvedValue(undefined);
   });
@@ -55,16 +61,15 @@ describe('AiAgentRunsView', () => {
     taskRoute.query = { taskId: id };
     getRunMock.mockResolvedValue({ id, statusKey: 'completed', definitionKey: 'workflow', definitionVersion: 1,
       deadlineAtUtc: '2026-11-05T01:00:00Z', createdAtUtc: '2026-11-05T00:00:00Z', updatedAtUtc: '2026-11-05T00:00:00Z' });
-    const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
-    session.state = 'authenticated';
-    session.currentUser = { id: 'user', tenantId: 'tenant', permissions: ['ai.agent_runs.read'] } as NonNullable<typeof session.currentUser>;
+    const { pinia, session } = createOutputSession(['ai.agent_runs.read']);
     const wrapper = mount(AiAgentRunsView, { global: { plugins: [pinia], stubs: { AiPromptPanel: true, AiAgentReconciliationPanel: true } } });
     wrappers.push(wrapper); await flushPromises();
     expect(getRunMock).toHaveBeenCalledWith(id, expect.any(AbortSignal));
     expect(wrapper.text()).toContain('completed'); expect(createRunMock).not.toHaveBeenCalled();
     expect(cancelAiAgentRun).not.toHaveBeenCalled(); expect(resumeAiAgentRun).not.toHaveBeenCalled();
     session.currentUser!.permissions = []; await flushPromises();
-    expect(wrapper.get('[data-testid="ai-agent-runs-id"]').element).toHaveProperty('value', '');
+    expect(wrapper.find('[data-testid="ai-agent-runs-id"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('workflow');
   });
 
   it('hides create action without permission', async () => {
@@ -86,7 +91,7 @@ describe('AiAgentRunsView', () => {
     streamMock.mockImplementation(async (_runId, handlers) => {
       handlers.onEvent({
         eventType: 'RUN_STARTED',
-        payload: { type: 'RUN_STARTED', threadId: 'thread', runId: 'run' }
+        payload: { type: 'RUN_STARTED', threadId: 'thread', runId: _runId }
       });
     });
 
@@ -185,6 +190,124 @@ describe('AiAgentRunsView', () => {
     await wrapper.get('[data-testid="ai-agent-runs-id"]').setValue(id);
     await wrapper.get('[data-testid="ai-agent-runs-load"]').trigger('click'); await flushPromises();
   }
+  it.each(['bad-id', '00000000-0000-0000-0000-000000000000'])('非法运行 ID %s 在本地拒绝', async input => {
+    const wrapper = mountView(); await readRun(wrapper, input);
+    expect(getRunMock).not.toHaveBeenCalled(); expect(streamMock).not.toHaveBeenCalled();
+    expect(showWarning).toHaveBeenCalledWith('请输入非零运行 UUID。');
+  });
+  it('租户切换、撤权后恢复均不自动重放原任务链接', async () => {
+    taskRoute.query = { taskId: run.id }; getRunMock.mockResolvedValue(run);
+    streamMock.mockReturnValue(new Promise(() => {}));
+    const wrapper = mountView(); await flushPromises();
+    const session = useSessionStore(), signal = streamMock.mock.calls[0]![2]!;
+    session.currentUser = { ...session.currentUser!, tenantId: otherRunId, scope: 'tenant:' + otherRunId.replaceAll('-', '') };
+    await flushPromises(); expect(signal.aborted).toBe(true);
+    session.currentUser.permissions = []; await flushPromises();
+    session.currentUser.permissions = ['ai.agent_runs.read']; await flushPromises();
+    expect(getRunMock).toHaveBeenCalledOnce(); expect(wrapper.text()).not.toContain(run.definitionKey);
+    expect(createRunMock).not.toHaveBeenCalled();
+  });
+  it('移除链接或离开路由立即中止读取和流，迟到响应不能重新展示', async () => {
+    const pending = deferred<typeof run>(); taskRoute.query = { taskId: run.id };
+    getRunMock.mockReturnValueOnce(pending.promise).mockResolvedValue({ ...run, id: otherRunId });
+    streamMock.mockReturnValue(new Promise(() => {}));
+    const wrapper = mountView(); await flushPromises();
+    const signal = getRunMock.mock.calls[0]![1]!;
+    taskRoute.query = {}; await flushPromises(); expect(signal.aborted).toBe(true);
+    pending.resolve(run); await flushPromises(); expect(streamMock).not.toHaveBeenCalled();
+    taskRoute.query = { taskId: otherRunId }; await flushPromises();
+    expect(wrapper.text()).toContain(run.definitionKey);
+    taskRoute.name = 'my-tasks'; await flushPromises();
+    expect(streamMock.mock.calls[0]![2]!.aborted).toBe(true); expect(wrapper.text()).not.toContain(run.definitionKey);
+  });
+  it('KeepAlive 停用中止流，恢复后不重放原链接', async () => {
+    taskRoute.query = { taskId: run.id }; getRunMock.mockResolvedValue(run);
+    streamMock.mockReturnValue(new Promise(() => {}));
+    const { pinia } = createOutputSession(['ai.agent_runs.read']), visible = ref(true);
+    const root = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(AiAgentRunsView) : null }) });
+    const wrapper = mount(root, { global: { plugins: [pinia] } }); wrappers.push(wrapper); await flushPromises();
+    visible.value = false; await flushPromises(); expect(streamMock.mock.calls[0]![2]!.aborted).toBe(true);
+    visible.value = true; await flushPromises(); expect(getRunMock).toHaveBeenCalledOnce();
+    expect(wrapper.text()).not.toContain(run.definitionKey);
+  });
+  it('缓存页面从我的任务再次导航时仅读取新链接', async () => {
+    taskRoute.query = { taskId: run.id };
+    getRunMock.mockImplementation(async id => ({ ...run, id }));
+    streamMock.mockReturnValue(new Promise(() => {}));
+    const { pinia } = createOutputSession(['ai.agent_runs.read']), visible = ref(true);
+    const root = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(AiAgentRunsView) : null }) });
+    const wrapper = mount(root, { global: { plugins: [pinia] } }); wrappers.push(wrapper); await flushPromises();
+    taskRoute.name = 'my-tasks'; visible.value = false; await flushPromises();
+    taskRoute.query = { taskId: otherRunId }; taskRoute.name = 'ai-agent-runs'; await flushPromises();
+    expect(getRunMock).toHaveBeenCalledOnce();
+    visible.value = true; await flushPromises();
+    expect(getRunMock.mock.calls.map(([id]) => id)).toEqual([run.id, otherRunId]);
+    expect(wrapper.get('[data-testid="ai-agent-runs-id"]').element).toHaveProperty('value', otherRunId);
+  });
+  it('更换输入目标时原操作与流同时失效，迟到事件不能写回', async () => {
+    getRunMock.mockResolvedValue({ ...run, statusKey: 'running' });
+    streamMock.mockReturnValue(new Promise(() => {}));
+    const wrapper = mountView(true); await readRun(wrapper);
+    expect(wrapper.find('[data-testid="ai-agent-runs-cancel"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="ai-agent-runs-id"]').setValue(otherRunId);
+    const [, handlers, signal] = streamMock.mock.calls[0]!;
+    expect(signal!.aborted).toBe(true);
+    handlers.onEvent({ eventType: 'CUSTOM', payload: { value: 'PRIVATE_EVENT' } }); await flushPromises();
+    expect(wrapper.text()).not.toContain('PRIVATE_EVENT'); expect(wrapper.find('[data-testid="ai-agent-run-summary"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="ai-agent-runs-cancel"]').exists()).toBe(false);
+    expect(cancelAiAgentRun).not.toHaveBeenCalled(); expect(getRunMock).toHaveBeenCalledOnce();
+  });
+  it('流后补读的定义或创建时间不匹配时保留原摘要', async () => {
+    getRunMock.mockResolvedValueOnce(run).mockResolvedValueOnce({ ...run, definitionKey: 'other', statusKey: 'running' });
+    const wrapper = mountView(); await readRun(wrapper);
+    expect(wrapper.text()).toContain(run.definitionKey); expect(wrapper.text()).not.toContain('other');
+  });
+  it('权限不足、作用域不匹配和强制改密时直接调用也不请求', async () => {
+    const wrapper = mountView(true); await flushPromises();
+    const actions = wrapper.vm as unknown as { loadRun: (id: string) => Promise<void>; handleCreate: () => Promise<void> };
+    const session = useSessionStore(), original = session.currentUser!;
+    for (const patch of [{ permissions: ['ai.agent_runs.create'] }, { scope: 'tenant:wrong' }, { passwordChangeRequired: true }]) {
+      session.currentUser = { ...original, ...patch };
+      await actions.loadRun(run.id); await actions.handleCreate(); await flushPromises();
+      expect(wrapper.find('.ai-agent-runs-view').exists()).toBe(false);
+    }
+    expect(getRunMock).not.toHaveBeenCalled(); expect(createRunMock).not.toHaveBeenCalled();
+  });
+  it.each([
+    { eventType: 'RUN_STARTED', payload: { runId: otherRunId } },
+    { eventType: 'RUN_FINISHED', payload: { runId: otherRunId } },
+    { eventType: 'CUSTOM', payload: { value: { runId: otherRunId, payload: 'PRIVATE_EVENT' } } },
+    { eventType: 'STATE_SNAPSHOT', payload: { snapshot: { definitionKey: 'PRIVATE_EVENT' } } }
+  ])('错配的 $eventType 不进入事件列表，也不触发补读', async event => {
+    getRunMock.mockResolvedValue(run);
+    streamMock.mockImplementation(async (_, handlers) => handlers.onEvent(event));
+    const wrapper = mountView(); await readRun(wrapper);
+    expect(wrapper.text()).not.toContain('PRIVATE_EVENT'); expect(wrapper.text()).not.toContain(otherRunId);
+    expect(wrapper.find('[data-testid="ai-agent-run-summary"]').exists()).toBe(false);
+    expect(streamMock.mock.calls[0]![2]!.aborted).toBe(true); expect(getRunMock).toHaveBeenCalledOnce();
+  });
+  it('静默补读返回较旧状态不能重新开放取消', async () => {
+    getRunMock.mockResolvedValueOnce({ ...run, updatedAtUtc: '2026-12-13T01:01:00Z' })
+      .mockResolvedValueOnce({ ...run, statusKey: 'running', updatedAtUtc: '2026-12-13T01:00:00Z' });
+    const wrapper = mountView(true); await readRun(wrapper);
+    expect(wrapper.text()).toContain('completed'); expect(wrapper.find('[data-testid="ai-agent-runs-cancel"]').exists()).toBe(false);
+  });
+  it.each([401, 403, 404])('事件流 HTTP %i 清除详情和私有事件，不再静默刷新', async status => {
+    getRunMock.mockResolvedValue(run);
+    streamMock.mockImplementation(async (_, handlers) => {
+      handlers.onEvent({ eventType: 'CUSTOM', payload: { value: 'PRIVATE_EVENT' } });
+      throw { status, code: 'test.access_denied' };
+    });
+    const wrapper = mountView(); await readRun(wrapper);
+    expect(wrapper.text()).not.toContain(run.definitionKey); expect(wrapper.text()).not.toContain('PRIVATE_EVENT');
+    expect(wrapper.find('.art-page-alert').exists()).toBe(true); expect(getRunMock).toHaveBeenCalledOnce();
+  });
+  it.each([401, 403, 404, 503])('流后刷新 HTTP %i 区分权限丢失与暂时故障', async status => {
+    getRunMock.mockResolvedValueOnce(run).mockRejectedValueOnce({ status, code: 'test.refresh' });
+    const wrapper = mountView(); await readRun(wrapper);
+    expect(wrapper.text().includes(run.definitionKey)).toBe(status === 503);
+    expect(wrapper.find('.art-page-alert').exists()).toBe(status !== 503);
+  });
   it.each(operations)('%s 的成功响应不能切回已离开的运行', async (action, state) => {
     let finish!: (value: boolean) => void; const mutation = vi.mocked(action === 'cancel' ? cancelAiAgentRun : resumeAiAgentRun);
     mutation.mockReturnValue(new Promise(resolve => { finish = resolve; }));
@@ -211,10 +334,10 @@ describe('AiAgentRunsView', () => {
     expect(mutation).toHaveBeenCalledTimes(1); expect(button.attributes('disabled')).toBeDefined();
   });
   it.each(operations)('%s 的明确拒绝回执不能提示成功或刷新运行', async (action, state) => {
-    const success = vi.spyOn(ElMessage, 'success'); const mutation = vi.mocked(action === 'cancel' ? cancelAiAgentRun : resumeAiAgentRun); mutation.mockResolvedValue(false);
+    const mutation = vi.mocked(action === 'cancel' ? cancelAiAgentRun : resumeAiAgentRun); mutation.mockResolvedValue(false);
     getRunMock.mockResolvedValue({ ...run, statusKey: state }); const wrapper = mountView(true); await readRun(wrapper); const readCount = getRunMock.mock.calls.length;
     await wrapper.get(`[data-testid="ai-agent-runs-${action}"]`).trigger('click'); await flushPromises();
-    expect(success).not.toHaveBeenCalled(); expect(getRunMock).toHaveBeenCalledTimes(readCount); expect(wrapper.find('.art-page-alert').exists()).toBe(true);
+    expect(showSuccess).not.toHaveBeenCalled(); expect(getRunMock).toHaveBeenCalledTimes(readCount); expect(wrapper.find('.art-page-alert').exists()).toBe(true);
   });
   it('旧上下文取消结束时不能释放新上下文的等待状态', async () => {
     let oldFinish!: (value: boolean) => void; let newFinish!: (value: boolean) => void;

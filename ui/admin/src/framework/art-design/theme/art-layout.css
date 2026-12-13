@@ -609,6 +609,28 @@
   justify-content: center;
 }
 
+/* 两种列表分页共用卡片可用宽度，窄栏内保留总数、页大小与跳页入口。 */
+.art-crud-table-main > .el-pagination.art-table-pagination,
+.art-table__pagination > .el-pagination {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.art-table-pagination .el-pager,
+.art-table__pagination .el-pager {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  /* 窄屏字典优先显示行名称；操作列随表格横向滚动到达。 */
+  :is(.dict-types-view__pane, .tenant-dict-types-view__pane) .el-table .el-table-fixed-column--right {
+    position: static !important;
+  }
+}
+
 .art-table__pagination.custom-pagination .el-pagination .btn-prev,
 .art-table__pagination.custom-pagination .el-pagination .btn-next {
   background-color: transparent;

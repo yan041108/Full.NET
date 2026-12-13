@@ -62,6 +62,8 @@ export default defineConfig({
           .replace(/\r\n?/g, '\n')
       },
       transform(code, id) {
+        // 上游控件只注册组件，移除未使用的旧构造器导入，保留原始供应商文件。
+        if (id.endsWith('/rich-editor-widget.vue')) return code.replace('import { Quill, quillEditor }', 'import { quillEditor }');
         // ElSwitch 会在挂载时把 null 回写为 false；属性面板只显示布尔投影，用户操作时才修改原值。
         if (id.endsWith('/field-switch/switch-defaultValue-editor.vue')) return code.replace('v-model="optionModel.defaultValue"', ':model-value="optionModel.defaultValue ?? false" @update:model-value="optionModel.defaultValue = $event"');
         if (id.endsWith('/utils/sfc-generator.js')) return "import { htmlContentBinding } from 'fullnet-vform-codegen';\n" + code.replace('v-html="${widget.options.htmlContent}"', 'v-html="${htmlContentBinding(widget.options.htmlContent)}"');
@@ -77,7 +79,7 @@ export default defineConfig({
     { find: '@/utils/config', replacement: path.join(here, 'runtime/config.js') },
     { find: '@/utils/beautifierLoader', replacement: path.join(here, 'runtime/beautifier.js') },
     { find: 'vform-draggable', replacement: path.join(here, 'vendor/vform3/upstream/lib/vuedraggable/dist/vuedraggable.common.js') },
-    { find: 'vue3-quill', replacement: path.join(here, 'runtime/quill.js') },
+    { find: 'vue3-quill', replacement: path.join(here, 'runtime/rich-editor.ts') },
     { find: '@', replacement: upstream }
   ], extensions: ['.mjs', '.js', '.ts', '.jsx', '.json', '.vue'], dedupe: ['vue', 'element-plus'] },
   optimizeDeps: { include: ['vform-draggable'] },

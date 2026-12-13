@@ -44,7 +44,7 @@ describe('报表导出授权与生命周期', () => {
     await wrapper!.get('[data-testid="reporting-export-cancel"]').trigger('click'); await flushPromises();
     await wrapper!.get('[data-testid="reporting-cancel-confirm"]').trigger('click');
     expect(cancelReportingExportTask).toHaveBeenCalledTimes(1);
-    pending.resolve({ ...exportTask, statusKey: 'canceled' }); await flushPromises();
+    pending.resolve({ ...exportTask, statusKey: 'canceled', version: 2 }); await flushPromises();
     expect(listReportingExportTasks).toHaveBeenCalledTimes(2);
     expect(wrapper!.find('[data-testid="reporting-cancel-confirm"]').exists()).toBe(false);
   });
@@ -62,7 +62,7 @@ describe('报表导出授权与生命周期', () => {
     await wrapper!.get('[data-testid="reporting-cancel-confirm"]').trigger('click');
     session.currentUser!.tenantId = '01980000-0000-7000-8000-000000000003';
     expect(vi.mocked(cancelReportingExportTask).mock.calls[0]?.[2]?.aborted).toBe(true);
-    pending.resolve({ ...exportTask, statusKey: 'canceled' }); await flushPromises();
+    pending.resolve({ ...exportTask, statusKey: 'canceled', version: 2 }); await flushPromises();
     expect(success).not.toHaveBeenCalled();
   });
   it('明确文件404显示不可用并禁用对应下载入口', async () => {

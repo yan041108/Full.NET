@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import DocumentPermissionsView from './DocumentPermissionsView.vue';
 import { useSessionStore } from '../auth/session';
+import { getDocumentPermissionContext } from '../api/document-permissions';
 import { listDocumentItems } from '../api/host-document-items';
 
 vi.mock('../api/host-document-items', () => ({
@@ -11,7 +12,8 @@ vi.mock('../api/host-document-items', () => ({
 }));
 
 vi.mock('../api/document-permissions', () => ({
-  getDocumentPermissionSnapshot: vi.fn().mockResolvedValue({ documentId: '0198f36e-f7a7-7c52-9cbb-774e67411205', version: 7, permissions: [] }),
+  getDocumentPermissionContext: vi.fn(),
+  getDocumentPermissionSnapshot: vi.fn().mockResolvedValue({ documentId: '0198f36e-f7a7-7c52-9cbb-774e67411205', version: 7, visibilityMode: 'restricted', permissions: [] }),
   setDocumentPermissions: vi.fn()
 }));
 
@@ -56,6 +58,26 @@ function mountWithPermissions(permissions: string[]) {
 describe('Vue 文档权限页', () => {
   beforeEach(() => {
     listMock.mockReset().mockResolvedValue(samplePage as never);
+  });
+
+  it('空值、无效编号和零 GUID 不请求权限，合法编号去掉两端空格再加载', async () => {
+    const wrapper = mountWithPermissions(['document.host_permissions.read']);
+    await flushPromises();
+    const input = wrapper.get('[data-testid="document-governance-id"]');
+    const submit = wrapper.get('[data-testid="document-governance-load"]');
+    for (const invalid of ['', '   ', 'bad', '00000000-0000-0000-0000-000000000000']) {
+      await input.setValue(invalid);
+      expect(submit.attributes('disabled')).toBeDefined();
+      await wrapper.get('form').trigger('submit');
+    }
+    expect(getDocumentPermissionContext).not.toHaveBeenCalled();
+    vi.mocked(getDocumentPermissionContext).mockRejectedValueOnce({ status: 404, code: 'document.missing', title: '未找到文档' });
+    await input.setValue(' ' + permissionDocument.id + ' ');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(getDocumentPermissionContext).toHaveBeenCalledWith(permissionDocument.id, expect.any(AbortSignal));
+    expect(wrapper.text()).toContain('未找到文档');
+    wrapper.unmount();
   });
 
   it('仅有 read 时不显示保存按钮', async () => {

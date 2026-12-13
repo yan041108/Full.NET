@@ -34,6 +34,8 @@ node --test --test-concurrency=1 --test-name-pattern '\(mysql\)$' tests/template
 
 `samples/enterprise-request` 演示主单和明细分别启用：普通 CRUD 只允许草稿，明细写入锁定所属主单并拒绝改挂，审批状态由提交/回写操作推进。聚合写入复用相同业务服务，不能绕过策略。HTTP 生成工作台提供“业务写入策略”开关，并传递同一 `entityCapabilities.hasMutationPolicy` 标志；只在显式能力模型且启用 Version 时可用，切换后需重新预览并审查应用计划。不要手工修改 `.g.cs` 保存业务规则。
 
+从生成器 `2026.12.12.1` 起，`master.detail` 的主单 `ValidateUpdateDomain` 增加 `bool aggregateWrite` 参数。重新生成时同步修改自有 partial 实现。状态、版本等前置检查适用于所有更新。依赖最终行集合的业务校验可在同模块的 `<ClrTypeName>AggregateService` 中实现 `ValidateAggregateDomain`，创建和更新均在本地事务提交前调用，设置 `error` 即回滚整组写入。单独更新主单时仍需核对原有明细约束。可参考[企业申请的领域校验](../../samples/enterprise-request/src/Full.NET.Modules.EnterpriseRequest/Features/EnterpriseRequestManagementDomain.cs)。
+
 - 已安装 .NET 11 SDK（`dotnet --version` 可执行）
 - 已安装 Node.js 24 与模板 `packageManager` 指定的 pnpm 10.26.0，创建器和诊断脚本需要这两个入口可执行
 - 独立应用根目录包含 `fullnet-app.json`、`framework-manifest.json`、`src/<name>.Host.Api`、`src/<name>.Host.Worker`、`src/<name>.Host.Migrator` 与 `framework/fullnet/`；`src/Composition`、`src/Hosts`、`src/Modules` 是原框架仓库的布局

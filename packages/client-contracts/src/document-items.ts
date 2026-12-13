@@ -119,7 +119,7 @@ export function isHostDocumentType(value: unknown): value is HostDocumentType {
 }
 
 export function isHostDocumentStatus(value: unknown): value is HostDocumentStatus {
-  return typeof value === 'number' && value >= 1 && value <= 4;
+  return value === HOST_DOCUMENT_STATUSES.Draft || value === HOST_DOCUMENT_STATUSES.Published || value === HOST_DOCUMENT_STATUSES.Archived;
 }
 
 export function isHostDocumentVersionResponse(value: unknown): value is HostDocumentVersionResponse {
@@ -156,7 +156,7 @@ export function isHostDocumentItemResponse(value: unknown): value is HostDocumen
     && Number.isInteger(value.documentType)
     && typeof value.sizeKb === 'number'
     && isNullableString(value.thumbnail)
-    && Number.isInteger(value.status)
+    && isHostDocumentStatus(value.status)
     && Number.isInteger(value.accessCount)
     && Number.isInteger(value.sort)
     && (value.lastAccessTime === null || typeof value.lastAccessTime === 'string')
@@ -187,7 +187,7 @@ export function isCreateHostDocumentItemRequest(value: unknown): value is Create
     && (value.categoryId === undefined || isNullableGuid(value.categoryId))
     && Number.isInteger(value.documentType)
     && (value.thumbnail === undefined || isNullableString(value.thumbnail))
-    && Number.isInteger(value.status)
+    && value.status === HOST_DOCUMENT_STATUSES.Draft
     && Number.isInteger(value.sort)
     && (value.tagIds === undefined || (Array.isArray(value.tagIds) && value.tagIds.every(isGuid)));
 }

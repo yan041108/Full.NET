@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = n => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -22,7 +23,7 @@ async function setup(page) {
   const bytes = pdf(); const now = '2026-10-28T00:00:00Z';
   const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'correction-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'correction-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
   await page.route('**/api/v1/me', route => json(route, { id: userId, username: 'correction-test', displayName: '校对引用', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
     permissions: ['identity.navigation.read', 'ai.chat.sessions.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.versions_read'],
     sessionId: id(8), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false }));
@@ -46,7 +47,7 @@ async function setup(page) {
     return denied ? route.fulfill({ status: 403, contentType: 'application/problem+json', body: JSON.stringify({ status: 403, title: 'Forbidden' }) })
       : route.fulfill({ status: 200, contentType: 'application/octet-stream', body: bytes });
   });
-  await page.goto('/ai/chat'); await expect(page.getByTestId('knowledge-citation')).toBeVisible();
+  await page.goto('/#/ai/chat'); await expect(page.getByTestId('knowledge-citation')).toBeVisible();
   return { downloads: () => downloads, deny: () => { denied = true; } };
 }
 

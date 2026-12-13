@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {clickEnterpriseRequestAction} from '../../admin-real-stack/tests/support/enterprise-request-actions.mjs';
 const id='019bc2b1-2a40-7cc3-8992-a80de51bf299',prefix='enterprise_request.enterprise_requests.';
@@ -6,7 +7,7 @@ const row={id,tenantId:id,organizationUnitId:id,requestNumber:'REQ-COMMAND',titl
 const json=(route,value,status=200)=>route.fulfill({status,contentType:status>=400?'application/problem+json':'application/json',body:JSON.stringify(value)});
 for(const width of [1440,390])test(`申请命令显式确认、取消与未知结果 ${width}`,async({page},info)=>{
  await page.setViewportSize({width,height:1000});await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));await page.route('**/api/v1/**',route=>route.fulfill({status:404}));
- await page.route('**/api/v1/auth/refresh',route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
+ await mockAuthenticatedRefresh(page, route=>json(route,{accessToken:'fixture',tokenType:'Bearer',expiresAtUtc:'2099-01-01T00:00:00Z'}));
  await page.route('**/api/v1/me',route=>json(route,{id,username:'operator',displayName:'Operator',actorScope:'tenant',scope:`tenant:${id.replaceAll('-','')}`,tenantId:id,isSuperAdministrator:false,passwordChangeRequired:false,permissions:['identity.navigation.read',prefix+'read',prefix+'submit',prefix+'disable','enterprise_request.enterprise_request_lines.read','enterprise_request.attachments.read'],sessionId:id,preferredLocale:'zh-CN',profileVersion:1}));
  await page.route('**/api/v1/navigation',route=>json(route,[{id:'requests',parentId:null,routeName:'enterprise-requests',path:'/enterprise-requests',componentKey:'enterprise-requests',title:'企业申请',caption:'',icon:'collection',order:1,requiredPermission:prefix+'read',children:[]} ]));
  await page.route('**/api/v1/enterprise_request/enterprise-requests?*',route=>json(route,{items:[row],page:1,pageSize:20,total:1}));

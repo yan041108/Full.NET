@@ -139,7 +139,8 @@ function time(value: string | null | undefined): string {
   <el-dialog :model-value="true" :title="t('enterpriseRequests.approvalProgress')" width="min(640px, 94vw)"
     @keydown.capture="keepDialogFocus"
     @update:model-value="open => { if (!open) close(); }">
-    <div :aria-busy="loading" aria-live="polite">
+    <div class="progress-content" role="region" tabindex="0" :aria-label="t('enterpriseRequests.approvalProgress')"
+      :aria-busy="loading" aria-live="polite">
       <p v-if="loading">{{ t('common.loading') }}</p>
       <p v-else-if="!canRead">{{ t('enterpriseRequests.progressAccessDenied') }}</p>
       <div v-else-if="problem" class="art-inline-alert" role="alert">
@@ -202,6 +203,7 @@ function time(value: string | null | undefined): string {
 </template>
 
 <style scoped>
+.progress-content:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .approval-progress { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr); gap: .75rem 1rem; }
 .approval-progress dt { color: var(--el-text-color-regular); }
 .approval-progress dd { margin: 0; overflow-wrap: anywhere; }

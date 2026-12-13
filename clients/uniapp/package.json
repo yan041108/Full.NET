@@ -21,7 +21,7 @@
     "@dcloudio/uni-mp-weixin": "3.0.0-5010520260709002",
     "@dcloudio/uni-ui": "1.5.12",
     "vue": "3.5.42",
-    "vue-i18n": "11.4.14"
+    "vue-i18n": "11.4.22"
   },
   "devDependencies": {
     "@dcloudio/types": "3.4.31",

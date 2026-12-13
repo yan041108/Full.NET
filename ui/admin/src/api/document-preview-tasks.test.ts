@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from './http';
-import { getDocumentPreviewCapabilities, createDocumentPreviewTask, cancelDocumentPreviewTask, retryDocumentPreviewTask, openDocumentPreviewTaskContent } from './document-preview-tasks';
+import { getDocumentPreviewCapabilities, createDocumentPreviewTask, cancelDocumentPreviewTask, retryDocumentPreviewTask, openDocumentPreviewTaskContent, listDocumentPreviewTasks, getDocumentPreviewTask } from './document-preview-tasks';
 import { openDocumentBlob } from './host-document-items';
 vi.mock('./http', () => ({ http: { request: vi.fn(), requestBlob: vi.fn() } }));
 vi.mock('./host-document-items', () => ({ openDocumentBlob: vi.fn() }));
@@ -20,7 +20,7 @@ describe('preview lifecycle API', () => {
   it('cancels with the task version and creates an independent retry', async () => {
     request.mockResolvedValueOnce({ ...task, statusKey: 'cancelled', version: 4 }).mockResolvedValueOnce({ ...task, id: '01912345-6789-7abc-8def-0123456789ac', attemptCount: 0 });
     await cancelDocumentPreviewTask(task); await retryDocumentPreviewTask(id);
-    expect(request).toHaveBeenNthCalledWith(1, `/api/v1/document/host/preview-tasks/${id}/cancel`, expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 3 }) }), undefined);
+    expect(request).toHaveBeenNthCalledWith(1, `/api/v1/document/host/preview-tasks/${id}/cancel`, expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 3 }) }), undefined, { retryUnauthorized: false });
     expect(request).toHaveBeenNthCalledWith(2, `/api/v1/document/host/preview-tasks/${id}/retry`, expect.objectContaining({ method: 'POST' }), undefined, { retryUnauthorized: false });
   });
   it('rejects incomplete capability replies', async () => {
@@ -37,6 +37,27 @@ describe('preview lifecycle API', () => {
       request.mockResolvedValueOnce(value); await expect(cancelDocumentPreviewTask(task)).rejects.toThrow();
     }
     request.mockResolvedValueOnce(task); await expect(retryDocumentPreviewTask(id)).rejects.toThrow();
+  });
+  it('取消按派发版本核对，只有已取消任务的幂等响应可以保持原版本', async () => {
+    const cancelled = { ...task, statusKey: 'cancelled' };
+    request.mockResolvedValueOnce(cancelled).mockResolvedValueOnce(cancelled).mockResolvedValueOnce({ ...cancelled, version: 4 });
+    await expect(cancelDocumentPreviewTask(task)).rejects.toThrow();
+    await expect(cancelDocumentPreviewTask(cancelled)).resolves.toEqual(cancelled);
+    const target = { ...task };
+    const result = cancelDocumentPreviewTask(target); target.version = 7;
+    await expect(result).resolves.toMatchObject({ version: 4 });
+  });
+  it.each([0, -1, Number.MAX_SAFE_INTEGER + 1])('非法并发版本 %s 不能进入列表、详情或取消请求', async version => {
+    const invalid = { ...task, version };
+    await expect(cancelDocumentPreviewTask(invalid)).rejects.toThrow('client.invalid_document_preview_task');
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce({ items: [invalid], page: 1, pageSize: 20, total: 1 }).mockResolvedValueOnce(invalid);
+    // 超出安全整数范围的值已被生成客户端拦截，零与负数由预览适配器拒绝。
+    const unsafe = !Number.isSafeInteger(version);
+    await expect(listDocumentPreviewTasks()).rejects.toThrow(unsafe
+      ? 'client.invalid_paged_result_of_host_document_preview_task_response' : 'client.invalid_document_preview_task_page');
+    await expect(getDocumentPreviewTask(id)).rejects.toThrow(unsafe
+      ? 'client.invalid_host_document_preview_task_response' : 'client.invalid_document_preview_task_identity');
   });
   it('取消与重试传递作用域信号，失败不自行重放', async () => {
     const signal = new AbortController().signal, error = { status: 409, code: 'document.version_conflict' }; request.mockRejectedValue(error);

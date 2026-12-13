@@ -22,24 +22,25 @@ internal sealed class EnterpriseRequestAuthorizationContributor : IAuthorization
         new(Contracts.EnterpriseRequestDeliveryPermissions.AmountsRead, "读取企业申请交付金额", AuthorizationScope.Tenant),
         new PermissionDefinition(Contracts.EnterpriseRequestWorkflowConstants.SubmitPermission,
             "提交企业申请审批", AuthorizationScope.Tenant),
+        // 主单和明细都要求当前租户，Host 管理员也必须先进入目标租户。
         new PermissionDefinition(
             EnterpriseRequestPermissions.Read,
             "读取企业申请",
-            AuthorizationScope.Host | AuthorizationScope.Tenant),
+            AuthorizationScope.Tenant),
         new PermissionDefinition(
             EnterpriseRequestPermissions.Create,
             "创建企业申请",
-            AuthorizationScope.Host | AuthorizationScope.Tenant),
+            AuthorizationScope.Tenant),
         new PermissionDefinition(
             EnterpriseRequestPermissions.Update,
             "更新企业申请",
-            AuthorizationScope.Host | AuthorizationScope.Tenant),
+            AuthorizationScope.Tenant),
         new PermissionDefinition(EnterpriseRequestWorkflowPermissions.RepairApproval,
             "恢复与对账企业申请审批", AuthorizationScope.Tenant),
         new PermissionDefinition(
             EnterpriseRequestPermissions.Disable,
             "停用企业申请",
-            AuthorizationScope.Host | AuthorizationScope.Tenant),
+            AuthorizationScope.Tenant),
     ];
 
     public IReadOnlyCollection<NavigationDefinition> Navigation { get; } =

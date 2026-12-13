@@ -1274,7 +1274,9 @@
     },
     "fn_document_share": {
       "columns": {
-        "PolicyRevision": "分享策略修订号，不随访问计数变化"
+        "ActorUserId": "创建分享的 Host 用户标识，原有分享为空",
+        "PolicyRevision": "分享策略修订号，不随访问计数变化",
+        "RequestKey": "同一操作者对同一文档的创建请求键，原有分享为空"
       }
     },
     "fn_files_file": {

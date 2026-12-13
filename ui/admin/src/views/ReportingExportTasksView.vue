@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { translateRuntimeMessage } from '../i18n/runtimeMessage';
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
-import { routeLocationKey } from 'vue-router';
+import { routeLocationKey, routerKey } from 'vue-router';
 import {
   ElAlert,
   ElButton,
@@ -55,7 +55,7 @@ import {
 defineOptions({ name: 'ReportingExportTasksView' });
 
 const session = useSessionStore();
-const route = inject(routeLocationKey, undefined);
+const route = inject(routeLocationKey, undefined), router = inject(routerKey, undefined);
 const pageActive = ref(false); let linkBlocked = false; let linkedTaskId: string | undefined;
 const narrowViewport = ref(false); let viewportQuery: MediaQueryList | undefined;
 function updateViewport() { narrowViewport.value = viewportQuery?.matches ?? false; }
@@ -79,6 +79,8 @@ let cancelSequence = 0;
 const cancelHandlers = ref<{ confirm: () => void; dismiss: () => void; update: (open: boolean) => void }>();
 const cancelDialogVisible = computed({ get: () => !!cancelConfirmation.value, set: value => { if (!value) cancelConfirmation.value = undefined; } });
 const unavailableFiles = useUnavailableResultFiles();
+// 已释放是文件生命周期终态，关闭抽屉或刷新目录不能把它降为“待核对”。
+const releasedTasks = ref(new Set<string>());
 const problem = ref<FullNetProblemDetails>();
 const definitionsProblem = ref<FullNetProblemDetails>(), detailProblem = ref<FullNetProblemDetails>(), definitionsLoading = ref(false);
 const detailTargetId = ref(''), detailOwner = ref(0), createOwner = ref(0);
@@ -170,7 +172,7 @@ const createControls = computed(() => {
 const scope = useAuthorizedViewScope(session, () => {
   linkBlocked = true; linkedTaskId = undefined; detailVisible.value = false; selectedTask.value = undefined; detailLoading.value = false;
   cancelConfirmation.value = undefined; cancelling.value = false;
-  unavailableFiles.reset();
+  unavailableFiles.reset(); releasedTasks.value.clear();
   items.value = []; taskLookup.value = ''; definitions.value = []; selectedDefinitionVersionKey.value = ''; total.value = 0; page.value = 1;
   statusDraft.value = 'all'; appliedStatus.value = undefined; invalidStatus = false;
   problem.value = undefined; createDialogVisible.value = false; loading.value = false; creating.value = false; downloading.value = false;
@@ -239,10 +241,25 @@ async function refreshDetail(id: string, open = false): Promise<void> {
   try {
     const task = await getReportingExportTask(id, request.signal);
     if (!request.current()) return;
-    if (task.id.toLowerCase() !== id.toLowerCase()) throw new Error('client.invalid_reporting_export_task_identity');
-    if ([cancellationBlocks.value.get(id.toLowerCase()), confirmedCancellations.value.get(id.toLowerCase()), selectedTask.value].some(baseline => baseline && !sameTaskSource(task, baseline))) throw new Error('client.invalid_reporting_export_task_identity');
-    selectedTask.value = confirmedCancellations.value.get(id.toLowerCase()) ?? task;
-    const next = new Map(cancellationBlocks.value); next.delete(id.toLowerCase()); cancellationBlocks.value = next;
+    const key = id.toLowerCase(), blocked = cancellationBlocks.value.get(key);
+    const listed = items.value.find(row => sameId(row.id, id));
+    if (!sameId(task.id, id) || listed && !sameTaskSource(task, listed)
+      || [blocked, confirmedCancellations.value.get(key), selectedTask.value].some(previous => previous && !matchesTaskSnapshot(task, previous))
+      || releasedTasks.value.has(key) && task.outputAvailabilityKey !== 'released') {
+      throw new Error('client.invalid_reporting_export_task_identity');
+    }
+    if (task.outputAvailabilityKey === 'released') releasedTasks.value.add(key);
+    selectedTask.value = task;
+    if (blocked) {
+      cancellationBlocks.value.delete(key);
+      if (task.statusKey === 'canceled') {
+        // 手工核对只能结清对应的未知回执，不覆盖用户后来发起的操作。
+        rememberCancellation(task);
+        if (receipt.value?.kind === 'cancel' && receipt.value.outcome === 'unconfirmed' && sameId(receipt.value.taskId, id)) {
+          receipt.value = { ...receipt.value, outcome: 'succeeded', errorCode: undefined };
+        }
+      }
+    }
   } catch (error) {
     if (request.current()) detailProblem.value = toProblem(error, 'reportingExportTasks.loadFailed');
   } finally { if (request.current()) detailLoading.value = false; request.finish(); }
@@ -403,6 +420,7 @@ async function submitCreate(): Promise<void> {
     createDialogVisible.value = false;
     // 创建回包已经是权威详情，直接显示本次任务，避免额外 GET 或自动触发下载。
     clearDetail(); detailTargetId.value = task.id; detailVisible.value = true; selectedTask.value = task;
+    if (task.outputAvailabilityKey === 'released') releasedTasks.value.add(task.id.toLowerCase());
     if (page.value === 1 && (!appliedStatus.value || task.statusKey === appliedStatus.value)) { const existed = items.value.some(row => sameId(row.id, task.id)); items.value = [task, ...items.value.filter(row => !sameId(row.id, task.id))].slice(0, pageSize.value); if (!existed) total.value++; }
     await load();
   } catch (error: unknown) {
@@ -425,6 +443,15 @@ const sameId = (left?: string | null, right?: string | null) => (left?.toLowerCa
 function sameTaskSource(left: ReportingExportTask, right: ReportingExportTask): boolean {
   return sameId(left.id, right.id) && sameId(left.definitionId, right.definitionId) && left.versionNumber === right.versionNumber && left.formatKey === right.formatKey
     && sameId(left.requestedByUserId, right.requestedByUserId) && left.createdAtUtc === right.createdAtUtc;
+}
+// 列表只有摘要。拿到详情后还需保留原始参数、并发版本及已生成的文件身份。
+function matchesTaskSnapshot(task: ReportingExportTaskDetail, previous: ReportingExportTask): boolean {
+  if (!sameTaskSource(task, previous)) return false;
+  if (!('parameters' in previous)) return true;
+  const detail = previous as ReportingExportTaskDetail;
+  return task.version >= detail.version && (task.statusKey === detail.statusKey || task.version > detail.version && isRunning(detail))
+    && (detail.statusKey !== 'succeeded' || sameId(task.outputFileId, detail.outputFileId))
+    && JSON.stringify(normalizedParameters(task.parameters)) === JSON.stringify(normalizedParameters(detail.parameters));
 }
 const isUnknown = (error: unknown) => !isFullNetProblemDetails(error) || error.status < 400 || error.status >= 500 || error.status === 408;
 function canRegenerate(task: ReportingExportTaskDetail) {
@@ -466,7 +493,15 @@ function acknowledgeCreate(): void {
 const detailControls = computed(() => {
   const owner = detailOwner.value, id = detailTargetId.value, task = selectedTask.value ? { ...selectedTask.value } : undefined;
   const owned = () => owner === detailOwner.value && detailVisible.value && canRead() && (!task || !!currentTask(task));
-  return { update: (open: boolean) => { if (!open && owner === detailOwner.value && canRead()) detailVisible.value = false; }, refresh: () => { if (owned() && !busy.value && !detailLoading.value) { unavailableFiles.reset(); void refreshDetail(id); } },
+  function update(open: boolean) {
+    if (open || owner !== detailOwner.value || !canRead()) return;
+    detailVisible.value = false;
+    if (router && route && typeof route.query.taskId === 'string' && sameId(route.query.taskId, id)) {
+      const { taskId: _taskId, ...query } = route.query;
+      void router.replace({ query, hash: route.hash });
+    }
+  }
+  return { update, refresh: () => { if (owned() && !busy.value && !detailLoading.value) { unavailableFiles.reset(); void refreshDetail(id); } },
     download: () => { if (owned() && task) void downloadTask(task); }, cancel: () => { if (owned() && task) requestCancellation(task); },
     regenerate: () => { if (owned() && task && 'parameters' in task) void prepareRegeneration(task as ReportingExportTaskDetail); } };
 });
@@ -481,8 +516,8 @@ function resultFileId(task: ReportingExportTask): string | undefined {
   return 'outputFileId' in task && typeof task.outputFileId === 'string' ? task.outputFileId.toLowerCase() : undefined;
 }
 function resultUnavailable(task: ReportingExportTask): boolean {
-  const detail = detailVisible.value ? selectedTask.value : undefined;
-  return unavailableFiles.isUnavailable(task.id, detail && sameTaskSource(task, detail) ? detail.outputAvailabilityKey : undefined);
+  const key = task.id.toLowerCase();
+  return releasedTasks.value.has(key) || unavailableFiles.isUnavailable(key);
 }
 function taskVersion(task: ReportingExportTask): number | undefined {
   return 'version' in task && typeof task.version === 'number' ? task.version : undefined;
@@ -492,9 +527,7 @@ function currentTask(target: ReportingExportTask): ReportingExportTask | undefin
   // 详情确认带有并发版本；列表摘要没有该字段时，再由权威详情提供提交版本。
   if (current && taskVersion(current) !== undefined && taskVersion(target) !== undefined && taskVersion(current) !== taskVersion(target)) return undefined;
   const currentFile = current && resultFileId(current), targetFile = resultFileId(target);
-  return current && current.statusKey === target.statusKey && current.definitionId.toLowerCase() === target.definitionId.toLowerCase()
-    && current.versionNumber === target.versionNumber && current.formatKey === target.formatKey
-    && current.requestedByUserId.toLowerCase() === target.requestedByUserId.toLowerCase()
+  return current && current.statusKey === target.statusKey && sameTaskSource(current, target)
     && current.outputFileName === target.outputFileName && current.completedAtUtc === target.completedAtUtc
     && current.rowCount === target.rowCount && (!currentFile || !targetFile || currentFile === targetFile) ? current : undefined;
 }
@@ -505,7 +538,7 @@ async function downloadTask(row: ReportingExportTask): Promise<void> {
     return;
   }
   const request = begin('reporting.export_tasks.download'); if (!request) return; downloadRequest = request; downloading.value = true;
-  const fileRequest = unavailableFiles.begin(task.id);
+  const fileRequest = unavailableFiles.begin(task.id.toLowerCase());
 
   try {
     const blob = await downloadReportingExportTask(task.id, request.signal);
@@ -564,16 +597,13 @@ async function confirmCancellation(token = cancelSequence) {
     if (!request.current()) return;
     if (!currentTask(current) || !sameTaskSource(detail, current) || detail.statusKey !== 'queued'
       || !Number.isSafeInteger(detail.version) || detail.version < 1) throw new Error('client.invalid_reporting_export_task_identity');
+    if (cancellingTask) cancellingTask.task = detail;
     const result = await cancelReportingExportTask(current.id, detail.version, request.signal);
     if (!request.current()) return;
-    if (!sameTaskSource(result, current) || result.statusKey !== 'canceled') throw new Error('client.invalid_reporting_export_task_cancellation');
+    if (!matchesTaskSnapshot(result, detail) || result.statusKey !== 'canceled') throw new Error('client.invalid_reporting_export_task_cancellation');
     cancellingTask = undefined; loadRequest?.cancel(); detailRequest?.cancel(); loading.value = false; detailLoading.value = false;
     receipt.value = { ...receipt.value!, outcome: 'succeeded' };
-    confirmedCancellations.value = new Map(confirmedCancellations.value).set(result.id.toLowerCase(), result);
-    const wasListed = items.value.some(item => sameId(item.id, current.id));
-    items.value = items.value.flatMap(item => sameId(item.id, current.id) ? (!appliedStatus.value || result.statusKey === appliedStatus.value ? [result] : []) : [item]);
-    if (wasListed && appliedStatus.value && result.statusKey !== appliedStatus.value) total.value = Math.max(0, total.value - 1);
-    if (detailVisible.value && selectedTask.value?.id.toLowerCase() === current.id.toLowerCase()) selectedTask.value = result;
+    rememberCancellation(result);
     ElMessage.success(t('reportingExportTasks.cancelSuccess'));
     await load();
   } catch (error) {
@@ -585,6 +615,14 @@ async function confirmCancellation(token = cancelSequence) {
   } finally {
     if (cancelRequest === request) { if (request.current()) cancelling.value = false; cancelRequest = undefined; cancellingTask = undefined; } request.finish();
   }
+}
+function rememberCancellation(result: ReportingExportTaskDetail) {
+  confirmedCancellations.value.set(result.id.toLowerCase(), result);
+  const wasListed = items.value.some(item => sameId(item.id, result.id));
+  const visible = !appliedStatus.value || result.statusKey === appliedStatus.value;
+  items.value = items.value.flatMap(item => sameId(item.id, result.id) ? (visible ? [result] : []) : [item]);
+  if (wasListed && !visible) total.value = Math.max(0, total.value - 1);
+  if (detailVisible.value && sameId(selectedTask.value?.id, result.id)) selectedTask.value = result;
 }
 function markCancelUnconfirmed(): void {
   if (!cancellingTask) return;
@@ -703,7 +741,7 @@ function markCancelUnconfirmed(): void {
                   {{ t('common.cancel') }}
                 </ElButton>
               </ArtTableActionGroup>
-              <p v-if="canDownload() && unavailableFiles.isUnavailable(row.id)" class="reporting-result-hint" data-testid="reporting-result-unavailable" role="status">{{ t('dataOutput.resultUnavailable') }}</p>
+              <p v-if="canDownload() && resultUnavailable(row)" class="reporting-result-hint" data-testid="reporting-result-unavailable" role="status">{{ t(releasedTasks.has(row.id.toLowerCase()) ? 'dataOutput.released' : 'dataOutput.resultUnavailable') }}</p>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -734,7 +772,7 @@ function markCancelUnconfirmed(): void {
           <ElDescriptionsItem :label="t('reportingExportTasks.fieldStatus')">{{ statusLabel(selectedTask.statusKey) }}</ElDescriptionsItem>
           <ElDescriptionsItem v-if="selectedTask.statusKey === 'succeeded' && canDownload() && sameId(selectedTask.requestedByUserId, session.currentUser?.id)"
             :label="t('dataOutput.resultAvailability')">
-            <span role="status" data-testid="reporting-export-result-availability">{{ t(unavailableFiles.availabilityMessageKey(selectedTask.id, selectedTask.outputAvailabilityKey)) }}</span>
+            <span role="status" data-testid="reporting-export-result-availability">{{ t(unavailableFiles.availabilityMessageKey(selectedTask.id.toLowerCase(), selectedTask.outputAvailabilityKey)) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="t('reportingExportTasks.fieldRowCount')">{{ selectedTask.rowCount }}</ElDescriptionsItem>
           <ElDescriptionsItem v-if="selectedTask.errorMessage || selectedTask.errorCode" :label="t('importExportTasks.failureReason')">
@@ -779,7 +817,7 @@ function markCancelUnconfirmed(): void {
             :model-value="selectedDefinitionVersionKey"
             filterable remote :remote-method="loadDefinitions"
             data-testid="reporting-export-definition"
-            class="w-full"
+            class="w-full reporting-export-definition"
             :loading="definitionsLoading"
             :disabled="busy"
             v-on="{ 'update:modelValue': createControls.select }"
@@ -787,7 +825,7 @@ function markCancelUnconfirmed(): void {
             <ElOption
               v-for="definition in definitions"
               :key="versionKey(definition)"
-              :label="definition.name"
+              :label="definition.name + ' · v' + definition.versionNumber"
               :value="versionKey(definition)"
             />
           </ElSelect>
@@ -827,13 +865,28 @@ function markCancelUnconfirmed(): void {
       <p>{{ t('reportingExportTasks.cancelConfirm') }}</p>
       <template #footer>
         <ElButton data-testid="reporting-cancel-dismiss" v-on="{ click: cancelHandlers.dismiss }">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="warning" data-testid="reporting-cancel-confirm" v-on="{ click: cancelHandlers.confirm }">{{ t('common.confirm') }}</ElButton>
+        <ElButton type="warning" data-testid="reporting-cancel-confirm" v-on="{ click: cancelHandlers.confirm }">{{ t('reportingExportTasks.cancelConfirmAction') }}</ElButton>
       </template>
     </ElDialog>
   </div>
 </template>
 
 <style scoped>
+.reporting-export-definition :deep(.el-select__placeholder > span) {
+  color: var(--el-text-color-regular);
+  background-color: var(--el-fill-color-blank);
+}
+
+@media (max-width: 767px) {
+  /* 查询表单换行后保留表头和操作行空间，分页随卡片内容滚动。 */
+  .reporting-export-tasks-view :deep(.art-table-card > .el-card__body) {
+    overflow-y: auto;
+  }
+
+  .reporting-export-tasks-view .art-crud-table-main {
+    min-height: 260px;
+  }
+}
 .export-regeneration { overflow-wrap: anywhere; }
 .regeneration-parameter-value { white-space: pre-wrap; }
 .reporting-result-hint { margin: 4px 0 0; line-height: 1.4; overflow-wrap: anywhere; }

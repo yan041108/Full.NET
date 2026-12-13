@@ -50,6 +50,50 @@ describe('ArtGlobalSearch', () => {
     wrapper.unmount();
   });
 
+  it('组合输入、外部输入框及切换期间的快捷键不能误选菜单', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/', component: { template: '<div />' } }, { path: '/tenants', component: { template: '<div />' } }
+    ] });
+    await router.push('/');
+    const push = vi.spyOn(router, 'push');
+    const wrapper = mount(ArtGlobalSearch, { attachTo: document.body,
+      props: { navigation, title: '搜索', placeholder: '搜索', emptyLabel: '无结果', hintLabel: '提示' },
+      global: { plugins: [router], stubs: {
+        ElDialog: { props: ['modelValue'], template: '<div v-if="modelValue"><slot/></div>' },
+        ElScrollbar: { template: '<div><slot/></div>' }
+      } }
+    });
+    const outside = document.createElement('div');
+    outside.className = 'el-input';
+    document.body.appendChild(outside);
+    const press = (target: EventTarget, options: KeyboardEventInit) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...options }));
+    try {
+      wrapper.vm.open(); await flushPromises();
+      const input = wrapper.get('input').element;
+      input.focus();
+      expect(press(input, { key: 'ArrowDown', isComposing: true })).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(press(input, { key: 'Enter', isComposing: true })).toBe(true);
+      expect(press(input, { key: 'Enter', keyCode: 229 })).toBe(true);
+      expect(press(outside, { key: 'Enter' })).toBe(true);
+      expect(press(input, { key: 'Escape', isComposing: true })).toBe(true);
+      await flushPromises();
+      expect(push).not.toHaveBeenCalled();
+      expect(wrapper.find('input').exists()).toBe(true);
+      await wrapper.setProps({ switching: true });
+      press(window, { key: 'k', ctrlKey: true });
+      wrapper.vm.open(); await flushPromises();
+      expect(wrapper.find('input').exists()).toBe(false);
+      await wrapper.setProps({ switching: false });
+      press(window, { key: 'k', metaKey: true });
+      await flushPromises();
+      press(wrapper.get('input').element, { key: 'Enter' });
+      await flushPromises();
+      expect(router.currentRoute.value.path).toBe('/tenants');
+    } finally { outside.remove(); wrapper.unmount(); }
+  });
+
   it('方向键跨菜单与对象结果移动；作用域切换关闭搜索并保留原生操作按钮', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/tenants', name: 'tenant-management', component: { template: '<div />' } }] });
     await router.push('/'); await router.isReady();

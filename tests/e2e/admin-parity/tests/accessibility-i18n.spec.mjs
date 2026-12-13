@@ -78,7 +78,7 @@ test('匿名登录页通过 WCAG 2.2 A/AA 自动检查', async ({ page }) => {
 test('认证壳层、租户和状态页通过 WCAG 2.2 A/AA 自动检查', async ({ page }) => {
   await mockAuthenticatedSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+  await expect(page.getByRole('heading', { name: '工作台' }))
     .toBeVisible();
   await expectNoWcagViolations(page);
 
@@ -105,7 +105,7 @@ test('英文选择同步文档语义并在刷新后保持', async ({ page }, tes
   await expect(page.getByRole('navigation', { name: 'Main navigation' }))
     .toBeVisible();
   await expect(page.getByRole('heading', {
-    name: 'Good morning, administrator'
+    name: 'Overview'
   })).toBeVisible();
   if (testInfo.project.name === 'vue-admin') {
     await expect(page.locator('.art-admin-shell'))
@@ -159,7 +159,7 @@ test('语言偏好保存失败时保留登录、租户和原语言', async ({ pa
 test('切换语言不改变服务端 403 状态和稳定错误码', async ({ page }, testInfo) => {
   const server = await mockAuthenticatedSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+  await expect(page.getByRole('heading', { name: '工作台' }))
     .toBeVisible();
 
   server.failNextMe = true;
@@ -180,7 +180,7 @@ test('切换语言不改变服务端 403 状态和稳定错误码', async ({ pag
 test('跳转链接和路由切换保持可见焦点', async ({ page }) => {
   await mockAuthenticatedSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+  await expect(page.getByRole('heading', { name: '工作台' }))
     .toBeVisible();
 
   await page.keyboard.press('Tab');
@@ -207,7 +207,7 @@ test('320 CSS px 下不产生页面级水平溢出', async ({ page }, testInfo) 
   await page.setViewportSize({ width: 320, height: 800 });
   await mockAuthenticatedSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+  await expect(page.getByRole('heading', { name: '工作台' }))
     .toBeVisible();
 
   const layout = await page.evaluate(() => ({
@@ -246,6 +246,96 @@ test('减弱动画偏好禁用非必要过渡', async ({ page }) => {
   expect(duration).toBeLessThanOrEqual(.001);
 });
 
+test('常用入口在两个标签页合并收藏、同步取消，重开后按键盘导航', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue', '常用入口仅 Vue 管理端提供');
+  const second = await context.newPage();
+  const shortcuts = tab => tab.getByTestId('personal-shortcuts');
+  const toggle = tab => shortcuts(tab).getByTestId('shortcut-toggle-current');
+  const open = async tab => {
+    await tab.locator('.art-header__search').click();
+    await expect(tab.locator('.art-global-search input')).toBeFocused();
+    await expect(toggle(tab)).toBeEnabled();
+  };
+  try {
+    await mockAuthenticatedSession(page);
+    await mockAuthenticatedSession(second);
+    await page.goto('/');
+    await open(page);
+    await second.setViewportSize({ width: 390, height: 844 });
+    await second.goto('/#/tenant-context');
+    await open(second);
+    await Promise.all([toggle(page).press('Enter'), toggle(second).press('Space')]);
+    for (const tab of [page, second]) {
+      await expect(shortcuts(tab).locator('[data-shortcut-route="overview"]')).toBeVisible();
+      await expect(shortcuts(tab).locator('[data-shortcut-route="tenant-context"]')).toBeVisible();
+      await expect(toggle(tab)).toHaveText('取消当前收藏');
+    }
+    await toggle(second).click();
+    await expect(shortcuts(page).locator('[data-shortcut-route]')).toHaveCount(1);
+    await expect(shortcuts(page).locator('[data-shortcut-route="overview"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(shortcuts(page)).toBeHidden();
+    await toggle(second).click();
+    await expect(toggle(second)).toHaveText('取消当前收藏');
+    await open(page);
+    await shortcuts(page).locator('[data-shortcut-route="tenant-context"]').press('Enter');
+    await expect(page).toHaveURL(/#\/tenant-context$/);
+    await expect(page.locator('.art-global-search')).toBeHidden();
+    expect(await second.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  } finally { await second.close(); }
+});
+
+test('窄屏全局搜索支持输入法选词和失败页重试', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.metadata.clientKind !== 'vue', '全局业务搜索仅 Vue 管理端提供');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await mockAuthenticatedSession(page, { permissions: [
+    ...documentAdminPermissions, 'ai.chat.sessions.read', 'notifications.announcements.received.read'
+  ] });
+  await page.route('**/api/v1/navigation', route => route.fulfill({ json: [
+    ...documentNavigationResponse(),
+    { id: 'ai-chat', parentId: null, routeName: 'ai-chat', path: '/ai/chat', componentKey: 'ai-chat',
+      title: 'AI 对话', caption: '历史', icon: 'chat', order: 99, requiredPermission: 'ai.chat.sessions.read', children: [] }
+  ] }));
+  const reads = [];
+  await page.route('**/api/v1/document/host/items/search?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const number = Number(params.get('page'));
+    reads.push([params.get('q'), number]);
+    if (reads.length === 2) return route.fulfill({ status: 503, json: { code: 'search.unavailable', status: 503 } });
+    const items = Array.from({ length: number === 1 ? 5 : 1 }, (_, index) => ({
+      id: '019bc2b1-2a40-7cc3-8992-a80de51bf3' + number + index, title: '目标文书 ' + number + '-' + index, number: null
+    }));
+    return route.fulfill({ json: { items, page: number, hasMore: number === 1, isTruncated: false, windowDays: 90 } });
+  });
+  await page.goto('/');
+  const trigger = page.locator('.art-header__search');
+  for (const name of ['menu-btn', 'search', 'notice-btn', 'chat-btn', 'setting-btn']) {
+    await expect(page.locator('.art-header__' + name)).toBeInViewport({ ratio: 1 });
+    await page.locator('.art-header__' + name).click({ trial: true });
+  }
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '全局搜索' });
+  const input = dialog.getByRole('textbox');
+  await expect(input).toBeFocused();
+  for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+    await input.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true });
+    await expect(input).toBeFocused();
+  }
+  await input.fill('目标文书');
+  const group = dialog.locator('[data-search-source="document"]');
+  await expect(group.locator('[data-search-object]')).toHaveCount(5);
+  await group.getByRole('button', { name: /下一页/ }).click();
+  await expect(group.getByRole('status')).toContainText('第 2 页');
+  await group.getByRole('button', { name: '重试读取' }).press('Enter');
+  await expect(group.locator('[data-search-object]')).toHaveText('目标文书 2-0');
+  expect(reads).toEqual([['目标文书', 1], ['目标文书', 2], ['目标文书', 2]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await input.focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test('壳层全局搜索、主题与移动导航可键盘操作', async ({ page }, testInfo) => {
   const clientKind = testInfo.project.metadata.clientKind;
 
@@ -253,7 +343,7 @@ test('壳层全局搜索、主题与移动导航可键盘操作', async ({ page 
   await page.goto('/');
 
   if (clientKind === 'vue') {
-    await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+    await expect(page.getByRole('heading', { name: '工作台' }))
       .toBeVisible();
 
     await page.keyboard.press('Control+K');
@@ -269,7 +359,7 @@ test('壳层全局搜索、主题与移动导航可键盘操作', async ({ page 
 
     await page.setViewportSize({ width: 320, height: 800 });
     await page.reload();
-    await expect(page.getByRole('heading', { name: '早上好，系统管理员' }))
+    await expect(page.getByRole('heading', { name: '工作台' }))
       .toBeVisible();
     await page.getByRole('button', { name: '打开主导航' }).click();
     await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
@@ -292,7 +382,7 @@ test('Document 管理页通过 WCAG 2.2 A/AA 自动检查', async ({ page }, tes
 
   await mockDocumentAdminSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible();
 
   const documentPaths = [
     ['/document/host-items', 'Host 文档库'],
@@ -317,7 +407,7 @@ test('超级管理员页通过 WCAG 2.2 A/AA 自动检查', async ({ page }, tes
 
   await mockSuperAdministratorAdminSession(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '早上好，系统管理员' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible();
   await page.goto('/#/identity/super-administrators');
   await expect(page.getByRole('heading', { name: '超级管理员', exact: true })).toBeVisible({
     timeout: 15_000
@@ -337,7 +427,7 @@ test('双端标签页可切换并保持可访问性', async ({ page }, testInfo)
     await expect(page.getByRole('heading', { name: '租户上下文' })).toBeVisible();
     await expect(page.getByRole('tab', { name: /租户上下文/ })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: /工作台/ }).click();
-    await expect(page.getByRole('heading', { name: '早上好，系统管理员' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible();
     return;
   }
 
@@ -371,6 +461,10 @@ async function mockAnonymousSession(page) {
 }
 
 async function mockAuthenticatedSession(page, options = {}) {
+  // 模拟已登录浏览器持有的防伪 Cookie，恢复会话时客户端才会发送刷新请求。
+  await page.addInitScript(() => {
+    document.cookie = 'fullnet-csrf=accessibility-session-fixture; Path=/; SameSite=Lax';
+  });
   const server = {
     preferredLocale: options.preferredLocale ?? 'zh-CN',
     profileVersion: 1,
@@ -572,11 +666,13 @@ async function mockDocumentAdminSession(page) {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          summary: { totalItems: 0, totalVersions: 0, totalSizeKb: 0, totalSizeInfo: '0 B' },
+          summary: { totalItems: 0, totalVersions: 0, totalSizeKb: 0, totalSizeBytes: 0, historySizeBytes: 0, totalSizeInfo: '0 B' },
           byType: [],
           byCategory: [],
           shareCount: 0,
           todayAccessCount: 0,
+          todayPreviewCount: 0,
+          todayShareAccessCount: 0,
           todayDownloadCount: 0,
           todayCreatedCount: 0,
           recycleBinCount: 0

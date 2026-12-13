@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isHostDocumentItemPage, isHostDocumentItemResponse } from '../src/document-items';
+import { isCreateHostDocumentItemRequest, isHostDocumentItemPage, isHostDocumentItemResponse, isHostDocumentStatus } from '../src/document-items';
 
 describe('document-items contracts', () => {
   const sample = {
@@ -49,5 +49,11 @@ describe('document-items contracts', () => {
 
   it('rejects invalid ids', () => {
     expect(isHostDocumentItemResponse({ ...sample, id: 'bad' })).toBe(false);
+  });
+  it.each([0, 1, 2, 3, 4, 1.5, -1, '0', null])('文档状态 %j 只允许草稿、已发布和已归档，创建仅允许草稿', status => {
+    const valid = status === 0 || status === 1 || status === 2;
+    expect(isHostDocumentStatus(status)).toBe(valid);
+    expect(isHostDocumentItemResponse({ ...sample, status })).toBe(valid);
+    expect(isCreateHostDocumentItemRequest({ title: sample.title, documentType: 1, status, sort: 0 })).toBe(status === 0);
   });
 });

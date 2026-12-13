@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  archiveInboxMessages,
+  sendTenantInboxMessage,
   getInboxUnreadCount,
   listInboxMessages,
   markInboxMessageRead,
@@ -55,6 +57,21 @@ describe('inbox-messages api', () => {
       { method: 'GET' },
       undefined
     );
+  });
+
+  it('租户发送和两种归档都透传取消信号，拒绝非法未读数', async () => {
+    const { signal } = new AbortController();
+    requestMock.mockResolvedValueOnce(message).mockResolvedValueOnce({ unreadCount: 0 })
+      .mockResolvedValueOnce({ unreadCount: -1 });
+    await sendTenantInboxMessage(message.id, message.title, message.content, signal);
+    await archiveInboxMessages([message.id], false, signal);
+    await expect(archiveInboxMessages([message.id], true, signal)).rejects.toThrow('invalid_inbox_unread_count');
+    expect(requestMock.mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/notifications/tenant-inbox-messages',
+      `/api/v1/notifications/my-inbox-messages/${message.id}/archive`,
+      '/api/v1/notifications/my-inbox-messages/archive-batch'
+    ]);
+    for (const call of requestMock.mock.calls) expect(call[2]).toBe(signal);
   });
 
   it('marks read and sends host inbox message', async () => {

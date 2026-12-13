@@ -34,6 +34,7 @@ for (const mode of ['register', 'recover']) {
       await page.goto(mode === 'register' ? `/#/register?registrationWayId=${challengeId}` : '/#/recover-password');
       const form = page.locator(mode === 'register' ? '.register-form' : '.recover-form');
       const send = form.getByRole('button', { name: '发送验证码', exact: true });
+      const code = form.getByRole('textbox', { name: mode === 'register' ? '邮箱验证码' : '恢复验证码', exact: true });
       const submit = form.getByRole('button', { name: mode === 'register' ? '注册' : '更新密码', exact: true });
       await expect(send).toBeDisabled();
       await form.getByRole('textbox', { name: '邮箱', exact: true }).fill('old@example.test');
@@ -44,18 +45,21 @@ for (const mode of ['register', 'recover']) {
       await form.getByRole('textbox', { name: '邮箱', exact: true }).fill('current@example.test');
       release();
       await expect(send).not.toHaveClass(/is-loading/);
-      await form.getByRole('textbox', { name: '邮箱验证码', exact: true }).fill('123456');
+      await code.fill('123456');
       await expect(submit).toBeDisabled();
       await send.click();
       await expect(page.getByRole('alert').filter({ hasText: '受控邮件暂不可用' })).toBeVisible();
-      await expect(form.getByRole('textbox', { name: '邮箱验证码', exact: true })).toHaveValue('');
+      await expect(code).toHaveValue('');
       await send.click();
       await expect.poll(() => attempts).toBe(3);
       await expect(send).not.toHaveClass(/is-loading/);
       if (mode === 'register') await form.getByRole('textbox', { name: '显示名称', exact: true }).fill('验证码测试');
-      await form.getByRole('textbox', { name: '邮箱验证码', exact: true }).fill('123456');
+      await code.fill('123456');
       await form.getByLabel(mode === 'register' ? '密码' : '新密码', { exact: true }).fill('FullNet!2026Secure');
       await expect(submit).toBeEnabled();
+      await expect(form.locator('label')).toHaveCount(mode === 'register' ? 4 : 3);
+      await expect(form.locator('input[type="password"]')).toHaveAccessibleDescription(/12/);
+      await expect(page.locator('.el-message')).toHaveCount(0);
       expect((await new AxeBuilder({ page }).include(mode === 'register' ? '.register-form' : '.recover-form')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -65,7 +69,7 @@ for (const mode of ['register', 'recover']) {
       await expect.poll(() => submitted?.challengeId).toBe(challengeId);
       expect(submitted.challengeCode).toBe('123456');
       if (mode === 'register') expect(submitted.email).toBe('current@example.test');
-      await expect(page).toHaveURL(/#\/login$/);
+      await expect(page).toHaveURL(mode === 'register' ? /#\/login\?redirect=(?:%2F|\/)tenant-context$/i : /#\/login$/);
       expect(errors).toEqual([]);
     });
   }

@@ -1,0 +1,33 @@
+.fn-rich-editor {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+}
+.fn-rich-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.fn-rich-tools button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.fn-rich-tools button:disabled { opacity: .5; cursor: default; }
+.fn-rich-tools button:enabled:hover { background: var(--el-fill-color); }
+.fn-rich-editor .tiptap { min-height: 6rem; padding: 8px; }
+.fn-rich-editor .tiptap:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.fn-rich-editor .tiptap p { margin: 0; }
+.fn-rich-editor [data-placeholder]:has(.tiptap > p:only-child > br:only-child)::before {
+  content: attr(data-placeholder);
+  float: left;
+  padding: 8px;
+  height: 0;
+  color: var(--el-text-color-placeholder);
+  pointer-events: none;
+}

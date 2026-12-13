@@ -5,6 +5,7 @@ import {
   createSettingsConfigEntry,
   deleteSettingsConfigEntry,
   disableSettingsConfigEntry,
+  listAllSettingsConfigEntries,
   listSettingsConfigEntries,
   updateSettingsConfigEntry
 } from './config-entries';
@@ -93,12 +94,13 @@ describe('Vue Settings 系统配置 API', () => {
     requestMock.mockResolvedValueOnce({
       ...sampleEntry,
       displayName: '新标题',
+      description: '说明',
       value: 'Admin',
       version: 2
     });
 
     await expect(
-      updateSettingsConfigEntry(sampleEntry.id, '新标题', '说明', 'Admin', 10, 1)
+      updateSettingsConfigEntry(sampleEntry, '新标题', '说明', 'Admin', 10)
     ).resolves.toMatchObject({ displayName: '新标题' });
     expect(requestMock).toHaveBeenCalledWith(
       `/api/v1/settings/config-entries/${sampleEntry.id}`,
@@ -115,6 +117,44 @@ describe('Vue Settings 系统配置 API', () => {
       }),
       undefined
     );
+  });
+
+  const secret = { ...sampleEntry, valueKind: 'secret' as const, value: '' };
+  const page = { items: [sampleEntry], page: 1, pageSize: 20, total: 1 };
+
+  it('分页和全量目录均拒绝未脱敏的密钥，允许已设置但不回显的密钥', async () => {
+    const exposed = { ...secret, value: 'fixture-only' };
+    requestMock.mockResolvedValueOnce({ ...page, items: [exposed] })
+      .mockResolvedValueOnce([exposed]).mockResolvedValueOnce([secret]);
+    await expect(listSettingsConfigEntries()).rejects.toThrow('client.invalid_config_directory');
+    await expect(listAllSettingsConfigEntries()).rejects.toThrow('client.invalid_config_directory');
+    await expect(listAllSettingsConfigEntries()).resolves.toEqual([secret]);
+  });
+
+  it.each([{ ...page, items: [sampleEntry, sampleEntry] }, { ...page, page: 2 },
+    { ...page, items: [{ ...sampleEntry, hasValue: false }] }])('拒绝错页、重复或值标记矛盾的目录 %#', async result => {
+    requestMock.mockResolvedValueOnce(result);
+    await expect(listSettingsConfigEntries()).rejects.toThrow('client.invalid_config_directory');
+  });
+
+  it('创建核对规范化键和密钥存在标志，禁用允许幂等回读', async () => {
+    const create = () => createSettingsConfigEntry(' System.Title ', '系统标题', ' 管理端标题 ', 'secret', 'fixture-only', 10);
+    requestMock.mockResolvedValueOnce(secret).mockResolvedValueOnce({ ...secret, hasValue: false })
+      .mockResolvedValueOnce({ ...secret, configKey: 'system.other' })
+      .mockResolvedValueOnce({ ...secret, isActive: false }).mockResolvedValueOnce(secret);
+    await expect(create()).resolves.toEqual(secret);
+    await expect(create()).rejects.toThrow('client.invalid_config_write_result');
+    await expect(create()).rejects.toThrow('client.invalid_config_write_result');
+    await expect(disableSettingsConfigEntry(secret.id)).resolves.toMatchObject({ isActive: false });
+    await expect(disableSettingsConfigEntry(secret.id)).rejects.toThrow('client.invalid_config_write_result');
+  });
+
+  it.each([{ version: 1 }, { version: 3 }, { configKey: 'sys.other' }, { valueKind: 'string', value: 'fixture-only' },
+    { id: '019bc2b1-2a40-7cc3-8992-a80de51bf999' }, { value: 'fixture-only' }, { groupName: '其他' },
+    { description: null }, { isActive: false }])('拒绝无法确认的密钥更新回执 %#', async patch => {
+    requestMock.mockResolvedValueOnce({ ...secret, version: 2, ...patch });
+    await expect(updateSettingsConfigEntry(secret, '系统标题', '管理端标题', 'fixture-only', 10))
+      .rejects.toThrow('client.invalid_config_write_result');
   });
 
   it('拒绝未知枚举并让 204 Operation 返回 void', async () => {

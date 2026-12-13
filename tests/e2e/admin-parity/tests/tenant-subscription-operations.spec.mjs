@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const tenantId = id(1), packageId = id(2), chosenId = id(3), subscriptionId = id(4);
@@ -6,7 +7,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 async function setup(page, { readOnly = false, active = true, rows = [], locale = 'zh-CN' } = {}) {
   await page.addInitScript(selected => localStorage.setItem('fullnet.admin.locale', selected), locale);
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'operator', displayName: 'Operator', actorScope: 'host', scope: 'host',
     isSuperAdministrator: false, tenantId: null, permissions: ['identity.navigation.read', 'tenancy.tenants.read', 'tenancy.tenant_packages.read', 'tenancy.tenant_subscriptions.read',
       ...(readOnly ? [] : ['tenancy.tenant_subscriptions.manage'])], sessionId: id(10), preferredLocale: locale, profileVersion: 1, passwordChangeRequired: false }));
@@ -74,8 +75,8 @@ for (const width of [1440, 390]) {
       currentPeriodEndUtc: '2026-11-01T00:00:00Z', trialEndsAtUtc: null, cancelledAtUtc: null, version: 3 };
     const state = await setup(page, { rows: [previous] }); await page.setViewportSize({ width, height: 1000 });
     let offers = 0; const newId = id(8);
-    const offer = { packageId, paymentTenantId: tenantId, merchantConfigId: id(7), amountMinor: 24900, currency: 'CNY', seatLimit: 30,
-      storageLimit: 200000, durationDays: 30, entitlementIds: [], isActive: true, version: 7 };
+    const offer = { packageId, paymentTenantId: tenantId, merchantConfigId: id(7), amountMinor: '24900', currency: 'CNY', seatLimit: '30',
+      storageLimit: '200000', durationDays: 30, entitlementIds: [], isActive: true, version: 7 };
     await page.route(`**/api/v1/tenancy/tenant-packages/${packageId}/offer`, route => { offers++; return json(route, offer); });
     await page.route(`**/api/v1/tenancy/tenants/${tenantId}/subscriptions/paid`, route => {
       const body = route.request().postDataJSON(); state.creates.push(body);

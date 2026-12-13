@@ -52,6 +52,8 @@ internal sealed class HostDocumentShareManagementService(
         CreateHostDocumentShareRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (request.RequestKey == Guid.Empty)
+            return Task.FromResult(Invalid());
         var validation = ValidateShareCreateRequest(
             request.DocumentId,
             request.ValidDays,
@@ -71,14 +73,14 @@ internal sealed class HostDocumentShareManagementService(
         BatchCreateHostDocumentSharesRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (request.DocumentIds is null
+        if (request.RequestKey == Guid.Empty || request.DocumentIds is null
             || request.DocumentIds.Count == 0
             || request.DocumentIds.Count > HostDocumentShareBatchLimits.MaxDocumentCount)
         {
             return InvalidBatch();
         }
 
-        if (request.DocumentIds.Any(id => id == Guid.Empty))
+        if (request.DocumentIds.Any(id => id == Guid.Empty) || request.DocumentIds.Distinct().Count() != request.DocumentIds.Count)
         {
             return InvalidBatch();
         }
@@ -97,7 +99,7 @@ internal sealed class HostDocumentShareManagementService(
                 documentId,
                 request.ValidDays,
                 request.Password,
-                request.MaxAccessCount);
+                request.MaxAccessCount) { RequestKey = request.RequestKey };
             var createResult = await CreateAsync(single, cancellationToken)
                 .ConfigureAwait(false);
             if (createResult.IsSuccess)
@@ -274,6 +276,25 @@ internal sealed class HostDocumentShareManagementService(
         if (document is null || document.DeletedAtUtc is not null || document.IsPurging) return DocumentNotFound();
         if (document.Status != (int)HostDocumentStatus.Published || document.VersionId is null || request.MaxAccessCount is <= 0)
             return Result<HostDocumentShareResponse>.Failure(new Error(DocumentErrorCodes.ShareInvalid, "Only published documents with content can be shared.", ErrorType.Validation));
+        if (accessPolicy.ActorUserId is not Guid actorUserId || actorUserId == Guid.Empty)
+            return Result<HostDocumentShareResponse>.Failure(new Error(DocumentErrorCodes.AccessDenied, "Document access denied.", ErrorType.Forbidden));
+        // 文档锁串行化相同意图。重放前重新授权，且绝不恢复已停用、过期或被使用的原链接。
+        var previous = await queryExecutor.QuerySingleOrDefaultAsync<DocumentShareRecord>(
+            DocumentShareSql.FindCreation,
+            DocumentSqlParameters.Create(("DocumentId", request.DocumentId), ("ActorUserId", actorUserId), ("RequestKey", request.RequestKey)),
+            cancellationToken).ConfigureAwait(false);
+        if (previous is not null)
+        {
+            if (!previous.IsEnabled || previous.Version != 1 || previous.AccessCount != 0 || previous.ExpireTime <= clock.UtcNow
+                || previous.ExpireTime != previous.CreatedAtUtc.AddDays(request.ValidDays)
+                || previous.MaxAccessCount != request.MaxAccessCount
+                || !MatchesPassword(previous, request.Password))
+                return Result<HostDocumentShareResponse>.Failure(new Error(DocumentErrorCodes.ShareRequestConflict,
+                    "This request already created a share that cannot be replayed.", ErrorType.Conflict));
+
+            return await queries.GetByIdAsync(previous.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         var id = idGenerator.NewId();
         var now = clock.UtcNow;
         var shareCode = GenerateShareCode();
@@ -286,12 +307,19 @@ internal sealed class HostDocumentShareManagementService(
 
         await commandExecutor.ExecuteAsync(
                 DocumentShareSql.Insert,
-                DocumentSqlParameters.Create(("Id", id), ("DocumentId", request.DocumentId), ("ShareCode", shareCode), ("CreatedAtUtc", now), ("ExpireTime", now.AddDays(request.ValidDays)), ("PasswordHash", passwordHash), ("MaxAccessCount", request.MaxAccessCount), ("Version", 1L)),
+                DocumentSqlParameters.Create(("Id", id), ("DocumentId", request.DocumentId),
+                    ("ActorUserId", actorUserId), ("RequestKey", request.RequestKey), ("ShareCode", shareCode), ("CreatedAtUtc", now), ("ExpireTime", now.AddDays(request.ValidDays)), ("PasswordHash", passwordHash), ("MaxAccessCount", request.MaxAccessCount), ("Version", 1L)),
                 cancellationToken)
             .ConfigureAwait(false);
 
         return await queries.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
     }
+
+    // 复用原分享的带盐哈希，不另存可离线推测口令的请求摘要。
+    private bool MatchesPassword(DocumentShareRecord previous, string? password) =>
+        string.IsNullOrEmpty(previous.PasswordHash)
+            ? string.IsNullOrEmpty(password)
+            : !string.IsNullOrEmpty(password) && passwordHasher.Verify(previous.Id, previous.PasswordHash, password);
 
     private async Task<Result<HostDocumentShareResponse>> UpdateStatusCoreAsync(
         Guid shareId,

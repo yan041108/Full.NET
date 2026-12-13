@@ -23,7 +23,7 @@ internal sealed class Sm2VerifyService(
             return ValidationFailed();
         }
 
-        var keyResult = await keyQueryService.FindByKeyKeyAsync(request.KeyKey, cancellationToken)
+        var keyResult = await keyQueryService.FindVerificationKeyAsync(request.KeyKey, cancellationToken)
             .ConfigureAwait(false);
         if (!keyResult.IsSuccess)
         {

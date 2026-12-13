@@ -147,6 +147,9 @@ public static class DocumentErrorCodes
     /// <summary>回收站批量永久清理过程中部分条目仍有未释放引用或并发冲突。</summary>
     public const string RecyclePurgeFailed = "document.host_recycle_bin.purge_failed";
 
+    /// <summary>原请求已创建不同策略的分享或原链接已不可重放。</summary>
+    public const string ShareRequestConflict = "document.host_share.request_conflict";
+
     /// <summary>乐观并发冲突：分享设置已被其他请求修改，请重新读取。</summary>
     public const string ShareVersionConflict = "document.host_share.version_conflict";
 
@@ -233,6 +236,7 @@ public static class DocumentErrorCodes
         RecycleItemNotFound,
         RecyclePurgeFailed,
         ShareVersionConflict,
+        ShareRequestConflict,
         ShareCodeNotFound,
         ShareExpired,
         ShareDisabled,

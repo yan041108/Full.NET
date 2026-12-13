@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Full.NET.Abstractions.Results;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.Modules.EnterpriseRequest.Contracts;
 using Full.NET.Modules.EnterpriseRequest.Generated;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Organization.Contracts;
@@ -25,6 +26,22 @@ internal static partial class EnterpriseRequestAssertions
         var unit = await CreateOrganizationUnitAsync(client, admin, ct);
         var otherUnit = await CreateOrganizationUnitAsync(client, admin, ct);
         var main = await Create(admin, unit, "同机构他人申请");
+        // 权限阶段即拒绝无租户会话，避免超级管理员进入要求绑定当前租户的 SQL。
+        foreach (var (method, path) in new[]
+        {
+            (HttpMethod.Get, BasePath),
+            (HttpMethod.Get, $"{BasePath}/{main.Id:D}"),
+            (HttpMethod.Post, BasePath),
+            (HttpMethod.Put, $"{BasePath}/{main.Id:D}"),
+            (HttpMethod.Post, $"{BasePath}/{main.Id:D}/delete")
+        })
+        {
+            using var response = await Send(hostAdmin, method, path, method == HttpMethod.Get ? null : new { version = "1" });
+            Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode, $"{method} {path}");
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            Assert.AreEqual("authorization.permission_denied", problem.RootElement.GetProperty("code").GetString());
+        }
+
         var hidden = await Create(admin, otherUnit, "其他机构申请");
         var self = await Actor(RoleDataScopeKinds.Self, true);
         var department = await Actor(RoleDataScopeKinds.Organization, true);
@@ -40,15 +57,18 @@ internal static partial class EnterpriseRequestAssertions
         using (var denied = await Send(noRead.Token, HttpMethod.Get, BasePath)) Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
 
         using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(main.Version.ToString()), "version");
-        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("private attachment")), "file", "scope.txt");
-        using var upload = await Send(admin, HttpMethod.Post, $"{BasePath}/{main.Id:D}/attachments", content: form);
+        var file = new ByteArrayContent(Encoding.UTF8.GetBytes("private attachment"));
+        file.Headers.ContentType = new("text/plain");
+        form.Add(file, "file", "scope.txt");
+        using var upload = await Send(admin, HttpMethod.Post, $"{BasePath}/{main.Id:D}/attachments?idempotencyKey={Guid.CreateVersion7():D}&requestVersion={main.Version}", content: form);
         Assert.AreEqual(HttpStatusCode.OK, upload.StatusCode, await upload.Content.ReadAsStringAsync(ct));
-        using var uploaded = JsonDocument.Parse(await upload.Content.ReadAsStringAsync(ct));
-        var attachmentId = uploaded.RootElement.GetProperty("attachment").GetProperty("id").GetGuid();
-        var mainVersion = long.Parse(uploaded.RootElement.GetProperty("requestVersion").GetString()!);
+        var attachment = (await upload.Content.ReadFromJsonAsync<EnterpriseRequestAttachmentResponse>(ct))!;
+        var attachmentId = attachment.Id;
+        using var afterUpload = await Send(admin, HttpMethod.Get, $"{BasePath}/{main.Id:D}");
+        Assert.AreEqual(HttpStatusCode.OK, afterUpload.StatusCode);
+        var mainVersion = (await afterUpload.Content.ReadFromJsonAsync<EnterpriseRequestResponse>(ct))!.Version;
 
-        foreach (var path in new[] { "", "/lines", "/attachments", $"/attachments/{attachmentId:D}/content", "/approval-progress" })
+        foreach (var path in new[] { "", "/aggregate", "/attachments", $"/attachments/{attachmentId:D}/download", "/approval-progress" })
         {
             using var denied = await Send(self.Token, HttpMethod.Get, $"{BasePath}/{main.Id:D}{path}", spoof: true);
             Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode, "本人范围不能通过机构请求头读取同机构他人单据：" + path);
@@ -75,16 +95,18 @@ internal static partial class EnterpriseRequestAssertions
         var foreign = await Create(memberB.Token, unitB, "B租户申请", memberB.Id);
         await Visible(adminB, [foreign.Id]);
         await Visible(all.Token, [main.Id, hidden.Id, mine.Id]);
-        foreach (var path in new[] { "", "/lines", "/attachments", $"/attachments/{attachmentId:D}/content", "/approval-progress" })
+        foreach (var path in new[] { "", "/aggregate", "/attachments", $"/attachments/{attachmentId:D}/download", "/approval-progress" })
         {
             using var denied = await Send(adminB, HttpMethod.Get, $"{BasePath}/{main.Id:D}{path}", spoof: true);
             Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode, "超级管理员的 B 租户上下文也不能用请求头覆盖 A 租户：" + path);
         }
         using (var crossWrite = await Send(adminB, HttpMethod.Put, $"{BasePath}/{main.Id:D}", Update("越租户写入", mainVersion)))
             Assert.AreEqual(HttpStatusCode.NotFound, crossWrite.StatusCode);
-        using (var crossDelete = await Send(adminB, HttpMethod.Delete, $"{BasePath}/{main.Id:D}/attachments/{attachmentId:D}", new { version = mainVersion.ToString() }))
+        using (var crossDelete = await Send(adminB, HttpMethod.Post, $"{BasePath}/{main.Id:D}/attachments/{attachmentId:D}/delete",
+            new DeleteEnterpriseRequestAttachmentRequest(mainVersion, attachment.Version)))
             Assert.AreEqual(HttpStatusCode.NotFound, crossDelete.StatusCode);
-        using (var crossLines = await Send(adminB, HttpMethod.Put, $"{BasePath}/{main.Id:D}/lines", new { version = mainVersion.ToString(), items = Array.Empty<object>() }))
+        using (var crossLines = await Send(adminB, HttpMethod.Put, $"{BasePath}/{main.Id:D}/aggregate",
+            new UpdateEnterpriseRequestAggregateRequest(new(main.RequestNumber, "跨租户明细", "Draft", 0m, main.ApplicantUserId, mainVersion), [], [], [])))
             Assert.AreEqual(HttpStatusCode.NotFound, crossLines.StatusCode);
         using (var hiddenWrite = await Send(department.Token, HttpMethod.Put, $"{BasePath}/{hidden.Id:D}",
             new UpdateEnterpriseRequestRequest(hidden.RequestNumber, "越机构写入", "Draft", 0m, hidden.ApplicantUserId, hidden.Version), spoof: true))
@@ -110,7 +132,7 @@ internal static partial class EnterpriseRequestAssertions
             Assert.AreEqual(winner, await read.Content.ReadFromJsonAsync<EnterpriseRequestResponse>(ct));
             using var staleDelete = await Send(admin, HttpMethod.Post, $"{BasePath}/{main.Id:D}/delete", new { version = mainVersion.ToString() });
             Assert.AreEqual(HttpStatusCode.Conflict, staleDelete.StatusCode);
-            using var preserved = await Send(admin, HttpMethod.Get, $"{BasePath}/{main.Id:D}/attachments/{attachmentId:D}/content");
+            using var preserved = await Send(admin, HttpMethod.Get, $"{BasePath}/{main.Id:D}/attachments/{attachmentId:D}/download");
             Assert.AreEqual(HttpStatusCode.OK, preserved.StatusCode);
             Assert.AreEqual("private attachment", await preserved.Content.ReadAsStringAsync(ct));
         }
@@ -118,7 +140,7 @@ internal static partial class EnterpriseRequestAssertions
 
         object Update(string title, long version) => new
         {
-            main.RequestNumber, title, status = "Draft", totalAmount = 0m, applicantUserId = adminId, version = version.ToString(),
+            main.RequestNumber, title, status = "Draft", totalAmount = "0.00", applicantUserId = adminId, version = version.ToString(),
             tenantId = tenantB.Id, organizationUnitId = otherUnit, createdById = self.Id, updatedById = self.Id,
             createdAtUtc = DateTimeOffset.UtcNow.AddYears(-1), isDeleted = true, deletedById = self.Id,
         };
@@ -127,7 +149,7 @@ internal static partial class EnterpriseRequestAssertions
             using var request = new HttpRequestMessage(HttpMethod.Post, BasePath)
             {
                 Content = JsonContent.Create(new { requestNumber = "SEC-" + Guid.NewGuid().ToString("N")[..12], title, status = "Draft",
-                    totalAmount = 0m, applicantUserId = applicantId ?? adminId, tenantId = Guid.NewGuid(), organizationUnitId = Guid.NewGuid(),
+                    totalAmount = "0.00", applicantUserId = applicantId ?? adminId, tenantId = Guid.NewGuid(), organizationUnitId = Guid.NewGuid(),
                     createdById = Guid.NewGuid(), isDeleted = true, version = 123 }),
             };
             request.Headers.Authorization = new("Bearer", token);
@@ -149,24 +171,22 @@ internal static partial class EnterpriseRequestAssertions
         async Task<(Guid Id, string Token)> Actor(string kind, bool read, string? tenantToken = null, Guid? tenantId = null, Guid? organizationId = null)
         {
             var directoryToken = tenantToken ?? admin;
-            using var provision = await Send(directoryToken, HttpMethod.Post, "/api/v1/identity/tenant-members/provision",
-                new ProvisionTenantMemberRequest("scope-" + Guid.NewGuid().ToString("N")[..12], "范围用户", FullNetApiFactory.TestPassword, "Member", null));
-            Assert.AreEqual(HttpStatusCode.OK, provision.StatusCode, await provision.Content.ReadAsStringAsync(ct));
-            var member = (await provision.Content.ReadFromJsonAsync<TenantMemberResponse>(ct))!;
-            using var roleCreate = await Send(hostAdmin, HttpMethod.Post, "/api/v1/identity/roles", new CreateHostRoleRequest("scope-" + Guid.NewGuid().ToString("N"), "申请范围角色"));
-            Assert.AreEqual(HttpStatusCode.Created, roleCreate.StatusCode);
-            var role = (await roleCreate.Content.ReadFromJsonAsync<HostRoleResponse>(ct))!;
-            var permissions = new List<string> { "tenancy.tenants.read", "tenancy.tenants.switch" };
-            if (read) permissions.AddRange([EnterpriseRequestPermissions.Read, EnterpriseRequestPermissions.Create, EnterpriseRequestPermissions.Update, EnterpriseRequestPermissions.Disable]);
-            using var grant = await Send(hostAdmin, HttpMethod.Put, $"/api/v1/identity/roles/{role.Id:D}/permissions", new ReplaceHostRolePermissionsRequest(permissions, role.Version));
-            Assert.AreEqual(HttpStatusCode.OK, grant.StatusCode, await grant.Content.ReadAsStringAsync(ct));
-            role = (await grant.Content.ReadFromJsonAsync<HostRoleResponse>(ct))!;
+            // 邀请并消费一次性凭据后才是活动成员，避免待激活状态掩盖数据范围判断。
+            using var directory = factory.CreateClientForHost("localhost");
+            directory.DefaultRequestHeaders.Authorization = new("Bearer", directoryToken);
+            string[] permissions = read
+                ? [EnterpriseRequestPermissions.Read, EnterpriseRequestPermissions.Create, EnterpriseRequestPermissions.Update,
+                    EnterpriseRequestPermissions.Disable, EnterpriseRequestDetailPermissions.Read, EnterpriseRequestDeliveryPermissions.AttachmentsRead]
+                : [];
+            var member = await EnterpriseRequestAccessMatrixTests.PrepareMemberAsync(factory, directory, tenantId ?? main.TenantId, permissions);
+            using var rolesGet = await Send(hostAdmin, HttpMethod.Get, $"/api/v1/identity/users/{member.UserId:D}/roles");
+            Assert.AreEqual(HttpStatusCode.OK, rolesGet.StatusCode);
+            var roles = (await rolesGet.Content.ReadFromJsonAsync<HostUserRolesResponse>(ct))!;
+            using var roleGet = await Send(hostAdmin, HttpMethod.Get, $"/api/v1/identity/roles/{roles.RoleIds.Single():D}");
+            Assert.AreEqual(HttpStatusCode.OK, roleGet.StatusCode);
+            var role = (await roleGet.Content.ReadFromJsonAsync<HostRoleResponse>(ct))!;
             using var scope = await Send(hostAdmin, HttpMethod.Put, $"/api/v1/identity/roles/{role.Id:D}/data-scope", new UpdateHostRoleDataScopeRequest(kind, null, role.Version));
             Assert.AreEqual(HttpStatusCode.OK, scope.StatusCode, await scope.Content.ReadAsStringAsync(ct));
-            using var rolesGet = await Send(hostAdmin, HttpMethod.Get, $"/api/v1/identity/users/{member.UserId:D}/roles");
-            var roles = (await rolesGet.Content.ReadFromJsonAsync<HostUserRolesResponse>(ct))!;
-            using var assign = await Send(hostAdmin, HttpMethod.Put, $"/api/v1/identity/users/{member.UserId:D}/roles", new ReplaceHostUserRolesRequest([role.Id], roles.Version));
-            Assert.AreEqual(HttpStatusCode.OK, assign.StatusCode, await assign.Content.ReadAsStringAsync(ct));
             using var link = await Send(directoryToken, HttpMethod.Post, "/api/v1/organization/user-units", new CreateOrganizationUserUnitRequest(member.UserId, organizationId ?? unit, true));
             Assert.AreEqual(HttpStatusCode.Created, link.StatusCode, await link.Content.ReadAsStringAsync(ct));
             var host = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, member.Username, cancellationToken: ct);

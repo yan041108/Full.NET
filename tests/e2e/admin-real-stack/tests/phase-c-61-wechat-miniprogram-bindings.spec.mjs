@@ -76,6 +76,9 @@ test('UI：微信小程序绑定与订阅授权页冒烟（清单 61，Vue）', 
   test.setTimeout(120_000);
 
   await loginAsHostAdmin(page);
+  const isList = response => response.request().method() === 'GET'
+    && new URL(response.url()).pathname === '/api/v1/notifications/wechat-miniprogram/bindings';
+  const initial = page.waitForResponse(isList);
   await clickMainNavLink(page, /微信小程序绑定/, '通知');
 
   await expect(page.getByRole('heading', { name: '微信小程序绑定', exact: true })).toBeVisible({
@@ -84,9 +87,26 @@ test('UI：微信小程序绑定与订阅授权页冒烟（清单 61，Vue）', 
   await expect(
     page.getByText('绑定与订阅登记由小程序端受保护 API 完成', { exact: false })
   ).toBeVisible();
-  const emptyState = page.getByTestId('wechat-miniprogram-bindings-empty');
-  const bindingItem = page.getByTestId('wechat-miniprogram-bindings-item');
-  await expect(emptyState.or(bindingItem.first())).toBeVisible({ timeout: 20_000 });
+  const response = await initial;
+  const unavailable = page.getByTestId('wechat-miniprogram-bindings-unavailable');
+  // 可选服务未映射时必须明确提示，不能把 404 画成没有记录的正常列表。
+  if (response.status() === 404) {
+    expect(process.env.Notifications__Providers__WeChatMiniProgram__Enabled).not.toBe('true');
+    await expect(unavailable).toContainText('当前部署未提供微信小程序绑定服务');
+    await expect(page.getByTestId('wechat-miniprogram-bindings-empty')).toHaveCount(0);
+    const refresh = page.waitForResponse(isList);
+    await unavailable.getByRole('button', { name: '刷新' }).click();
+    expect((await refresh).status()).toBe(404);
+  } else {
+    expect(response.status()).toBe(200);
+    await expect(unavailable).toHaveCount(0);
+    const emptyState = page.getByTestId('wechat-miniprogram-bindings-empty');
+    const bindingItem = page.getByTestId('wechat-miniprogram-bindings-item');
+    await expect(emptyState.or(bindingItem.first())).toBeVisible({ timeout: 20_000 });
+    const refresh = page.waitForResponse(isList);
+    await page.getByTestId('wechat-miniprogram-bindings-refresh').click();
+    expect((await refresh).status()).toBe(200);
+  }
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 
   await clickMainNavLink(page, /渠道配置/, '通知');

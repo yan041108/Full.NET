@@ -21,6 +21,8 @@ it('列表限制32条并拒绝重复标识、无效版本和指纹', async () =>
 it('详情核对目标标识、结构和失效配置，所有操作携带取消信号与版本', async () => {
   const signal = new AbortController().signal; vi.mocked(http.request).mockResolvedValue({ summary: summary(), configuration: configuration() });
   await getImportProfile('source', 'rows', id, ['code', 'name'], signal);
+  vi.mocked(http.request).mockResolvedValueOnce({ summary: { ...summary(), name: 'Updated', version: 4 },
+    configuration: { ...configuration(), columns: configuration().columns.reverse() } });
   await saveImportProfile('source', 'rows', id, 'Updated', configuration(), 3, signal);
   const write = vi.mocked(http.request).mock.calls[1]!;
   expect(write[1]?.method).toBe('PUT'); expect(JSON.parse(String(write[1]?.body))).toMatchObject({ version: 3, name: 'Updated' }); expect(write[2]).toBe(signal);
@@ -32,6 +34,19 @@ it('详情核对目标标识、结构和失效配置，所有操作携带取消�
   vi.mocked(http.request).mockResolvedValue(true); await deleteImportProfile('source', 'rows', id, 4, signal);
   expect(vi.mocked(http.request).mock.lastCall?.[1]?.method).toBe('DELETE');
   expect(JSON.parse(String(vi.mocked(http.request).mock.lastCall?.[1]?.body))).toEqual({ version: 4 });
+});
+it('保存仅接收本次名称、下一版本和相同目标列绑定的回执', async () => {
+  for (const reply of [
+    { summary: { ...summary(), version: 2 }, configuration: configuration() },
+    { summary: { ...summary(), name: 'Other' }, configuration: configuration() },
+    { summary: { ...summary(), isCompatible: false }, configuration: null },
+    { summary: summary(), configuration: { ...configuration(), columns: configuration().columns.map((column, index) =>
+      ({ ...column, sourceHeader: index ? '编号' : '名称' })) } }
+  ]) {
+    vi.mocked(http.request).mockResolvedValueOnce(reply);
+    await expect(saveImportProfile('source', 'rows', undefined, 'Profile', configuration(), 0)).rejects.toThrow();
+  }
+  expect(http.request).toHaveBeenCalledTimes(4);
 });
 it('权限拒绝原样返回，写入不自动重试', async () => {
   vi.mocked(http.request).mockRejectedValue({ status: 403 });

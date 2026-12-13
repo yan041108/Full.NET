@@ -13,7 +13,13 @@ vi.mock('../api/enterprise-requests', async original => ({
 const request = vi.mocked(enterpriseRequestsHttp.request);
 const ownedReads=vi.hoisted(()=>({master:vi.fn(),attachments:vi.fn(),aggregate:vi.fn()}));
 vi.mock('../api/enterprise-request-delivery',()=>({deliveryRequest:ownedReads.master,deliveryAttachments:ownedReads.attachments}));
-vi.mock('../api/enterprise-request-aggregate',()=>({getEnterpriseRequestAggregate:ownedReads.aggregate,createEnterpriseRequestAggregate:vi.fn(),updateEnterpriseRequestAggregate:vi.fn()}));
+// 列表请求需要真实的查询路径构造器，只替换会触发网络访问的主从接口。
+vi.mock('../api/enterprise-request-aggregate', async original => ({
+  ...await original<typeof import('../api/enterprise-request-aggregate')>(),
+  getEnterpriseRequestAggregate: ownedReads.aggregate,
+  createEnterpriseRequestAggregate: vi.fn(),
+  updateEnterpriseRequestAggregate: vi.fn()
+}));
 beforeEach(()=>{Object.values(ownedReads).forEach(mock=>mock.mockReset());});
 const route = reactive<{ name: string; query: Record<string, unknown> }>({ name: 'enterprise-requests', query: {} });
 const replace = vi.fn(async (value: { query: Record<string, unknown> }) => { route.query = value.query; });
@@ -37,6 +43,13 @@ const click = async (wrapper: ReturnType<typeof mount>, text: string) => {
 };
 const createDialog = (wrapper: ReturnType<typeof mount>) => wrapper.findAllComponents(ElDialog)
   .find(dialog => dialog.props('title') === '创建')!;
+
+async function fillDraft(wrapper: ReturnType<typeof mount>) {
+  const fields = createDialog(wrapper).findAll('input:not([disabled])');
+  const values = [outputId, 'REQ-2', '普通成员申请', '12.00', outputId];
+  expect(fields).toHaveLength(values.length);
+  for (const [index, field] of fields.entries()) await field.setValue(values[index]);
+}
 
 describe('企业样例对话框归属', () => {
   it('业务链接可读取不在当前列表页的申请，关闭时只移除详情参数', async () => {
@@ -205,7 +218,9 @@ describe('企业样例对话框归属', () => {
       const field = createDialog(f.wrapper).findAll('.el-form-item')
         .find(item => item.text().includes('单据状态'))!;
       expect(field.find('input').attributes('disabled')).toBeDefined();
+      await fillDraft(f.wrapper);
       await click(f.wrapper, '保存');
+      await flushPromises();
       expect(JSON.parse(request.mock.calls[1]![1]!.body as string)).toMatchObject({ status: 'Draft' });
     } finally { f.wrapper.unmount(); }
   });
@@ -243,13 +258,32 @@ describe('企业样例对话框归属', () => {
   it('关闭创建弹窗取消写请求，迟到成功不得关闭后来重新打开的弹窗', async () => {
     const pending = deferred<unknown>(); const f = fixture(); await flushPromises();
     request.mockReturnValueOnce(pending.promise);
-    await click(f.wrapper, '创建'); await flushPromises(); await click(f.wrapper, '保存');
+    await click(f.wrapper, '创建'); await flushPromises(); await fillDraft(f.wrapper);
+    await click(f.wrapper, '保存'); await flushPromises();
     await click(f.wrapper, '取消');
     expect(request.mock.calls[1]![2]?.aborted).toBe(true);
     await click(f.wrapper, '创建'); await flushPromises();
     pending.resolve(row); await flushPromises();
     expect(createDialog(f.wrapper).props('modelValue')).toBe(true);
     expect(request).toHaveBeenCalledTimes(2); f.wrapper.unmount();
+  });
+  it('旧弹窗的校验完成时不能提交后来打开的草稿', async () => {
+    const f = fixture();
+    try {
+      await flushPromises(); await click(f.wrapper, '创建'); await flushPromises();
+      const validation = deferred<boolean>();
+      const state = f.wrapper.vm as unknown as { createFormRef: { validate: () => Promise<boolean> } };
+      const validate = vi.spyOn(state.createFormRef, 'validate').mockReturnValueOnce(validation.promise);
+      await click(f.wrapper, '保存');
+      expect(validate).toHaveBeenCalledOnce();
+      await click(f.wrapper, '取消'); await flushPromises();
+      await click(f.wrapper, '创建'); await flushPromises();
+      await fillDraft(f.wrapper);
+      validation.resolve(true);
+      await flushPromises();
+      expect(request).toHaveBeenCalledOnce();
+      expect(createDialog(f.wrapper).props('modelValue')).toBe(true);
+    } finally { f.wrapper.unmount(); }
   });
   it('删除先展示确认，取消不得发送删除请求', async () => {
     const f = fixture(); await flushPromises(); await click(f.wrapper, '删除'); await flushPromises();
@@ -277,7 +311,8 @@ describe('企业样例对话框归属', () => {
   it('主单保存取消等待后锁定新保存，人工核对确认只解锁而不重发', async () => {
     const pending=deferred<unknown>(),f=fixture();
     try {
-      await flushPromises();request.mockReturnValueOnce(pending.promise);await click(f.wrapper,'创建');await flushPromises();await click(f.wrapper,'保存');await click(f.wrapper,'取消');
+      await flushPromises();request.mockReturnValueOnce(pending.promise);await click(f.wrapper,'创建');await flushPromises();
+      await fillDraft(f.wrapper); await click(f.wrapper,'保存'); await flushPromises(); await click(f.wrapper,'取消');
       expect(request.mock.calls[1]![2]?.aborted).toBe(true);expect(f.wrapper.get('[data-testid="enterprise-editor-unconfirmed"]').text()).toContain('取消等待不代表服务端已回滚');
       await click(f.wrapper,'创建');await flushPromises();const save=createDialog(f.wrapper).findAll('button').find(button=>button.text()==='保存')!;expect(save.attributes('disabled')).toBeDefined();await save.trigger('click');expect(request).toHaveBeenCalledTimes(2);
       pending.resolve(row);await flushPromises();expect(createDialog(f.wrapper).props('modelValue')).toBe(true);expect(request).toHaveBeenCalledTimes(2);

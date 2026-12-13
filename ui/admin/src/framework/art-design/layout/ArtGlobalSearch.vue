@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Search } from '@element-plus/icons-vue';
 import { ElDialog, ElInput, ElScrollbar } from 'element-plus';
@@ -36,11 +36,14 @@ const searchBodyRef = ref<HTMLElement>();
 const results = computed(() => filterShellNavigation(props.navigation, query.value));
 
 function open(): void {
+  if (props.switching) return;
   visible.value = true;
   highlightedIndex.value = 0;
-  void nextTick(() => {
-    inputRef.value?.focus?.();
-  });
+}
+
+function focusSearch(): void {
+  // 等待弹窗完成延迟挂载和默认聚焦，避免首次打开时焦点停在弹窗容器上。
+  if (visible.value && !props.switching) inputRef.value?.focus();
 }
 
 function close(): void {
@@ -50,13 +53,17 @@ function close(): void {
 }
 
 function navigateTo(item: ShellNavigationItem): void {
+  if (!visible.value || props.switching || !results.value.includes(item)) return;
   close();
   void router.push(item.path);
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  // 输入法选词期间保留方向键、回车和退出键。部分浏览器在候选词提交时仅上报 229。
+  if (props.switching || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
+    if (event.repeat) return;
     if (visible.value) {
       close();
     } else {
@@ -69,8 +76,8 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') { event.preventDefault(); close(); return; }
   // 收藏、重试和分页保留原生按键；方向键只在搜索输入与结果按钮之间移动焦点。
   const target = event.target instanceof Element ? event.target : undefined;
-  if (target?.closest('[data-testid="personal-shortcuts"]')) return;
-  if (!target?.closest('.el-input') && !target?.matches('[data-global-search-result]')) return;
+  if (!target || !searchBodyRef.value?.contains(target) || target.closest('[data-testid="personal-shortcuts"]')) return;
+  if (!target.closest('.el-input') && !target.matches('[data-global-search-result]')) return;
   const buttons = Array.from(searchBodyRef.value?.querySelectorAll<HTMLButtonElement>('[data-global-search-result]:not(:disabled)') ?? []);
   if (!buttons.length) return;
   const index = buttons.indexOf(target as HTMLButtonElement);
@@ -78,6 +85,7 @@ function onKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     const next = index < 0 ? event.key === 'ArrowDown' ? 0 : buttons.length - 1
       : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    highlightedIndex.value = next;
     buttons[next]?.focus();
   } else if (event.key === 'Enter' && index < 0) { event.preventDefault(); buttons[0]?.click(); }
 }
@@ -106,7 +114,9 @@ defineExpose({ open, close });
     :title="title"
     width="min(720px, calc(100vw - 32px))"
     class="art-global-search"
+    :close-on-press-escape="false"
     append-to-body
+    @opened="focusSearch"
     @close="close"
   >
     <div ref="searchBodyRef">
@@ -122,7 +132,7 @@ defineExpose({ open, close });
       spellcheck="false"
     />
 
-    <PersonalShortcuts v-if="shortcutScope" :scope="shortcutScope" :navigation="navigation" :switching="switching ?? false" @navigate="close" />
+    <PersonalShortcuts v-if="visible && shortcutScope" :scope="shortcutScope" :navigation="navigation" :switching="switching ?? false" @navigate="close" />
     <el-scrollbar max-height="min(60vh, 520px)" class="art-global-search__results">
       <h3 v-if="menuLabel" class="art-global-search__group">{{ menuLabel }}</h3>
       <button
@@ -133,6 +143,7 @@ defineExpose({ open, close });
         class="art-global-search__item"
         :class="{ 'is-active': index === highlightedIndex }"
         @click="navigateTo(item)"
+        @focus="highlightedIndex = index"
         @mouseenter="highlightedIndex = index"
       >
         <span>
@@ -171,6 +182,11 @@ defineExpose({ open, close });
   color: inherit;
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .art-global-search__item { flex-direction: column; align-items: flex-start; gap: 6px; }
 }
 
 .art-global-search__item.is-active,

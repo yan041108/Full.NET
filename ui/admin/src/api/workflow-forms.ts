@@ -19,7 +19,7 @@ import {
   type WorkflowFormVersionResponse
 } from '@fullnet/client-contracts';
 import { http } from './http';
-import { normalizeWorkflowFormKey, sameWorkflowFormDraft, validWorkflowForm, validWorkflowFormCatalog, validWorkflowFormVersion, workflowFormIdValid, workflowFormKeyValid, workflowFormWriteRevisionValid } from '../guards/workflow-form-guards';
+import { isWorkflowDesignerDocument, normalizeWorkflowFormKey, sameWorkflowFormDraft, validWorkflowForm, validWorkflowFormCatalog, validWorkflowFormVersion, workflowFormIdValid, workflowFormKeyValid, workflowFormRevisionValid, workflowFormValueKey, workflowFormWriteRevisionValid } from '../guards/workflow-form-guards';
 
 /** 将生成契约中的 draft 收紧为已通过运行时校验的表单草稿结构。 */
 export type WorkflowFormResponse = Omit<GeneratedWorkflowFormResponse, 'draft'> & {
@@ -80,7 +80,15 @@ export async function publishWorkflowForm(
   body: PublishWorkflowFormRequest,
   signal?: AbortSignal
 ): Promise<WorkflowFormVersionResponse> {
-  requireId(formId); const frozen = { expectedRevision: body.expectedRevision }; requireRevision(frozen.expectedRevision);
+  requireId(formId);
+  requireRevision(body.expectedRevision);
+  if (body.expectedBindingRevision != null) requireRevision(body.expectedBindingRevision);
+  const frozen: PublishWorkflowFormRequest = {
+    expectedRevision: body.expectedRevision,
+    expectedBindingRevision: body.expectedBindingRevision,
+    rendererHash: body.rendererHash,
+    targets: body.targets ? [...body.targets] : body.targets
+  };
   const row = await workflowPublishForm(http, { formId, body: frozen }, signal);
   if (!validWorkflowFormVersion(row, formId)) throw new Error('client.invalid_workflow_form_version'); return row;
 }
@@ -153,28 +161,51 @@ function toGeneratedDraft(draft: WorkflowFormSchema) {
   }; return JSON.parse(JSON.stringify(payload)) as typeof payload;
 }
 
-/** 读取独立完整设计稿；旧业务 Schema 不作为设计稿的静默替代。 */
-export async function getWorkflowDesignerAsset(formId: string, signal?: AbortSignal): Promise<WorkflowDesignerAsset | undefined> {
-  try { return readDesignerAsset(await workflowGetDesignerAsset(http, { formId }, signal)); }
-  catch (error) { if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) return undefined; throw error; }
-}
-
-/** 原样提交完整 JSON，由服务端计算摘要并原子推进草稿修订。 */
-export async function saveWorkflowDesignerAsset(formId: string, expectedRevision: number, designerJson: Record<string, unknown>): Promise<WorkflowDesignerAsset> {
-  return readDesignerAsset(await workflowSaveDesignerAsset(http, { formId, body: { expectedRevision, sourceCommit: 'c67479e496bab56a93a3dff168a4f529d8293c67', formatVersion: 3, designerJson } }));
-}
-
+const designerSource = 'c67479e496bab56a93a3dff168a4f529d8293c67';
+const designerFormat = 3;
 type WorkflowDesignerAsset = Omit<WorkflowDesignerAssetResponse, 'designerJson'> & { readonly designerJson: Record<string, unknown> };
 
-/** 原版 JSON 保持完整，但根必须为对象，才能进入设计器对象协议。 */
-function readDesignerAsset(value: WorkflowDesignerAssetResponse): WorkflowDesignerAsset {
-  const json = value.designerJson;
-  if (!isDesignObject(json) || !Array.isArray(json.widgetList) || !isDesignObject(json.formConfig)) throw new Error('client.invalid_workflow_designer_asset');
-  // 只校验必要根结构，完整组件与扩展配置原样返回。
-  return { ...value, designerJson: json };
+/** 读取独立完整设计稿，只有服务端确认不存在时才进入重建流程。 */
+export async function getWorkflowDesignerAsset(formId: string, signal?: AbortSignal): Promise<WorkflowDesignerAsset | undefined> {
+  requireId(formId);
+  try {
+    return readDesignerAsset(await workflowGetDesignerAsset(http, { formId }, signal), formId);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) return undefined;
+    throw error;
+  }
 }
-function isDesignObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** 冻结完整画布，保存回执必须对应本次输入，不能以业务字段投影代替设计稿。 */
+export async function saveWorkflowDesignerAsset(
+  formId: string,
+  expectedRevision: number,
+  designerJson: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<WorkflowDesignerAsset> {
+  requireId(formId);
+  requireRevision(expectedRevision);
+  if (!isWorkflowDesignerDocument(designerJson)) throw new Error('client.invalid_workflow_designer_asset');
+  const frozen = JSON.parse(JSON.stringify(designerJson)) as Record<string, unknown>;
+  if (!isWorkflowDesignerDocument(frozen)) throw new Error('client.invalid_workflow_designer_asset');
+  const expected = workflowFormValueKey(frozen);
+  const body = { expectedRevision, sourceCommit: designerSource, formatVersion: designerFormat, designerJson: frozen };
+  const asset = readDesignerAsset(await workflowSaveDesignerAsset(http, { formId, body }, signal), formId);
+  if (asset.draftRevision !== expectedRevision + 1 || workflowFormValueKey(asset.designerJson) !== expected) {
+    throw new Error('client.invalid_workflow_designer_save');
+  }
+  return asset;
+}
+
+/** 校验归属和画布协议，保留组件及其未知扩展配置。 */
+function readDesignerAsset(value: WorkflowDesignerAssetResponse, formId: string): WorkflowDesignerAsset {
+  if (!value || !workflowFormIdValid(value.formId) || value.formId.toLowerCase() !== formId.toLowerCase()
+    || !workflowFormRevisionValid(value.draftRevision) || value.sourceCommit !== designerSource || value.formatVersion !== designerFormat
+    || typeof value.contentHash !== 'string' || !/^[a-f0-9]{64}$/iu.test(value.contentHash)
+    || !isWorkflowDesignerDocument(value.designerJson)) {
+    throw new Error('client.invalid_workflow_designer_asset');
+  }
+  return { ...value, designerJson: value.designerJson };
 }
 function requireId(value: string): void { if (!workflowFormIdValid(value)) throw new Error('client.invalid_workflow_form_id'); }
 function requireSameId(actual: string, expected: string): void { if (actual.toLowerCase() !== expected.toLowerCase()) throw new Error('client.invalid_workflow_form_id'); }

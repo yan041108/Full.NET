@@ -133,6 +133,16 @@ internal static class DocumentShareSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>在文档写锁内按可信操作者与请求键查找，包含失效链接以禁止重复创建。</summary>
+    public static readonly SqlStatement FindCreation = new(
+        "document.host_share.find_creation",
+        $$"""
+        SELECT {{Projection}}
+        FROM fn_document_share
+        WHERE TenantId IS NULL AND DocumentId = @DocumentId AND ActorUserId = @ActorUserId AND RequestKey = @RequestKey
+        """,
+        SqlDataScope.HostOnly);
+
     /// <summary>
     /// 新建分享；ShareCode 由调用方使用 RandomNumberGenerator 生成，
     /// PasswordHash 已经过 PBKDF2 哈希（无明文口令），AccessCount 初始为 0，IsEnabled 初始为 1。
@@ -141,10 +151,10 @@ internal static class DocumentShareSql
         "document.host_share.insert",
         """
         INSERT INTO fn_document_share
-            (Id, TenantId, DocumentId, ShareCode, CreatedAtUtc, ExpireTime,
+            (Id, TenantId, DocumentId, ActorUserId, RequestKey, ShareCode, CreatedAtUtc, ExpireTime,
              PasswordHash, MaxAccessCount, AccessCount, IsEnabled, Version, PolicyRevision)
         VALUES
-            (@Id, NULL, @DocumentId, @ShareCode, @CreatedAtUtc, @ExpireTime,
+            (@Id, NULL, @DocumentId, @ActorUserId, @RequestKey, @ShareCode, @CreatedAtUtc, @ExpireTime,
              @PasswordHash, @MaxAccessCount, 0, 1, @Version, 1)
         """,
         SqlDataScope.HostOnly);

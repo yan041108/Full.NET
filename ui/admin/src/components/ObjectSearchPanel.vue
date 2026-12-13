@@ -31,10 +31,13 @@ watch(() => [props.active, props.query, props.context, props.sources] as const, 
 onBeforeUnmount(cancel);
 
 async function load(state: SourceState, page: number) {
-  if (!props.active || !validQuery() || state.loading || page < 1 || page > 20 || !props.sources.some(source => source.key === state.source.key)) return;
+  if (!props.active || !validQuery() || !states.value.includes(state) || state.loading || page < 1 || page > 20
+    || !props.sources.some(source => source.key === state.source.key)) return;
   state.controller?.abort(); clearTimeout(state.timeout);
   const controller = new AbortController(), current = generation, sequence = ++state.sequence, context = props.context;
   const matches = () => current === generation && sequence === state.sequence && context === props.context && props.active;
+  // 页码跟随本次请求。超时、网络错误或响应校验失败后，重试必须读取刚才请求的那一页。
+  state.page = page;
   state.controller = controller; state.loading = true; state.error = false;
   state.timeout = setTimeout(() => {
     if (!matches()) return;
@@ -43,7 +46,7 @@ async function load(state: SourceState, page: number) {
   try {
     const result = readObjectSearchPage(await state.source.load(props.query.trim(), page, controller.signal), page);
     if (!matches() || controller.signal.aborted) return;
-    state.items = result.items; state.page = result.page; state.hasMore = result.hasMore; state.truncated = result.isTruncated;
+    state.items = result.items; state.hasMore = result.hasMore; state.truncated = result.isTruncated;
   } catch {
     if (matches() && !controller.signal.aborted) { state.error = true; state.items = []; }
   } finally {
@@ -65,7 +68,10 @@ async function navigate(state: SourceState, id: string) {
     <section v-for="state in states" :key="state.source.key" :aria-label="state.source.label" :data-search-source="state.source.key" :aria-busy="state.loading">
       <h4>{{ state.source.label }}</h4>
       <p v-if="state.loading" role="status">{{ t('objectSearch.loading') }}</p>
-      <div v-else-if="state.error" role="status">{{ t('objectSearch.failed') }} <ElButton @click="load(state, state.page)">{{ t('objectSearch.retry') }}</ElButton></div>
+      <div v-else-if="state.error" role="status">
+        {{ t('objectSearch.page', { page: state.page }) }} · {{ t('objectSearch.failed') }}
+        <ElButton @click="load(state, state.page)">{{ t('objectSearch.retry') }}</ElButton>
+      </div>
       <template v-else>
         <p v-if="!state.items.length">{{ t('objectSearch.empty') }}</p>
         <button v-for="item in state.items" :key="item.id" class="object-search-result" type="button" data-global-search-result :data-search-object="item.id" @click="navigate(state, item.id)">

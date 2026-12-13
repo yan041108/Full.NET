@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 // 受控 HTTP 只验浏览器对活动文本、下载与能力边界的处理，不替代真实双库验证。
@@ -23,18 +24,15 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       contentType: office ? 'application/msword' : 'text/html', body: office ? 'office-bytes' : script
     }));
     await page.goto('/#/document/share/html');
-    const frame = page.frameLocator('iframe');
-    await expect(frame.locator('body')).toContainText(script);
+    await expect(page.getByTestId('document-public-share-text')).toHaveText(script);
+    await expect(page.locator('iframe')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('document-script-executed'))).toBeNull();
-    // 按钮必须真实触发独立下载请求；noopener 打开不能因为空句柄立即吊销 Blob。
     await page.getByTestId('document-public-share-download').focus();
     const request = page.waitForRequest(r => r.url().endsWith('/html/content') && r.postDataJSON().accessTypeKey === 'download');
-    const popupPromise = page.waitForEvent('popup');
-    await page.keyboard.press('Enter');
-    const popup = await popupPromise;
-    await expect(popup.locator('body')).toContainText(script);
-    expect(await popup.evaluate(() => localStorage.getItem('document-script-executed'))).toBeNull();
-    await popup.close();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+    expect(download.suggestedFilename()).toBe('sample.html');
+    expect(await readFile(await download.path(), 'utf8')).toBe(script);
+    expect(await page.evaluate(() => localStorage.getItem('document-script-executed'))).toBeNull();
     expect((await request).postDataJSON()).toMatchObject({ previewGrant: 'review-session', accessTypeKey: 'download' });
     office = true;
     await page.goto('/#/document/share/office');

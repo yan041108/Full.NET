@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setMockSessionCookie } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 
@@ -22,6 +23,7 @@ const todoRow = { id: todoId, instanceId: id, stepId: '01912345-6789-7abc-8def-0
   businessTitle: instance.businessTitle, businessType: instance.businessType, businessId: instance.businessId,
   instanceStatusKey: 'active', definitionKey: row.definitionKey, nodeKey: 'manager' };
 const detail = { id: todoId, instanceId: id, stepId: todoRow.stepId, assigneeUserId: user,
+  allowedActions: ['approve', 'reject'], signRequired: false, commentRequired: false,
   statusKey: 'active', revision: 3, formVersionId: form, formSchemaHash: 'a'.repeat(64),
   formSchema: { schemaVersion: 1, adapterVersion: 1, sections: [{ sectionKey: 'request', fields: [
     { fieldKey: 'summary', fieldTypeKey: 'text', required: true, constraints: {} }] }] },
@@ -37,6 +39,7 @@ async function setup(page, granted = permissions) {
   const state = { permissions: [...granted], instance: { ...instance }, writes: [], readFailures: 0,
     failReads: false, failLogOnce: false, lists: [], candidateCalls: [], failCandidates: false, write: async route => unavailable(route) };
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
+  await setMockSessionCookie(page.context());
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     if (path === '/api/v1/auth/refresh') return json(route, { accessToken: 'fixture-access', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' });
@@ -162,6 +165,37 @@ test('实例轨迹错误可独立重试且有效详情仍可使用', async ({ pa
   const state = await setup(page); state.failLogOnce = true; await page.goto('/#/workflow/instances'); await openInstance(page);
   await expect(page.getByTestId('workflow-instance-pause')).toBeEnabled(); await page.getByTestId('workflow-instance-reload-logs').click();
   await expect(page.getByTestId('workflow-execution-log')).toHaveCount(1); expect(state.writes).toHaveLength(0);
+});
+
+test('待办手机端筛选仅发一次查询，结果未知时原位重读并人工核实', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await setup(page);
+  acknowledgeSecondWrite(state);
+  await page.goto('/#/workflow/todos');
+  await expect(page.getByTestId('workflow-todo-open').first()).toBeVisible();
+  const count = state.lists.length;
+  await page.getByTestId('workflow-todo-definition-filter').fill(' request.approval ');
+  await page.getByTestId('workflow-todo-filter-apply').click();
+  await expect.poll(() => state.lists.at(-1)?.query.definitionKey).toBe('request.approval');
+  await openTodo(page);
+  expect(state.lists).toHaveLength(count + 1);
+  await page.getByTestId('workflow-todo-approve').click();
+  await expect(page.getByTestId('workflow-todo-unlock')).toBeDisabled();
+  await page.getByTestId('workflow-todo-reload').click();
+  await expect(page.getByTestId('workflow-todo-unlock')).toBeEnabled();
+  const recovery = page.getByTestId('workflow-todo-receipt');
+  await expect.poll(() => recovery.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(page.getByTestId('workflow-todo-unlock')).toBeInViewport();
+  const audit = await new AxeBuilder({ page }).include('[data-testid="workflow-todo-receipt"]')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(audit.violations).toEqual([]);
+  await expect(page.getByTestId('workflow-todo-reject')).toBeDisabled();
+  await unlock(page, 'todo');
+  expect(state.writes).toHaveLength(1);
+  await page.getByTestId('workflow-todo-approve').click();
+  await expect(page.getByTestId('workflow-todo-receipt')).toContainText('操作已确认');
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].body.idempotencyKey).toBe(state.writes[0].body.idempotencyKey);
 });
 
 test('待办未知结果关闭重开保留门槛，确认不重发且人工重试复用原键', async ({ page }) => {

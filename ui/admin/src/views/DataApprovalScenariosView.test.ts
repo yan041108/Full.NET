@@ -66,6 +66,18 @@ describe('Vue 数据审批场景页', () => {
     expect(wrapper.get('[data-testid="data-approval-scenario-status"]').text()).toContain('未启用');
   });
 
+  it('没有已发布版本时不能保存启用状态', async () => {
+    const wrapper = mountWithPermissions(['data_approvals.scenarios.read', 'data_approvals.scenarios.manage']);
+    await flushPromises();
+    await wrapper.get('[data-testid="data-approval-scenario-enabled"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="data-approval-version-required"]').text()).toContain('已发布版本');
+    const save = wrapper.get('[data-testid="data-approval-scenario-save"]');
+    expect(save.attributes('disabled')).toBeDefined();
+    await save.trigger('click');
+    expect(updateDataApprovalScenarioBinding).not.toHaveBeenCalled();
+  });
+
   it('manage 权限显示保存按钮', async () => {
     const wrapper = mountWithPermissions([
       'data_approvals.scenarios.read',

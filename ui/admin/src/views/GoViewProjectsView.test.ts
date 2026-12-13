@@ -9,7 +9,8 @@ vi.mock('../api/goview-projects', () => ({
   createGoViewProject: vi.fn()
 }));
 
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async original => ({
+  ...await original<typeof import('vue-router')>(),
   useRouter: () => ({ push: vi.fn() })
 }));
 

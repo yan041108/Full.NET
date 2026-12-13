@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const id = '01912345-6789-7abc-8def-0123456789ab';
@@ -13,7 +14,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       outputFileId: null, statusKey: 'pending', providerKey: 'external_http', errorCode: null, requestedByUserId: user,
       createdAtUtc: '2026-10-24T00:00:00Z', startedAtUtc: null, completedAtUtc: null, version: 4, attemptCount: 2, nextAttemptAtUtc: null };
     await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
-    await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'document-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
+    await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'document-test', tokenType: 'Bearer', expiresAtUtc: new Date(Date.now() + 3600000).toISOString() }));
     await page.route('**/api/v1/me', route => json(route, { id: user, username: 'preview-test', displayName: '预览测试', tenantId: null,
       actorScope: 'host', scope: 'host', isSuperAdministrator: false, passwordChangeRequired: false, sessionId: user, preferredLocale: 'zh-CN', profileVersion: 1,
       permissions: ['identity.navigation.read', 'document.host_preview_tasks.read', 'document.host_preview_tasks.create', 'document.host_preview_tasks.cancel', 'document.host_preview_tasks.retry'] }));
@@ -26,18 +27,20 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       allowedMimeTypes: ['application/msword'], maxInputBytes: 52428800, maxAttempts: 3 }));
     await page.route('**/api/v1/document/host/preview-tasks?*', route => json(route, { items: [row], page: 1, pageSize: 20, total: 1 }));
     let cancelled = false; let retried = false;
+    const retryResult = () => ({ ...row, id: user, statusKey: 'pending', attemptCount: 0, errorCode: null });
+    await page.route('**/api/v1/document/host/preview-tasks/' + user, route => json(route, retryResult()));
     await page.route(`**/api/v1/document/host/preview-tasks/${id}/cancel`, route => {
       expect(route.request().postDataJSON()).toEqual({ version: 4 }); cancelled = true;
       row = { ...row, statusKey: 'cancelled', version: 5, errorCode: 'document.preview.cancelled' }; return json(route, row);
     });
-    await page.route(`**/api/v1/document/host/preview-tasks/${id}/retry`, route => { retried = true; return json(route, { ...row, id: user, statusKey: 'pending', attemptCount: 0 }); });
+    await page.route(`**/api/v1/document/host/preview-tasks/${id}/retry`, route => { retried = true; return json(route, retryResult()); });
     await page.goto('/#/document/preview-tasks');
     await expect(page.getByTestId('document-preview-disabled')).toBeVisible();
     await expect(page.getByTestId('document-preview-task-create')).toHaveCount(0);
     const cancel = page.getByTestId('document-preview-task-cancel'); await expect(cancel).toBeVisible();
     await cancel.focus(); await page.keyboard.press('Enter');
     const confirmation = page.getByRole('dialog', { name: '确认取消预览转换', exact: true }); await expect(confirmation).toBeVisible(); expect(cancelled).toBe(false);
-    await confirmation.getByTestId('document-preview-confirm-cancel').click();
+    await confirmation.getByTestId('document-preview-cancel-confirm').click();
     await expect.poll(() => cancelled).toBe(true);
     await expect(page.getByTestId('document-preview-task-retry')).toHaveCount(0);
     enabled = true;
@@ -45,10 +48,14 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await expect(page.getByTestId('document-preview-task-create')).toBeVisible();
     const retry = page.getByTestId('document-preview-task-retry'); await expect(retry).toBeVisible(); await retry.click();
     await expect.poll(() => retried).toBe(true);
+    await expect(page.getByTestId('document-preview-detail')).toContainText('预览闭环验收');
+    await expect(page.getByTestId('document-preview-detail-problem')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('document-preview-detail')).toBeHidden();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (viewport.width < 768) {
       await expect(page.locator('.document-preview-tasks-view__mobile-state')).toContainText('已取消');
-      await expect(page.locator('.document-preview-tasks-view__mobile-state')).toContainText('预览转换已取消');
+      await expect(page.locator('.document-preview-tasks-view__mobile-state')).toContainText('文档预览任务已取消');
     }
     await page.screenshot({ path: testInfo.outputPath(`preview-${viewport.width}.png`), fullPage: true });
     await expect(page.locator('.el-message')).toHaveCount(0);

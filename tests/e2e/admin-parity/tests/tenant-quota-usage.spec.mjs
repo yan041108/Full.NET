@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const tenantId = id(1);
@@ -6,7 +7,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
 async function setup(page, locale, hasQuotaRead = true, hasDiagnostic = false) {
   await page.addInitScript(selected => localStorage.setItem('fullnet.admin.locale', selected), locale);
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'quota-reader', displayName: 'Quota reader', actorScope: 'host', scope: 'host', tenantId: null,
     isSuperAdministrator: false, passwordChangeRequired: false, permissions: ['identity.navigation.read', 'tenancy.tenants.read', 'tenancy.tenant_packages.read', ...(hasQuotaRead ? ['tenancy.tenant_quota.read'] : []), ...(hasDiagnostic ? ['tenancy.tenant_quota.reconcile_usage_baseline'] : [])],
     sessionId: id(10), preferredLocale: locale, profileVersion: 1 }));
@@ -31,10 +32,18 @@ async function setup(page, locale, hasQuotaRead = true, hasDiagnostic = false) {
   await expect(page.getByText('Quota tenant', { exact: true })).toBeVisible();
   return state;
 }
+async function openQuota(page) {
+  const quota = page.getByTestId('tenants-action-quota');
+  if (!await quota.isVisible()) {
+    await page.getByRole('row').filter({ hasText: 'Quota tenant' }).getByTestId('art-table-action-more').click();
+  }
+  await quota.click();
+}
+
 for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
   test(`只读配额精确展示及读取失败接续 ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 }); const state = await setup(page, locale); await page.setViewportSize({ width, height: 1000 });
-    expect(state.reads).toBe(0); await page.getByTestId('tenants-action-quota').click();
+    expect(state.reads).toBe(0); await openQuota(page);
     const modal = page.getByRole('dialog', { name: locale === 'en-US' ? 'Quota usage' : '配额用量', exact: true });
     const storage = page.getByTestId('quota-metric-files.storage_bytes');
     await expect(storage.getByTestId('quota-limit')).toHaveText('9,223,372,036,854,775,807'); await expect(storage.getByTestId('quota-remaining')).toHaveText('75');
@@ -51,7 +60,7 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
   });
   test(`未配置指标不补零 ${width}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 }); const state = await setup(page, locale); await page.setViewportSize({ width, height: 1000 }); state.mode = 'empty';
-    await page.getByTestId('tenants-action-quota').click(); await expect(page.getByTestId('quota-metric-files.storage_bytes')).toContainText(locale === 'en-US' ? 'not configured' : '未配置');
+    await openQuota(page); await expect(page.getByTestId('quota-metric-files.storage_bytes')).toContainText(locale === 'en-US' ? 'not configured' : '未配置');
     await expect(page.getByTestId('quota-limit')).toHaveCount(0); expect(state.reads).toBe(1); expect(state.writes).toBe(0);
   });
 }
@@ -73,7 +82,7 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
         authoritativeUsedValue: mode === 'unavailable' ? null : storage ? '9223372036854775807' : '3',
         observedDifference: mode === 'unavailable' || !storage ? null : '100', state: mode === 'unavailable' ? 'Unavailable' : storage ? 'Different' : 'InProgress', readAtUtc: '2026-11-05T00:00:01Z' });
     });
-    await page.setViewportSize({ width, height: 1000 }); await page.getByTestId('tenants-action-quota').click();
+    await page.setViewportSize({ width, height: 1000 }); await openQuota(page);
     await expect(page.getByTestId('quota-diagnostic-read')).toBeVisible(); expect(reads).toHaveLength(0);
     await page.getByTestId('quota-diagnostic-read').click(); await expect(page.getByTestId('diagnostic-difference')).toHaveText(locale === 'en-US' ? 'Not compared' : '暂不比较');
     const storageLabel = locale === 'en-US' ? 'File storage' : '文件存储';

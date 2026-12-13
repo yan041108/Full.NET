@@ -37,29 +37,36 @@ onMounted(async () => {
   await Promise.all([loadScenarios(), loadDefinitions()]);
 });
 
-watch(selectedScenarioKey, async key => {
-  if (!key) return;
-  const scenario = scenarios.value.find(item => item.scenarioKey === key);
+// 场景和工作流目录并发到达，按当前场景恢复已绑定版本，避免把旧选择保存到另一场景。
+watch([selectedScenario, definitions], ([scenario]) => {
   if (!scenario) return;
   isEnabled.value = scenario.isEnabled;
+  selectedDefinitionId.value = definitions.value.find(item => item.definitionKey === scenario.workflowDefinitionKey)?.id;
   selectedVersionId.value = scenario.workflowDefinitionVersionId ?? '';
-  const definition = definitions.value.find(item => item.definitionKey === scenario.workflowDefinitionKey);
-  selectedDefinitionId.value = definition?.id ?? '';
-  if (definition?.id) {
-    await loadVersions(definition.id);
-  } else {
-    versions.value = [];
-  }
 });
 
-watch(selectedDefinitionId, async definitionId => {
+watch([selectedDefinitionId, selectedScenarioKey], async ([definitionId], _, onCleanup) => {
+  versions.value = [];
   if (!definitionId) {
-    versions.value = [];
     selectedVersionId.value = '';
     return;
   }
-  await loadVersions(definitionId);
+  let current = true;
+  onCleanup(() => { current = false; });
+  try {
+    const result = await listWorkflowDefinitionVersions(definitionId);
+    if (!current) return;
+    versions.value = result;
+    if (!result.some(item => item.id === selectedVersionId.value)) selectedVersionId.value = '';
+  } catch (error: unknown) {
+    if (current) problem.value = toProblem(error, 'dataApprovalScenarios.loadFailed');
+  }
 });
+
+const hasVersion = computed(() => !!selectedDefinitionId.value &&
+  versions.value.some(item => item.id === selectedVersionId.value));
+const canSave = computed(() => canManage.value && !saving.value && !loading.value &&
+  selectedScenario.value?.isRegistered && (!isEnabled.value || hasVersion.value));
 
 async function loadScenarios(): Promise<void> {
   loading.value = true;
@@ -84,19 +91,8 @@ async function loadDefinitions(): Promise<void> {
   }
 }
 
-async function loadVersions(definitionId: string): Promise<void> {
-  try {
-    versions.value = await listWorkflowDefinitionVersions(definitionId);
-    if (!versions.value.some(item => item.id === selectedVersionId.value)) {
-      selectedVersionId.value = versions.value[0]?.id ?? '';
-    }
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'dataApprovalScenarios.loadFailed');
-  }
-}
-
 async function saveBinding(): Promise<void> {
-  if (!selectedScenarioKey.value || !selectedScenario.value) return;
+  if (!canSave.value || !selectedScenarioKey.value || !selectedScenario.value) return;
   saving.value = true;
   problem.value = undefined;
   try {
@@ -148,13 +144,14 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
 
     <ElCard>
       <template #header>{{ t('dataApprovalScenarios.listTitle') }}</template>
-      <div v-if="loading && !scenarios.length">{{ t('dataApprovalScenarios.loadFailed') }}</div>
+      <div v-if="loading && !scenarios.length">{{ t('common.loading') }}</div>
       <div v-else-if="!scenarios.length">{{ t('dataApprovalScenarios.emptyList') }}</div>
       <ul v-else class="scenario-list">
         <li v-for="item in scenarios" :key="item.scenarioKey">
           <button
             type="button"
             data-testid="data-approval-scenario-select"
+            :disabled="saving"
             @click="selectedScenarioKey = item.scenarioKey"
           >
             <strong>{{ scenarioLabel(item.scenarioKey) }}</strong>
@@ -170,13 +167,13 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
       <template #header>{{ t('dataApprovalScenarios.bindingTitle') }}</template>
       <div class="form-grid">
         <label>{{ t('dataApprovalScenarios.fieldEnabled') }}
-          <ElSwitch v-model="isEnabled" data-testid="data-approval-scenario-enabled" :disabled="!canManage" />
+          <ElSwitch v-model="isEnabled" data-testid="data-approval-scenario-enabled" :disabled="!canManage || saving" />
         </label>
         <label>{{ t('dataApprovalScenarios.fieldWorkflowDefinition') }}
           <ElSelect
             v-model="selectedDefinitionId"
             data-testid="data-approval-scenario-definition"
-            :disabled="!canManage || !isEnabled"
+            :disabled="!canManage || saving || !isEnabled"
             clearable
           >
             <ElOption
@@ -191,7 +188,7 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
           <ElSelect
             v-model="selectedVersionId"
             data-testid="data-approval-scenario-version"
-            :disabled="!canManage || !isEnabled || !selectedDefinitionId"
+            :disabled="!canManage || saving || !isEnabled || !selectedDefinitionId"
           >
             <ElOption
               v-for="version in versions"
@@ -203,8 +200,12 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
         </label>
       </div>
       <PermissionGate code="data_approvals.scenarios.manage">
+        <p v-if="isEnabled && !hasVersion" role="status" data-testid="data-approval-version-required">
+          {{ t('dataApprovalScenarios.versionRequired') }}
+        </p>
         <ElButton
           type="primary"
+          :disabled="!canSave"
           data-testid="data-approval-scenario-save"
           :loading="saving"
           @click="saveBinding"

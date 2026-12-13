@@ -22,12 +22,15 @@ test('搜索菜单和当前上下文对象，通过键盘打开经重新授权�
   await expect(drawer.getByTestId('document-search-detail-title')).toHaveText(query + ' document');
   await drawer.getByRole('button', { name: '关闭详情', exact: true }).click(); await expect(drawer).not.toBeVisible();
   await expect.poll(() => page.url().includes('documentId=')).toBe(false);
-  await enterDevelopmentTenant(page, 'Acme Corporation'); await page.keyboard.press('Control+k'); await expect(dialog).toBeVisible();
+  await enterDevelopmentTenant(page, 'Acme Corporation');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.art-header__search').click();
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveValue('');
   const tenantResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/enterprise_request/enterprise-requests/search');
   await input.fill(query); const tenant = await tenantResponse; expect(tenant.status(), await tenant.text()).toBe(200);
   await expect(dialog.locator('[data-search-source="enterprise-request"] [data-search-object]')).toBeVisible();
   await expect(dialog.locator('[data-search-source="document"]')).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: path.join(evidence, 'global-search-tenant-mobile.png') });
   await dialog.locator('[data-search-object]').click(); await expect(dialog).not.toBeVisible();

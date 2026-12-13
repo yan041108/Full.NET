@@ -35,6 +35,7 @@ import { useAdminI18n } from '../i18n/adminI18n';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
 import { useTaskStatusRefresh } from '../composables/useTaskStatusRefresh';
 import { useUnavailableResultFiles } from '../composables/useUnavailableResultFiles';
+import { frozenTask, importSourceExpired, sameFrozenColumns, sameTaskIdentity, validImportReceipt, type FrozenTask } from '../tasks/importTaskState';
 import {
   cancelImportExportTask,
   downloadImportExportTaskErrorReceipt,
@@ -83,7 +84,7 @@ const unavailableSources = ref(new Set<string>());
 const expiredSources = ref(new Set<string>());
 const sourceKey = (task: ImportExportTaskResponse) => task.id.toLowerCase() + ':' + task.sourceFileId.toLowerCase();
 const sourceExpired = (task: ImportExportTaskResponse) => expiredSources.value.has(sourceKey(task))
-  || ['expired', 'releasing', 'released'].includes(task.sourceRetention.stateKey);
+  || importSourceExpired(task);
 const sourceUnavailable = (task: ImportExportTaskResponse) => sourceExpired(task) || unavailableSources.value.has(sourceKey(task));
 const sourceDateFormatter = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }));
 const sourceExpiryLabel = (task: ImportExportTaskResponse) => sourceDateFormatter.value.format(new Date(task.sourceRetention.expiresAtUtc));
@@ -106,8 +107,9 @@ function rememberSourceFailure(values: Set<string>, task: ImportExportTaskRespon
 const receiptKey = (task: ImportExportTaskDetailResponse) => task.id + ':' + task.version;
 type ActionKind = 'execute' | 'resume' | 'retry' | 'cancel';
 const actionReceipt = ref<{ taskId: string; kind: ActionKind; outcome: 'processing' | 'succeeded' | 'failed' | 'unconfirmed'; errorCode: string | null }>();
-const unconfirmedTasks = ref(new Map<string, ImportExportTaskResponse>());
-let mutation: { task: ImportExportTaskResponse; kind: ActionKind; dispatched: boolean } | undefined;
+const unconfirmedTasks = ref(new Map<string, FrozenTask>());
+const needsReview = computed(() => !!detailProblem.value || unconfirmedTasks.value.has(detailTargetId.value.toLowerCase()));
+let mutation: { task: ImportExportTaskDetailResponse; kind: ActionKind; dispatched: boolean } | undefined;
 const sameId = (left?: string | null, right?: string | null) => (left?.toLowerCase() ?? null) === (right?.toLowerCase() ?? null);
 const validId = (id: string) => isGuid(id) && id !== '00000000-0000-0000-0000-000000000000';
 const canRead = () => pageActive.value && !session.switching && (!route || route.name === 'import-export-tasks') && isTenantSessionContext(session.currentUser) && session.can('import_export.import_tasks.read');
@@ -194,7 +196,7 @@ const canCreate = () => canRead() && session.can('import_export.static_schemas.r
 const canExecute = () => canRead() && session.can('import_export.import_tasks.execute');
 function onCreated(task: ImportExportTaskDetailResponse): void {
   if (!canCreate() || !createOpen.value || !sameId(task.tenantId, session.currentUser?.tenantId) || !validId(task.id)) return;
-  cancelDetail(); detailTargetId.value = task.id; selectedTask.value = task; drawerVisible.value = true; void load();
+  cancelDetail(); rememberConfirmed(task); detailTargetId.value = task.id; selectedTask.value = task; drawerVisible.value = true; void load();
 }
 let createSequence = 0;
 watch(createOpen, () => { createSequence++; }, { flush: 'sync' });
@@ -262,7 +264,10 @@ async function load(recoverPage = true): Promise<boolean> {
     if (recoverPage && !result.items.length && query.page > lastPage) { page.value = lastPage; return await load(false); }
     const rows = result.items.map(row => {
       const confirmed = confirmedTasks.get(row.id.toLowerCase()), existing = items.value.find(item => sameId(item.id, row.id));
-      return confirmed && sameTaskIdentity(confirmed, row) && confirmed.version > row.version ? confirmed : existing && existing.version > row.version ? existing : row;
+      if ((confirmed && !agreesWithReceipt(row, confirmed)) || (existing && !sameTaskIdentity(existing, row)))
+        throw new Error('client.invalid_import_export_task_identity');
+      const latest = existing && existing.version > row.version ? existing : row;
+      return confirmed && confirmed.version > latest.version ? confirmed : latest;
     });
     // Schema 比较沿用既有数据库排序语义，客户端不以字符串大小写替代服务端查询。
     if (rows.some(row => query.statusKey && row.statusKey !== query.statusKey)) throw new Error('client.invalid_import_export_task_page');
@@ -313,27 +318,38 @@ async function refreshDetail(taskId: string) {
   try {
     const detail = await getImportExportTask(taskId, request.signal);
     if (!request.current()) return;
+    // 列表只有摘要。已知详情或未核对的写入还必须匹配原来的冻结列，不能用缺列回包解锁。
+    const key = taskId.toLowerCase(), uncertain = unconfirmedTasks.value.get(key);
+    const confirmed = confirmedTasks.get(key);
+    const baselines = [detailBaseline, selectedTask.value, uncertain];
     if (!sameId(detail.id, taskId) || !sameId(detail.tenantId, session.currentUser?.tenantId)
-      || selectedTask.value && !sameTaskIdentity(detail, selectedTask.value)) throw new Error('client.invalid_import_export_task_identity');
-    // 关闭抽屉会清展示内容，未知提交的来源与最低版本仍需跨抽屉保留。
-    const uncertain = unconfirmedTasks.value.get(taskId.toLowerCase());
-    if (uncertain && (!sameTaskIdentity(detail, uncertain) || detail.version < uncertain.version)) throw new Error('client.invalid_import_export_task_identity');
-    if ([detailBaseline, selectedTask.value].some(baseline => baseline && (!sameTaskIdentity(detail, baseline) || detail.version < baseline.version))) throw new Error('client.invalid_import_export_task_identity');
-    detailBaseline = { ...detail };
+      || baselines.some(baseline => baseline && (!sameTaskIdentity(detail, baseline) || detail.version < baseline.version))
+      || (confirmed && (detail.version < confirmed.version || !agreesWithReceipt(detail, confirmed)))
+      || !sameFrozenColumns(detail, selectedTask.value) || !sameFrozenColumns(detail, uncertain))
+      throw new Error('client.invalid_import_export_task_identity');
     selectedTask.value = detail;
-    const next = new Map(unconfirmedTasks.value); next.delete(taskId.toLowerCase()); unconfirmedTasks.value = next;
+    unconfirmedTasks.value.delete(key);
   } catch (error) {
     if (!request.current()) return;
+    cancelConfirmation.value = undefined;
     detailProblem.value = toProblem(error);
   } finally {
     if (request.current()) detailLoading.value = false; request.finish();
   }
 }
 
-// 同一任务的来源和业务定位不可随详情或写响应改变。
-function sameTaskIdentity(left: ImportExportTaskResponse, right: ImportExportTaskResponse): boolean {
-  return sameId(left.id, right.id) && sameId(left.tenantId, right.tenantId) && left.schemaKey === right.schemaKey && left.worksheetKey === right.worksheetKey
-    && sameId(left.sourceFileId, right.sourceFileId) && sameId(left.requestedByUserId, right.requestedByUserId);
+// 状态推进会增加版本，同版本只接受原任务状态。来源保留状态仍使用最新读取值。
+function agreesWithReceipt(task: ImportExportTaskResponse, receipt: ImportExportTaskResponse): boolean {
+  return sameTaskIdentity(task, receipt) && (task.version !== receipt.version || task.statusKey === receipt.statusKey);
+}
+
+// 限制历史记录大小，只保留摘要，不让预览行和列映射进入列表或历史缓存。
+function rememberConfirmed(detail: ImportExportTaskDetailResponse): ImportExportTaskResponse {
+  const { previewRows: _previewRows, columnMappings: _columnMappings, ...summary } = detail;
+  const key = detail.id.toLowerCase();
+  confirmedTasks.delete(key); confirmedTasks.set(key, summary);
+  while (confirmedTasks.size > 128) confirmedTasks.delete(confirmedTasks.keys().next().value!);
+  return summary;
 }
 const taskSnapshot = (task?: ImportExportTaskDetailResponse) => task ? JSON.stringify([task.id.toLowerCase(), task.tenantId.toLowerCase(), task.version, task.statusKey, task.schemaKey, task.worksheetKey, task.sourceFileId?.toLowerCase(), task.hasErrorReceipt, task.requestedByUserId.toLowerCase()]) : '';
 const detailControls = computed(() => {
@@ -346,9 +362,12 @@ const detailControls = computed(() => {
     cancel: () => { if (owned()) requestCancellation(); }, download: () => { if (owned()) void downloadErrorReceipt(); } };
 });
 
-function markUnconfirmed(task: ImportExportTaskResponse, kind: ActionKind): void {
+function requireReview(task: ImportExportTaskDetailResponse): void {
+  unconfirmedTasks.value.set(task.id.toLowerCase(), frozenTask(task));
+}
+function markUnconfirmed(task: ImportExportTaskDetailResponse, kind: ActionKind): void {
   listRequest?.cancel(); detailRequest?.cancel(); loading.value = false; detailLoading.value = false;
-  unconfirmedTasks.value = new Map(unconfirmedTasks.value).set(task.id.toLowerCase(), { ...task });
+  requireReview(task);
   actionReceipt.value = { taskId: task.id, kind, outcome: 'unconfirmed', errorCode: sameId(actionReceipt.value?.taskId, task.id) ? actionReceipt.value?.errorCode ?? null : null };
 }
 
@@ -359,19 +378,19 @@ useTaskStatusRefresh(() => canRead() && !problem.value && (items.value.some(task
   const loaded = await load();
   const task = selectedTask.value;
   // 列表被手动刷新替换时，本轮不得继续详情读取，即使页面仍处于同一授权代次。
-  if (loaded && current() && !loading.value && !problem.value && !detailProblem.value && drawerVisible.value && task && isRunning(task.statusKey) && !actionLoading.value && !detailLoading.value) {
+  if (loaded && current() && !loading.value && !problem.value && !needsReview.value && drawerVisible.value && task && isRunning(task.statusKey) && !actionLoading.value && !detailLoading.value) {
     await refreshDetail(task.id);
   }
 });
 
 const ownsTask = (task: ImportExportTaskResponse) => sameId(task.requestedByUserId, session.currentUser?.id);
 const isCancellable = (task: ImportExportTaskDetailResponse) => ownsTask(task)
-  && ['preview_succeeded', 'queued', 'execution_partial', 'execution_failed'].includes(task.statusKey);
+  && ['preview_succeeded', 'queued', 'execution_partial'].includes(task.statusKey);
 
 async function runAction(kind: ActionKind) {
   const task = selectedTask.value;
   if (!canRead() || !drawerVisible.value || !task || !ownsTask(task) || !sameId(task.id, detailTargetId.value) || !sameId(task.tenantId, session.currentUser?.tenantId)
-    || actionLoading.value || detailLoading.value || unconfirmedTasks.value.has(task.id.toLowerCase())) return;
+    || actionLoading.value || detailLoading.value || needsReview.value) return;
   const eligible = kind === 'cancel' ? isCancellable(task) : kind === 'execute' ? task.statusKey === 'preview_succeeded'
     : kind === 'resume' ? task.statusKey === 'execution_partial'
     : task.statusKey === 'execution_partial' || task.statusKey === 'execution_failed';
@@ -386,17 +405,14 @@ async function runAction(kind: ActionKind) {
   try {
     const detail = kind === 'cancel' ? await cancelImportExportTask(target.id, target.version, request.signal) : await action(target.id, request.signal);
     if (!request.current()) return;
-    if (snapshot !== taskSnapshot(selectedTask.value) || !sameTaskIdentity(detail, target) || !Number.isSafeInteger(detail.version) || detail.version < target.version) throw new Error('client.invalid_import_export_task_identity');
+    if (snapshot !== taskSnapshot(selectedTask.value) || !validImportReceipt(detail, target, kind === 'cancel'))
+      throw new Error('client.invalid_import_export_task_identity');
     mutation.dispatched = false; listRequest?.cancel(); detailRequest?.cancel(); loading.value = false; detailLoading.value = false;
     selectedTask.value = detail;
-    // 已确认写回执是会话内的修订下界，旧状态页不能覆盖已确认的新状态。
-    const { previewRows: _previewRows, columnMappings: _columnMappings, ...summary } = detail;
-    confirmedTasks.delete(detail.id.toLowerCase()); confirmedTasks.set(detail.id.toLowerCase(), summary);
-    // 历史行保留权威摘要下界，避免累计保存行级预览和映射；离开作用域统一释放。
-    while (confirmedTasks.size > 128) confirmedTasks.delete(confirmedTasks.keys().next().value!);
+    const summary = rememberConfirmed(detail);
     const wasListed = items.value.some(row => sameId(row.id, detail.id));
     const matches = !appliedStatus.value || detail.statusKey === appliedStatus.value;
-    items.value = items.value.flatMap(row => sameId(row.id, detail.id) && row.version <= detail.version ? matches ? [{ ...row, ...detail }] : [] : [row]);
+    items.value = items.value.flatMap(row => sameId(row.id, detail.id) && row.version <= detail.version ? matches ? [summary] : [] : [row]);
     if (wasListed && !matches) total.value = Math.max(0, total.value - 1);
     actionReceipt.value = { taskId: target.id, kind, outcome: 'succeeded', errorCode: null };
     ElMessage.success(t('importExportTasks.actionSuccess'));
@@ -411,6 +427,10 @@ async function runAction(kind: ActionKind) {
       const unknown = !isFullNetProblemDetails(error) || failure.status < 400 || failure.status >= 500 || failure.status === 408;
       actionReceipt.value = { taskId: target.id, kind, outcome: unknown ? 'unconfirmed' : 'failed', errorCode: failure.code };
       if (unknown) markUnconfirmed(target, kind);
+      else if (kind === 'cancel' && failure.status === 409) {
+        requireReview(target);
+        detailProblem.value = { ...failure, title: t('importExportTasks.cancelReload') };
+      }
       ElMessage.error(failure.code === 'import_export.source.expired' ? t('importExportTasks.sourceExpired')
         : failure.code === 'import_export.source.unavailable' ? t('importExportTasks.sourceUnavailable') : failure.title || t('importExportTasks.actionFailed'));
     }
@@ -422,7 +442,7 @@ async function runAction(kind: ActionKind) {
 // 确认属于当前详情及版本；换任务、撤权和关闭抽屉都同步撤销确认，不能在新范围发送旧操作。
 function requestCancellation() {
   const task = selectedTask.value;
-  if (canRead() && drawerVisible.value && task && isCancellable(task) && !unconfirmedTasks.value.has(task.id.toLowerCase()) && session.can('import_export.import_tasks.cancel') && !actionLoading.value && !detailLoading.value) {
+  if (canRead() && drawerVisible.value && task && isCancellable(task) && !needsReview.value && session.can('import_export.import_tasks.cancel') && !actionLoading.value && !detailLoading.value) {
     cancelConfirmation.value = { ...task };
     const token = ++cancelSequence, current = () => token === cancelSequence && !!cancelConfirmation.value;
     cancelHandlers.value = { confirm: () => { if (current()) void confirmCancellation(); }, dismiss: () => { if (current()) cancelConfirmation.value = undefined; }, update: open => { if (!open && current()) cancelConfirmation.value = undefined; } };
@@ -433,7 +453,7 @@ async function confirmCancellation() {
   const confirmed = cancelConfirmation.value, task = selectedTask.value;
   cancelConfirmation.value = undefined;
   if (!canRead() || !confirmed || !task || !drawerVisible.value || !session.can('import_export.import_tasks.cancel')) return;
-  if (!sameTaskIdentity(confirmed, task) || confirmed.version !== task.version || confirmed.statusKey !== task.statusKey || !isCancellable(task)) {
+  if (needsReview.value || !sameTaskIdentity(confirmed, task) || !sameFrozenColumns(confirmed, task) || confirmed.version !== task.version || confirmed.statusKey !== task.statusKey || !isCancellable(task)) {
     ElMessage.warning(t('importExportTasks.cancelStateChanged')); return;
   }
   await runAction('cancel');
@@ -441,7 +461,7 @@ async function confirmCancellation() {
 
 async function downloadErrorReceipt() {
   const task = selectedTask.value;
-  if (!canRead() || !drawerVisible.value || !task?.hasErrorReceipt || unavailableFiles.isUnavailable(receiptKey(task)) || actionLoading.value || detailLoading.value) return;
+  if (!canRead() || !drawerVisible.value || !task?.hasErrorReceipt || !ownsTask(task) || unavailableFiles.isUnavailable(receiptKey(task)) || actionLoading.value || detailLoading.value) return;
   const fileRequest = unavailableFiles.begin(receiptKey(task));
   const request = begin('import_export.import_tasks.read'); if (!request) return; actionRequest = request;
   const snapshot = taskSnapshot(task);
@@ -686,7 +706,7 @@ function refreshResults() {
           <div class="art-drawer-actions">
             <PermissionGate code="import_export.import_tasks.cancel">
               <el-button v-if="isCancellable(selectedTask)" data-testid="import-export-task-cancel"
-                :loading="actionLoading" :disabled="detailLoading || unconfirmedTasks.has(selectedTask.id.toLowerCase())" v-on="{ click: detailControls.cancel }">
+                :loading="actionLoading" :disabled="detailLoading || needsReview" v-on="{ click: detailControls.cancel }">
                 {{ t('importExportTasks.cancel') }}
               </el-button>
             </PermissionGate>
@@ -696,7 +716,7 @@ function refreshResults() {
                 type="primary"
                 data-testid="import-export-task-execute"
                 :loading="actionLoading"
-                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || unconfirmedTasks.has(selectedTask.id.toLowerCase())"
+                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || needsReview"
                 v-on="{ click: detailControls.execute }"
               >
                 {{ t('importExportTasks.execute') }}
@@ -706,7 +726,7 @@ function refreshResults() {
                 type="primary"
                 data-testid="import-export-task-resume"
                 :loading="actionLoading"
-                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || unconfirmedTasks.has(selectedTask.id.toLowerCase())"
+                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || needsReview"
                 v-on="{ click: detailControls.resume }"
               >
                 {{ t('importExportTasks.resume') }}
@@ -715,7 +735,7 @@ function refreshResults() {
                 v-if="selectedTask.statusKey === 'execution_partial' || selectedTask.statusKey === 'execution_failed'"
                 data-testid="import-export-task-retry"
                 :loading="actionLoading"
-                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || unconfirmedTasks.has(selectedTask.id.toLowerCase())"
+                :disabled="!canExecute() || detailLoading || sourceUnavailable(selectedTask) || needsReview"
                 v-on="{ click: detailControls.retry }"
               >
                 {{ t('importExportTasks.retry') }}
@@ -723,7 +743,7 @@ function refreshResults() {
             </PermissionGate>
             <PermissionGate code="import_export.import_tasks.read">
               <el-button
-                v-if="selectedTask.hasErrorReceipt && !unavailableFiles.isUnavailable(receiptKey(selectedTask))"
+                v-if="ownsTask(selectedTask) && selectedTask.hasErrorReceipt && !unavailableFiles.isUnavailable(receiptKey(selectedTask))"
                 data-testid="import-export-task-error-receipt"
                 :loading="actionLoading"
                 :disabled="!canRead()"

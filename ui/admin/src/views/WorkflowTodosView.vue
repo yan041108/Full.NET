@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElDrawer,
   ElInput,
   ElLoading,
-  ElMessage,
+  ElMessageBox,
   ElOption,
   ElPagination,
   ElSelect,
@@ -36,6 +36,7 @@ import {
   returnWorkflowTodo,
   uploadWorkflowTodoSignature,
   transferWorkflowTodo,
+  type WorkflowInstanceResponse,
   type WorkflowSubmission,
   type WorkflowTodoDetail,
   type WorkflowTodoListItemResponse,
@@ -50,7 +51,11 @@ import WorkflowTodoHandoffPicker from '../workflow/WorkflowTodoHandoffPicker.vue
 import { useAdminI18n } from '../i18n/adminI18n';
 import { usePermission } from '../auth/permission';
 import { useSessionStore } from '../auth/session';
-import { useRouter } from 'vue-router';
+import { routeLocationKey, routerKey } from 'vue-router';
+import { showSuccess } from '../feedback/fullNetMessage';
+import { workflowFormIdValid, workflowFormValueKey } from '../guards/workflow-form-guards';
+import { validWorkflowInstance } from '../guards/workflow-instance-guards';
+import { todoResultActions, validWorkflowTodoPatch, workflowTodoBinding, workflowTodoRequiredReady } from '../guards/workflow-todo-guards';
 import PermissionGate from '../components/PermissionGate.vue';
 import WorkflowFormRenderer from '../workflow/WorkflowFormRenderer.vue';
 import WorkflowSignatureCapture from '../workflow/WorkflowSignatureCapture.vue';
@@ -62,21 +67,7 @@ import {
 import { formatAdminDateTime } from '../workflow/workflowAdminFormat';
 import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
 
-const resultActionFilterOptions = [
-  'approve',
-  'complete',
-  'vote',
-  'release',
-  'reject',
-  'return',
-  'transfer',
-  'delegate',
-  'delegate_recall',
-  'reassign',
-  'cancel',
-  'withdraw',
-  'cancelled'
-] as const;
+const resultActionFilterOptions = todoResultActions;
 
 type TodoTabKey = 'pending' | 'history';
 
@@ -85,7 +76,8 @@ const { t, locale } = useAdminI18n();
 function formatDateTime(value: string | null | undefined): string {
   return formatAdminDateTime(locale.value, value ?? '');
 }
-const router = useRouter();
+const router = inject(routerKey, undefined);
+const route = inject(routeLocationKey, undefined);
 const { can } = usePermission();
 const session = useSessionStore();
 const vLoading = ElLoading.directive;
@@ -95,6 +87,9 @@ const listPage = ref(1);
 const listPageSize = ref(20);
 const listTotal = ref(0);
 const listLoading = ref(false);
+const displayTotal = computed(() => listPage.value > 1
+  ? Math.max(listTotal.value, (listPage.value - 1) * listPageSize.value + 1) : listTotal.value);
+let filters: { definitionKey?: string; businessType?: string; resultActionKey?: string } = {};
 const { tableMainRef, tableHeight, syncTableLayout } = useArtPagedTableInCard(listLoading);
 const definitionKeyFilter = ref('');
 const businessTypeFilter = ref('');
@@ -112,7 +107,24 @@ const voteRendererReady = ref(false);
 const comment = ref('');
 const signatureFileId = ref<string>();
 const signatureUploading = ref(false);
-let pendingDecision: { semantic: string; key: string } | undefined;
+type Decision = { semantic: string; key: string };
+type Outcome = 'processing' | 'succeeded' | 'failed' | 'unconfirmed';
+// 只在本页面的当前身份内保留未确认意图，重新读到该任务后仍需人工核实。
+const uncertain = ref(new Map<string, Decision>());
+const receipt = ref<{ id: string; outcome: Outcome }>();
+const blocked = computed(() => !!selected.value && uncertain.value.has(selected.value.id));
+const detailReady = computed(() => !!selected.value && canRead());
+const unlocking = ref(false);
+const writable = computed(() => detailReady.value && !blocked.value && !acting.value && !unlocking.value);
+let pendingDecision: Decision | undefined;
+let inFlight: string | undefined;
+const verifiedAfterWrite = ref(false);
+const targetsProblem = ref<FullNetProblemDetails>();
+const chainProblem = ref<FullNetProblemDetails>();
+const targetsReady = ref(false);
+const targetsLoading = ref(false);
+const chainReady = ref(false);
+const contextLoading = ref(false);
 const returnTargets = ref<WorkflowTodoReturnTargetResponse[]>([]);
 const returnTargetStepId = ref('');
 const countersignDirection = ref<'before' | 'after'>('before');
@@ -135,31 +147,49 @@ let detailController: AbortController | undefined;
 let detailEpoch = 0;
 let contextEpoch = 0;
 let disposed = false;
+const active = ref(true);
+const identity = computed(() => JSON.stringify([session.currentUser?.id, session.currentUser?.sessionId,
+  session.currentUser?.tenantId, session.currentUser?.scope]));
+let lastIdentity = identity.value;
 const context = computed(() => JSON.stringify([
   session.currentUser?.id, session.currentUser?.sessionId, session.currentUser?.tenantId,
-  session.currentUser?.scope, session.switching,
+  session.currentUser?.scope, session.state, session.switching,
   can('workflow.todos.read'), can('workflow.todos.approve'), can('workflow.todos.reject'), can('workflow.todos.complete'),
   can('workflow.todos.return'), can('workflow.todos.countersign'), can('workflow.todos.sign'), can('workflow.todos.transfer'),
-  can('workflow.todos.vote'), can('workflow.todos.release')
-  , can('workflow.todos.delegate'), can('workflow.todos.recall_delegation')
+  can('workflow.todos.vote'), can('workflow.todos.release'),
+  can('workflow.todos.delegate'), can('workflow.todos.recall_delegation'), can('workflow.attachments.upload')
 ]));
 
 function canRead(): boolean {
-  return !disposed && !session.switching && can('workflow.todos.read');
+  const user = session.currentUser;
+  return !disposed && active.value && session.state === 'authenticated' && !session.switching && can('workflow.todos.read') && !!user
+    && (user.tenantId === null && user.scope === 'host' ||
+      workflowFormIdValid(user.tenantId) && user.scope === 'tenant:' + user.tenantId.replaceAll('-', '').toLowerCase());
 }
 
 function isContextCurrent(epoch: number): boolean {
   return !disposed && epoch === contextEpoch;
 }
 
-watch(context, () => {
+function resetScope(): void {
   // KeepAlive 不随身份切换销毁；先移除旧授权投影，再加载当前上下文。
   contextEpoch++;
   loadController?.abort();
   closeDetail();
   listItems.value = []; listTotal.value = 0; listPage.value = 1;
   listLoading.value = false; problem.value = undefined;
-  void reloadContext();
+  receipt.value = undefined;
+  if (lastIdentity !== identity.value || session.state === 'anonymous') {
+    uncertain.value.clear();
+    lastIdentity = identity.value;
+    filters = {};
+    definitionKeyFilter.value = businessTypeFilter.value = '';
+    resultActionFilter.value = undefined;
+  }
+}
+watch(context, () => {
+  resetScope();
+  if (canRead()) void reloadContext();
 }, { flush: 'sync' });
 
 const waitingBeforeCountersign = computed(() => activeTab.value !== 'history' && selected.value?.statusKey === 'before_countersign');
@@ -172,13 +202,11 @@ const requiredFieldsReady = computed(() => {
   }
   if (detail.webRenderJson && !rendererReady.value) return false;
 
-  const merged = { ...detail.submission, ...fieldPatch.value };
-  return Object.entries(detail.fieldPolicies).every(([key, policy]) =>
-    policy !== 'required' || hasValue(merged[key]));
+  return validWorkflowTodoPatch(detail, fieldPatch.value) && workflowTodoRequiredReady(detail, fieldPatch.value);
 });
 const canReturn = computed(() => can('workflow.todos.return') && selected.value?.allowedActions.includes('return') === true);
 const canCountersign = computed(() => can('workflow.todos.countersign') && selected.value?.allowedActions.includes('countersign') === true);
-const canCancelCountersign = computed(() => canCountersign.value && countersignChain.value?.statusKey === 'active' &&
+const canCancelCountersign = computed(() => writable.value && chainReady.value && canCountersign.value && countersignChain.value?.statusKey === 'active' &&
   (!detailReadOnly.value || waitingBeforeCountersign.value ||
     selected.value?.statusKey === 'completed' && countersignChain.value.directionKey === 'after'));
 const canTransfer = computed(() => can('workflow.todos.transfer') && selected.value?.allowedActions.includes('transfer') === true);
@@ -189,18 +217,18 @@ const transferHasUnsavedChanges = computed(() => selected.value !== undefined &&
   .some(([key, value]) => JSON.stringify(value) !== JSON.stringify(selected.value!.submission[key])) ||
   selected.value?.voteForm != null && (voteChoice.value !== (selected.value.voteForm.choiceKey ?? undefined) ||
     Object.entries(voteValues.value).some(([key, value]) => JSON.stringify(value) !== JSON.stringify(selected.value!.voteForm!.values[key]))));
-const transferReady = computed(() => !signatureUploading.value && !transferHasUnsavedChanges.value && !!transferAssigneeId.value &&
+const transferReady = computed(() => writable.value && !signatureUploading.value && !transferHasUnsavedChanges.value && !!transferAssigneeId.value &&
   (!selected.value?.signRequired || !!signatureFileId.value) &&
   (!selected.value?.commentRequired || comment.value.trim().length > 0));
-const delegationReady = computed(() => !signatureUploading.value && !transferHasUnsavedChanges.value && !!delegateAssigneeId.value &&
+const delegationReady = computed(() => writable.value && !signatureUploading.value && !transferHasUnsavedChanges.value && !!delegateAssigneeId.value &&
   (!selected.value?.signRequired || !!signatureFileId.value) &&
   (!selected.value?.commentRequired || comment.value.trim().length > 0));
-const decisionReady = computed(() => requiredFieldsReady.value && !signatureUploading.value &&
+const decisionReady = computed(() => writable.value && requiredFieldsReady.value && !signatureUploading.value &&
   (!selected.value?.signRequired || !!signatureFileId.value) &&
   (!selected.value?.commentRequired || comment.value.trim().length > 0));
 const voteReady = computed(() => {
   const form = selected.value?.voteForm;
-  return selected.value?.activityKindKey === 'human.vote' && can('workflow.todos.vote') &&
+  return writable.value && selected.value?.activityKindKey === 'human.vote' && can('workflow.todos.vote') &&
     selected.value.allowedActions.includes('vote') && !detailReadOnly.value && form !== undefined && form !== null && !form.readOnly &&
     voteChoice.value !== undefined && (voteChoice.value !== 'abstain' || form.allowAbstain) &&
     (!form.webRenderJson || voteRendererReady.value) && !signatureUploading.value &&
@@ -210,55 +238,84 @@ const voteReady = computed(() => {
 async function submitVote(): Promise<void> {
   const detail = selected.value;
   if (!canRead() || !voteReady.value || acting.value || !detail?.voteForm || !voteChoice.value) return;
-  await executeAction(() => voteWorkflowTodo(detail.id, detail.revision, detail.voteForm!.revision, voteChoice.value!,
-    voteValues.value, comment.value.trim() || null, decisionKey('vote'), signatureFileId.value), 'workflowTodos.voteSuccess', true);
+  await executeAction(signal => voteWorkflowTodo(detail.id, detail.revision, detail.voteForm!.revision, voteChoice.value!,
+    { ...voteValues.value }, comment.value.trim() || null, decisionKey('vote'), signatureFileId.value, signal), 'workflowTodos.voteSuccess', true);
 }
 async function releaseClaim(): Promise<void> {
   const detail = selected.value;
   if (!canRead() || !can('workflow.todos.release') || detailReadOnly.value || acting.value ||
     detail?.activityKindKey !== 'human.claim' || !detail.claimProgress?.allowRelease ||
     !detail.allowedActions.includes('release') || transferHasUnsavedChanges.value || !transferReadyForRelease()) return;
-  await executeAction(() => releaseWorkflowTodo(detail.id, { expectedRevision: detail.revision,
+  await executeAction(signal => releaseWorkflowTodo(detail.id, { expectedRevision: detail.revision,
     expectedPoolRevision: detail.claimProgress!.poolRevision, expectedFormRevision: detail.submissionRevision,
-    idempotencyKey: decisionKey('release'), comment: comment.value.trim() || null, signatureFileId: signatureFileId.value }),
+    idempotencyKey: decisionKey('release'), comment: comment.value.trim() || null, signatureFileId: signatureFileId.value }, signal),
     'workflowTodos.releaseSuccess', true);
 }
 function transferReadyForRelease(): boolean {
-  return !signatureUploading.value && (!selected.value?.signRequired || !!signatureFileId.value) &&
+  return writable.value && !signatureUploading.value && (!selected.value?.signRequired || !!signatureFileId.value) &&
     (!selected.value?.commentRequired || comment.value.trim().length > 0);
 }
 const returnReady = computed(() =>
   decisionReady.value &&
-  returnTargetStepId.value.length > 0 &&
+  targetsReady.value && returnTargets.value.some(target => target.stepId === returnTargetStepId.value) &&
   comment.value.trim().length > 0);
 
-async function loadCountersignContext(todoId: string): Promise<void> {
-  const epoch = detailEpoch;
-  if (!canCountersign.value) {
-    countersignChain.value = undefined;
-    clearCountersignCandidates();
-    return;
+async function loadReturnTargets(): Promise<void> {
+  const todo = selected.value, epoch = detailEpoch;
+  if (!todo || !canRead() || !canReturn.value || detailReadOnly.value || targetsLoading.value) return;
+  targetsProblem.value = undefined;
+  targetsLoading.value = true;
+  targetsReady.value = false;
+  try {
+    const targets = await listWorkflowTodoReturnTargets(todo.id, detailController?.signal);
+    if (epoch !== detailEpoch) return;
+    returnTargets.value = targets;
+    targetsReady.value = true;
+  } catch (error) {
+    if (epoch === detailEpoch) targetsProblem.value = toProblem(error, 'workflowTodos.loadFailed');
+  } finally {
+    if (epoch === detailEpoch) targetsLoading.value = false;
   }
+}
 
+async function loadCountersignContext(): Promise<void> {
+  const todo = selected.value, epoch = detailEpoch;
+  if (!todo || !canRead() || !canCountersign.value || contextLoading.value) return;
+  const signal = detailController?.signal;
+  chainProblem.value = undefined;
+  contextLoading.value = true;
+  chainReady.value = false;
   clearCountersignCandidates();
-  const [candidates, chain] = await Promise.all([
-    (detailReadOnly.value || waitingBeforeCountersign.value ? Promise.resolve({ items: [], page: 1, total: 0 }) : listWorkflowTodoCountersignCandidates(todoId, 1, 20, detailController?.signal)),
-    getWorkflowTodoCountersignChain(todoId, detailController?.signal).catch(() => undefined)
-  ]);
-  if (epoch !== detailEpoch || selected.value?.id !== todoId) return;
-  countersignCandidates.value = candidates.items.map(item => ({ id: item.id, label: item.displayName || item.username }));
-  countersignCandidateLabels.clear();
-  for (const candidate of countersignCandidates.value) countersignCandidateLabels.set(candidate.id, candidate.label);
-  countersignCandidatePage.value = candidates.page;
-  countersignCandidateTotal.value = candidates.total;
-  countersignChain.value = chain;
-  countersignAssigneeIds.value = [];
-  countersignDirection.value = 'before';
+  try {
+    // 只有服务端明确报告无活动链时才可创建，读取失败时保留其他操作的输入。
+    const [candidates, chain] = await Promise.all([
+      detailReadOnly.value ? undefined : listWorkflowTodoCountersignCandidates(todo.id, 1, 20, signal),
+      getWorkflowTodoCountersignChain(todo.id, signal).catch((error: unknown) => {
+        if (isFullNetProblemDetails(error) && error.status === 404 && error.code === 'workflow.todo.countersign_chain_not_found') return undefined;
+        throw error;
+      })
+    ]);
+    if (epoch !== detailEpoch) return;
+    if (candidates) {
+      countersignCandidates.value = candidates.items.map(item => ({ id: item.id, label: item.displayName || item.username }));
+      for (const candidate of countersignCandidates.value) countersignCandidateLabels.set(candidate.id, candidate.label);
+      countersignCandidatePage.value = candidates.page;
+      countersignCandidateTotal.value = candidates.total;
+    }
+    countersignChain.value = chain;
+    chainReady.value = true;
+  } catch (error) {
+    if (epoch === detailEpoch) chainProblem.value = toProblem(error, 'workflowTodos.loadFailed');
+  } finally {
+    if (epoch === detailEpoch) contextLoading.value = false;
+  }
 }
 
 async function loadCountersignCandidatePage(page: number): Promise<void> {
   const todo = selected.value; const epoch = detailEpoch;
-  if (!todo || countersignCandidateLoading.value || detailReadOnly.value || acting.value || !canCountersign.value) return;
+  if (!todo || !writable.value || !chainReady.value || countersignChain.value || countersignCandidateLoading.value
+    || detailReadOnly.value || !canCountersign.value) return;
+  chainProblem.value = undefined;
   countersignCandidateLoading.value = true;
   try {
     const result = await listWorkflowTodoCountersignCandidates(todo.id, page, 20, detailController?.signal);
@@ -267,7 +324,7 @@ async function loadCountersignCandidatePage(page: number): Promise<void> {
     for (const id of countersignCandidateLabels.keys()) if (!countersignAssigneeIds.value.includes(id)) countersignCandidateLabels.delete(id);
     for (const candidate of countersignCandidates.value) countersignCandidateLabels.set(candidate.id, candidate.label);
     countersignCandidatePage.value = result.page; countersignCandidateTotal.value = result.total;
-  } catch (error) { if (epoch === detailEpoch) problem.value = toProblem(error, 'workflowTodos.loadFailed'); }
+  } catch (error) { if (epoch === detailEpoch) chainProblem.value = toProblem(error, 'workflowTodos.loadFailed'); }
   finally { if (epoch === detailEpoch) countersignCandidateLoading.value = false; }
 }
 
@@ -279,17 +336,20 @@ function clearCountersignCandidates(): void {
 
 async function submitCountersign(): Promise<void> {
   const detail = selected.value;
-  if (!canRead() || !canCountersign.value || detailReadOnly.value || acting.value || detail === undefined || countersignAssigneeIds.value.length === 0 || countersignAssigneeIds.value.length > 10) {
+  if (!writable.value || !canCountersign.value || !chainReady.value || countersignChain.value || countersignCandidateLoading.value
+    || detailReadOnly.value || !detail || !countersignAssigneeIds.value.length || countersignAssigneeIds.value.length > 10
+    || new Set(countersignAssigneeIds.value).size !== countersignAssigneeIds.value.length
+    || countersignAssigneeIds.value.some(id => id === detail.assigneeUserId || !countersignCandidateLabels.has(id))) {
     return;
   }
 
-  await executeAction(() => countersignWorkflowTodo(
+  await executeAction(signal => countersignWorkflowTodo(
       detail.id,
       countersignDirection.value,
-      countersignAssigneeIds.value,
+      [...countersignAssigneeIds.value],
       detail.revision,
       comment.value.trim() || null,
-      createIdempotencyKey()
+      decisionKey('countersign'), signal
     ), 'workflowTodos.countersignSuccess');
 }
 
@@ -299,34 +359,34 @@ async function cancelCountersign(): Promise<void> {
     return;
   }
 
-  await executeAction(() => cancelWorkflowTodoCountersign(
+  await executeAction(signal => cancelWorkflowTodoCountersign(
       detail.id,
       detail.revision,
       comment.value.trim() || null,
-      createIdempotencyKey()
+      decisionKey('cancelCountersign'), signal
     ), 'workflowTodos.countersignCancelSuccess');
 }
 
 async function submitTransfer(): Promise<void> {
   const detail = selected.value;
   if (!canRead() || !canTransfer.value || detailReadOnly.value || acting.value || !detail || !transferReady.value) return;
-  await executeAction(() => transferWorkflowTodo(detail.id, transferAssigneeId.value, detail.revision,
-    detail.submissionRevision, comment.value.trim() || null, decisionKey('transfer'), signatureFileId.value), 'workflowTodos.transferSuccess', true);
+  await executeAction(signal => transferWorkflowTodo(detail.id, transferAssigneeId.value, detail.revision,
+    detail.submissionRevision, comment.value.trim() || null, decisionKey('transfer'), signatureFileId.value, signal), 'workflowTodos.transferSuccess', true);
 }
 
 async function submitDelegation(): Promise<void> {
   const detail = selected.value;
   if (!canRead() || !canDelegate.value || detailReadOnly.value || acting.value || !detail || !delegationReady.value) return;
-  await executeAction(() => delegateWorkflowTodo(detail.id, delegateAssigneeId.value, detail.revision,
-    detail.submissionRevision, comment.value.trim() || null, decisionKey('delegate'), signatureFileId.value), 'workflowTodos.delegateSuccess', true);
+  await executeAction(signal => delegateWorkflowTodo(detail.id, delegateAssigneeId.value, detail.revision,
+    detail.submissionRevision, comment.value.trim() || null, decisionKey('delegate'), signatureFileId.value, signal), 'workflowTodos.delegateSuccess', true);
 }
 
 async function recallDelegation(): Promise<void> {
   const detail = selected.value; const grant = delegation.value;
   if (!canRead() || !canRecallDelegation.value || acting.value || !detail || !grant ||
     detail.commentRequired && !comment.value.trim()) return;
-  await executeAction(() => recallWorkflowTodoDelegation(detail.id, grant.proxyRevision, grant.formRevision,
-    comment.value.trim() || null, decisionKey(`delegate_recall:${grant.proxyRevision}:${grant.formRevision}`)), 'workflowTodos.delegateRecallSuccess', true);
+  await executeAction(signal => recallWorkflowTodoDelegation(detail.id, grant.proxyRevision, grant.formRevision,
+    comment.value.trim() || null, decisionKey(`delegate_recall:${grant.proxyRevision}:${grant.formRevision}`), signal), 'workflowTodos.delegateRecallSuccess', true);
 }
 
 async function reloadContext(): Promise<void> {
@@ -335,29 +395,50 @@ async function reloadContext(): Promise<void> {
 }
 
 onMounted(() => { void reloadContext(); });
+onDeactivated(() => { active.value = false; resetScope(); });
+onActivated(() => {
+  if (active.value) return;
+  active.value = true;
+  void reloadContext();
+});
 onBeforeUnmount(() => { disposed = true; contextEpoch++; loadController?.abort(); closeDetail(); });
 
 // 页面按路径缓存，切换资源及离开后返回都必须重新读取，不能沿用上一次的授权与状态。
-watch([() => router.currentRoute.value.path, () => router.currentRoute.value.query.resourceId], ([path], [oldPath]) => {
+watch([() => route?.path, () => route?.query.resourceId], ([path], [oldPath]) => {
   if (path === '/workflow/todos' || oldPath === '/workflow/todos') openRouteResource();
 });
 
 function openRouteResource(): void {
   closeDetail();
-  const route = router.currentRoute.value;
-  const id = route.query.resourceId;
-  if (route.path === '/workflow/todos' && typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) && canRead()) {
+  const id = route?.query.resourceId;
+  if (route?.path === '/workflow/todos' && workflowFormIdValid(id) && canRead()) {
     void loadTodoDetail(id);
   }
 }
 
 watch(activeTab, () => {
-  listPage.value = 1;
+  listItems.value = [];
+  listTotal.value = 0;
   closeDetail();
-  void loadList();
+  void applyFilters();
 });
 
-async function loadList(): Promise<boolean> {
+async function applyFilters(): Promise<void> {
+  if (!canRead()) return;
+  filters = {
+    definitionKey: definitionKeyFilter.value.trim() || undefined,
+    businessType: businessTypeFilter.value.trim() || undefined,
+    resultActionKey: resultActionFilter.value || undefined
+  };
+  await changePage(1);
+}
+async function changePage(page: number): Promise<void> {
+  if (!canRead() || !Number.isSafeInteger(page) || page < 1) return;
+  listPage.value = page;
+  await loadList();
+}
+
+async function loadList(allowFallback = true): Promise<boolean> {
   if (!canRead()) return false;
   loadController?.abort();
   const controller = new AbortController();
@@ -369,16 +450,21 @@ async function loadList(): Promise<boolean> {
     const query = {
       page: listPage.value,
       pageSize: listPageSize.value,
-      definitionKey: definitionKeyFilter.value.trim() || undefined,
-      businessType: businessTypeFilter.value.trim() || undefined
+      definitionKey: filters.definitionKey,
+      businessType: filters.businessType
     };
     const result = activeTab.value === 'history'
       ? await listMyWorkflowTodoHistory({
           ...query,
-          resultActionKey: resultActionFilter.value || undefined
+          resultActionKey: filters.resultActionKey
         }, signal)
       : await listMyWorkflowTodos(query, signal);
     if (!signal.aborted) {
+      const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+      if (allowFallback && !result.items.length && query.page > lastPage) {
+        listPage.value = lastPage;
+        return loadList(false);
+      }
       listItems.value = result.items;
       listPage.value = result.page;
       listPageSize.value = result.pageSize;
@@ -387,6 +473,8 @@ async function loadList(): Promise<boolean> {
     }
   } catch (error: unknown) {
     if (!signal.aborted) {
+      listItems.value = [];
+      listTotal.value = 0;
       problem.value = toProblem(error, 'workflowTodos.loadFailed');
     }
   } finally {
@@ -399,13 +487,21 @@ async function loadList(): Promise<boolean> {
 }
 
 async function openTodo(todo: WorkflowTodoListItemResponse): Promise<void> {
-  if (listLoading.value || loading.value || acting.value) {
+  if (listLoading.value || acting.value || !listItems.value.some(item => item.id === todo.id && item.revision === todo.revision
+    && item.stepId === todo.stepId && item.instanceId === todo.instanceId)) {
     return;
   }
   await loadTodoDetail(todo.id, todo);
 }
 
-async function loadTodoDetail(id: string, listItem?: WorkflowTodoListItemResponse): Promise<void> {
+const reloadSource = ref<{ id: string; item?: WorkflowTodoListItemResponse; previous?: WorkflowTodoDetail }>();
+async function reloadDetail(): Promise<void> {
+  const source = reloadSource.value;
+  if (!source || acting.value || loading.value) return;
+  await loadTodoDetail(source.id, source.item, selected.value ?? source.previous);
+}
+
+async function loadTodoDetail(id: string, listItem?: WorkflowTodoListItemResponse, previous?: WorkflowTodoDetail): Promise<void> {
   if (!canRead()) return;
   closeDetail();
   const epoch = detailEpoch;
@@ -414,9 +510,16 @@ async function loadTodoDetail(id: string, listItem?: WorkflowTodoListItemRespons
   loading.value = true;
   problem.value = undefined;
   selectedListItem.value = listItem;
+  reloadSource.value = { id, item: listItem, previous };
   try {
     const detail = await getWorkflowTodo(id, signal);
     if (epoch !== detailEpoch) return;
+    if (!canRead() || detail.id.toLowerCase() !== id.toLowerCase() || detail.assigneeUserId !== session.currentUser?.id
+      || listItem && (detail.instanceId !== listItem.instanceId || detail.stepId !== listItem.stepId || detail.revision < listItem.revision)
+      || previous && (workflowTodoBinding(detail) !== workflowTodoBinding(previous) || detail.revision < previous.revision
+        || detail.submissionRevision < previous.submissionRevision)) throw Error('client.invalid_workflow_todo_binding');
+    verifiedAfterWrite.value = uncertain.value.has(detail.id);
+    pendingDecision = uncertain.value.get(detail.id);
     // 详情一旦展示即可编辑；先清理上一条待办状态，避免后续辅助请求覆盖新输入。
     fieldPatch.value = {};
     comment.value = '';
@@ -424,19 +527,19 @@ async function loadTodoDetail(id: string, listItem?: WorkflowTodoListItemRespons
     selected.value = detail;
     voteValues.value = { ...detail.voteForm?.values };
     voteChoice.value = detail.voteForm?.choiceKey ?? undefined;
-    const targets = !detailReadOnly.value && canReturn.value ? await listWorkflowTodoReturnTargets(id, signal) : [];
-    if (epoch !== detailEpoch) return;
-    returnTargets.value = targets;
-    await loadCountersignContext(id);
-    const grant = await getWorkflowTodoDelegation(id, signal);
-    if (epoch !== detailEpoch) return;
-    delegation.value = grant;
+    // 各辅助读取独立完成，目标列表延迟不能阻塞已获授权的审批。
+    void loadReturnTargets();
+    if (activeTab.value !== 'history' || listItem?.resultActionKey === 'approve') void loadCountersignContext();
+    if (can('workflow.todos.recall_delegation')) {
+      const grant = await getWorkflowTodoDelegation(id, signal);
+      if (epoch === detailEpoch) delegation.value = grant;
+    }
   } catch (error: unknown) {
     if (epoch === detailEpoch) {
       const current = toProblem(error, 'workflowTodos.loadFailed');
       if ([401, 403, 404].includes(current.status ?? 0)) closeDetail();
       problem.value = current;
-      selectedListItem.value = undefined;
+      if (!selected.value) selectedListItem.value = undefined;
     }
   } finally {
     if (epoch === detailEpoch) loading.value = false;
@@ -450,15 +553,15 @@ async function returnSelected(): Promise<void> {
     return;
   }
 
-  await executeAction(() => returnWorkflowTodo(
+  await executeAction(signal => returnWorkflowTodo(
       detail.id,
       returnTargetStepId.value,
       detail.revision,
       detail.submissionRevision,
-      fieldPatch.value,
+      { ...fieldPatch.value },
       reason,
       decisionKey('return'),
-      ...(signatureFileId.value ? [signatureFileId.value] as [string] : [])
+      signatureFileId.value, signal
     ), 'workflowTodos.returnSuccess', true);
 }
 
@@ -470,32 +573,49 @@ async function act(action: 'approve' | 'reject' | 'complete'): Promise<void> {
   }
 
   const execute = action === 'complete' ? completeWorkflowTodo : action === 'approve' ? approveWorkflowTodo : rejectWorkflowTodo;
-  await executeAction(() => execute(
+  await executeAction(signal => execute(
       detail.id,
       detail.revision,
       detail.submissionRevision,
-      fieldPatch.value,
+      { ...fieldPatch.value },
       comment.value.trim() || null,
       decisionKey(action),
-      ...(signatureFileId.value ? [signatureFileId.value] as [string] : [])
+      signatureFileId.value, signal
     ), action === 'complete' ? 'workflowTodos.completeSuccess' : action === 'approve' ? 'workflowTodos.approveSuccess' : 'workflowTodos.rejectSuccess', true);
 }
 
-async function executeAction(execute: () => Promise<unknown>, successKey: MessageKey, refreshOnConflict = false): Promise<void> {
+async function executeAction(execute: (signal: AbortSignal) => Promise<WorkflowInstanceResponse>, successKey: MessageKey, refreshOnConflict = false): Promise<void> {
+  const task = selected.value, signal = detailController?.signal;
+  if (!task || !signal || signal.aborted || !writable.value) return;
+  const item = selectedListItem.value;
   const context = contextEpoch; const detail = detailEpoch;
   const isCurrent = () => isContextCurrent(context) && detail === detailEpoch;
+  inFlight = task.id;
+  receipt.value = { id: task.id, outcome: 'processing' };
   acting.value = true;
   problem.value = undefined;
   try {
     // 已发出的写入仍由服务端完成；回执只能更新发起操作时的详情，不能污染新上下文。
-    await execute();
+    const result = await execute(signal);
     if (!isCurrent()) return;
-    ElMessage.success(t(successKey));
+    if (!validWorkflowInstance(result) || result.id !== task.instanceId || result.formVersionId !== task.formVersionId
+      || item && (result.businessType !== item.businessType || result.businessId !== item.businessId)) {
+      throw Error('client.invalid_workflow_todo_receipt');
+    }
+    inFlight = undefined;
+    receipt.value = { id: task.id, outcome: 'succeeded' };
+    showSuccess(t(successKey));
     closeDetail();
     await loadList();
   } catch (error: unknown) {
     if (!isCurrent()) return;
     const actionProblem = toProblem(error, 'workflowTodos.operationFailed');
+    if (actionProblem.status === 408 || actionProblem.status >= 500 || !isFullNetProblemDetails(error)) {
+      markUnconfirmed();
+    } else {
+      inFlight = undefined;
+      receipt.value = { id: task.id, outcome: 'failed' };
+    }
     problem.value = actionProblem;
     if ([401, 403, 404].includes(actionProblem.status ?? 0)) { closeDetail(); problem.value = actionProblem; return; }
     if (refreshOnConflict && actionProblem.status === 409) {
@@ -510,7 +630,36 @@ async function executeAction(execute: () => Promise<unknown>, successKey: Messag
   }
 }
 
+function markUnconfirmed(): void {
+  if (!inFlight || !pendingDecision) return;
+  uncertain.value.set(inFlight, pendingDecision);
+  verifiedAfterWrite.value = false;
+  receipt.value = { id: inFlight, outcome: 'unconfirmed' };
+  inFlight = undefined;
+}
+
+async function recoverUnknown(): Promise<void> {
+  const task = selected.value, epoch = detailEpoch;
+  if (!task || !canRead() || !blocked.value || !verifiedAfterWrite.value || unlocking.value) return;
+  unlocking.value = true;
+  try {
+    await ElMessageBox.confirm(t('workflowTodos.recoveryUnlockHint'), t('workflowTodos.recoveryUnlockTitle'));
+    if (epoch !== detailEpoch || !canRead()) return;
+    uncertain.value.delete(task.id);
+    receipt.value = undefined;
+    problem.value = undefined;
+  } catch { /* 取消核实不解除限制，也不重放原请求。 */ }
+  finally { if (epoch === detailEpoch) unlocking.value = false; }
+}
+
 function closeDetail(): void {
+  markUnconfirmed();
+  reloadSource.value = undefined;
+  unlocking.value = false;
+  verifiedAfterWrite.value = false;
+  targetsProblem.value = chainProblem.value = undefined;
+  targetsLoading.value = targetsReady.value = contextLoading.value = chainReady.value = false;
+  countersignDirection.value = 'before';
   detailEpoch++;
   detailController?.abort();
   acting.value = false;
@@ -531,15 +680,32 @@ function closeDetail(): void {
   delegateAssigneeId.value = ''; delegation.value = null;
 }
 
+// 每个事件处理器只属于渲染时的详情，避免旧抽屉的点击作用于新任务。
+const controls = computed(() => {
+  const snapshot = selected.value;
+  const epoch = detailEpoch;
+  const owned = (run: () => void) => () => {
+    if (snapshot && epoch === detailEpoch && snapshot === selected.value && canRead()) run();
+  };
+  return {
+    close: owned(closeDetail), reload: owned(reloadDetail), unlock: owned(recoverUnknown),
+    approve: owned(() => act('approve')), reject: owned(() => act('reject')), complete: owned(() => act('complete')),
+    vote: owned(submitVote), release: owned(releaseClaim), transfer: owned(submitTransfer), delegate: owned(submitDelegation),
+    recall: owned(recallDelegation), countersign: owned(submitCountersign), cancel: owned(cancelCountersign),
+    return: owned(returnSelected), targets: owned(loadReturnTargets), chain: owned(loadCountersignContext)
+  };
+});
+
 function businessDetailRoute(businessType: string | null | undefined) {
   return session.switching ? undefined : findWorkflowBusinessDetailRoute(businessType, session.can);
 }
 function openBusinessDetail(businessType: string, businessId: string): void {
   const route = businessDetailRoute(businessType);
-  if (route === undefined) {
+  if (!canRead() || !route || !workflowFormIdValid(businessId)
+    || !listItems.value.some(row => row.businessType === businessType && row.businessId === businessId)) {
     return;
   }
-  void router.push({ name: route.routeName, query: { [route.idQueryKey]: businessId } });
+  void router?.push({ name: route.routeName, query: { [route.idQueryKey]: businessId } });
 }
 
 function resultActionLabel(actionKey: string | null | undefined): string {
@@ -553,7 +719,8 @@ function resultActionLabel(actionKey: string | null | undefined): string {
 function hasValue(value: unknown): boolean {
   return value !== null
     && value !== undefined
-    && (typeof value !== 'string' || value.trim().length > 0);
+    && (typeof value !== 'string' || value.trim().length > 0)
+    && (!Array.isArray(value) || value.length > 0);
 }
 
 function createIdempotencyKey(): string {
@@ -567,16 +734,25 @@ function createIdempotencyKey(): string {
 }
 
 function decisionKey(action: string): string {
-  const semantic = JSON.stringify([selected.value?.id, selected.value?.revision, selected.value?.submissionRevision,
-    action, fieldPatch.value, voteValues.value, voteChoice.value, selected.value?.voteForm?.revision, selected.value?.claimProgress?.poolRevision,
-    comment.value.trim(), signatureFileId.value, returnTargetStepId.value, transferAssigneeId.value, delegateAssigneeId.value]);
+  // 仅计算当前动作实际使用的输入，异步到达的候选或其他操作的草稿不改变幂等键。
+  const todo = selected.value!;
+  const form = [todo.submissionRevision, signatureFileId.value];
+  const payload = action === 'countersign' ? [countersignDirection.value, countersignAssigneeIds.value]
+    : action === 'cancelCountersign' ? [countersignChain.value?.chainId]
+    : action === 'vote' ? [todo.voteForm?.revision, voteValues.value, voteChoice.value, signatureFileId.value]
+    : action === 'release' ? [...form, todo.claimProgress?.poolRevision]
+    : action === 'transfer' ? [...form, transferAssigneeId.value]
+    : action === 'delegate' ? [...form, delegateAssigneeId.value]
+    : action.startsWith('delegate_recall:') ? []
+    : [...form, fieldPatch.value, action === 'return' ? returnTargetStepId.value : undefined];
+  const semantic = workflowFormValueKey([todo.id, todo.revision, action, comment.value.trim(), payload]);
   if (pendingDecision?.semantic !== semantic) pendingDecision = { semantic, key: createIdempotencyKey() };
   return pendingDecision.key;
 }
 
 async function captureSignature(file: File): Promise<void> {
   const detail = selected.value;
-  if (!detail || detailReadOnly.value || !can('workflow.todos.sign') || signatureUploading.value || acting.value) return;
+  if (!writable.value || !detail || detailReadOnly.value || !can('workflow.todos.sign') || signatureUploading.value || acting.value) return;
   const epoch = detailEpoch;
   signatureFileId.value = undefined;
   if (file.size > 1_048_576 || !['image/png', 'image/jpeg'].includes(file.type)) {
@@ -622,11 +798,16 @@ function toProblem(
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('workflowTodos.title') }}</h1>
     <p class="art-sr-heading">{{ t('workflowTodos.caption') }}</p>
 
-    <div v-if="problem" class="art-inline-alert" role="alert">
+    <div v-if="problem && !selected" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
     </div>
+
+    <p v-if="receipt && !selected" data-testid="workflow-todo-receipt" role="status">
+      {{ t(`workflowTodos.recovery.${receipt.outcome}`) }}
+    </p>
+    <el-button v-if="!selected && reloadSource && !loading" @click="reloadDetail">{{ t('workflowTodos.reloadDetail') }}</el-button>
 
     <el-card shadow="never" class="workflow-todos__list art-table-card" :aria-busy="listLoading">
       <el-tabs v-model="activeTab" data-testid="workflow-todo-tabs">
@@ -634,7 +815,7 @@ function toProblem(
         <el-tab-pane :label="t('workflowTodos.tabs.history')" name="history" />
       </el-tabs>
 
-      <form class="workflow-todos__filters" @submit.prevent="loadList">
+      <form class="workflow-todos__filters" @submit.prevent="applyFilters">
         <el-input
           v-model="definitionKeyFilter"
           clearable
@@ -666,14 +847,13 @@ function toProblem(
           native-type="submit"
           data-testid="workflow-todo-filter-apply"
           :loading="listLoading"
-          @click="loadList"
         >
           {{ t('workflowTodos.filters.apply') }}
         </el-button>
       </form>
 
       <div
-        v-if="!listItems.length && !listLoading"
+        v-if="!listItems.length && !listLoading && !problem"
         class="workflow-todos__empty"
       >
         {{ t(activeTab === 'history' ? 'workflowTodos.historyEmpty' : 'workflowTodos.empty') }}
@@ -725,15 +905,15 @@ function toProblem(
         </el-table-column>
       </el-table>
       <el-pagination
-        v-if="listTotal > 0"
+        v-if="displayTotal > 0"
         class="art-table-pagination"
         background
         layout="prev, pager, next, total"
         data-testid="workflow-todo-pagination"
         :current-page="listPage"
         :page-size="listPageSize"
-        :total="listTotal"
-        @current-change="value => { listPage = value; void loadList(); }"
+        :total="displayTotal"
+        @current-change="changePage"
       />
       </div>
     </el-card>
@@ -745,9 +925,23 @@ function toProblem(
       :model-value="true"
       :title="t(activeTab === 'history' ? 'workflowTodos.historyDetail' : 'workflowTodos.detail')"
       size="min(680px, 94vw)"
-      @close="closeDetail"
+      v-on="{ close: controls.close }"
     >
       <template v-if="selected">
+        <div v-if="blocked" class="art-inline-alert workflow-todos__recovery" role="status" data-testid="workflow-todo-receipt">
+          <p>{{ t('workflowTodos.recovery.unconfirmed') }}</p>
+          <el-button data-testid="workflow-todo-reload" :disabled="loading || unlocking" v-on="{ click: controls.reload }">{{ t('workflowTodos.reloadDetail') }}</el-button>
+          <el-button data-testid="workflow-todo-unlock" :disabled="!verifiedAfterWrite || unlocking" v-on="{ click: controls.unlock }">{{ t('workflowTodos.recoveryUnlock') }}</el-button>
+        </div>
+        <p v-if="problem" role="alert"><strong translate="no">{{ problem.code }}</strong> {{ problem.title }}</p>
+        <p v-if="targetsProblem" role="alert">{{ targetsProblem.title }}</p>
+        <el-button v-if="canReturn && !detailReadOnly && !targetsReady && !targetsLoading" v-on="{ click: controls.targets }">
+          {{ t('workflowTodos.reloadTargets') }}
+        </el-button>
+        <p v-if="chainProblem" role="alert">{{ chainProblem.title }}</p>
+        <el-button v-if="canCountersign && !chainReady && !contextLoading && (activeTab !== 'history' || selectedListItem?.resultActionKey === 'approve')" v-on="{ click: controls.chain }">
+          {{ t('workflowTodos.reloadContext') }}
+        </el-button>
         <p v-if="waitingBeforeCountersign" role="status" data-testid="workflow-todo-waiting-countersign">{{ t('workflowTodos.waitingBeforeCountersign') }}</p>
         <div
           v-if="activeTab === 'history' && selectedListItem"
@@ -795,7 +989,7 @@ function toProblem(
           :instance-id="selected.instanceId"
           :todo-id="selected.id"
           :upload-context="{ kind: 'todo', todoId: selected.id, expectedRevision: selected.revision, formKindKey: 'main' }"
-          :can-upload-attachments="!detailReadOnly && can('workflow.attachments.upload')"
+          :can-upload-attachments="writable && !detailReadOnly && can('workflow.attachments.upload')"
           :field-policies="detailReadOnly
             ? Object.fromEntries(Object.keys(selected.fieldPolicies).map(key => [key, 'readOnly']))
             : selected.fieldPolicies"
@@ -814,7 +1008,7 @@ function toProblem(
             @update:patch="voteValues = { ...selected.voteForm!.values, ...$event }" @availability="voteRendererReady = $event" />
           <WorkflowFormRenderer v-else :schema="selected.voteForm.formSchema" :submission="selected.voteForm.values" :instance-id="selected.instanceId" :todo-id="selected.id"
             :field-policies="selected.voteForm.fieldPolicies" :upload-context="{ kind: 'todo', todoId: selected.id, expectedRevision: selected.revision, formKindKey: 'vote' }"
-            :can-upload-attachments="!detailReadOnly && !selected.voteForm.readOnly && can('workflow.attachments.upload')"
+            :can-upload-attachments="writable && !detailReadOnly && !selected.voteForm.readOnly && can('workflow.attachments.upload')"
             @update:patch="voteValues = { ...selected.voteForm!.values, ...$event }" @authorization-lost="closeDetail" />
           <label><span>{{ t('workflowTodos.voteChoice') }}</span>
             <select v-model="voteChoice" data-testid="workflow-vote-choice" :disabled="detailReadOnly || selected.voteForm.readOnly || acting">
@@ -873,7 +1067,7 @@ function toProblem(
             </label>
             <p>{{ t('workflowTodos.transferHelp') }}</p>
             <p v-if="transferHasUnsavedChanges" role="alert">{{ t('workflowTodos.transferUnsaved') }}</p>
-            <el-button data-testid="workflow-todo-transfer-submit" :loading="acting" :disabled="!transferReady" @click="submitTransfer">
+            <el-button data-testid="workflow-todo-transfer-submit" :loading="acting" :disabled="!transferReady" v-on="{ click: controls.transfer }">
               {{ t('workflowTodos.transfer') }}
             </el-button>
           </div>
@@ -888,7 +1082,7 @@ function toProblem(
             </label>
             <p>{{ t('workflowTodos.delegateHelp') }}</p>
             <p v-if="transferHasUnsavedChanges" role="alert">{{ t('workflowTodos.handoffUnsaved') }}</p>
-            <el-button data-testid="workflow-todo-delegate-submit" :loading="acting" :disabled="!delegationReady" @click="submitDelegation">
+            <el-button data-testid="workflow-todo-delegate-submit" :loading="acting" :disabled="!delegationReady" v-on="{ click: controls.delegate }">
               {{ t('workflowTodos.delegate') }}
             </el-button>
           </div>
@@ -899,7 +1093,7 @@ function toProblem(
           <PermissionGate v-if="canRecallDelegation" code="workflow.todos.recall_delegation">
             <p>{{ t('workflowTodos.delegateRecallHelp') }}</p>
             <el-button data-testid="workflow-todo-delegate-recall" :loading="acting"
-              :disabled="acting || selected.commentRequired && !comment.trim()" @click="recallDelegation">{{ t('workflowTodos.delegateRecall') }}</el-button>
+              :disabled="!writable || selected.commentRequired && !comment.trim()" v-on="{ click: controls.recall }">{{ t('workflowTodos.delegateRecall') }}</el-button>
           </PermissionGate>
         </div>
 
@@ -919,12 +1113,12 @@ function toProblem(
               data-testid="workflow-todo-countersign-cancel"
               :loading="acting"
               :disabled="!canCancelCountersign"
-              @click="cancelCountersign"
+              v-on="{ click: controls.cancel }"
             >
               {{ t('workflowTodos.countersignCancel') }}
             </el-button>
           </div>
-            <div v-else-if="!detailReadOnly" class="workflow-todos__countersign">
+            <div v-else-if="!detailReadOnly && chainReady" class="workflow-todos__countersign">
             <label>
               <span>{{ t('workflowTodos.countersignDirection') }}</span>
               <select v-model="countersignDirection" data-testid="workflow-todo-countersign-direction">
@@ -951,12 +1145,12 @@ function toProblem(
             </label>
             <ElPagination v-if="countersignCandidateTotal > 20" data-testid="workflow-todo-countersign-pages"
               :current-page="countersignCandidatePage" :page-size="20" :total="countersignCandidateTotal"
-              :disabled="acting || countersignCandidateLoading" layout="prev, pager, next" @current-change="loadCountersignCandidatePage" />
+              :disabled="!writable || countersignCandidateLoading" layout="prev, pager, next" @current-change="loadCountersignCandidatePage" />
             <el-button
               data-testid="workflow-todo-countersign-submit"
               :loading="acting"
-              :disabled="countersignCandidateLoading || countersignAssigneeIds.length === 0 || countersignAssigneeIds.length > 10"
-              @click="submitCountersign"
+              :disabled="!writable || countersignCandidateLoading || countersignAssigneeIds.length === 0 || countersignAssigneeIds.length > 10"
+              v-on="{ click: controls.countersign }"
             >
               {{ t('workflowTodos.countersign') }}
             </el-button>
@@ -967,7 +1161,7 @@ function toProblem(
       <template v-if="selected && !detailReadOnly" #footer>
         <!-- 操作区固定在滚动内容之外，避免隔离帧获得焦点后滚动使点击目标移位。 -->
         <div class="workflow-todos__decision-bar">
-          <el-button :disabled="acting" @click="closeDetail">
+          <el-button :disabled="acting" v-on="{ click: controls.close }">
             {{ t('workflowTodos.close') }}
           </el-button>
           <PermissionGate v-if="selected.allowedActions.includes('reject')" code="workflow.todos.reject">
@@ -977,19 +1171,19 @@ function toProblem(
               data-testid="workflow-todo-reject"
               :loading="acting"
               :disabled="!decisionReady"
-              @click="act('reject')"
+              v-on="{ click: controls.reject }"
             >
               {{ t('workflowTodos.reject') }}
             </el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('complete')" code="workflow.todos.complete">
-            <el-button type="primary" data-testid="workflow-todo-complete" :loading="acting" :disabled="!decisionReady" @click="act('complete')">{{ t('workflowTodos.complete') }}</el-button>
+            <el-button type="primary" data-testid="workflow-todo-complete" :loading="acting" :disabled="!decisionReady" v-on="{ click: controls.complete }">{{ t('workflowTodos.complete') }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('vote')" code="workflow.todos.vote">
-            <el-button type="primary" data-testid="workflow-todo-vote" :loading="acting" :disabled="!voteReady" @click="submitVote">{{ t('workflowTodos.vote') }}</el-button>
+            <el-button type="primary" data-testid="workflow-todo-vote" :loading="acting" :disabled="!voteReady" v-on="{ click: controls.vote }">{{ t('workflowTodos.vote') }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.activityKindKey === 'human.claim' && selected.claimProgress?.allowRelease && selected.allowedActions.includes('release')" code="workflow.todos.release">
-            <el-button data-testid="workflow-todo-release" :loading="acting" :disabled="transferHasUnsavedChanges || !transferReadyForRelease()" @click="releaseClaim">{{ t('workflowTodos.release') }}</el-button>
+            <el-button data-testid="workflow-todo-release" :loading="acting" :disabled="transferHasUnsavedChanges || !transferReadyForRelease()" v-on="{ click: controls.release }">{{ t('workflowTodos.release') }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('approve')" code="workflow.todos.approve">
             <el-button
@@ -997,7 +1191,7 @@ function toProblem(
               data-testid="workflow-todo-approve"
               :loading="acting"
               :disabled="!decisionReady"
-              @click="act('approve')"
+              v-on="{ click: controls.approve }"
             >
               {{ t('workflowTodos.approve') }}
             </el-button>
@@ -1009,7 +1203,7 @@ function toProblem(
               data-testid="workflow-todo-return"
               :loading="acting"
               :disabled="!returnReady"
-              @click="returnSelected"
+              v-on="{ click: controls.return }"
             >
               {{ t('workflowTodos.return') }}
             </el-button>
@@ -1184,8 +1378,13 @@ function toProblem(
   resize: vertical;
 }
 
+.workflow-todos__recovery { flex-wrap: wrap; color: var(--el-text-color-primary); }
+.workflow-todos__recovery p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.workflow-todos__recovery .el-button, .workflow-todos__decision-bar .el-button { margin-left: 0; }
+
 .workflow-todos__decision-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.65rem;
   margin-top: 1.25rem;

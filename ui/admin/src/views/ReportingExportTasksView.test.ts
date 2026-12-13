@@ -110,7 +110,7 @@ describe('ReportingExportTasksView', () => {
     const search = (definitionSelect.props() as { remoteMethod: (keyword: string) => Promise<void> }).remoteMethod;
     await search('New'); expect(oldSignal.aborted).toBe(true);
     resolve(page([{ id: '019bc2b1-2a40-7cc3-8992-a80de51bf298', name: 'Old', versionNumber: 1, parameterSchema: [] }])); await flushPromises();
-    expect(definitionSelect.findAllComponents({ name: 'ElOption' }).map(option => option.props('label'))).toEqual(['New']);
+    expect(definitionSelect.findAllComponents({ name: 'ElOption' }).map(option => option.props('label'))).toEqual(['New · v2']);
   });
   it('创建失败保留参数输入，允许修正后重试', async () => {
     api.listReportingPublishedDefinitions.mockResolvedValue(page([{ id: outputId, name: 'Published', versionNumber: 2,

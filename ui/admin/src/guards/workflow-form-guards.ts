@@ -17,10 +17,24 @@ export function validWorkflowForm(value: unknown): value is WorkflowFormResponse
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false; const row = value as Record<string, unknown>;
   return workflowFormIdValid(row.id) && workflowFormKeyValid(row.formKey) && isWorkflowFormSchema(row.draft) && workflowFormRevisionValid(row.draftRevision) && workflowFormRevisionValid(row.version) && ['active', 'disabled', 'archived'].includes(String(row.statusKey)) && (row.latestPublishedVersionId === null || workflowFormIdValid(row.latestPublishedVersionId)) && typeof row.createdAtUtc === 'string' && (row.updatedAtUtc === null || typeof row.updatedAtUtc === 'string');
 }
+/** VForm 设计资产与业务字段 Schema 分开保存，版本目录仅验证资产外层结构。 */
+export function isWorkflowDesignerDocument(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && 'widgetList' in value && Array.isArray(value.widgetList)
+    && 'formConfig' in value && !!value.formConfig && typeof value.formConfig === 'object' && !Array.isArray(value.formConfig);
+}
+
 export function validWorkflowFormVersion(value: unknown, formId?: string): value is WorkflowFormVersionResponse {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false; const row = value as Record<string, unknown>;
   if (!workflowFormIdValid(row.id) || !workflowFormIdValid(row.formDefinitionId) || formId && row.formDefinitionId.toLowerCase() !== formId.toLowerCase() || !workflowFormRevisionValid(row.versionNumber) || row.versionNumber > 2147483647 || row.schemaVersion !== 1 || row.adapterVersion !== 1 || !workflowFormRevisionValid(row.componentCatalogVersion) || !workflowFormIdValid(row.publishedById) || typeof row.publishedAtUtc !== 'string' || typeof row.contentHash !== 'string' || !/^[a-f0-9]{64}$/iu.test(row.contentHash) || typeof row.formSchemaJson !== 'string' || typeof row.webRenderSchemaJson !== 'string') return false;
-  try { const schema: unknown = JSON.parse(row.formSchemaJson), render: unknown = JSON.parse(row.webRenderSchemaJson); return isWorkflowFormSchema(schema) && isWorkflowFormSchema(render) && sameWorkflowFormDraft(schema, render); } catch { return false; }
+  try {
+    const schema: unknown = JSON.parse(row.formSchemaJson);
+    const render: unknown = JSON.parse(row.webRenderSchemaJson);
+    return isWorkflowFormSchema(schema) && (isWorkflowDesignerDocument(render)
+      || (isWorkflowFormSchema(render) && sameWorkflowFormDraft(schema, render)));
+  } catch {
+    return false;
+  }
 }
 export function validWorkflowFormCatalog(value: unknown): value is WorkflowFormComponentCatalogResponse {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false; const row = value as Record<string, unknown>;

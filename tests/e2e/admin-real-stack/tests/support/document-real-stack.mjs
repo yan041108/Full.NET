@@ -54,6 +54,7 @@ export async function uploadHostDocumentVersionViaApi(
       Origin: adminOrigin(clientKind)
     },
     multipart: {
+      requestKey: randomUUID(),
       file: {
         name: fileName,
         mimeType: 'text/plain',
@@ -134,12 +135,28 @@ export async function deleteHostDocumentItemViaApi(request, clientKind, item) {
   return response.json();
 }
 
+/** 仅在分享场景补齐当前文件和发布步骤，保留普通创建夹具的草稿语义。 */
+export async function createPublishedDocumentViaApi(request, clientKind) {
+  const item = await createHostDocumentItemViaApi(request, clientKind);
+  const version = await uploadHostDocumentVersionViaApi(request, clientKind, item.id, item.title);
+  const accessToken = await loginHostAdminAccessToken(request, clientKind);
+  const response = await request.post(`${itemsPath}/${item.id}/publish`, {
+    headers: authHeaders(clientKind, accessToken),
+    data: { version: version.version }
+  });
+  expect(response.status()).toBe(200);
+  const published = await response.json();
+  expect(published).toMatchObject({ id: item.id, status: 1, currentVersion: { id: version.currentVersion.id } });
+  return published;
+}
+
 /** 经真实 API 创建无口令分享链接。 */
 export async function createHostDocumentShareViaApi(request, clientKind, documentId, options = {}) {
   const accessToken = await loginHostAdminAccessToken(request, clientKind);
   const response = await request.post(sharesPath, {
     data: {
       documentId,
+      requestKey: randomUUID(),
       validDays: options.validDays ?? 7,
       password: null,
       maxAccessCount: options.maxAccessCount ?? null
@@ -155,7 +172,7 @@ export async function createHostDocumentShareViaApi(request, clientKind, documen
 /** 匿名 POST 访问分享链接。 */
 export async function accessDocumentShareViaApi(request, shareCode, password = null) {
   return request.post(`${publicSharesPath}/${shareCode}/access`, {
-    data: { password },
+    data: { password, requestKey: randomUUID() },
     headers: { 'Content-Type': 'application/json' }
   });
 }

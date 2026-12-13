@@ -4,6 +4,7 @@ import { ElDrawer, ElMessage } from 'element-plus';
 import { defineComponent, h, KeepAlive, ref } from 'vue';
 import HostDocumentItemsView from './HostDocumentItemsView.vue';
 import * as api from '../api/host-document-items';
+import * as feedback from '../feedback/fullNetMessage';
 import { listDocumentCategories } from '../api/host-document-categories';
 import { listDocumentTags } from '../api/host-document-tags';
 import { createDocumentPreviewTask } from '../api/document-preview-tasks';
@@ -52,18 +53,92 @@ async function confirmed(name: string, ...args: unknown[]) {
   const action = call(name, ...args); await flushPromises();
   await wrapper!.get('[data-testid="host-document-confirm-accept"]').trigger('click'); await action;
 }
+const versionInput = (name = 'first.txt') => ({ value: name, files: [new File(['first'], name)] });
+const uploadResult = (actor: string) => ({ ...doc, version: doc.version + 1, appliedVersionId: oldVersion.id,
+  currentVersion: { ...oldVersion, sizeBytes: 5, uploadedByUserId: actor } });
+const uploadRows = () => (wrapper!.vm as unknown as { items: typeof doc[] }).items;
+describe('文档上传回执与文件选择', () => {
+  it('成功回执先绑定文件，刷新失败与随后旧页不回退，也不能再次提交', async () => {
+    const session = await setup(), input = versionInput();
+    const result = uploadResult(session.currentUser!.id);
+    vi.mocked(api.uploadDocumentVersion).mockResolvedValueOnce(result);
+    vi.mocked(api.listDocumentItems).mockRejectedValueOnce(new Error('offline'));
+    const success = vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
+    await call('onVersionFileSelected', { target: input }, doc.id.toUpperCase());
+    await call('uploadVersion', doc);
+    expect(success).toHaveBeenCalledOnce(); expect(input.value).toBe('');
+    expect(wrapper!.get('[data-testid="host-document-upload-receipt"]').text()).toContain(result.appliedVersionId);
+    await call('load'); await call('uploadVersion', result);
+    expect(uploadRows()[0]?.currentVersion.id).toBe(result.appliedVersionId);
+    expect(api.uploadDocumentVersion).toHaveBeenCalledOnce();
+  });
+  it('重试同一文件补回原始上传标识，不把后来上传的版本当作本次结果', async () => {
+    const session = await setup(), input = versionInput();
+    const result = uploadResult(session.currentUser!.id);
+    const latest = { ...result, version: result.version + 1,
+      currentVersion: { ...result.currentVersion, versionNumber: 3, id: doc.createdByUserId, sizeBytes: 30, uploadedByUserId: doc.createdByUserId } };
+    vi.mocked(api.uploadDocumentVersion).mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(latest);
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [latest], page: 1, pageSize: 20, total: 1 });
+    vi.spyOn(feedback, 'showProblem').mockImplementation(() => {});
+    vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
+    await call('onVersionFileSelected', { target: input }, doc.id);
+    await call('uploadVersion', doc);
+    expect(input.value).toBe('first.txt'); expect(api.uploadDocumentVersion).toHaveBeenCalledOnce();
+    await call('uploadVersion', doc);
+    const calls = vi.mocked(api.uploadDocumentVersion).mock.calls;
+    expect(calls).toHaveLength(2); expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
+    expect(uploadRows()[0]?.currentVersion.versionNumber).toBe(3);
+    const receipt = wrapper!.get('[data-testid="host-document-upload-receipt"]').text();
+    expect(receipt).toContain(result.appliedVersionId); expect(receipt).toContain('当前版本号为 3');
+  });
+  it.each(['actor', 'revision', 'document', 'applied'])('回执归属错误 %s 不能报告成功或覆盖原版本', async kind => {
+    const session = await setup(), input = versionInput();
+    const result = uploadResult(session.currentUser!.id);
+    if (kind === 'actor') result.currentVersion.uploadedByUserId = doc.createdByUserId;
+    if (kind === 'revision') result.version = doc.version;
+    if (kind === 'document') result.id = doc.createdByUserId;
+    if (kind === 'applied') result.appliedVersionId = doc.currentVersion.id;
+    vi.mocked(api.uploadDocumentVersion).mockResolvedValueOnce(result);
+    const success = vi.spyOn(feedback, 'showSuccess'); const problem = vi.spyOn(feedback, 'showProblem').mockImplementation(() => {});
+    await call('onVersionFileSelected', { target: input }, doc.id); await call('uploadVersion', doc);
+    expect(success).not.toHaveBeenCalled(); expect(problem).toHaveBeenCalledOnce(); expect(input.value).toBe('first.txt');
+    expect(uploadRows()[0]?.version).toBe(doc.version); expect(api.listDocumentItems).toHaveBeenCalledOnce();
+  });
+  it('更换目标清除原生文件名，目录修订变化后必须重新选择', async () => {
+    const other = { ...doc, id: doc.createdByUserId };
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [doc, other], page: 1, pageSize: 20, total: 2 });
+    await setup(); const first = versionInput(), second = versionInput('second.txt');
+    await call('onVersionFileSelected', { target: first }, doc.id); await call('onVersionFileSelected', { target: second }, other.id);
+    expect(first.value).toBe(''); await call('uploadVersion', doc);
+    const updated = { ...other, version: other.version + 1 };
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [updated], page: 1, pageSize: 20, total: 1 });
+    await call('load'); await call('uploadVersion', updated);
+    expect(second.value).toBe(''); expect(api.uploadDocumentVersion).not.toHaveBeenCalled();
+  });
+  it('归档后既不能复用旧文件，也不能通过直接调用上传', async () => {
+    await setup(); const input = versionInput(), archived = { ...doc, status: 2, version: 3 };
+    await call('onVersionFileSelected', { target: input }, doc.id);
+    vi.mocked(api.listDocumentItems).mockResolvedValueOnce({ items: [archived], page: 1, pageSize: 20, total: 1 });
+    await call('load'); expect(input.value).toBe('');
+    await call('onVersionFileSelected', { target: versionInput() }, archived.id); await call('uploadVersion', archived);
+    expect(api.uploadDocumentVersion).not.toHaveBeenCalled();
+  });
+});
 describe('Host 文档库整页请求归属', () => {
   it('上传处理中禁用文件选择，完成后恢复下一次选择', async () => {
-    const pending = deferred<typeof doc>();
+    const pending = deferred<Awaited<ReturnType<typeof api.uploadDocumentVersion>>>();
     vi.mocked(api.uploadDocumentVersion).mockReturnValueOnce(pending.promise);
-    await setup();
+    const session = await setup();
+    vi.spyOn(feedback, 'showSuccess').mockImplementation(() => {});
     await call('onVersionFileSelected', { target: { files: [new File(['first'], 'first.txt')] } }, doc.id);
     const action = call('uploadVersion', doc);
+    await call('uploadVersion', doc);
+    expect(api.uploadDocumentVersion).toHaveBeenCalledOnce();
     await flushPromises();
     try {
       expect(wrapper!.get('[data-testid="host-document-item-version-file"]').attributes('disabled')).toBeDefined();
     } finally {
-      pending.resolve(doc);
+      pending.resolve(uploadResult(session.currentUser!.id));
       await action;
     }
     await flushPromises();
@@ -140,6 +215,7 @@ describe('Host 文档库整页请求归属', () => {
     // 只测试晚取消后返回，任务内容在拒绝接入后不应再被解释。
     const office = deferred<Awaited<ReturnType<typeof createDocumentPreviewTask>>>(); if (kind === 'office') vi.mocked(createDocumentPreviewTask).mockReturnValueOnce(office.promise);
     const session = await setup(); const success = vi.spyOn(ElMessage, 'success');
+    const uploadSuccess = vi.spyOn(feedback, 'showSuccess');
     if (kind === 'create') await startCreate(); if (kind === 'edit') await call('startEdit', doc);
     if (kind === 'upload') await call('onVersionFileSelected', { target: { files: [new File(['fixture'], 'doc.txt')] } }, doc.id);
     const action = kind === 'create' ? call('create') : kind === 'edit' ? call('saveEdit', doc) : kind === 'upload' ? call('uploadVersion', doc) : call('submitOfficePreviewTask', doc);
@@ -147,7 +223,8 @@ describe('Host 文档库整页请求归属', () => {
     if (kind === 'office') office.resolve({ id: doc.id, documentItemId: doc.id, documentTitle: doc.title, versionId: doc.currentVersion.id,
       sourceFileId: doc.currentVersion.fileId, outputFileId: null, statusKey: 'pending', providerKey: 'fixture', errorCode: null,
       requestedByUserId: doc.createdByUserId, createdAtUtc: doc.createdAtUtc, startedAtUtc: null, completedAtUtc: null, version: 1 });
-    await action; await flushPromises(); expect(success).not.toHaveBeenCalled(); expect(api.listDocumentItems).toHaveBeenCalledOnce();
+    await action; await flushPromises(); expect(success).not.toHaveBeenCalled(); expect(uploadSuccess).not.toHaveBeenCalled();
+    expect(api.listDocumentItems).toHaveBeenCalledOnce();
   });
   it.each(['remove', 'rollbackVersion', 'deleteVersion'])('%s 确认等待中撤权不发写请求', async kind => {
     const session = await setup();
@@ -167,7 +244,7 @@ describe('Host 文档库整页请求归属', () => {
   });
   it('稳定会话下载仍由认证 Blob 打开', async () => {
     const blob = new Blob(['allowed']); vi.mocked(api.downloadDocumentContent).mockResolvedValue(blob); await setup(); await call('downloadFile', doc.id);
-    expect(api.openDocumentBlob).toHaveBeenCalledExactlyOnceWith(blob);
+    expect(api.openDocumentBlob).toHaveBeenCalledExactlyOnceWith(blob, undefined, 'download');
   });
   it('恢复已删除记录在撤权后不交付旧成功', async () => {
     const session = await setup(); await confirmed('remove', doc);
@@ -186,6 +263,7 @@ describe('Host 文档库整页请求归属', () => {
     expect(success).not.toHaveBeenCalled(); expect(api.listDocumentVersions).toHaveBeenCalledOnce();
   });
   it('稳定会话回滚指定非当前版本后重读历史', async () => {
+    vi.mocked(api.rollbackDocumentVersion).mockResolvedValueOnce({ ...doc, version: doc.version + 1, currentVersion: oldVersion });
     await setup(); await call('openVersionHistory', doc); await confirmed('rollbackVersion', oldVersion);
     expect(api.rollbackDocumentVersion).toHaveBeenCalledWith(doc.id, oldVersion.id, doc.version, expect.any(AbortSignal));
     expect(api.listDocumentVersions).toHaveBeenCalledTimes(2);

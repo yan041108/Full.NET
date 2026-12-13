@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ baseURL: `http://127.0.0.1:${Number(process.env.FULLNET_PARITY_BFF_PORT ?? 15178)}` });
+
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299', token = 'controlled-invitation-token-bff-return';
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 for (const width of [1440, 390]) test(`受控BFF整页登录回调保留邀请并显式接受 ${width}`, async ({ page }, info) => {

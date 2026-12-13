@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { translateRuntimeMessage } from '../i18n/runtimeMessage';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import { isGuid } from '@fullnet/client-contracts';
 import {
   ElAlert,
   ElButton,
@@ -16,7 +17,7 @@ import {
   type FormInstance,
   type FormRules
 } from 'element-plus';
-import { useSessionStore } from '../auth/session';
+import { useNotificationProviderPage } from '../composables/useNotificationProviderPage';
 import { useAdminI18n } from '../i18n/adminI18n';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
@@ -30,19 +31,10 @@ import {
 defineOptions({ name: 'DingTalkApprovalSyncView' });
 
 /** 钉钉审批镜像只用于可观测同步；Full.NET Workflow 保持流程权威，页面不伪装双向驱动。 */
-const session = useSessionStore();
 const { t } = useAdminI18n();
-const items = ref<DingTalkApprovalSyncResponse[]>([]);
-const selectedId = ref<string>();
-const selected = ref<DingTalkApprovalSyncResponse>();
-const page = ref(1);
-const pageSize = ref(20);
-const total = ref(0);
-const loading = ref(false);
-const { tableMainRef, tableHeight, syncTableLayout } = useArtPagedTableInCard(loading);
 const saving = ref(false);
 const retrying = ref(false);
-const errorMessage = ref<string>();
+const operationError = ref<string>();
 const createFormRef = ref<FormInstance>();
 const createForm = reactive({
   workflowInstanceId: '',
@@ -51,158 +43,133 @@ const createForm = reactive({
   title: '',
   summary: ''
 });
-const canRead = computed(() => session.can('notifications.dingtalk_approval_sync.read'));
-const canCreate = computed(() => session.can('notifications.dingtalk_approval_sync.create'));
-const canRetry = computed(() => session.can('notifications.dingtalk_approval_sync.retry'));
-const showRightPanel = computed(() => canRead.value);
+const { canRead, items, selectedId, selected, page, pageSize, total, loading, unavailable, failed, ready,
+  load, selectItem, begin } = useNotificationProviderPage(
+  'notifications.dingtalk_approval_sync.read', listDingTalkApprovalSync, () => {
+    saving.value = retrying.value = false;
+    operationError.value = undefined;
+    resetCreateForm();
+  }
+);
+const { tableMainRef, tableHeight } = useArtPagedTableInCard(loading);
+const writing = computed(() => saving.value || retrying.value);
+const errorMessage = computed(() => failed.value ? t('dingtalkApprovalSync.loadFailed') : operationError.value);
+
+function validWorkflowId(value: string): boolean {
+  return isGuid(value) && value !== '00000000-0000-0000-0000-000000000000';
+}
+
+// API 使用 Int64，浏览器只提交可无损表示的十进制正整数。
+function validDepartment(value: string): boolean {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
+}
+
+function validOriginator(value: string): boolean {
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value);
+}
 
 const createRules = computed<FormRules>(() => {
-  const requiredMessage = t('dingtalkApprovalSync.validationRequired');
-  const requiredTextRule = {
-    validator: (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
-      if (typeof value !== 'string' || !value.trim()) {
-        callback(new Error(requiredMessage));
-        return;
-      }
-      callback();
+  const textRule = (valid: (text: string) => boolean, message: string) => ({
+    validator: (_: unknown, value: string, done: (error?: Error) => void) => {
+      const text = value.trim();
+      if (!text) done(new Error(t('dingtalkApprovalSync.validationRequired')));
+      else if (!valid(text)) done(new Error(message));
+      else done();
     },
     trigger: ['blur', 'change'] as const
-  };
+  });
   return {
-    workflowInstanceId: [requiredTextRule],
-    originatorUserId: [requiredTextRule],
-    title: [requiredTextRule],
-    deptId: [
-      {
-        validator: (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
-          const parsed = Number(typeof value === 'string' ? value.trim() : value);
-          if (!Number.isFinite(parsed) || parsed <= 0) {
-            callback(new Error(t('dingtalkApprovalSync.validationDeptId')));
-            return;
-          }
-          callback();
-        },
-        trigger: ['blur', 'change'] as const
-      }
-    ]
+    workflowInstanceId: [textRule(validWorkflowId, t('dingtalkApprovalSync.invalidWorkflow'))],
+    originatorUserId: [textRule(validOriginator, t('dingtalkApprovalSync.invalidOriginator'))],
+    deptId: [textRule(validDepartment, t('dingtalkApprovalSync.validationDeptId'))],
+    title: [textRule(value => value.length <= 256, t('dingtalkApprovalSync.formInvalid'))],
+    summary: [{ max: 2000, message: t('dingtalkApprovalSync.formInvalid'), trigger: 'change' }]
   };
 });
 
-onMounted(load);
-
-async function load(): Promise<void> {
-  if (!canRead.value) {
-    return;
-  }
-  loading.value = true;
-  errorMessage.value = undefined;
-  try {
-    const result = await listDingTalkApprovalSync(page.value, pageSize.value);
-    items.value = result.items;
-    page.value = result.page;
-    pageSize.value = result.pageSize;
-    total.value = result.total;
-    if (selectedId.value) {
-      selected.value = items.value.find(item => item.id === selectedId.value) ?? selected.value;
-    }
-  } catch {
-    errorMessage.value = t('dingtalkApprovalSync.loadFailed');
-  } finally {
-    loading.value = false;
-    void syncTableLayout();
-  }
+function refresh(target = page.value): void {
+  if (writing.value) return;
+  operationError.value = undefined;
+  void load(target);
 }
 
-function selectItem(item: DingTalkApprovalSyncResponse): void {
-  selectedId.value = item.id;
-  selected.value = item;
-}
-
-function passesCreateValidation(): boolean {
-  const parsedDeptId = Number(createForm.deptId.trim());
-  return Boolean(createForm.workflowInstanceId.trim())
-    && Boolean(createForm.originatorUserId.trim())
-    && Boolean(createForm.title.trim())
-    && Number.isFinite(parsedDeptId)
-    && parsedDeptId > 0;
-}
-
-async function validateCreateForm(): Promise<boolean> {
-  const form = createFormRef.value;
-  if (!form) {
-    return false;
-  }
-  let formValid = true;
-  try {
-    await form.validate();
-  } catch {
-    formValid = false;
-  }
-  if (!passesCreateValidation()) {
-    const fields = ['workflowInstanceId', 'originatorUserId', 'deptId', 'title'] as const;
-    for (const field of fields) {
-      try {
-        await form.validateField(field);
-      } catch {
-        /* 单字段错误由表单项展示 */
-      }
-    }
-    return false;
-  }
-  return formValid;
+function choose(row: DingTalkApprovalSyncResponse): void {
+  if (!writing.value) selectItem(row);
 }
 
 function resetCreateForm(): void {
-  createForm.workflowInstanceId = '';
-  createForm.originatorUserId = '';
-  createForm.deptId = '';
-  createForm.title = '';
-  createForm.summary = '';
+  Object.assign(createForm, { workflowInstanceId: '', originatorUserId: '', deptId: '', title: '', summary: '' });
   createFormRef.value?.clearValidate();
 }
 
 async function createSync(): Promise<void> {
-  if (!canCreate.value || saving.value || !(await validateCreateForm())) {
-    return;
-  }
-  const parsedDeptId = Number(createForm.deptId.trim());
+  const form = createFormRef.value;
+  if (!form || !canRead.value || !ready.value || writing.value) return;
+  const request = begin('notifications.dingtalk_approval_sync.create');
+  if (!request) return;
+  // 在异步表单校验前锁定，避免双击或切换会话后再次提交。
   saving.value = true;
-  errorMessage.value = undefined;
+  operationError.value = undefined;
   try {
-    const created = await createDingTalkApprovalSync({
-      workflowInstanceId: createForm.workflowInstanceId.trim(),
+    const valid = await form.validate().catch(() => false);
+    if (!request.current() || !valid || !ready.value) return;
+    const input = {
+      workflowInstanceId: createForm.workflowInstanceId.trim().toLowerCase(),
       originatorUserId: createForm.originatorUserId.trim(),
-      deptId: parsedDeptId,
+      deptId: Number(createForm.deptId.trim()),
       title: createForm.title.trim(),
       summary: createForm.summary.trim() || null
-    });
+    };
+    if (!validWorkflowId(input.workflowInstanceId) || !validOriginator(input.originatorUserId)
+      || !validDepartment(createForm.deptId.trim()) || !input.title || input.title.length > 256
+      || (input.summary?.length ?? 0) > 2000) {
+      operationError.value = t('dingtalkApprovalSync.formInvalid');
+      return;
+    }
+    const created = await createDingTalkApprovalSync(input, request.signal);
+    if (!request.current()) return;
+    // 服务端按工作流实例复用已有登记，不得把旧登记误报为本次草稿已保存。
+    if (created.workflowInstanceId.toLowerCase() !== input.workflowInstanceId
+      || created.originatorUserId !== input.originatorUserId || created.deptId !== input.deptId
+      || created.title !== input.title || (created.summary || null) !== input.summary) {
+      operationError.value = t('dingtalkApprovalSync.receiptMismatch');
+      await load(1);
+      return;
+    }
     resetCreateForm();
-    selectItem(created);
     ElMessage.success(t('dingtalkApprovalSync.createSuccess'));
-    await load();
+    await load(1, created.id);
   } catch {
-    errorMessage.value = t('dingtalkApprovalSync.operationFailed');
+    if (request.current()) operationError.value = t('dingtalkApprovalSync.operationFailed');
   } finally {
-    saving.value = false;
+    if (request.current()) saving.value = false;
+    request.finish();
   }
 }
 
 async function retrySelected(): Promise<void> {
   const current = selected.value;
-  if (!current || !canRetry.value || retrying.value) {
-    return;
-  }
+  if (!canRead.value || !ready.value || writing.value || !current || !canRetryStatus(current.statusKey)) return;
+  const request = begin('notifications.dingtalk_approval_sync.retry');
+  if (!request) return;
   retrying.value = true;
-  errorMessage.value = undefined;
+  operationError.value = undefined;
   try {
-    const updated = await retryDingTalkApprovalSync(current.id);
-    selectItem(updated);
-    ElMessage.success(t('dingtalkApprovalSync.retrySuccess'));
+    const updated = await retryDingTalkApprovalSync(current.id, request.signal);
+    if (!request.current()) return;
+    if (updated.id !== current.id || updated.workflowInstanceId !== current.workflowInstanceId) {
+      operationError.value = t('dingtalkApprovalSync.receiptMismatch');
+    } else {
+      ElMessage.success(t('dingtalkApprovalSync.retrySuccess'));
+    }
     await load();
   } catch {
-    errorMessage.value = t('dingtalkApprovalSync.operationFailed');
+    if (!request.current()) return;
+    operationError.value = t('dingtalkApprovalSync.operationFailed');
+    await load();
   } finally {
-    retrying.value = false;
+    if (request.current()) retrying.value = false;
+    request.finish();
   }
 }
 
@@ -234,7 +201,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
 </script>
 
 <template>
-  <section class="dingtalk-approval-sync-view art-page-stack art-full-height">
+  <section v-if="canRead" class="dingtalk-approval-sync-view art-page-stack art-full-height" :aria-busy="loading || writing">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('dingtalkApprovalSync.title') }}</h1>
     <p class="art-sr-heading">{{ t('dingtalkApprovalSync.description') }}</p>
 
@@ -254,12 +221,16 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
       show-icon
     />
 
-    <div v-if="canRead" class="dingtalk-sync-layout art-split-layout">
+    <div v-if="unavailable" data-testid="dingtalk-sync-unavailable">
+      <ElAlert type="info" :closable="false" :title="t('dingtalkApprovalSync.unavailable')" />
+      <ElButton :loading="loading" @click="refresh()">{{ t('common.refresh') }}</ElButton>
+    </div>
+    <div v-else class="dingtalk-sync-layout art-split-layout">
       <ElCard class="dingtalk-sync-list art-table-card" shadow="never">
         <template #header>
           <div class="dingtalk-sync-list__header">
             <h2>{{ t('dingtalkApprovalSync.listTitle') }}</h2>
-            <ElButton :loading="loading" data-testid="dingtalk-sync-load" @click="load">
+            <ElButton :loading="loading" data-testid="dingtalk-sync-load" :disabled="writing" @click="refresh()">
               {{ t('dingtalkApprovalSync.refresh') }}
             </ElButton>
           </div>
@@ -275,7 +246,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
             row-key="id"
             empty-text=""
             :current-row-key="selectedId"
-            @row-click="selectItem"
+            @row-click="choose"
           >
             <ElTableColumn
               :label="t('dingtalkApprovalSync.fields.title')"
@@ -287,7 +258,8 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
                   type="button"
                   class="dingtalk-sync-table__title"
                   translate="no"
-                  @click.stop="selectItem(row as DingTalkApprovalSyncResponse)"
+                  :disabled="writing || loading"
+                  @click.stop="choose(row as DingTalkApprovalSyncResponse)"
                 >
                   {{ row.title }}
                 </button>
@@ -313,7 +285,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
             </ElTableColumn>
 
             <template #empty>
-              <p class="art-empty-state">{{ t('dingtalkApprovalSync.emptyList') }}</p>
+              <p v-if="ready" class="art-empty-state">{{ t('dingtalkApprovalSync.emptyList') }}</p>
             </template>
           </ElTable>
         <ElPagination
@@ -324,13 +296,13 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
           :current-page="page"
           :page-size="pageSize"
           :total="total"
-          @current-change="value => { page = value; void load(); }"
-          @size-change="value => { pageSize = value; void load(); }"
+          :disabled="writing"
+          @current-change="value => refresh(value)"
         />
         </div>
       </ElCard>
 
-      <div v-if="showRightPanel" class="dingtalk-sync-side">
+      <div class="dingtalk-sync-side">
         <PermissionGate code="notifications.dingtalk_approval_sync.create">
           <ElCard class="dingtalk-sync-create art-form-card" shadow="never">
             <template #header>
@@ -341,6 +313,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               ref="createFormRef"
               :model="createForm"
               :rules="createRules"
+              :disabled="writing || !ready"
               label-position="top"
               class="dingtalk-sync-create__grid"
               @submit.prevent
@@ -382,6 +355,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               <ElFormItem prop="title" :label="t('dingtalkApprovalSync.fields.title')" required>
                 <ElInput
                   v-model="createForm.title"
+                  maxlength="256"
                   data-testid="dingtalk-sync-title"
                   :placeholder="t('dingtalkApprovalSync.titlePlaceholder')"
                 />
@@ -393,6 +367,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               >
                 <ElInput
                   v-model="createForm.summary"
+                  maxlength="2000"
                   data-testid="dingtalk-sync-summary"
                   type="textarea"
                   :rows="2"
@@ -448,6 +423,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
                 v-if="canRetryStatus(selected.statusKey)"
                 type="warning"
                 :loading="retrying"
+                :disabled="writing || !ready"
                 data-testid="dingtalk-sync-retry"
                 @click="retrySelected"
               >
@@ -464,6 +440,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
 <style scoped>
 .dingtalk-approval-sync-view {
   min-height: 0;
+  overflow: auto;
 }
 
 .dingtalk-sync-notice {
@@ -540,7 +517,8 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 300px;
+  min-width: 0;
+  overflow: auto;
   max-width: 420px;
 }
 
@@ -577,6 +555,16 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
   line-height: 1.3;
 }
 
+.dingtalk-sync-create__grid :deep(.el-form-item__error) {
+  position: static;
+  flex-basis: 100%;
+  line-height: 1.4;
+}
+
+.dingtalk-sync-create, .dingtalk-sync-detail {
+  flex-shrink: 0;
+}
+
 .dingtalk-sync-create__full {
   grid-column: 1 / -1;
 }
@@ -601,15 +589,23 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
 
 .sync-detail dd {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 14px;
 }
 
 @media (max-width: 960px) {
   .dingtalk-sync-layout {
     flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .dingtalk-sync-list {
+    flex: none;
+    min-height: 320px;
   }
 
   .dingtalk-sync-side {
+    overflow: visible;
     flex: none;
     max-width: none;
     width: 100%;

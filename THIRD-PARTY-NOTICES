@@ -109,8 +109,8 @@ the complete license texts.
   https://github.com/Daymychen/art-design-pro @ f3aaf58eec1a0e988f162352c33862327a484f95
 - VForm3 (complete 3.0.10 source with isolated host and documented toolchain adaptations) — Variant Form License Terms 1.0 (custom license)
   https://github.com/vform666/variant-form3-vite @ c67479e496bab56a93a3dff168a4f529d8293c67
-- Quill 2.0.3 — BSD-3-Clause; isolated VForm rich editor adapter sanitizes HTML; bounded GHSA-v3m3-f69x-jf25 policy applies
-  https://github.com/slab/quill
+- Tiptap Core, PM and Starter Kit 3.35.2 — MIT, isolated VForm rich text editing
+  https://github.com/ueberdosis/tiptap
 - Ace — BSD-3-Clause; clipboard.js, FileSaver.js, mitt, SortableJS and js-beautify — MIT
   Original notices are included in the VForm runtime THIRD-PARTY-NOTICES.txt generated from bundled dependencies.
 - Workflow-Vue3 (adapted designer core in ui/admin/src/workflow/vendor/workflow-vue3) — source repository notice retained
@@ -134,7 +134,7 @@ the complete license texts.
   https://github.com/jimp-dev/jimp
 - UUID 11.1.1 (Dockerode toolchain) — MIT
   https://github.com/uuidjs/uuid
-- DOMPurify 3.4.17 — Apache-2.0 (selected from MPL-2.0 OR Apache-2.0)
+- DOMPurify 3.5.0 — Apache-2.0 (selected from MPL-2.0 OR Apache-2.0)
   https://github.com/cure53/DOMPurify
 - pnpm — MIT
   https://github.com/pnpm/pnpm

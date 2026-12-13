@@ -1622,6 +1622,7 @@ export interface BatchCreateHostDocumentSharesRequest {
   readonly documentIds: Array<string>;
   readonly maxAccessCount?: null | number;
   readonly password?: null | string;
+  readonly requestKey: string;
   readonly validDays: number;
 }
 
@@ -2438,6 +2439,7 @@ export interface CreateHostDocumentShareRequest {
   readonly documentId: string;
   readonly maxAccessCount?: null | number;
   readonly password?: null | string;
+  readonly requestKey: string;
   readonly validDays: number;
 }
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, ref, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
+import { computed, shallowRef, onActivated, onDeactivated, ref, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { Plus } from '@element-plus/icons-vue';
-import { ElButton, ElCard, ElDrawer, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElPagination, ElOption, ElSelect, ElTable, ElTableColumn, ElTag, ElTree, ElInputNumber, ElAlert, ElMessageBox } from 'element-plus';
+import { type TableInstance, ElButton, ElCard, ElDrawer, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElPagination, ElOption, ElSelect, ElTable, ElTableColumn, ElTag, ElTree, ElInputNumber, ElAlert, ElMessageBox } from 'element-plus';
 import { type FullNetProblemDetails, type HostDocumentItemResponse as HostDocumentItem, type HostDocumentVersionResponse, isFullNetProblemDetails, type HostDocumentCategoryResponse, type HostDocumentShareResponse } from '@fullnet/client-contracts';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
@@ -12,11 +12,14 @@ import { useArtPagedTableInCard } from '../framework/art-design/composables/useA
 import PermissionGate from '../components/PermissionGate.vue';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
 import { useSessionStore } from '../auth/session';
-import { showSuccess } from '../feedback/fullNetMessage';
+import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
+import { canChangeDocumentStatus, matchesDocumentStatusChange, type DocumentStatusAction } from '../guards/document-status';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { createDocumentItem, deleteDocumentItem, downloadDocumentContent, listDocumentItems, listDocumentVersions, openDocumentBlob, previewDocumentContent, restoreDocumentItem, rollbackDocumentVersion, deleteDocumentVersion, updateDocumentItem, uploadDocumentVersion, changeDocumentStatus } from '../api/host-document-items';
+import { matchesUploadedVersion, matchesVersionChange, sameDocumentVersion } from '../api/document-version-state';
 import { createDocumentPreviewTask, getDocumentPreviewCapabilities } from '../api/document-preview-tasks';
 import { listDocumentCategories } from '../api/host-document-categories';
+import { isShareCandidate } from '../utils/documentShareCreation';
 import DocumentShareCreateDialog from '../components/DocumentShareCreateDialog.vue';
 import { listDocumentTags, type HostDocumentTagResponse } from '../api/host-document-tags';
 import ArtTableActionGroup from '../framework/art-design/components/ArtTableActionGroup.vue';
@@ -28,7 +31,10 @@ const editThumbnail = ref('');
 const editSort = ref(0);
 const compactLayout = ref(window.innerWidth < 768);
 function syncViewport(): void { compactLayout.value = window.innerWidth < 768; }
+const historyPageSize = 20;
 const versionHistoryPage = ref(1);
+const historyProblem = ref<FullNetProblemDetails>();
+const deletedVersionIds = new Set<string>();
 const versionHistoryTotal = ref(0);
 const previewCapability = ref<{ enabled: boolean; allowedMimeTypes: readonly string[]; maxInputBytes: number }>();
 function statusLabel(value: number): string {
@@ -127,9 +133,11 @@ function askConfirmation(title: string, message: string, confirmLabel = t('commo
   });
 }
 
-const versionFile = ref<File | null>(null);
-
-const versionTargetId = ref<string>();
+// 同时只保留一份待上传文件。原生输入框与请求目标一起释放，避免跨行留下错误文件名。
+const versionSelection = shallowRef<{
+  itemId: string; revision: number; input: HTMLInputElement; file: File; retry: boolean;
+}>();
+const uploadReceipt = ref<{ itemId: string; appliedVersionId: string }>();
 
 const versionHistoryVisible = ref(false);
 
@@ -155,7 +163,7 @@ const selectedCategoryId = ref<string | null>(null);
 
 const ALL_CATEGORIES_NODE_ID = '__all__';
 
-const inHost = () => viewActive.value && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null;
+const inHost = () => viewActive.value && !session.switching && session.currentUser?.scope === 'host' && session.currentUser.tenantId === null && !session.currentUser.passwordChangeRequired;
 
 const allowed = (permission: string) => inHost() && session.can('document.host_documents.read') && session.can(permission);
 
@@ -189,8 +197,12 @@ const shareTarget = ref<HostDocumentItem | null>(null);
 const shareBatchTargets = ref<HostDocumentItem[]>([]);
 
 const selectedItems = ref<HostDocumentItem[]>([]);
+const documentTable = ref<TableInstance>();
+const documentRevisions = new Map<string, Pick<HostDocumentItem, 'version' | 'status' | 'currentVersion'>>();
+const unconfirmedStatuses = ref(new Set<string>());
 
 const shareScope = useAuthorizedViewScope(session, () => {
+  documentTable.value?.clearSelection();
   shareDialogOpen.value = false; shareTarget.value = null; shareBatchTargets.value = []; selectedItems.value = [];
 }, () => {});
 
@@ -292,14 +304,22 @@ watch([items, page, pageSize], () => {
 
 const pageScope = useAuthorizedViewScope(session, () => {
   resolveConfirmation(false);
+  documentRevisions.clear(); unconfirmedStatuses.value.clear();
   items.value = []; categories.value = []; hotTags.value = []; allTags.value = []; recentlyDeleted.value = [];
   selectedCategoryId.value = null; selectedTagFilterId.value = null; appliedFilters.value = { title: '' }; searchForm.value = {};
   resetPage(); createDialogOpen.value = false; cancelCreate(); cancelEdit(); versionHistoryVisible.value = false;
   versionHistoryItem.value = undefined; versionHistory.value = []; versionHistoryLoading.value = false;
-  versionFile.value = null; versionTargetId.value = undefined; loading.value = false; changing.value = false; problem.value = undefined;
+  clearVersionSelection(); uploadReceipt.value = undefined;
+  loading.value = false; changing.value = false; problem.value = undefined;
 }, async () => { await Promise.all([load(), loadCategories(), loadHotTags(), loadAllTags()]); });
 
 type PageRequest = ReturnType<typeof pageScope.begin>;
+
+// 切换开始和强制改密时身份字段可能尚未改变，先撤销旧抽屉与待确认操作。
+watch(() => session.switching || !!session.currentUser?.passwordChangeRequired, blocked => {
+  pageScope.invalidate(); shareScope.invalidate();
+  if (!blocked && canRead.value) void Promise.all([load(), loadCategories(), loadHotTags(), loadAllTags()]);
+}, { flush: 'sync' });
 
 let listRequest: PageRequest;
 
@@ -350,6 +370,8 @@ function snapshotItem(item: HostDocumentItem): HostDocumentItem {
 
 watch(items, () => {
   if (versionHistoryVisible.value && versionHistoryItem.value && !currentItem(versionHistoryItem.value)) versionHistoryVisible.value = false;
+  if (versionSelection.value && !items.value.some(matchesSelection)) clearVersionSelection();
+  if (uploadReceipt.value && !items.value.some(row => sameId(row.id, uploadReceipt.value?.itemId))) uploadReceipt.value = undefined;
 }, { flush: 'sync', deep: true });
 
 watch(createDialogOpen, open => { if (!open) { cancelAction(createRequest); createRequest = undefined; } }, { flush: 'sync' });
@@ -362,6 +384,7 @@ watch(versionHistoryVisible, open => {
   if (!open) {
     if (versionActionRequest && versionActionRequest === actionRequest) resolveConfirmation(false);
     historyRequest?.cancel(); cancelAction(versionActionRequest); cancelAction(contentRequest);
+    versionHistoryTotal.value = 0; versionHistoryPage.value = 1; historyProblem.value = undefined; deletedVersionIds.clear();
     versionHistory.value = []; versionHistoryItem.value = undefined; versionHistoryLoading.value = false;
   }
 }, { flush: 'sync' });
@@ -414,8 +437,16 @@ function onCategorySelected(node: CategoryTreeNode): void {
   void load();
 }
 
-function openShareDialog(item: HostDocumentItem): void {
-  if (!canCreateShare.value) return;
+function shareable(item: HostDocumentItem): boolean {
+  const key = item.id.toLowerCase();
+  const known = documentRevisions.get(key);
+  return isShareCandidate(item) && !unconfirmedStatuses.value.has(key)
+    && (!known || item.version > known.version || item.version === known.version && known.status === 1);
+}
+
+function openShareDialog(row: HostDocumentItem): void {
+  const item = findCurrentItem(row);
+  if (changing.value || !canCreateShare.value || !item || !shareable(item)) return;
   shareScope.invalidate();
   shareBatchTargets.value = [];
   shareTarget.value = item;
@@ -423,7 +454,7 @@ function openShareDialog(item: HostDocumentItem): void {
 }
 
 function openBatchShareDialog(): void {
-  if (!canCreateShare.value || selectedItems.value.length === 0) {
+  if (changing.value || !canCreateShare.value || selectedItems.value.length === 0 || !selectedItems.value.every(shareable)) {
     return;
   }
   const targets = [...selectedItems.value];
@@ -434,7 +465,7 @@ function openBatchShareDialog(): void {
 }
 
 function onTableSelectionChange(rows: HostDocumentItem[]): void {
-  selectedItems.value = rows;
+  selectedItems.value = rows.filter(shareable);
 }
 
 const DOCUMENT_SHARE_BATCH_HINT_KEY = 'documentShares.recentBatch';
@@ -483,6 +514,35 @@ function deletedRowIndex(index: number): number {
   return (deletedPage.value - 1) * deletedPageSize.value + index + 1;
 }
 
+// 已确认的上传和状态变更是本次授权范围内的修订下界，旧分页不能回退当前版本或重新开放归档前的操作。
+function acceptDocumentRows(rows: HostDocumentItem[]): void {
+  for (const row of rows) {
+    const known = documentRevisions.get(row.id.toLowerCase());
+    if (known && (row.version < known.version || row.version === known.version
+      && (row.status !== known.status || !sameDocumentVersion(row.currentVersion, known.currentVersion))))
+      throw new Error('client.invalid_document_status_change');
+  }
+  for (const row of rows) {
+    const key = row.id.toLowerCase();
+    unconfirmedStatuses.value.delete(key);
+    if (documentRevisions.has(key)) rememberRevision(row);
+    if (!shareable(row)) deselectDocument(row);
+  }
+  items.value = rows;
+}
+
+function rememberRevision(item: HostDocumentItem): void {
+  documentRevisions.set(item.id.toLowerCase(), { version: item.version, status: item.status,
+    currentVersion: item.currentVersion && { ...item.currentVersion } });
+}
+
+function deselectDocument(item: HostDocumentItem): void {
+  const selected = selectedItems.value.find(row => sameId(row.id, item.id));
+  if (!selected) return;
+  documentTable.value?.toggleRowSelection(selected, false);
+  selectedItems.value = selectedItems.value.filter(row => !sameId(row.id, item.id));
+}
+
 async function load(): Promise<void> {
   listRequest?.cancel(); const request = begin('document.host_documents.read'); if (!request) return; listRequest = request;
   loading.value = true;
@@ -494,7 +554,8 @@ async function load(): Promise<void> {
       documentType: appliedFilters.value.documentType === undefined ? undefined : Number(appliedFilters.value.documentType)
     }, request.signal);
     if (request.current()) {
-      items.value=pageResult.items; total.value=pageResult.total;
+      acceptDocumentRows(pageResult.items);
+      total.value = pageResult.total;
       const lastPage=Math.max(1,Math.ceil(pageResult.total/pageSize.value));
       if(page.value>lastPage) { page.value=lastPage; void load(); }
     }
@@ -597,33 +658,63 @@ async function create(): Promise<void> {
   }
 }
 
-function onVersionFileSelected(event: Event, itemId: string): void {
-  if (!canAddVersion.value || changing.value || !items.value.some(item => item.id === itemId)) return;
-  const input = event.target as HTMLInputElement;
-  versionFile.value = input.files?.[0] ?? null;
-  versionTargetId.value = itemId;
+function clearVersionSelection(): void {
+  if (versionSelection.value) versionSelection.value.input.value = '';
+  versionSelection.value = undefined;
 }
 
-async function uploadVersion(item: HostDocumentItem): Promise<void> {
-  if (
-    changing.value
-    || !canAddVersion.value
-    || !versionFile.value
-    || versionTargetId.value !== item.id
-    || !currentItem(item)
-  ) {
+function matchesSelection(item: HostDocumentItem): boolean {
+  const selected = versionSelection.value;
+  return !!selected && sameId(selected.itemId, item.id) && selected.revision === item.version && item.status !== 2;
+}
+
+function onVersionFileSelected(event: Event, itemId: string): void {
+  const input = event.target as HTMLInputElement;
+  const item = items.value.find(row => sameId(row.id, itemId));
+  if (!canAddVersion.value || changing.value || !item || item.status === 2) return;
+  const file = input.files?.[0];
+  if (versionSelection.value?.input !== input) clearVersionSelection();
+  if (!file || !file.size) {
+    input.value = '';
+    versionSelection.value = undefined;
+    if (file) showWarning(t('hostDocumentItems.emptyUpload'));
     return;
   }
-  const request = beginAction('document.host_documents.add_version'); if (!request) return;
+  uploadReceipt.value = undefined;
+  versionSelection.value = { itemId: item.id, revision: item.version, input, file, retry: false };
+}
+
+async function uploadVersion(row: HostDocumentItem): Promise<void> {
+  const selected = versionSelection.value;
+  const current = findCurrentItem(row);
+  if (changing.value || !canAddVersion.value || !selected || !current || !matchesSelection(current)) return;
+  const item = snapshotItem(current);
+  const request = beginAction('document.host_documents.add_version');
+  if (!request) return;
   try {
-    await uploadDocumentVersion(item.id, versionFile.value, request.signal);
+    const updated = await uploadDocumentVersion(item.id, selected.file, request.signal);
     if (!request.current()) return;
-    versionFile.value = null;
-    versionTargetId.value = undefined;
-    ElMessage.success(t('hostDocumentItems.versionSuccess'));
+    if (!matchesUploadedVersion(updated, item.id, selected.file, selected.retry) || updated.version <= item.version
+      || sameId(updated.appliedVersionId, item.currentVersion?.id)
+      || (sameId(updated.appliedVersionId, updated.currentVersion.id) && !sameId(updated.currentVersion.uploadedByUserId, session.currentUser?.id)))
+      throw new Error('client.invalid_document_upload_receipt');
+
+    if (versionSelection.value === selected) clearVersionSelection();
+    // 上传回执和当前指针不同是合法重放。先保存已确认结果，再刷新列表，避免刷新失败触发重复追加。
+    const observed = items.value.find(entry => sameId(entry.id, item.id));
+    const latest = observed && observed.version > updated.version ? observed : updated;
+    rememberRevision(latest);
+    if (observed) {
+      if (latest === updated) items.value = items.value.map(entry => sameId(entry.id, item.id) ? updated : entry);
+      uploadReceipt.value = { itemId: item.id, appliedVersionId: updated.appliedVersionId };
+    }
+    showSuccess(t(sameId(updated.appliedVersionId, latest.currentVersion?.id)
+      ? 'hostDocumentItems.versionSuccess' : 'hostDocumentItems.uploadRecovered'));
     await load();
-  } catch (error: unknown) {
-    if (request.current()) problem.value = toProblem(error, 'hostDocumentItems.operationFailed');
+  } catch (error) {
+    if (!request.current()) return;
+    if (versionSelection.value === selected) versionSelection.value = { ...selected, retry: true };
+    showProblem(error, t('hostDocumentItems.uploadUnconfirmed'));
   } finally {
     finishAction(request);
   }
@@ -739,7 +830,7 @@ async function downloadFile(itemId: string): Promise<void> {
   const request = beginAction('document.host_documents.download'); if (!request) return; contentRequest = request;
   try {
     const blob = await downloadDocumentContent(itemId, request.signal);
-    if (request.current()) openDocumentBlob(blob);
+    if (request.current()) openDocumentBlob(blob, undefined, 'download');
   } catch (error: unknown) {
     if (request.current()) problem.value = toProblem(error, 'hostDocumentItems.operationFailed');
   } finally {
@@ -800,16 +891,10 @@ async function submitOfficePreviewTask(item: HostDocumentItem): Promise<void> {
 async function openVersionHistory(row: HostDocumentItem): Promise<void> {
   const current = findCurrentItem(row);
   if (!canRead.value || changing.value || !current) return;
-  const item = snapshotItem(current);
-  historyRequest?.cancel(); const request = begin('document.host_documents.read'); if (!request) return; historyRequest = request;
-  versionHistoryPage.value=1; versionHistoryItem.value = item; versionHistoryVisible.value = true; versionHistoryLoading.value = true; versionHistory.value = [];
-  try {
-    const result = await listDocumentVersions(item.id, request.signal, versionHistoryPage.value, 20);
-    const values=result.items; versionHistoryTotal.value=result.total;
-    if (request.current() && versionHistoryVisible.value && sameId(versionHistoryItem.value?.id, item.id)) versionHistory.value = values;
-  } catch (error) {
-    if (request.current()) { versionHistoryVisible.value = false; problem.value = toProblem(error, 'hostDocumentItems.versionHistoryLoadFailed'); }
-  } finally { if (request.current()) versionHistoryLoading.value = false; request.finish(); }
+  versionHistoryVisible.value = false;
+  versionHistoryItem.value = snapshotItem(current);
+  versionHistoryVisible.value = true;
+  await loadVersionHistory(1);
 }
 
 function isCurrentVersion(item: HostDocumentItem, version: unknown): boolean {
@@ -826,34 +911,45 @@ async function deleteVersion(version: HostDocumentVersionResponse): Promise<void
 async function changeVersion(row: HostDocumentVersionResponse, kind: 'rollback' | 'delete'): Promise<void> {
   const openedItem = versionHistoryItem.value;
   const selectedVersion = versionHistory.value.find(value => sameId(value.id, row.id));
-  if (!openedItem || !selectedVersion || versionHistoryLoading.value || !versionHistoryVisible.value
+  if (!openedItem || !selectedVersion || !sameDocumentVersion(selectedVersion, row)
+    || (kind === 'rollback' && openedItem.status === 2)
+    || versionHistoryLoading.value || !versionHistoryVisible.value
     || !currentItem(openedItem) || isCurrentVersion(openedItem, selectedVersion)) return;
   const item = snapshotItem(openedItem), version = { ...selectedVersion };
   const request = beginAction(kind === 'rollback' ? 'document.host_documents.rollback_version' : 'document.host_documents.delete_version');
-  if (!request) return; versionActionRequest = request;
-  let writeConfirmed = false;
+  if (!request) return;
+  versionActionRequest = request;
   try {
     if (!await askConfirmation(t(kind === 'rollback' ? 'hostDocumentItems.rollbackVersion' : 'hostDocumentItems.deleteVersion'),
       t(kind === 'rollback' ? 'hostDocumentItems.confirmRollback' : 'hostDocumentItems.confirmDeleteVersion', { version: version.versionNumber }))) return;
     // 确认只属于打开时的文档、版本和权限代次，不能用于随后切换的抽屉。
     if (!request.current() || !versionHistoryVisible.value || !sameId(versionHistoryItem.value?.id, item.id)
-      || versionHistoryItem.value?.version !== item.version || !currentItem(item) || !versionHistory.value.some(value => sameId(value.id, version.id) && value.versionNumber === version.versionNumber)) return;
+      || versionHistoryItem.value?.version !== item.version || !currentItem(item) || !versionHistory.value.some(value => sameDocumentVersion(value, version))) return;
+    historyProblem.value = undefined;
     const updated = kind === 'rollback' ? await rollbackDocumentVersion(item.id, version.id, item.version, request.signal)
       : await deleteDocumentVersion(item.id, version.id, item.version, request.signal);
     if (!request.current()) return;
-    if (updated.id.toLowerCase() !== item.id.toLowerCase()) throw new Error('client.invalid_document_item_identity');
+    if (!matchesVersionChange(kind, updated, item.id, item.version, version.id)
+      || (kind === 'rollback' && !sameDocumentVersion(updated.currentVersion, version))
+      || (kind === 'delete' && updated.version === item.version + 1 && !sameDocumentVersion(updated.currentVersion, item.currentVersion)))
+      throw new Error('client.invalid_document_item_identity');
     listRequest?.cancel(); loading.value = false;
+    rememberRevision(updated);
     versionHistoryItem.value = snapshotItem(updated);
     const index = items.value.findIndex(entry => sameId(entry.id, item.id)); if (index >= 0) items.value[index] = updated;
-    if (kind === 'delete') versionHistory.value = versionHistory.value.filter(value => !sameId(value.id, version.id));
-    // 写入已确认与历史补读分别反馈，补读失败不能把成功的写入重新描述成失败。
-    writeConfirmed = true;
+    if (kind === 'delete') {
+      deletedVersionIds.add(version.id.toLowerCase());
+      versionHistory.value = versionHistory.value.filter(value => !sameId(value.id, version.id));
+      versionHistoryTotal.value = Math.max(0, versionHistoryTotal.value - 1);
+      versionHistoryPage.value = Math.min(versionHistoryPage.value, lastHistoryPage(versionHistoryTotal.value));
+    }
+    // 已确认写入与刷新分开处理，刷新失败只重试读取。
     ElMessage.success(t(kind === 'rollback' ? 'hostDocumentItems.rollbackSuccess' : 'hostDocumentItems.deleteVersionSuccess'));
-    const result = await listDocumentVersions(item.id, request.signal, versionHistoryPage.value, 20);
-    const values=result.items; versionHistoryTotal.value=result.total;
-    if (!request.current()) return; versionHistory.value = values;
+    await readVersionHistory(versionHistoryPage.value);
   } catch (error) {
-    if (request.current() && error !== 'cancel' && error !== 'close') problem.value = toProblem(error, writeConfirmed ? 'hostDocumentItems.versionHistoryLoadFailed' : 'hostDocumentItems.operationFailed');
+    if (request.current() && error !== 'cancel' && error !== 'close') {
+      historyProblem.value = toProblem(error, 'hostDocumentItems.operationFailed');
+    }
   } finally { finishAction(request); }
 }
 
@@ -874,20 +970,101 @@ function toProblem(
 }
 onMounted(() => { window.addEventListener('resize', syncViewport); void getDocumentPreviewCapabilities().then(value => { previewCapability.value=value; }).catch(() => { previewCapability.value=undefined; }); });
 onBeforeUnmount(() => window.removeEventListener('resize',syncViewport));
-async function transitionStatus(row: HostDocumentItem, action: 'publish' | 'archive' | 'unarchive'): Promise<void> {
-  const item=findCurrentItem(row); if(!item) return;
-  const request=beginAction('document.host_documents.'+action); if(!request) return;
-  try { await changeDocumentStatus(item,action,request.signal); if(request.current()) await load(); }
-  catch(error) { if(request.current()) problem.value=toProblem(error); }
-  finally { finishAction(request); }
+function allowsStatusChange(item: HostDocumentItem, action: DocumentStatusAction): boolean {
+  return allowed('document.host_documents.' + action) && canChangeDocumentStatus(item, action)
+    && !unconfirmedStatuses.value.has(item.id.toLowerCase());
 }
-async function loadVersionHistory(): Promise<void> {
-  const item=versionHistoryItem.value; if(!item || !versionHistoryVisible.value || !currentItem(item)) return;
-  historyRequest?.cancel(); const request=begin('document.host_documents.read'); if(!request) return; historyRequest=request;
-  versionHistoryLoading.value=true;
-  try { const result=await listDocumentVersions(item.id,request.signal,versionHistoryPage.value,20); if(request.current()) { versionHistory.value=result.items; versionHistoryTotal.value=result.total; } }
-  catch(error) { if(request.current()) problem.value=toProblem(error); }
-  finally { if(request.current()) versionHistoryLoading.value=false; request.finish(); }
+
+async function transitionStatus(row: HostDocumentItem, action: DocumentStatusAction): Promise<void> {
+  const current = findCurrentItem(row);
+  if (!current || !allowsStatusChange(current, action) || loading.value) return;
+  const item = snapshotItem(current);
+  const request = beginAction('document.host_documents.' + action);
+  if (!request) return;
+  try {
+    if (action === 'archive' && !await askConfirmation(t('hostDocumentItems.archive'),
+      t('hostDocumentItems.confirmArchive', { title: item.title, number: item.documentNo }), t('hostDocumentItems.archive'))) return;
+    const confirmed = findCurrentItem(item);
+    if (!request.current() || !confirmed || !allowsStatusChange(confirmed, action)
+      || !sameDocumentVersion(confirmed.currentVersion, item.currentVersion)) return;
+    const updated = await changeDocumentStatus(item, action, request.signal);
+    if (!request.current()) return;
+    if (!matchesDocumentStatusChange(item, action, updated)) throw new Error('client.invalid_document_status_change');
+
+    // 写入已确认，先更新本地行或移出原状态筛选，再独立刷新目录。更高修订可能来自其他操作者。
+    const index = items.value.findIndex(entry => sameId(entry.id, item.id));
+    const observed = items.value[index];
+    const latest = observed && observed.version > updated.version ? observed : updated;
+    rememberRevision(latest);
+    if (!shareable(latest)) deselectDocument(latest);
+    if (observed && latest === updated) {
+      const filter = appliedFilters.value.status;
+      if (filter !== undefined && Number(filter) !== latest.status) {
+        items.value = items.value.filter(entry => !sameId(entry.id, item.id));
+        total.value = Math.max(0, total.value - 1);
+      } else {
+        items.value = items.value.map(entry => sameId(entry.id, item.id) ? updated : entry);
+      }
+    }
+    showSuccess(t('hostDocumentItems.statusChanged', { title: latest.title, status: statusLabel(latest.status) }));
+    await load();
+  } catch (error) {
+    if (!request.current()) return;
+    // 回执丢失后只读核对，不能再次派发原写入。
+    unconfirmedStatuses.value.add(item.id.toLowerCase());
+    deselectDocument(item);
+    showProblem(error, t('hostDocumentItems.statusUnconfirmed'));
+    await load();
+  } finally {
+    finishAction(request);
+  }
+}
+const lastHistoryPage = (count: number) => Math.max(1, Math.ceil(count / historyPageSize));
+
+async function loadVersionHistory(page = versionHistoryPage.value): Promise<void> {
+  if (changing.value || !Number.isSafeInteger(page) || page < 1 || page > lastHistoryPage(versionHistoryTotal.value)) return;
+  await readVersionHistory(page);
+}
+
+async function readVersionHistory(page: number): Promise<void> {
+  const item = versionHistoryItem.value;
+  if (!item || !versionHistoryVisible.value || !currentItem(item)) return;
+  historyRequest?.cancel();
+  const request = begin('document.host_documents.read');
+  if (!request) return;
+  historyRequest = request;
+  versionHistoryPage.value = page;
+  versionHistory.value = [];
+  historyProblem.value = undefined;
+  versionHistoryLoading.value = true;
+  const owned = () => request.current() && versionHistoryVisible.value && versionHistoryItem.value === item && currentItem(item);
+  try {
+    // 保留策略可能在翻页期间清理末页。仅回退一次，避免连续变动导致循环请求。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await listDocumentVersions(item.id, request.signal, page, historyPageSize);
+      if (!owned()) return;
+      if (result.page !== page || result.pageSize !== historyPageSize
+        || result.items.some(row => deletedVersionIds.has(row.id.toLowerCase())
+          || isCurrentVersion(item, row) && !sameDocumentVersion(item.currentVersion, row)))
+        throw new Error('client.invalid_document_version_list');
+      const last = lastHistoryPage(result.total);
+      if (page > last) {
+        if (attempt > 0) throw new Error('client.invalid_document_version_list');
+        page = last;
+        versionHistoryPage.value = page;
+        versionHistoryTotal.value = result.total;
+        continue;
+      }
+      versionHistory.value = result.items;
+      versionHistoryTotal.value = result.total;
+      return;
+    }
+  } catch (error) {
+    if (owned()) historyProblem.value = toProblem(error, 'hostDocumentItems.versionHistoryLoadFailed');
+  } finally {
+    if (owned()) versionHistoryLoading.value = false;
+    request.finish();
+  }
 }
 
 </script>
@@ -993,6 +1170,7 @@ async function loadVersionHistory(): Promise<void> {
 
         <div class="art-table" :class="{ 'is-empty': pagedItems.length === 0 }">
           <el-table
+            ref="documentTable"
             v-loading="loading"
             :data="pagedItems"
             row-key="id"
@@ -1008,6 +1186,7 @@ async function loadVersionHistory(): Promise<void> {
             <el-table-column
               v-if="canCreateShare"
               type="selection"
+              :selectable="shareable"
               width="48"
               reserve-selection
             />
@@ -1056,10 +1235,21 @@ async function loadVersionHistory(): Promise<void> {
                   <div v-if="canAddVersion && row.status !== 2" class="host-document-items-view__version-input">
                     <label>
                       <span class="art-sr-heading">{{ t('hostDocumentItems.chooseVersionFile') }}</span>
-                      <input :disabled="changing" type="file" data-testid="host-document-item-version-file" @change="onVersionFileSelected($event, row.id)" />
+                      <input :disabled="changing" type="file" data-testid="host-document-item-version-file"
+                        :aria-label="t('hostDocumentItems.chooseVersionFile') + ' · ' + row.title"
+                        @change="onVersionFileSelected($event, row.id)" />
                     </label>
-                    <el-button size="small" data-testid="host-document-item-upload-version" :disabled="changing || !versionFile || versionTargetId !== row.id" @click="uploadVersion(row as HostDocumentItem)">{{ t('hostDocumentItems.uploadVersion') }}</el-button>
+                    <el-button size="small" data-testid="host-document-item-upload-version" :disabled="changing || !matchesSelection(row as HostDocumentItem)"
+                      @click="uploadVersion(row as HostDocumentItem)">
+                      {{ t(versionSelection?.retry && matchesSelection(row as HostDocumentItem) ? 'hostDocumentItems.retryUpload' : 'hostDocumentItems.uploadVersion') }}
+                    </el-button>
                   </div>
+                  <p v-if="uploadReceipt && sameId(row.id, uploadReceipt.itemId)" class="host-document-history-target" data-testid="host-document-upload-receipt" role="status">
+                    {{ t('hostDocumentItems.uploadReceipt', { title: row.title }) }} <code translate="no">{{ uploadReceipt.appliedVersionId }}</code>
+                    <span v-if="row.currentVersion && !sameId(row.currentVersion.id, uploadReceipt.appliedVersionId)">
+                      {{ t('hostDocumentItems.uploadNotCurrent', { version: row.currentVersion.versionNumber }) }}
+                    </span>
+                  </p>
               </template>
             </el-table-column>
             <el-table-column :label="t('users.columnActions')" :width="compactLayout ? 92 : ART_TABLE_ACTION_COLUMN_WIDTH" fixed="right" align="center">
@@ -1067,13 +1257,13 @@ async function loadVersionHistory(): Promise<void> {
                 <ArtTableActionGroup :max-visible="compactLayout ? 1 : 4">
                   <ArtTableActionButton :disabled="changing" v-if="canUpdate && row.status !== 2" type="edit" :title="t('hostDocumentItems.edit')" test-id="host-document-item-edit" @click="startEdit(row as HostDocumentItem)" />
                   <ArtTableActionButton :disabled="changing" v-if="canRead && row.currentVersion" type="view" :title="t('hostDocumentItems.preview')" test-id="host-document-item-preview" @click="previewFile(row as HostDocumentItem)" />
-                  <ArtTableActionButton :disabled="changing" v-if="row.status === 0 && row.currentVersion && session.can('document.host_documents.publish')" type="add" :title="t('hostDocumentItems.publish')" test-id="host-document-item-publish" @click="transitionStatus(row as HostDocumentItem, 'publish')" />
-                  <ArtTableActionButton :disabled="changing" v-if="row.status === 1 && session.can('document.host_documents.archive')" type="view" :title="t('hostDocumentItems.archive')" test-id="host-document-item-archive" @click="transitionStatus(row as HostDocumentItem, 'archive')" />
-                  <ArtTableActionButton :disabled="changing" v-if="row.status === 2 && session.can('document.host_documents.unarchive')" type="edit" :title="t('hostDocumentItems.unarchive')" test-id="host-document-item-unarchive" @click="transitionStatus(row as HostDocumentItem, 'unarchive')" />
+                  <ArtTableActionButton :disabled="changing || loading" v-if="allowsStatusChange(row as HostDocumentItem, 'publish')" type="add" :title="t('hostDocumentItems.publish')" test-id="host-document-item-publish" @click="transitionStatus(row as HostDocumentItem, 'publish')" />
+                  <ArtTableActionButton :disabled="changing || loading" v-if="allowsStatusChange(row as HostDocumentItem, 'archive')" type="view" :title="t('hostDocumentItems.archive')" test-id="host-document-item-archive" @click="transitionStatus(row as HostDocumentItem, 'archive')" />
+                  <ArtTableActionButton :disabled="changing || loading" v-if="allowsStatusChange(row as HostDocumentItem, 'unarchive')" type="edit" :title="t('hostDocumentItems.unarchive')" test-id="host-document-item-unarchive" @click="transitionStatus(row as HostDocumentItem, 'unarchive')" />
                   <ArtTableActionButton :disabled="changing" v-if="canRead" type="view" :title="t('hostDocumentItems.versionHistory')" test-id="host-document-item-version-history" @click="openVersionHistory(row as HostDocumentItem)" />
                   <ArtTableActionButton :disabled="changing" v-if="canDownload && row.currentVersion" type="view" :title="t('hostDocumentItems.download')" test-id="host-document-item-download" @click="downloadFile(row.id)" />
                   <ArtTableActionButton :disabled="changing" v-if="canCreatePreviewTask && canSubmitOfficePreview(row as HostDocumentItem)" type="view" :title="t('hostDocumentItems.submitOfficePreview')" test-id="host-document-item-create-preview-task" @click="submitOfficePreviewTask(row as HostDocumentItem)" />
-                  <ArtTableActionButton :disabled="changing" v-if="canCreateShare && row.status === 1" type="add" :title="t('hostDocumentItems.share')" test-id="host-document-item-share" @click="openShareDialog(row as HostDocumentItem)" />
+                  <ArtTableActionButton :disabled="changing" v-if="canCreateShare && shareable(row as HostDocumentItem)" type="add" :title="t('hostDocumentItems.share')" test-id="host-document-item-share" @click="openShareDialog(row as HostDocumentItem)" />
 
                   <ArtTableActionButton :disabled="changing" v-if="canDelete" type="delete" :title="t('hostDocumentItems.delete')" test-id="host-document-item-delete" @click="remove(row as HostDocumentItem)" />
                 </ArtTableActionGroup>
@@ -1155,8 +1345,9 @@ async function loadVersionHistory(): Promise<void> {
       </div>
     </div>
 
-    <ElDialog v-if="confirmation" :key="confirmation.token" :model-value="true" :title="confirmation.title" width="460px" :close-on-click-modal="false"
+    <ElDialog v-if="confirmation" :key="confirmation.token" :model-value="true" :title="confirmation.title" :width="compactLayout ? '94%' : '460px'" :close-on-click-modal="false"
       v-on="{ 'update:modelValue': confirmation.update }">
+      <p v-if="versionHistoryVisible && versionHistoryItem" class="host-document-history-target" translate="no">{{ versionHistoryItem.title }} · {{ versionHistoryItem.documentNo }}</p>
       <p data-testid="host-document-confirm-message">{{ confirmation?.message }}</p>
       <template #footer>
         <ElButton data-testid="host-document-confirm-dismiss" v-on="{ click: confirmation.dismiss }">{{ t('common.cancel') }}</ElButton>
@@ -1279,16 +1470,21 @@ async function loadVersionHistory(): Promise<void> {
     <el-drawer
       v-model="versionHistoryVisible"
       :title="t('hostDocumentItems.versionHistoryTitle')"
-      size="520px"
+      :size="compactLayout ? '100%' : '620px'"
       data-testid="host-document-item-version-drawer"
     >
+      <p v-if="versionHistoryItem" class="host-document-history-target" translate="no">{{ versionHistoryItem.title }} · {{ versionHistoryItem.documentNo }}</p>
+      <div v-if="historyProblem" class="art-inline-alert" role="alert" data-testid="host-document-history-error">
+        <span>{{ historyProblem.title }}</span>
+        <ElButton data-testid="host-document-history-refresh" :disabled="changing || versionHistoryLoading" @click="loadVersionHistory()">{{ t('common.refresh') }}</ElButton>
+      </div>
       <el-table
         v-loading="versionHistoryLoading"
         :data="versionHistory"
         size="small"
         class="art-crud-data-table"
       >
-        <el-table-column :label="t('hostDocumentItems.versionLabel')" width="100" align="center">
+        <el-table-column :label="t('hostDocumentItems.versionLabel')" :width="compactLayout ? 85 : 100" align="center">
           <template #default="{ row }">
             <span translate="no">{{ row.versionNumber }}</span>
             <el-tag
@@ -1301,71 +1497,80 @@ async function loadVersionHistory(): Promise<void> {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('hostDocumentItems.changeDescription')" min-width="160">
+        <el-table-column :label="t('hostDocumentItems.changeDescription')" :min-width="compactLayout ? 96 : 160">
           <template #default="{ row }">
             <span translate="no">{{ row.changeDescription ?? '—' }}</span>
           </template>
         </el-table-column>
         <!-- @vue-generic {HostDocumentVersionResponse} -->
-          <el-table-column :label="t('users.columnActions')" width="280" align="center">
+        <el-table-column :label="t('users.columnActions')" :width="compactLayout ? 108 : 280" align="center">
           <template #default="{ row }">
-            <PermissionGate code="document.host_documents.read">
-              <el-button
-                plain
-                size="small"
-                data-testid="host-document-item-version-preview"
-                :disabled="changing || !versionHistoryItem"
-                @click="versionHistoryItem && previewFile(versionHistoryItem, row.id)"
-              >
-                {{ t('hostDocumentItems.preview') }}
-              </el-button>
-            </PermissionGate>
-            <PermissionGate code="document.host_documents.rollback_version">
-              <el-button
-                v-if="versionHistoryItem && versionHistoryItem.status !== 2 && !isCurrentVersion(versionHistoryItem, row)"
-                plain
-                size="small"
-                type="warning"
-                data-testid="host-document-item-version-rollback"
-                :disabled="changing"
-                @click="rollbackVersion(row)"
-              >
-                {{ t('hostDocumentItems.rollbackVersion') }}
-              </el-button>
-            </PermissionGate>
-            <PermissionGate code="document.host_documents.delete_version">
-              <el-button
-                v-if="versionHistoryItem && !isCurrentVersion(versionHistoryItem, row)"
-                plain
-                size="small"
-                type="danger"
-                data-testid="host-document-item-version-delete"
-                :disabled="changing"
-                @click="deleteVersion(row)"
-              >
-                {{ t('hostDocumentItems.deleteVersion') }}
-              </el-button>
-            </PermissionGate>
+            <div class="host-document-history-actions">
+              <PermissionGate code="document.host_documents.read">
+                <el-button
+                  plain
+                  size="small"
+                  data-testid="host-document-item-version-preview"
+                  :disabled="changing || !versionHistoryItem"
+                  @click="versionHistoryItem && previewFile(versionHistoryItem, row.id)"
+                >
+                  {{ t('hostDocumentItems.preview') }}
+                </el-button>
+              </PermissionGate>
+              <PermissionGate code="document.host_documents.rollback_version">
+                <el-button
+                  v-if="versionHistoryItem && versionHistoryItem.status !== 2 && !isCurrentVersion(versionHistoryItem, row)"
+                  plain
+                  size="small"
+                  type="warning"
+                  data-testid="host-document-item-version-rollback"
+                  :disabled="changing"
+                  @click="rollbackVersion(row)"
+                >
+                  {{ t('hostDocumentItems.rollbackVersion') }}
+                </el-button>
+              </PermissionGate>
+              <PermissionGate code="document.host_documents.delete_version">
+                <el-button
+                  v-if="versionHistoryItem && !isCurrentVersion(versionHistoryItem, row)"
+                  plain
+                  size="small"
+                  type="danger"
+                  data-testid="host-document-item-version-delete"
+                  :disabled="changing"
+                  @click="deleteVersion(row)"
+                >
+                  {{ t('hostDocumentItems.deleteVersion') }}
+                </el-button>
+              </PermissionGate>
+            </div>
           </template>
         </el-table-column>
       </el-table>
-      <ElPagination v-model:current-page="versionHistoryPage" :total="versionHistoryTotal" :page-size="20"
-        layout="prev, pager, next, total" @current-change="loadVersionHistory" />
+      <ElPagination :current-page="versionHistoryPage" :total="versionHistoryTotal" :page-size="historyPageSize"
+        :disabled="changing || versionHistoryLoading" data-testid="host-document-history-pagination"
+        :layout="compactLayout ? 'prev, pager, next' : 'prev, pager, next, total'" :pager-count="5"
+        @update:current-page="loadVersionHistory" />
 
     </el-drawer>
 
     <DocumentShareCreateDialog
       v-if="canCreateShare"
       v-model:open="shareDialogOpen"
+      parent-read-permission="document.host_documents.read"
       :preset-document="shareTarget"
-      :preset-documents="shareBatchTargets.length > 1 ? shareBatchTargets : null"
+      :preset-documents="shareBatchTargets.length ? shareBatchTargets : null"
       @created="onShareCreated"
       @batch-created="onShareBatchCreated"
+      @view-shares="viewCreatedShares"
     />
   </section>
 </template>
 
 <style scoped>
+.host-document-history-target { overflow-wrap: anywhere; }
+.host-document-history-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.host-document-history-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .host-document-items-view {
   flex: 1;
   min-height: 0;

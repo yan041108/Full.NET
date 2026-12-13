@@ -32,6 +32,7 @@ const downloadProblem = ref<FullNetProblemDetails>();
 const previewTask = ref<HostDocumentPreviewTaskResponse>(), previewCreationUnknown = ref(false), owner = ref(0);
 const recoveryConfirmation = ref<{ token: number; confirm: () => void; update: (open: boolean) => void }>(); let recoverySequence = 0;
 const passwordRequired = ref(false);
+const previewText = ref<string>();
 const { url: previewUrl, load: loadPreview, clear: clearPreview } = useBlobPreview();
 
 const shareCode = computed(() => typeof route.params.shareCode === 'string' ? route.params.shareCode.trim() : '');
@@ -75,6 +76,7 @@ const controls = computed(() => {
 
 // 分享码、密码及所有异步步骤由同一请求快照拥有，路由切换和卸载同步失效。
 function resetAccess(): void {
+  previewText.value = undefined;
   activeRequest?.controller.abort(); downloadController?.abort(); contentController?.abort(); activeRequest = undefined; contentController = undefined;
   downloadController = undefined;
   clearPreview(); access.value = undefined; problem.value = undefined; contentProblem.value = undefined; downloadProblem.value = undefined;
@@ -160,13 +162,22 @@ function contentError(error: unknown): FullNetProblemDetails {
 
 async function loadContent(request: ShareRequest, document: HostDocumentShareAccessResponse) {
   if (!current(request) || contentLoading.value || downloading.value || documentKey(document) !== documentKey(access.value)) return;
+  previewText.value = undefined;
   contentController?.abort(); clearPreview(); const controller = new AbortController(); contentController = controller;
   const abort = () => controller.abort(); request.controller.signal.addEventListener('abort', abort, { once: true });
   const owned = () => current(request) && contentController === controller && !controller.signal.aborted && documentKey(document) === documentKey(access.value);
   owner.value++; recoveryConfirmation.value = undefined;
   contentLoading.value = true; contentProblem.value = undefined;
   try {
-    if (canInlinePreview.value) {
+    if (mimeType.value.startsWith('text/')) {
+      // 文本由 Vue 按原文显示，避免把内容作为独立网页加载。
+      const blob = await loadDocumentShareContentByCode(request.code, {
+        previewGrant: document.previewGrant, requestKey: request.requestKey, accessTypeKey: 'preview'
+      }, controller.signal);
+      if (!owned()) return;
+      const text = await blob.text();
+      if (owned()) previewText.value = text;
+    } else if (canInlinePreview.value) {
       await loadPreview(async () => {
         const blob = await loadDocumentShareContentByCode(request.code, { previewGrant: document.previewGrant,
           requestKey: request.requestKey, accessTypeKey: 'preview' }, controller.signal);
@@ -197,7 +208,7 @@ async function downloadContent() {
     const blob = await loadDocumentShareContentByCode(request.code, { previewGrant: document.previewGrant,
       requestKey: crypto.randomUUID(), accessTypeKey: 'download' }, controller.signal);
     // 下载器即使忽略取消返回Blob，也不能在离页后打开旧内容。
-    if (current(request) && !controller.signal.aborted && documentKey(document) === documentKey(access.value)) openDocumentBlob(blob, document.fileName ?? undefined);
+    if (current(request) && !controller.signal.aborted && documentKey(document) === documentKey(access.value)) openDocumentBlob(blob, document.fileName ?? undefined, 'download');
   } catch (error) {
     if (current(request) && !controller.signal.aborted) downloadProblem.value = contentError(error);
   } finally {
@@ -266,7 +277,7 @@ onBeforeUnmount(() => { active = false; resetAccess(); accessIntent = undefined;
       <el-alert
         v-if="problem"
         type="error"
-        :title="problem.title ?? t('documentPublicShare.accessDenied')"
+        :title="problem.code === 'document.host_share.access_denied' ? t('documentPublicShare.accessDenied') : problem.title ?? t('documentPublicShare.accessDenied')"
         :description="problem.detail ?? problem.code"
         show-icon
         class="art-page-alert"
@@ -321,8 +332,9 @@ onBeforeUnmount(() => { active = false; resetAccess(); accessIntent = undefined;
           class="art-page-alert"
         />
 
+        <pre v-if="previewText !== undefined" class="document-public-share-view__text" data-testid="document-public-share-text" translate="no">{{ previewText }}</pre>
         <div
-          v-if="previewUrl && (canInlinePreview || needsOfficePreview)"
+          v-else-if="previewUrl && (canInlinePreview || needsOfficePreview)"
           class="document-public-share-view__preview"
         >
           <img v-if="isImage" :src="previewUrl" :alt="access.title" class="document-public-share-view__image" />
@@ -387,6 +399,17 @@ onBeforeUnmount(() => { active = false; resetAccess(); accessIntent = undefined;
   display: flex;
   justify-content: center;
   width: 100%;
+}
+
+.document-public-share-view__text {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  text-align: start;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
 }
 
 .document-public-share-view__image {

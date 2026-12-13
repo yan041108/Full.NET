@@ -3,6 +3,11 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import MyTaskSourcePanel from './MyTaskSourcePanel.vue';
 import { useSessionStore } from '../auth/session';
+import { ElButton } from 'element-plus';
+import { showSuccess } from '../feedback/fullNetMessage';
+import { importTask } from '../test/task-lifecycle-fixtures';
+import { exportTask } from '../test/data-output-fixtures';
+vi.mock('../feedback/fullNetMessage', () => ({ showProblem: vi.fn(), showSuccess: vi.fn() }));
 const api = vi.hoisted(() => ({ listMyImportTasks: vi.fn(), listMyReportingTasks: vi.fn(), listMyAgentRuns: vi.fn(), push: vi.fn(),
   getImportExportTask: vi.fn(), executeImportExportTask: vi.fn(), resumeImportExportTask: vi.fn(), retryImportExportTask: vi.fn(),
   downloadImportExportTaskErrorReceipt: vi.fn(), getReportingExportTask: vi.fn(), downloadReportingExportTask: vi.fn() }));
@@ -11,19 +16,74 @@ vi.mock('../api/import-export-tasks', () => api);
 vi.mock('../api/reporting-export-tasks', () => api);
 vi.mock('vue-router', async importOriginal => ({ ...await importOriginal<typeof import('vue-router')>(), useRouter: () => ({ push: api.push }) }));
 const wrappers: VueWrapper[] = [];
-const imported = (statusKey = 'preview_succeeded') => ({ id: 'i', requestedByUserId: 'user', tenantId: 'tenant', sourceFileName: 'Orders.xlsx',
+const imported = (statusKey = 'preview_succeeded') => ({ ...importTask, id: 'i', requestedByUserId: 'user', tenantId: 'tenant', sourceFileName: 'Orders.xlsx',
   schemaKey: 'orders', statusKey, validRowCount: 2, processedRowCount: 0 });
-const reported = (statusKey = 'succeeded') => ({ id: 'r', requestedByUserId: 'user', definitionName: 'Report', statusKey });
+const reported = (statusKey = 'succeeded') => ({ ...exportTask, id: 'r', requestedByUserId: 'user', definitionName: 'Report', statusKey });
 const page = (items: unknown[] = [], nextCursor: string | null = null) => ({ items, nextCursor, hasMore: nextCursor !== null });
 function render(source: 'imports' | 'reports' | 'agents' = 'imports', permissions = ['platform.my_tasks.read', 'import_export.import_tasks.read', 'import_export.import_tasks.execute', 'reporting.export_tasks.read', 'reporting.export_tasks.download']) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
   session.state = 'authenticated';
-  session.currentUser = { id: 'user', tenantId: 'tenant', sessionId: 'session', permissions } as NonNullable<typeof session.currentUser>;
+  session.currentUser = { id: 'user', tenantId: 'tenant', scope: 'tenant:tenant', sessionId: 'session', permissions } as NonNullable<typeof session.currentUser>;
   const wrapper = mount(MyTaskSourcePanel, { props: { source }, global: { plugins: [pinia] } }); wrappers.push(wrapper); return { wrapper, session };
 }
 beforeEach(() => { vi.resetAllMocks(); api.listMyImportTasks.mockResolvedValue(page()); api.listMyReportingTasks.mockResolvedValue(page()); api.listMyAgentRuns.mockResolvedValue(page()); });
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.restoreAllMocks(); vi.useRealTimers(); });
 describe('来源独立任务面板', () => {
+  it.each(['execute', 'resume', 'retry'] as const)('%s 核对原任务并验证回执，未确认时列表刷新不解锁，显式核对不写入', async action => {
+    const status = action === 'execute' ? 'preview_succeeded' : action === 'resume' ? 'execution_partial' : 'execution_failed';
+    const task = { ...imported(status), columnMappings: [{ targetColumn: 'code', sourceHeader: '编号' }] };
+    const operation = action === 'execute' ? api.executeImportExportTask : action === 'resume' ? api.resumeImportExportTask : api.retryImportExportTask;
+    api.listMyImportTasks.mockResolvedValue(page([task])); api.getImportExportTask.mockResolvedValue(task);
+    const { wrapper } = render(); await flushPromises();
+    const click = async (name: string) => { await wrapper.get(`[data-testid="my-tasks-${name}"]`).trigger('click'); await flushPromises(); };
+    operation.mockResolvedValueOnce({ ...task, version: 2, statusKey: 'queued', columnMappings: null });
+    await click(action);
+    expect(showSuccess).not.toHaveBeenCalled(); expect(wrapper.text()).toContain('导入操作结果未确认');
+    await click('refresh'); expect(wrapper.find(`[data-testid="my-tasks-${action}"]`).exists()).toBe(false);
+    api.getImportExportTask.mockResolvedValueOnce({ ...task, sourceFileId: 'other' });
+    await click('review'); expect(wrapper.find('[data-testid="my-tasks-review"]').exists()).toBe(true);
+    await click('review'); expect(operation).toHaveBeenCalledTimes(1);
+    operation.mockResolvedValueOnce({ ...task, version: 2, statusKey: 'queued' });
+    api.listMyImportTasks.mockResolvedValue(page([{ ...task, version: 2, statusKey: 'queued' }]));
+    await click(action); expect(operation).toHaveBeenCalledTimes(2); expect(showSuccess).toHaveBeenCalledTimes(1);
+  });
+  it.each([{ version: 2 }, { worksheetKey: 'other' }, { sourceFileId: 'different' }, { sourceRetention: { stateKey: 'expired' } }])(
+    '操作前拒绝变化的来源 %j', async changed => {
+      api.listMyImportTasks.mockResolvedValue(page([imported()])); api.getImportExportTask.mockResolvedValue({ ...imported(), ...changed });
+      const { wrapper } = render(); await flushPromises();
+      await wrapper.get('[data-testid="my-tasks-execute"]').trigger('click'); await flushPromises();
+      expect(api.executeImportExportTask).not.toHaveBeenCalled();
+    });
+  it('只读本人在来源清理后仍可取错误回执，浏览器触发失败也释放对象地址', async () => {
+    const task = { ...imported('execution_failed'), hasErrorReceipt: true, sourceRetention: { stateKey: 'released' } };
+    api.listMyImportTasks.mockResolvedValue(page([task])); api.getImportExportTask.mockResolvedValue(task);
+    api.downloadImportExportTaskErrorReceipt.mockResolvedValue(new Blob(['receipt']));
+    const { wrapper } = render('imports', ['platform.my_tasks.read', 'import_export.import_tasks.read']); await flushPromises();
+    expect(wrapper.find('[data-testid="my-tasks-retry"]').exists()).toBe(false);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:errors');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { throw new Error('blocked'); });
+    await wrapper.get('[data-testid="my-tasks-errors"]').trigger('click'); await flushPromises();
+    expect(api.downloadImportExportTaskErrorReceipt).toHaveBeenCalledExactlyOnceWith('i', expect.any(AbortSignal));
+    expect(revoke).toHaveBeenCalledWith('blob:errors');
+  });
+  it('翻页后旧行回调失效，作用域不一致清空当前摘要', async () => {
+    api.listMyImportTasks.mockResolvedValueOnce(page([imported()], 'next')).mockResolvedValue(page([imported()]));
+    const { wrapper, session } = render(); await flushPromises();
+    const old = wrapper.findAllComponents(ElButton).find(item => item.attributes('data-testid') === 'my-tasks-execute')!.vm.$.vnode.props!.onClick;
+    await wrapper.get('[data-testid="my-tasks-next"]').trigger('click'); await flushPromises();
+    old(); await flushPromises(); expect(api.getImportExportTask).not.toHaveBeenCalled();
+    session.currentUser!.scope = 'host'; await flushPromises();
+    expect(wrapper.text()).not.toContain('Orders.xlsx'); expect(api.listMyImportTasks).toHaveBeenCalledTimes(2);
+  });
+  it('已释放报表或其他定义的详情不触发下载', async () => {
+    api.listMyReportingTasks.mockResolvedValue(page([reported()]));
+    api.getReportingExportTask.mockResolvedValueOnce({ ...reported(), outputAvailabilityKey: 'released' })
+      .mockResolvedValueOnce({ ...reported(), definitionId: 'other' });
+    const { wrapper } = render('reports'); await flushPromises();
+    for (let i = 0; i < 2; i++) { await wrapper.get('[data-testid="my-tasks-download"]').trigger('click'); await flushPromises(); }
+    expect(api.downloadReportingExportTask).not.toHaveBeenCalled();
+  });
   it('AI 等待态只链接原详情，撤权取消独立读取并清空摘要', async () => {
     api.listMyAgentRuns.mockResolvedValue(page([{ id: 'run', definitionKey: 'rename-workflow', statusKey: 'awaiting_approval' }]));
     const { wrapper, session } = render('agents', ['platform.my_tasks.read', 'ai.agent_runs.read', 'import_export.import_tasks.execute']);

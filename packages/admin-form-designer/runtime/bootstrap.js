@@ -12,3 +12,4 @@ const assets = new URL('/vform3/', location.href).href;
 policy.content = `connect-src ${assets}; script-src ${assets} 'unsafe-eval' 'unsafe-inline'; img-src ${assets} data: blob:; font-src ${assets} data:; frame-src 'none'; form-action 'none'`;
 document.head.append(policy);
 import('./main.js');
+import './rich-editor.css';

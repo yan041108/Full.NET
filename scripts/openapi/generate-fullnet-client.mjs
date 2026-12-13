@@ -366,6 +366,13 @@ function renderPath(operation) {
   const lines = ['  const query = new URLSearchParams();'];
   for (const parameter of queryParameters) {
     const access = `parameters.${typescriptProperty(parameter.name)}`;
+    // OpenAPI form 数组默认逐项发送同名键，ASP.NET Core 依此绑定 Guid[]。
+    if (parameter.schema.type === 'array' && parameter.explodedForm) {
+      lines.push(`  for (const item of ${access}${parameter.required ? '' : ' ?? []'}) {`);
+      lines.push(`    query.append('${parameter.name}', String(item));`);
+      lines.push('  }');
+      continue;
+    }
     if (parameter.required) {
       lines.push(`  query.set('${parameter.name}', String(${access}));`);
     } else {
@@ -490,6 +497,7 @@ function collectOperations(document) {
           in: parameter.in,
           name: parameter.name,
           required: parameter.required === true,
+          explodedForm: (parameter.style ?? 'form') === 'form' && parameter.explode !== false,
           schema: parameter.schema
         })),
         request: describeRequest(operation.requestBody, document.components?.schemas ?? {}),

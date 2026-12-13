@@ -18,9 +18,12 @@ import type { FormInstance, FormRules } from 'element-plus';
 import {
   isFullNetProblemDetails,
   type FullNetProblemDetails,
+  type ImportExportTaskDetailResponse,
   type SavedQueryConfiguration
 } from '@fullnet/client-contracts';
 import { enterpriseRequestsHttp } from '../api/enterprise-requests';
+import { isTenantSessionContext } from '../auth/tenant-session-context';
+import ImportTaskCreateDialog from '../components/ImportTaskCreateDialog.vue';
 import EnterpriseRequestApprovalProgressDialog from './enterprise-requests/EnterpriseRequestApprovalProgressDialog.vue';
 import EnterpriseRequestDelivery from '../components/EnterpriseRequestDelivery.vue';
 import EnterpriseRequestAggregateEditor from '../components/EnterpriseRequestAggregateEditor.vue';
@@ -59,6 +62,22 @@ const approvalProgressId = ref<string>();
 const canUseDelivery = () => !session.switching && session.can('enterprise_request.enterprise_requests.read') &&
   ['attachments.read', 'attachments.manage', 'reports.read', 'documents.print'].some(key => session.can(`enterprise_request.${key}`));
 const route = useRoute(), router = useRouter();
+const importSchemaKey = 'demo.enterprise_requests';
+const importOpen = ref(false);
+const canImport = computed(() => pageActive.value && route.name === 'enterprise-requests'
+  && !session.switching && isTenantSessionContext(session.currentUser)
+  && session.can('enterprise_request.enterprise_requests.read') && session.can('enterprise_request.enterprise_requests.create')
+  && session.can('import_export.static_schemas.read') && session.can('import_export.import_tasks.create') && session.can('import_export.import_tasks.read'));
+watch([canImport, () => session.currentUser?.sessionId, () => session.currentUser?.tenantId], () => {
+  importOpen.value = false;
+}, { flush: 'sync' });
+
+function onImportCreated(task: ImportExportTaskDetailResponse): void {
+  if (!importOpen.value || !canImport.value || task.tenantId !== session.currentUser?.tenantId
+    || task.schemaKey !== importSchemaKey || task.worksheetKey !== 'requests') return;
+  importOpen.value = false;
+  void router.push({ name: 'import-export-tasks', query: { taskId: task.id } });
+}
 const canReadSummary=computed(()=>pageActive.value&&!session.switching&&!!session.currentUser?.tenantId&&session.can('enterprise_request.enterprise_requests.read'));
 const printEpoch = ref(0);
 const canPrintSummary = computed(() => pageActive.value && !session.switching && !!session.currentUser?.tenantId
@@ -285,11 +304,15 @@ async function submitCreate(): Promise<void> {
   if(!createOpen.value||editorUnconfirmed.value||changing.value||session.switching||!pageActive.value||!canCreate.value||submitting)return;
   const form = createFormRef.value;
   if (!form) return;
+  const epoch = editorEpoch.value;
+  const scope = printEpoch.value;
   submitting = true;
   let mutation: EditorMutation | undefined;
   try {
     const valid = await form.validate().catch(() => false);
-    if (!valid || !createOpen.value) return;
+    // 异步校验期间可能重开弹窗或切换身份，旧校验结果不能用于提交新草稿。
+    if (!valid || !createOpen.value || epoch !== editorEpoch.value || scope !== printEpoch.value
+      || !pageActive.value || session.switching || !canCreate.value || editorUnconfirmed.value) return;
     mutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:createForm.requestNumber.slice(0,128),kind:'create'};editorMutation=mutation;
     const succeeded=await create({...createForm,status:'Draft'});
     if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())createOpen.value=false;
@@ -303,11 +326,15 @@ async function submitEdit(): Promise<void> {
   }
   const form = editFormRef.value;
   if (!form) return;
+  const epoch = editorEpoch.value;
+  const scope = printEpoch.value;
+  const original = editing.value;
   submitting = true;
   let mutation: EditorMutation | undefined;
   try {
     const valid = await form.validate().catch(() => false);
-    if (!valid || !editOpen.value) return;
+    if (!valid || !editOpen.value || epoch !== editorEpoch.value || scope !== printEpoch.value
+      || editing.value !== original || !pageActive.value || session.switching || !canUpdate.value || editorUnconfirmed.value) return;
     mutation={epoch:editorEpoch.value,context:editorContext(),requestNumber:editForm.requestNumber.slice(0,128),recordId:editing.value.id,kind:'update'};editorMutation=mutation;
     const succeeded=await update(editing.value,{...editForm});
     if(succeeded&&mutation.epoch===editorEpoch.value&&mutation.context===editorContext())editOpen.value=false;
@@ -357,6 +384,9 @@ const commandControls=computed(()=>{
       </ElPopconfirm>
     </section>
     <div class="generated-crud-view__toolbar">
+      <el-button v-if="canImport" :disabled="changing" data-testid="enterprise-request-import" @click="importOpen = true">
+        {{ t('enterpriseRequests.importRequests') }}
+      </el-button>
       <el-button v-if="canCreate" @click="aggregateId = undefined; aggregateOpen = true">{{ editorText('create') }}</el-button>
       <el-button
         v-if="canCreate"
@@ -366,6 +396,7 @@ const commandControls=computed(()=>{
         {{t('enterpriseRequests.create')}}
       </el-button>
     </div>
+    <ImportTaskCreateDialog v-if="canImport" v-model:open="importOpen" :schema-key="importSchemaKey" @created="onImportCreated" />
     <QuerySchemePanel v-if="queryEnabled" grid-key="enterprise_request.enterprise_requests"
       business-permission="enterprise_request.enterprise_requests.read" :active="pageActive"
       :disabled="changing || aggregateOpen || readDetailOpen || deliveryOpen || createOpen || editOpen || !!commandConfirmation" :defaults="defaultEnterpriseRequestQuery"
@@ -446,7 +477,8 @@ const commandControls=computed(()=>{
       </template>
     </el-dialog>
     <el-dialog :model-value="createOpen" v-on="{'update:modelValue':editorControls.createUpdate}" :title="t('enterpriseRequests.create')" width="min(720px, calc(100vw - 32px))">
-      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px" :disabled="changing" scroll-to-error>
+      <!-- 表单随本次编辑销毁，清空旧模型时不触发下一次打开的必填提示。 -->
+      <el-form v-if="createOpen" :key="editorEpoch" ref="createFormRef" class="request-editor" :model="createForm" :rules="createRules" label-width="120px" :disabled="changing" scroll-to-error>
       <el-form-item :label="editorText('organization')" prop="organizationUnitId" required>
         <el-input v-model="createForm.organizationUnitId" />
       </el-form-item>
@@ -472,7 +504,7 @@ const commandControls=computed(()=>{
       </template>
     </el-dialog>
     <el-dialog :model-value="editOpen" v-on="{'update:modelValue':editorControls.editUpdate}" :title="t('enterpriseRequests.edit')" width="min(720px, calc(100vw - 32px))">
-      <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="120px" :disabled="changing" scroll-to-error>
+      <el-form v-if="editOpen" :key="editorEpoch" ref="editFormRef" class="request-editor" :model="editForm" :rules="editRules" label-width="120px" :disabled="changing" scroll-to-error>
       <el-form-item :label="editorText('number')" prop="requestNumber" required>
         <el-input v-model="editForm.requestNumber" maxlength="64" />
       </el-form-item>
@@ -498,3 +530,7 @@ const commandControls=computed(()=>{
     <EnterpriseRequestReadDetail v-model="readDetailOpen" :request-id="readDetailId" />
   </section>
 </template>
+
+<style scoped>
+.request-editor :deep(.el-form-item__error) { color: var(--fullnet-color-danger); }
+</style>

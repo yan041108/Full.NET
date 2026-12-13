@@ -1109,10 +1109,11 @@ internal static class CrudBackendFeatureGenerator
                 .ConfigureAwait(false);
             """
             : "return NotFound();";
+        var aggregate = CrudAggregateGenerator.Enabled(schema);
         return "\n" + $$"""
 
             // 领域读取只在存在实现时执行，普通生成 CRUD 不增加数据库往返。
-            partial void ValidateUpdateDomain(Guid id, Update{{schema.ClrTypeName}}Request request,
+            partial void ValidateUpdateDomain(Guid id, Update{{schema.ClrTypeName}}Request request,{{(aggregate ? " bool aggregateWrite," : "")}}
                 CancellationToken cancellationToken, ref Task<Error?>? validation);
 
             public Task<Result<{{schema.ClrTypeName}}Response>> UpdateAsync(
@@ -1132,13 +1133,13 @@ internal static class CrudBackendFeatureGenerator
                 Guid {{idParameter}},
                 Update{{schema.ClrTypeName}}Request request,
                 Guid actorUserId,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken{{(aggregate ? ", bool aggregateWrite = false" : "")}})
             {
         {{contextGuardLine}}
         {{IndentLines(authorizationBlock, 4)}}{{IndentLines(validationCall, 4)}}{{IndentLines(CrudMutationPolicyGenerator.Call(schema, "Update", idParameter), 8)}}{{IndentLines(
             CrudSceneGuardGenerator.UpdateGuardCall(schema, idParameter),
             8)}}        Task<Error?>? domainValidation = null;
-                ValidateUpdateDomain({{idParameter}}, request, cancellationToken, ref domainValidation);
+                ValidateUpdateDomain({{idParameter}}, request, {{(aggregate ? "aggregateWrite, " : "")}}cancellationToken, ref domainValidation);
                 if (domainValidation is not null)
                 {
                     var domainError = await domainValidation.ConfigureAwait(false);

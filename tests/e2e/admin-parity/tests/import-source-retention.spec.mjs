@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 
@@ -13,7 +14,7 @@ const json = (route, value) => route.fulfill({ status: 200, contentType: 'applic
 async function boot(page, value, locale = 'zh-CN', permissions = ['read', 'execute', 'cancel']) {
   await page.addInitScript(value => localStorage.setItem('fullnet.admin.locale', value), locale);
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
+  await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: 'Tenant', tenantId: id,
     actorScope: `tenant:${id.replaceAll('-', '')}`, scope: `tenant:${id.replaceAll('-', '')}`, isSuperAdministrator: false,
     passwordChangeRequired: false, permissions: permissions.map(p => `import_export.import_tasks.${p}`), sessionId: id, preferredLocale: locale, profileVersion: 1 }));

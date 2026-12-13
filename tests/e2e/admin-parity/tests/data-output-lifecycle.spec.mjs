@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthenticatedRefresh } from '../support/authenticated-session.mjs';
 
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
 const nextId = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
 const createdAtUtc = '2026-10-07T00:00:00Z';
 const token = { accessToken: 'fixture-access', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' };
 const template = { id, templateKey: 'fixture', name: '打印夹具', formSchemaKey: 'printing.tenant_profile_card',
-  layoutHtml: '<div>夹具</div>', latestPublishedVersionNumber: 1, isEnabled: true, createdAtUtc, updatedAtUtc: null, version: 1 };
+  latestPublishedVersionNumber: 1, isEnabled: true, createdAtUtc, updatedAtUtc: null, version: 1 };
 const definition = { id, groupId: id, dataSourceId: id, definitionKey: 'fixture', name: '报表夹具',
   description: null, queryPortKey: 'fixture', parameterSchema: [], layoutConfigJson: '{}',
   latestPublishedVersionNumber: 1, isEnabled: true, createdAtUtc, updatedAtUtc: null, version: 1 };
@@ -14,7 +15,7 @@ const json = (route, body) => route.fulfill({ status: 200, contentType: 'applica
 async function boot(page, componentKey, path, requiredPermission, permissions, actorScope = 'tenant') {
   await page.addInitScript(() => localStorage.setItem('fullnet.admin.locale', 'zh-CN'));
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
-  await page.route('**/api/v1/auth/refresh', route => json(route, token));
+  await mockAuthenticatedRefresh(page, route => json(route, token));
   await page.route('**/api/v1/me', route => json(route, { id, username: 'fixture', displayName: '夹具',
     tenantId: actorScope === 'host' ? null : id, actorScope: actorScope === 'host' ? 'host' : `tenant:${id.replaceAll('-', '')}`, scope: actorScope === 'host' ? 'host' : `tenant:${id.replaceAll('-', '')}`, isSuperAdministrator: false, passwordChangeRequired: false,
     permissions, sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 }));
@@ -25,7 +26,7 @@ async function boot(page, componentKey, path, requiredPermission, permissions, a
 
 test('打印只读用户可以加载目录，但没有预览和创建入口', async ({ page }) => {
   await boot(page, 'printing-preview', '/printing/preview', 'printing.templates.read', ['printing.templates.read'], 'host');
-  await page.route('**/api/v1/printing/templates', route => json(route, [template]));
+  await page.route('**/api/v1/printing/templates?*', route => json(route, { page: 1, pageSize: 20, total: 1, items: [template] }));
   await page.goto('/#/printing/preview');
   await expect(page.getByTestId('printing-preview-template')).toContainText('打印夹具');
   await expect(page.getByTestId('printing-preview-run')).toHaveCount(0);
@@ -35,15 +36,17 @@ test('打印只读用户可以加载目录，但没有预览和创建入口', as
 test('打印切换模板取消旧预览，新预览在真实 DOM 中净化', async ({ page }) => {
   await boot(page, 'printing-preview', '/printing/preview', 'printing.templates.read',
     ['printing.templates.read', 'printing.templates.preview'], 'host');
-  await page.route('**/api/v1/printing/templates', route => json(route, [template, { ...template, id: nextId, name: '新打印夹具' }]));
+  await page.route('**/api/v1/printing/templates?*', route => json(route, { page: 1, pageSize: 20, total: 2, items: [template, { ...template, id: nextId, name: '新打印夹具' }] }));
   let release; let pending = false;
   const waiting = new Promise(resolve => { release = resolve; });
-  const preview = (templateId, html) => ({ templateId, templateKey: 'fixture', templateName: '打印夹具',
-    formSchemaKey: template.formSchemaKey, versionNumber: 1, html, boundFields: {}, generatedAtUtc: createdAtUtc });
-  await page.route(`**/api/v1/printing/templates/${id}/preview`, async route => {
+  const preview = (templateId, layoutHtml) => ({
+    id: templateId, templateId, layoutHtml, versionNumber: 1,
+    changeNote: null, publishedByUserId: id, publishedAtUtc: createdAtUtc
+  });
+  await page.route(`**/api/v1/printing/templates/${id}/versions/1`, async route => {
     pending = true; await waiting; await json(route, preview(id, '<div>旧敏感预览</div>')).catch(() => {});
   });
-  await page.route(`**/api/v1/printing/templates/${nextId}/preview`, route =>
+  await page.route(`**/api/v1/printing/templates/${nextId}/versions/1`, route =>
     json(route, preview(nextId, '<div>新预览内容<script>window.__unsafePreview=true</script><img src=x onerror="window.__unsafePreview=true"></div>')));
   await page.goto('/#/printing/preview');
   await page.getByTestId('printing-preview-run').click();
@@ -53,9 +56,9 @@ test('打印切换模板取消旧预览，新预览在真实 DOM 中净化', asy
   release();
   await expect(page.getByTestId('printing-preview-run')).toBeEnabled();
   await page.getByTestId('printing-preview-run').click();
-  await expect(page.locator('.printing-preview-html')).toContainText('新预览内容');
-  await expect(page.locator('.printing-preview-html')).not.toContainText('旧敏感预览');
-  await expect(page.locator('.printing-preview-html script, .printing-preview-html [onerror]')).toHaveCount(0);
+  await expect(page.frameLocator('.printing-preview-html').locator('body')).toContainText('新预览内容');
+  await expect(page.frameLocator('.printing-preview-html').locator('body')).not.toContainText('旧敏感预览');
+  await expect(page.frameLocator('.printing-preview-html').locator('script, [onerror]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__unsafePreview)).toBeUndefined();
 });
 
@@ -65,7 +68,7 @@ test('执行期间禁止切换，离页取消旧查询后只展示新报表结�
   // 执行入口只能使用获授的不可变发布目录，不能用 Host 草稿冒充租户授权。
   const published = { definitionId: id, definitionKey: definition.definitionKey, name: definition.name,
     versionNumber: 1, queryPortKey: definition.queryPortKey, parameterSchema: [], layoutConfigJson: '{}' };
-  await page.route('**/api/v1/reporting/published-definitions', route => json(route, [published, { ...published, definitionId: nextId, name: '新报表夹具' }]));
+  await page.route('**/api/v1/reporting/published-definition-versions', route => json(route, [published, { ...published, definitionId: nextId, name: '新报表夹具' }]));
   let release; let pending = false; let finished = false; let cancelled = false;
   page.on('requestfailed', request => { if (request.url().includes(`/reporting/definitions/${id}/execute?`)) cancelled = true; });
   const waiting = new Promise(resolve => { release = resolve; });
@@ -171,7 +174,7 @@ for (const scenario of [
 }
 
 const importTask = { id, tenantId: id, schemaKey: 'organization.tenant_positions', schemaDisplayName: '租户职位',
-  worksheetKey: 'positions', sourceFileId: id, sourceFileName: 'positions.xlsx', statusKey: 'preview_succeeded',
+  worksheetKey: 'positions', sourceRetention: { stateKey: 'available', expiresAtUtc: '2027-01-01T00:00:00Z', releasedAtUtc: null }, sourceFileId: id, sourceFileName: 'positions.xlsx', statusKey: 'preview_succeeded',
   totalRows: 1, validRowCount: 1, invalidRowCount: 0, errorCode: null, requestedByUserId: id, createdAtUtc,
   previewCompletedAtUtc: null, processedRowCount: 0, succeededRowCount: 0, executionFailedRowCount: 0,
   nextLineNumber: 0, executionStartedAtUtc: null, executionCompletedAtUtc: null, hasErrorReceipt: false, version: 1, previewRows: [] };

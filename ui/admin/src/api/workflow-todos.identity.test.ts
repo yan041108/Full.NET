@@ -9,6 +9,18 @@ vi.mock('./http', () => { const request=vi.fn(); return { http: { request }, req
 vi.mock('@fullnet/client-contracts', async original => ({ ...await original<typeof import('@fullnet/client-contracts')>(), workflowListMyTodos: vi.fn(), workflowListMyTodoHistory: vi.fn(), workflowGetTodoRuntime: vi.fn(), workflowListTodoReturnTargets: vi.fn(), workflowApproveTodo: vi.fn(), workflowRejectTodo: vi.fn(), workflowReturnTodo: vi.fn() }));
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(generated.workflowListMyTodos).mockResolvedValue(page()); vi.mocked(generated.workflowGetTodoRuntime).mockResolvedValue(detail); vi.mocked(generated.workflowApproveTodo).mockResolvedValue(instance); vi.mocked(generated.workflowListTodoReturnTargets).mockResolvedValue([]); vi.mocked(request).mockResolvedValue(chain); });
 describe('FD-02 待办客户端边界', () => {
+  it('前加签等待状态可出现在待办列表和运行时详情', async () => {
+    const waiting = { ...row, statusKey: 'before_countersign' };
+    vi.mocked(generated.workflowListMyTodos).mockResolvedValueOnce(page([waiting]));
+    vi.mocked(generated.workflowGetTodoRuntime).mockResolvedValueOnce({ ...detail, statusKey: waiting.statusKey });
+    expect((await api.listMyWorkflowTodos()).items[0]?.statusKey).toBe(waiting.statusKey);
+    expect((await api.getWorkflowTodo(detail.id)).statusKey).toBe(waiting.statusKey);
+  });
+  it.each(['complete', 'vote', 'release', 'transfer', 'delegate', 'delegate_recall', 'reassign', 'withdraw'])('已办支持服务端结果筛选 %s', async resultActionKey => {
+    vi.mocked(generated.workflowListMyTodoHistory).mockResolvedValueOnce(page([]));
+    await api.listMyWorkflowTodoHistory({ resultActionKey });
+    expect(generated.workflowListMyTodoHistory).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resultActionKey }), undefined);
+  });
   it('规范化分页和筛选并传递取消信号', async () => { const signal = new AbortController().signal; await api.listMyWorkflowTodos({ page: 0, definitionKey: ' request.approval ', businessType: ' demo.enterprise_request ' }, signal); expect(generated.workflowListMyTodos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ page: 1, pageSize: 20, definitionKey: 'request.approval', businessType: 'demo.enterprise_request' }), signal); });
   it.each([NaN, Infinity, 1.5, 2147483647])('请求前拒绝非法分页 %s', async value => { await expect(api.listMyWorkflowTodos({ page: value })).rejects.toThrow(); expect(generated.workflowListMyTodos).not.toHaveBeenCalled(); });
   it('非法结果筛选和倒置时间范围不发送请求', async () => { await expect(api.listMyWorkflowTodoHistory({ resultActionKey: 'unknown' })).rejects.toThrow(); await expect(api.listMyWorkflowTodos({ arrivedFromUtc: '2026-10-17', arrivedToUtc: '2026-10-16' })).rejects.toThrow(); expect(generated.workflowListMyTodos).not.toHaveBeenCalled(); expect(generated.workflowListMyTodoHistory).not.toHaveBeenCalled(); });

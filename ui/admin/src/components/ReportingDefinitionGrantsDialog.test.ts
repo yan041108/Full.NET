@@ -12,8 +12,11 @@ const grant = { id: 'grant', definitionId: 'definition', tenantId: 'tenant', isE
 function page(items: unknown[] = []) { return { items, page: 1, pageSize: 20, total: items.length }; }
 function render(permissions = all) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
-  session.currentUser = { id: 'host', sessionId: 'session', tenantId: null, permissions } as NonNullable<typeof session.currentUser>;
-  const wrapper = mount(Dialog, { props: { definitionId: 'definition', modelValue: false,
+  session.state = 'authenticated';
+  session.currentUser = { id: '019bc2b1-2a40-7cc3-8992-a80de51bf299', sessionId: '019bc2b1-2a40-7cc3-8992-a80de51bf300',
+    username: 'reviewer', displayName: '验收', tenantId: null, actorScope: 'host', scope: 'host',
+    isSuperAdministrator: false, passwordChangeRequired: false, permissions, preferredLocale: 'zh-CN', profileVersion: 1 };
+  const wrapper = mount(Dialog, { props: { definitionId: 'definition', definitionName: '月度报表', modelValue: false,
     'onUpdate:modelValue': value => { void wrapper.setProps({ modelValue: value }); } }, global: { plugins: [pinia], stubs: {
       ElDialog: { props: ['modelValue'], template: '<section v-if="modelValue"><slot/></section>' }
     } } }); wrappers.push(wrapper); return { wrapper, session };
@@ -23,6 +26,7 @@ afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.r
 it('只读授权目录不加载租户管理目录，也不显示写操作', async () => {
   const { wrapper } = render(['reporting.definition_grants.read']); await wrapper.setProps({ modelValue: true }); await flushPromises();
   expect(api.listReportingDefinitionTenantGrants).toHaveBeenCalledTimes(1); expect(api.listHostTenants).not.toHaveBeenCalled();
+  expect(wrapper.get('[data-testid="reporting-grant-definition"]').text()).toBe('月度报表');
   expect(wrapper.find('[data-testid="reporting-grant-toggle"]').exists()).toBe(false);
 });
 it('撤销使用当前授权的乐观版本并刷新权威结果', async () => {

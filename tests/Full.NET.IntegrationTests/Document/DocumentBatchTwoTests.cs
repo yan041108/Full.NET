@@ -99,7 +99,7 @@ public sealed class DocumentBatchTwoTests
                 using (var response = await SendAsync(client, token, HttpMethod.Get, $"{Items}/{item.Id}/preview?requestKey={previewKey}"))
                     Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
             var share = await JsonAsync<HostDocumentShareResponse>(client, token, HttpMethod.Post, "/api/v1/document/host/shares",
-                new CreateHostDocumentShareRequest(item.Id, 1), HttpStatusCode.Created);
+                new CreateHostDocumentShareRequest(item.Id, 1) { RequestKey = Guid.CreateVersion7() }, HttpStatusCode.Created);
             var path = $"/api/v1/document/public/shares/{share.ShareCode}";
             var openBody = new AccessHostDocumentShareRequest { RequestKey = Guid.CreateVersion7() };
             var access = await JsonAsync<HostDocumentShareAccessResponse>(client, null, HttpMethod.Post, path + "/access", openBody);

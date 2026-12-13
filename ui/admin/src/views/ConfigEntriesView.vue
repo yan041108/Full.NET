@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElForm,
   ElFormItem,
   ElInput,
-  ElMessage,
-  ElMessageBox,
   ElOption,
   ElPagination,
-  ElRadio,
-  ElRadioGroup,
   ElSelect,
   ElTable,
   ElTableColumn,
@@ -37,6 +33,7 @@ import {
   useArtServerPagination,
   useArtCrudTableLayout
 } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useHostManagement } from '../composables/useHostManagement';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -53,7 +50,7 @@ import {
 defineOptions({ name: 'ConfigEntriesView' });
 
 type EditorMode = 'create' | 'edit';
-// 对齐 Admin.NET：固定展示 配置名称、配置编码、属性值、内置参数、排序、备注
+// 对齐 Admin.NET：固定展示 配置名称、配置编码、属性值、状态、排序、备注
 type ConfigEntryTableColumnKey = 'remark';
 
 interface AppliedFilters {
@@ -71,7 +68,7 @@ const allEntries = ref<SettingsConfigEntry[]>([]);
 // 配置分组下拉数据，对齐 Admin.NET 配置分组筛选；空字符串代表"全部分组"。
 const groups = ref<string[]>([]);
 const loading = ref(false);
-const changing = ref(false);
+const editConflict = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ configKey: '', displayName: '', groupName: '', status: '' });
@@ -88,8 +85,7 @@ const editorForm = reactive({
   groupName: '',
   valueKind: 'string' as SettingsConfigValueKind,
   value: '',
-  displayOrder: '0',
-  isActive: true
+  displayOrder: '0'
 });
 const fieldErrors = reactive({
   configKey: '',
@@ -97,6 +93,30 @@ const fieldErrors = reactive({
   value: '',
   displayOrder: ''
 });
+const isSecret = computed(() => editorForm.valueKind === 'secret');
+const multilineSecret = ref(false);
+const unconfirmed = ref(false);
+
+// 关闭、改换类型或重新打开时都不能把密钥草稿带进普通文本框。
+function clearSecretDraft(): void {
+  editorForm.value = '';
+  multilineSecret.value = false;
+  fieldErrors.value = '';
+}
+
+watch(isSecret, clearSecretDraft, { flush: 'sync' });
+watch(editorOpen, open => {
+  unconfirmed.value = false;
+  if (!open && isSecret.value) clearSecretDraft();
+}, { flush: 'sync' });
+
+function onSecretPaste(event: ClipboardEvent): void {
+  // 单行密码输入框会静默删除换行，须让用户先选择多行输入。
+  if (/[\r\n]/.test(event.clipboardData?.getData('text/plain') ?? '')) {
+    event.preventDefault();
+    fieldErrors.value = t('configEntries.secretPasteMultiline');
+  }
+}
 // 默认对齐 Admin.NET：备注为可选列，其余固定列
 const columnVisibility = ref<Record<ConfigEntryTableColumnKey, boolean>>({
   remark: true
@@ -114,8 +134,6 @@ const {
   updateTableHeight,
   watchLoading
 } = useArtCrudTableLayout();
-
-
 
 const { page, pageSize, total, pagedItems: pagedEntries, resetPage } = useArtServerPagination(allEntries, load);
 
@@ -178,14 +196,42 @@ const canDelete = computed(() => session.can('settings.config.delete'));
 
 // 选中行中可硬删除的子集：仅 IsActive=false 才允许进入批量删除。
 const deletableSelected = computed(() => selectedEntries.value.filter(entry => !entry.isActive));
-const canBatchDelete = computed(() => canDelete.value && deletableSelected.value.length > 0 && !changing.value);
+const { canRead, changing, begin, beginList, change, confirmation, confirmChange } = useHostManagement(
+  'settings.config.read', resetView, reload, error => {
+    if (isSecret.value) clearSecretDraft();
+    if (error instanceof Error && error.message === 'client.invalid_config_write_result') {
+      unconfirmed.value = true;
+      problem.value = { status: 502, code: error.message, title: t('configEntries.unconfirmed') };
+      return;
+    }
+    problem.value = toProblem(error, 'configEntries.operationFailed');
+    if (editingEntry.value && problem.value.code === 'settings.config_entry.version_conflict') editConflict.value = true;
+  }
+);
+const busy = computed(() => changing.value || loading.value || !!confirmation.value);
+const canBatchDelete = computed(() => canDelete.value && deletableSelected.value.length > 0 && !busy.value);
+let listRequest: ReturnType<typeof begin>;
+let groupRequest: ReturnType<typeof begin>;
 
 watchLoading(loading);
 
-onMounted(() => {
-  void load();
-  void loadGroups();
-});
+function resetView(): void {
+  loading.value = false;
+  problem.value = undefined;
+  allEntries.value = [];
+  groups.value = [];
+  selectedEntries.value = [];
+  page.value = 1;
+  total.value = 0;
+  searchForm.value = {};
+  appliedFilters.value = { configKey: '', displayName: '', groupName: '', status: '' };
+  editorOpen.value = false;
+  resetEditor();
+}
+
+async function reload(): Promise<void> {
+  await Promise.all([load(), loadGroups()]);
+}
 
 function isColumnVisible(key: ConfigEntryTableColumnKey): boolean {
   return columnVisibility.value[key];
@@ -235,12 +281,18 @@ function validateValue(): string {
   if (!editorForm.value.trim()) {
     return t('configEntries.valueRequired');
   }
-  return '';
+  return editorForm.value.trim().length > 4000 ? t('configEntries.valueTooLong') : '';
 }
 
+// 按提交时的有效内容校验，保留用户输入以便修正，避免表单自行截断。
+const descriptionError = computed(() =>
+  editorForm.description.trim().length > 512 ? t('configEntries.remarkTooLong') : undefined);
+const groupNameError = computed(() =>
+  editorForm.groupName.trim().length > 64 ? t('configEntries.groupTooLong') : undefined);
+
 function validateDisplayOrder(): string {
-  const order = Number.parseInt(editorForm.displayOrder, 10);
-  if (Number.isNaN(order)) {
+  const order = Number(editorForm.displayOrder);
+  if (!/^-?\d+$/.test(editorForm.displayOrder.trim()) || order < -2147483648 || order > 2147483647) {
     return t('configEntries.displayOrderInvalid');
   }
   return '';
@@ -253,36 +305,52 @@ function applyFieldErrors(): boolean {
   fieldErrors.displayOrder = validateDisplayOrder();
   return !fieldErrors.configKey
     && !fieldErrors.displayName
+    && !descriptionError.value
+    && !groupNameError.value
     && !fieldErrors.value
     && !fieldErrors.displayOrder;
 }
 
-
-
-let listVersion = 0;
 async function load(): Promise<void> {
-  const version = ++listVersion;
+  const request = beginList();
+  if (!request) return;
+  listRequest?.cancel();
+  listRequest = request;
+  selectedEntries.value = [];
   loading.value = true;
   problem.value = undefined;
   try {
-    const result = await listSettingsConfigEntries(page.value, pageSize.value, undefined, appliedFilters.value);
-    if (version !== listVersion) return;
-    allEntries.value = result.items; total.value = result.total;
-    await nextTick(updateTableHeight);
+    const result = await listSettingsConfigEntries(page.value, pageSize.value, request.signal, appliedFilters.value);
+    if (!request.current()) return;
+    allEntries.value = result.items;
+    total.value = result.total;
+    const latest = result.items.find(row => row.id === editingEntry.value?.id);
+    if (editorOpen.value && latest && latest.version !== editingEntry.value?.version) editConflict.value = true;
+    await nextTick();
+    if (request.current()) updateTableHeight();
   } catch (error: unknown) {
-    if (version !== listVersion) return;
+    if (!request.current()) return;
+    allEntries.value = [];
     problem.value = toProblem(error, 'configEntries.loadFailed');
   } finally {
-    if (version === listVersion) loading.value = false;
+    if (request.current()) loading.value = false;
+    request.finish();
   }
 }
 
-// 加载已使用的分组去重列表，供搜索栏分组下拉使用；失败不阻塞主列表。
+// 分组是筛选辅助数据，更新后独立读回，失败不阻塞主列表。
 async function loadGroups(): Promise<void> {
+  const request = begin();
+  if (!request) return;
+  groupRequest?.cancel();
+  groupRequest = request;
   try {
-    groups.value = await listSettingsConfigGroups();
+    const result = await listSettingsConfigGroups(request.signal);
+    if (request.current()) groups.value = result;
   } catch {
-    groups.value = [];
+    if (request.current()) groups.value = [];
+  } finally {
+    request.finish();
   }
 }
 
@@ -306,46 +374,25 @@ function handleSelectionChange(rows: SettingsConfigEntry[]): void {
   selectedEntries.value = rows;
 }
 
-function clearSelection(): void {
-  selectedEntries.value = [];
-}
-
-// 批量硬删除：仅删除选中项中已禁用的配置；后端会再次校验 IsActive=0，任一未禁用则整体拒绝。
-async function batchDelete(): Promise<void> {
-  if (changing.value || !canDelete.value) {
-    return;
-  }
-  const targets = deletableSelected.value;
-  if (targets.length === 0) {
-    ElMessage.warning(t('configEntries.batchDeleteNoneAvailable'));
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('configEntries.confirmBatchDelete', { count: targets.length }),
-      t('configEntries.batchDelete'),
-      {
-        type: 'warning',
-        confirmButtonText: t('configEntries.batchDelete'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await batchDeleteSettingsConfigEntries(targets.map(entry => entry.id));
-    ElMessage.success(t('configEntries.batchDeleteSuccess', { count: targets.length }));
-    selectedEntries.value = [];
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
+// 批量确认固定已禁用项的 ID，后端仍须检查禁用状态。
+function batchDelete(): void {
+  if (!canBatchDelete.value) return;
+  const ids = deletableSelected.value.map(entry => entry.id);
+  change({
+    permission: 'settings.config.delete',
+    confirm: {
+      title: t('configEntries.batchDelete'),
+      message: t('configEntries.confirmBatchDelete', { count: ids.length })
+    },
+    async write(signal) {
+      await batchDeleteSettingsConfigEntries(ids, signal);
+      return t('configEntries.batchDeleteSuccess', { count: ids.length });
     }
-    problem.value = toProblem(error, 'configEntries.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  });
 }
 
-function openCreate(): void {
+function resetEditor(): void {
+  editConflict.value = false;
   editorMode.value = 'create';
   editingEntry.value = null;
   editorForm.configKey = '';
@@ -355,25 +402,29 @@ function openCreate(): void {
   editorForm.valueKind = 'string';
   editorForm.value = '';
   editorForm.displayOrder = '0';
-  editorForm.isActive = true;
   clearFieldErrors();
+}
+
+function openCreate(): void {
+  if (busy.value || !canCreate.value) return;
+  resetEditor();
+  problem.value = undefined;
   editorOpen.value = true;
 }
 
 function openEdit(entry: SettingsConfigEntry): void {
-  if (changing.value || !entry.isActive) {
-    return;
-  }
+  if (busy.value || !canUpdate.value || !entry.isActive) return;
+  problem.value = undefined;
+  editConflict.value = false;
   editorMode.value = 'edit';
-  editingEntry.value = entry;
+  editingEntry.value = { ...entry };
   editorForm.configKey = entry.configKey;
   editorForm.displayName = entry.displayName;
   editorForm.description = entry.description ?? '';
   editorForm.groupName = entry.groupName ?? '';
   editorForm.valueKind = entry.valueKind;
-  editorForm.value = entry.value;
+  editorForm.value = isSecret.value ? '' : entry.value;
   editorForm.displayOrder = String(entry.displayOrder);
-  editorForm.isActive = entry.isActive;
   clearFieldErrors();
   editorOpen.value = true;
 }
@@ -386,133 +437,61 @@ function onConfigKeyBlur(): void {
   fieldErrors.configKey = validateConfigKey();
 }
 
-async function submitEditor(): Promise<void> {
-  if (changing.value) {
-    return;
-  }
-  if (editorMode.value === 'create') {
-    editorForm.configKey = normalizeConfigKey(editorForm.configKey);
-  }
+function submitEditor(): void {
+  if (busy.value || !editorOpen.value || editConflict.value || unconfirmed.value) return;
+  if (editorMode.value === 'create') editorForm.configKey = normalizeConfigKey(editorForm.configKey);
   editorForm.displayName = editorForm.displayName.trim();
   editorForm.value = editorForm.value.trim();
-  if (!applyFieldErrors()) {
-    return;
-  }
-  if (editorMode.value === 'create') {
-    await create();
-    return;
-  }
-  await saveEdit();
-}
-
-async function create(): Promise<void> {
-  if (!canCreate.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    await createSettingsConfigEntry(
-      editorForm.configKey,
-      editorForm.displayName,
-      editorForm.description.trim() || null,
-      editorForm.valueKind,
-      editorForm.value,
-      Number.parseInt(editorForm.displayOrder, 10) || 0,
-      editorForm.groupName.trim() || null
-    );
-    editorOpen.value = false;
-    ElMessage.success(t('configEntries.createSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'configEntries.operationFailed');
-  } finally {
-    changing.value = false;
-  }
-}
-
-async function saveEdit(): Promise<void> {
+  if (!applyFieldErrors()) return;
   const entry = editingEntry.value;
-  if (!canUpdate.value || !entry) {
-    return;
-  }
-  changing.value = true;
   problem.value = undefined;
-  try {
-    await updateSettingsConfigEntry(
-      entry.id,
-      editorForm.displayName,
-      editorForm.description.trim() || null,
-      editorForm.value,
-      Number.parseInt(editorForm.displayOrder, 10) || 0,
-      entry.version,
-      editorForm.groupName.trim() || null
-    );
-    editorOpen.value = false;
-    ElMessage.success(t('configEntries.updateSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'configEntries.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  change({
+    permission: entry ? 'settings.config.update' : 'settings.config.create',
+    async write(signal) {
+      const description = editorForm.description.trim() || null;
+      const group = editorForm.groupName.trim() || null;
+      const order = Number(editorForm.displayOrder);
+      if (entry) {
+        await updateSettingsConfigEntry(entry, editorForm.displayName, description,
+          editorForm.value, order, group, signal);
+        return t('configEntries.updateSuccess');
+      }
+      await createSettingsConfigEntry(editorForm.configKey, editorForm.displayName, description,
+        editorForm.valueKind, editorForm.value, order, group, signal);
+      return t('configEntries.createSuccess');
+    },
+    success: () => { editorOpen.value = false; }
+  });
 }
 
-async function disable(entry: SettingsConfigEntry): Promise<void> {
-  if (changing.value || !entry.isActive) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('configEntries.confirmDisable', { name: entry.configKey }),
-      t('configEntries.disable'),
-      {
-        type: 'warning',
-        confirmButtonText: t('configEntries.disable'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await disableSettingsConfigEntry(entry.id);
-    ElMessage.success(t('configEntries.disableSuccess'));
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
+function disable(entry: SettingsConfigEntry): void {
+  if (busy.value || !entry.isActive) return;
+  change({
+    permission: 'settings.config.disable',
+    confirm: {
+      title: t('configEntries.disable'),
+      message: t('configEntries.confirmDisable', { name: entry.configKey })
+    },
+    async write(signal) {
+      await disableSettingsConfigEntry(entry.id, signal);
+      return t('configEntries.disableSuccess');
     }
-    problem.value = toProblem(error, 'configEntries.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  });
 }
 
-// 硬删除已禁用的配置项，二次确认后调用删除接口。
-async function deleteEntry(entry: SettingsConfigEntry): Promise<void> {
-  if (changing.value || entry.isActive) {
-    return;
-  }
-  try {
-    await ElMessageBox.confirm(
-      t('configEntries.confirmDelete', { name: entry.configKey }),
-      t('configEntries.delete'),
-      {
-        type: 'warning',
-        confirmButtonText: t('configEntries.delete'),
-        cancelButtonText: t('users.cancel')
-      }
-    );
-    changing.value = true;
-    await deleteSettingsConfigEntry(entry.id, entry.version);
-    ElMessage.success(t('configEntries.deleteSuccess'));
-    await load();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
+function deleteEntry(entry: SettingsConfigEntry): void {
+  if (busy.value || entry.isActive) return;
+  change({
+    permission: 'settings.config.delete',
+    confirm: {
+      title: t('configEntries.delete'),
+      message: t('configEntries.confirmDelete', { name: entry.configKey })
+    },
+    async write(signal) {
+      await deleteSettingsConfigEntry(entry.id, entry.version, signal);
+      return t('configEntries.deleteSuccess');
     }
-    problem.value = toProblem(error, 'configEntries.operationFailed');
-  } finally {
-    changing.value = false;
-  }
+  });
 }
 
 function toProblem(
@@ -530,10 +509,10 @@ function toProblem(
 </script>
 
 <template>
-  <section class="config-entries-view art-page-stack art-full-height" :aria-busy="loading">
+  <section v-if="canRead" class="config-entries-view art-page-stack art-full-height" :aria-busy="loading">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('configEntries.title') }}</h1>
 
-    <div v-if="problem" class="art-inline-alert" role="alert">
+    <div v-if="problem && !editorOpen" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
@@ -570,6 +549,7 @@ function toProblem(
                 type="primary"
                 plain
                 :icon="Plus"
+                :disabled="busy"
                 data-testid="config-entries-action-create"
                 @click="openCreate"
               >
@@ -668,23 +648,25 @@ function toProblem(
               show-overflow-tooltip
             >
               <template #default="{ row }">
-                <span translate="no">{{ row.value }}</span>
+                <span v-if="row.valueKind === 'secret'">
+                  {{ t(row.hasValue ? 'configEntries.secretSet' : 'configEntries.secretEmpty') }}
+                </span>
+                <span v-else translate="no">{{ row.value }}</span>
               </template>
             </el-table-column>
 
-            <!-- 对齐 Admin.NET：内置参数（isActive 作为内置标识） -->
             <el-table-column
-              :label="t('configEntries.builtIn')"
+              :label="t('users.status')"
               width="100"
               align="center"
               header-align="center"
             >
               <template #default="{ row }">
                 <el-tag v-if="row.isActive" type="success" effect="light">
-                  {{ t('configEntries.builtInYes') }}
+                  {{ t('configEntries.active') }}
                 </el-tag>
                 <el-tag v-else type="danger" effect="light">
-                  {{ t('configEntries.builtInNo') }}
+                  {{ t('configEntries.inactive') }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -725,8 +707,8 @@ function toProblem(
                       type="edit"
                       test-id="config-entries-action-edit"
                       :title="t('configEntries.edit')"
-                      :disabled="changing || !row.isActive"
-                  @click="openEdit(row as SettingsConfigEntry)"
+                      :disabled="busy || !row.isActive"
+                      @click="openEdit(row as SettingsConfigEntry)"
                     />
                   </PermissionGate>
                   <PermissionGate v-if="row.isActive && canDisable" code="settings.config.disable">
@@ -734,8 +716,8 @@ function toProblem(
                       type="delete"
                       test-id="config-entries-action-disable"
                       :title="t('configEntries.disable')"
-                      :disabled="changing"
-                  @click="disable(row as SettingsConfigEntry)"
+                      :disabled="busy"
+                      @click="disable(row as SettingsConfigEntry)"
                     />
                   </PermissionGate>
                   <PermissionGate v-if="!row.isActive && canDelete" code="settings.config.delete">
@@ -743,7 +725,7 @@ function toProblem(
                       type="delete"
                       test-id="config-entries-action-delete"
                       :title="t('configEntries.delete')"
-                      :disabled="changing"
+                      :disabled="busy"
                       @click="deleteEntry(row as SettingsConfigEntry)"
                     />
                   </PermissionGate>
@@ -772,6 +754,7 @@ function toProblem(
       v-model:open="editorOpen"
       :title="editorMode === 'create' ? t('configEntries.createDialogTitle') : t('configEntries.editDialogTitle')"
       :saving="changing"
+      :confirm-disabled="busy || editConflict || unconfirmed"
       :confirm-label="t('users.confirm')"
       :cancel-label="t('users.cancel')"
       confirm-test-id="config-entries-editor-submit"
@@ -779,13 +762,20 @@ function toProblem(
       width="min(760px, calc(100vw - 32px))"
       @confirm="submitEditor"
     >
+      <div v-if="problem || editConflict" class="art-inline-alert" role="alert">
+        <strong v-if="problem" translate="no">{{ problem.code }}</strong>
+        <span>{{ editConflict ? t('management.editConflict') : problem?.title }}</span>
+        <code v-if="problem?.traceId" translate="no">{{ problem.traceId }}</code>
+      </div>
       <el-form
+        :disabled="changing"
         ref="editorFormRef"
         data-testid="config-entries-editor-form"
         :model="editorForm"
         label-position="top"
         class="config-entries-editor-form art-dialog-form-grid"
       >
+        <!-- 由页面统一校验，避免组件库在失焦时用必填检查覆盖具体错误。 -->
         <el-form-item
           v-if="editorMode === 'create'"
           :label="t('configEntries.configKey')"
@@ -795,6 +785,7 @@ function toProblem(
         >
           <el-input
             v-model="editorForm.configKey"
+            :validate-event="false"
             :placeholder="t('configEntries.configKeyPlaceholder')"
             @blur="onConfigKeyBlur"
             @update:model-value="fieldErrors.configKey = validateConfigKey()"
@@ -813,13 +804,14 @@ function toProblem(
         >
           <el-input
             v-model="editorForm.displayName"
+            :validate-event="false"
             :placeholder="t('configEntries.displayNamePlaceholder')"
             @update:model-value="fieldErrors.displayName = validateDisplayName()"
           />
         </el-form-item>
 
         <!-- 对齐 Admin.NET：分组（可选，用于配置项分组聚合） -->
-        <el-form-item :label="t('configEntries.groupName')">
+        <el-form-item :label="t('configEntries.groupName')" :error="groupNameError">
           <el-input
             v-model="editorForm.groupName"
             :placeholder="t('configEntries.groupNamePlaceholder')"
@@ -831,7 +823,7 @@ function toProblem(
           v-if="editorMode === 'create'"
           :label="t('configEntries.valueKind')"
         >
-          <el-select v-model="editorForm.valueKind">
+          <el-select v-model="editorForm.valueKind" data-testid="config-entries-value-kind">
             <el-option v-for="kind in valueKinds" :key="kind" :label="kind" :value="kind" />
           </el-select>
         </el-form-item>
@@ -848,20 +840,32 @@ function toProblem(
           :error="fieldErrors.value || undefined"
         >
           <el-input
+            v-if="isSecret && !multilineSecret"
             v-model="editorForm.value"
+            :validate-event="false"
+            type="password"
+            autocomplete="new-password"
+            @paste="onSecretPaste"
+            @update:model-value="fieldErrors.value = validateValue()"
+          />
+          <el-input
+            v-else
+            v-model="editorForm.value"
+            :validate-event="false"
             :placeholder="t('configEntries.valuePlaceholder')"
             type="textarea"
             :rows="3"
             @update:model-value="fieldErrors.value = validateValue()"
           />
-        </el-form-item>
-
-        <!-- 对齐 Admin.NET：内置参数 -->
-        <el-form-item :label="t('configEntries.builtIn')">
-          <el-radio-group v-model="editorForm.isActive">
-            <el-radio :value="true">{{ t('configEntries.builtInYes') }}</el-radio>
-            <el-radio :value="false">{{ t('configEntries.builtInNo') }}</el-radio>
-          </el-radio-group>
+          <template v-if="isSecret">
+            <span v-if="editorMode === 'edit'" class="art-muted">{{ t('configEntries.secretReplace') }}</span>
+            <el-button
+              v-if="!editorForm.value"
+              link
+              type="primary"
+              @click="multilineSecret = !multilineSecret; fieldErrors.value = ''"
+            >{{ t(multilineSecret ? 'configEntries.secretSingle' : 'configEntries.secretMulti') }}</el-button>
+          </template>
         </el-form-item>
 
         <!-- 对齐 Admin.NET：排序 -->
@@ -872,13 +876,14 @@ function toProblem(
         >
           <el-input
             v-model="editorForm.displayOrder"
+            :validate-event="false"
             type="number"
             @update:model-value="fieldErrors.displayOrder = validateDisplayOrder()"
           />
         </el-form-item>
 
         <!-- 对齐 Admin.NET：备注（textarea） -->
-        <el-form-item :label="t('configEntries.remark')" class="art-dialog-form-grid__full">
+        <el-form-item :label="t('configEntries.remark')" :error="descriptionError" class="art-dialog-form-grid__full">
           <el-input
             v-model="editorForm.description"
             :placeholder="t('configEntries.remarkPlaceholder')"
@@ -887,6 +892,18 @@ function toProblem(
           />
         </el-form-item>
       </el-form>
+    </ArtFormDialog>
+    <ArtFormDialog
+      v-if="confirmation?.confirm"
+      :open="true"
+      :title="confirmation.confirm.title"
+      :confirm-label="confirmation.confirm.title"
+      :cancel-label="t('users.cancel')"
+      width="min(460px, calc(100vw - 32px))"
+      @update:open="confirmation = undefined"
+      @confirm="confirmChange"
+    >
+      {{ confirmation.confirm.message }}
     </ArtFormDialog>
   </section>
 </template>

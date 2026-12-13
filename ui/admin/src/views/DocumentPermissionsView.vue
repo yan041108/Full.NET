@@ -27,6 +27,9 @@ const permissionDialogOpen = ref(false), activeDocument = ref<PermissionDocument
 const userId = ref(''), permissionActions = ref<('read' | 'write' | 'delete' | 'share')[]>(['read']), visibilityMode = ref<'host' | 'restricted'>('restricted');
 type PermissionDocument = Pick<HostDocumentItemResponse, 'id' | 'title' | 'documentNo' | 'version' | 'visibilityMode'>;
 const governanceId = ref(''), governanceDocument = ref<PermissionDocument>();
+const governanceReady = computed(() => validPermissionId(governanceId.value.trim()));
+const governanceLoading = ref(false);
+let governanceRequest: ViewRequest | undefined;
 type WriteKind = 'set' | 'remove';
 const saveReceipt = ref<{ documentId: string; title: string; action: WriteKind; outcome: 'processing' | 'succeeded' | 'failed' | 'unconfirmed'; version: number; count?: number; errorCode?: string }>();
 // 只在当前授权组件代次保存已观察修订及集合签名，不把恢复状态持久化或写入浏览器存储。
@@ -54,6 +57,7 @@ function begin(permission: string): ViewRequest | undefined { if (canReadPermiss
 function resetScope(): void {
   closePermissionDialog(); items.value = []; total.value = 0; loading.value = false; catalogReady.value = false; page.value = 1; pageSize.value = 20;
   searchKeyword.value = ''; appliedKeyword.value = ''; problem.value = undefined; saveReceipt.value = undefined;
+  governanceRequest = undefined; governanceLoading.value = false;
   governanceDocument.value = undefined; governanceId.value = "";
   knownSnapshots.clear(); revisionFloors.clear(); writeBlocks.value = new Map(); listRequest = undefined; readKey = ''; listKey = ''; catalogOwner.value++;
 }
@@ -138,18 +142,28 @@ function startWrite(payload: SetHostDocumentPermissionsRequest, action: WriteKin
   const context = { request, document: { ...activeDocument.value }, payload, action, sent: false }; writeContext = context; saving.value = true; dialogOwner.value++; return context;
 }
 async function openGovernanceDocument(): Promise<void> {
-  if (!canReadPermissions() || saving.value) return;
-  const request=begin('document.host_permissions.read'); if (!request) return;
+  const id = governanceId.value.trim();
+  if (!canReadPermissions() || saving.value || governanceLoading.value || !validPermissionId(id)) return;
+  const request = begin('document.host_permissions.read');
+  if (!request) return;
+  governanceRequest = request;
+  governanceLoading.value = true;
+  problem.value = undefined;
   try {
-    const context=await getDocumentPermissionContext(governanceId.value.trim(),request.signal);
-    if (!request.current()) return;
+    const context = await getDocumentPermissionContext(id, request.signal);
+    if (!request.current() || governanceRequest !== request || governanceId.value.trim() !== id) return;
+    if (context.documentId.toLowerCase() !== id.toLowerCase()) throw Error('client.invalid_document_permission_context');
     // 治理入口只读取最小元数据；编辑仍以一致的 ACL 快照为准。
     if (context.visibilityMode !== 'host' && context.visibilityMode !== 'restricted') throw Error('client.invalid_document_visibility');
     governanceDocument.value={ ...context, id:context.documentId, visibilityMode: context.visibilityMode };
     catalogReady.value=true;
     await openPermissionDialog(governanceDocument.value);
-  } catch(error) { if(request.current()) permissionProblem.value=toProblem(error); }
-  finally { request.finish(); }
+  } catch (error) {
+    if (request.current() && governanceRequest === request && governanceId.value.trim() === id) problem.value = toProblem(error);
+  } finally {
+    if (governanceRequest === request) { governanceRequest = undefined; governanceLoading.value = false; }
+    request.finish();
+  }
 }
 async function savePermission(): Promise<void> {
   if (!writable() || !activeDocument.value) return; const targetUser = userId.value.trim(), actions = [...permissionActions.value];
@@ -219,12 +233,17 @@ const permissionControls = computed(() => { const owner = dialogOwner.value, win
 </script>
 
 <template>
-    <el-form v-if="canReadPermissions()" inline @submit.prevent="openGovernanceDocument">
-      <el-form-item :label="t('documentPermissions.documentId')"><el-input v-model="governanceId" /></el-form-item>
-      <el-button @click="openGovernanceDocument">{{ t('documentPermissions.load') }}</el-button>
-    </el-form>
   <section v-if="canReadPermissions()" class="document-permissions-view document-module-page art-page-stack art-full-height" :aria-busy="loading">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('documentPermissions.title') }}</h1>
+
+    <el-form inline @submit.prevent="openGovernanceDocument">
+      <el-form-item :label="t('documentPermissions.documentId')" :error="governanceId.trim() && !governanceReady ? t('validation.invalidGuid') : ''">
+        <el-input v-model="governanceId" clearable data-testid="document-governance-id" :disabled="governanceLoading" />
+      </el-form-item>
+      <el-button native-type="submit" data-testid="document-governance-load" :loading="governanceLoading" :disabled="!governanceReady || saving">
+        {{ t('documentPermissions.load') }}
+      </el-button>
+    </el-form>
 
     <el-alert
       v-if="problem"

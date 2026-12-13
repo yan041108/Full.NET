@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue';
 import {
   ElButton,
   ElCard,
@@ -163,6 +163,11 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => listRequest?.abort());
+// 缓存页停用时关闭外置弹窗，防止覆盖返回后的其他组织页面。
+onDeactivated(() => {
+  editorOpen.value = false;
+  reportingEmployee.value = undefined;
+});
 
 function isColumnVisible(key: AssignmentTableColumnKey): boolean {
   return columnVisibility.value[key];

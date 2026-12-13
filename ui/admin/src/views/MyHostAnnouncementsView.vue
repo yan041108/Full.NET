@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, shallowRef, toRaw, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElDrawer,
-  ElMessage,
   ElPagination,
   ElTable,
   ElTableColumn,
@@ -18,7 +17,9 @@ import type {
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
-import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
+import { useAnnouncementScope } from '../composables/useAnnouncementScope';
+import { showProblem, showSuccess } from '../feedback/fullNetMessage';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -40,7 +41,7 @@ interface AppliedFilters {
 
 const session = useSessionStore();
 const { t, locale } = useAdminI18n();
-const pagedItems = ref<ReceivedHostAnnouncementListItem[]>([]);
+const pagedItems = shallowRef<ReceivedHostAnnouncementListItem[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
@@ -63,10 +64,11 @@ const {
   tableBorder,
   tableHeaderBackground,
   tableHeaderCellStyle,
-  updateTableHeight,
-  watchLoading
-} = useArtCrudTableLayout();
+  syncTableLayout
+} = useArtPagedTableInCard(loading);
 
+const { canRead, begin, cancel } = useAnnouncementScope('notifications.announcements.received.read', resetView, load);
+const busy = computed(() => loading.value || changing.value);
 const canMarkRead = computed(() => session.can('notifications.announcements.received.mark_read'));
 const canMarkAllRead = computed(() => session.can('notifications.announcements.received.mark_all_read'));
 
@@ -88,19 +90,21 @@ const searchItems = computed<ArtSearchBarItem[]>(() => [
   }
 ]);
 
-watch([page, pageSize], () => {
-  void load();
-});
-
-watchLoading(loading);
-
-onMounted(() => {
-  void load();
-});
-
 watch(notificationsRealtime.announcementRevision, () => {
-  void load();
+  if (!changing.value) void load();
 });
+
+function resetView(): void {
+  closeDetail();
+  page.value = 1;
+  pageSize.value = 20;
+  pagedItems.value = [];
+  unreadCount.value = total.value = 0;
+  loading.value = changing.value = false;
+  problem.value = undefined;
+  searchForm.value = {};
+  appliedFilters.value = { title: '', status: '' };
+}
 
 function rowIndex(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1;
@@ -138,42 +142,48 @@ function resolveIsReadFilter(status: AppliedFilters['status']): boolean | undefi
   return undefined;
 }
 
-async function load(): Promise<void> {
+async function load(afterRead = false): Promise<void> {
+  if (changing.value && !afterRead) return;
+  const request = begin('list');
+  if (!request) return;
+  if (!afterRead) closeDetail();
   loading.value = true;
   problem.value = undefined;
   try {
     const filters = appliedFilters.value;
-    const [pageResult, unread] = await Promise.all([
+    const [result, unread] = await Promise.all([
       listMyHostAnnouncements({
-        page: page.value,
-        pageSize: pageSize.value,
-        title: filters.title,
-        isRead: resolveIsReadFilter(filters.status)
-      }),
-      getMyHostAnnouncementUnreadCount()
+        page: page.value, pageSize: pageSize.value,
+        title: filters.title, isRead: resolveIsReadFilter(filters.status)
+      }, request.signal),
+      getMyHostAnnouncementUnreadCount(request.signal)
     ]);
-    pagedItems.value = pageResult.items;
-    total.value = pageResult.total;
-    unreadCount.value = unread.unreadCount;
-    if (selectedDetail.value) {
-      const refreshed = pageResult.items.find(item => item.id === selectedDetail.value?.id);
-      if (refreshed) {
-        selectedDetail.value = {
-          ...selectedDetail.value,
-          isRead: refreshed.isRead,
-          readAtUtc: refreshed.readAtUtc
-        };
-      }
+    if (!request.current()) return;
+    if (result.page !== page.value || result.pageSize !== pageSize.value) throw new Error();
+    if (!result.items.length && page.value > 1 && result.total <= (page.value - 1) * pageSize.value) {
+      page.value = Math.max(1, Math.ceil(result.total / pageSize.value));
+      return load(afterRead);
     }
-    await nextTick(updateTableHeight);
-  } catch (error: unknown) {
-    problem.value = toProblem(error);
+    pagedItems.value = result.items;
+    total.value = result.total;
+    unreadCount.value = unread.unreadCount;
+  } catch (error) {
+    if (!request.current()) return;
+    pagedItems.value = [];
+    total.value = unreadCount.value = 0;
+    problem.value = isFullNetProblemDetails(error) ? error
+      : { status: 500, code: 'client.my_host_announcement_failed', title: t('myHostAnnouncements.loadFailed') };
   } finally {
-    loading.value = false;
+    if (request.current()) {
+      loading.value = false;
+      void syncTableLayout();
+    }
+    request.finish();
   }
 }
 
 function handleSearch(params: Record<string, string | undefined>): void {
+  if (changing.value) return;
   appliedFilters.value = {
     title: params.title ?? '',
     status: (params.status as AppliedFilters['status']) ?? ''
@@ -183,80 +193,89 @@ function handleSearch(params: Record<string, string | undefined>): void {
 }
 
 function resetSearch(): void {
+  if (changing.value) return;
   appliedFilters.value = { title: '', status: '' };
   page.value = 1;
   void load();
 }
 
-async function openDetail(item: ReceivedHostAnnouncementListItem): Promise<void> {
-  drawerOpen.value = true;
-  detailLoading.value = true;
-  problem.value = undefined;
+function matchesItem(item: ReceivedHostAnnouncementListItem, detail: ReceivedHostAnnouncementDetail): boolean {
+  return detail.id === item.id && detail.publishedAtUtc === item.publishedAtUtc
+    && detail.title === item.title && detail.kind === item.kind && detail.audienceKind === item.audienceKind;
+}
+
+async function openDetail(row: ReceivedHostAnnouncementListItem): Promise<void> {
+  const item = toRaw(row);
+  if (busy.value || !pagedItems.value.includes(item)) return;
+  const request = begin('detail');
+  if (!request) return;
+  selectedDetail.value = null;
+  drawerOpen.value = detailLoading.value = true;
   try {
-    let detail = await getMyHostAnnouncement(item.id);
-    if (!detail.isRead && canMarkRead.value) {
-      detail = await markMyHostAnnouncementRead(item.id);
-    }
+    const detail = await getMyHostAnnouncement(item.id, request.signal);
+    if (!request.current() || !drawerOpen.value) return;
+    if (!matchesItem(item, detail)) throw new Error();
     selectedDetail.value = detail;
-    if (!item.isRead && detail.isRead) {
-      await load();
-    }
-  } catch (error: unknown) {
-    drawerOpen.value = false;
-    selectedDetail.value = null;
-    problem.value = toProblem(error, 'myHostAnnouncements.operationFailed');
-  } finally {
     detailLoading.value = false;
+    // 只对仍由本人打开的公告自动标记。写入失败时保留已核对的正文，允许手动重试。
+    if (!detail.isRead && canMarkRead.value) await markRead(detail);
+    else if (!item.isRead && detail.isRead) await load(true);
+  } catch (error) {
+    if (!request.current()) return;
+    closeDetail();
+    showProblem(error, t('myHostAnnouncements.operationFailed'));
+  } finally {
+    if (request.current()) detailLoading.value = false;
+    request.finish();
   }
 }
 
 function closeDetail(): void {
-  drawerOpen.value = false;
+  cancel('detail');
+  drawerOpen.value = detailLoading.value = false;
   selectedDetail.value = null;
 }
 
-async function markRead(item: ReceivedHostAnnouncementListItem): Promise<void> {
-  if (changing.value || item.isRead || !canMarkRead.value) {
-    return;
-  }
+async function markRead(row: ReceivedHostAnnouncementListItem): Promise<void> {
+  const item = toRaw(row);
+  if (busy.value || detailLoading.value || item.isRead || !canMarkRead.value) return;
+  const fromDrawer = drawerOpen.value && item === toRaw(selectedDetail.value);
+  if (!fromDrawer && !pagedItems.value.includes(item)) return;
+  const request = begin('write', 'notifications.announcements.received.mark_read');
+  if (!request) return;
   changing.value = true;
   try {
-    const detail = await markMyHostAnnouncementRead(item.id);
-    if (selectedDetail.value?.id === item.id) {
-      selectedDetail.value = detail;
-    }
-    ElMessage.success(t('myHostAnnouncements.markReadSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'myHostAnnouncements.operationFailed');
+    const detail = await markMyHostAnnouncementRead(item.id, request.signal);
+    if (!request.current()) return;
+    if (!matchesItem(item, detail) || !detail.isRead || !detail.readAtUtc) throw new Error();
+    if (drawerOpen.value && selectedDetail.value?.id === item.id) selectedDetail.value = detail;
+    if (!fromDrawer) showSuccess(t('myHostAnnouncements.markReadSuccess'));
+    await load(true);
+  } catch (error) {
+    if (request.current()) showProblem(error, t('myHostAnnouncements.operationFailed'));
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
 async function markAllRead(): Promise<void> {
-  if (changing.value || unreadCount.value === 0 || !canMarkAllRead.value) {
-    return;
-  }
+  if (busy.value || detailLoading.value || !unreadCount.value || !canMarkAllRead.value) return;
+  const request = begin('write', 'notifications.announcements.received.mark_all_read');
+  if (!request) return;
   changing.value = true;
   try {
-    await markAllMyHostAnnouncementsRead();
-    ElMessage.success(t('myHostAnnouncements.markAllReadSuccess'));
-    await load();
-  } catch (error: unknown) {
-    problem.value = toProblem(error, 'myHostAnnouncements.operationFailed');
+    await markAllMyHostAnnouncementsRead(request.signal);
+    if (!request.current()) return;
+    closeDetail();
+    showSuccess(t('myHostAnnouncements.markAllReadSuccess'));
+    await load(true);
+  } catch (error) {
+    if (request.current()) showProblem(error, t('myHostAnnouncements.operationFailed'));
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
-}
-
-function toProblem(
-  error: unknown,
-  fallbackKey: 'myHostAnnouncements.loadFailed' | 'myHostAnnouncements.operationFailed' = 'myHostAnnouncements.loadFailed'
-): FullNetProblemDetails {
-  return isFullNetProblemDetails(error)
-    ? error
-    : { status: 500, code: 'client.my_host_announcement_failed', title: t(fallbackKey) };
 }
 </script>
 
@@ -268,10 +287,10 @@ function toProblem(
     <div v-if="problem" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
-      <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
     </div>
 
     <ArtSearchBar
+      v-if="canRead"
       v-model="searchForm"
       :items="searchItems"
       :default-visible-count="2"
@@ -281,7 +300,7 @@ function toProblem(
       @reset="resetSearch"
     />
 
-    <el-card class="art-table-card" shadow="never">
+    <el-card v-if="canRead" class="art-table-card" shadow="never">
       <div ref="tableMainRef" class="art-crud-table-main">
         <ArtTableHeader
           v-model:table-size="tableSize"
@@ -291,7 +310,7 @@ function toProblem(
           :loading="loading"
           full-class="art-crud-table-main"
           layout="refresh,size,fullscreen,settings"
-          @refresh="load"
+          @refresh="load()"
         >
           <template #left>
             <h2 data-testid="my-host-announcements-list-title">{{ t('myHostAnnouncements.listTitle') }}</h2>
@@ -299,7 +318,7 @@ function toProblem(
               <el-button
                 plain
                 data-testid="my-host-announcements-mark-all-read"
-                :disabled="changing || unreadCount === 0"
+                :disabled="busy || detailLoading || unreadCount === 0"
                 @click="markAllRead"
               >
                 {{ t('myHostAnnouncements.markAllRead') }} ({{ unreadCount }})
@@ -330,6 +349,7 @@ function toProblem(
               <template #default="{ row }">
                 <button
                   type="button"
+                  :disabled="busy"
                   class="my-host-announcements-title-link"
                   data-testid="my-host-announcements-open-detail"
                   translate="no"
@@ -365,7 +385,7 @@ function toProblem(
                     plain
                     size="small"
                     data-testid="my-host-announcements-mark-read"
-                    :disabled="changing"
+                    :disabled="busy || detailLoading"
                     @click.stop="markRead(row as ReceivedHostAnnouncementListItem)"
                   >
                     {{ t('myHostAnnouncements.markRead') }}
@@ -374,12 +394,15 @@ function toProblem(
               </template>
             </el-table-column>
 
-            <template #empty>{{ t('myHostAnnouncements.emptyList') }}</template>
+            <template #empty><span v-if="!loading && !problem">{{ t('myHostAnnouncements.emptyList') }}</span></template>
           </el-table>
 
           <div class="art-table__pagination center custom-pagination">
             <el-pagination
               v-model:current-page="page"
+              class="art-table-pagination"
+              :disabled="changing"
+              @change="load()"
               v-model:page-size="pageSize"
               :total="total"
               background
@@ -392,6 +415,7 @@ function toProblem(
     </el-card>
 
     <el-drawer
+      v-if="canRead"
       :model-value="drawerOpen"
       :title="selectedDetail?.title ?? t('myHostAnnouncements.detailTitle')"
       size="min(680px, 94vw)"

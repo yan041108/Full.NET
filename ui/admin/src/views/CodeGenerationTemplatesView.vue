@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, toRaw, watch } from 'vue';
+import { computed, ref, toRaw, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ElButton,
@@ -25,6 +25,7 @@ import {
   type CodeGenerationTemplateResponse,
   type FullNetProblemDetails
 } from '@fullnet/client-contracts';
+import { useHostOperationScope } from '../composables/useHostOperationScope';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import PermissionGate from '../components/PermissionGate.vue';
@@ -201,7 +202,22 @@ const defaultSchema = (): CodeGenerationPreviewRequest => ({
         unique: false,
         includeInImportExport: false
       }
-    }
+    },
+    // 默认能力启用创建、更新和软删除审计，对应的服务端维护列必须完整存在。
+    { databaseName: 'CreatedAtUtc', clrPropertyName: 'CreatedAtUtc', jsonPropertyName: 'createdAtUtc',
+      scalarType: 'DateTimeUtc', isNullable: false, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'CreatedById', clrPropertyName: 'CreatedById', jsonPropertyName: 'createdById',
+      scalarType: 'Uuid', isNullable: false, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'UpdatedAtUtc', clrPropertyName: 'UpdatedAtUtc', jsonPropertyName: 'updatedAtUtc',
+      scalarType: 'DateTimeUtc', isNullable: true, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'UpdatedById', clrPropertyName: 'UpdatedById', jsonPropertyName: 'updatedById',
+      scalarType: 'Uuid', isNullable: true, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'IsDeleted', clrPropertyName: 'IsDeleted', jsonPropertyName: 'isDeleted',
+      scalarType: 'Boolean', isNullable: false, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'DeletedAtUtc', clrPropertyName: 'DeletedAtUtc', jsonPropertyName: 'deletedAtUtc',
+      scalarType: 'DateTimeUtc', isNullable: true, maxLength: null, numericPrecision: null, numericScale: null },
+    { databaseName: 'DeletedById', clrPropertyName: 'DeletedById', jsonPropertyName: 'deletedById',
+      scalarType: 'Uuid', isNullable: true, maxLength: null, numericPrecision: null, numericScale: null }
   ]
 });
 
@@ -216,23 +232,21 @@ const skippedColumnNames = ref<string[]>([]);
 const addedColumnNames = ref<string[]>([]);
 const filterName = ref('');
 const filterTableName = ref('');
+// 翻页和写后刷新仅使用用户已提交的条件，输入中的筛选草稿不能改变结果集。
+let appliedFilters = { name: '', tableName: '' };
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
 const loading = ref(false);
 const changing = ref(false);
-const confirmingDelete = ref(false);
 const problem = ref<FullNetProblemDetails>();
+const savedOutsidePage = ref(false);
 const canCreate = computed(() => session.can('codegen.templates.create'));
 const canUpdate = computed(() => session.can('codegen.templates.update'));
 const canDelete = computed(() => session.can('codegen.templates.delete'));
 const canReadCatalog = computed(() => session.can('codegen.catalog.read'));
-const showForm = computed(() => {
-  if (selectedTemplate.value) {
-    return canUpdate.value || canDelete.value;
-  }
-  return canCreate.value;
-});
+const showForm = computed(() => !!selectedTemplate.value || canCreate.value);
+const readOnly = computed(() => !!selectedTemplate.value && !canUpdate.value);
 const showRelationships = computed(
   () => isModernPreviewRequest(schema.value) && schema.value.scene !== 'single'
 );
@@ -279,69 +293,113 @@ watch(showRelationships, (visible) => {
   }
 });
 
-watch(activeTab, (tab, previous) => {
-  if (tab === 'json') {
-    syncSchemaText();
-    return;
-  }
+// 高级编辑中的无效草稿不能被旧的可视化模型覆盖，也不能在其他标签页误保存。
+function beforeTabChange(next: string | number, previous: string | number): boolean {
+  if (changing.value) return false;
   if (previous === 'json') {
-    applySchemaText();
+    const parsed = readSchema();
+    if (!parsed) return false;
+    schema.value = parsed;
+    problem.value = undefined;
   }
-});
+  if (next === 'json') syncSchemaText();
+  return true;
+}
 
-onMounted(async () => {
-  await load();
-  await loadTables();
-});
+const scope = useHostOperationScope(session, 'codegen.templates.read', () => {
+  loading.value = changing.value = false;
+  templates.value = [];
+  tableNames.value = [];
+  filterName.value = filterTableName.value = '';
+  appliedFilters = { name: '', tableName: '' };
+  page.value = 1;
+  total.value = 0;
+  problem.value = undefined;
+  clearSelection();
+}, resume);
+const { canRead } = scope;
+let listRequest: ReturnType<typeof scope.begin>;
+
+function resume(): void {
+  if (!canRead.value) return;
+  void load();
+  void loadTables();
+}
+
 
 async function load(): Promise<void> {
+  if (!canRead.value || changing.value) return;
+  await readDirectory(false);
+}
+
+async function readDirectory(afterWrite: boolean): Promise<void> {
+  const request = scope.begin('codegen.templates.read');
+  if (!request) return;
+  listRequest?.cancel();
+  listRequest = request;
+  savedOutsidePage.value = false;
   loading.value = true;
   problem.value = undefined;
   try {
-    const result = await listCodeGenerationTemplates(
-      page.value,
-      pageSize.value,
-      {
-        name: filterName.value,
-        tableName: filterTableName.value
-      }
-    );
+    const filters = appliedFilters;
+    let result = await listCodeGenerationTemplates(page.value, pageSize.value, filters, request.signal);
+    if (!request.current()) return;
+    // 删除末页最后一项后只补读新末页，禁止以旧行数推算过滤后的总数。
+    const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+    if (result.page > lastPage) {
+      result = await listCodeGenerationTemplates(lastPage, result.pageSize, filters, request.signal);
+    }
+    if (!request.current()) return;
     templates.value = result.items;
+    savedOutsidePage.value = afterWrite && !!selectedTemplate.value
+      && !result.items.some(item => item.id === selectedTemplate.value?.id);
     total.value = result.total;
     page.value = result.page;
     pageSize.value = result.pageSize;
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'codeGenerationTemplates.loadFailed');
+    if (!request.current()) return;
+    templates.value = [];
+    total.value = 0;
+    problem.value = afterWrite
+      ? { status: 503, code: 'client.codegen_template_refresh_failed', title: t('codeGenerationTemplates.refreshFailed') }
+      : readProblem(error, 'codeGenerationTemplates.loadFailed');
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
+    request.finish();
   }
 }
 
 async function search(): Promise<void> {
+  if (changing.value) return;
+  appliedFilters = { name: filterName.value.trim(), tableName: filterTableName.value.trim() };
   page.value = 1;
   await load();
 }
 
 async function resetFilters(): Promise<void> {
+  if (changing.value) return;
   filterName.value = '';
   filterTableName.value = '';
-  page.value = 1;
-  await load();
+  await search();
 }
 
 async function loadTables(): Promise<void> {
-  if (!canReadCatalog.value) {
-    return;
-  }
+  if (!canCreate.value && !canUpdate.value) return;
+  const request = scope.begin('codegen.catalog.read');
+  if (!request) return;
   try {
-    tableNames.value = (await listCodeGenerationCatalogTables())
-      .map(item => item.tableName);
+    const tables = await listCodeGenerationCatalogTables(request.signal);
+    if (request.current()) tableNames.value = tables.map(item => item.tableName);
   } catch (error: unknown) {
-    problem.value = readProblem(error, 'codeGenerationTemplates.operationFailed');
+    if (request.current()) problem.value = readProblem(error, 'codeGenerationTemplates.operationFailed');
+  } finally {
+    request.finish();
   }
 }
 
 function loadTemplate(template: CodeGenerationTemplateResponse): void {
+  savedOutsidePage.value = false;
+  problem.value = undefined;
   selectedTemplate.value = template;
   templateName.value = template.name;
   templateDescription.value = template.description ?? '';
@@ -353,6 +411,8 @@ function loadTemplate(template: CodeGenerationTemplateResponse): void {
 }
 
 function clearSelection(): void {
+  savedOutsidePage.value = false;
+  problem.value = undefined;
   selectedTemplate.value = undefined;
   templateName.value = '';
   templateDescription.value = '';
@@ -363,148 +423,111 @@ function clearSelection(): void {
   activeTab.value = 'basics';
 }
 
-function applySchemaText(): void {
-  const parsed = readSchema();
-  if (parsed) {
-    schema.value = parsed;
-  }
-}
-
 function syncSchemaText(): void {
   schemaText.value = JSON.stringify(schema.value, null, 2);
 }
 
-async function loadColumnsFromTable(): Promise<void> {
-  if (!canReadCatalog.value || changing.value) {
-    return;
-  }
+// 从确认开始锁定编辑器，写入结束前不能切换目标，撤权或换号后也不接入旧回执。
+async function change(permission: string, action: (request: NonNullable<ReturnType<typeof scope.begin>>) => Promise<void>): Promise<void> {
+  if (!canRead.value || changing.value || loading.value) return;
+  const request = scope.begin(permission);
+  if (!request) return;
   changing.value = true;
   problem.value = undefined;
   try {
-    const result = await listCodeGenerationCatalogColumns(
-      schema.value.databaseTableName
-    );
-    schema.value = {
-      ...schema.value,
-      columns: result.columns
-    };
-    skippedColumnNames.value = result.skippedColumnNames;
-    addedColumnNames.value = [];
-    syncSchemaText();
+    await action(request);
   } catch (error: unknown) {
-    problem.value = readProblem(error);
+    if (request.current() && error !== 'cancel' && error !== 'close') problem.value = readProblem(error);
   } finally {
-    changing.value = false;
+    if (request.current()) changing.value = false;
+    request.finish();
   }
 }
 
-async function syncColumns(): Promise<void> {
-  if (!canReadCatalog.value || changing.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const result = await syncCodeGenerationCatalogColumns(
-      schema.value.databaseTableName,
-      schema.value.columns
-    );
-    schema.value = {
-      ...schema.value,
-      columns: result.columns
-    };
+function loadColumns(sync: boolean): void {
+  const table = schema.value.databaseTableName;
+  void change('codegen.catalog.read', async request => {
+    const result = sync
+      ? await syncCodeGenerationCatalogColumns(table, schema.value.columns, request.signal)
+      : { ...await listCodeGenerationCatalogColumns(table, request.signal), addedColumnNames: [] };
+    if (!request.current() || table !== schema.value.databaseTableName) return;
+    if (result.tableName !== table) throw new Error('client.codegen_table_mismatch');
+    schema.value = { ...schema.value, columns: result.columns };
     skippedColumnNames.value = result.skippedColumnNames;
     addedColumnNames.value = result.addedColumnNames;
     syncSchemaText();
-  } catch (error: unknown) {
-    problem.value = readProblem(error);
-  } finally {
-    changing.value = false;
-  }
+  });
 }
 
-async function saveTemplate(): Promise<void> {
+function saveTemplate(): void {
   const current = currentSchema();
-  if (!current || changing.value || !canCreate.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
+  const name = templateName.value.trim();
+  if (!current || selectedTemplate.value || !name) return;
+  void change('codegen.templates.create', async request => {
     const saved = await createCodeGenerationTemplate({
-      name: templateName.value,
+      name,
       description: templateDescription.value.trim() || null,
       schema: current
-    });
-    upsertTemplate(saved);
+    }, request.signal);
+    if (!request.current()) return;
+    if (saved.version !== 1 || saved.name !== name || templates.value.some(item => item.id === saved.id)) {
+      throw new Error('client.codegen_template_mismatch');
+    }
     loadTemplate(saved);
-  } catch (error: unknown) {
-    problem.value = readProblem(error);
-  } finally {
-    changing.value = false;
-  }
+    await readDirectory(true);
+  });
 }
 
-async function updateTemplate(): Promise<void> {
+function updateTemplate(): void {
   const selected = selectedTemplate.value;
   const current = currentSchema();
-  if (!selected || !current || changing.value || !canUpdate.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
+  const name = templateName.value.trim();
+  if (!selected || !current || !name) return;
+  void change('codegen.templates.update', async request => {
     const saved = await updateCodeGenerationTemplate(selected.id, {
-      name: templateName.value,
+      name,
       description: templateDescription.value.trim() || null,
       schema: current,
       version: selected.version
-    });
-    upsertTemplate(saved);
+    }, request.signal);
+    if (!request.current()) return;
+    if (saved.id !== selected.id || saved.version !== selected.version + 1 || saved.name !== name) {
+      throw new Error('client.codegen_template_mismatch');
+    }
     loadTemplate(saved);
-  } catch (error: unknown) {
-    problem.value = readProblem(error);
-  } finally {
-    changing.value = false;
-  }
+    await readDirectory(true);
+  });
 }
 
-async function copyTemplate(template: CodeGenerationTemplateResponse): Promise<void> {
-  if (changing.value || !canCreate.value) {
-    return;
-  }
-  changing.value = true;
-  problem.value = undefined;
-  try {
-    const copyName = `${template.name} (copy)`.slice(0, 128);
+function copyTemplate(template: CodeGenerationTemplateResponse): void {
+  void change('codegen.templates.create', async request => {
+    const copyName = `${template.name.slice(0, 121)} (copy)`;
     const saved = await createCodeGenerationTemplate({
       name: copyName,
       description: template.description,
       schema: structuredClone(toRaw(template.schema))
-    });
-    upsertTemplate(saved);
+    }, request.signal);
+    if (!request.current()) return;
+    if (templates.value.some(item => item.id === saved.id) || saved.version !== 1 || saved.name !== copyName) {
+      throw new Error('client.codegen_template_mismatch');
+    }
     loadTemplate(saved);
-  } catch (error: unknown) {
-    problem.value = readProblem(error);
-  } finally {
-    changing.value = false;
-  }
+    await readDirectory(true);
+  });
 }
 
 async function openPreview(template: CodeGenerationTemplateResponse): Promise<void> {
+  if (!canRead.value || changing.value || !session.can('codegen.previews.read')) return;
   await router.push({
     path: '/code-generation/previews',
     query: { templateId: template.id }
   });
 }
 
-async function removeTemplate(): Promise<void> {
+function removeTemplate(): void {
   const selected = selectedTemplate.value;
-  if (!selected || changing.value || confirmingDelete.value || !canDelete.value) {
-    return;
-  }
-  confirmingDelete.value = true;
-  try {
+  if (!selected) return;
+  void change('codegen.templates.delete', async request => {
     await ElMessageBox.confirm(
       t('codeGenerationTemplates.confirmDelete', { name: selected.name }),
       t('codeGeneration.templateDelete'),
@@ -514,21 +537,12 @@ async function removeTemplate(): Promise<void> {
         cancelButtonText: t('status.back')
       }
     );
-    changing.value = true;
-    problem.value = undefined;
-    await deleteCodeGenerationTemplate(selected.id, selected.version);
-    templates.value = templates.value.filter(item => item.id !== selected.id);
-    total.value = Math.max(0, total.value - 1);
+    if (!request.current() || selectedTemplate.value !== selected) return;
+    await deleteCodeGenerationTemplate(selected.id, selected.version, request.signal);
+    if (!request.current()) return;
     clearSelection();
-  } catch (error: unknown) {
-    if (error === 'cancel' || error === 'close') {
-      return;
-    }
-    problem.value = readProblem(error);
-  } finally {
-    changing.value = false;
-    confirmingDelete.value = false;
-  }
+    await readDirectory(true);
+  });
 }
 
 function addRelationship(): void {
@@ -585,16 +599,6 @@ function readSchema(): CodeGenerationPreviewRequest | undefined {
   return input;
 }
 
-function upsertTemplate(saved: CodeGenerationTemplateResponse): void {
-  const index = templates.value.findIndex(item => item.id === saved.id);
-  if (index < 0) {
-    templates.value = [saved, ...templates.value];
-    total.value += 1;
-    return;
-  }
-  templates.value.splice(index, 1, saved);
-}
-
 function clientProblem(code: string): FullNetProblemDetails {
   return { status: 400, code, title: t('codeGeneration.invalidInput') };
 }
@@ -611,17 +615,23 @@ function readProblem(
 </script>
 
 <template>
-  <section class="code-generation-templates-view art-page-stack art-full-height" :aria-busy="loading">
+  <section v-if="canRead" class="code-generation-templates-view art-page-stack art-full-height" :aria-busy="loading">
     <header class="art-page-header">
       <p class="art-eyebrow">{{ t('codeGenerationTemplates.eyebrow') }}</p>
       <h1>{{ t('codeGenerationTemplates.title') }}</h1>
       <p>{{ t('codeGenerationTemplates.description') }}</p>
     </header>
 
+    <p v-if="savedOutsidePage" role="status" data-testid="codegen-template-outside-page">
+      {{ t('codeGenerationTemplates.savedOutsidePage') }}
+    </p>
     <div v-if="problem" class="art-inline-alert" role="alert">
       <strong translate="no">{{ problem.code }}</strong>
       <span>{{ problem.title }}</span>
       <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code>
+      <ElButton v-if="problem.code === 'client.codegen_template_refresh_failed'" :disabled="changing || loading" @click="load">
+        {{ t('codeGeneration.templatesRefresh') }}
+      </ElButton>
     </div>
 
     <ElCard class="art-card">
@@ -644,21 +654,21 @@ function readProblem(
           @keyup.enter="search"
         />
         <div class="art-form-actions">
-          <ElButton type="primary" data-testid="codegen-template-filter-search" :loading="loading" @click="search">
+          <ElButton type="primary" data-testid="codegen-template-filter-search" :disabled="changing" :loading="loading" @click="search">
             {{ t('codeGenerationTemplates.search') }}
           </ElButton>
-          <ElButton data-testid="codegen-template-filter-reset" :disabled="loading" @click="resetFilters">
+          <ElButton data-testid="codegen-template-filter-reset" :disabled="loading || changing" @click="resetFilters">
             {{ t('codeGenerationTemplates.resetFilters') }}
           </ElButton>
           <PermissionGate code="codegen.templates.create">
-            <ElButton plain data-testid="codegen-template-new" @click="clearSelection">
+            <ElButton plain data-testid="codegen-template-new" :disabled="changing" @click="clearSelection">
               {{ t('codeGenerationTemplates.createTitle') }}
             </ElButton>
           </PermissionGate>
         </div>
       </div>
-      <p v-if="!templates.length" class="art-empty-state">{{ t('codeGeneration.templatesEmpty') }}</p>
-      <ElTable v-else :data="templates" stripe data-testid="codegen-template-table">
+      <p v-if="!templates.length && !loading && !problem" class="art-empty-state">{{ t('codeGeneration.templatesEmpty') }}</p>
+      <ElTable v-if="templates.length" :data="templates" stripe data-testid="codegen-template-table">
         <ElTableColumn prop="name" :label="t('codeGeneration.templateName')" min-width="160" />
         <ElTableColumn :label="t('codeGenerationTemplates.table')" min-width="180">
           <template #default="{ row }">
@@ -692,14 +702,17 @@ function readProblem(
             <ElButton
               plain
               size="small"
+              :disabled="changing || loading"
               data-testid="codegen-template-load"
               @click="loadTemplate(row as CodeGenerationTemplateResponse)"
             >
-              {{ t('codeGenerationTemplates.editAction') }}
+              {{ t(canUpdate ? 'codeGenerationTemplates.editAction' : 'codeGenerationTemplates.viewAction') }}
             </ElButton>
             <ElButton
               plain
               size="small"
+              v-if="session.can('codegen.previews.read')"
+              :disabled="changing || loading"
               data-testid="codegen-template-preview-link"
               @click="openPreview(row as CodeGenerationTemplateResponse)"
             >
@@ -710,7 +723,7 @@ function readProblem(
                 plain
                 size="small"
                 data-testid="codegen-template-copy"
-                :disabled="changing"
+                :disabled="changing || loading"
                 @click="copyTemplate(row as CodeGenerationTemplateResponse)"
               >
                 {{ t('codeGenerationTemplates.copyAction') }}
@@ -721,6 +734,7 @@ function readProblem(
       </ElTable>
       <div class="art-table__pagination center custom-pagination">
         <ElPagination
+          :disabled="changing"
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
@@ -735,16 +749,29 @@ function readProblem(
 
     <ElCard v-if="showForm" class="art-card" :aria-busy="changing">
       <template #header>
-        <h2>{{ selectedTemplate ? t('codeGenerationTemplates.editTitle') : t('codeGenerationTemplates.createTitle') }}</h2>
+        <h2 v-if="readOnly">{{ selectedTemplate?.name }}</h2>
+        <h2 v-else>{{ selectedTemplate ? t('codeGenerationTemplates.editTitle') : t('codeGenerationTemplates.createTitle') }}</h2>
       </template>
-      <ElTabs v-model="activeTab">
+      <div v-if="readOnly">
+        <p v-if="selectedTemplate?.description">{{ selectedTemplate.description }}</p>
+        <ElInput
+          :model-value="schemaText"
+          data-testid="codegen-template-detail"
+          type="textarea"
+          readonly
+          :rows="16"
+          spellcheck="false"
+          :aria-label="t('codeGenerationTemplates.tabJson')"
+        />
+      </div>
+      <ElTabs v-else v-model="activeTab" :before-leave="beforeTabChange" :inert="changing">
         <ElTabPane :label="t('codeGenerationTemplates.tabBasics')" name="basics">
           <div class="art-form-grid">
             <ElInput v-model="templateName" data-testid="codegen-template-name" maxlength="128" :placeholder="t('codeGeneration.templateName')" />
             <ElInput v-model="templateDescription" type="textarea" :rows="2" maxlength="512" :placeholder="t('codeGeneration.templateDescription')" />
             <ElSelect
               v-if="canReadCatalog"
-              v-model="schema.databaseTableName"
+              v-model="schema.databaseTableName" :aria-label="t('codeGenerationTemplates.table')"
               filterable
               data-testid="codegen-template-database-table"
               :placeholder="t('codeGenerationTemplates.table')"
@@ -754,10 +781,10 @@ function readProblem(
             <ElInput v-else v-model="schema.databaseTableName" :placeholder="t('codeGenerationTemplates.table')" />
             <div class="art-form-actions">
               <PermissionGate code="codegen.catalog.read">
-                <ElButton data-testid="codegen-template-load-table" :disabled="changing" @click="loadColumnsFromTable">
+                <ElButton data-testid="codegen-template-load-table" :disabled="changing || loading" @click="loadColumns(false)">
                   {{ t('codeGenerationTemplates.loadTable') }}
                 </ElButton>
-                <ElButton data-testid="codegen-template-sync-columns" :disabled="changing" @click="syncColumns">
+                <ElButton data-testid="codegen-template-sync-columns" :disabled="changing || loading" @click="loadColumns(true)">
                   {{ t('codeGenerationTemplates.syncColumns') }}
                 </ElButton>
               </PermissionGate>
@@ -769,12 +796,12 @@ function readProblem(
             <ElInput v-model="schema.clrTypeName" :placeholder="t('codeGenerationTemplates.clrTypeName')" />
             <ElInput v-model="schema.apiResourceName" :placeholder="t('codeGenerationTemplates.apiResourceName')" />
             <ElInput v-model="schema.permissionResourceName" :placeholder="t('codeGenerationTemplates.permissionResourceName')" />
-            <ElSelect v-model="schema.dataScope" :placeholder="t('codeGenerationTemplates.dataScope')">
+            <ElSelect v-model="schema.dataScope" :aria-label="t('codeGenerationTemplates.dataScope')" :placeholder="t('codeGenerationTemplates.dataScope')">
               <ElOption label="TenantRequired" value="TenantRequired" />
               <ElOption label="HostOnly" value="HostOnly" />
               <ElOption label="Global" value="Global" />
             </ElSelect>
-            <ElSelect v-if="'scene' in schema" v-model="schema.scene" :placeholder="t('codeGenerationTemplates.scene')">
+            <ElSelect v-if="'scene' in schema" v-model="schema.scene" :aria-label="t('codeGenerationTemplates.scene')" :placeholder="t('codeGenerationTemplates.scene')">
               <ElOption label="single" value="single" />
               <ElOption label="tree" value="tree" />
               <ElOption label="master.detail" value="master.detail" />
@@ -785,12 +812,12 @@ function readProblem(
 
         <ElTabPane v-if="capabilities" :label="t('codeGenerationTemplates.tabCapabilities')" name="capabilities">
           <div class="art-form-grid">
-            <ElSelect v-model="capabilities.deleteMode" :placeholder="t('codeGenerationTemplates.deleteMode')">
+            <ElSelect v-model="capabilities.deleteMode" :aria-label="t('codeGenerationTemplates.deleteMode')" :placeholder="t('codeGenerationTemplates.deleteMode')">
               <ElOption label="soft.delete" value="soft.delete" />
               <ElOption label="hard.delete" value="hard.delete" />
               <ElOption label="immutable" value="immutable" />
             </ElSelect>
-            <ElSelect v-model="capabilities.ownershipMode" :placeholder="t('codeGenerationTemplates.ownershipMode')">
+            <ElSelect v-model="capabilities.ownershipMode" :aria-label="t('codeGenerationTemplates.ownershipMode')" :placeholder="t('codeGenerationTemplates.ownershipMode')">
               <ElOption label="none" value="none" />
               <ElOption label="organization.unit" value="organization.unit" />
             </ElSelect>
@@ -937,28 +964,29 @@ function readProblem(
       </ElTabs>
 
       <ElInput
+        v-if="!readOnly && activeTab === 'json'"
+        :disabled="changing"
         v-model="schemaText"
         data-testid="codegen-template-schema"
         type="textarea"
-        :rows="activeTab === 'json' ? 16 : 8"
+        :rows="16"
         spellcheck="false"
         :aria-label="t('codeGenerationTemplates.tabJson')"
-        @change="applySchemaText"
       />
 
       <div class="art-form-actions">
         <PermissionGate code="codegen.templates.create">
-          <ElButton v-if="!selectedTemplate" data-testid="codegen-template-save" :disabled="changing || !templateName.trim()" @click="saveTemplate">
+          <ElButton v-if="!selectedTemplate" data-testid="codegen-template-save" :disabled="changing || loading || !templateName.trim()" @click="saveTemplate">
             {{ t('codeGeneration.templateSave') }}
           </ElButton>
         </PermissionGate>
         <PermissionGate code="codegen.templates.update">
-          <ElButton v-if="selectedTemplate" data-testid="codegen-template-update" :disabled="changing" @click="updateTemplate">
+          <ElButton v-if="selectedTemplate" data-testid="codegen-template-update" :disabled="changing || loading || !templateName.trim()" @click="updateTemplate">
             {{ t('codeGeneration.templateUpdate') }}
           </ElButton>
         </PermissionGate>
         <PermissionGate code="codegen.templates.delete">
-          <ElButton v-if="selectedTemplate" type="danger" plain data-testid="codegen-template-delete" :disabled="changing || confirmingDelete" @click="removeTemplate">
+          <ElButton v-if="selectedTemplate" type="danger" plain data-testid="codegen-template-delete" :disabled="changing || loading" @click="removeTemplate">
             {{ t('codeGeneration.templateDelete') }}
           </ElButton>
         </PermissionGate>
