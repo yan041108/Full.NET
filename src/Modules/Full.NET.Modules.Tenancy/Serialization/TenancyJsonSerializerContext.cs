@@ -5,9 +5,9 @@ using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Persistence;
 
-// Tenancy 模块 Native AOT 友好的 System.Text.Json 源生成上下文；仅注册已审计的契约类型。
 namespace Full.NET.Modules.Tenancy.Serialization;
 
+/// <summary>为租户模块已登记的契约提供静态 JSON 元数据，使 Native AOT 宿主无需反射序列化这些类型。</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(TenantSummary))]
 [JsonSerializable(typeof(PagedResult<TenantSummary>))]
@@ -72,5 +72,4 @@ namespace Full.NET.Modules.Tenancy.Serialization;
 [JsonSerializable(typeof(ReconcileTenantQuotaUsageBaselineResponse))]
 [JsonSerializable(typeof(TenantEntitlementBackfillRequest))]
 [JsonSerializable(typeof(TenantEntitlementBackfillResponse))]
-/// <summary>Tenancy 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class TenancyJsonSerializerContext : JsonSerializerContext;

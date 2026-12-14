@@ -18,12 +18,12 @@ public static class DiagnosticPolicyManagementPermissions
 
 /// <summary>诊断策略 API 响应。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。 PressureState、ConfigEntryVersion 等稳定键发布后不可改名或删除。</remarks>
-/// <param name="Version">策略版本号；用于乐观并发校验。</param>
+/// <param name="Version">策略快照版本；恢复默认时为零，写入并发校验使用 ConfigEntryVersion。</param>
 /// <param name="PressureState">压力状态稳定键；调用方据此选择降级档位。</param>
-/// <param name="IsDefault">是否处于生产安全默认档；true 表示未被外部覆盖。</param>
+/// <param name="IsDefault">是否为生产安全默认快照；为 true 不代表数据库没有覆盖配置，本机也可能因快照过期或回源失败而回退。</param>
 /// <param name="LoadedAtUtc">策略加载时间（UTC）；用于判断缓存新鲜度。</param>
-/// <param name="ActiveRules">当前生效的规则集合；按 Scope 排序后逐条投影。</param>
-/// <param name="ConfigEntryVersion">底层配置条目版本；与写入端做幂等与并发对账。</param>
+/// <param name="ActiveRules">快照物化时尚未过期的规则集合；规则仍受各自失效时间约束。</param>
+/// <param name="ConfigEntryVersion">底层配置条目版本，用于写入并发校验；没有配置条目时为零，读取时可能比本机快照更新。</param>
 public sealed record DiagnosticPolicyResponse(
     long Version,
     string PressureState,
@@ -80,5 +80,5 @@ public sealed record DiagnosticPolicyRuleRequest(
 
 /// <summary>恢复生产安全默认诊断策略。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
-/// <param name="ConfigEntryVersion">调用方读取时的配置条目版本；用于乐观并发校验，避免覆盖他人并发更新。</param>
+/// <param name="ConfigEntryVersion">调用方读取时的配置条目版本；存在配置条目时须匹配，不存在时直接返回默认策略。</param>
 public sealed record RestoreDiagnosticPolicyRequest(int ConfigEntryVersion);

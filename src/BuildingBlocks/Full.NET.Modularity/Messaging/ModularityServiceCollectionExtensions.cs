@@ -18,9 +18,10 @@ public static class ModularityServiceCollectionExtensions
     /// Scoped CQRS 分发器、集成事件消费者调度器，以及空订阅目录安全回退。
     /// </summary>
     /// <remarks>
-    /// 幂等调用安全：对 <c>FullNetModuleRegistry</c> 与默认空实现均采用 TryAdd 语义，
-    /// 多次调用不会重复注册或覆盖已存在的真实实现（如 Messaging 模块替换的订阅目录）。
+    /// 在注册业务模块前调用一次。注册表及默认回退保留已有注册，但重复调用会重复登记分发器。
     /// </remarks>
+    /// <param name="services">正在装配的宿主服务集合。</param>
+    /// <returns>原服务集合，供后续模块注册使用。</returns>
     public static IServiceCollection AddFullNetModularity(this IServiceCollection services)
     {
         if (!services.Any(item => item.ServiceType == typeof(FullNetModuleRegistry)))

@@ -18,7 +18,12 @@ public static class RelationalProvider
         false;
 #endif
 
-    /// <summary>为宿主、迁移和播种创建尚未打开的连接。迁移使用原生 SQL。</summary>
+    /// <summary>为宿主、迁移和播种创建 PostgreSQL 或 Oracle 连接。</summary>
+    /// <param name="provider">目标数据库提供程序。</param>
+    /// <param name="connectionString">由宿主配置提供的驱动连接字符串。</param>
+    /// <param name="nativeSql">为 <see langword="true"/> 时返回驱动连接，供迁移等已准备原生方言的路径使用；否则应用框架的 SQL 与值映射。</param>
+    /// <returns>尚未打开的连接，由调用方打开并释放。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">请求的提供程序不在此工厂的支持范围内，包括当前构建未包含 Oracle 驱动的情况。</exception>
     public static DbConnection Create(DatabaseProvider provider, string connectionString, bool nativeSql = false)
     {
         DbConnection connection = provider switch
@@ -36,7 +41,11 @@ public static class RelationalProvider
         return nativeSql ? connection : new ProviderConnection(connection);
     }
 
-    /// <summary>只允许单一目标，禁用外部会话池。外部数据库保留其自身的数据类型和文本约定。</summary>
+    /// <summary>为外部数据库创建保留原生 SQL 与数据类型约定的连接。</summary>
+    /// <param name="request">外部数据库的单一目标、凭据与连接选项。</param>
+    /// <returns>尚未打开且禁用连接池的驱动连接，由调用方打开并释放。</returns>
+    /// <exception cref="ArgumentException">目标主机或端口无效，或启用 Oracle 驱动时请求的提供程序或服务名不受支持。</exception>
+    /// <exception cref="NotSupportedException">请求非 PostgreSQL 连接且当前构建未包含 Oracle 驱动。</exception>
     public static DbConnection CreateExternal(ExternalDatabaseConnectionRequest request)
     {
         var host = request.ServerHost;
@@ -68,7 +77,10 @@ public static class RelationalProvider
 #endif
     }
 
-    /// <summary>从驱动的连接字符串解析真实池大小，关闭池时返回零。</summary>
+    /// <summary>读取驱动连接字符串配置的池容量上限，而非当前占用连接数。</summary>
+    /// <param name="options">包含目标提供程序和连接字符串的数据库配置。</param>
+    /// <returns>每个连接池的最大连接数；禁用连接池时返回零。</returns>
+    /// <exception cref="NotSupportedException">此工厂不支持该提供程序，或当前构建未包含所需驱动。</exception>
     public static int PoolSize(DatabaseOptions options)
     {
         if (options.Provider == DatabaseProvider.PostgreSql)
@@ -86,7 +98,10 @@ public static class RelationalProvider
         throw new NotSupportedException("数据库驱动不可用。");
     }
 
-    /// <summary>调用方取消令牌已触发时才允许将以下提供程序异常归为取消。</summary>
+    /// <summary>识别数据库驱动报告的语句取消信号。</summary>
+    /// <param name="exception">待检查的驱动异常。</param>
+    /// <returns>匹配已知取消信号时返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
+    /// <remarks>驱动信号不代表调用方主动取消；只有调用方的取消令牌已触发时，才可据此将异常归为取消。</remarks>
     public static bool IsCancellation(Exception exception)
     {
 #if FULLNET_ORACLE
@@ -95,7 +110,10 @@ public static class RelationalProvider
         return exception is PostgresException { SqlState: "57014" };
     }
 
-    /// <summary>SCN 已超出实例保留的时间映射，日志位置的可恢复性须独立判断。</summary>
+    /// <summary>识别 Oracle 无法将 SCN 转换为时间戳的错误。</summary>
+    /// <param name="exception">SCN 时间转换时捕获的异常。</param>
+    /// <returns>匹配 Oracle 的 SCN 时间转换错误时返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
+    /// <remarks>时间映射不可用不代表日志位置已不可恢复；调用方须独立判断日志位置是否仍可用。</remarks>
     public static bool IsOracleScnTimestampUnavailable(Exception exception)
     {
 #if FULLNET_ORACLE
@@ -105,7 +123,9 @@ public static class RelationalProvider
 #endif
     }
 
-    /// <summary>只映射明确的约束和死锁错误，连接故障保留原始诊断。</summary>
+    /// <summary>将已知约束、值错误和死锁映射为框架的数据库命令失败类别。</summary>
+    /// <param name="exception">待归类的驱动异常。</param>
+    /// <returns>匹配时返回框架失败类别；连接故障或其他未识别错误返回 <see langword="null"/>，由调用方保留原始诊断。</returns>
     public static DataCommandFailureKind? Classify(Exception exception) => exception switch
     {
         PostgresException { SqlState: "23505" } => DataCommandFailureKind.UniqueConstraint,

@@ -8,7 +8,7 @@ namespace Full.NET.Modules.Identity.Contracts;
 /// </summary>
 /// <remarks>
 /// 调用方必须自行验证目标租户存在且调用者具备 Host 租户治理权限；
-/// 实现只根据显式 <paramref name="tenantId"/> 投影 Identity 权威归属，不接受客户端自选租户上下文。
+/// 实现只按调用方明确指定的目标租户读取 Identity 权威归属，不从客户端上下文推断租户。
 /// </remarks>
 public interface IHostTenantUserSelectionDirectory
 {

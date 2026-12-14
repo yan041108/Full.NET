@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧RecycleBin查询 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.QueryHostRecycleBin;
 
+/// <summary>注册 Host 文档回收站入口，查询与恢复操作分别授权。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

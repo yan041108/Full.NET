@@ -221,6 +221,7 @@ public sealed record ImportAdministrativeRegionItem(
 
 /// <summary>导入行政区域数据集请求。</summary>
 /// <remarks>
+/// 合并模式可跳过无效项；替换模式遇到无效或重复项时拒绝整次导入，避免误删未被接受的区域。
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
 /// <param name="DatasetKey">数据集键，标识同一来源的数据集。</param>
@@ -236,6 +237,7 @@ public sealed record ImportAdministrativeRegionsRequest(
     IReadOnlyList<ImportAdministrativeRegionItem> Items);
 
 /// <summary>应用时须同时提交预览过的完整数据集和对应的并发令牌。</summary>
+/// <remarks>数据集或区域树在预览后改变时，应用会因并发冲突失败，须重新预览。令牌不替代导入权限检查。</remarks>
 /// <param name="Dataset">预览请求的原始数据集。</param>
 /// <param name="PreviewToken">绑定数据集和区域树版本的预览令牌。</param>
 public sealed record ImportAdministrativeRegionsApplyRequest(
@@ -277,8 +279,8 @@ public sealed record ImportAdministrativeRegionRemovedSummary(string Code, strin
 /// </remarks>
 /// <param name="Added">新增项摘要集合。</param>
 /// <param name="Updated">更新项摘要集合。</param>
-/// <param name="Removed">移除项摘要集合，仅 replace 模式非空。</param>
-/// <param name="SkippedCount">因校验失败跳过的记录数。</param>
+/// <param name="Removed">替换模式下预计移除的区域；合并模式或没有待移除区域时为空集合。</param>
+/// <param name="SkippedCount">规范化时跳过的无效或重复输入条数，不包含未发生变化的有效区域。</param>
 /// <param name="PreviewToken">仅适用于本次数据集和区域树版本的并发令牌。</param>
 public sealed record ImportAdministrativeRegionsPreviewResponse(
     IReadOnlyList<ImportAdministrativeRegionAddedSummary> Added,

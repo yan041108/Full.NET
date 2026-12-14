@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>MyGridPreferences管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Settings.Features.ManageMyGridPreferences;
 
+/// <summary>注册当前登录用户的网格偏好读取、保存和重置入口。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

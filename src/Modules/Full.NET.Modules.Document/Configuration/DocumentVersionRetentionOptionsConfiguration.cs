@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 
-/// <summary>将配置节绑定到强类型 Options。</summary>
 namespace Full.NET.Modules.Document.Configuration;
 
+/// <summary>在基础配置绑定之后，用已加载的数据库保留设置覆盖对应选项。</summary>
 internal sealed class DocumentVersionRetentionOptionsPostConfigurer(
     DocumentVersionRetentionSettingsStore store)
     : IPostConfigureOptions<DocumentVersionRetentionOptions>
@@ -12,6 +12,7 @@ internal sealed class DocumentVersionRetentionOptionsPostConfigurer(
         store.ApplyOverrides(options);
 }
 
+/// <summary>向选项监视器发布保留设置变更，先替换通知令牌再通知旧订阅者。</summary>
 internal sealed class DocumentVersionRetentionOptionsChangeTokenSource
     : IOptionsChangeTokenSource<DocumentVersionRetentionOptions>, IDisposable
 {

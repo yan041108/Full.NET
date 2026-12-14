@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DocumentPermissions管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.ManageHostDocumentPermissions;
 
+/// <summary>注册 Host 文档授权上下文与权限设置管理路由，按操作检查管理权限。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

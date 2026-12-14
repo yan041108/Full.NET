@@ -73,7 +73,10 @@ internal sealed class NotificationQuotaService(
             : Result<NotificationQuotaPolicyResponse>.Success(Map(record));
     }
 
-    /// <summary>按维度聚合当前作用域的预留台账，定位受配额阻塞与等待对账的受影响范围。</summary>
+    /// <summary>按维度和状态聚合当前可信作用域的配额预留台账。</summary>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>预留行数分组，包含已结算记录；无预留时返回空集合。</returns>
+    /// <remarks>此结果既不是阻塞的投递数，也不是当前窗口的可用余额。</remarks>
     public async Task<Result<IReadOnlyList<NotificationQuotaOutstandingResponse>>> GetOutstandingAsync(
         CancellationToken cancellationToken)
     {

@@ -9,6 +9,12 @@ namespace Full.NET.Migrations.DbUp;
 /// <summary>仅由 Migrator 初始化专用 schema 并执行有序增量。已发布的基线不可原地修改。</summary>
 internal static class ProviderBaseline
 {
+    /// <summary>按就绪检查使用的记账清单依次应用 PostgreSQL 或 Oracle 基线、增量与修复。</summary>
+    /// <param name="options">目标提供程序与迁移连接配置。</param>
+    /// <param name="manifest">冻结应用范围；未指定范围时应用完整清单。</param>
+    /// <param name="token">用于取消资源读取和异步数据库调用的令牌。</param>
+    /// <returns>成功执行的脚本数；摘要一致而跳过的脚本不计入。</returns>
+    /// <remarks>Oracle 通过进度与脚本摘要约束恢复；取消或失败后不得替换原脚本再尝试续跑。</remarks>
     internal static async Task<MigrationResult> ApplyAsync(DatabaseOptions options,
         FrameworkManifestMigrationOptions manifest, CancellationToken token)
     {

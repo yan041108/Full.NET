@@ -12,8 +12,7 @@ namespace Full.NET.Data.Dapper.Health;
 /// </summary>
 /// <remarks>
 /// <para><b>超时策略：</b>超时时间取 <see cref="DatabaseOptions.CommandTimeoutSeconds"/> 并 Clamp 至 [1, 5] 秒，
-/// 通过 <see cref="CancellationTokenSource.CreateLinkedTokenSource"/> + CancelAfter 强制超时，
-/// 避免健康检查因网络或数据库 hang 住导致探针永远不返回。硬上限 5 秒（MaximumProbeTimeout）。</para>
+/// 用关联令牌向连接打开和命令执行传递同一个探针超时；此上限依赖驱动响应取消。</para>
 /// <para><b>异常映射：</b>
 /// <list type="bullet">
 /// <item>OperationCanceledException（非上游取消）→ Unhealthy：连接超时。</item>
@@ -23,6 +22,8 @@ namespace Full.NET.Data.Dapper.Health;
 /// </para>
 /// <para><b>无泄漏保证：</b>连接、命令、超时 CTS 均包裹在 await using / using 中，失败路径亦保证释放。</para>
 /// </remarks>
+/// <param name="connectionFactory">用于创建应用主库连接的工厂。</param>
+/// <param name="databaseOptions">应用主库设置，提供计算探针超时的默认命令超时。</param>
 internal sealed class DatabaseConnectivityHealthCheck(
     DbConnectionFactory connectionFactory,
     IOptions<DatabaseOptions> databaseOptions) : IHealthCheck
@@ -35,6 +36,7 @@ internal sealed class DatabaseConnectivityHealthCheck(
     /// <param name="context">健康检查上下文（本实现不使用，保留以符合接口契约）。</param>
     /// <param name="cancellationToken">上游取消令牌；内部会叠加超时令牌。</param>
     /// <returns>Healthy（连通正常）或 Unhealthy（超时/异常）。</returns>
+    /// <exception cref="OperationCanceledException">上游取消探针时向调用方传播取消。</exception>
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)

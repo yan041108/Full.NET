@@ -6,12 +6,13 @@ namespace Full.NET.Modularity.Messaging;
 
 /// <summary>
 /// CQRS 查询分发器默认实现；与 <see cref="CommandDispatcher"/> 共享相同的 Behavior 管道机制，
-/// 但不参与数据库事务（查询天然只读，无需事务包裹）。
+/// 但不会为查询自动开启事务；是否使用调用方已有事务由数据访问边界决定。
 /// </summary>
 /// <remarks>
 /// 设计边界：查询端只负责读取与投影，不触发领域事件写入；
 /// 若需要在查询后产生副作用，应通过应用层显式调用 Command 通道，而非扩展 Dispatcher。
 /// </remarks>
+/// <param name="services">当前查询作用域的服务提供器，用于解析 Handler 和 Behavior。</param>
 public sealed class QueryDispatcher(IServiceProvider services) : IQueryDispatcher
 {
     /// <summary>

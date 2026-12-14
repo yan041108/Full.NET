@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DictTypes管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Settings.Features.ManageHostDictTypes;
 
+/// <summary>注册 Host 字典类型管理及按编码读取字典项的入口。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

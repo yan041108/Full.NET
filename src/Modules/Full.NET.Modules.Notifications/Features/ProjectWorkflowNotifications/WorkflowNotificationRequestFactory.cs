@@ -124,6 +124,9 @@ internal static class WorkflowNotificationRequestFactory
     /// <param name="businessType">稳定业务类型。</param>
     /// <param name="businessId">稳定业务标识。</param>
     /// <param name="todoId">可选待办标识。</param>
+    /// <param name="reminderSequence">提醒序号；仅在提供时写入模板参数。</param>
+    /// <param name="manualRequestId">人工通知请求标识；提供后与待办标识共同生成幂等键。</param>
+    /// <param name="manualSequence">人工通知序号；提供人工请求标识时必须同时提供。</param>
     /// <returns>可交给既有 Intent 管道的请求。</returns>
     private static CreateNotificationIntentRequest CreateCore(
         Guid messageId,

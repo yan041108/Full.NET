@@ -18,7 +18,8 @@ internal static class AdministrativeRegionTreeRules
     /// <param name="regionId">待更新区域标识。</param>
     /// <param name="newParentId">新父级区域标识。</param>
     /// <param name="parentLinks">当前全部父子链接快照。</param>
-    /// <returns>会形成环时返回 <see langword="true"/>。</returns>
+    /// <returns>新父链回到目标节点，或链上已存在环时，返回 <see langword="true"/>。</returns>
+    /// <remarks>缺失的父链记录会终止检查；调用方仍须单独验证父节点存在。</remarks>
     public static bool WouldCreateParentCycle(
         Guid regionId,
         Guid newParentId,
@@ -53,8 +54,9 @@ internal static class AdministrativeRegionTreeRules
     /// <summary>
     /// 检测导入项按 <c>parentCode</c> 链接后是否存在环。
     /// </summary>
-    /// <param name="itemsByCode">已通过编码校验的导入项映射。</param>
+    /// <param name="itemsByCode">调用方构造的最终树编码映射；合并时须包含导入后保留的旧节点。</param>
     /// <returns>存在环时返回 <see langword="true"/>。</returns>
+    /// <remarks>只遍历映射内的节点；无法解析的父编码须由调用方单独拒绝。</remarks>
     public static bool ImportWouldCreateCycle(
         IReadOnlyDictionary<string, ImportRegionItemSnapshot> itemsByCode)
     {

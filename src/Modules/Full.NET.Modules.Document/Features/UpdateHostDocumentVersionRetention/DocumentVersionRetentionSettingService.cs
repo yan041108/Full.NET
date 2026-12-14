@@ -4,14 +4,17 @@ using Full.NET.Modules.Document.Contracts;
 using Full.NET.Modules.Document.Persistence;
 using Microsoft.Extensions.Options;
 
-/// <summary>Document 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Document.Features.UpdateHostDocumentVersionRetention;
 
+/// <summary>读取或更新 Host 文档版本保留设置，确保返回的字段和并发版本来自同一份快照。</summary>
 internal sealed class DocumentVersionRetentionSettingService(
     DocumentVersionRetentionSettingRepository repository,
     DocumentVersionRetentionSettingsBootstrap bootstrap,
     IOptionsMonitor<DocumentVersionRetentionOptions> optionsMonitor)
 {
+    /// <summary>读取已保存的保留设置，尚未保存时返回当前配置。</summary>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>数据库记录对应的版本化快照；无记录时返回版本为零的配置快照。</returns>
     public async Task<HostDocumentVersionRetentionSettingsResponse> GetEffectiveAsync(CancellationToken cancellationToken)
     {
         // 版本凭据与字段必须来自同一次权威读取，不能拼接进程缓存与数据库版本。
@@ -23,6 +26,11 @@ internal sealed class DocumentVersionRetentionSettingService(
             record.BatchSize) { Version = record.Version };
     }
 
+    /// <summary>校验并按期望版本保存设置，随后重新加载本进程配置。</summary>
+    /// <param name="request">保留设置及调用方读取的版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>本次保存的快照；设置非法或版本冲突时返回失败。</returns>
+    /// <remarks>重新加载发生在保存之后；重新加载失败或取消不表示写入已撤销，重试前应重新读取。</remarks>
     public async Task<Result<HostDocumentVersionRetentionSettingsResponse>> UpdateAsync(
         UpdateHostDocumentVersionRetentionRequest request,
         CancellationToken cancellationToken)

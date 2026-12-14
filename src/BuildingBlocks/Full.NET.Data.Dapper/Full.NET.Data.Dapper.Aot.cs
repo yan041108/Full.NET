@@ -1,5 +1,4 @@
-// AOT 构建下向模块 Dapper 物化程序集开放内部 SQL 参数注册，避免反射扫描。
-/// <summary>Dapper AOT 友元程序集声明；向各业务模块暴露内部 SQL 参数注册。</summary>
+// AOT 构建仅向列出的业务模块公开内部 SQL 参数注册，使各模块可显式登记绑定器而不依赖反射扫描。
 #if FULLNET_AOT_COMPILE
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Full.NET.Modules.Identity")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Full.NET.Modules.Tenancy")]

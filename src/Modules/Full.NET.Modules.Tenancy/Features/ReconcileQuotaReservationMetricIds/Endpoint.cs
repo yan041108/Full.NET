@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>ReconcileQuotaReservationMetricIds 特性 HTTP 端点注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReconcileQuotaReservationMetricIds;
 
+/// <summary>注册历史预留指标标识的 Host 对账入口，试运行和写入均要求指标对账权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>映射历史预留对账命令。</summary>
+    /// <param name="endpoints">承载配额治理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(

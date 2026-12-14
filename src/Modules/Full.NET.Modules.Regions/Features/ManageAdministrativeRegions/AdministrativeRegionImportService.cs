@@ -22,6 +22,9 @@ internal sealed class AdministrativeRegionImportService(
     IIdGenerator idGenerator)
 {
     /// <summary>预览导入差异，不写入数据库。</summary>
+    /// <param name="request">数据集及合并或替换模式。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>差异和绑定当前树修订号的令牌；数据集版本已存在或最终树不合法时返回失败。</returns>
     public async Task<Result<ImportAdministrativeRegionsPreviewResponse>> PreviewAsync(
         ImportAdministrativeRegionsRequest request,
         CancellationToken cancellationToken = default)
@@ -52,6 +55,11 @@ internal sealed class AdministrativeRegionImportService(
     }
 
     /// <summary>校验并应用导入数据集，同时记录清单。</summary>
+    /// <param name="application">与预览一致的数据集和预览令牌。</param>
+    /// <param name="actorUserId">写入清单的操作者标识。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>实际应用的计数及清单；输入或区域树已变更时须重新预览。</returns>
+    /// <remarks>区域写入和清单共用本地事务；重复提交已应用版本不会作为幂等成功回放。</remarks>
     public Task<Result<ImportAdministrativeRegionsApplyResponse>> ApplyAsync(
         ImportAdministrativeRegionsApplyRequest application,
         Guid actorUserId,

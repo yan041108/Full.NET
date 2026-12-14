@@ -6,11 +6,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧Tenants管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageHostTenants;
 
+/// <summary>注册 Host 租户目录、开通、身份初始化及成员查询等治理入口。</summary>
 internal static class Endpoint
 {
+    /// <summary>按具体操作为 Host 租户管理路由绑定权限。</summary>
+    /// <param name="endpoints">承载租户治理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/tenancy/tenants")

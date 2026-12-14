@@ -1,9 +1,10 @@
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 
-/// <summary>Tenancy 模块授权目录贡献者；向 Identity 注册权限、导航与精确动作。</summary>
 namespace Full.NET.Modules.Tenancy;
 
+/// <summary>向 Identity 提供租户治理的权限、导航和操作目录。</summary>
+/// <remarks>目录声明区分 Host 治理和租户内操作；实际请求仍由对应端点的授权策略检查。</remarks>
 internal sealed class TenancyAuthorizationContributor
     : IAuthorizationCatalogContributor
 {

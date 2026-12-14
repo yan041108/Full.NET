@@ -4,11 +4,11 @@ namespace Full.NET.Modularity.Modules;
 public interface IFullNetModuleCatalog
 {
     /// <summary>按依赖拓扑顺序返回全部模块描述符。</summary>
-    /// <returns>按依赖拓扑排序的全部官方模块描述符只读列表；无模块时返回空列表，不返回 null。</returns>
+    /// <returns>当前目录已物化的模块，按依赖拓扑顺序排列；无模块时返回空列表。</returns>
     IReadOnlyList<FullNetModuleDescriptor> List();
 
     /// <summary>按稳定模块键查找描述符。</summary>
-    /// <param name="moduleKey">稳定模块键。</param>
-    /// <returns>匹配的模块描述符；键不存在时返回 null。</returns>
+    /// <param name="moduleKey">稳定模块键；查找时忽略首尾空白，使用区分大小写的序号比较。</param>
+    /// <returns>匹配的模块描述符；键为空、仅含空白或未登记时返回 <see langword="null"/>。</returns>
     FullNetModuleDescriptor? FindByKey(string moduleKey);
 }

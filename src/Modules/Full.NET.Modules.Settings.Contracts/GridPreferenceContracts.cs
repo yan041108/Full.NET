@@ -16,9 +16,9 @@ public sealed record GridColumnPreference(
 
 /// <summary>保存当前用户 Grid 偏好的请求。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
-/// <param name="SchemaVersion">偏好结构版本；服务端据此选择反序列化与兼容策略。</param>
-/// <param name="Columns">当前用户保存的列偏好集合；顺序即显示顺序。</param>
-/// <param name="Version">乐观并发版本号；与服务端不一致时拒绝写入。</param>
+/// <param name="SchemaVersion">当前网格目录的结构版本；旧版本请求不接受。</param>
+/// <param name="Columns">当前用户保存的列偏好；服务端按 <see cref="GridColumnPreference.Order"/> 和列键排序。</param>
+/// <param name="Version">并发版本；首次保存或替换旧结构记录时传零，否则传最近读取的版本。</param>
 public sealed record UpdateGridPreferenceRequest(
     int SchemaVersion,
     IReadOnlyList<GridColumnPreference> Columns,
@@ -28,8 +28,8 @@ public sealed record UpdateGridPreferenceRequest(
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="GridKey">稳定网格标识；与页面/列表一一对应，发布后不可改名。</param>
 /// <param name="SchemaVersion">偏好结构版本；与请求中的 SchemaVersion 对齐。</param>
-/// <param name="Columns">当前用户的列偏好集合；顺序即显示顺序。</param>
-/// <param name="Version">乐观并发版本号；下次保存时须回传以避免覆盖冲突。</param>
+/// <param name="Columns">经校验和排序的列偏好；回退到目录默认值时为空集合。</param>
+/// <param name="Version">下次保存使用的并发版本；默认响应为零，不证明存储中没有记录。</param>
 public sealed record GridPreferenceResponse(
     string GridKey,
     int SchemaVersion,

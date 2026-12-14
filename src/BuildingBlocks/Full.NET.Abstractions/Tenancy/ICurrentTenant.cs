@@ -5,13 +5,13 @@ namespace Full.NET.Abstractions.Tenancy;
 /// </summary>
 /// <remarks>
 /// 该接口为 Scoped 生命周期；在请求未解析租户或处于 Host 级别时，
-/// <see cref="Id"/> 可能为 <see langword="null"/>，此时应通过 <see cref="IsAvailable"/>
-/// 或 <see cref="IsHost"/> 判定业务分支，避免直接访问可空字段。
+/// <see cref="Id"/> 为 <see langword="null"/>。用 <see cref="IsAvailable"/> 区分已绑定与未解析，
+/// 再用 <see cref="IsHost"/> 区分 Host 与具体租户；不能把缺少租户 ID 当成 Host 授权。
 /// </remarks>
 public interface ICurrentTenant
 {
     /// <summary>
-    /// 获取一个值，指示当前上下文是否已解析出有效租户（非 Host 且租户标识存在）。
+    /// 指示当前作用域是否已绑定具体租户或 Host；未解析时为 <see langword="false"/>。
     /// </summary>
     bool IsAvailable { get; }
 

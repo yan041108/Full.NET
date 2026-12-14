@@ -42,14 +42,14 @@ public sealed record ReconcileTenantQuotaMetricIdsResponse(
 
 /// <summary>配额 UsedValue 用量基线对账请求。</summary>
 /// <param name="DryRun">为 true 时仅统计需修正的租户，不写库。</param>
-/// <param name="MetricCode">目标指标；默认 <see cref="TenantQuotaMetricCodes.IdentitySeats"/>。对账前会为活跃租户补建缺失指标行（默认 Limit）。</param>
+/// <param name="MetricCode">目标指标；省略或留空白时使用 <see cref="TenantQuotaMetricCodes.IdentitySeats"/>。缺失指标仅在写入模式补建。</param>
 public sealed record ReconcileTenantQuotaUsageBaselineRequest(
     bool DryRun = true,
     string? MetricCode = null)
 {
     /// <summary>上一批最后一个租户；为空表示从头开始。</summary>
     public Guid? AfterTenantId { get; init; }
-    /// <summary>每次最多处理 100 个租户。</summary>
+    /// <summary>单页租户数，默认 100；服务端将其限制在 1 到 100 之间。</summary>
     public int PageSize { get; init; } = 100;
 }
 
@@ -58,16 +58,16 @@ public sealed record ReconcileTenantQuotaUsageBaselineRequest(
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。TenantIds 顺序由服务端决定，调用方不应假设按 Identifier 排序；DryRun=true 时 AppliedCount 始终为 0。
 /// </remarks>
 /// <param name="CandidateCount">扫描发现的候选租户数量。</param>
-/// <param name="AppliedCount">实际修正 UsedValue 的租户数量；DryRun=true 时为 0。</param>
+/// <param name="AppliedCount">本页成功补建指标或修正已用值的租户数量；试运行时为 0。</param>
 /// <param name="DryRun">是否为试运行；true 时仅统计不写库。</param>
-/// <param name="TenantIds">受影响的租户标识集合；DryRun=true 时为待修正样本，否则为已修正样本。</param>
+/// <param name="TenantIds">本页发现的待修正租户；写入模式也返回候选，不是成功写入名单。</param>
 public sealed record ReconcileTenantQuotaUsageBaselineResponse(
     int CandidateCount,
     int AppliedCount,
     bool DryRun,
     IReadOnlyList<Guid> TenantIds)
 {
-    /// <summary>继续对账的租户游标；全部完成时为空。</summary>
+    /// <summary>有下一页时为本页最后一个扫描到的租户标识；到达末页时为空。</summary>
     public Guid? NextAfterTenantId { get; init; }
     /// <summary>当前扫描是否到达末尾。</summary>
     public bool IsComplete { get; init; }
@@ -210,8 +210,8 @@ public sealed record ListTenantQuotaMetricsResponse(
 
 /// <summary>提供租户配额的预留、确认与释放能力；面向业务侧资源占用流程。</summary>
 /// <remarks>
-/// 实现方须保证：同一 OperationId 的预留/确认/释放均幂等；预留、确认、释放均须与原始 MetricCode 绑定；
-/// 并发场景下使用 CAS 守卫 LimitValue，避免超额分配；终态操作必须可重放，不得因重复请求报错。
+/// 预留以租户、指标编码和操作键识别；确认和释放应传回原始指标编码。
+/// 用量变更和预留状态在同一事务内提交，并发更新时核对版本。同向重放不重复调整计数，但不保证跨状态调用成功。
 /// </remarks>
 public interface ITenantQuotaReservationService
 {
@@ -225,7 +225,7 @@ public interface ITenantQuotaReservationService
         Guid tenantId, string metricCode, string operationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 对指定租户的配额发起预留；同一 OperationId 重复提交返回既有预留，视为幂等成功。
+    /// 对指定租户发起预留；同一操作键和金额可重放已确认或尚未过期的有效预留。
     /// </summary>
     /// <remarks>
     /// 预留额度进入 ReservedValue，到期未确认由后台任务回收。Amount 超过当前可用额度时返回稳定失败码，不产生部分预留。
@@ -233,7 +233,7 @@ public interface ITenantQuotaReservationService
     /// <param name="tenantId">目标租户标识；调用方须确保来自已解析的租户上下文，禁止跨租户写入。</param>
     /// <param name="request">预留请求；OperationId 为幂等键，MetricCode 须为已登记指标。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
-    /// <returns>成功返回预留响应；额度不足或指标不存在时返回稳定失败码。</returns>
+    /// <returns>成功返回新建或可复用的预留；额度不足、指标不存在、金额不匹配或预留不可复用时返回失败。</returns>
     Task<Abstractions.Results.Result<ReserveTenantQuotaResponse>> ReserveAsync(
         Guid tenantId, ReserveTenantQuotaRequest request,
         CancellationToken cancellationToken = default);
@@ -253,7 +253,7 @@ public interface ITenantQuotaReservationService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 释放指定租户的配额预留；将预留额度归还可用池。已释放或已过期的预留再次释放视为幂等成功。
+    /// 释放指定租户仍处于预留状态的额度；已释放时同向重试不重复归还。
     /// </summary>
     /// <remarks>
     /// 释放是终态操作，必须可重放。释放后额度从 ReservedValue 扣除；不存在的预留按业务规则返回失败码，不抛异常。
@@ -261,7 +261,7 @@ public interface ITenantQuotaReservationService
     /// <param name="tenantId">目标租户标识；须与预留阶段的租户一致。</param>
     /// <param name="request">释放请求；OperationId 用于定位预留，MetricCode 用于跨指标安全。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
-    /// <returns>成功返回更新后的配额指标；预留不存在时返回稳定失败码。</returns>
+    /// <returns>成功返回原预留绑定的指标；预留不存在、已被回收为过期状态或状态不兼容时返回失败。</returns>
     Task<Abstractions.Results.Result<TenantQuotaMetricResponse>> ReleaseAsync(
         Guid tenantId, ReleaseTenantQuotaRequest request,
         CancellationToken cancellationToken = default);

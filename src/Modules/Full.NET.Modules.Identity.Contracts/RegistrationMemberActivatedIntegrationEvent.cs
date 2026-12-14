@@ -10,6 +10,7 @@ public static class RegistrationMemberIntegrationEventTypes
 }
 
 /// <summary>激活时使用的注册方式快照；不携带邮箱、密码或邀请凭据。</summary>
+/// <remarks>消费时须核对成员版本，不能让延迟或重复投递覆盖之后的人工调整。保持 MemoryPack 已发布字段的顺序。</remarks>
 /// <param name="OperationId">持久席位操作标识，也是分配意图幂等键。</param>
 /// <param name="TenantId">成员所属可信租户。</param>
 /// <param name="MemberId">成员关系标识。</param>

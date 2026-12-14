@@ -18,8 +18,13 @@ public sealed class FullNetModuleCatalogSnapshot : IFullNetModuleCatalog
     public static FullNetModuleCatalogSnapshot Empty { get; } = new([]);
 
     /// <summary>
-    /// 从已校验的注册表构建快照；调用前必须能成功完成拓扑排序。
+    /// 对注册表进行依赖校验与排序，再将模块描述符物化为目录快照。
     /// </summary>
+    /// <param name="registry">已完成模块收集的注册表。</param>
+    /// <param name="descriptorFactory">依次为每个模块生成描述符；描述符键须和注册名称完全一致。</param>
+    /// <returns>按依赖顺序固定的目录快照；无模块时为空目录。</returns>
+    /// <exception cref="ArgumentNullException">未提供注册表或描述符工厂。</exception>
+    /// <exception cref="InvalidOperationException">依赖图无效，或工厂未返回有效且键唯一的匹配描述符。</exception>
     public static FullNetModuleCatalogSnapshot FromRegistry(
         FullNetModuleRegistry registry,
         Func<IFullNetModule, FullNetModuleDescriptor> descriptorFactory)

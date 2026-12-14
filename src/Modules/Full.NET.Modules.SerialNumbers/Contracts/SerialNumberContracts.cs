@@ -34,10 +34,10 @@ public enum SerialNumberResetInterval
 /// <remarks>
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
-/// <param name="Scope">取号作用域，决定使用 Host 全局计数器还是租户计数器。</param>
+/// <param name="Scope">用于校验模板允许使用的占位符；预览不访问任何计数器。</param>
 /// <param name="Pattern">渲染模板；占位符由服务端解析。</param>
-/// <param name="TenantIdentifier">租户标识；Scope 为 Tenant 时必填，Host 时可空。</param>
-/// <param name="SequenceValue">用于渲染的序列值，即假设下一次分配的序号。</param>
+/// <param name="TenantIdentifier">用于渲染 <c>{tenant}</c> 的样例标识；只有模板包含该占位符时才必填。</param>
+/// <param name="SequenceValue">调用方选定的样例序号，不从持久化计数器读取。</param>
 /// <param name="AtUtc">预览基准时间（UTC），用于计算 ResetBucket。</param>
 /// <param name="ResetInterval">UTC 重置周期，决定 ResetBucket 的取值。</param>
 public sealed record PreviewSerialNumberRequest(
@@ -53,8 +53,8 @@ public sealed record PreviewSerialNumberRequest(
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
 /// <param name="Value">按 Pattern 渲染后的预览值。</param>
-/// <param name="ResetBucket">当前 UTC 时间对应的重置桶。</param>
-/// <param name="SequenceValue">用于渲染的序列值，即下一次将分配的序号。</param>
+/// <param name="ResetBucket">请求指定的基准时间和重置规则对应的重置桶。</param>
+/// <param name="SequenceValue">本次渲染使用的样例序号，不保证下一次分配获得该值。</param>
 public sealed record SerialNumberPreviewResponse(
     string Value,
     string ResetBucket,
@@ -182,11 +182,12 @@ public interface ISerialNumberAllocator
     /// 按规则键分配一次流水号；幂等键保证相同调用重复执行不产生重复分配。
     /// </summary>
     /// <remarks>
-    /// 至少一次交付：调用方重试是安全的；服务端以 (ruleKey, idempotencyKey) 做幂等去重。
-    /// 规则禁用、序号耗尽或租户上下文不匹配时返回失败 Result，不抛异常。
+    /// 去重按规则标识、可信租户或 Host 作用域及规范化后的幂等键执行，不按重置周期分隔。
+    /// 调用必须有已绑定的可信上下文；Host 规则使用全局计数器，租户规则还需要有效租户标识。
+    /// 在查找原分配前先检查规则是否启用，因此停用后用原幂等键调用也会被拒绝。
     /// </remarks>
     /// <param name="ruleKey">规则稳定键，决定计数器与 Pattern。</param>
-    /// <param name="idempotencyKey">调用方提供的稳定幂等键，重复请求返回首次分配结果。</param>
+    /// <param name="idempotencyKey">同一业务操作跨重试复用的稳定键；不同业务操作不得共用。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>成功时携带 <see cref="SerialNumberAllocation"/>；失败时携带稳定错误码。</returns>
     Task<Result<SerialNumberAllocation>> AllocateAsync(

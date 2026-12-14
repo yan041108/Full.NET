@@ -13,7 +13,7 @@ public static partial class SeedContributorGraph
     /// </summary>
     /// <param name="contributors">进程内注册的全部 Contributor。</param>
     /// <param name="profile">本次请求的封闭 Profile。</param>
-    /// <returns>依赖优先、同层按稳定名称排序的执行序列。</returns>
+    /// <returns>依赖优先的执行序列；多个贡献者同时就绪时按稳定名称的序号比较顺序选择。</returns>
     /// <exception cref="SeedConfigurationException">Contributor 契约或依赖图无效。</exception>
     public static IReadOnlyList<IDataSeedContributor> Order(
         IEnumerable<IDataSeedContributor> contributors,
@@ -41,6 +41,7 @@ public static partial class SeedContributorGraph
         {
             foreach (var dependency in contributor.Dependencies.Distinct(StringComparer.Ordinal))
             {
+                // 不能从未选中的环境层补齐依赖，否则 Baseline 可能间接引入 Overlay 数据。
                 if (!selected.ContainsKey(dependency))
                 {
                     throw new SeedConfigurationException(SeedErrorCodes.DependencyMissing);

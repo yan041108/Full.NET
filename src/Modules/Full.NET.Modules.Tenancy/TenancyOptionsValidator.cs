@@ -1,10 +1,14 @@
 using Microsoft.Extensions.Options;
 
-/// <summary>启动期校验模块配置；非法组合在宿主启动时失败。</summary>
 namespace Full.NET.Modules.Tenancy;
 
+/// <summary>验证用于识别 Host 请求的域名配置，防止无效值被当作 Host 域名。</summary>
 internal sealed class TenancyOptionsValidator : IValidateOptions<TenancyOptions>
 {
+    /// <summary>检查列表非空引用，且各项为去重后的裸主机名；空列表允许通过。</summary>
+    /// <param name="name">命名配置标识；本校验不区分配置名称。</param>
+    /// <param name="options">包含 Host 域名列表的租户配置。</param>
+    /// <returns>合法时返回成功；无效格式或忽略大小写后重复的域名返回配置错误。</returns>
     public ValidateOptionsResult Validate(string? name, TenancyOptions options)
     {
         if (options.HostDomains is null)

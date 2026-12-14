@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧JobHealth管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobHealth;
 
+/// <summary>注册 Host 作业健康只读入口，提供积压和 Worker 状态。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 namespace Full.NET.Abstractions.Auditing;
 
 /// <summary>把模块域审计 JSON 摘要解析为脱敏字段差异。</summary>
+/// <remarks>读取侧脱敏是展示兜底，不能替代写入侧对敏感字段和值的筛选。</remarks>
 public static partial class DomainAuditChangeDiffParser
 {
     private const int MaxFieldValueLength = 256;
@@ -19,6 +20,8 @@ public static partial class DomainAuditChangeDiffParser
     private static partial Regex SecretMarkerPattern();
 
     /// <summary>判断差异摘要的可读性状态。</summary>
+    /// <param name="diffSummaryJson">持久化的模块域审计差异摘要。</param>
+    /// <returns>存在可展示字段时返回可读状态，合法但无字段时返回无差异，JSON 无法解析时返回不可解析。</returns>
     public static DomainAuditChangeDiffAvailability ParseAvailability(string? diffSummaryJson)
     {
         if (string.IsNullOrWhiteSpace(diffSummaryJson))
@@ -40,6 +43,8 @@ public static partial class DomainAuditChangeDiffParser
     }
 
     /// <summary>解析并脱敏字段差异列表。</summary>
+    /// <param name="diffSummaryJson">持久化的模块域审计差异摘要。</param>
+    /// <returns>按 JSON 属性顺序物化的展示字段；摘要缺失、无法解析或没有可展示字段时返回空集合。</returns>
     public static IReadOnlyList<DomainAuditChangeDiffField> ParseFields(string? diffSummaryJson)
     {
         if (string.IsNullOrWhiteSpace(diffSummaryJson))

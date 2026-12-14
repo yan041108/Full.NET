@@ -6,14 +6,19 @@ using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 using Full.NET.Modules.Tenancy.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReconcileQuotaReservationMetricIds;
 
+/// <summary>分批为缺少指标标识的历史预留绑定同租户、同编码的默认周期指标。</summary>
 internal sealed class TenantQuotaMetricIdReconciliationService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
     IClock clock, IOptions<DatabaseOptions>? databaseOptions = null)
 {
+    /// <summary>扫描历史预留，并在写入模式下仅修复指标标识仍为空且版本未变的行。</summary>
+    /// <param name="request">指定试运行或写入；试运行只检查是否存在匹配指标。</param>
+    /// <param name="cancellationToken">请求取消令牌。</param>
+    /// <returns>本次扫描和跳过数量，以及预计可修复或实际更新的数量。</returns>
+    /// <remarks>不重算额度计数；各行独立更新，取消后重跑只扫描仍未绑定的预留。</remarks>
     public async Task<Result<ReconcileTenantQuotaMetricIdsResponse>> ReconcileAsync(
         ReconcileTenantQuotaMetricIdsRequest request,
         CancellationToken cancellationToken = default)

@@ -7,11 +7,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>TenantLifecycle管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantLifecycle;
 
+/// <summary>注册 Host 租户生命周期入口，分别校验读取、暂停、恢复和关闭权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>映射以目标租户标识定位的生命周期路由。</summary>
+    /// <param name="endpoints">承载租户治理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/tenancy/tenants")

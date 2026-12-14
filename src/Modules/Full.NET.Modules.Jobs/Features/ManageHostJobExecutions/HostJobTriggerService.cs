@@ -12,11 +12,7 @@ using Full.NET.Modules.Jobs.Persistence;
 
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobExecutions;
 
-/// <summary>
-/// Host 任务手动触发执行服务。按定义 Id 定位已启用定义后，事务内立即写入一条 Pending 状态执行记录（TriggerKind=Manual），
-/// 紧接着调用 JobExecutionRunner.ProcessPendingAsync 在当前作用域内立刻调度执行该实例（无需等待下一次轮询周期），
-/// 最后回查最新执行状态返回。全程单事务写入执行记录，确保立即触发可追溯。
-/// </summary>
+/// <summary>为启用的 Host 作业定义持久化一条手动执行记录，并在提交后尝试调度待执行任务。</summary>
 internal sealed class HostJobTriggerService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -28,6 +24,11 @@ internal sealed class HostJobTriggerService(
     ICurrentTenant currentTenant,
     ICurrentTenantContextWriter tenantContextWriter)
 {
+    /// <summary>建立新的手动执行记录，并尝试处理一批待执行任务。</summary>
+    /// <param name="definitionId">要触发的已启用作业定义标识。</param>
+    /// <param name="cancellationToken">调用取消令牌。</param>
+    /// <returns>本次记录的查询快照，可能仍待执行；定义不存在或停用时返回失败。</returns>
+    /// <remarks>调度或回查发生在创建事务之后；取消不撤销已提交的记录，重发请求可能新建另一条记录。</remarks>
     public Task<Result<HostJobExecutionResponse>> TriggerAsync(
         Guid definitionId,
         CancellationToken cancellationToken = default) =>

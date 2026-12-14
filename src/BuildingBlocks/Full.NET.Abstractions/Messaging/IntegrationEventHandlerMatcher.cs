@@ -17,7 +17,8 @@ public static class IntegrationEventHandlerMatcher
     /// <param name="handlers">当前容器中已注册的全部 Integration Event Handler。</param>
     /// <param name="messageType">规范化或兼容消息类型名。</param>
     /// <param name="schemaVersion">消息载荷的模式版本正整数。</param>
-    /// <returns>匹配成功的 Handler 集合；未命中时返回空列表。</returns>
+    /// <returns>匹配成功的 Handler 集合；未命中时返回空集合。匹配本身不强制唯一，启动期须单独校验注册。</returns>
+    /// <remarks>事件类型和别名使用区分大小写的序号比较，且仅匹配指定载荷版本。</remarks>
     /// <exception cref="ArgumentException"><paramref name="messageType"/> 为空或仅包含空白字符。</exception>
     public static IReadOnlyList<IIntegrationEventHandler> Match(
         IReadOnlyCollection<IIntegrationEventHandler> handlers,
@@ -35,9 +36,10 @@ public static class IntegrationEventHandlerMatcher
     /// 校验旧轮询 Handler 在 (MessageType, SchemaVersion) 维度上的路由唯一性。
     /// </summary>
     /// <param name="handlers">当前容器中已注册的全部 Integration Event Handler；通常为 DI 解析得到的同质集合。</param>
+    /// <exception cref="ArgumentNullException">注册集合为空引用。</exception>
     /// <exception cref="InvalidOperationException">
     /// 任一 Handler 的 EventType / SchemaVersion / IdempotencyStrategy / LegacyEventTypes 非法，
-    /// 或 (EventType, SchemaVersion) 路由在多个 Handler 之间发生冲突。
+    /// 或 (EventType, SchemaVersion) 路由重复，包括同一个 Handler 重复登记规范名称或别名。
     /// </exception>
     public static void ValidateUniqueRoutes(IEnumerable<IIntegrationEventHandler> handlers)
     {

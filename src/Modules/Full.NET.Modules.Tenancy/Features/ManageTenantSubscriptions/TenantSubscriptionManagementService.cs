@@ -8,9 +8,9 @@ using Full.NET.Modules.Tenancy.Features.ManageHostTenants;
 using Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions.Persistence;
 using Full.NET.Modules.Tenancy.Features.SubscriptionBilling;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions;
 
+/// <summary>通过同一租户订阅写入边界串行处理创建和取消，并将本地写入纳入事务。</summary>
 internal sealed class TenantSubscriptionManagementService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -27,6 +27,11 @@ internal sealed class TenantSubscriptionManagementService(
         TenantSubscriptionStatuses.PastDue,
     };
 
+    /// <summary>为活动租户创建订阅；指定套餐时在同一事务中绑定套餐。</summary>
+    /// <param name="tenantId">要建立订阅的目标租户。</param>
+    /// <param name="request">初始状态、账期和可选套餐。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>新订阅；账期无效、租户不可用、已有阻止新建的订阅或套餐绑定失败时返回失败。</returns>
     public Task<Result<TenantSubscriptionResponse>> CreateAsync(
         Guid tenantId,
         CreateTenantSubscriptionRequest request,
@@ -35,6 +40,13 @@ internal sealed class TenantSubscriptionManagementService(
             token => CreateCoreAsync(tenantId, request, token),
             cancellationToken);
 
+    /// <summary>停止订阅续订，不缩短已付款的有效账期。</summary>
+    /// <param name="tenantId">订阅所属租户。</param>
+    /// <param name="subscriptionId">要取消的订阅标识。</param>
+    /// <param name="request">首次取消时用于并发检查的订阅版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>已取消的订阅；已过期或首次取消时版本不匹配则返回失败。</returns>
+    /// <remarks>已取消时直接返回当前记录，不重写取消时间，也不要求重放请求携带新版本。</remarks>
     public Task<Result<TenantSubscriptionResponse>> CancelAsync(
         Guid tenantId,
         Guid subscriptionId,

@@ -1,6 +1,6 @@
-/// <summary>Document 持久化行投影；仅供 Dapper 物化，不直接作为 HTTP 契约。</summary>
 namespace Full.NET.Modules.Document.Persistence;
 
+/// <summary>Host 版本保留设置的数据库快照，策略字段与并发版本来自同一行。</summary>
 internal sealed class DocumentVersionRetentionSettingRecord
 {
     public Guid Id { get; init; }

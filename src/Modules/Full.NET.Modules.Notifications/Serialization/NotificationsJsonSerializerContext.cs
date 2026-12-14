@@ -6,8 +6,8 @@ using Full.NET.Modules.Notifications.Contracts;
 namespace Full.NET.Modules.Notifications.Serialization;
 
 /// <summary>
-/// 为 Notifications 公共 HTTP 契约生成的 System.Text.Json 源生成上下文，
-/// 在模块注册时插入 HTTP JSON 选项的解析器链以提升序列化性能。
+/// 为 Notifications 的 HTTP 契约和已登记的内部载荷生成 JSON 元数据；
+/// 宿主将此上下文加入 HTTP JSON 解析器链，使 Native AOT 不依赖反射。
 /// </summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Full.NET.Modules.Notifications.Persistence.AnnouncementTargetUserRecord[]))]
@@ -114,5 +114,4 @@ namespace Full.NET.Modules.Notifications.Serialization;
 [JsonSerializable(typeof(SetNotificationQuotaPolicyEnabledRequest))]
 [JsonSerializable(typeof(NotificationQuotaOutstandingResponse))]
 [JsonSerializable(typeof(IReadOnlyList<NotificationQuotaOutstandingResponse>))]
-/// <summary>Notifications 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class NotificationsJsonSerializerContext : JsonSerializerContext;

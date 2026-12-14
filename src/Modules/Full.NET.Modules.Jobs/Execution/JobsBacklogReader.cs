@@ -10,6 +10,10 @@ internal sealed class JobsBacklogReader(
     IQueryExecutor queryExecutor,
     IOptions<DatabaseOptions> databaseOptions)
 {
+    /// <summary>按同一观测时刻计算 Host 待处理记录与到期重试。</summary>
+    /// <param name="observedAtUtc">判断任务重试是否到期的 UTC 时刻。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>积压快照；没有待处理记录时计数为零，相应的最早时间为空。</returns>
     public async Task<JobsBacklogSnapshot> ReadAsync(
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)

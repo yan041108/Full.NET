@@ -169,6 +169,7 @@ public static class JobExecutionStatuses
 
     /// <summary>判断执行是否已进入不可再取消的终态。</summary>
     /// <param name="status">执行状态稳定机器码。</param>
+    /// <returns>成功、失败或已取消时返回 <see langword="true"/>；未知状态不视为终态。</returns>
     public static bool IsTerminal(string status) =>
         string.Equals(status, Succeeded, StringComparison.Ordinal)
         || string.Equals(status, Failed, StringComparison.Ordinal)
@@ -176,12 +177,14 @@ public static class JobExecutionStatuses
 
     /// <summary>判断执行是否仍可接受新的取消请求。</summary>
     /// <param name="status">执行状态稳定机器码。</param>
+    /// <returns>仅待执行或执行中时返回 <see langword="true"/>；是否实际取消仍由写入时的状态条件决定。</returns>
     public static bool IsCancellable(string status) =>
         string.Equals(status, Pending, StringComparison.Ordinal)
         || string.Equals(status, Running, StringComparison.Ordinal);
 
-    /// <summary>判断执行是否仍占用并发或租约槽位。</summary>
+    /// <summary>判断执行是否仍处于活动状态，不代表 Worker 已取得租约。</summary>
     /// <param name="status">执行状态稳定机器码。</param>
+    /// <returns>待执行、执行中或取消中时返回 <see langword="true"/>；终态和未知状态返回 <see langword="false"/>。</returns>
     public static bool IsActive(string status) =>
         string.Equals(status, Pending, StringComparison.Ordinal)
         || string.Equals(status, Running, StringComparison.Ordinal)
@@ -436,9 +439,9 @@ public sealed record HostJobScheduleCronPreviewResponse(
 /// <remarks>
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
-/// <param name="RegisteredHandlers">当前集群已注册的执行器稳定键集合。</param>
+/// <param name="RegisteredHandlers">响应进程本地注册的执行器稳定键，不是各 Worker 能力的汇总。</param>
 /// <param name="Backlog">当前积压快照。</param>
-/// <param name="Workers">当前活动 Worker 实例集合。</param>
+/// <param name="Workers">查询返回的 Worker 心跳记录，可包含心跳已过期的实例。</param>
 public sealed record HostJobHealthResponse(
     IReadOnlyList<string> RegisteredHandlers,
     HostJobHealthBacklogSnapshot Backlog,
@@ -450,8 +453,8 @@ public sealed record HostJobHealthResponse(
 /// <remarks>
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
-/// <param name="PendingCount">处于 Pending 状态且未被任何 Worker 租约领取的执行数。</param>
-/// <param name="OldestClaimableCreatedAtUtc">最早可领取执行的创建时间，可空表示积压为空。</param>
+/// <param name="PendingCount">处于 Pending 状态的 Host 执行数，包含尚未到重试时间的记录。</param>
+/// <param name="OldestClaimableCreatedAtUtc">当前可领取记录中最早的创建时间（UTC）；为空时仍可能有尚未到期的重试。</param>
 /// <param name="DueRetryCount">已到达下次重试时间但尚未被领取的重试执行数。</param>
 /// <param name="OldestDueRetryAtUtc">最早到期重试的预计重试时间，可空表示无到期重试。</param>
 public sealed record HostJobHealthBacklogSnapshot(
@@ -471,7 +474,7 @@ public sealed record HostJobHealthBacklogSnapshot(
 /// <param name="StartedAtUtc">Worker 进程启动时间（UTC）。</param>
 /// <param name="LastHeartbeatAtUtc">最近一次心跳写入时间（UTC）。</param>
 /// <param name="WorkerVersion">Worker 构建版本号，可空。</param>
-/// <param name="IsStale">true 表示心跳已超过阈值判定为失联，false 为健康。</param>
+/// <param name="IsStale">为真表示心跳超过阈值；为假只表示心跳未过期，不保证任务能成功执行。</param>
 public sealed record HostJobWorkerInstanceResponse(
     Guid InstanceId,
     string HostProfile,
@@ -493,10 +496,10 @@ public sealed record HostJobWorkerInstanceResponse(
 /// <param name="TriggerKind">触发方式稳定机器码，取值自 JobTriggerKinds。</param>
 /// <param name="ScheduledForUtc">调度原定触发时间（UTC），手动触发时为 null。</param>
 /// <param name="ErrorMessage">最后一次失败的错误消息；成功或从未失败时为 null。</param>
-/// <param name="StartedAtUtc">实际开始执行时间（UTC），Pending 时为 null。</param>
+/// <param name="StartedAtUtc">首次领取时间（UTC）；重试回到 Pending 时仍保留，未领取时为空。</param>
 /// <param name="FinishedAtUtc">执行结束时间（UTC），仍在运行时为 null。</param>
 /// <param name="NextAttemptAtUtc">下次重试预计时间（UTC），不再重试时为 null。</param>
-/// <param name="AttemptCount">已执行尝试次数，从 1 开始。</param>
+/// <param name="AttemptCount">领取次数；未领取时为零，重试或过期重领时递增，不保证处理器已实际开始。</param>
 /// <param name="CreatedAtUtc">执行记录创建时间（UTC）。</param>
 public sealed record HostJobExecutionResponse(
     Guid Id,

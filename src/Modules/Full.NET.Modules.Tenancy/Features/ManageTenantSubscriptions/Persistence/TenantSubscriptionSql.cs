@@ -1,8 +1,8 @@
 using Full.NET.Data.Abstractions;
 
-/// <summary>Tenancy 模块显式 SQL 语句；参数化访问，作用域在声明处标注。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions.Persistence;
 
+/// <summary>订阅管理与状态推进使用的 Host 作用域 SQL；每条语句仍限定目标租户。</summary>
 internal static class TenantSubscriptionSql
 {
     public static readonly SqlStatement ListByTenant = new(
@@ -55,11 +55,13 @@ internal static class TenantSubscriptionSql
         ORDER BY CurrentPeriodStartUtc DESC, Id
         """;
 
+    /// <summary>SQL Server 使用 OFFSET/FETCH，对相同账期以订阅标识稳定排序。</summary>
     public static readonly SqlStatement ListPageSqlServer = new(
         "tenancy.subscriptions.list_page.sql_server",
         FilteredPage + " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
         SqlDataScope.HostOnly);
 
+    /// <summary>MySQL 方言使用 LIMIT/OFFSET，沿用相同的筛选和排序。</summary>
     public static readonly SqlStatement ListPageMySql = new(
         "tenancy.subscriptions.list_page.mysql",
         FilteredPage + " LIMIT @PageSize OFFSET @Offset",
@@ -79,6 +81,7 @@ internal static class TenantSubscriptionSql
         ",
         SqlDataScope.HostOnly);
 
+    /// <summary>按订阅版本记录取消时间，不修改原账期边界。</summary>
     public static readonly SqlStatement Cancel = new(
         "tenancy.subscriptions.cancel",
         @"

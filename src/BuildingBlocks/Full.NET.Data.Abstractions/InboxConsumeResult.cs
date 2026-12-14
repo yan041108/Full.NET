@@ -15,8 +15,8 @@ public enum InboxConsumeStatus
 /// <summary>
 /// <see cref="IIntegrationEventInbox"/> 与 Consumer Dispatcher 的统一消费结果。
 /// </summary>
+/// <param name="Status">消费状态，用于决定是否确认 Broker Offset。</param>
 public sealed record InboxConsumeResult(
-    /// <summary>当前消费的稳定状态；用于决定是否确认 Broker Offset。</summary>
     InboxConsumeStatus Status)
 {
     /// <summary>首次处理完成并已写入 processed 终态。</summary>
@@ -46,6 +46,6 @@ public enum InboxClaimStatus
 /// <summary>
 /// 当前命令事务内 Inbox 声明结果。
 /// </summary>
+/// <param name="Status">声明状态；获得处理权后须在同一事务中完成业务写入和处理状态更新。</param>
 public sealed record InboxClaimResult(
-    /// <summary>声明结果枚举；Claimed 时必须在同一事务完成业务写与 MarkProcessedAsync。</summary>
     InboxClaimStatus Status);

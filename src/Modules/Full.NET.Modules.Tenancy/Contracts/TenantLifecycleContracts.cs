@@ -79,14 +79,15 @@ public static class TenantProvisioningSteps
 
 /// <summary>暂停租户的请求；调用方须回传当前 Version 以做 CAS 守卫。</summary>
 /// <remarks>
-/// 暂停是可逆操作：Suspended 状态的租户可通过 Reactivate 恢复。迁移必须幂等，对已 Suspended 的租户再次暂停视为成功。
+/// 已开通且已暂停的租户，在版本匹配时重复暂停不会再次写入。恢复仍须通过商业条件检查。
 /// </remarks>
 /// <param name="Version">调用方看到的当前版本；服务端据此拒绝并发覆盖。</param>
 public sealed record SuspendTenantRequest(int Version);
 
 /// <summary>恢复已暂停租户的请求；调用方须回传当前 Version 以做 CAS 守卫。</summary>
 /// <remarks>
-/// 恢复是幂等操作：对 Active 状态的租户再次恢复视为成功。仅 Suspended 状态可恢复，Closed 与 Closing 不可恢复。
+/// 仅已暂停的租户可实际恢复。已开通且已活动时，版本匹配的重复请求返回当前状态；
+/// 陈旧版本仍被拒绝，已关闭或正在关闭的租户不能恢复。
 /// </remarks>
 /// <param name="Version">调用方看到的当前版本；服务端据此拒绝并发覆盖。</param>
 public sealed record ReactivateTenantRequest(int Version);

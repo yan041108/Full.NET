@@ -1,6 +1,6 @@
-/// <summary>Document 持久化行投影；仅供 Dapper 物化，不直接作为 HTTP 契约。</summary>
 namespace Full.NET.Modules.Document.Persistence;
 
+/// <summary>文档分类树节点的持久化投影；父标识为空时为根级分类。</summary>
 internal sealed class DocumentCategoryRecord
 {
     public Guid Id { get; init; }

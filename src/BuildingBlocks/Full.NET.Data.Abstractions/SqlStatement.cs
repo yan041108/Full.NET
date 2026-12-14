@@ -17,34 +17,14 @@ namespace Full.NET.Data.Abstractions;
 /// 3) Scope 与 TenantBinding 的组合必须符合 SqlScopeGuard 合法矩阵。
 /// </para>
 /// </remarks>
+/// <param name="Name">模块内唯一的语句名称，例如 <c>organization.unit.insert</c>；用于诊断和指标，不参与 SQL 执行。</param>
+/// <param name="Text">受信 SQL 文本；数据值通过 Dapper 命名参数传入，不拼接到文本。执行前先校验作用域，提供程序可按目标方言转换文本。</param>
+/// <param name="Scope">决定语句允许在哪种数据访问上下文中执行。</param>
+/// <param name="TenantBinding">决定是否由执行器注入可信的租户参数。</param>
 public sealed record SqlStatement(
-    /// <summary>
-    /// 语句唯一标识名称，用于日志追踪、异常报告和性能指标标记。
-    /// </summary>
-    /// <remarks>
-    /// 建议采用 {模块}.{实体}.{操作} 命名规范，例如 "organization.unit.insert"。
-    /// 该值不参与 SQL 执行，仅作为可观测性元数据。
-    /// </remarks>
     string Name,
-
-    /// <summary>
-    /// 原始 SQL 文本（含 Dapper @Param 占位符），由执行器原样传递给数据库 Provider。
-    /// </summary>
-    /// <remarks>
-    /// 当 <see cref="Scope"/> = TenantRequired 时，必须在租户等值谓词或 INSERT VALUES
-    /// 中使用 @TenantId 参数，否则 SqlScopeGuard 将拒绝执行。请勿通过字符串拼接构造该属性，所有动态条件
-    /// 应通过 parameters 参数传递。
-    /// </remarks>
     string Text,
-
-    /// <summary>
-    /// 数据访问边界声明，决定该语句允许在何种上下文中执行。
-    /// </summary>
     SqlDataScope Scope,
-
-    /// <summary>
-    /// 租户参数绑定策略，决定是否自动注入 @TenantId 参数值。
-    /// </summary>
     SqlTenantBinding TenantBinding)
 {
     /// <summary>生成的多结果查询在 PostgreSQL 和 Oracle 使用已登记的静态行读取器。</summary>

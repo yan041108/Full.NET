@@ -24,6 +24,7 @@ internal sealed class DiagnosticPolicyStore(
     private readonly SemaphoreSlim _reloadGate = new(1, 1);
     private DiagnosticPolicySnapshot _snapshot = DiagnosticPolicySnapshot.CreateDefault(clock.UtcNow);
 
+    /// <inheritdoc />
     public DiagnosticPolicySnapshot Current
     {
         get
@@ -42,13 +43,16 @@ internal sealed class DiagnosticPolicyStore(
         }
     }
 
+    /// <inheritdoc />
     public ValueTask<DiagnosticPolicySnapshot> GetCurrentAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(Current);
     }
 
-    /// <summary>后台轮询入口；minimumVersion=0 只要求读到当前权威行，不触发缓存失效。</summary>
+    /// <summary>后台轮询权威配置，不设置最低版本门槛，也不触发缓存失效。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>本机轮询完成的任务；回源失败时回退生产安全默认值。</returns>
     internal ValueTask PollAuthorityAsync(CancellationToken cancellationToken) => RefreshAsync(0, cancellationToken);
 
     /// <inheritdoc />
@@ -118,6 +122,10 @@ internal sealed class DiagnosticPolicyStore(
         }
     }
 
+    /// <summary>把权威策略文档转为进程快照，剔除在物化时已过期的规则。</summary>
+    /// <param name="document">权威文档；空值或恢复默认写入的空文档等价于没有临时覆盖。</param>
+    /// <param name="utcNow">物化时间（UTC），同时用作规则过期判断的基准。</param>
+    /// <returns>生产安全默认快照或当前文档的不可变快照。</returns>
     internal static DiagnosticPolicySnapshot Materialize(
         DiagnosticPolicyDocument? document,
         DateTimeOffset utcNow)

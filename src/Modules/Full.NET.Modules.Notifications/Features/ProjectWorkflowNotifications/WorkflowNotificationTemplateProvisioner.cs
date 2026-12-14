@@ -182,9 +182,10 @@ internal sealed class WorkflowNotificationTemplateProvisioner(
         return true;
     }
 
-    /// <summary>按可信作用域和稳定键查询模板。</summary>
+    /// <summary>按可信作用域、稳定键和语言标签精确查询模板。</summary>
     /// <param name="scope">可信通知作用域。</param>
     /// <param name="templateKey">稳定模板键。</param>
+    /// <param name="localeTag">要查询的语言标签；本查询不回退到其他语言。</param>
     /// <param name="cancellationToken">查询取消令牌。</param>
     /// <returns>模板记录；不存在时返回 <see langword="null"/>。</returns>
     private Task<NotificationTemplateRecord?> FindAsync(

@@ -31,11 +31,7 @@ internal sealed class SerialNumberAllocator(
     IIdGenerator idGenerator,
     IOptions<DatabaseOptions> databaseOptions) : ISerialNumberAllocator
 {
-    /// <summary>
-    /// 分配一个流水号。同一 (ruleKey, idempotencyKey) 重复请求返回首次分配的 SerialNumber，
-    /// 不重复扣减计数器；Scope=Host 可在无租户上下文调用，Scope=Tenant 必须有受信任租户上下文，
-    /// 否则返回 TenantContextRequired。
-    /// </summary>
+    /// <inheritdoc/>
     public async Task<Result<SerialNumberAllocation>> AllocateAsync(
         string ruleKey,
         string idempotencyKey,

@@ -1,9 +1,9 @@
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Jobs.Contracts;
 
-/// <summary>Jobs 模块授权目录贡献者；向 Identity 注册权限、导航与精确动作。</summary>
 namespace Full.NET.Modules.Jobs;
 
+/// <summary>向 Identity 提供 Host 作业的权限、导航和操作目录，实际授权由各入口执行。</summary>
 internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContributor
 {
     public AuthorizationModuleDefinition Module { get; } =

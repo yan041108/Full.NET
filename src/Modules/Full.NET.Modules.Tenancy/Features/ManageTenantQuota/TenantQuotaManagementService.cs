@@ -6,9 +6,9 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantQuota;
 
+/// <summary>维护指定租户的周期配额指标；手工管理上限不替代用量对账。</summary>
 internal sealed class TenantQuotaManagementService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -16,6 +16,10 @@ internal sealed class TenantQuotaManagementService(
     IClock clock,
     IIdGenerator idGenerator)
 {
+    /// <summary>读取目标租户已保存的各周期指标。</summary>
+    /// <param name="tenantId">管理操作选定的目标租户标识。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>指标列表；没有指标时返回空列表。</returns>
     public Task<Result<IReadOnlyList<TenantQuotaMetricResponse>>> ListAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default) =>
@@ -23,6 +27,12 @@ internal sealed class TenantQuotaManagementService(
             token => ListCoreAsync(tenantId, token),
             cancellationToken);
 
+    /// <summary>按租户、指标和周期新建指标或更新上限。</summary>
+    /// <param name="tenantId">管理操作选定的目标租户标识。</param>
+    /// <param name="request">指标编码、周期键与非负上限。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>新建或更新后的指标；输入非法或并发更新冲突时返回失败。</returns>
+    /// <remarks>新指标的用量从零开始；更新已有指标仅改上限，并核对读到的版本，不重算用量。</remarks>
     public Task<Result<TenantQuotaMetricResponse>> UpsertAsync(
         Guid tenantId,
         UpsertTenantQuotaMetricRequest request,

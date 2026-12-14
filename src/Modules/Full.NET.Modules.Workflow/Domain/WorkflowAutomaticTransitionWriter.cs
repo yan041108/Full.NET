@@ -16,11 +16,14 @@ internal sealed class WorkflowAutomaticTransitionWriter(
     /// <summary>按运行计划顺序写入自动步骤和对应执行日志。</summary>
     /// <param name="instanceId">工作流实例标识。</param>
     /// <param name="tenantScopeKey">可信租户作用域键。</param>
+    /// <param name="executionEpochId">当前执行轮次标识；新步骤与活动绑定归属同一轮次。</param>
     /// <param name="automaticNodes">经过编译与运行时求值的有序自动节点。</param>
     /// <param name="nextExecutionSequence">首个自动步骤可用的实例内单调执行序号。</param>
     /// <param name="occurredAtUtc">统一业务发生时间。</param>
     /// <param name="cancellationToken">调用方本地事务取消令牌。</param>
+    /// <param name="trace">当前推进路径的因果游标；写入结束节点时必须提供，分支间不得共享可变游标。</param>
     /// <returns>全部自动步骤写入后，下一个步骤可用的执行序号。</returns>
+    /// <exception cref="InvalidOperationException">节点类型不受支持、结束节点缺少前驱追踪或步骤绑定无法写入。</exception>
     public async Task<long> WriteAsync(
         Guid instanceId,
         string tenantScopeKey,

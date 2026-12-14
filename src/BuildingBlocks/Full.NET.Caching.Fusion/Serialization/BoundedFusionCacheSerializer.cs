@@ -10,7 +10,9 @@ internal sealed class BoundedFusionCacheSerializer : IFusionCacheSerializer
 
     /// <summary>创建同步和异步共用的解析前输入保护。</summary>
     /// <param name="inner">JIT 或源生成原序列化器。</param>
-    /// <param name="maximumBytes">全局输入字节上限。</param>
+    /// <param name="maximumBytes">单次反序列化允许的输入字节上限，不限制序列化输出。</param>
+    /// <exception cref="ArgumentNullException">未提供底层序列化器。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">输入上限不在 1 字节到系统配置允许的最大值之间。</exception>
     public BoundedFusionCacheSerializer(IFusionCacheSerializer inner, int maximumBytes)
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -44,6 +46,7 @@ internal sealed class BoundedFusionCacheSerializer : IFusionCacheSerializer
 
     private void CheckInput(byte[] data)
     {
+        // 在底层反序列化器分配对象前拒绝超限载荷；单条目的业务预算仍由拥有模块负责。
         ArgumentNullException.ThrowIfNull(data);
         if (data.Length <= _maximumBytes) return;
         CacheReliabilityTelemetry.RecordDeserializationRejection();

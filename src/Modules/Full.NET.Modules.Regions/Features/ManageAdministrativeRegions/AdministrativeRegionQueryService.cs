@@ -14,6 +14,14 @@ internal sealed class AdministrativeRegionQueryService(
     /// <summary>显式树接口的节点预算；管理页面使用逐层 children 接口，不加载完整深树。</summary>
     internal const int MaxTreeNodes = 10_000;
     /// <summary>分页查询行政区域扁平列表。</summary>
+    /// <param name="page">从 1 开始的页码；小于 1 时按首页处理。</param>
+    /// <param name="pageSize">每页条数，限制在 1 到 100 之间。</param>
+    /// <param name="parentId">直接父节点标识；为空时不按父节点筛选，并非只查根节点。</param>
+    /// <param name="name">名称的 LIKE 匹配条件；空白时忽略。</param>
+    /// <param name="code">编码的 LIKE 匹配条件；空白时忽略。</param>
+    /// <param name="level">精确匹配的层级；为空时不按层级筛选。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>当前页及匹配总数；计数与列表分别读取，不承诺同一事务快照。</returns>
     public async Task<Result<PagedResult<AdministrativeRegionResponse>>> ListAsync(
         int page,
         int pageSize,
@@ -56,6 +64,9 @@ internal sealed class AdministrativeRegionQueryService(
     }
 
     /// <summary>按标识查询行政区域详情。</summary>
+    /// <param name="regionId">目标行政区域标识。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>区域详情；无匹配节点时返回未找到。</returns>
     public async Task<Result<AdministrativeRegionResponse>> GetByIdAsync(
         Guid regionId,
         CancellationToken cancellationToken = default)
@@ -71,6 +82,9 @@ internal sealed class AdministrativeRegionQueryService(
     }
 
     /// <summary>查询直接子节点，供级联选择器使用。</summary>
+    /// <param name="parentId">父节点标识；为空时返回顶层节点。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>直接子节点及各节点是否还有直接子节点的标记；无匹配条目时返回空集合。</returns>
     public async Task<Result<IReadOnlyList<AdministrativeRegionChildResponse>>> ListChildrenAsync(
         Guid? parentId,
         CancellationToken cancellationToken = default)
@@ -93,7 +107,11 @@ internal sealed class AdministrativeRegionQueryService(
                 .ToArray());
     }
 
-    /// <summary>构建嵌套树；默认最大深度 3，上限 5。</summary>
+    /// <summary>构建有深度和节点预算的嵌套区域树。</summary>
+    /// <param name="parentId">从该节点的直接子节点开始构建；为空时从顶层开始。</param>
+    /// <param name="maxDepth">返回深度，限制在 1 到 5 之间，首层计为 1。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>区域树；超过节点预算时返回失败，不返回截断的部分树。</returns>
     public async Task<Result<IReadOnlyList<AdministrativeRegionTreeNodeResponse>>> GetTreeAsync(
         Guid? parentId,
         int maxDepth,
@@ -160,6 +178,9 @@ internal sealed class AdministrativeRegionQueryService(
     }
 
     /// <summary>查询指定数据集键最近一次应用的清单记录。</summary>
+    /// <param name="datasetKey">要查找的数据集键；查询前去掉首尾空白。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>最近一次应用的清单；键为空白时返回验证失败，无记录时返回未找到。</returns>
     public async Task<Result<AdministrativeRegionDatasetManifestResponse>> GetLatestManifestAsync(
         string datasetKey,
         CancellationToken cancellationToken = default)

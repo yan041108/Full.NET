@@ -16,6 +16,10 @@ internal sealed class HostJobHealthQueryService(
     IClock clock,
     IOptions<JobsWorkerOptions> workerOptions)
 {
+    /// <summary>读取本地执行器目录、Host 积压和最近 24 小时内有心跳的 Worker。</summary>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>管理端观测快照；无近期心跳时 Worker 列表为空。</returns>
+    /// <remarks>积压与心跳分别读取，不保证来自同一事务快照；心跳超过本进程配置轮询间隔的两倍即标记为过期。</remarks>
     public async Task<Result<HostJobHealthResponse>> GetAsync(
         CancellationToken cancellationToken = default)
     {

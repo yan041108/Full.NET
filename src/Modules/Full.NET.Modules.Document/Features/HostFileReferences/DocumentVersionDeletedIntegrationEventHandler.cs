@@ -14,6 +14,13 @@ internal sealed class DocumentVersionDeletedIntegrationEventHandler(
     public int SchemaVersion => DocumentVersionDeletedOutbox.SchemaVersion;
     public IntegrationEventIdempotencyStrategy IdempotencyStrategy => IntegrationEventIdempotencyStrategy.NaturallyIdempotent;
 
+    /// <summary>消费 Host 版本删除事件，按版本的幂等键释放文件引用。</summary>
+    /// <param name="context">Worker 恢复的可信事件上下文，必须属于 Host。</param>
+    /// <param name="payload">对应已发布架构版本的删除事实载荷。</param>
+    /// <param name="cancellationToken">消费取消令牌。</param>
+    /// <exception cref="InvalidDataException">事件上下文或载荷不符合删除事实契约。</exception>
+    /// <exception cref="InvalidOperationException">Files 未能确认释放，且未返回引用不存在。</exception>
+    /// <remarks>引用不存在时视为处理完成，既适用于历史无引用记录，也适用于已清理的重复投递。</remarks>
     public async Task HandleAsync(IntegrationEventContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

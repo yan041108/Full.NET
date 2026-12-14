@@ -6,13 +6,16 @@ namespace Full.NET.Modularity.Messaging;
 
 /// <summary>
 /// CQRS 命令分发器默认实现；负责从 DI 容器解析匹配的 <c>ICommandHandler</c>，
-/// 并按注册顺序逆序串联所有 <c>IDispatchBehavior</c> 形成俄罗斯套娃式管道。
+/// 并将已登记的 <c>IDispatchBehavior</c> 串成调度管道。
 /// </summary>
 /// <remarks>
 /// 管道构造机制：以 Handler 执行为最内层，逐个将 Behavior 包裹为外层委托，
 /// 因此注册顺序靠前的 Behavior 先执行（类似 ASP.NET Core 中间件顺序）。
-/// 对标记 <c>ITransactionalCommand</c> 的命令，自动包裹在 <c>ICommandTransaction</c> 事务中执行。
+/// 对标记 <c>ITransactionalCommand</c> 的命令，最内层 Handler 在命令事务内执行；
+/// 外层 Behavior 在调用前后执行的代码不会自动纳入该事务。
 /// </remarks>
+/// <param name="services">当前命令作用域的服务提供器，用于解析 Handler 和 Behavior。</param>
+/// <param name="transaction">命令事务协调器；非事务命令不需要，事务命令到达 Handler 时必须提供。</param>
 public sealed class CommandDispatcher(
     IServiceProvider services,
     ICommandTransaction? transaction = null) : ICommandDispatcher

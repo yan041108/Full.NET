@@ -6,9 +6,10 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReserveTenantQuota;
 
+/// <summary>维护租户配额预留和实际用量，后续操作沿用预留时绑定的指标行。</summary>
+/// <remarks>额度计数与预留状态共享同一事务；任一写入失败不得留下部分用量变化。</remarks>
 internal sealed class TenantQuotaReservationService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -16,6 +17,7 @@ internal sealed class TenantQuotaReservationService(
     IClock clock,
     IIdGenerator idGenerator) : ITenantQuotaReservationService
 {
+    /// <inheritdoc/>
     public Task<Result<TenantQuotaMetricResponse>> CancelConsumptionAsync(Guid tenantId, string metricCode, string operationId,
         CancellationToken cancellationToken = default) => transaction.ExecuteResultAsync(async token =>
     {
@@ -48,6 +50,7 @@ internal sealed class TenantQuotaReservationService(
     }, cancellationToken);
 
     // 预留记录与额度、终态与用量是同一事务；后续 CAS 失败不得提交前一条写入。
+    /// <inheritdoc/>
     public Task<Result<ReserveTenantQuotaResponse>> ReserveAsync(
         Guid tenantId,
         ReserveTenantQuotaRequest request,
@@ -56,6 +59,7 @@ internal sealed class TenantQuotaReservationService(
             token => ReserveCoreAsync(tenantId, request, token),
             cancellationToken);
 
+    /// <inheritdoc/>
     public Task<Result<TenantQuotaMetricResponse>> ConfirmAsync(
         Guid tenantId,
         ConfirmTenantQuotaRequest request,
@@ -64,6 +68,7 @@ internal sealed class TenantQuotaReservationService(
             token => ConfirmCoreAsync(tenantId, request, token),
             cancellationToken);
 
+    /// <inheritdoc/>
     public Task<Result<TenantQuotaMetricResponse>> ReleaseAsync(
         Guid tenantId,
         ReleaseTenantQuotaRequest request,

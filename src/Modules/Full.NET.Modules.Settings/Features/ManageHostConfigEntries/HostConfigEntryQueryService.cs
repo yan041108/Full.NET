@@ -12,6 +12,12 @@ internal sealed class HostConfigEntryQueryService(
     IQueryExecutor queryExecutor,
     IOptions<DatabaseOptions> databaseOptions)
 {
+    /// <summary>分页查询普通 Host 配置项，排除由专用接口管理的诊断策略。</summary>
+    /// <param name="page">从 1 开始的页码，小于 1 时按首页处理。</param>
+    /// <param name="pageSize">页大小，限制在 1 到 100 之间。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="filter">可选筛选；未指定状态时包含启用和禁用项。</param>
+    /// <returns>当前页和匹配总数；没有命中时返回空页，敏感值不回显。</returns>
     public async Task<Result<PagedResult<ConfigEntryResponse>>> ListAsync(
         int page,
         int pageSize,
@@ -51,6 +57,10 @@ internal sealed class HostConfigEntryQueryService(
             new PagedResult<ConfigEntryResponse>(items, page, pageSize, total));
     }
 
+    /// <summary>按标识查询普通 Host 配置项。</summary>
+    /// <param name="configEntryId">配置项标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>脱敏后的详情；记录缺失或属于保留配置时均返回未找到。</returns>
     public async Task<Result<ConfigEntryResponse>> GetByIdAsync(
         Guid configEntryId,
         CancellationToken cancellationToken = default)
@@ -68,6 +78,10 @@ internal sealed class HostConfigEntryQueryService(
         return Result<ConfigEntryResponse>.Success(Map(record));
     }
 
+    /// <summary>按稳定键查询普通 Host 配置项。</summary>
+    /// <param name="configKey">配置键；查询前去除首尾空白并转为小写。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>脱敏后的详情；空键、保留键或不存在的键均返回未找到。</returns>
     public async Task<Result<ConfigEntryResponse>> GetByKeyAsync(
         string configKey,
         CancellationToken cancellationToken = default)
@@ -95,6 +109,8 @@ internal sealed class HostConfigEntryQueryService(
     /// 全量配置项列表（不分页），对应 Admin.NET queryConfigList 全量场景，
     /// 供全量消费与导出使用。
     /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>排除诊断策略后的脱敏配置集合，无记录时返回空集合。</returns>
     public async Task<Result<IReadOnlyList<ConfigEntryResponse>>> ListAllAsync(
         CancellationToken cancellationToken = default)
     {
@@ -110,6 +126,8 @@ internal sealed class HostConfigEntryQueryService(
     /// <summary>
     /// 查询已使用分组名的去重列表，对应 Admin.NET 配置分组下拉。
     /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>普通配置项的非空分组名；没有分组时返回空集合。</returns>
     public async Task<Result<IReadOnlyList<string>>> ListGroupsAsync(
         CancellationToken cancellationToken = default)
     {

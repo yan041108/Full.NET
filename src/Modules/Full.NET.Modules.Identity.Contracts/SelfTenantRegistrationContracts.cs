@@ -19,11 +19,12 @@ public static class IdentitySelfTenantRegistrationPermissions
 /// <param name="ErrorCode">最近一次稳定失败码。</param>
 /// <param name="CreatedAtUtc">账号发起注册的时间。</param>
 /// <param name="Version">并发版本。</param>
-/// <param name="CanContinue">当前阶段是否提供显式继续入口；服务端仍重新校验原成员版本。</param>
+/// <param name="CanContinue">是否可展示继续入口；不是授权结果，也不保证目标租户、注册方式或成员状态仍满足继续条件。</param>
 public sealed record SelfTenantRegistrationResponse(Guid Id, Guid TenantId, string? RegistrationWayName,
     string Phase, string? ErrorCode, DateTimeOffset CreatedAtUtc, int Version, bool CanContinue);
 
 /// <summary>继续操作必须锚定用户刚查看的意图版本。</summary>
-/// <param name="Version">最后读取的入驻意图版本。</param>
+/// <param name="Version">最后读取的正整数入驻意图版本；与当前版本不符时拒绝继续。</param>
+/// <remarks>继续操作推进原工作项；请求成功仍须通过响应的阶段判断成员是否已经激活。</remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ContinueTenantRegistrationRequest(int Version);

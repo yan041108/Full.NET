@@ -1,9 +1,9 @@
 using Full.NET.Modules.Document.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 
-/// <summary>Document 模块授权目录贡献者；向 Identity 注册权限、导航与精确动作。</summary>
 namespace Full.NET.Modules.Document;
 
+/// <summary>向 Identity 提供 Host 文档中心的权限、导航和动作目录；目录本身不执行文档授权。</summary>
 internal sealed class DocumentAuthorizationContributor : IAuthorizationCatalogContributor
 {
     public AuthorizationModuleDefinition Module { get; } =

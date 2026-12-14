@@ -6,11 +6,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>MyHostAnnouncements管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Notifications.Features.ManageMyHostAnnouncements;
 
+/// <summary>注册本人公告的查询和已读操作，各入口从已认证主体取得用户标识。</summary>
 internal static class Endpoint
 {
+    /// <summary>映射个人公告路由，分别校验读取、单条已读和全部已读权限。</summary>
+    /// <param name="endpoints">承载个人公告路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/notifications/my-host-announcements")

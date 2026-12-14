@@ -22,11 +22,18 @@ internal sealed class NotificationReceiptProcessor(
     IIdGenerator idGenerator,
     NotificationQuotaGovernor quotaGovernor)
 {
+    /// <summary>回执原始请求体的字节上限，超限时不进入验签和持久化。</summary>
     public const int MaxBodyBytes = 32 * 1024;
 
     private readonly IReadOnlyDictionary<string, INotificationReceiptVerifier> _verifiers =
         verifiers.ToDictionary(item => item.ProviderTypeKey, StringComparer.Ordinal);
 
+    /// <summary>验证提供程序回执，并在本地事务内记录或应用通过验证的结果。</summary>
+    /// <param name="providerTypeKey">用于选择回执验证器的提供程序类型键。</param>
+    /// <param name="body">交给验证器的原始请求体；此方法不持久化原文。</param>
+    /// <param name="headers">交给验证器读取的请求头。</param>
+    /// <param name="cancellationToken">回执处理取消令牌。</param>
+    /// <returns>回执记录及处理状态；成功也可能是重复、等待关联或等待应用，不表示投递状态已推进。</returns>
     public async Task<Result<NotificationReceiptAcceptedResponse>> ProcessAsync(
         string providerTypeKey,
         ReadOnlyMemory<byte> body,

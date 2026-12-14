@@ -3,10 +3,12 @@ using System.Text.Json;
 namespace Full.NET.Modules.Workflow.Domain;
 
 /// <summary>描述发布版本中固化的多人审批办理人和完成门槛。</summary>
-/// <param name="ModeKey">稳定模式键：all、any、nOfM 或 percent。</param>
-/// <param name="ApproverUserIds">去重后的可信办理人标识快照。</param>
-/// <param name="RequiredApprovals">节点批准所需的同意票数。</param>
+/// <param name="ModeKey">稳定模式键，如 all、any、nOfM、percent 或 group。</param>
+/// <param name="ApproverUserIds">去重后的办理人标识；组合审批发布配置不预填运行成员。</param>
+/// <param name="RequiredApprovals">普通模式所需的同意票数，组合模式所需的通过组数。</param>
 /// <param name="RequiredPercentage">比例模式的整数百分比；激活时按实际成员人数向上取整。</param>
+/// <param name="GroupConfiguration">组合审批发布时固化的分组和组间门槛；非组合模式为空。</param>
+/// <param name="Groups">节点激活时解析的分组成员及各组解析记录；尚未解析或非组合模式时为空。</param>
 internal sealed record WorkflowApprovalPolicy(
     string ModeKey,
     IReadOnlyList<Guid> ApproverUserIds,
@@ -18,6 +20,8 @@ internal sealed record WorkflowApprovalPolicy(
     private const int MaximumApproverCount = 20;
 
     /// <summary>门槛只按实际固定成员计算，不能沿用配置列表人数或把空集合视作通过。</summary>
+    /// <param name="count">去重后的实际办理人数。</param>
+    /// <returns>有效的普通审批门槛；人数、模式或门槛不适用时为零。</returns>
     public int ResolveRequiredCount(int count) => count is < 1 or > MaximumApproverCount ? 0 : ModeKey switch
     {
         "single" when count == 1 => 1,

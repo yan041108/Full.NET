@@ -1,6 +1,7 @@
 namespace Full.NET.Modules.Jobs.Execution;
 
 /// <summary>表示处理器遇到可安全再次执行的瞬时失败。</summary>
+/// <remarks>只有剩余尝试次数且租约仍有效时才会重新调度；不确定外部操作是否已执行时，不应默认把异常归为可重试。</remarks>
 public sealed class RetryableJobException : Exception
 {
     /// <summary>以失败说明构造可重试异常。</summary>

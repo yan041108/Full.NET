@@ -5,8 +5,8 @@ namespace Full.NET.Abstractions.Tenancy;
 /// 仅允许经授权的基础设施通过 <see cref="ICurrentTenantContextWriter"/> 修改上下文。
 /// </summary>
 /// <remarks>
-/// 线程安全：该类型按 Scoped 生命周期注册，单个请求/作用域内不会并发写入；
-/// 跨作用域克隆上下文时应复制字段值而非复用同一实例，避免子作用域回写污染父级。
+/// 该类型按 Scoped 生命周期注册，不同步读写；调用方应先绑定上下文，再启动依赖该上下文的并行操作。
+/// 切换上下文须使用独立作用域的访问器，避免覆盖父级或其他并发操作的绑定状态。
 /// </remarks>
 public sealed class CurrentTenantAccessor : ICurrentTenant, ICurrentTenantContextWriter
 {
@@ -30,6 +30,7 @@ public sealed class CurrentTenantAccessor : ICurrentTenant, ICurrentTenantContex
     /// <summary>
     /// 内部便捷入口：绑定到已验证的租户上下文，并清除 Host 标记。
     /// </summary>
+    /// <param name="tenant">已通过可信解析和授权的租户上下文；此方法不重复授权。</param>
     internal void SetTenant(TenantContext tenant)
     {
         _tenant = tenant;

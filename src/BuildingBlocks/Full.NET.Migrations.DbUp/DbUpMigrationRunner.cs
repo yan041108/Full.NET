@@ -110,9 +110,10 @@ public sealed class DbUpMigrationRunner : IDatabaseMigrationRunner
     /// <summary>
     /// 按当前 Provider 执行未记账迁移脚本，注入 Contract 维护证据并按需验证 MySQL Schema 模式。
     /// </summary>
-    /// <param name="cancellationToken">用于取消迁移的令牌；DbUp 内部按脚本粒度检查取消，已记账脚本不会回滚。</param>
+    /// <param name="cancellationToken">用于迁移前检查、提供程序异步基线或 MySQL 迁移后校验；不会中断同步 DbUp 升级。</param>
     /// <returns>包含成功标志与本次执行脚本数的迁移结果。</returns>
     /// <exception cref="InvalidOperationException">迁移失败、Contract 证据格式无效或 MySQL Schema 模式与应用配置不一致时抛出。</exception>
+    /// <exception cref="OperationCanceledException">支持取消的步骤观察到取消；已提交的脚本不会因取消而回滚。</exception>
     public async Task<MigrationResult> MigrateAsync(
         CancellationToken cancellationToken = default)
     {

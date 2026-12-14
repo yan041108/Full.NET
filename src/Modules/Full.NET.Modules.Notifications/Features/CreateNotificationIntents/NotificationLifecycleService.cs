@@ -17,6 +17,13 @@ internal sealed class NotificationLifecycleService(IQueryExecutor queries, IComm
     ICommandTransaction transaction, ICurrentTenant tenant, IClock clock, IIdGenerator ids,
     IOptions<DatabaseOptions> database, IOutboxWriter outbox, NotificationQuotaGovernor quotaGovernor)
 {
+    /// <summary>停止尚可阻止的投递，并撤回相关站内信。</summary>
+    /// <param name="actor">领域审计记录的操作人标识。</param>
+    /// <param name="intentId">当前可信作用域内要撤回的意图标识。</param>
+    /// <param name="request">意图版本和撤回原因。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>停止、越过外发边界及撤回站内信的计数；无活动意图或版本已变化时返回失败。</returns>
+    /// <remarks>仅释放能够确认未用于外发的许可；结果未决的占额仍须独立对账。</remarks>
     public Task<Result<NotificationRevocationResponse>> RevokeAsync(Guid actor, Guid intentId,
         RevokeNotificationIntentRequest request, CancellationToken cancellationToken) => transaction.ExecuteResultAsync(async token =>
     {

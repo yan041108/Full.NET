@@ -18,10 +18,12 @@ internal sealed class HostJobExecutionCancelService(
     HostJobExecutionQueryService queries)
 {
     /// <summary>
-    /// 请求取消指定执行记录；cancelling 视为幂等成功，终态返回不可取消错误。
+    /// 请求取消指定执行记录；取消中和已取消可重放，其他终态不能取消。
     /// </summary>
     /// <param name="executionId">执行记录标识。</param>
     /// <param name="cancellationToken">调用方取消令牌。</param>
+    /// <returns>处理后的执行快照；执行不存在或当前状态不允许取消时返回失败。</returns>
+    /// <remarks>运行中只登记取消意图；返回取消中不保证处理器已停止，也不会撤销已经发生的副作用。</remarks>
     public async Task<Result<HostJobExecutionResponse>> CancelAsync(
         Guid executionId,
         CancellationToken cancellationToken = default)

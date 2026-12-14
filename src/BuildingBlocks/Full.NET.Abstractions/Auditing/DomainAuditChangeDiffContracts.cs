@@ -6,17 +6,17 @@ public enum DomainAuditChangeDiffAvailability
     /// <summary>已解析出可展示的字段差异。</summary>
     Available,
 
-    /// <summary>审计记录存在但未写入差异摘要。</summary>
+    /// <summary>审计记录存在，但摘要缺失或未包含可展示的字段差异。</summary>
     NoDiffRecorded,
 
-    /// <summary>差异摘要存在但无法按约定结构解析。</summary>
+    /// <summary>差异摘要存在，但无法解析为有效 JSON。</summary>
     Unparseable,
 }
 
 /// <summary>单个字段的前后值差异；值已在模块读取侧完成脱敏。</summary>
 /// <param name="FieldKey">稳定字段键。</param>
-/// <param name="BeforeValue">变更前展示值；历史未记录时为 <c>null</c>。</param>
-/// <param name="AfterValue">变更后展示值；仅新增字段时可为非空。</param>
+/// <param name="BeforeValue">变更前展示值；未记录或没有可展示值时为空。</param>
+/// <param name="AfterValue">变更后展示值；可与前值同时存在，省略时不应据此推断字段已删除。</param>
 public sealed record DomainAuditChangeDiffField(
     string FieldKey,
     string? BeforeValue,

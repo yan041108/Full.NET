@@ -5,11 +5,11 @@ namespace Full.NET.Modules.Notifications.Contracts;
 /// <summary>创建通知意图；TenantId 不得出现在请求体，幂等键不含 SceneKey。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。ProducerKey、SceneKey、TemplateKey、IdempotencyKey 等稳定键发布后不得改名或删除。</remarks>
 /// <param name="ProducerKey">稳定生产者键，用于来源归属与配额。</param>
-/// <param name="SceneKey">稳定场景键，用于路由与策略匹配；不参与幂等键。</param>
+/// <param name="SceneKey">稳定场景键，用于路由与策略匹配；不参与幂等查找，但重放时必须与原意图一致。</param>
 /// <param name="TemplateKey">稳定模板键，用于解析模板版本。</param>
 /// <param name="Recipients">收件人输入集合；当前仅支持 <c>user</c> 类型。</param>
 /// <param name="Parameters">模板参数 JSON；键名必须命中模板声明，未知键失败关闭。</param>
-/// <param name="IdempotencyKey">调用方幂等键；同一 Producer + IdempotencyKey 重放返回同一 IntentId。</param>
+/// <param name="IdempotencyKey">在当前可信作用域和生产者下查找原意图；内容一致时返回原意图，内容不一致时拒绝重放。</param>
 /// <param name="AttachmentFileIds">附件文件 Id 集合；为 <see langword="null"/> 表示无附件。</param>
 /// <param name="ExpiresAtUtc">意图过期时间（UTC）；为 <see langword="null"/> 表示不过期。</param>
 /// <param name="DeepLink">登录后资源深链；为 <see langword="null"/> 表示无跳转目标。</param>
@@ -30,9 +30,14 @@ public sealed record CreateNotificationIntentRequest(
 public sealed record NotificationDeepLink(string ResourceTypeKey, Guid ResourceId);
 
 /// <summary>业务撤回请求；原因进入领域审计，不能承诺收回已越过外发边界的消息。</summary>
+/// <param name="Revision">发起撤回时使用的意图版本；版本不匹配时拒绝写入。</param>
+/// <param name="Reason">审计原因；去掉首尾空白后须为 1 到 128 个字符，不含控制字符。</param>
 public sealed record RevokeNotificationIntentRequest(long Revision, string Reason);
 
 /// <summary>撤回结果；已越过外发边界的数量仅表示无法保证收回。</summary>
+/// <param name="StoppedDeliveries">撤回事务中停止的投递数。</param>
+/// <param name="CrossedSendBoundary">已跨过外发边界的投递数，不等于已送达数。</param>
+/// <param name="RevokedInboxMessages">撤回事务中标记为撤回的站内信数。</param>
 public sealed record NotificationRevocationResponse(int StoppedDeliveries, int CrossedSendBoundary, int RevokedInboxMessages);
 
 /// <summary>收件人输入；本切片仅支持 <c>user</c>，RecipientKey 为用户 Id 的 32 位十六进制。</summary>
@@ -48,7 +53,7 @@ public sealed record NotificationRecipientInput(
 /// <param name="Id">意图唯一标识；幂等回放返回同一值。</param>
 /// <param name="ProducerKey">稳定生产者键，用于来源归属。</param>
 /// <param name="SceneKey">稳定场景键，用于回溯路由。</param>
-/// <param name="IdempotencyKey">调用方幂等键；同一 Producer + IdempotencyKey 回放返回同一 IntentId。</param>
+/// <param name="IdempotencyKey">受理时保存的幂等键；仅在原作用域和生产者下用于重放匹配。</param>
 /// <param name="TemplateVersionId">意图绑定的模板发布版本 Id；保证渲染一致。</param>
 /// <param name="BindingVersionId">意图绑定的收件渠道绑定版本 Id；未绑定时为 <see langword="null"/>。</param>
 /// <param name="PolicyCategoryKey">稳定策略类别键，用于路由与限流。</param>

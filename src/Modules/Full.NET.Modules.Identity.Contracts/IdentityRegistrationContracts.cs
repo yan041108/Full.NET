@@ -40,7 +40,7 @@ public static class IdentityRegistrationWayPermissions
 /// <summary>注册策略响应。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="Id">策略稳定标识。</param>
-/// <param name="IsPublicRegistrationEnabled">是否允许匿名用户查看启用的注册方式；与 <see cref="RegistrationMode"/> 为 Open 时保持一致。</param>
+/// <param name="IsPublicRegistrationEnabled">公开注册开关的兼容投影；仅在 <paramref name="RegistrationMode"/> 为 <c>Open</c> 时为真。</param>
 /// <param name="RegistrationMode">注册三态模式。</param>
 /// <param name="UpdatedAtUtc">最近更新时间（UTC）。</param>
 /// <param name="Version">乐观并发版本号。</param>
@@ -53,9 +53,9 @@ public sealed record RegistrationPolicyResponse(
 
 /// <summary>更新注册策略请求。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
-/// <param name="IsPublicRegistrationEnabled">是否允许匿名用户查看启用的注册方式；未提供 <see cref="RegistrationMode"/> 时用于推导模式。</param>
+/// <param name="IsPublicRegistrationEnabled">兼容开关；未提供 <paramref name="RegistrationMode"/> 时，真表示开放注册，假表示仅邀请注册。</param>
 /// <param name="Version">客户端感知的乐观并发版本号。</param>
-/// <param name="RegistrationMode">显式注册模式；为空时由布尔字段推导。</param>
+/// <param name="RegistrationMode">显式注册模式；提供时优先于兼容开关。要关闭包括邀请在内的所有注册，须显式指定关闭模式。</param>
 public sealed record UpdateRegistrationPolicyRequest(
     bool IsPublicRegistrationEnabled,
     int Version,

@@ -74,7 +74,7 @@ public sealed record FieldProjectionResourceDefinition(
 /// <summary>当前用户访问资源时的服务端有效字段集合。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="ResourceKey">目标资源键。</param>
-/// <param name="FieldKeys">实际生效的字段键；顺序与目录一致，便于列表按列渲染。</param>
+/// <param name="FieldKeys">实际生效的字段键；按字段键的序号比较顺序排列，与目录展示顺序无关。</param>
 public sealed record UserFieldProjection(
     string ResourceKey,
     IReadOnlyList<string> FieldKeys);
@@ -105,13 +105,15 @@ public sealed record HostRoleFieldGrantsResponse(
 public interface IUserFieldProjectionResolver
 {
     /// <summary>
-    /// 返回目录约束后的有序字段集合；Host 资源要求 <paramref name="tenantId"/> 为 null。
+    /// 按字段目录和匹配作用域的角色授权计算可见字段。
     /// </summary>
     /// <param name="userId">待解析的用户标识。</param>
     /// <param name="tenantId">目标租户标识；Host 作用域资源必须为 <see langword="null"/>。</param>
     /// <param name="resourceKey">稳定资源键；必须来自已发布的字段投影资源目录。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
-    /// <returns>按目录顺序排列的实际生效字段集合。</returns>
+    /// <returns>始终包含必返字段；其他字段仅从目录中允许分配的字段选取，结果按字段键排序。</returns>
+    /// <exception cref="InvalidOperationException"><paramref name="resourceKey"/> 未在字段目录登记。</exception>
+    /// <remarks>字段可见性不替代资源操作授权或行级数据范围过滤。</remarks>
     Task<UserFieldProjection> ResolveAsync(
         Guid userId,
         Guid? tenantId,

@@ -4,8 +4,11 @@ using System.Text.Json.Serialization;
 
 namespace Full.NET.Modules.Workflow.Domain;
 
+/// <summary>定义草稿的内部表示，声明工作流种类和参与编译的节点。</summary>
+/// <param name="SchemaVersion">草稿结构版本。</param>
+/// <param name="Nodes">定义中的节点草稿集合。</param>
+/// <param name="WorkflowKindKey">工作流种类稳定键；省略时使用审批类型。</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-/// <summary>工作流领域模型与不变量；定义、实例与节点状态的内部表示。</summary>
 internal sealed record WorkflowDefinitionDraft(
     int SchemaVersion,
     IReadOnlyList<WorkflowNodeDraft> Nodes,

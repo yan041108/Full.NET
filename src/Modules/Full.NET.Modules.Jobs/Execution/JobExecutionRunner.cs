@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Jobs.Execution;
 
-/// <summary>领取并执行待处理任务；供 Worker 与集成测试调用。</summary>
+/// <summary>为 Worker 和手动触发入口处理 Host 作业，执行期间维护批次租约。</summary>
 internal sealed class JobExecutionRunner(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -32,6 +32,11 @@ internal sealed class JobExecutionRunner(
     private readonly IJobsRetryJitterSource _retryJitterSource =
         retryJitterSource ?? new SystemJobsRetryJitterSource();
 
+    /// <summary>先收敛租约已过期的取消请求，再领取并处理一批可执行记录。</summary>
+    /// <param name="batchSize">本批最多领取的记录数，限制在 1 到 50 之间。</param>
+    /// <param name="cancellationToken">批次取消令牌，不等同于单条作业的业务取消。</param>
+    /// <returns>本批领取的记录数，不是成功数；未领取到记录时返回零。</returns>
+    /// <remarks>续租提前停止时请求本批执行协作退出；未完成记录可由后续租约恢复。</remarks>
     public async Task<int> ProcessPendingAsync(
         int batchSize = 10,
         CancellationToken cancellationToken = default)

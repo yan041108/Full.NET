@@ -16,7 +16,11 @@ public sealed class CachePolicyRegistry : ICachePolicyRegistry
         _redisOperationTimeout = redisOperationTimeout;
     }
 
-    /// <summary>从已验证的 <see cref="CacheOptions"/> 创建注册表，并合并内置默认条目。</summary>
+    /// <summary>合并内置条目与部署配置，固定当前进程使用的缓存策略。</summary>
+    /// <param name="options">缓存条目定义及共享 Redis 操作超时。</param>
+    /// <returns>基于本次配置创建的注册表；不会随原选项对象更新。</returns>
+    /// <exception cref="ArgumentNullException">未提供配置。</exception>
+    /// <exception cref="OptionsValidationException">条目配置违反缓存策略，或试图修改固定的权威读取路径。</exception>
     public static CachePolicyRegistry Create(CacheOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

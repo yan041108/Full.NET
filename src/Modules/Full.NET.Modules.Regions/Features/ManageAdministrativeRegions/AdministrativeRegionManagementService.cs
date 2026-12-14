@@ -21,6 +21,9 @@ internal sealed class AdministrativeRegionManagementService(
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>创建行政区域节点。</summary>
+    /// <param name="request">节点编码、属性及可选父节点标识。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>新节点；编码重复、属性无效或父节点不存在时返回失败。</returns>
     public Task<Result<AdministrativeRegionResponse>> CreateAsync(
         CreateAdministrativeRegionRequest request,
         CancellationToken cancellationToken = default) =>
@@ -29,6 +32,10 @@ internal sealed class AdministrativeRegionManagementService(
             cancellationToken);
 
     /// <summary>更新行政区域节点，使用乐观并发版本号。</summary>
+    /// <param name="regionId">要更新的节点标识。</param>
+    /// <param name="request">新属性、父节点及调用方读取的节点版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>更新后的节点；父链不合法、目标不存在或版本冲突时返回失败。</returns>
     public Task<Result<AdministrativeRegionResponse>> UpdateAsync(
         Guid regionId,
         UpdateAdministrativeRegionRequest request,
@@ -38,6 +45,11 @@ internal sealed class AdministrativeRegionManagementService(
             cancellationToken);
 
     /// <summary>删除行政区域节点及其全部子孙节点。</summary>
+    /// <param name="regionId">子树根节点标识。</param>
+    /// <param name="request">调用方读取的根节点版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>成功时为真；根节点不存在或版本冲突时返回失败。</returns>
+    /// <remarks>子树删除与树修订号更新同事务提交；版本冲突时不保留已删除的子节点。</remarks>
     public Task<Result<bool>> DeleteAsync(
         Guid regionId,
         DeleteAdministrativeRegionRequest request,

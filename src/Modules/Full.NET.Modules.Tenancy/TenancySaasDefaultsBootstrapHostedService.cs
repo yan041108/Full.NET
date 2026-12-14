@@ -6,9 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-/// <summary>Tenancy 模块后台循环任务；停机时遵守宿主取消令牌。</summary>
 namespace Full.NET.Modules.Tenancy;
 
+/// <summary>在宿主启动时按显式配置把现有兼容阶段推进到强制阶段，不创建缺失的设置。</summary>
+/// <remarks>只在启动时执行一次；写入核对读取时的版本，避免覆盖并发更新。</remarks>
 internal sealed class TenancySaasDefaultsBootstrapHostedService(
     IServiceScopeFactory scopeFactory,
     IOptions<TenancyCommercialOptions> commercialOptions) : IHostedService

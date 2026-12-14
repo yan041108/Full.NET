@@ -21,6 +21,7 @@ namespace Full.NET.Modules.Workflow.Features.ManageRecoveryTasks;
 /// <param name="clock">UTC 时钟。</param>
 /// <param name="idGenerator">生成审计记录标识。</param>
 /// <param name="databaseOptions">当前数据库提供程序。</param>
+/// <param name="authorization">为恢复任务列表准备协作可见性依据。</param>
 internal sealed class WorkflowRecoveryTaskService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -31,10 +32,11 @@ internal sealed class WorkflowRecoveryTaskService(
     IOptions<DatabaseOptions> databaseOptions, WorkflowCollaborationListAuthorization authorization)
 {
     /// <summary>分页列出当前作用域内的恢复任务。</summary>
-    /// <param name="page">页码，从 1 开始。</param>
+    /// <param name="actorUserId">当前操作者标识，用于确定协作任务可见性。</param>
+    /// <param name="page">页码，限制在 1～100000。</param>
     /// <param name="pageSize">每页条数，限制在 1～100。</param>
     /// <param name="cancellationToken">取消当前查询的令牌。</param>
-    /// <returns>当前页任务或稳定业务错误。</returns>
+    /// <returns>当前页可见任务和匹配总数；无法准备协作可见性依据时返回失败。</returns>
     public async Task<Result<PagedResult<WorkflowRecoveryTaskResponse>>> ListAsync(
         Guid actorUserId,
         int page,

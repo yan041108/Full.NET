@@ -1,8 +1,9 @@
 using Full.NET.Data.Abstractions;
 
-/// <summary>Tenancy 模块显式 SQL 语句；参数化访问，作用域在声明处标注。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements.Persistence;
 
+/// <summary>权益目录、租户绑定和执行阶段的 Host 作用域 SQL。</summary>
+/// <remarks>针对单个租户的语句仍显式绑定目标租户，不能以 Host 作用域代替目标过滤。</remarks>
 internal static class TenantEntitlementSql
 {
     public static readonly SqlStatement ListCatalog = new(
@@ -42,6 +43,7 @@ internal static class TenantEntitlementSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>管理视图保留所有生效窗口；判断当前有效权益时不得直接使用此结果。</summary>
     public static readonly SqlStatement ListBindings = new(
         "tenancy.entitlements.list_bindings",
         """
@@ -74,6 +76,7 @@ internal static class TenantEntitlementSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>仅计入目录仍启用且处于生效窗口的绑定；订阅来源还须有已应用账单和当前有效账期。</summary>
     public static readonly SqlStatement CountActiveFeatureBindings = new(
         "tenancy.entitlements.count_active_feature_bindings",
         """
@@ -95,6 +98,7 @@ internal static class TenantEntitlementSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>选出扫描时无生效绑定的活跃租户；这是回填候选，不是写入结果。</summary>
     public static readonly SqlStatement ListTenantsWithoutActiveBinding = new(
         "tenancy.entitlements.list_tenants_without_active_binding",
         """
@@ -126,6 +130,7 @@ internal static class TenantEntitlementSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>只更新版本匹配的设置并递增版本，防止阶段变更覆盖并发写入。</summary>
     public static readonly SqlStatement UpdateEnforcementPhase = new(
         "tenancy.settings.update_enforcement_phase",
         """

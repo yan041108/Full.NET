@@ -10,22 +10,21 @@ namespace Full.NET.Data.Dapper.Inbox;
 
 /// <summary>
 /// 消费端集成事件 Inbox，实现 <see cref="IIntegrationEventInbox"/>，
-/// 通过 <c>(ConsumerName, MessageId)</c> 唯一索引提供 Exactly-Once 语义的去重门禁，
-/// 配合 SHA-256 PayloadHash 检测同 MessageId 下负载被篡改或重放不同内容的攻击。
+/// 按 <c>(ConsumerName, MessageId)</c> 对已提交的数据库处理去重；
+/// SHA-256 指纹用于识别同一消息标识对应不同载荷，不提供消息认证。
 /// </summary>
 /// <remarks>
 /// <para><b>Idempotency 不变量（幂等性）：</b>
-/// 主键为 (ConsumerName, MessageId)，同一条消息在同一 ConsumerGroup 内只会被 Claim 一次。
-/// Claim 操作由 Provider 特定 SQL（SQL Server MERGE / MySQL INSERT ... ON DUPLICATE KEY UPDATE）
-/// 在单次往返内完成原子"首次插入或 Failed 状态重置 + 行锁读取"，避免并发下的竞争条件。</para>
+/// 主键为 (ConsumerName, MessageId)；回滚后可再次声明，已提交的处理才可跳过。
+/// 提供程序在同一事务中原子插入或重置可重试行，并读取其锁定状态，避免并发重复执行业务写入。</para>
 /// <para><b>状态机：</b>
 /// Processing（持有中，排他处理）→ Processed（终态，再次 Claim 返回 AlreadyProcessed）/
 /// Failed（异常终态，允许同 MessageId 重置后重新处理）。
 /// 每次状态迁移均带 ExpectedStatus 条件更新，影响行数 != 1 视为并发冲突。</para>
 /// <para><b>Payload 完整性：</b>
-/// 写入时对原始二进制 Payload 计算 SHA-256（<see cref="SHA256.HashData"/>）并存入 PayloadHash；
+/// 写入时对原始二进制 Payload 计算 SHA-256 并存入 PayloadHash；
 /// Claim 时将库内 Hash 与本次收到的 Payload 再计算值做 Span 级逐字节比较。
-/// 不一致时返回 <see cref="InboxClaimStatus.PayloadMismatch"/>，阻止中间人篡改或同 ID 复用于不同内容。</para>
+/// 不一致时返回 <see cref="InboxClaimStatus.PayloadMismatch"/>，拒绝复用同一消息标识处理不同内容。</para>
 /// <para><b>批量预检查（PrecheckBatch）：</b>
 /// 消费端拉取到一批消息后先以 JSON 数组形式批量查询 Inbox 状态，
 /// 过滤 AlreadyProcessed + PayloadMismatch 后再逐条 Claim，减少单条往返次数。

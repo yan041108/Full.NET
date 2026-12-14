@@ -12,22 +12,22 @@ public sealed class DatabaseCapacityOptions
     /// <summary>配置节名称。</summary>
     public const string SectionName = "DatabaseCapacity";
 
-    /// <summary>获取或设置是否启用运行时预算校验与连接准入。</summary>
+    /// <summary>是否启用预算校验与应用层连接准入；默认关闭。启用后，预算不一致会使启动校验失败。</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>获取或设置当前进程角色。</summary>
+    /// <summary>当前进程角色；启用预算时不能保留默认的未指定角色。</summary>
     public DatabaseHostRole HostRole { get; set; }
 
-    /// <summary>获取或设置普通数据库会话可同时占用的许可证数量。</summary>
+    /// <summary>单进程普通数据库会话的并发许可数，默认 1，不包含专用预留。</summary>
     public int PermitLimit { get; set; } = 1;
 
-    /// <summary>获取或设置等待许可证的最大排队数量；零表示不排队。</summary>
+    /// <summary>等待许可的最大请求数，允许 0 到 1000；默认 0，不排队。</summary>
     public int QueueLimit { get; set; }
 
-    /// <summary>获取或设置准入等待超时毫秒数。</summary>
+    /// <summary>准入等待上限，单位为毫秒，默认 250；不包含驱动打开连接或执行命令的时间。</summary>
     public int AcquireTimeoutMilliseconds { get; set; } = 250;
 
-    /// <summary>获取或设置当前角色连接字符串必须声明的池上限。</summary>
+    /// <summary>当前角色预期的连接池上限；启用预算时必须与驱动解析出的上限一致。</summary>
     public int ExpectedMaxPoolSize { get; set; }
 
     /// <summary>获取或设置为健康检查保留的连接数量。</summary>
@@ -54,7 +54,7 @@ public sealed class DatabaseCapacityOptions
     /// <summary>获取或设置迁移与运维连接保留量。</summary>
     public int MigrationReserve { get; set; }
 
-    /// <summary>获取或设置数据库允许 Full.NET 使用的总连接预算。</summary>
+    /// <summary>整个部署可用的连接预算；不得低于 API 和 Worker 按最大副本数计算的池容量与迁移预留之和。</summary>
     public int TotalBudget { get; set; }
 }
 

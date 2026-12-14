@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DocumentShares管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.ManageHostDocumentShares;
 
+/// <summary>注册 Host 分享管理及匿名分享访问入口；管理权限与匿名会话限制分别校验。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

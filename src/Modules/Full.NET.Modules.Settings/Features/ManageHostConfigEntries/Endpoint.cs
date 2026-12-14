@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧ConfigEntries管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Settings.Features.ManageHostConfigEntries;
 
+/// <summary>注册 Host 配置项的读取、维护和批量操作，按动作绑定权限。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

@@ -14,7 +14,7 @@ public interface IDataSeedContributor
     /// <summary>取得 Contributor 直接所属的 Profile 层。</summary>
     IReadOnlySet<SeedProfile> Profiles { get; }
 
-    /// <summary>取得必须先成功执行的 Contributor 稳定名称。</summary>
+    /// <summary>取得同一次运行中必须先成功执行的 Contributor 稳定名称；编排器据此排序。</summary>
     IReadOnlyCollection<string> Dependencies { get; }
 
     /// <summary>
@@ -27,7 +27,7 @@ public interface IDataSeedContributor
     /// 实现必须在自有边界内完成幂等协调：使用稳定自然键检查真实状态后再决定新建/更新/跳过，
     /// 不得删除已有用户修改、重置密码或覆盖审计历史。Contributor 在独立事务内写入自身数据，
     /// 不应跨 Contributor 共享本地事务；并发执行由编排器通过租约与依赖图保证，
-    /// 本方法不得依赖其他 Contributor 已提交的事务结果作为正确性前提。
+    /// 若需要上游贡献者已提交的数据，必须显式声明依赖；不得假设上游与自己会一起回滚。
     /// </remarks>
     Task<SeedContributionResult> SeedAsync(
         SeedContext context,

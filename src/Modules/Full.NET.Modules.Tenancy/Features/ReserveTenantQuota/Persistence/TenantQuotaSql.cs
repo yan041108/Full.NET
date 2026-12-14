@@ -1,8 +1,8 @@
 using Full.NET.Data.Abstractions;
 
-/// <summary>Tenancy 模块显式 SQL 语句；参数化访问，作用域在声明处标注。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 
+/// <summary>配额指标、预留状态和历史对账使用的参数化 SQL。</summary>
 internal static class TenantQuotaSql
 {
     /// <summary>归还原消费的已用额度；版本和下界共同防止并发超扣。</summary>
@@ -253,6 +253,7 @@ internal static class TenantQuotaSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>SQL Server 按标识游标分批读取尚未绑定指标的历史预留。</summary>
     public static readonly SqlStatement ListReservationsWithNullMetricId = new(
         "tenancy.quota.list_reservations_null_metric_id",
         """
@@ -263,6 +264,7 @@ internal static class TenantQuotaSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>MySQL 方言使用 LIMIT 保持同样的有界扫描与游标顺序。</summary>
     public static readonly SqlStatement ListReservationsWithNullMetricIdMySql = new(
         "tenancy.quota.list_reservations_null_metric_id.mysql",
         """
@@ -273,6 +275,7 @@ internal static class TenantQuotaSql
         """,
         SqlDataScope.HostOnly);
 
+    /// <summary>仅补写仍为空且版本未变的指标标识，不覆盖并发修复或修改额度计数。</summary>
     public static readonly SqlStatement UpdateReservationMetricId = new(
         "tenancy.quota.update_reservation_metric_id",
         """

@@ -10,7 +10,7 @@ namespace Full.NET.Messaging.Abstractions;
 public sealed class IntegrationEventMetadata
 {
     /// <summary>
-    /// Kafka 分区键；同一聚合根事件必须使用相同值，以保证该实体的所有变更落在同一分区并按发生顺序消费。
+    /// Kafka 分区键；同一聚合根使用稳定的键。Kafka 保证的是同一分区内的写入顺序，不是业务发生时间顺序。
     /// </summary>
     public string PartitionKey { get; }
 
@@ -44,6 +44,12 @@ public sealed class IntegrationEventMetadata
     /// <summary>
     /// 校验并构造 Metadata；非法输入抛出带稳定原因码的 <see cref="ArgumentException"/>。
     /// </summary>
+    /// <param name="partitionKey">非空分区键，长度按 UTF-8 字节计算。</param>
+    /// <param name="producer">符合消息命名规则的稳定生产者标识。</param>
+    /// <param name="correlationId">可选的上游关联标识；缺失时不会自动生成。</param>
+    /// <param name="causationId">直接触发本事件的命令或事件标识；无前序时为空。</param>
+    /// <returns>通过格式校验的路由与关联元数据。</returns>
+    /// <exception cref="ArgumentException">分区键为空或超长、生产者标识不合法，或关联标识超长。</exception>
     public static IntegrationEventMetadata Create(
         string partitionKey,
         string producer,

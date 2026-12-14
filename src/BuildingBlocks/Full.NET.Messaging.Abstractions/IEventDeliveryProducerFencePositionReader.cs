@@ -21,6 +21,13 @@ public interface IEventDeliveryProducerFencePositionReader
         CancellationToken cancellationToken = default);
 
     /// <summary>在相同提交 LSN 下，仅以数据库实际 CDC 记录证明 Connector 已覆盖流内最后变更。</summary>
+    /// <param name="eventType">待回退事件流的稳定类型。</param>
+    /// <param name="schemaVersion">待回退事件流的结构版本。</param>
+    /// <param name="rollbackGeneration">必须仍处于准备状态的回退代次。</param>
+    /// <param name="producerFence">数据库侧的生产者冻结边界。</param>
+    /// <param name="connector">Connector 已提交的事务内变更位置。</param>
+    /// <param name="cancellationToken">用于取消读取 CDC 证据的令牌。</param>
+    /// <returns>能用原始 CDC 行确认覆盖时返回 <see langword="true"/>；不支持此比较或证据不足时返回 <see langword="false"/>。</returns>
     Task<bool> IsSameTransactionCoveredAsync(string eventType, int schemaVersion, Guid rollbackGeneration,
         CdcDeliveryPosition producerFence, CdcDeliveryPosition connector, CancellationToken cancellationToken = default);
 }

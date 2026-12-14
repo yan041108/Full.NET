@@ -12,9 +12,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>MyTodos管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Workflow.Features.ManageMyTodos;
 
+/// <summary>注册工作流个人待办读取及办理入口，并按动作绑定权限。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

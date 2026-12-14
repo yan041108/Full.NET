@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DocumentStatistics查询 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.QueryHostDocumentStatistics;
 
+/// <summary>注册 Host 文档统计的只读入口。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

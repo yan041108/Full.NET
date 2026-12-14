@@ -6,11 +6,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>TenantEntitlements管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements;
 
+/// <summary>注册 Host 权益管理路由，分别校验目录、绑定、回填与执行阶段所需的权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>将权益管理入口映射到 Host 租户治理 API。</summary>
+    /// <param name="endpoints">承载管理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var catalog = endpoints.MapGroup("/api/v1/tenancy/entitlements")

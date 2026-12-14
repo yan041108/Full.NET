@@ -43,7 +43,7 @@ public static class CacheKeyBuilder
     }
 
     /// <summary>
-    /// 构造租户隔离的 7 段缓存键；scope 段写入租户 ID，用于 Backplane 按租户批量失效。
+    /// 构造租户隔离的缓存键；范围段写入租户 ID，授权必须在构造键之前独立完成。
     /// </summary>
     /// <param name="environment">部署环境名，将自动转小写。</param>
     /// <param name="tenantId">业务归属租户 ID，不能为空。</param>
@@ -51,7 +51,8 @@ public static class CacheKeyBuilder
     /// <param name="resource">资源类型名（如 <c>grid-preference</c>），应稳定且不可变。</param>
     /// <param name="id">资源主键或复合标识；为兼容已发布 Grid 键允许内部冒号。</param>
     /// <param name="version">契约版本段（如 <c>v1</c>），字段结构变更必须提升版本。</param>
-    /// <exception cref="ArgumentException"><paramref name="tenantId"/> 为空时抛出。</exception>
+    /// <returns>带具体租户范围的完整缓存键；如需按租户批量失效，写入时须另行登记租户标签。</returns>
+    /// <exception cref="ArgumentException">租户 ID 为空 GUID、键段不合法或完整键超过 1024 UTF-8 字节。</exception>
     public static string ForTenant(
         string environment,
         Guid tenantId,
@@ -76,6 +77,8 @@ public static class CacheKeyBuilder
     /// <param name="resource">资源类型名（如 <c>tenant-resolution</c>）。</param>
     /// <param name="id">资源唯一标识。</param>
     /// <param name="version">契约版本段。</param>
+    /// <returns>带 Host 范围的完整缓存键；不能用于存放只对某个租户可见的数据。</returns>
+    /// <exception cref="ArgumentException">键段不合法或完整键超过 1024 UTF-8 字节。</exception>
     public static string ForGlobal(
         string environment,
         string module,

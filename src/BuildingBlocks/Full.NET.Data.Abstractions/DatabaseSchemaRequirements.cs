@@ -7,6 +7,7 @@ public static class DatabaseSchemaRequirements
     /// <param name="provider">正式数据库提供程序。</param>
     /// <param name="options">应用冻结迁移清单的位置。</param>
     /// <returns>必须已经在数据库记账的完整脚本名。</returns>
+    /// <exception cref="InvalidOperationException">必需的迁移资源缺失，或冻结清单与提供程序不匹配。</exception>
     public static IReadOnlyCollection<string> Read(DatabaseProvider provider, FrameworkManifestMigrationOptions options)
     {
         var selected = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(options);
@@ -20,6 +21,10 @@ public static class DatabaseSchemaRequirements
     }
 
     /// <summary>冻结清单的基线范围单独记账，增量按同名脚本依次执行。就绪探针与迁移器共用此方法。</summary>
+    /// <param name="provider">使用基线的提供程序，应为 PostgreSQL 或 Oracle。</param>
+    /// <param name="selected">生成应用冻结的脚本名集合；为空时使用完整迁移范围。</param>
+    /// <returns>基线、增量及适用修复的记账名称，顺序与迁移流程一致。</returns>
+    /// <exception cref="InvalidOperationException">迁移资源缺失，或冻结清单缺少 UUID 契约或包含未知脚本。</exception>
     public static string[] ProviderScripts(DatabaseProvider provider, HashSet<string>? selected)
     {
         var incremental = Available(provider);
@@ -29,6 +34,7 @@ public static class DatabaseSchemaRequirements
             var available = Available(DatabaseProvider.MySql);
             if (!selected.IsSubsetOf(available) || !selected.Contains("009_UuidBinaryContract.sql"))
                 throw new InvalidOperationException("预设迁移清单缺少 UUID 契约或包含未知脚本。");
+            // 基线摘要只覆盖折入基线的脚本；新增独立增量不应使数据库重新执行基线。
             var scope = string.Join("\n", selected.Except(incremental).Order(StringComparer.Ordinal));
             baseline += "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope)));
             incremental.IntersectWith(selected);

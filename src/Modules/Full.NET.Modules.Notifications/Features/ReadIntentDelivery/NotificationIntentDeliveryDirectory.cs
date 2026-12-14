@@ -8,6 +8,7 @@ namespace Full.NET.Modules.Notifications.Features.ReadIntentDelivery;
 internal sealed class NotificationIntentDeliveryDirectory(IQueryExecutor queries, ICurrentTenant tenant)
     : INotificationIntentDeliveryDirectory
 {
+    /// <inheritdoc/>
     public async Task<NotificationIntentDeliverySnapshot?> FindByIdempotencyAsync(
         string producerKey, string idempotencyKey, CancellationToken cancellationToken = default)
     {

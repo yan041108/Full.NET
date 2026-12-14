@@ -11,7 +11,7 @@ using Full.NET.Modules.Tenancy.Persistence;
 
 namespace Full.NET.Modules.Tenancy.Features.ReconcileQuotaUsageBaseline;
 
-/// <summary>将配额 UsedValue 对齐权威计数，并为存量租户补建缺失指标行（默认 Limit + 当前用量）。</summary>
+/// <summary>按页将默认周期的已用配额对齐权威用量，写入模式可补建缺失指标。</summary>
 internal sealed class TenantQuotaUsageBaselineService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -20,6 +20,11 @@ internal sealed class TenantQuotaUsageBaselineService(
     IIdGenerator idGenerator,
     ITenantResourceFileStorageUsagePort? storageUsage = null, IOptions<DatabaseOptions>? databaseOptions = null)
 {
+    /// <summary>检查一页活跃租户，跳过尚有预留额度或席位操作未结算的租户。</summary>
+    /// <param name="request">目标指标、页大小、续页游标和试运行标记。</param>
+    /// <param name="cancellationToken">请求取消令牌。</param>
+    /// <returns>本页候选、实际写入数量和续页游标；缺少目标指标的权威读取能力时返回失败。</returns>
+    /// <remarks>更新现有指标时核对版本；候选数量不保证等于写入数量。</remarks>
     public async Task<Result<ReconcileTenantQuotaUsageBaselineResponse>> ReconcileAsync(
         ReconcileTenantQuotaUsageBaselineRequest request,
         CancellationToken cancellationToken = default)

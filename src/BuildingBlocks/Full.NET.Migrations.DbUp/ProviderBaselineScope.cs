@@ -5,6 +5,11 @@ namespace Full.NET.Migrations.DbUp;
 /// <summary>按初建脚本归属投影冻结基线。只接受已审核的语句类别，避免未知对象落入精简部署。</summary>
 internal static class ProviderBaselineScope
 {
+    /// <summary>按冻结清单选择内置基线或修复脚本中的对象及其依赖，不重排语句。</summary>
+    /// <param name="sql">使用基线约定分隔的内置脚本文本，不接受用户提供的任意 SQL。</param>
+    /// <param name="selected">已冻结的初建脚本名称集合，对象按其初建脚本归属筛选。</param>
+    /// <returns>保留脚本首行和原始执行顺序的精简 SQL。</returns>
+    /// <exception cref="InvalidOperationException">发现未知对象、未配对的索引替换，或选中的外键引用了未选对象。</exception>
     internal static string Select(string sql, HashSet<string> selected)
     {
         using var reader = new StreamReader(typeof(ProviderBaselineScope).Assembly

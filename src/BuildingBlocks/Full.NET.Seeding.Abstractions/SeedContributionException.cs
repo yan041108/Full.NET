@@ -7,6 +7,7 @@ public sealed class SeedContributionException : Exception
 {
     /// <summary>使用稳定错误码创建 Contributor 失败。</summary>
     /// <param name="code">不包含 Secret、个人数据或动态输入的稳定机器错误码。</param>
+    /// <exception cref="ArgumentException">错误码为空或仅含空白。</exception>
     public SeedContributionException(string code)
         : base(code)
     {

@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DocumentTags管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.ManageHostDocumentTags;
 
+/// <summary>注册 Host 文档标签查询及维护入口，并按操作绑定授权策略。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

@@ -5,6 +5,9 @@ namespace Full.NET.Messaging.Abstractions;
 public sealed class EventDeliveryControlLease(Func<CancellationToken, Task> verify)
 {
     /// <summary>失锁、取消或无法确认时抛出异常；不保证撤回已经发送的 REST。</summary>
+    /// <param name="cancellationToken">用于取消锁校验的令牌。</param>
+    /// <exception cref="OperationCanceledException">校验前或校验过程中观察到取消。</exception>
+    /// <remarks>只确认校验时刻的持锁状态，不延长租约；校验失败后不得继续执行外部变更或提交终态。</remarks>
     public Task EnsureHeldAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

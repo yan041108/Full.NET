@@ -4,11 +4,18 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions;
 
+/// <summary>按目标租户读取订阅详情和历史，不用管理列表推断当前订阅资格。</summary>
 internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecutor, IOptions<DatabaseOptions>? databaseOptions = null)
 {
+    /// <summary>按可选的精确状态分页读取订阅，可查询已取消或过期的历史。</summary>
+    /// <param name="tenantId">订阅所属租户。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <param name="page">从 1 开始的页码；小于 1 时按首页处理。</param>
+    /// <param name="pageSize">单页行数；服务端限制在 1 到 100 之间。</param>
+    /// <param name="status">状态机器码；省略或留空白时不按状态过滤。</param>
+    /// <returns>匹配筛选的当前页和总数；未知状态返回验证失败。</returns>
     public async Task<Result<PagedResult<TenantSubscriptionResponse>>> ListAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default, int page = 1, int pageSize = 20, string? status = null)
@@ -37,6 +44,10 @@ internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecuto
     }
 
     /// <summary>按原租户和订阅身份读取，不从分页或筛选结果推断原记录是否存在。</summary>
+    /// <param name="tenantId">订阅所属租户。</param>
+    /// <param name="subscriptionId">订阅标识。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>该租户内匹配的订阅详情；无匹配记录时返回未找到。</returns>
     public async Task<Result<TenantSubscriptionResponse>> GetAsync(Guid tenantId, Guid subscriptionId, CancellationToken cancellationToken = default)
     {
         var row = await queryExecutor.QuerySingleOrDefaultAsync<TenantSubscriptionRecord>(TenantSubscriptionSql.FindById,

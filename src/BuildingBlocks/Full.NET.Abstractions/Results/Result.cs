@@ -1,10 +1,10 @@
 namespace Full.NET.Abstractions.Results;
 
 /// <summary>
-/// 表示操作结果的通用封装，强制调用方区分成功与失败两条路径，避免返回 null 或异常的隐式契约。
+/// 用显式状态区分预期业务成功与失败；成功值可以为空，意外异常仍由调用边界处理。
 /// </summary>
 /// <remarks>
-/// 该类型为不可变值语义，成功时 <see cref="Value"/> 有效且 <see cref="Error"/> 为 <see langword="null"/>；
+/// 结果容器创建后不能修改，但不复制其中的值。成功时 <see cref="Value"/> 有效且 <see cref="Error"/> 为 <see langword="null"/>；
 /// 失败时 <see cref="Error"/> 有效且 <see cref="Value"/> 为默认值。调用方应先判断 <see cref="IsSuccess"/>
 /// 再读取对应字段。
 /// </remarks>
@@ -42,7 +42,7 @@ public sealed class Result<T>
     /// <summary>
     /// 创建表示成功的结果，并携带指定返回值。
     /// </summary>
-    /// <param name="value">成功返回的值。</param>
+    /// <param name="value">成功返回的值；允许为空的结果类型可用空值表达未找到或没有数据。</param>
     /// <returns>成功结果实例。</returns>
     public static Result<T> Success(T value) => new(true, value, null);
 

@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>HostDocumentVersionRetention更新 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.UpdateHostDocumentVersionRetention;
 
+/// <summary>注册 Host 版本保留设置更新入口，要求文档更新权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>映射支持并发版本检查的保留设置更新路由。</summary>
+    /// <param name="endpoints">承载文档设置路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPut(

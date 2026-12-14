@@ -12,9 +12,10 @@ using Microsoft.Extensions.Options;
 using Full.NET.Localization;
 using System.Globalization;
 
-/// <summary>模块内端口适配或空实现；供测试或未启用能力时闭合 DI。</summary>
 namespace Full.NET.Modules.Notifications.Features.SendIdentityChallenge;
 
+/// <summary>通过已发布的 Host SMTP 配置投递 Identity 账号挑战邮件。</summary>
+/// <remarks>精确结果入口区分受理、拒绝和未知；邮件受理不代表送达或邮箱已验证。</remarks>
 internal sealed class IdentityChallengeDeliveryPort(
     IQueryExecutor queryExecutor,
     IEnumerable<INotificationProviderAdapter> providerAdapters,
@@ -23,6 +24,8 @@ internal sealed class IdentityChallengeDeliveryPort(
 {
     private const string SmtpProviderTypeKey = "email.smtp";
 
+    /// <inheritdoc/>
+    /// <remarks>此兼容入口将拒绝和未知两种结果都映射为失败；需要区分时使用精确结果入口。</remarks>
     public async Task<Result<bool>> SendAsync(
         IdentityChallengeDeliveryIntent intent,
         CancellationToken cancellationToken = default)
@@ -32,6 +35,7 @@ internal sealed class IdentityChallengeDeliveryPort(
             ? Result<bool>.Success(true) : Result<bool>.Failure(DeliveryFailed());
     }
 
+    /// <inheritdoc/>
     public async Task<IdentityChallengeDeliveryOutcome> SendWithOutcomeAsync(
         IdentityChallengeDeliveryIntent intent,
         CancellationToken cancellationToken = default)

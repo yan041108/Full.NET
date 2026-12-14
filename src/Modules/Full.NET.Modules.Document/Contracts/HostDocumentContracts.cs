@@ -86,6 +86,8 @@ public sealed record CreateHostDocumentItemRequest(
     /// <summary>
     /// 保留对标扩展前的构造方式，避免新增可选元数据破坏既有 .NET 调用方。
     /// </summary>
+    /// <param name="title">文档标题；通过此入口创建的请求默认使用草稿状态。</param>
+    /// <param name="description">可省略的文档说明。</param>
     public CreateHostDocumentItemRequest(string title, string? description)
         : this(
             title,
@@ -262,7 +264,7 @@ public sealed record HostDocumentItemResponse(
     public string VisibilityMode { get; init; } = "host";
     /// <summary>当前版本的安全 MIME 快照，供能力入口判断；无版本时为空。</summary>
     public string? MimeType { get; init; }
-    /// <summary>本次幂等追加实际对应的版本标识。</summary>
+    /// <summary>本次版本操作实际对应的版本标识；幂等重放时不一定等于响应中的当前版本，普通查询时为空。</summary>
     public Guid? AppliedVersionId { get; init; }
 }
 
@@ -449,14 +451,13 @@ public sealed record HostDocumentShareResponse(
     bool HasPassword)
 {
     /// <summary>
-    /// 兼容策略：保留扩展前的旧构造签名，避免新增 Password/MaxAccessCount/
-    /// AccessCount/IsEnabled/Version 等位置参数导致既有 .NET 调用方出现
-    /// "构造参数数不匹配(CS8852)"编译错误。
-    /// 安全说明：Password 始终传 null，查询响应永不回显口令；
-    /// HasPassword 由兼容构造函数通过 !string.IsNullOrEmpty(Password) 推导，
-    /// 但由于 Password 恒为 null，该构造仅用于历史 API 调用方，HasPassword 恒 false。
-    /// AccessCount 默认 0、IsEnabled 默认 true、Version 默认 1。
+    /// 使用旧签名构造分享响应；默认已启用、无口令、不限次、访问计数为 0、并发版本为 1。
     /// </summary>
+    /// <param name="id">分享标识。</param>
+    /// <param name="documentId">被分享的文档标识。</param>
+    /// <param name="shareCode">对外使用的分享码。</param>
+    /// <param name="createdAtUtc">分享创建的 UTC 时间。</param>
+    /// <param name="expireTime">分享失效时刻。</param>
     [Obsolete("保留用于源码兼容；建议使用带完整字段的构造函数")]
     public HostDocumentShareResponse(
         Guid id,
@@ -484,6 +485,16 @@ public sealed record HostDocumentShareResponse(
     /// Password 仅用于推导 HasPassword（非空则为 true），属性本身立即被置空，
     /// 保证 [JsonIgnore] 的 Password 永远不带值对外。
     /// </summary>
+    /// <param name="id">分享标识。</param>
+    /// <param name="documentId">被分享的文档标识。</param>
+    /// <param name="shareCode">对外使用的分享码。</param>
+    /// <param name="createdAtUtc">分享创建的 UTC 时间。</param>
+    /// <param name="expireTime">分享失效时刻。</param>
+    /// <param name="Password">只用于推导是否设有口令，响应不保留该值。</param>
+    /// <param name="MaxAccessCount">允许的访问次数上限；为空表示不限次。</param>
+    /// <param name="AccessCount">已累计的访问次数。</param>
+    /// <param name="IsEnabled">分享是否已启用。</param>
+    /// <param name="Version">用于后续状态更新的并发版本。</param>
     public HostDocumentShareResponse(
         Guid id,
         Guid documentId,
@@ -540,7 +551,7 @@ public sealed record AccessHostDocumentShareRequest(
 /// <param name="MimeType">文件 MIME 类型，可空表示未识别。</param>
 /// <param name="FileSizeBytes">当前版本文件字节数。</param>
 /// <param name="HasPassword">是否设置了访问口令；true 时代码访问必须提交口令。</param>
-/// <param name="AccessCountRemaining">剩余访问次数；null/不限时由调用方按 MaxAccessCount 推导。</param>
+/// <param name="AccessCountRemaining">剩余访问次数，最低为 0；不限次时为 <see cref="int.MaxValue"/>。</param>
 public sealed record HostDocumentShareAccessResponse(
     Guid ShareId,
     Guid DocumentId,

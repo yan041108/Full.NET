@@ -21,6 +21,13 @@ internal sealed class HostDocumentPreviewTaskQueryService(
     DocumentAccessLogRecorder logs,
     IHostFileDescriptorReader files)
 {
+    /// <summary>分页查询当前操作者有权读取的预览任务，不核对输出文件可用性。</summary>
+    /// <param name="page">从 1 开始的页码；小于 1 时按首页处理。</param>
+    /// <param name="pageSize">每页条数，限制在 1 到 100 之间。</param>
+    /// <param name="documentItemId">指定文档时只返回该文档的任务；为空时不按文档标识筛选。</param>
+    /// <param name="statusKey">精确匹配的状态键；空白时不按状态筛选。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>当前页及匹配总数；不支持的状态键返回验证失败。</returns>
     public async Task<Result<PagedResult<HostDocumentPreviewTaskResponse>>> ListAsync(
         int page,
         int pageSize,
@@ -67,6 +74,11 @@ internal sealed class HostDocumentPreviewTaskQueryService(
             new PagedResult<HostDocumentPreviewTaskResponse>(items, page, pageSize, pageResult.Total));
     }
 
+    /// <summary>校验文档读取权限后读取任务，并在可以核对时附带输出可用性。</summary>
+    /// <param name="taskId">预览任务标识。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>已授权的任务详情；任务不存在或文档读取未获授权时返回失败。</returns>
+    /// <remarks>查询输出状态遇容量限流时仍返回已授权的执行事实，输出可用性留空。</remarks>
     public async Task<Result<HostDocumentPreviewTaskResponse>> GetAsync(
         Guid taskId,
         CancellationToken cancellationToken = default)
@@ -127,6 +139,11 @@ internal sealed class HostDocumentPreviewTaskQueryService(
             : Result<HostDocumentPreviewTaskResponse>.Success(HostDocumentPreviewTaskMapper.Map(record));
     }
 
+    /// <summary>校验文档读取权限，打开成功任务的固定 PDF 输出并记录预览访问。</summary>
+    /// <param name="taskId">预览任务标识。</param>
+    /// <param name="cancellationToken">读取取消令牌。</param>
+    /// <returns>成功时返回由调用方释放的内容流；任务未就绪或读取被拒绝时返回失败。</returns>
+    /// <remarks>获得流后再次核对权限和输出归属，未交付的流由本服务释放。</remarks>
     public async Task<Result<HostFileContent>> OpenOutputContentAsync(
         Guid taskId,
         CancellationToken cancellationToken = default)

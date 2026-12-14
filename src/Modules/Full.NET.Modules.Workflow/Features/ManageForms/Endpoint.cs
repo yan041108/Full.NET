@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Forms管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Workflow.Features.ManageForms;
 
+/// <summary>注册工作流表单管理、设计资源和表单组件目录入口。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

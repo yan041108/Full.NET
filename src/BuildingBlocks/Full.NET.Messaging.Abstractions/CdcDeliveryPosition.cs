@@ -30,15 +30,19 @@ public sealed class CdcDeliveryPosition
     public long? LogPosition { get; init; }
 
     /// <summary>记录生产者的 WAL 边界，或 Connect 已完整处理并提交的 WAL 下界。</summary>
+    /// <param name="lastEventId">能关联到此位置的事件 ID；无法关联时为空。</param>
+    /// <param name="walOffset">WAL 的绝对字节偏移；有效快照要求正值。</param>
     public static CdcDeliveryPosition ForPostgreSql(Guid? lastEventId, long walOffset) =>
         new() { Provider = PostgreSqlProvider, LastEventId = lastEventId, LogPosition = walOffset };
 
     /// <summary>记录生产者的 SCN 或 LogMiner 可恢复的读取下界。</summary>
+    /// <param name="lastEventId">能关联到此位置的事件 ID；无法关联时为空。</param>
+    /// <param name="scn">Oracle 系统更改号；有效快照要求正值。</param>
     public static CdcDeliveryPosition ForOracle(Guid? lastEventId, long scn) =>
         new() { Provider = OracleProvider, LastEventId = lastEventId, LogPosition = scn };
 
     /// <summary>
-    /// 提供商标识；决定 <see cref="Binlog"/> 或 <see cref="Lsn"/> 哪个字段有效。
+    /// 稳定的提供商标识，决定使用 <see cref="Binlog"/>、<see cref="Lsn"/> 或 <see cref="LogPosition"/>。
     /// </summary>
     public string Provider { get; init; } = string.Empty;
 
@@ -116,7 +120,8 @@ public sealed class CdcDeliveryPosition
     /// 尝试从 JSON 字符串反序列化为有效位点；格式非法或字段缺失时返回 false。
     /// </summary>
     /// <param name="json">来源字符串。</param>
-    /// <param name="position">解析成功时输出有效位点快照。</param>
+    /// <param name="position">解析成功时输出有效快照；返回失败时不得使用，即使该值非空。</param>
+    /// <returns>JSON 能解析且坐标字段通过校验时返回 <see langword="true"/>。</returns>
     public static bool TryParse(string? json, out CdcDeliveryPosition? position)
     {
         position = null;
@@ -155,7 +160,8 @@ public sealed class CdcDeliveryPosition
     /// </summary>
     /// <param name="producerFence">数据库侧 producer fence 位点。</param>
     /// <param name="connector">Connector 观测到的当前位点。</param>
-    /// <returns>Provider 相同且 connector 位点不早于 producerFence 时为 true。</returns>
+    /// <returns>同一提供商且坐标足以证明覆盖时返回 <see langword="true"/>；不匹配或无法证明时返回 <see langword="false"/>。</returns>
+    /// <remarks>SQL Server、PostgreSQL 和 Oracle 要求严格越过边界。MySQL 在可比较的 Binlog 文件内允许相同偏移。</remarks>
     public static bool ConnectorCoversProducerFence(
         CdcDeliveryPosition producerFence,
         CdcDeliveryPosition connector)
@@ -269,6 +275,8 @@ public sealed record SqlServerCdcLsnCoordinates(string CommitLsn)
     /// 从 10 字节原始二进制 LSN 转换为三段式十六进制字符串表示。
     /// </summary>
     /// <param name="lsnBytes">长度必须为 10 的 LSN 字节数组。</param>
+    /// <returns>将原始大端字节格式化得到的提交坐标。</returns>
+    /// <exception cref="ArgumentException">数组长度不是 10 字节。</exception>
     public static SqlServerCdcLsnCoordinates FromBytes(byte[] lsnBytes)
     {
         ArgumentNullException.ThrowIfNull(lsnBytes);

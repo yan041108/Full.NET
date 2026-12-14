@@ -18,7 +18,7 @@ namespace Full.NET.Data.Dapper;
 /// <para><b>支持的读取来源（Parse）：</b></para>
 /// <list type="bullet">
 /// <item><term>Guid 实例</term><description>直接透传，SQL Server Provider 原生映射场景。</description></item>
-/// <item><term>string</term><description>兼容 Char(36) 遗留列，通过 <see cref="Guid.TryParse"/> 解析。</description></item>
+/// <item><term>string</term><description>兼容 Char(36) 遗留列，通过 <see cref="Guid.TryParse(string, out Guid)"/> 解析。</description></item>
 /// <item><term>byte[16]</term><description>MySQL BINARY(16) 读取主路径，强制 bigEndian=true。</description></item>
 /// </list>
 /// <para><b>写入门禁（SetValue）：</b>
@@ -26,7 +26,7 @@ namespace Full.NET.Data.Dapper;
 /// 防止数据库层生成的隐式默认值绕过应用层 IdGenerator（导致 CDC/Outbox 拿不到确定性主键）。</para>
 /// <para><b>注册前置条件：</b>
 /// 必须先调用 <c>SqlMapper.RemoveTypeMap(typeof(Guid))</c> 清除 Dapper 内置 Guid 映射，
-/// 否则 Dapper 会优先使用内置映射跳过本 TypeHandler。详见 <see cref="ServiceCollectionExtensions.AddFullNetDapper"/>。</para>
+/// 否则 Dapper 会优先使用内置映射跳过本 TypeHandler。该注册由 <see cref="ServiceCollectionExtensions"/> 负责。</para>
 /// </remarks>
 internal sealed class AssignedGuidTypeHandler : SqlMapper.TypeHandler<Guid>
 {

@@ -75,8 +75,8 @@ public sealed record TenantEntitlementCatalogResponse(
 /// <param name="EntitlementId">被绑定的权益目录条目标识。</param>
 /// <param name="EntitlementCode">权益编码；冗余展示字段，与 EntitlementId 对应。</param>
 /// <param name="EntitlementName">权益显示名称；冗余展示字段，用于减少目录联表查询。</param>
-/// <param name="EffectiveFromUtc">生效起始时间（UTC）；早于此时间的请求视为未绑定。</param>
-/// <param name="EffectiveToUtc">生效结束时间（UTC）；<see langword="null"/> 表示长期有效。</param>
+/// <param name="EffectiveFromUtc">生效起始时间（UTC），包含该时刻。</param>
+/// <param name="EffectiveToUtc">生效结束时间（UTC），不包含该时刻；<see langword="null"/> 表示不设结束时间。</param>
 /// <param name="SourcePackageId">触发该绑定的套餐标识；<see langword="null"/> 表示由手工绑定。</param>
 /// <param name="Version">乐观并发版本；写操作须回传以避免覆盖并发变更。</param>
 public sealed record TenantEntitlementBindingResponse(
@@ -125,12 +125,13 @@ public sealed record UpdateTenantEntitlementEnforcementRequest(string Phase, int
 
 /// <summary>权益兼容回填结果。</summary>
 /// <remarks>
-/// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。DryRun=true 时 TenantIds 仅包含待回填样本，AppliedCount 始终为 0。
+/// 写入模式逐租户尝试创建绑定；单个租户的业务拒绝不回滚其他租户的成功写入。
+/// 此结果不提供逐租户的写入状态。
 /// </remarks>
-/// <param name="MissingBindingCount">扫描发现的缺失权益绑定租户数量。</param>
-/// <param name="AppliedCount">实际写入的绑定数量；DryRun=true 时为 0。</param>
+/// <param name="MissingBindingCount">扫描时没有生效绑定的活跃租户数量。</param>
+/// <param name="AppliedCount">成功创建的绑定数量，可能少于候选数量；试运行时为 0。</param>
 /// <param name="DryRun">是否为试运行；true 时仅统计不写库。</param>
-/// <param name="TenantIds">受影响的租户标识集合；DryRun=true 时为待回填样本，否则为已回填样本。</param>
+/// <param name="TenantIds">本次扫描发现的全部候选租户标识；写入模式下也可能包含写入失败的租户。</param>
 public sealed record TenantEntitlementBackfillResponse(
     int MissingBindingCount,
     int AppliedCount,

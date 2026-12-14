@@ -29,12 +29,23 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         }
     }
 
+    /// <summary>在校验方案读取权限与业务列表读取权限后，读取当前上下文可用的静态结构。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>成功时返回当前结构；未注册或当前上下文无权使用时返回失败。</returns>
     internal async Task<Result<QuerySchemeDefinition>> GetSchemaAsync(string gridKey, CancellationToken token)
     {
         var context = await ResolveAsync(gridKey, QuerySchemePermissions.Read, token).ConfigureAwait(false);
         return context.IsSuccess ? Result<QuerySchemeDefinition>.Success(context.Value!.Schema) : Result<QuerySchemeDefinition>.Failure(context.Error!);
     }
 
+    /// <summary>分页读取本人方案或当前租户的共享方案，列表不解析配置正文。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="shared">为 true 时读取租户共享列表，不适用于 Host。</param>
+    /// <param name="pageSize">页大小，限制在 1 到 100 之间。</param>
+    /// <param name="cursor">空值表示从首页开始；后续页使用同一用户、作用域、网格和列表类型返回的游标。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>方案摘要及下一页游标；无更多记录时游标为空，游标不匹配时返回失败。</returns>
     internal async Task<Result<CursorPage<QuerySchemeSummary>>> ListAsync(string gridKey, bool shared, int pageSize, string? cursor, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, QuerySchemePermissions.Read, token).ConfigureAwait(false);
@@ -62,6 +73,11 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         return Result<CursorPage<QuerySchemeSummary>>.Success(new(items, next, more));
     }
 
+    /// <summary>读取当前用户可见的方案，并按当前业务结构重新校验保存的条件。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="id">方案标识。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>可见方案即使配置过期或损坏也返回摘要，此时配置为空；不可见与不存在均返回未找到。</returns>
     internal async Task<Result<QuerySchemeDetail>> GetAsync(string gridKey, Guid id, CancellationToken token)
     {
         if (id == Guid.Empty) return Result<QuerySchemeDetail>.Failure(QuerySchemePolicy.InvalidError());
@@ -71,6 +87,12 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         return row is null ? Result<QuerySchemeDetail>.Failure(NotFound()) : Result<QuerySchemeDetail>.Success(Detail(row, resolved.Value!.Schema));
     }
 
+    /// <summary>按当前业务结构校验并保存本人方案；共享可见性不授予编辑权。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="id">空值表示新建；否则为本人已有方案的标识。</param>
+    /// <param name="request">名称、结构、配置及并发版本；新建时版本为零。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>保存后的方案详情；新建达到个人上限或更新版本不符时返回对应失败。</returns>
     internal async Task<Result<QuerySchemeDetail>> SaveAsync(string gridKey, Guid? id, SaveQuerySchemeRequest request, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, id is null ? QuerySchemePermissions.Create : QuerySchemePermissions.Update, token).ConfigureAwait(false);
@@ -106,6 +128,12 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         }, token).ConfigureAwait(false);
     }
 
+    /// <summary>变更本人方案在当前租户的共享状态；开启共享前重新校验配置。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="id">本人方案标识。</param>
+    /// <param name="request">目标共享状态及已读取的方案版本。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>操作后的详情；版本正确且状态未变时返回现有详情，不推进版本。</returns>
     internal async Task<Result<QuerySchemeDetail>> ShareAsync(string gridKey, Guid id, ShareQuerySchemeRequest request, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, QuerySchemePermissions.Share, token).ConfigureAwait(false);
@@ -128,6 +156,13 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         }, token).ConfigureAwait(false);
     }
 
+    /// <summary>按版本删除本人方案，并在同一事务中清除本人对该方案的默认选择。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="id">本人方案标识。</param>
+    /// <param name="version">已读取的方案版本。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>删除成功时为 true；缺失、不可编辑或版本冲突时返回失败。</returns>
+    /// <remarks>不改写其他用户的默认选择，其引用在下次读取时判为不可用。</remarks>
     internal async Task<Result<bool>> DeleteAsync(string gridKey, Guid id, long version, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, QuerySchemePermissions.Delete, token).ConfigureAwait(false);
@@ -148,6 +183,10 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
         }, token).ConfigureAwait(false);
     }
 
+    /// <summary>读取当前用户在当前作用域及网格的默认方案，不改写失效选择。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>未选择与原选择不可用时均无方案，只有后者标记为不可用。</returns>
     internal async Task<Result<DefaultQuerySchemeResponse>> GetDefaultAsync(string gridKey, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, QuerySchemePermissions.Read, token).ConfigureAwait(false);
@@ -155,6 +194,11 @@ internal sealed class QuerySchemeService(QuerySchemeCatalog catalog, ICurrentSes
             : Result<DefaultQuerySchemeResponse>.Failure(resolved.Error!);
     }
 
+    /// <summary>为当前用户设置或清除当前作用域及网格的默认方案。</summary>
+    /// <param name="gridKey">业务列表的稳定网格键。</param>
+    /// <param name="request">目标方案标识及个人默认记录的版本，不使用方案自身的版本。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>更新后的默认状态；版本冲突或目标方案不可见、不可用时返回失败。</returns>
     internal async Task<Result<DefaultQuerySchemeResponse>> SetDefaultAsync(string gridKey, SetDefaultQuerySchemeRequest request, CancellationToken token)
     {
         var resolved = await ResolveAsync(gridKey, QuerySchemePermissions.SetDefault, token).ConfigureAwait(false);

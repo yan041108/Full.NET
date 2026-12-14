@@ -190,7 +190,7 @@ public readonly struct ShadowSourcePosition
     public override bool Equals(object? obj) =>
         obj is ShadowSourcePosition other && Equals(other);
 
-    /// <summary>合并三元组哈希；与 <see cref="Equals"/> 语义保持一致。</summary>
+    /// <summary>合并三元组哈希；与 <see cref="Equals(ShadowSourcePosition)"/> 的值比较语义一致。</summary>
     /// <returns>组合哈希值。</returns>
     public override int GetHashCode() =>
         HashCode.Combine(Provider, StreamKey, Sequence);

@@ -1,8 +1,9 @@
 using Full.NET.Data.Abstractions;
 
-/// <summary>Tenancy 模块显式 SQL 语句；参数化访问，作用域在声明处标注。</summary>
 namespace Full.NET.Modules.Tenancy.Persistence;
 
+/// <summary>Host 套餐目录及租户分配数量的参数化 SQL。</summary>
+/// <remarks>分配数量统计套餐关联的租户，不表示当前有多少订阅处于有效账期。</remarks>
 internal static class TenantPackageSql
 {
     public static readonly SqlStatement CountHostPackages = new(

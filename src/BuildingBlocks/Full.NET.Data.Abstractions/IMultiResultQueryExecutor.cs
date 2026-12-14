@@ -11,6 +11,7 @@ public interface IMultiResultQueryExecutor
     /// <remarks>
     /// 投影器必须按顺序消费全部结果集，不得并行读取，也不得保存 Reader 供方法返回后使用。
     /// </remarks>
+    /// <typeparam name="TResult">投影器将全部结果集组合后的返回类型。</typeparam>
     /// <param name="statement">包含显式数据作用域和全部结果集的 SQL 语句。</param>
     /// <param name="parameters">传递给 Dapper 的参数对象；无参数时可为空。</param>
     /// <param name="projector">在底层 Reader 释放前按顺序物化全部结果集的投影器。</param>

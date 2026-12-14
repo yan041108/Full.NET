@@ -13,6 +13,14 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed class WorkflowHumanActivityAssigneeCoordinator(WorkflowAssigneeResolver resolver)
 {
     /// <summary>原目标的成员顺序和组边界保持不变；仅批量复核现在仍是可办理的活动身份。</summary>
+    /// <param name="nodeType">退回目标的节点类型。</param>
+    /// <param name="configuration">退回目标固化的节点配置。</param>
+    /// <param name="json">原目标保存的办理人快照正文。</param>
+    /// <param name="hash">原快照摘要，与正文配套校验。</param>
+    /// <param name="scope">当前可信工作流作用域。</param>
+    /// <param name="initiator">原工作流发起人。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>通过快照核对和活动资格复核的原办理人集合；任一校验失败时不重新选人。</returns>
     public async Task<Result<WorkflowHumanActivityAssignees>> RestoreReturnAsync(string nodeType, System.Text.Json.JsonElement configuration,
         string? json, string? hash, WorkflowManagementScope scope, Guid initiator, CancellationToken token)
     {
@@ -27,6 +35,12 @@ internal sealed class WorkflowHumanActivityAssigneeCoordinator(WorkflowAssigneeR
     }
 
     /// <summary>抄送只解析收件人：正常无人可以留空，失效身份与来源不能被忽略或替换成发起人。</summary>
+    /// <param name="policy">仅包含收件人来源的策略，不接受人工处置动作。</param>
+    /// <param name="scope">当前可信工作流作用域。</param>
+    /// <param name="initiator">工作流发起人。</param>
+    /// <param name="context">解析动态收件人时使用的运行时事实。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <returns>收件人及可持久化的解析快照；有效策略无人时列表为空，配置无效或快照超限时返回失败。</returns>
     public async Task<Result<WorkflowCcRecipients>> ResolveCcAsync(WorkflowAssigneePolicy policy, WorkflowManagementScope scope,
         Guid initiator, WorkflowAssigneeRuntimeContext context, CancellationToken token)
     {
@@ -50,7 +64,8 @@ internal sealed class WorkflowHumanActivityAssigneeCoordinator(WorkflowAssigneeR
     /// <param name="scope">当前可信工作流管理作用域。</param>
     /// <param name="initiatorUserId">流程发起人标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>多人策略或单人 fallback 办理人；解析失败时返回业务错误。</returns>
+    /// <param name="context">动态办理人来源所需的运行时事实；无需动态来源时可为空。</param>
+    /// <returns>多人策略、单人办理人或显式系统处置；解析失败时返回业务错误。</returns>
     public async Task<Result<WorkflowHumanActivityAssignees>> ResolveAsync(
         WorkflowAssigneePolicy assigneePolicy,
         WorkflowApprovalPolicy? approvalPolicy,
@@ -232,9 +247,15 @@ internal sealed class WorkflowHumanActivityAssigneeCoordinator(WorkflowAssigneeR
             ErrorType.Validation));
 }
 
-/// <summary>描述审批节点激活时写入步骤的办理人快照。</summary>
-/// <param name="ApprovalPolicy">多人审批策略；为空时表示单人办理。</param>
-/// <param name="FallbackAssigneeUserId">单人办理时的办理人标识。</param>
+/// <summary>描述人工活动激活时写入步骤的办理人依据及执行形态。</summary>
+/// <param name="ApprovalPolicy">多人审批激活策略；其他活动形态或系统处置时为空。</param>
+/// <param name="FallbackAssigneeUserId">单人办理时使用的用户标识；不适用时为零标识。</param>
+/// <param name="ResolutionJson">可持久化的办理人来源、成员和处置依据快照。</param>
+/// <param name="ResolutionHash">快照正文 UTF-8 字节的 SHA-256 小写十六进制摘要。</param>
+/// <param name="Task">人工任务的激活策略和成员快照；不适用时为空。</param>
+/// <param name="Vote">投票的激活策略和成员快照；不适用时为空。</param>
+/// <param name="Claim">认领策略和候选池快照；候选人不直接成为个人待办办理人。</param>
+/// <param name="Handling">显式系统处置结果；为空时不按系统处置激活。</param>
 internal sealed record WorkflowHumanActivityAssignees(
     WorkflowApprovalPolicy? ApprovalPolicy,
     Guid FallbackAssigneeUserId,

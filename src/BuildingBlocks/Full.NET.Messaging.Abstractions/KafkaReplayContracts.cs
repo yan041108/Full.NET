@@ -194,47 +194,25 @@ public interface IKafkaReplayService
 /// <summary>
 /// API 一次性重放的运行门禁；默认关闭，避免把长时间 Broker 消费绑定到普通 HTTP 请求。
 /// </summary>
+/// <param name="Enabled">是否允许通过 HTTP 触发一次性重放。</param>
+/// <param name="MaximumSynchronousMessages">单次 HTTP 重放允许请求的最大扫描条数。</param>
+/// <param name="ExecutionTimeout">单次 HTTP 重放的总执行时限。</param>
 public sealed record KafkaReplayExecutionPolicy(
-    /// <summary>
-    /// 是否允许通过 HTTP API 触发重放；生产环境默认关闭，仅运维窗口临时开启。
-    /// </summary>
     bool Enabled,
-
-    /// <summary>
-    /// 单次 HTTP 调用最多处理的消息数；超过后强制返回，后续交由离线作业继续。
-    /// </summary>
     int MaximumSynchronousMessages,
-
-    /// <summary>
-    /// 单次 HTTP 重放请求总超时，超时即终止并返回已扫描进度。
-    /// </summary>
     TimeSpan ExecutionTimeout);
 
 /// <summary>
-/// 范围重放汇总结果；所有计数均为已实际驱动 Inbox 的消息数量，不含仅扫描未入库的 Broker EOF 标记。
+/// 范围重放汇总结果；区分 Broker 扫描数量与实际消费结果。
 /// </summary>
+/// <param name="ScannedMessages">实际扫描的 Broker 消息数，不含空 Poll 或 EOF。</param>
+/// <param name="ProcessedMessages">本次首次成功处理的消息数。</param>
+/// <param name="AlreadyProcessedMessages">由 Inbox 确认为已处理而跳过的消息数。</param>
+/// <param name="RejectedMessages">因契约无效或永久处理失败而拒绝的消息数。</param>
+/// <param name="LimitReached">是否达到消息上限且仍有分区范围未扫描完；不是所有提前终止情形的标志。</param>
 public sealed record KafkaReplayResult(
-    /// <summary>
-    /// 重放期间从 Broker 实际扫描到的消息总数（不含空 Poll 和 EOF）。
-    /// </summary>
     int ScannedMessages,
-
-    /// <summary>
-    /// 首次被 Inbox 成功消费并进入 Handler 处理的消息数。
-    /// </summary>
     int ProcessedMessages,
-
-    /// <summary>
-    /// Inbox 幂等表已存在、被判定为 <c>AlreadyProcessed</c> 的消息数。
-    /// </summary>
     int AlreadyProcessedMessages,
-
-    /// <summary>
-    /// 契约非法、Handler 永久失败或被永久异常拒绝的消息数；与 DLQ 计数对齐但不自动重投。
-    /// </summary>
     int RejectedMessages,
-
-    /// <summary>
-    /// 是否已达到 <see cref="KafkaReplayRequest.MaxMessages"/> 而提前停止，true 表示仍有未处理消息。
-    /// </summary>
     bool LimitReached);

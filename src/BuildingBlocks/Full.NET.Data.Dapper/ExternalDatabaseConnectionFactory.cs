@@ -11,9 +11,11 @@ namespace Full.NET.Data.Dapper;
 /// 按受控参数打开外部数据库会话。SQL Server 强制加密；
 /// 外部 MySQL 不套用主库 Binary16 Guid 策略，避免破坏客户库类型约定。
 /// </summary>
+/// <param name="accessOptions">部署批准的出站目标和并发配额。</param>
 internal sealed class ExternalDatabaseConnectionFactory(
     IOptions<ExternalDatabaseAccessOptions> accessOptions) : IExternalDatabaseConnectionFactory
 {
+    // 配额覆盖连接建立和整个会话生命周期，避免已打开的连接绕开并发上限。
     private readonly SemaphoreSlim _sessionGate = new(accessOptions.Value.MaxConcurrentSessions);
 
     /// <inheritdoc />
@@ -135,7 +137,8 @@ internal sealed class ExternalDatabaseConnectionFactory(
 }
 
 /// <summary>封装已打开的外部连接，把命令执行留在数据边界内。</summary>
-/// <param name="connection">已打开连接。</param>
+/// <param name="connection">已打开的连接，由会话负责释放。</param>
+/// <param name="sessionGate">工厂共享的并发门；会话释放时归还一份配额，不释放门本身。</param>
 internal sealed class ExternalDatabaseSession(DbConnection connection, SemaphoreSlim sessionGate) : IExternalDatabaseSession
 {
     private int _disposed;

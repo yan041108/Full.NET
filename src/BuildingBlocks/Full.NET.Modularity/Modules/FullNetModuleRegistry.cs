@@ -3,15 +3,18 @@ namespace Full.NET.Modularity.Modules;
 /// <summary>
 /// 在 Composition 启动阶段收集模块注册并执行依赖图去重、循环检测与稳定键唯一性校验。
 /// </summary>
+/// <remarks>仅在启动装配时修改，不支持并发注册或热加载。注册时复制依赖列表，模块名称必须保持稳定。</remarks>
 public sealed class FullNetModuleRegistry
 {
     private readonly Dictionary<string, ModuleRegistration> _modules =
         new(StringComparer.Ordinal);
 
     /// <summary>
-    /// 注册一个模块实例；立即校验稳定键唯一、依赖集合完整且不重复。
+    /// 注册一个模块实例；立即校验稳定键和依赖声明，允许依赖模块随后注册。
     /// </summary>
     /// <param name="module">已实现 <see cref="IFullNetModule"/> 的模块实例。</param>
+    /// <exception cref="ArgumentNullException">未提供模块实例。</exception>
+    /// <exception cref="InvalidOperationException">键缺失或带首尾空白、模块重复注册，或依赖声明缺失、含空白项或重复项。</exception>
     public void Add(IFullNetModule module)
     {
         ArgumentNullException.ThrowIfNull(module);
@@ -66,9 +69,11 @@ public sealed class FullNetModuleRegistry
     /// 基于 DFS 拓扑排序返回按依赖顺序排列的模块列表；先执行依赖的模块先出列。
     /// </summary>
     /// <remarks>
-    /// 首次调用时执行完整校验：缺失依赖、循环依赖、注册后名称变更均会抛异常终止装配。
-    /// 相同入度下按稳定键 Ordinal 排序，保证跨进程启动顺序一致。
+    /// 每次调用重新校验依赖图。遍历起点和每个模块的依赖都按稳定键的序号顺序访问；
+    /// 最终顺序以先满足依赖为准，不保证全局按键排序。
     /// </remarks>
+    /// <returns>当前注册模块的依赖顺序快照；没有模块时返回空列表。</returns>
+    /// <exception cref="InvalidOperationException">依赖缺失、依赖图存在环，或模块名称在注册后改变。</exception>
     public IReadOnlyList<IFullNetModule> GetOrderedModules()
     {
         var ordered = new List<IFullNetModule>(_modules.Count);

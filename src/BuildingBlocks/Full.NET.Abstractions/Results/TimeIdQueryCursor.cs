@@ -10,6 +10,7 @@ namespace Full.NET.Abstractions.Results;
 public readonly record struct TimeIdQueryPosition(DateTimeOffset CreatedAtUtc, Guid Id);
 
 /// <summary>供导入和报表摘要复用的有界分页编码；上下文只防止误用，授权仍取可信用户及租户。</summary>
+/// <remarks>游标未签名，也不加密排序位置；不能作为身份、租户归属或数据访问权限的凭据。</remarks>
 public static class TimeIdQueryCursor
 {
     private const int PayloadLength = 57;
@@ -17,6 +18,8 @@ public static class TimeIdQueryCursor
     /// <summary>编码固定版本位置并绑定来源、租户、用户和筛选上下文。</summary>
     /// <param name="position">数据库返回的位置，不使用客户端时间重新构造。</param>
     /// <param name="context">由服务端构造的规范查询上下文。</param>
+    /// <returns>供客户端原样传回的定长游标；不应将其解释为业务标识。</returns>
+    /// <exception cref="ArgumentException">上下文缺失或排序位置的标识为空 GUID。</exception>
     public static string Encode(TimeIdQueryPosition position, string context)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
@@ -31,7 +34,8 @@ public static class TimeIdQueryCursor
     /// <summary>拒绝过长、损坏、版本不符或上下文不匹配的位置；调用方仍须独立绑定权限和 SQL 租户。</summary>
     /// <param name="cursor">客户端返回的分页位置。</param>
     /// <param name="context">本次可信查询上下文。</param>
-    /// <param name="position">验证成功后的排序位置。</param>
+    /// <param name="position">验证成功时输出 UTC 排序位置；失败时为默认值，不得用于查询。</param>
+    /// <returns>格式可读、位置合法且上下文匹配时返回 <see langword="true"/>；没有游标或验证失败时返回 <see langword="false"/>。</returns>
     public static bool TryDecode(string? cursor, string context, out TimeIdQueryPosition position)
     {
         position = default;

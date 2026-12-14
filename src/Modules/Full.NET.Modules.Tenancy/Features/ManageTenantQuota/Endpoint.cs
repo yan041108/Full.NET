@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>TenantQuota管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantQuota;
 
+/// <summary>注册配额指标与用量诊断入口；诊断同时要求读取和用量基线对账权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>将指定租户的配额指标和用量操作映射到管理路由。</summary>
+    /// <param name="endpoints">承载配额管理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/tenancy/tenants/{tenantId:guid}/quota/usage-diagnostic", async (

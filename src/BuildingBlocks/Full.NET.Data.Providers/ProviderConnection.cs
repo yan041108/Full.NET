@@ -9,6 +9,7 @@ using System.Data.Common;
 namespace Full.NET.Data.Providers;
 
 /// <summary>在租户守卫和 Dapper 参数展开之后进行数据库方言绑定。事务归属始终是同一个物理连接。</summary>
+/// <param name="inner">底层驱动连接，由此包装器负责释放。</param>
 internal sealed class ProviderConnection(DbConnection inner)
     : DbConnection
 {
@@ -60,6 +61,9 @@ internal sealed class ProviderConnection(DbConnection inner)
     public override ValueTask DisposeAsync() => _inner.DisposeAsync();
 }
 
+/// <summary>在执行前把框架命令的 SQL 与参数转换为驱动命令，保留原连接上的事务。</summary>
+/// <param name="owner">命令对外关联的框架连接；释放命令不会释放该连接。</param>
+/// <param name="inner">由此包装器负责释放的底层驱动命令。</param>
 internal sealed class ProviderCommand(ProviderConnection owner, DbCommand inner) : DbCommand
 {
     private readonly DbCommand _inner = inner;
@@ -70,6 +74,7 @@ internal sealed class ProviderCommand(ProviderConnection owner, DbCommand inner)
     private DbCommand Bind()
     {
         var oracle = _inner is not NpgsqlCommand;
+        // 同一命令可能再次绑定；旧参数和 Oracle 输出参数不能带入下一次执行。
         _inner.Parameters.Clear();
         var nullNames = oracle ? null : _parameters.Parameters
             .Where(parameter => parameter.Value is null or DBNull)
@@ -176,6 +181,7 @@ internal sealed class ProviderCommand(ProviderConnection owner, DbCommand inner)
     public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) =>
         Affected(await Bind().ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false));
 
+    // 仅显式请求计数的 Oracle 匿名块使用输出参数；其他命令保留驱动返回值。
     private int Affected(int count) =>
 #if FULLNET_ORACLE
         _inner is OracleCommand oracle && oracle.Parameters.Contains("fn_count")

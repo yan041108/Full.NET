@@ -16,6 +16,9 @@ public interface ITenantActivityReadPort
         CancellationToken cancellationToken = default);
 
     /// <summary>读取活动状态并区分已确认不可恢复的关闭，供有待办记录的消费者选择终态。</summary>
+    /// <param name="tenantId">待检查的租户标识。</param>
+    /// <param name="cancellationToken">用于取消活动状态读取的令牌。</param>
+    /// <returns>当前可用时返回 <see cref="TenantActivityState.Active"/>，已确认关闭时返回 <see cref="TenantActivityState.Closed"/>；缺少记录或暂不可用时返回 <see cref="TenantActivityState.Inactive"/>。</returns>
     Task<TenantActivityState> ReadActivityAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }
 

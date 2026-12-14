@@ -3,6 +3,9 @@ namespace Full.NET.Messaging.Abstractions;
 /// <summary>
 /// 声明编译期可生成的集成事件订阅路由元数据。
 /// </summary>
+/// <param name="consumerName">订阅所属消费者的稳定机器码。</param>
+/// <param name="messageType">订阅的稳定事件类型名。</param>
+/// <param name="schemaVersion">订阅支持的载荷结构版本，从 1 开始。</param>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class IntegrationEventSubscriptionAttribute(
     string consumerName,
@@ -28,14 +31,14 @@ public sealed class IntegrationEventSubscriptionAttribute(
 /// <summary>
 /// 编译期注册表返回的订阅描述；HandlerType 用于由当前 Scope 直接解析具体订阅。
 /// </summary>
+/// <param name="MessageType">用于路由匹配的稳定事件类型。</param>
+/// <param name="SchemaVersion">用于路由匹配的载荷版本。</param>
+/// <param name="ConsumerName">用于隔离订阅的消费者机器码。</param>
+/// <param name="HandlerType">具体订阅实现类型；在当前 DI 作用域内解析。</param>
 public readonly record struct IntegrationEventHandlerDescriptor(
-    /// <summary>稳定事件类型名。</summary>
     string MessageType,
-    /// <summary>Schema 版本号，从 1 开始。</summary>
     int SchemaVersion,
-    /// <summary>订阅所属 Consumer Group 机器码。</summary>
     string ConsumerName,
-    /// <summary>具体订阅实现的运行时类型，用于 Scoped 解析。</summary>
     Type HandlerType);
 
 /// <summary>

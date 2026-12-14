@@ -5,7 +5,7 @@ namespace Full.NET.Data.Abstractions;
 
 /// <summary>
 /// Outbox 事务原子写入接口：将集成事件追加到与业务命令相同的本地事务中，
-/// 保证「业务状态变更 + 事件发布」的原子性，是至少一次投递的基石。
+/// 保证业务状态与待发布事件一起提交；向 Broker 投递不属于该数据库事务。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,8 +16,7 @@ namespace Full.NET.Data.Abstractions;
 /// 实现必须抛出 InvalidOperationException，杜绝事件脱离业务事务独立落库。
 /// </item>
 /// <item>
-/// 事件顺序必须严格等于调用顺序，因为下游 Inbox 幂等去重依赖 MessageId 与
-/// OccurredAtUtc 的单调关系。同一事务内按调用序插入可保证 WAL 中的行顺序一致。
+/// 调用方不得把写入顺序或事件时间作为全局交付顺序；重复投递时由消费者按消息标识幂等处理。
 /// </item>
 /// <item>
 /// TenantId、TraceId、OccurredAtUtc 由实现从当前 Ambient 上下文自动提取，
@@ -50,19 +49,17 @@ public interface IOutboxWriter
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 追加集成事件到当前事务的 Outbox 行，允许调用方显式覆盖元数据（仅限 Host 级网关场景）。
+    /// 追加集成事件到当前事务的 Outbox 行，并提供 CDC 路径所需的路由与关联元数据。
     /// </summary>
     /// <remarks>
-    /// 该重载仅限以下场景使用：
-    /// 1) 从外部系统（如 Webhook、Saga Orchestrator）引入的伪事件需要保留原始 TraceId；
-    /// 2) 历史数据回填工具需要固定 OccurredAtUtc 以对齐下游幂等去重键。
-    /// 普通业务用例必须使用无 metadata 的重载，禁止手动传入 TenantId。
+    /// Legacy 轮询不依赖这些元数据；受控影子采集和 CDC 发布路径可读取它们。
+    /// 元数据不用于覆盖可信租户上下文或写入方记录的事件时间。
     /// </remarks>
     /// <typeparam name="TEvent">事件载荷类型，必须为可序列化的 POCO。</typeparam>
     /// <param name="eventType">规范化事件类型名。</param>
     /// <param name="schemaVersion">事件结构版本正整数。</param>
     /// <param name="payload">事件载荷对象。</param>
-    /// <param name="metadata">显式提供的事件元数据；其中 TenantId 为 null 时仍从上下文自动注入。</param>
+    /// <param name="metadata">分区键、关联标识和生产者等事件路由元数据。</param>
     /// <param name="cancellationToken">用于取消当前事务内插入的令牌。</param>
     /// <exception cref="InvalidOperationException">当前调用链上没有已打开的本地命令事务。</exception>
     Task AddAsync<

@@ -2,9 +2,10 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 
-/// <summary>模块内端口适配或空实现；供测试或未启用能力时闭合 DI。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReserveTenantQuota;
 
+/// <summary>将 Identity 的成员席位操作映射到租户席位指标，每次预留一个席位。</summary>
+/// <remarks>确认、释放和消费撤销沿用原始操作键；撤销时将确定不存在的预留映射为 Identity 的操作不存在错误。</remarks>
 internal sealed class TenantMemberSeatQuotaPort(
     ITenantQuotaReservationService quotaReservationService) : ITenantMemberSeatQuotaPort
 {

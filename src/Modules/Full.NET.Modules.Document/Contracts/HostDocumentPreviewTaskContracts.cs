@@ -76,14 +76,14 @@ public sealed record CreateHostDocumentPreviewTaskRequest(
 /// <param name="DocumentTitle">文档标题快照。</param>
 /// <param name="VersionId">创建时固定的实际版本标识；不会随当前版本变化。</param>
 /// <param name="SourceFileId">源文件标识。</param>
-/// <param name="OutputFileId">输出 PDF 文件标识；转换未完成或失败时为 <see langword="null"/>。</param>
+/// <param name="OutputFileId">成功转换时记录的 PDF 文件标识；文件之后可能被释放，不能仅凭此值判断是否仍可读取。</param>
 /// <param name="StatusKey">任务状态键，取值见 <see cref="HostDocumentPreviewTaskStatusKeys"/>。</param>
 /// <param name="ProviderKey">转换 Provider 键，取值见 <see cref="DocumentOfficePreviewConversionProviderKeys"/>。</param>
-/// <param name="ErrorCode">失败时的稳定错误码；成功或进行中为 <see langword="null"/>。</param>
+/// <param name="ErrorCode">稳定诊断码，可记录转换失败、待重试或取消原因；未记录时为 <see langword="null"/>。</param>
 /// <param name="RequestedByUserId">发起任务的用户标识；匿名分享预览为空。</param>
 /// <param name="CreatedAtUtc">任务创建时间（UTC）。</param>
 /// <param name="StartedAtUtc">Worker 开始转换时间（UTC）；未开始为 <see langword="null"/>。</param>
-/// <param name="CompletedAtUtc">转换完成时间（UTC）；未完成为 <see langword="null"/>。</param>
+/// <param name="CompletedAtUtc">任务进入成功、失败或取消终态的时间（UTC）；未结束为 <see langword="null"/>。</param>
 /// <param name="Version">任务记录乐观并发版本号。</param>
 public sealed record HostDocumentPreviewTaskResponse(
     Guid Id,
@@ -107,7 +107,7 @@ public sealed record HostDocumentPreviewTaskResponse(
     public int AttemptCount { get; init; }
     /// <summary>瞬时失败退避后的下次领取时间。</summary>
     public DateTimeOffset? NextAttemptAtUtc { get; init; }
-    /// <summary>服务端允许客户端等待的截止时间；超出后用户可显式重试。</summary>
+    /// <summary>返回给客户端的匿名预览轮询截止时间；不代表任务必须在此之前完成。</summary>
     public DateTimeOffset? PreviewPollUntilUtc { get; init; }
     /// <summary>仅受保护的任务详情可返回原输出的登记或释放状态；未核对时为空。</summary>
     public string? OutputAvailabilityKey { get; init; }
@@ -121,5 +121,5 @@ public sealed record HostDocumentPreviewTaskResponse(
 /// <param name="MaxAttempts">自动领取次数上限。</param>
 public sealed record DocumentPreviewCapabilities(bool Enabled, string ProviderKey, IReadOnlyList<string> AllowedMimeTypes, long MaxInputBytes, int MaxAttempts);
 /// <summary>任务取消的并发前置条件。</summary>
-/// <param name="Version">页面读取的任务版本。</param>
+/// <param name="Version">页面读取的任务版本；即使任务已取消，重复请求也须匹配当前版本。</param>
 public sealed record CancelDocumentPreviewTaskRequest(long Version);

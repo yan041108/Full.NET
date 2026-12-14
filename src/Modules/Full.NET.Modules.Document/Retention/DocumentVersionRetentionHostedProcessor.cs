@@ -5,9 +5,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-/// <summary>Document 模块后台保留清理任务；按配置批量删除过期行，失败退避重试。</summary>
 namespace Full.NET.Modules.Document.Retention;
 
+/// <summary>在 Worker 中按最新保留设置分批清理历史版本。</summary>
+/// <remarks>每轮先从数据库刷新设置；刷新失败则跳过清理，并按轮询间隔等待下一轮。</remarks>
 internal sealed class DocumentVersionRetentionHostedProcessor(
     IServiceScopeFactory scopeFactory,
     DocumentVersionRetentionSettingsBootstrap settingsBootstrap,
@@ -36,6 +37,9 @@ internal sealed class DocumentVersionRetentionHostedProcessor(
         }
     }
 
+    /// <summary>刷新保留设置，并在独立的 Host 作用域内执行一轮清理。</summary>
+    /// <param name="cancellationToken">本轮操作的取消令牌。</param>
+    /// <returns>本轮处理和删除的计数；清理禁用时返回空结果。</returns>
     internal async Task<DocumentVersionRetentionResult> ProcessOnceAsync(
         CancellationToken cancellationToken)
     {

@@ -6,11 +6,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>TenantSubscriptions管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions;
 
+/// <summary>注册租户订阅列表、详情、创建及取消入口，分别校验所需权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>将订阅管理操作映射到指定目标租户的路由。</summary>
+    /// <param name="endpoints">承载订阅管理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/tenancy/tenants/{tenantId:guid}/subscriptions")

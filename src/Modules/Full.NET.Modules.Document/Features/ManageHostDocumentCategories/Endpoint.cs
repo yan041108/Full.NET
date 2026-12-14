@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧DocumentCategories管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Document.Features.ManageHostDocumentCategories;
 
+/// <summary>注册 Host 文档分类的读取与维护路由，按操作绑定授权策略。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

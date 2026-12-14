@@ -48,13 +48,13 @@ public sealed record TenantSubscriptionResponse(
 
 /// <summary>创建租户订阅的请求；用于初始化订阅状态与计费周期。</summary>
 /// <remarks>
-/// 创建后须与支付履行模块协作：Trial 状态订阅在 TrialEndsAtUtc 后自动转入计费；PackageId 须为已存在的活动套餐。
+/// 创建要求目标租户处于活动状态；如指定套餐，该套餐必须存在且处于活动状态。
 /// </remarks>
 /// <param name="PackageId">绑定的套餐标识；<see langword="null"/> 表示自定义订阅。</param>
-/// <param name="Status">初始订阅状态；取值见 <see cref="TenantSubscriptionStatuses"/>。</param>
+/// <param name="Status">初始订阅状态；仅接受 <c>Trial</c>、<c>Active</c> 或 <c>PastDue</c>。</param>
 /// <param name="TrialEndsAtUtc">试用结束时间（UTC）；<see langword="null"/> 表示非试用订阅。</param>
 /// <param name="CurrentPeriodStartUtc">当前计费周期起始时间（UTC）。</param>
-/// <param name="CurrentPeriodEndUtc">当前计费周期结束时间（UTC）。</param>
+/// <param name="CurrentPeriodEndUtc">当前计费周期结束时间（UTC），必须晚于开始时间。</param>
 public sealed record CreateTenantSubscriptionRequest(
     Guid? PackageId,
     string Status,
@@ -64,7 +64,7 @@ public sealed record CreateTenantSubscriptionRequest(
 
 /// <summary>取消租户订阅的请求；调用方须回传当前 Version 以做 CAS 守卫。</summary>
 /// <remarks>
-/// 取消是幂等操作：对已取消的订阅再次取消视为成功。取消后当前周期内仍保留权益，周期结束后转入 Expired 并触发权益降级。
+/// 已取消的订阅重放时返回现状，不更新取消时间。取消不缩短已付款账期，也不在此操作中执行退款。
 /// </remarks>
-/// <param name="Version">调用方看到的当前版本；服务端据此拒绝并发覆盖。</param>
+/// <param name="Version">调用方读取的版本；首次取消时用于并发检查，已取消的记录不再核对此值。</param>
 public sealed record CancelTenantSubscriptionRequest(int Version);

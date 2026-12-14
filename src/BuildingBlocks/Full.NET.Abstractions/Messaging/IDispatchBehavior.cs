@@ -10,6 +10,8 @@ namespace Full.NET.Abstractions.Messaging;
 /// <see cref="CancellationToken"/>；未调用 <c>next</c> 表示短路管道。
 /// </remarks>
 /// <typeparam name="TResult">最终返回结果的值类型。</typeparam>
+/// <param name="cancellationToken">向后续调度行为和处理器传递的取消令牌。</param>
+/// <returns>下一环给出的成功值或失败结果；未捕获的异常继续向上传播。</returns>
 public delegate Task<Result<TResult>> DispatchHandlerDelegate<TResult>(
     CancellationToken cancellationToken);
 
@@ -28,7 +30,7 @@ public interface IDispatchBehavior<in TMessage, TResult>
     /// 异步执行 Behavior 逻辑，并通过 <paramref name="next"/> 调用管道的下一环。
     /// </summary>
     /// <param name="message">正在处理的消息实例。</param>
-    /// <param name="next">管道下一环的委托。</param>
+    /// <param name="next">管道下一环的委托；不调用即可短路，不得将其保存到本次调度结束后调用。</param>
     /// <param name="cancellationToken">用于取消处理流程的令牌。</param>
     /// <returns>封装成功值或错误的结果实例。</returns>
     Task<Result<TResult>> HandleAsync(

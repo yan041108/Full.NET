@@ -17,7 +17,8 @@ using Full.NET.Modules.Workflow.Contracts;
 
 namespace Full.NET.Modules.Workflow.Serialization;
 
-/// <summary>为工作流静态闭包类型提供 Native AOT JSON 元数据。</summary>
+/// <summary>按 Web JSON 约定为工作流契约生成 Native AOT 静态元数据。</summary>
+/// <remarks>端点声明的集合接口是独立的元数据根类型，不能用元素或数组类型替代。</remarks>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 // API Explorer 按 Endpoint 声明的接口集合导出 Schema，不能只保留元素和数组的元数据。
 [JsonSerializable(typeof(IReadOnlyList<WorkflowFormResponse>))]
@@ -186,5 +187,4 @@ namespace Full.NET.Modules.Workflow.Serialization;
 [JsonSerializable(typeof(IReadOnlyList<WorkflowFormVersionResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<WorkflowDefinitionResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<WorkflowDefinitionVersionResponse>))]
-/// <summary>Workflow 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class WorkflowJsonSerializerContext : JsonSerializerContext;

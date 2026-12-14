@@ -6,9 +6,10 @@ using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ManageHostTenants;
 using Full.NET.Modules.Tenancy.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantLifecycle;
 
+/// <summary>在共享生命周期写入门闩内暂停、恢复或关闭租户。</summary>
+/// <remarks>先核对版本和开通状态，再判断是否已达目标状态；停用路径不得停止最后一个活动租户。</remarks>
 internal sealed class TenantLifecycleManagementService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -18,12 +19,27 @@ internal sealed class TenantLifecycleManagementService(
     IClock clock,
     TenantLifecycleWriteGuard guard)
 {
+    /// <summary>暂停已开通的活动租户。</summary>
+    /// <param name="tenantId">Host 管理操作选定的目标租户。</param>
+    /// <param name="request">包含最后读取版本的暂停请求。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>暂停后的租户摘要；版本过期、状态不允许或将停止最后一个活动租户时返回失败。</returns>
     public Task<Result<TenantSummary>> SuspendAsync(Guid tenantId, SuspendTenantRequest request, CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(token => TransitionAsync(tenantId, request.Version, TenantLifecycleStatuses.Suspended, token), cancellationToken);
 
+    /// <summary>恢复已暂停的租户；实际恢复前重新验证商业条件。</summary>
+    /// <param name="tenantId">Host 管理操作选定的目标租户。</param>
+    /// <param name="request">包含最后读取版本的恢复请求。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>恢复后的租户摘要；版本过期、状态不允许或商业条件未满足时返回失败。</returns>
     public Task<Result<TenantSummary>> ReactivateAsync(Guid tenantId, ReactivateTenantRequest request, CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(token => TransitionAsync(tenantId, request.Version, TenantLifecycleStatuses.Active, token), cancellationToken);
 
+    /// <summary>关闭活动或暂停的租户；关闭后不能通过恢复操作重新启用。</summary>
+    /// <param name="tenantId">Host 管理操作选定的目标租户。</param>
+    /// <param name="request">包含最后读取版本的关闭请求。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>关闭后的租户摘要；版本过期、状态不允许或将停止最后一个活动租户时返回失败。</returns>
     public Task<Result<TenantSummary>> CloseAsync(Guid tenantId, CloseTenantRequest request, CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(token => TransitionAsync(tenantId, request.Version, TenantLifecycleStatuses.Closed, token), cancellationToken);
 

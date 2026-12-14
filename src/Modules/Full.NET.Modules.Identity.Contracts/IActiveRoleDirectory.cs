@@ -12,7 +12,7 @@ public interface IActiveRoleDirectory
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>按稳定编码与标识排序的最小角色投影和总数。</returns>
     /// <exception cref="ArgumentOutOfRangeException">分页超出支持范围。</exception>
-    /// <exception cref="Full.NET.Abstractions.Tenancy.TenantContextMissingException">非 Host 请求缺少可信租户上下文。</exception>
+    /// <remarks>没有可信租户上下文且未显式进入 Host 作用域时，拒绝查询，不回退到 Host 角色目录。</remarks>
     Task<PagedResult<ActiveRoleDirectoryEntry>> ListActiveRolesAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 
     /// <summary>一次验证有界角色集合，返回当前可信范围仍活动的普通角色。</summary>

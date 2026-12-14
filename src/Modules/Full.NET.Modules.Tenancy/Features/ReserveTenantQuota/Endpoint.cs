@@ -5,11 +5,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>ReserveTenantQuota 特性 HTTP 端点注册。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReserveTenantQuota;
 
+/// <summary>注册按目标租户执行的配额预留、确认和释放入口，三者均要求配额预留权限。</summary>
 internal static class Endpoint
 {
+    /// <summary>将配额状态写入命令映射到租户管理路由。</summary>
+    /// <param name="endpoints">承载配额管理路由的端点构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/tenancy/tenants/{tenantId:guid}/quota")

@@ -4,7 +4,7 @@ namespace Full.NET.Modules.Notifications.Contracts;
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。StatusKey、ChannelKey 等稳定键发布后不得改名或删除。</remarks>
 /// <param name="Id">投递记录唯一标识。</param>
 /// <param name="IntentId">关联通知意图 Id。</param>
-/// <param name="RecipientId">收件人用户标识。</param>
+/// <param name="RecipientId">意图下的收件人快照记录标识，不是用户标识。</param>
 /// <param name="ChannelKey">稳定渠道键（如 email、sms）。</param>
 /// <param name="ProviderProfileVersionId">本次投递绑定的 Provider Profile 发布版本 Id；未绑定时为 <see langword="null"/>。</param>
 /// <param name="BindingVersionId">本次投递使用的收件渠道绑定版本 Id；未绑定时为 <see langword="null"/>。</param>
@@ -13,8 +13,8 @@ namespace Full.NET.Modules.Notifications.Contracts;
 /// <param name="NextAttemptAtUtc">下次尝试时间（UTC）；无计划时为 <see langword="null"/>。</param>
 /// <param name="CreatedAtUtc">记录创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">记录最近更新时间（UTC）；未更新时为 <see langword="null"/>。</param>
-/// <param name="Attempts">按时间顺序排列的 Provider 调用尝试。</param>
-/// <param name="Receipts">按接收时间排列的外部渠道回执。</param>
+/// <param name="Attempts">详情中加载的 Provider 调用尝试；列表返回空集合，不表示没有尝试。</param>
+/// <param name="Receipts">详情中加载的外部渠道回执；列表返回空集合，不表示没有回执。</param>
 /// <param name="PreferenceVersion">解析投递时使用的收件偏好版本；未记录时为 <see langword="null"/>。</param>
 /// <param name="PolicyDecisionKey">投递策略判定结果稳定键；未记录时为 <see langword="null"/>。</param>
 /// <param name="SuppressionReasonCode">抑制原因稳定机器码；未抑制时为 <see langword="null"/>。</param>
@@ -37,6 +37,12 @@ public sealed record NotificationDeliveryResponse(
     string? SuppressionReasonCode = null);
 
 /// <summary>按当前可信作用域、渠道、厂商和状态聚合；Sent 只表示调用受理，回执覆盖另列。</summary>
+/// <param name="ChannelKey">分组使用的渠道机器码。</param>
+/// <param name="ProviderTypeKey">分组使用的提供程序类型键。</param>
+/// <param name="StatusKey">分组使用的投递状态机器码。</param>
+/// <param name="Count">此分组内的投递记录数，不是调用尝试次数。</param>
+/// <param name="OldestCreatedAtUtc">分组内最早的投递创建时间（UTC）。</param>
+/// <param name="ReceiptModeKey">当前目录声明的回执能力，未登记的提供程序返回 <c>none</c>；不表示某条投递已收到回执。</param>
 public sealed record NotificationDeliverySummaryResponse(string ChannelKey, string ProviderTypeKey,
     string StatusKey, long Count, DateTimeOffset OldestCreatedAtUtc, string ReceiptModeKey);
 

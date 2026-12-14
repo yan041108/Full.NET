@@ -7,19 +7,20 @@ namespace Full.NET.Abstractions.Messaging;
 /// 保证业务状态变更与 Outbox 写入的原子提交。
 /// </summary>
 /// <remarks>
-/// 实现应在进入时打开连接并 BeginTransaction，在 <paramref name="action"/>
-/// 成功返回时 Commit，抛出未处理异常时 Rollback。事务隔离级别由配置决定，
-/// 通常使用 ReadCommitted；不得在 <paramref name="action"/> 内手动管理连接或事务。
+/// 最外层操作负责开启并结束事务，嵌套操作共享当前事务，不得自行提交。
+/// 嵌套操作异常退出后，即使外层捕获异常，所属事务也不能提交。
+/// 操作委托不得自行管理连接或事务。
 /// </remarks>
 public interface ICommandTransaction
 {
     /// <summary>
-    /// 在当前作用域事务内异步执行指定操作并返回结果。
+    /// 在事务内异步执行指定操作；最外层仅在委托正常返回且未取消时提交。
     /// </summary>
     /// <typeparam name="T">操作返回值类型。</typeparam>
     /// <param name="action">需要在事务中执行的异步委托。</param>
     /// <param name="cancellationToken">用于取消事务与操作的令牌。</param>
     /// <returns><paramref name="action"/> 的返回结果。</returns>
+    /// <remarks>如果失败以 <see cref="Result{T}"/> 返回而不是抛出异常，请使用 <see cref="ExecuteResultAsync{T}"/>，由其处理回滚。</remarks>
     Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken);

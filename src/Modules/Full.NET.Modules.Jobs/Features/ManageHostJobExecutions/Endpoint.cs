@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧JobExecutions管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobExecutions;
 
+/// <summary>注册 Host 执行记录的读取、清理和取消入口，并分别校验操作权限。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

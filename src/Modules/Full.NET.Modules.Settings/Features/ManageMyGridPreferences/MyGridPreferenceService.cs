@@ -32,6 +32,11 @@ internal sealed class MyGridPreferenceService(
     IOptions<CacheOptions> cacheOptions,
     ILogger<MyGridPreferenceService> logger)
 {
+    /// <summary>读取已授权用户的网格展示偏好，按当前策略决定是否使用缓存。</summary>
+    /// <param name="userId">调用方已验证的当前用户标识。</param>
+    /// <param name="gridKey">网格目录中的稳定键。</param>
+    /// <param name="cancellationToken">查询取消令牌。</param>
+    /// <returns>可用的偏好或目录默认值；网格未登记时返回未找到。</returns>
     public async Task<Result<GridPreferenceResponse>> GetAsync(
         Guid userId,
         string gridKey,
@@ -100,6 +105,13 @@ internal sealed class MyGridPreferenceService(
         CacheReliabilityTelemetry.RecordPolicyEvent(policy.OwnerModule, policy.ConsistencyClassTag,
             $"payload_{operation}", "oversized");
 
+    /// <summary>按当前网格目录校验列偏好，并按请求版本保存。</summary>
+    /// <param name="userId">调用方已验证的当前用户标识。</param>
+    /// <param name="gridKey">网格目录中的稳定键。</param>
+    /// <param name="request">结构版本、列偏好及并发版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>保存后的快照；网格未知、偏好无效或版本冲突时返回失败。</returns>
+    /// <remarks>提交后尽力清理缓存，清理失败不会回滚已保存的偏好。</remarks>
     public async Task<Result<GridPreferenceResponse>> PutAsync(
         Guid userId,
         string gridKey,
@@ -134,6 +146,11 @@ internal sealed class MyGridPreferenceService(
         return result;
     }
 
+    /// <summary>删除该用户在指定网格中的偏好，不比较并发版本。</summary>
+    /// <param name="userId">调用方已验证的当前用户标识。</param>
+    /// <param name="gridKey">网格目录中的稳定键。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>登记网格的默认偏好，即使没有存量记录；网格未知时返回未找到。</returns>
     public async Task<Result<GridPreferenceResponse>> DeleteAsync(
         Guid userId,
         string gridKey,

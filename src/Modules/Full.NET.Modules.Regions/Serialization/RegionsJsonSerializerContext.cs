@@ -5,7 +5,7 @@ using Full.NET.Modules.Regions.Contracts;
 
 namespace Full.NET.Modules.Regions.Serialization;
 
-/// <summary>行政区域模块 JSON 源生成上下文。</summary>
+/// <summary>为行政区域查询和导入契约生成 JSON 元数据，使 Native AOT 不依赖反射。</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(AdministrativeRegionResponse))]
 [JsonSerializable(typeof(AdministrativeRegionChildResponse))]
@@ -22,5 +22,4 @@ namespace Full.NET.Modules.Regions.Serialization;
 [JsonSerializable(typeof(PagedResult<AdministrativeRegionResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<AdministrativeRegionChildResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<AdministrativeRegionTreeNodeResponse>))]
-/// <summary>Regions 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class RegionsJsonSerializerContext : JsonSerializerContext;

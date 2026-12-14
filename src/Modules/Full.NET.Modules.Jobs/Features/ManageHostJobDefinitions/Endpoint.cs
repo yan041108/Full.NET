@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>Host 侧JobDefinitions管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobDefinitions;
 
+/// <summary>注册 Host 作业定义、分组和手动触发入口，按操作绑定权限。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

@@ -23,7 +23,7 @@ public sealed record NotificationBindingTargetInput(
 /// <summary>创建场景绑定草稿；Enabled Profile 不会自动进入目标列表。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="BindingKey">绑定稳定键；同一租户内唯一，发布后不可改名。</param>
-/// <param name="DispatchModeKey">派发模式键（如即时、批量、延迟）。</param>
+/// <param name="DispatchModeKey">目标选择模式键：<c>single</c>、<c>fan_out</c>、<c>failover</c> 或 <c>match</c>，不表示发送时机。</param>
 /// <param name="ProducerKey">产生事件的生产者键。</param>
 /// <param name="SceneKey">触发通知的业务场景键。</param>
 /// <param name="ChannelKey">通知渠道键（如邮件、短信、站内信）。</param>
@@ -38,7 +38,7 @@ public sealed record CreateNotificationBindingRequest(
 
 /// <summary>更新绑定草稿；<c>Version</c> 为 CAS 期望值。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
-/// <param name="DispatchModeKey">派发模式键（如即时、批量、延迟）。</param>
+/// <param name="DispatchModeKey">替换草稿的目标选择模式键：<c>single</c>、<c>fan_out</c>、<c>failover</c> 或 <c>match</c>。</param>
 /// <param name="ProducerKey">产生事件的生产者键。</param>
 /// <param name="SceneKey">触发通知的业务场景键。</param>
 /// <param name="ChannelKey">通知渠道键（如邮件、短信、站内信）。</param>
@@ -57,7 +57,7 @@ public sealed record UpdateNotificationBindingRequest(
 /// <param name="Version">CAS 乐观并发期望值；必须等于当前草稿版本，发布成功后生成不可变版本。</param>
 public sealed record PublishNotificationBindingRequest(long Version);
 
-/// <summary>场景绑定详情；已发布字段仅在存在 LatestPublishedVersion 时有值。</summary>
+/// <summary>场景绑定摘要或详情；列表即使携带已发布版本 ID，也不加载该版本的内容字段。</summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="Id">绑定唯一标识。</param>
 /// <param name="BindingKey">绑定稳定键；发布后不可改名。</param>
@@ -65,12 +65,12 @@ public sealed record PublishNotificationBindingRequest(long Version);
 /// <param name="DraftJson">草稿原始 JSON 内容；用于编辑回显，不保证结构稳定。</param>
 /// <param name="DraftRevision">草稿内部修订号；仅用于调试，不作为并发版本。</param>
 /// <param name="LatestPublishedVersionId">最近一次发布版本标识；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestPublishedVersionNumber">最近发布版本号；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestProducerKey">最近发布版本的生产者键；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestSceneKey">最近发布版本的场景键；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestChannelKey">最近发布版本的渠道键；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestDispatchModeKey">最近发布版本的派发模式键；未发布时为 <see langword="null"/>。</param>
-/// <param name="LatestBindingTargetsJson">最近发布版本的目标列表 JSON；未发布时为 <see langword="null"/>。</param>
+/// <param name="LatestPublishedVersionNumber">加载到发布详情时的版本号，否则为空。</param>
+/// <param name="LatestProducerKey">加载到发布详情时的生产者键，否则为空。</param>
+/// <param name="LatestSceneKey">加载到发布详情时的场景键，否则为空。</param>
+/// <param name="LatestChannelKey">加载到发布详情时的渠道键，否则为空。</param>
+/// <param name="LatestDispatchModeKey">加载到发布详情时的目标选择模式键，否则为空。</param>
+/// <param name="LatestBindingTargetsJson">加载到发布详情时的目标列表 JSON，否则为空。</param>
 /// <param name="CreatedAtUtc">绑定创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">绑定最近更新时间（UTC）；未更新时为 <see langword="null"/>。</param>
 /// <param name="Version">CAS 乐观并发版本号；用于更新和发布请求的期望值。</param>

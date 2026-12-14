@@ -5,15 +5,20 @@ using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements.Persistence;
 using Microsoft.Extensions.Options;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements;
 
+/// <summary>为扫描时无生效权益绑定的活跃租户，按租户独立回填兼容权益。</summary>
 internal sealed class TenantEntitlementBackfillService(
     IQueryExecutor queryExecutor,
     IClock clock,
     TenantEntitlementManagementService management,
     IOptions<TenancyCommercialOptions> commercialOptions)
 {
+    /// <summary>扫描候选租户；写入模式下使用配置的兼容权益逐租户创建绑定。</summary>
+    /// <param name="dryRun">为 true 时仅扫描候选，不解析兼容权益目录，也不写入。</param>
+    /// <param name="cancellationToken">请求取消令牌。</param>
+    /// <returns>成功时返回候选集合和成功写入数；有候选但找不到兼容权益目录时返回失败。</returns>
+    /// <remarks>没有覆盖整个回填批次的事务；取消或后续失败不会撤销已成功的绑定。</remarks>
     public async Task<Result<TenantEntitlementBackfillResponse>> ReconcileAsync(
         bool dryRun,
         CancellationToken cancellationToken = default)

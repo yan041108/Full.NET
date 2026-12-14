@@ -24,6 +24,11 @@ internal sealed class HostDocumentPreviewTaskManagementService(
     internal DocumentPreviewCapabilities Capabilities => new(options.CurrentValue.CanConvert, options.CurrentValue.ProviderKey,
         DocumentOfficePreviewSourcePolicy.AllowedMimeTypes, options.CurrentValue.MaxInputBytes, options.CurrentValue.MaxAttempts);
 
+    /// <summary>验证文档读取权限，并为固定版本创建转换任务。</summary>
+    /// <param name="request">目标文档及可选的历史版本；省略版本时在创建阶段解析当前版本。</param>
+    /// <param name="requestedByUserId">发起任务的已认证用户标识。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>当前任务快照；成功不表示转换已完成或可以下载输出。</returns>
     public Task<Result<HostDocumentPreviewTaskResponse>> CreateAsync(CreateHostDocumentPreviewTaskRequest request, Guid requestedByUserId,
         CancellationToken cancellationToken = default) => accessPolicy.AuthorizeAsync(request.DocumentItemId, DocumentOperation.Read,
             () => CreateAuthorizedAsync(request, requestedByUserId, cancellationToken), cancellationToken);
@@ -94,6 +99,8 @@ internal sealed class HostDocumentPreviewTaskManagementService(
         return current is null ? NotFound() : Result<HostDocumentPreviewTaskResponse>.Success(HostDocumentPreviewTaskMapper.Map(current));
     }
 
+    /// <summary>核对文档写权限和当前版本后取消任务，阻止旧领取者提交结果。</summary>
+    /// <remarks>仅在版本匹配时将已取消的任务作为成功重放；成功或失败的任务不能再取消。</remarks>
     internal async Task<Result<HostDocumentPreviewTaskResponse>> CancelAsync(Guid taskId, long version, CancellationToken token)
     {
         var task = await lifecycle.FindAsync(taskId, token).ConfigureAwait(false);
@@ -115,6 +122,8 @@ internal sealed class HostDocumentPreviewTaskManagementService(
         }, token), token).ConfigureAwait(false);
     }
 
+    /// <summary>为失败或取消的任务创建新任务，不重置原任务的状态或尝试记录。</summary>
+    /// <remarks>沿用原任务记录的版本；如果旧记录没有版本标识，则按创建规则解析当前版本。</remarks>
     internal async Task<Result<HostDocumentPreviewTaskResponse>> RetryAsync(Guid taskId, Guid actor, CancellationToken token)
     {
         var task = await lifecycle.FindAsync(taskId, token).ConfigureAwait(false);

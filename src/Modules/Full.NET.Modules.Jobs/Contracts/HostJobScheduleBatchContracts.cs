@@ -19,9 +19,10 @@ public sealed record BatchChangeHostJobScheduleStateItem(
 
 /// <summary>批量暂停或恢复任务计划请求。</summary>
 /// <remarks>
+/// 批次不是全有或全无的事务；单条业务拒绝不阻止后续计划处理。
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
-/// <param name="Items">待变更的计划集合；顺序决定结果回显顺序。</param>
+/// <param name="Items">至少包含一项，且不得超过 <see cref="HostJobScheduleBatchLimits.MaxStateChangeCount"/>；按输入顺序处理并回显。</param>
 public sealed record BatchChangeHostJobScheduleStateRequest(
     IReadOnlyList<BatchChangeHostJobScheduleStateItem> Items);
 
@@ -45,7 +46,7 @@ public sealed record BatchChangeHostJobScheduleStateResultItem(
 /// <remarks>
 /// 字段顺序与命名为稳定机器码的一部分；发布后不可改名或删除，新增字段只能追加到末尾。
 /// </remarks>
-/// <param name="SucceededCount">实际变更成功的计划数。</param>
+/// <param name="SucceededCount">返回成功的条目数；为零时仍须检查逐条结果。</param>
 /// <param name="Results">逐条结果；顺序与请求集合一致。</param>
 public sealed record BatchChangeHostJobScheduleStateResponse(
     int SucceededCount,

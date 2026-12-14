@@ -5,9 +5,9 @@ using Full.NET.Hosting.Observability;
 using Full.NET.Modules.Settings.Contracts;
 using Full.NET.Modules.Settings.Features.ManageDiagnosticPolicy;
 
-// Settings 模块 Native AOT 友好的 System.Text.Json 源生成上下文；仅注册已审计的契约类型。
 namespace Full.NET.Modules.Settings.Serialization;
 
+/// <summary>以 Web JSON 约定为已登记的设置模块契约生成静态元数据，使 Native AOT 不依赖反射。</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Full.NET.Modules.Settings.Features.ManageHostConfigEntries.ConfigEntryMutationRow[]))]
 [JsonSerializable(typeof(DiagnosticPolicyDocument))]
@@ -59,5 +59,4 @@ namespace Full.NET.Modules.Settings.Serialization;
 [JsonSerializable(typeof(DiagnosticPolicyResponse))]
 [JsonSerializable(typeof(UpdateDiagnosticPolicyRequest))]
 [JsonSerializable(typeof(RestoreDiagnosticPolicyRequest))]
-/// <summary>Settings 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class SettingsJsonSerializerContext : JsonSerializerContext;

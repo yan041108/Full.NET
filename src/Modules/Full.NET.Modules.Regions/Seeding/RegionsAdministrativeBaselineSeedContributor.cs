@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Regions.Seeding;
 
 /// <summary>
-/// 为 Host 环境播种中国行政区域基线快照；数据来自嵌入式固定 JSON，按 <see cref="Code"/> 幂等写入。
+/// 为 Host 环境播种中国行政区域基线快照；数据来自嵌入式固定 JSON，按行政区域编码幂等写入。
 /// </summary>
 /// <param name="queryExecutor">查询当前模块既有基线数据。</param>
 /// <param name="commandExecutor">写入当前模块的行政区域记录。</param>

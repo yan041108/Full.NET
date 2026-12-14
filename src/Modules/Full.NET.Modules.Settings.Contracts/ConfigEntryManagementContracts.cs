@@ -67,10 +67,10 @@ public static class ConfigValueKinds
 /// <param name="Description">描述；可为空。</param>
 /// <param name="GroupName">分组名；可为空。</param>
 /// <param name="ValueKind">值类型稳定机器码，取 <see cref="ConfigValueKinds"/> 集合。</param>
-/// <param name="Value">值文本；secret 类型在此脱敏，明文经 <see cref="ISettingsSecretValueResolver"/> 解析。</param>
-/// <param name="HasValue">是否已设置值；与 Value 是否为空无关。</param>
+/// <param name="Value">值文本；secret 类型始终返回空字符串，不回显明文。</param>
+/// <param name="HasValue">持久化值是否非空；secret 类型可据此判断是否已配置，无需读取明文。</param>
 /// <param name="DisplayOrder">展示顺序，值小者靠前。</param>
-/// <param name="IsActive">是否启用；禁用项不出现在可读列表。</param>
+/// <param name="IsActive">是否启用；管理接口仍可查询禁用项，分页可按启用状态筛选。</param>
 /// <param name="CreatedAtUtc">创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">最近更新时间（UTC）；可为空。</param>
 /// <param name="Version">乐观锁版本号。</param>

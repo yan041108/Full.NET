@@ -24,6 +24,9 @@ internal sealed class DiagnosticPolicyManagementService(
     IClock clock,
     IIdGenerator idGenerator)
 {
+    /// <summary>读取本机诊断策略快照及权威配置条目的当前版本。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>本机快照和用于写入并发校验的配置版本；二者不保证来自同一次权威读取。</returns>
     public async Task<Result<DiagnosticPolicyResponse>> GetAsync(CancellationToken cancellationToken)
     {
         var snapshot = await policyStore.GetCurrentAsync(cancellationToken).ConfigureAwait(false);
@@ -35,6 +38,12 @@ internal sealed class DiagnosticPolicyManagementService(
         return Result<DiagnosticPolicyResponse>.Success(MapResponse(snapshot, row?.Version ?? 0));
     }
 
+    /// <summary>校验目标档位和限时规则，并在同一事务中保存策略和审计记录。</summary>
+    /// <param name="request">目标策略与用于并发校验的配置条目版本。</param>
+    /// <param name="cancellationToken">校验后写入事务的取消令牌；提交后刷新不受此令牌影响。</param>
+    /// <returns>提交的策略投影；校验不通过或版本冲突时返回失败。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> 为空。</exception>
+    /// <remarks>提交后尝试刷新本机快照，响应不证明本机回源成功或其他节点已应用。</remarks>
     public async Task<Result<DiagnosticPolicyResponse>> UpdateAsync(
         UpdateDiagnosticPolicyRequest request,
         CancellationToken cancellationToken)
@@ -66,6 +75,10 @@ internal sealed class DiagnosticPolicyManagementService(
             new Error("settings.diagnostic_policy.update_failed", "Update failed.", ErrorType.Unexpected));
     }
 
+    /// <summary>将已存在的诊断策略恢复为生产安全默认值，并记录变更审计。</summary>
+    /// <param name="configEntryVersion">已读取的配置条目版本；没有配置条目时不比较。</param>
+    /// <param name="cancellationToken">恢复事务的取消令牌；提交后刷新不受此令牌影响。</param>
+    /// <returns>默认策略及当前配置版本；不存在配置时版本为零，已有配置版本不符时返回冲突。</returns>
     public async Task<Result<DiagnosticPolicyResponse>> RestoreAsync(
         int configEntryVersion,
         CancellationToken cancellationToken)

@@ -26,6 +26,8 @@ namespace Full.NET.Modules.Document.Features.ManageHostDocumentItems;
 /// <param name="retentionOptions">版本保留策略选项。</param>
 /// <param name="clock">删除审计时钟。</param>
 /// <param name="idGenerator">删除审计标识生成器。</param>
+/// <param name="accessPolicy">人工删除使用的文档级授权策略；获取写入锁后会再次检查。</param>
+/// <param name="mutationGuard">协调同一文档上的版本删除和其他写入的事务锁。</param>
 internal sealed class DocumentVersionDeletionService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,

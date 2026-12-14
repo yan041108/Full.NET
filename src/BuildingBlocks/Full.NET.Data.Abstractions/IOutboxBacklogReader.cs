@@ -32,12 +32,12 @@ public interface IOutboxBacklogReader
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// 读取指定事件流在旧 Outbox 中最后写入的事件边界，用于所有权切换时固定 CDC 起点。
+    /// 按发生时间和事件 ID 读取旧 Outbox 中指定流的末尾边界，用于所有权切换，不把它视为数据库提交顺序。
     /// </summary>
     /// <param name="eventType">规范化事件类型（如 fullnet.organization.unit.changed）。</param>
     /// <param name="schemaVersion">结构版本正整数。</param>
     /// <param name="cancellationToken">用于取消数据库操作的令牌。</param>
-    /// <returns>旧 Outbox 中该事件流最后一条事件的 Id 与发生时间；空流时返回 null。</returns>
+    /// <returns>按发生时间倒序、同时间按 ID 倒序取首条的事件边界；空流时返回 <see langword="null"/>。</returns>
     Task<OutboxStreamCutoffSnapshot?> ReadLastStreamEventAsync(
         string eventType,
         int schemaVersion,
@@ -95,9 +95,9 @@ public sealed record OutboxVersionRetirementSnapshot(
     long DeadLetterCount,
     DateTimeOffset? OldestUnprocessedOccurredAtUtc);
 
-/// <summary>旧 Outbox 中某一事件流最后写入事件的稳定边界。</summary>
+/// <summary>旧 Outbox 中某一事件流按发生时间和 ID 选出的末尾边界。</summary>
+/// <param name="EventId">边界事件的标识，用于区分发生时间相同的消息。</param>
+/// <param name="OccurredAtUtc">边界事件的 UTC 发生时间，不代表 CDC 日志位点。</param>
 public sealed record OutboxStreamCutoffSnapshot(
-    /// <summary>旧 Outbox 中该事件流最后一条事件的 UUID v7 标识。</summary>
     Guid EventId,
-    /// <summary>该事件发生的 UTC 时间；用于对齐 CDC 起点时间戳。</summary>
     DateTimeOffset OccurredAtUtc);

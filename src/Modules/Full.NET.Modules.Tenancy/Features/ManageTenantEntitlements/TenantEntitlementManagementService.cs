@@ -7,9 +7,9 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements.Persistence;
 
-/// <summary>Tenancy 模块应用服务；编排事务、权限与持久化。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements;
 
+/// <summary>在本地命令事务中维护权益目录、租户绑定和全局执行阶段。</summary>
 internal sealed partial class TenantEntitlementManagementService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -20,6 +20,10 @@ internal sealed partial class TenantEntitlementManagementService(
 {
     private static readonly Regex CodePattern = CodeRegex();
 
+    /// <summary>用规范化编码创建活动权益目录条目；不覆盖已存在的同码条目。</summary>
+    /// <param name="request">待创建条目的编码与元数据。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>新条目；编码无效或已存在时返回失败。</returns>
     public Task<Result<TenantEntitlementCatalogResponse>> CreateCatalogAsync(
         CreateTenantEntitlementCatalogRequest request,
         CancellationToken cancellationToken = default) =>
@@ -27,6 +31,12 @@ internal sealed partial class TenantEntitlementManagementService(
             token => CreateCatalogCoreAsync(request, token),
             cancellationToken);
 
+    /// <summary>为指定租户新增一条绑定，目录条目必须存在且仍启用。</summary>
+    /// <param name="tenantId">目标租户标识。</param>
+    /// <param name="request">要绑定的权益与生效窗口。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>新建的管理视图；目录不可用时返回失败。</returns>
+    /// <remarks>每次创建分配新的绑定标识，不按租户和权益合并，也不保证请求重放幂等。</remarks>
     public Task<Result<TenantEntitlementBindingResponse>> CreateBindingAsync(
         Guid tenantId,
         CreateTenantEntitlementBindingRequest request,
@@ -35,6 +45,10 @@ internal sealed partial class TenantEntitlementManagementService(
             token => CreateBindingCoreAsync(tenantId, request, token),
             cancellationToken);
 
+    /// <summary>使用调用方看到的版本更新全局执行阶段，避免覆盖并发修改。</summary>
+    /// <param name="request">目标阶段和调用方最后读取的版本。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>更新后的阶段与版本；阶段无效或当前版本不匹配时返回失败。</returns>
     public Task<Result<TenantEntitlementEnforcementResponse>> UpdateEnforcementPhaseAsync(
         UpdateTenantEntitlementEnforcementRequest request,
         CancellationToken cancellationToken = default) =>

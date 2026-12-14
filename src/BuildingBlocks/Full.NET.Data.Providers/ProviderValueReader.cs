@@ -5,11 +5,13 @@ using System.Diagnostics.CodeAnalysis;
 namespace Full.NET.Data.Providers;
 
 /// <summary>还原 Oracle 与空值分开编码的空字符串，保持 RAW 的网络字节序。</summary>
+/// <param name="inner">底层结果读取器；释放此包装器时一并释放。</param>
 internal sealed class ProviderValueReader(DbDataReader inner) : DbDataReader
 {
     private readonly DbDataReader _inner = inner;
     private readonly bool _oracle = inner is not Npgsql.NpgsqlDataReader;
     private enum Conversion { None, Boolean, Int32, Int64 }
+    // 列序号只在当前结果集内有效；切换结果集时必须丢弃转换表。
     private Conversion[]? _fieldTypes;
 
     // Dapper 在读取首行之前按列类型选择记录构造函数。仅将基线的布尔投影转换为 bool。
@@ -170,6 +172,8 @@ internal sealed class ProviderValueReader(DbDataReader inner) : DbDataReader
 
     public override ValueTask DisposeAsync() => _inner.DisposeAsync();
 
+    /// <summary>移除框架写入 Oracle 文本时添加的一层前缀，区分空字符串、数据库空值和原本带前缀的文本。</summary>
+    /// <param name="value">来自使用框架编码约定的 Oracle 数据，不能用于外部数据库的任意文本。</param>
     internal static object NormalizeValue(object value) =>
         value is string text && text.StartsWith('\u0001') ? text[1..] : value;
 }

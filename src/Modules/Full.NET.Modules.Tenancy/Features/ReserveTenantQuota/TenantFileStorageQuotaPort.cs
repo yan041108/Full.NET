@@ -2,9 +2,10 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 
-/// <summary>模块内端口适配或空实现；供测试或未启用能力时闭合 DI。</summary>
 namespace Full.NET.Modules.Tenancy.Features.ReserveTenantQuota;
 
+/// <summary>将 Files 的上传配额操作映射到租户存储字节指标。</summary>
+/// <remarks>预留保留配额服务的失败结果；确认和释放仅将确定不可继续的预留映射为成功且值为 false。</remarks>
 internal sealed class TenantFileStorageQuotaPort(
     ITenantQuotaReservationService quotaReservationService) : ITenantFileStorageQuotaPort
 {

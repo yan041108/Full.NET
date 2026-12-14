@@ -13,6 +13,10 @@ internal static class ProviderSql
     private static readonly Regex Literal = new(@"'(?:''|[^'])*'|--[^\r\n]*|/\*[\s\S]*?\*/", Flags);
     private static readonly Regex Page = new(@"\bLIMIT\s+(@\w+|\d+)(?:\s+OFFSET\s+(@\w+|\d+))?", Flags);
 
+    /// <summary>将框架支持的固定 SQL 语句转换为目标提供程序的方言。</summary>
+    /// <param name="text">已在执行边界完成作用域校验的 SQL；不能接收任意外部 SQL。</param>
+    /// <param name="oracle">为 <see langword="true"/> 时使用 Oracle 方言；否则使用 PostgreSQL 方言。</param>
+    /// <param name="nullNames">当前命令中值已确认为空的参数名；仅用于 PostgreSQL 的空值谓词转换。</param>
     internal static string Render(string text, bool oracle, IReadOnlySet<string>? nullNames)
     {
         var sql = text.Trim().TrimEnd(';');
@@ -21,6 +25,7 @@ internal static class ProviderSql
             || sql.StartsWith("SELECT CASE WHEN IS_USED_LOCK(", StringComparison.OrdinalIgnoreCase))
             return SessionLock(sql, oracle);
 
+        // 先隔离字面量和注释，避免方言替换或按分号拆分语句时改写其中的内容。
         var literals = new List<string>();
         sql = Literal.Replace(sql, match =>
         {

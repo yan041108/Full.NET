@@ -5,6 +5,7 @@ namespace Full.NET.Modules.Document.Features.DocumentAccessLogs;
 /// <param name="ClientIpFingerprint">客户端 IP 指纹；禁止写入明文 IP。</param>
 /// <param name="AccessTypeKey">访问类型稳定键。</param>
 /// <param name="SourceKey">访问来源稳定键。</param>
+/// <param name="RequestKey">可选的访问去重标识；未提供时不按请求去重。</param>
 internal sealed record DocumentAccessObservation(
     Guid? ActorUserId,
     string? ClientIpFingerprint,

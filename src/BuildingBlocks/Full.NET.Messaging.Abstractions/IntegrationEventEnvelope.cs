@@ -99,6 +99,21 @@ public sealed class IntegrationEventEnvelope
     /// <summary>
     /// 校验并构造 Envelope；不暴露 Broker SDK 类型，仅承载稳定契约字段。
     /// </summary>
+    /// <param name="eventId">由生产者分配且重投时保持不变的事件 ID。</param>
+    /// <param name="messageType">稳定的消息契约类型名。</param>
+    /// <param name="schemaVersion">从 1 开始的载荷结构版本。</param>
+    /// <param name="contentType">载荷格式；目前只接受 MemoryPack 的稳定标识。</param>
+    /// <param name="tenantId">可信来源提供的租户 ID；宿主级事件为空。</param>
+    /// <param name="partitionKey">在同一业务实体的事件之间保持稳定的分区键。</param>
+    /// <param name="correlationId">可选的跨服务关联标识。</param>
+    /// <param name="causationId">直接触发本事件的命令或事件 ID。</param>
+    /// <param name="traceParent">可选的 W3C Trace Context 追踪上下文。</param>
+    /// <param name="producer">稳定的生产者模块标识。</param>
+    /// <param name="occurredAtUtc">生产者记录的事件发生时间，应以 UTC 提供。</param>
+    /// <param name="payload">非空的已序列化载荷；调用方在信封使用期间不得修改或归还底层缓冲区。</param>
+    /// <returns>保留原始载荷内存视图的信封，不复制载荷。</returns>
+    /// <remarks>构造校验不证明消息来源、租户权限或载荷结构；这些条件由调用边界独立验证。</remarks>
+    /// <exception cref="ArgumentException">消息格式元数据非法或载荷为空。</exception>
     public static IntegrationEventEnvelope Create(
         Guid eventId,
         string messageType,

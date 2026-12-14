@@ -10,8 +10,8 @@ public interface IDatabaseAdmissionPriorityScope
 {
     /// <summary>进入可嵌套的关键数据库操作范围。</summary>
     /// <returns>
-    /// 表示关键范围生命周期的 <see cref="IDisposable"/>；调用方负责在关键操作结束时释放以归还高优先级连接配额。
-    /// 嵌套调用应支持多次进入并按逆序释放，未释放将持续占用部署时保留的配额。
+    /// 关键范围句柄；调用方应在操作结束时释放，嵌套范围按进入的逆序释放。
     /// </returns>
+    /// <remarks>句柄仅声明后续连接申请的准入类别，不直接持有连接或配额；泄漏句柄会使后续操作仍被标记为关键操作。</remarks>
     IDisposable EnterCritical();
 }

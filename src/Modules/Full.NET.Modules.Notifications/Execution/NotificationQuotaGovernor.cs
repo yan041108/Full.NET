@@ -60,6 +60,14 @@ internal sealed class NotificationQuotaGovernor(
     /// 为一次外发原子预留四个维度的额度；窗口已满返回 <see cref="NotificationQuotaReservationStatus.Exceeded"/>，
     /// 维度缺失返回 <see cref="NotificationQuotaReservationStatus.Missing"/>。
     /// </summary>
+    /// <param name="deliveryId">本次外发对应的投递标识。</param>
+    /// <param name="leaseGeneration">本次领取的租约世代；已过期或被接管时不得继续外发。</param>
+    /// <param name="tenantScopeKey">已解析的可信 Host 或租户作用域键。</param>
+    /// <param name="providerTypeKey">计算提供程序维度额度的类型键。</param>
+    /// <param name="producerKey">计算生产者维度额度的稳定键。</param>
+    /// <param name="sceneKey">计算场景维度额度的稳定键。</param>
+    /// <param name="cancellationToken">操作取消令牌。</param>
+    /// <returns>预留结果；窗口已满时返回建议等待秒数，旧世代结果未决时要求对账。</returns>
     public async Task<NotificationQuotaReservationOutcome> ReserveAsync(
         Guid deliveryId,
         long leaseGeneration,
@@ -354,6 +362,7 @@ internal sealed class NotificationQuotaGovernor(
     /// <summary>按 Unix 时间把当前时刻对齐到固定窗口起点。</summary>
     private static DateTimeOffset AlignWindowStart(DateTimeOffset now, int windowSeconds)
     {
+        // 按 Unix 时间对齐固定窗口，使不同 Worker 对同一时刻使用同一个计数桶。
         var epochSeconds = now.ToUnixTimeSeconds();
         var aligned = epochSeconds - (epochSeconds % windowSeconds);
         return DateTimeOffset.FromUnixTimeSeconds(aligned);

@@ -5,7 +5,7 @@ namespace Full.NET.Modules.Notifications.Contracts;
 /// </summary>
 public static class NotificationQuotaDimensions
 {
-    /// <summary>渠道厂商维度；取值为渠道类型键（如 im.smtp）。</summary>
+    /// <summary>提供程序维度；取值为提供程序类型键（如 <c>email.smtp</c>），不是渠道键。</summary>
     public const string Provider = "provider";
 
     /// <summary>租户维度；取值为租户作用域键。</summary>
@@ -36,7 +36,7 @@ public static class NotificationQuotaReservationStates
     /// <summary>已预留、等待发送结果。</summary>
     public const string Reserved = "reserved";
 
-    /// <summary>调用成功已核销，额度被真实消耗。</summary>
+    /// <summary>窗口额度已核销；可能由受理结果或可信回执确认占额，不代表送达。</summary>
     public const string Consumed = "consumed";
 
     /// <summary>确定未发送，额度已释放回窗口。</summary>
@@ -110,12 +110,12 @@ public sealed record SetNotificationQuotaPolicyEnabledRequest(
     long Version);
 
 /// <summary>
-/// 配额预留台账的聚合视图；用于定位受配额阻塞或等待对账的受影响范围。
+/// 当前可信作用域的配额预留台账，按维度和预留状态分组，包含已核销和已释放的记录。
 /// </summary>
 /// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。</remarks>
 /// <param name="DimensionKey">配额维度键。</param>
 /// <param name="StateKey">预留状态键，取值见 <see cref="NotificationQuotaReservationStates"/>。</param>
-/// <param name="Count">该维度与状态下的预留数量。</param>
+/// <param name="Count">本组的预留行数；同一次投递可在多个维度产生预留，不能跨组求和作为投递数。</param>
 public sealed record NotificationQuotaOutstandingResponse(
     string DimensionKey,
     string StateKey,

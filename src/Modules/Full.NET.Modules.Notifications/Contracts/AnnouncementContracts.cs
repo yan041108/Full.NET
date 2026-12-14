@@ -89,13 +89,13 @@ public sealed record HostAnnouncementResponse(
     DateTimeOffset? ArchivedAtUtc = null);
 
 /// <summary>创建 Host 公告的请求契约，新建公告初始为草稿状态。</summary>
-/// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。 Kind 与 AudienceKind 缺省时由服务端填充默认值。</remarks>
+/// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。每个目标列表最多提交 100 项。</remarks>
 /// <param name="Title">公告标题。</param>
 /// <param name="Content">公告正文内容。</param>
-/// <param name="Kind">公告类型稳定机器码；缺省时由服务端决定。</param>
-/// <param name="AudienceKind">受众范围稳定机器码；缺省时由服务端决定。</param>
-/// <param name="TargetUserIds">指定用户受众列表；AudienceKind 非 Users 时忽略。</param>
-/// <param name="TargetOrganizations">机构受众列表；AudienceKind 非 Organizations 时忽略。</param>
+/// <param name="Kind">公告类型稳定机器码；省略或留空白时默认 <c>announcement</c>。</param>
+/// <param name="AudienceKind">受众范围稳定机器码；省略或留空白时默认 <c>all</c>，不允许指定目标。</param>
+/// <param name="TargetUserIds">仅用于 <c>users</c>；规范化后至少指定一个活动 Host 用户。</param>
+/// <param name="TargetOrganizations">仅用于 <c>organizations</c>；规范化后至少指定一个活动机构单元。</param>
 public sealed record CreateHostAnnouncementRequest(
     string Title,
     string Content,
@@ -105,14 +105,17 @@ public sealed record CreateHostAnnouncementRequest(
     IReadOnlyList<HostAnnouncementTargetOrganization>? TargetOrganizations = null);
 
 /// <summary>更新草稿公告的请求契约，<c>Version</c> 用作 CAS 并发守卫的期望值。</summary>
-/// <remarks>字段顺序发布后不可调整；新增字段只能追加到末尾，以保持线格式兼容。仅 Draft 状态可更新。</remarks>
+/// <remarks>
+/// 仅未归档的草稿可更新。切换受众类型时，应为不再适用的旧目标列表显式传空数组；
+/// 省略会沿用旧目标，服务端会拒绝与新受众类型不匹配的配置。
+/// </remarks>
 /// <param name="Title">公告标题。</param>
 /// <param name="Content">公告正文内容。</param>
 /// <param name="Version">期望的当前版本号，不匹配时返回 CAS 冲突错误。</param>
-/// <param name="Kind">公告类型稳定机器码；缺省时保持原值。</param>
-/// <param name="AudienceKind">受众范围稳定机器码；缺省时保持原值。</param>
-/// <param name="TargetUserIds">指定用户受众列表；AudienceKind 非 Users 时忽略。</param>
-/// <param name="TargetOrganizations">机构受众列表；AudienceKind 非 Organizations 时忽略。</param>
+/// <param name="Kind">公告类型稳定机器码；省略时保持原值，空白字符串使用默认类型 <c>announcement</c>。</param>
+/// <param name="AudienceKind">受众范围稳定机器码；省略时保持原值，空白字符串使用默认范围 <c>all</c>。</param>
+/// <param name="TargetUserIds">用户目标替换列表，最多 100 项；省略时沿用原列表，仅 <c>users</c> 允许非空目标。</param>
+/// <param name="TargetOrganizations">机构目标替换列表，最多 100 项；省略时沿用原列表，仅 <c>organizations</c> 允许非空目标。</param>
 public sealed record UpdateHostAnnouncementRequest(
     string Title,
     string Content,

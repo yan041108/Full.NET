@@ -50,6 +50,9 @@ public static class SeedProfileNames
     /// <summary>
     /// 尝试把规范 CLI 名称解析为封闭 Profile，拒绝缩写和任意环境名称。
     /// </summary>
+    /// <param name="value">待解析的完整名称，比较不区分大小写，不去除空白。</param>
+    /// <param name="profile">成功时输出匹配的 Profile；失败时的默认值不能作为 Baseline 执行。</param>
+    /// <returns>匹配已登记的名称时返回 <see langword="true"/>，否则返回 <see langword="false"/>。</returns>
     public static bool TryParse(string? value, out SeedProfile profile)
     {
         if (string.Equals(value, "baseline", StringComparison.OrdinalIgnoreCase))
@@ -81,6 +84,9 @@ public static class SeedProfileNames
     }
 
     /// <summary>取得写入 CLI 与审计表的规范小写名称。</summary>
+    /// <param name="profile">已登记的种子 Profile。</param>
+    /// <returns>稳定的小写机器名称。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">未登记的 Profile 数值。</exception>
     public static string ToCanonicalName(this SeedProfile profile) => profile switch
     {
         SeedProfile.Baseline => "baseline",
@@ -93,6 +99,9 @@ public static class SeedProfileNames
     /// <summary>
     /// 取得目标 Profile 的确定性执行层；所有环境 Overlay 都必须先包含 Baseline。
     /// </summary>
+    /// <param name="profile">调用方请求的目标 Profile。</param>
+    /// <returns>包含 Baseline 和适用 Overlay 的只读集合，不以枚举顺序表达执行顺序。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">未登记的 Profile 数值。</exception>
     public static IReadOnlySet<SeedProfile> EffectiveLayers(this SeedProfile profile) =>
         profile switch
         {

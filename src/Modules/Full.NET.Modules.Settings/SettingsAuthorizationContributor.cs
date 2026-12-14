@@ -1,9 +1,9 @@
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Settings.Contracts;
 
-/// <summary>Settings 模块授权目录贡献者；向 Identity 注册权限、导航与精确动作。</summary>
 namespace Full.NET.Modules.Settings;
 
+/// <summary>向 Identity 提供设置模块的权限、导航和操作目录；不替代入口授权。</summary>
 internal sealed class SettingsAuthorizationContributor
     : IAuthorizationCatalogContributor
 {

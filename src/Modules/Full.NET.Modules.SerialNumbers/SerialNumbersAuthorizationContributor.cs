@@ -1,9 +1,9 @@
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.SerialNumbers.Contracts;
 
-/// <summary>SerialNumbers 模块授权目录贡献者；向 Identity 注册权限、导航与精确动作。</summary>
 namespace Full.NET.Modules.SerialNumbers;
 
+/// <summary>向 Identity 提供流水号规则管理的权限、导航和操作目录，不执行取号授权。</summary>
 internal sealed class SerialNumbersAuthorizationContributor
     : IAuthorizationCatalogContributor
 {

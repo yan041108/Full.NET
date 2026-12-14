@@ -81,6 +81,8 @@ internal static class WorkflowNotificationTemplateCatalog
     /// <param name="subject">默认标题。</param>
     /// <param name="body">默认正文。</param>
     /// <param name="includeTodoId">是否要求待办标识参数。</param>
+    /// <param name="includeReminderSequence">是否要求整数类型的提醒序号。</param>
+    /// <param name="includeManualSequence">是否同时要求人工通知请求标识和通知序号。</param>
     /// <returns>可由 Notifications 编译器规范化的模板定义。</returns>
     private static WorkflowNotificationTemplateDefinition Create(
         string templateKey,
@@ -125,6 +127,7 @@ internal static class WorkflowNotificationTemplateCatalog
 /// <param name="Subject">默认标题。</param>
 /// <param name="Body">默认正文。</param>
 /// <param name="ParameterSchema">闭合参数模式。</param>
+/// <param name="LocaleTag">模板语言标签；省略时使用项目默认语言。</param>
 internal sealed record WorkflowNotificationTemplateDefinition(
     string TemplateKey,
     string Subject,

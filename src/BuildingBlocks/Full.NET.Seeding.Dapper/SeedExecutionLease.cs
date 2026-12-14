@@ -4,7 +4,9 @@ using Microsoft.Extensions.Options;
 
 namespace Full.NET.Seeding.Dapper;
 
-/// <summary>通过数据库提供程序锁实现单飞播种；释放连接时自动解锁。</summary>
+/// <summary>在专用数据库会话上持有播种锁；结束时先尝试显式解锁，再释放连接。</summary>
+/// <param name="databaseOptions">目标应用主库及其提供程序配置。</param>
+/// <param name="seedOptions">播种锁的等待时限。</param>
 internal sealed class SeedExecutionLease(
     IOptions<DatabaseOptions> databaseOptions,
     IOptions<SeedOptions> seedOptions) : ISeedExecutionLeaseProvider
@@ -13,6 +15,10 @@ internal sealed class SeedExecutionLease(
     private readonly DatabaseOptions _databaseOptions = databaseOptions.Value;
     private readonly SeedOptions _seedOptions = seedOptions.Value;
 
+    /// <summary>打开专用会话并取得独占播种锁，不使用该连接承载贡献者的业务事务。</summary>
+    /// <param name="cancellationToken">用于取消连接打开和等待锁的令牌。</param>
+    /// <returns>持有锁和专用连接的句柄；调用方应持有到完整播种结束并异步释放。</returns>
+    /// <exception cref="SeedExecutionException">未能取得独占锁。</exception>
     public async Task<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken)
     {
         var connection = SeedDbConnectionFactory.Create(_databaseOptions);

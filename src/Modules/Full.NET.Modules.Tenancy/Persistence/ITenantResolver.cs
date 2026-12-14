@@ -14,7 +14,9 @@ internal interface ITenantResolver
     /// <summary>
     /// 按绑定域名解析租户；用于未登录或非 Host 域入口。
     /// </summary>
-    /// <param name="domain">已小写并去尾点的规范域名。</param>
+    /// <param name="domain">待查找的主机名；查询前转为小写并去掉尾点。</param>
+    /// <param name="cancellationToken">取消权威数据库查询的令牌。</param>
+    /// <returns>与域名绑定的租户摘要；无匹配记录时为 <see langword="null"/>。</returns>
     Task<TenantSummary?> ResolveByDomainAsync(
         string domain,
         CancellationToken cancellationToken = default);

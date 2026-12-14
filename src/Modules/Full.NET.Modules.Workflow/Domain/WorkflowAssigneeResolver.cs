@@ -27,7 +27,9 @@ internal sealed class WorkflowAssigneeResolver(
     /// <param name="cancellationToken">取消当前解析的令牌。</param>
     /// <param name="allowStoredHostInitiator">仅运行时实例事实允许校验原 Host 发起人；设计器候选预览不得启用。</param>
     /// <param name="capture">可选的本次解析依据收集器；只在全部校验成功后用于激活。</param>
-    /// <returns>稳定排序后的活动用户标识；解析失败时返回业务错误。</returns>
+    /// <param name="context">运行时表单值、历史办理人和已准备的发起人选人等上下文；依赖这些事实的来源缺少上下文时不能解析。</param>
+    /// <param name="allowEmpty">允许受支持的来源或最终结果为空；不把无效配置或失效身份当作无人。</param>
+    /// <returns>按首次出现顺序去重并通过活动资格校验的用户标识；解析失败时返回业务错误。</returns>
     public async Task<Result<IReadOnlyList<Guid>>> ResolveAsync(
         WorkflowAssigneePolicy assigneePolicy,
         IReadOnlyList<Guid> explicitApproverUserIds,
@@ -139,6 +141,9 @@ internal sealed class WorkflowAssigneeResolver(
     /// <param name="scope">当前可信作用域。</param>
     /// <param name="initiatorUserId">发起人标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="memberships">收集此次解析得到的角色、机构等成员归属依据。</param>
+    /// <param name="context">解析动态来源需要的运行时输入；无此依赖的来源可不提供。</param>
+    /// <param name="allowEmpty">是否允许支持无人处理的来源返回空集合，不改变对来源有效性的要求。</param>
     /// <returns>该来源解析出的用户标识列表。</returns>
     private async Task<Result<IReadOnlyList<Guid>>> ResolveSourceAsync(
         WorkflowAssigneeSource source,

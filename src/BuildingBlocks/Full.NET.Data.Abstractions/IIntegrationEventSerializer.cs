@@ -11,7 +11,7 @@ using System.Diagnostics.CodeAnalysis;
 /// 与至少一次投递 + Inbox 幂等的协同不变量：
 /// <list type="bullet">
 /// <item>
-/// 同一 <typeparamref name="TEvent"/> 的序列化结果在语义等价的对象上必须产出
+/// 同一事件类型的序列化结果在语义等价的对象上必须产出
 /// 完全相同的字节序列（确定性序列化），因为 Inbox 端会计算 SHA-256 PayloadHash
 /// 作为幂等去重的第二维度（见 <see cref="InboxMessageFingerprint.PayloadHash"/>）。
 /// JSON 序列化时需固定字段顺序、日期格式与空值处理策略，禁止使用非确定性字典。

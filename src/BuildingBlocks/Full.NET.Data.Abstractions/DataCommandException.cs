@@ -3,6 +3,8 @@ namespace Full.NET.Data.Abstractions;
 /// <summary>
 /// 表示数据执行边界已经识别、可由业务用例安全处理的命令失败。
 /// </summary>
+/// <param name="kind">与具体驱动无关的失败类别。</param>
+/// <param name="innerException">保留用于诊断的原始驱动异常；不得把其详情直接返回给客户端。</param>
 public sealed class DataCommandException(
     DataCommandFailureKind kind,
     Exception innerException)
@@ -14,18 +16,20 @@ public sealed class DataCommandException(
     public DataCommandFailureKind Kind { get; } = kind;
 
     /// <summary>区分驱动原始故障与已分类的命令异常，保持调用方既有重试范围。</summary>
+    /// <param name="exception">待检查的异常实例；不会递归展开内部异常。</param>
+    /// <returns>异常本身继承自 <see cref="System.Data.Common.DbException"/> 时返回 <see langword="true"/>。</returns>
     /// <remarks>本判断不表示错误可重试。操作幂等性与重试上限仍由用例控制。</remarks>
     public static bool IsProviderException(Exception exception) => exception is System.Data.Common.DbException;
 }
 
 /// <summary>
 /// 定义不暴露具体数据库 Provider 的稳定命令失败类别，用于 <see cref="DataCommandException"/>
-/// 将底层 SqlException / MySqlException 映射为业务层可决策的枚举值。
+/// 将驱动异常映射为业务层可决策的枚举值。
 /// </summary>
 /// <remarks>
 /// 新增失败类别时需同步更新所有 Provider 特定的异常转换器：
-/// SqlServer 从 SqlException.Number 映射，MySql 从 MySqlException.ErrorCode / SqlState 映射。
-/// 分类失败时保留原始异常作为 InnerException，避免丢失诊断信息。
+/// 驱动使用各自的错误编号或 SQLSTATE。分类成功后保留原始异常作为内部异常，
+/// 未识别的错误不强行归类。
 /// </remarks>
 public enum DataCommandFailureKind
 {
@@ -39,7 +43,7 @@ public enum DataCommandFailureKind
     UniqueConstraint = 1,
 
     /// <summary>
-    /// 数据库检测到事务死锁并回滚当前事务。
+    /// 数据库检测到死锁并拒绝语句或事务；不得假设所有驱动都已回滚整个事务。
     /// </summary>
     /// <remarks>
     /// 调用方只能在整个事务单元可安全重放时执行有界重试，禁止仅重试事务中的单条命令，

@@ -7,9 +7,10 @@ namespace Full.NET.Data.Abstractions;
 public interface IExternalDatabaseConnectionFactory
 {
     /// <summary>打开外部会话；失败时不抛出驱动异常，返回不含驱动详情的固定摘要。</summary>
-    /// <param name="request">已由业务模块校验过的连接参数。</param>
+    /// <param name="request">已由业务模块校验过的连接参数；目标仍须通过部署配置的出站准入。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>成功时携带已打开会话，调用方负责释放。</returns>
+    /// <returns>成功时携带已打开会话，调用方须释放以归还并发配额；准入失败或连接失败时返回摘要，不携带会话。</returns>
+    /// <exception cref="OperationCanceledException">等待准入或打开连接时取消。</exception>
     Task<ExternalDatabaseSessionResult> OpenAsync(
         ExternalDatabaseConnectionRequest request,
         CancellationToken cancellationToken = default);
@@ -23,6 +24,7 @@ public interface IExternalDatabaseSession : IAsyncDisposable
     /// <param name="commandTimeoutSeconds">命令超时秒数。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>标量结果或失败摘要。</returns>
+    /// <exception cref="OperationCanceledException">执行命令时取消。</exception>
     Task<ExternalDatabaseScalarResult> ExecuteScalarAsync(
         string sql,
         int commandTimeoutSeconds,
@@ -34,7 +36,9 @@ public interface IExternalDatabaseSession : IAsyncDisposable
     /// <param name="commandTimeoutSeconds">命令超时秒数。</param>
     /// <param name="maxCellValueLength">单个单元格最大字符数。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>列名、行数据或失败摘要。</returns>
+    /// <returns>列名和已物化的行；数据库空值保留为空，受控查询失败时返回摘要和空集合。</returns>
+    /// <remarks>单元格长度上限不限制行数；调用方须通过已审查的 SQL 对结果集设限。</remarks>
+    /// <exception cref="OperationCanceledException">执行命令或读取结果时取消。</exception>
     Task<ExternalDatabaseQueryResult> ExecuteQueryAsync(
         string sql,
         IReadOnlyDictionary<string, object?> parameters,
@@ -47,10 +51,10 @@ public interface IExternalDatabaseSession : IAsyncDisposable
 /// <param name="Provider">目标提供程序。</param>
 /// <param name="ServerHost">服务器主机名或地址。</param>
 /// <param name="Port">端口。</param>
-/// <param name="DatabaseName">数据库名。</param>
+/// <param name="DatabaseName">目标数据库名；Oracle 使用服务名。</param>
 /// <param name="Username">登录名。</param>
 /// <param name="Password">明文密码。</param>
-/// <param name="TrustServerCertificate">SQL Server 是否信任服务器证书。</param>
+/// <param name="TrustServerCertificate">是否请求跳过 SQL Server 的服务端证书验证；仅在该目标明确授权时生效。</param>
 /// <param name="ConnectionTimeoutSeconds">连接超时秒数。</param>
 /// <param name="ApplicationName">驱动报告的应用程序名。</param>
 public sealed record ExternalDatabaseConnectionRequest(

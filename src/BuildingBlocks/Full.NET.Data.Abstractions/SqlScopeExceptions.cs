@@ -11,6 +11,7 @@ namespace Full.NET.Data.Abstractions;
 /// 3) 单元测试未 Mock 租户访问器。
 /// 捕获该异常后应修正调用上下文，而非降级执行。
 /// </remarks>
+/// <param name="statementName">被拒绝语句的诊断名称，不是 SQL 正文。</param>
 public sealed class TenantContextMissingException(string statementName)
     : InvalidOperationException($"SQL statement '{statementName}' requires a tenant context.");
 
@@ -28,6 +29,7 @@ public sealed class TenantContextMissingException(string statementName)
 /// </list>
 /// <para>一旦抛出即代表 SQL 配置存在安全漏洞，必须在发布前修复。</para>
 /// </remarks>
+/// <param name="statementName">声明或租户谓词不符合约束的语句名称。</param>
 public sealed class TenantScopeViolationException(string statementName)
     : InvalidOperationException(
         $"SQL statement '{statementName}' declares an invalid tenant binding or omits the @TenantId parameter.");
@@ -41,5 +43,6 @@ public sealed class TenantScopeViolationException(string statementName)
 /// 后端再次触发数据库级兜底拦截。该异常是多租户权限的最后一道防线，捕获后
 /// 应统一转换为 403 Forbidden，切勿静默降级。
 /// </remarks>
+/// <param name="statementName">要求 Host 上下文的语句名称。</param>
 public sealed class HostContextRequiredException(string statementName)
     : InvalidOperationException($"SQL statement '{statementName}' requires the host context.");

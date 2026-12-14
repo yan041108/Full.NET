@@ -25,16 +25,16 @@ public sealed class DatabaseOptions
     /// </summary>
     /// <remarks>
     /// 枚举默认值 0 对应 <see cref="DatabaseProvider.SqlServer"/>，被视为有意选择。
-    /// 若希望强制显式配置，请在 Startup 中对默认值抛出配置异常。
+    /// 更换数据库时须同步配置目标提供程序和对应的连接字符串，不会根据连接字符串自动推断。
     /// </remarks>
     public DatabaseProvider Provider { get; set; }
 
     /// <summary>
-    /// 获取或设置逻辑连接名称，用于多租户分库场景下区分不同用途的连接工厂。
+    /// 获取或设置查找宿主命名连接字符串时使用的名称。
     /// </summary>
     /// <remarks>
-    /// 默认值 "fullnet" 指向主业务库。当引入只读副本、Outbox 专属实例、分析库时，
-    /// 通过该名称路由到不同的 ConnectionString 注册，无需引入额外配置节。
+    /// 默认值为 <c>fullnet</c>；未显式填写连接字符串时，宿主按此名称查找。
+    /// 此名称不用于按租户或读写操作动态路由。
     /// </remarks>
     public string ConnectionName { get; set; } = "fullnet";
 
@@ -63,9 +63,8 @@ public sealed class DatabaseOptions
     /// 获取或设置单个数据库命令的执行超时秒数，默认 30 秒。
     /// </summary>
     /// <remarks>
-    /// 该值对应 IDbCommand.CommandTimeout。对于报表类长查询，应在 Repository
-    /// 层为特定语句局部覆盖，而不是全局增大默认值导致慢查询阻塞连接池。
-    /// 取值必须为正整数，0 表示无限等待（不推荐用于生产）。
+    /// 该值作为应用数据库命令的默认超时传给驱动。宿主要求正整数，
+    /// 不接受驱动用来表示无限等待的 0；外部报表会话的命令超时独立设置。
     /// </remarks>
     public int CommandTimeoutSeconds { get; set; } = 30;
 }

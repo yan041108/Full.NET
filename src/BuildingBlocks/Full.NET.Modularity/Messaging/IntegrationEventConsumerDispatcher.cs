@@ -8,6 +8,13 @@ namespace Full.NET.Modularity.Messaging;
 /// <summary>
 /// Kafka Consumer 本地事务管道：Inbox 声明、订阅处理、下游 Outbox 与 processed 标记同事务提交。
 /// </summary>
+/// <param name="commandTransaction">协调同一消费事务的执行与提交。</param>
+/// <param name="inbox">在消费事务中声明并标记消息处理状态的存储。</param>
+/// <param name="catalog">当前作用域可用的订阅目录，用于核对传入的处理器。</param>
+/// <param name="ownershipGate">消费事务内用于锁定事件流所有权的闸门。</param>
+/// <param name="ownerResolver">闸门未直接返回所有权时使用的解析器。</param>
+/// <param name="currentTenant">绑定可信消息租户上下文的作用域写入器。</param>
+/// <param name="handlerRegistries">可选的编译期订阅注册表；未命中时使用订阅目录校验。</param>
 public sealed class IntegrationEventConsumerDispatcher(
     ICommandTransaction commandTransaction,
     IIntegrationEventInbox inbox,
@@ -25,12 +32,14 @@ public sealed class IntegrationEventConsumerDispatcher(
     /// <param name="consumerName">消费者组名，与订阅声明一致。</param>
     /// <param name="envelope">事件信封，包含元数据与载荷；路由校验后才会恢复租户信息。</param>
     /// <param name="handler">预匹配的订阅处理器；本方法会再次校验与目录一致性防止篡改。</param>
+    /// <param name="cancellationToken">用于取消消费事务、Inbox 操作和订阅处理的令牌。</param>
     /// <returns>
     /// <c>AlreadyProcessed</c> 表示 Inbox 判定重复投递，业务未重放；
     /// <c>Processed</c> 表示 Handler 执行成功且已标记 processed。
     /// </returns>
     /// <exception cref="EventDeliveryOwnershipRevokedException">CDC Kafka 所有权变更，需回滚重试。</exception>
     /// <exception cref="IntegrationEventPermanentException">MessageId 载荷冲突等不可恢复错误。</exception>
+    /// <exception cref="InvalidOperationException">传入处理器与订阅路由或目录登记不一致。</exception>
     public async Task<InboxConsumeResult> ConsumeAsync(
         string consumerName,
         IntegrationEventEnvelope envelope,

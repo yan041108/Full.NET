@@ -18,6 +18,11 @@ internal sealed class WorkflowAssigneePublishValidator(
     IWorkflowOrganizationAssigneeDirectory unitLeaderDirectory)
 {
     /// <summary>显式无人策略允许活动空来源；替补逐级检查来源有效性，不要求每一级当前都有成员。</summary>
+    /// <param name="policy">节点的主来源与替补策略。</param>
+    /// <param name="scope">当前可信发布作用域。</param>
+    /// <param name="token">取消令牌。</param>
+    /// <param name="flowAdministratorUserIds">定义中的流程管理员标识；管理员来源需要提供该集合。</param>
+    /// <returns>所有主来源及替补来源都与作用域兼容且通过相应校验时为 true。</returns>
     public async Task<bool> ValidatePolicyAsync(WorkflowAssigneePolicy policy, WorkflowManagementScope scope, CancellationToken token,
         IReadOnlyList<Guid>? flowAdministratorUserIds = null)
     {
@@ -34,6 +39,8 @@ internal sealed class WorkflowAssigneePublishValidator(
     /// <param name="source">固化来源配置。</param>
     /// <param name="scope">发布作用域。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="allowEmpty">允许支持无人策略的有效动态来源当前没有成员，不放宽来源和作用域校验。</param>
+    /// <param name="flowAdministratorUserIds">定义中的流程管理员标识；管理员来源需要提供该集合。</param>
     /// <returns>来源闭合且实体有效时返回 <see langword="true"/>。</returns>
     public async Task<bool> ValidateSourceAsync(
         WorkflowAssigneeSource source,
@@ -134,11 +141,12 @@ internal sealed class WorkflowAssigneePublishValidator(
         return hostUsers.Count == userIds.Count;
     }
 
-    /// <summary>校验角色存在且至少有一名活动成员。</summary>
+    /// <summary>校验角色有效，默认还要求各角色可解析活动成员。</summary>
     /// <param name="roleIds">角色标识集合。</param>
     /// <param name="scope">用于复核活动用户或成员的可信发布作用域。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>全部角色有效且可解析成员时返回 <see langword="true"/>。</returns>
+    /// <param name="allowEmpty">为 true 时只校验活动角色，不查询角色成员。</param>
+    /// <returns>全部角色活动且通过所需成员校验时返回 <see langword="true"/>。</returns>
     private async Task<bool> ValidateRolesAsync(
         IReadOnlyList<Guid> roleIds,
         WorkflowManagementScope scope,
@@ -176,7 +184,8 @@ internal sealed class WorkflowAssigneePublishValidator(
     /// <param name="unitId">机构单元标识。</param>
     /// <param name="scope">用于复核负责人活动成员资格的可信发布作用域。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>单元与负责人均可解析时返回 <see langword="true"/>。</returns>
+    /// <param name="allowEmpty">有效单元暂无负责人时是否允许通过。</param>
+    /// <returns>单元有效，且负责人均有效或当前无人但允许为空时返回 <see langword="true"/>。</returns>
     private async Task<bool> ValidateUnitLeaderAsync(
         Guid unitId,
         WorkflowManagementScope scope,

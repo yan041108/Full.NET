@@ -12,10 +12,11 @@ namespace Full.NET.Modules.SerialNumbers.Domain;
 /// </summary>
 internal static class SerialNumberResetBucket
 {
-    /// <summary>
-    /// 根据重置周期生成当前周期桶字符串；输入必须为已枚举定义的 ResetInterval，
-    /// 未定义值抛出 ArgumentOutOfRangeException 以 fail-fast 而非静默返回错误桶。
-    /// </summary>
+    /// <summary>根据重置粒度生成计数器使用的周期键。</summary>
+    /// <param name="interval">已定义的重置粒度。</param>
+    /// <param name="now">用于划分周期的时刻；先转为 UTC，不使用调用方的本地日期。</param>
+    /// <returns>稳定周期键；从不重置时返回 <c>all</c>。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">指定的重置粒度未定义。</exception>
     public static string Create(
         SerialNumberResetInterval interval,
         DateTimeOffset now)

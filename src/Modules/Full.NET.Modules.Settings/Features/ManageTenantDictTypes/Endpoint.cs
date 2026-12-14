@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-/// <summary>TenantDictTypes管理 API 路由注册。</summary>
 namespace Full.NET.Modules.Settings.Features.ManageTenantDictTypes;
 
+/// <summary>注册当前可信租户的字典类型管理及按编码查项入口。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)

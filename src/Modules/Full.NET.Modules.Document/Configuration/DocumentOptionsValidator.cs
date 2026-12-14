@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
 
-/// <summary>启动期校验模块配置；非法组合在宿主启动时失败。</summary>
 namespace Full.NET.Modules.Document.Configuration;
 
+/// <summary>验证匿名分享访问和预览轮询的限流配置。</summary>
 internal sealed class DocumentOptionsValidator : IValidateOptions<DocumentOptions>
 {
     public ValidateOptionsResult Validate(string? name, DocumentOptions options)

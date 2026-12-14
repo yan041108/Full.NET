@@ -80,9 +80,9 @@ public sealed record DeleteQuerySchemeRequest([property: JsonRequired] long Vers
 /// <param name="OwnerUserId">创建主体。</param>
 /// <param name="SchemaVersion">保存时的结构版本。</param>
 /// <param name="IsShared">是否在当前租户共享。</param>
-/// <param name="IsCompatible">保存结构版本是否与当前版本一致；详情还会重验正文。</param>
+/// <param name="IsCompatible">列表仅比较结构版本；在详情中还要求保存的配置正文通过当前结构校验。</param>
 /// <param name="CreatedAtUtc">创建时间。</param>
-/// <param name="UpdatedAtUtc">最后修改时间。</param>
+/// <param name="UpdatedAtUtc">最后修改时间；尚未修改时为空。</param>
 /// <param name="Version">并发版本。</param>
 public sealed record QuerySchemeSummary(Guid Id, string Name, Guid OwnerUserId, int SchemaVersion, bool IsShared,
     bool IsCompatible, DateTimeOffset CreatedAtUtc, DateTimeOffset? UpdatedAtUtc, long Version);
@@ -94,11 +94,11 @@ public sealed record QuerySchemeDetail(QuerySchemeSummary Summary, QuerySchemeCo
 
 /// <summary>默认选择只属于当前用户和上下文，与共享者的默认无关。</summary>
 /// <param name="SchemeId">选择的可见方案；空值清除选择。</param>
-/// <param name="Version">默认记录自己的版本，首次为零。</param>
+/// <param name="Version">使用读取到的个人默认记录版本，而非方案版本；尚无记录时传零。</param>
 public sealed record SetDefaultQuerySchemeRequest([property: JsonRequired] Guid? SchemeId, [property: JsonRequired] long Version);
 
 /// <summary>默认选择及当前可执行状态。</summary>
 /// <param name="Scheme">可见且结构有效的默认详情；不可用时为空。</param>
-/// <param name="IsUnavailable">原选择已撤销、删除或结构失效。</param>
-/// <param name="Version">个人默认记录的并发版本。</param>
+/// <param name="IsUnavailable">有选择但方案已不可见、不存在或配置不再有效；未选择或已清除时为 false。</param>
+/// <param name="Version">个人默认记录的并发版本；没有记录时为零，方案不可用时仍返回现有版本。</param>
 public sealed record DefaultQuerySchemeResponse(QuerySchemeDetail? Scheme, bool IsUnavailable, long Version);

@@ -1,5 +1,4 @@
-// Native AOT 发布时为 Dapper 启用源生成与 Guid/DateTimeOffset 类型处理器。
-/// <summary>Dapper Native AOT 模块级属性；注册源生成与 Guid/DateTimeOffset 类型处理器。</summary>
+// 仅在 Native AOT 编译时为本模块启用 Dapper 源生成，并注册 Guid 和 UTC 时间的静态映射。
 #if FULLNET_AOT_COMPILE
 global using Dapper;
 
