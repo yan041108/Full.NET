@@ -270,6 +270,48 @@ test('publish warning 门禁只接受 ADR 登记的程序集与告警码', async
 `);
   assert.equal(accepted.length, 10);
 
+  // ADR-0016：ODP.NET 告警只在 FullNetOracleNative 选装发布中登记；默认发布必须失败关闭。
+  // 真实发布中包名（Oracle.ManagedDataAccess.Core）与程序集文件名（Oracle.ManagedDataAccess.dll）不同，
+  // IL3000 由 ILC 以前缀行报告，以下行格式逐字取自 23.26.401 的实际 publish.log。
+  const oracleWarnings = `
+/root/.nuget/packages/oracle.manageddataaccess.core/23.26.401/lib/net8.0/Oracle.ManagedDataAccess.dll : warning IL2104: Assembly 'Oracle.ManagedDataAccess' produced trim warnings.
+/root/.nuget/packages/oracle.manageddataaccess.core/23.26.401/lib/net8.0/Oracle.ManagedDataAccess.dll : warning IL3053: Assembly 'Oracle.ManagedDataAccess' produced AOT analysis warnings.
+ILC : warning IL3000: OracleInternal.Common.ProviderConfig.TraceConfigAndEnvParams(): 'System.Reflection.Assembly.Location.get' always returns an empty string for assemblies embedded in a single-file app.
+ILC : warning IL3000: Oracle.ManagedDataAccess.Types.OracleUdt.GetAllReferencedAssemblies(): 'System.Reflection.Assembly.Location.get' always returns an empty string for assemblies embedded in a single-file app.
+`;
+  assert.throws(
+    () => validatePublishWarnings(oracleWarnings),
+    /未登记的 Native AOT publish warning/
+  );
+  const oracleAccepted = validatePublishWarnings(oracleWarnings, 'api', { oracleNative: true });
+  assert.equal(oracleAccepted.length, 4);
+  // 包名不等于程序集文件名：误用 .Core.dll 作为登记键必须被拒绝。
+  assert.throws(
+    () => validatePublishWarnings(
+      '/root/.nuget/packages/oracle.manageddataaccess.core/23.26.401/lib/net8.0/Oracle.ManagedDataAccess.Core.dll : warning IL2104: trim',
+      'api',
+      { oracleNative: true }
+    ),
+    /未登记的 Native AOT publish warning/
+  );
+  // ILC 前缀的 IL3000 只有消息成员属于 ODP.NET 才放行，其他程序集的同码告警仍失败关闭。
+  assert.throws(
+    () => validatePublishWarnings(
+      "ILC : warning IL3000: SomeOther.Library.Worker(): 'System.Reflection.Assembly.Location.get' always returns an empty string.",
+      'api',
+      { oracleNative: true }
+    ),
+    /未登记的 Native AOT publish warning/
+  );
+  assert.throws(
+    () => validatePublishWarnings(
+      '/root/.nuget/packages/oracle.manageddataaccess.core/23.26.401/lib/net8.0/Oracle.ManagedDataAccess.dll : warning IL3050: new warning',
+      'api',
+      { oracleNative: true }
+    ),
+    /未登记的 Native AOT publish warning/
+  );
+
   assert.throws(
     () => validatePublishWarnings(
       '/src/Full.NET.Custom.dll : warning IL2104: trim'
@@ -282,6 +324,21 @@ test('publish warning 门禁只接受 ADR 登记的程序集与告警码', async
     ),
     /未登记的 Native AOT publish warning/
   );
+});
+
+test('Oracle 选装发布契约使用独立证据目录并开启 FullNetOracleNative', async () => {
+  const { nativeAotPublishContract } = await import(
+    '../../scripts/testing/api-native-aot-publish-contract.mjs'
+  );
+  const defaultContract = nativeAotPublishContract('api');
+  const oracleContract = nativeAotPublishContract('api', { oracleNative: true });
+  assert.equal(defaultContract.publishMsBuildProperties.FullNetOracleNative, undefined);
+  assert.equal(oracleContract.publishMsBuildProperties.FullNetOracleNative, 'true');
+  assert.equal(oracleContract.outputRelativeDir, 'artifacts/native-aot/linux-x64-oracle/publish');
+  assert.match(oracleContract.manifestRelativePath, /linux-x64-oracle/u);
+  assert.match(oracleContract.publishLogRelativePath, /linux-x64-oracle/u);
+  // 默认契约路径不得被选装变体污染。
+  assert.doesNotMatch(defaultContract.outputRelativeDir, /oracle/u);
 });
 
 test('Docker publish 将 bin 与 obj 隔离在容器临时目录', async () => {

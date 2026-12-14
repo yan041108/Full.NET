@@ -93,19 +93,27 @@ public sealed class EnterpriseRequestListQuery
         _ => true,
     };
 
-    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize) => new()
+    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize,
+        Full.NET.Data.Abstractions.DatabaseProvider provider) => new()
     {
         ["Offset"] = offset, ["PageSize"] = pageSize, ["CodegenSortBy"] = SortBy ?? "id", ["CodegenDescending"] = Descending ?? false,
-            ["Query_RequestNumber"] = Pattern(FilterRequestNumber),
-            ["Query_Title"] = Pattern(FilterTitle),
-            ["Query_Status"] = Pattern(FilterStatus),
+            ["Query_RequestNumber"] = Pattern(FilterRequestNumber, provider),
+            ["Query_Title"] = Pattern(FilterTitle, provider),
+            ["Query_Status"] = Pattern(FilterStatus, provider),
             ["Query_TotalAmount"] = FilterTotalAmount,
             ["Query_ApplicantUserId"] = FilterApplicantUserId
     };
 
-    // LIKE 转义同时覆盖两库通配符与 SQL Server 方括号，用户输入始终是字面量。
-    private static string? Pattern(string? value) => value is null ? null : "%" + value.Replace("~", "~~", StringComparison.Ordinal)
-        .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
+    // 方括号只在 SQL Server 中需要转义。Oracle 拒绝转义普通字符。
+    private static string? Pattern(string? value, Full.NET.Data.Abstractions.DatabaseProvider provider)
+    {
+        if (value is null) return null;
+        var literal = value.Replace("~", "~~", StringComparison.Ordinal)
+            .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal);
+        if (provider == Full.NET.Data.Abstractions.DatabaseProvider.SqlServer)
+            literal = literal.Replace("[", "~[", StringComparison.Ordinal);
+        return "%" + literal + "%";
+    }
 }
 
 /// <summary>外键由已授权主端赋值，不接受调用者提供其他主端标识。</summary>

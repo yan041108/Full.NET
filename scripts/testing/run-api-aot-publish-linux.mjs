@@ -28,7 +28,13 @@ if (!['api', 'worker', 'migrator', 'log-consumer'].includes(requestedHost)) {
   console.error("--host 只接受 'api'、'worker'、'migrator' 或 'log-consumer'。");
   process.exit(1);
 }
-const contract = nativeAotPublishContract(requestedHost);
+const oracleNative = process.argv.includes('--oracle-native');
+if (oracleNative && requestedHost !== 'api') {
+  // ADR-0016 当前只登记 API 宿主的 ODP.NET 原生闭包；其余宿主需要独立 ADR 后再开放。
+  console.error('--oracle-native 当前仅支持 --host api。');
+  process.exit(1);
+}
+const contract = nativeAotPublishContract(requestedHost, { oracleNative });
 const outputDir = resolveRepositoryPath(contract.outputRelativeDir);
 const manifestPath = resolveRepositoryPath(contract.manifestRelativePath);
 const publishLogPath = resolveRepositoryPath(contract.publishLogRelativePath);
@@ -254,8 +260,8 @@ function verifyPublishWarnings(result, publishMode) {
     throw new Error(`Native AOT publish 缺少日志：${publishLogPath}`);
   }
 
-  const warnings = validatePublishWarnings(readFileSync(publishLogPath, 'utf8'));
-  console.log(`Publish warning gate: ${warnings.length} allowed warning(s).`);
+  const warnings = validatePublishWarnings(readFileSync(publishLogPath, 'utf8'), requestedHost, { oracleNative });
+  console.log(`Publish warning gate: ${warnings.length} allowed warning(s)${oracleNative ? ' [oracle-native opt-in]' : ''}.`);
 }
 
 function verifyArtifact() {

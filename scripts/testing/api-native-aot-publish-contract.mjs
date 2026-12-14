@@ -65,12 +65,30 @@ export const logConsumerNativeAotPublishContract = {
   executableName: 'Full.NET.Host.LogConsumer',
 };
 
+/**
+ * ADR-0016：Oracle 驱动默认不进入原生闭包；选装发布使用独立证据目录，
+ * 产物、manifest 与日志不得覆盖默认 linux-x64 证明。
+ */
+export function withOracleNative(contract) {
+  return Object.freeze({
+    ...contract,
+    oracleNative: true,
+    outputRelativeDir: contract.outputRelativeDir.replace('linux-x64', 'linux-x64-oracle'),
+    manifestRelativePath: contract.manifestRelativePath.replace('linux-x64', 'linux-x64-oracle'),
+    publishLogRelativePath: contract.publishLogRelativePath.replace('linux-x64', 'linux-x64-oracle'),
+    publishMsBuildProperties: {
+      ...contract.publishMsBuildProperties,
+      FullNetOracleNative: 'true',
+    },
+  });
+}
+
 /** 角色必须显式选择；未知值失败关闭，不能误用 API 的发布目录或证明。 */
-export function nativeAotPublishContract(host = 'api') {
+export function nativeAotPublishContract(host = 'api', options = {}) {
   const contracts = { api: apiNativeAotPublishContract, worker: workerNativeAotPublishContract,
     migrator: migratorNativeAotPublishContract, 'log-consumer': logConsumerNativeAotPublishContract };
   if (!Object.hasOwn(contracts, host)) throw new Error(`未知 Native 宿主：${host}`);
-  return contracts[host];
+  return options.oracleNative ? withOracleNative(contracts[host]) : contracts[host];
 }
 
 export function resolveRepositoryPath(relativePath) {

@@ -218,15 +218,23 @@ internal sealed class FullNetApiFactory(
         if (includeEnterpriseRequest)
         {
             // 应用拥有的显式迁移入口，与官方迁移资源分离；API 进程只由测试工厂装配。
-            var migration = provider == DatabaseProvider.SqlServer
-                ? DeployChanges.To.SqlDatabase(connectionString)
-                // 与正式 Migrator 一致，仅迁移连接允许固定 DDL 会话变量；业务连接仍严格绑定参数。
-                : DeployChanges.To.MySqlDatabase(Full.NET.Data.MySql.MySqlConnectionStringPolicy.Create(
-                    connectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: true));
-            var segment = provider == DatabaseProvider.SqlServer ? ".Migrations.SqlServer." : ".Migrations.MySql.";
-            var result = migration.WithScriptsEmbeddedInAssembly(typeof(EnterpriseRequestModule).Assembly,
-                name => name.Contains(segment, StringComparison.Ordinal)).Build().PerformUpgrade();
-            if (!result.Successful) throw new InvalidOperationException("Sample migration failed.", result.Error);
+            if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+            {
+                // DbUp 仅覆盖 SQL Server/MySQL，新库按资源顺序直接执行样例 DDL。
+                SampleMigrationRecoverySupport.RunApplicationModule(provider, connectionString);
+            }
+            else
+            {
+                var migration = provider == DatabaseProvider.SqlServer
+                    ? DeployChanges.To.SqlDatabase(connectionString)
+                    // 与正式 Migrator 一致，仅迁移连接允许固定 DDL 会话变量；业务连接仍严格绑定参数。
+                    : DeployChanges.To.MySqlDatabase(Full.NET.Data.MySql.MySqlConnectionStringPolicy.Create(
+                        connectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: true));
+                var segment = provider == DatabaseProvider.SqlServer ? ".Migrations.SqlServer." : ".Migrations.MySql.";
+                var result = migration.WithScriptsEmbeddedInAssembly(typeof(EnterpriseRequestModule).Assembly,
+                    name => name.Contains(segment, StringComparison.Ordinal)).Build().PerformUpgrade();
+                if (!result.Successful) throw new InvalidOperationException("Sample migration failed.", result.Error);
+            }
         }
         using var bootstrapClient = CreateClient();
         await using var scope = Services.CreateAsyncScope();

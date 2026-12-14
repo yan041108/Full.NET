@@ -38,6 +38,7 @@
     "test:aot:log-consumer:native:e2e": "node scripts/testing/run-native-aot-independent-host-e2e.mjs --host log-consumer",
     "test:aot:worker:native:e2e": "node scripts/testing/run-native-aot-worker-e2e.mjs",
     "test:aot:publish:linux": "node scripts/testing/run-api-aot-publish-linux.mjs",
+    "test:aot:publish:linux:oracle": "node scripts/testing/run-api-aot-publish-linux.mjs --oracle-native",
     "test:aot:native:e2e": "node scripts/testing/run-native-aot-e2e.mjs",
     "test:aot:native:enterprise:e2e": "node scripts/testing/run-native-aot-enterprise-e2e.mjs",
     "test:aot:native:notifications:e2e": "node scripts/testing/run-native-aot-notifications-e2e.mjs",

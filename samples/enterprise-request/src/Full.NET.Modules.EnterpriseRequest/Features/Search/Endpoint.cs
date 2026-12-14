@@ -48,8 +48,12 @@ internal sealed class EnterpriseRequestSearchService(IQueryExecutor queries, ICu
             _ => throw new InvalidOperationException("申请搜索不支持当前数据库提供程序。"),
         };
         var until = clock.UtcNow.UtcDateTime.Date.AddDays(1);
-        var pattern = "%" + query.Replace("~", "~~", StringComparison.Ordinal).Replace("%", "~%", StringComparison.Ordinal)
-            .Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
+        // 方括号只在 SQL Server 中是 LIKE 通配符；Oracle 拒绝转义普通字符，PostgreSQL 与 MySQL 也按字面量处理。
+        var literal = query.Replace("~", "~~", StringComparison.Ordinal).Replace("%", "~%", StringComparison.Ordinal)
+            .Replace("_", "~_", StringComparison.Ordinal);
+        if (database.Value.Provider == DatabaseProvider.SqlServer)
+            literal = literal.Replace("[", "~[", StringComparison.Ordinal);
+        var pattern = "%" + literal + "%";
         var arguments = new Dictionary<string, object?>(StringComparer.Ordinal)
         { ["SinceUtc"] = until.AddDays(-90), ["UntilUtc"] = until, ["Pattern"] = pattern, ["Offset"] = (page - 1) * 5 };
         if (filter is not null)

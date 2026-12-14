@@ -350,3 +350,28 @@ work 为本次独占的系统临时目录，完成验收后应清理该目录。
 2026-12-13 再次核对发行版本。当前依赖 23.26.401 已是 NuGet 发布的最新 ODP.NET Core 23 系列版本，Oracle 的变更说明确认支持 .NET 11 运行时。Oracle 正式原生发布仍有上述裁剪和动态代码问题，当前发布范围使用 JIT。[NuGet 版本记录](https://www.nuget.org/packages/Oracle.ManagedDataAccess.Core) [Oracle 版本说明](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/release_changes.html)
 
 未执行全量回归、生产发布、跨库搬迁、真实容灾恢复或容量压测。当前状态为 Capacity-not-verified。切流和上线仍需目标环境授权、可恢复备份和模块业务验收。
+
+## 2026-12-14 验收记录：Oracle 选装 Native AOT 发布门禁与示例 Oracle 搜索收尾
+
+详细证据见 [2026-12-14-oracle-native-aot-and-search.md](../../verification/2026-12-14-oracle-native-aot-and-search.md)，架构决策见 [ADR-0016](../../architecture/adr/ADR-0016-oracle-native-aot-opt-in-boundary.md)。
+
+### 1. Oracle 正式 Native AOT 发布（选装门禁，失败关闭）
+
+- 选装开关 `FullNetOracleNative` 走独立目录 `artifacts/native-aot/linux-x64-oracle/`，默认发布目录与零 ODP.NET 告警基线不受影响。
+- 真实完整发布修正了登记键：包名 `Oracle.ManagedDataAccess.Core` ≠ 程序集文件名 `Oracle.ManagedDataAccess.dll`；5 条 IL3000 为 `ILC` 前缀行，门禁额外要求消息成员属于 ODP.NET。
+- 同机两次真实发布对照：默认发布门禁 7 条、ELF 190,742,368 字节；选装发布门禁 **14 条（7 基线 + 7 ODP.NET：IL2104×1、IL3053×1、IL3000×5）**，输出标记 `[oracle-native opt-in]`，manifest 含 `fullNetOracleNative=true`，ELF 201,550,528 字节（+5.67%），SHA256 `038ec570…2f398`。
+- 双向门禁经真实日志复核：默认门禁对选装日志精确拒绝 7 条 ODP.NET 告警；治理测试 `node --test tests/governance/native-aot-publish.test.mjs` 16/16 通过（含误用包名、非 Oracle 成员 IL3000、未知 IL3050 三个负向用例）。
+- 原生冒烟：容器内以 `FULLNET_NATIVE_AOT_PUBLISH_DIR` 钉住选装产物，`NativeApiAdditionalDatabaseTests` PostgreSql/Oracle 两个 DataRow 2/2 通过（55.6 秒，用例发现数为 2，证明 Oracle 编译常量生效）。
+- UDT、ODP.NET 跟踪、AQ/通知、Kerberos、TCPS 证书发现、云密钥库与向量 JSON 仍无 Native 证据；JIT 部署继续作为生产可用路径。
+
+### 2. 企业申请示例 Oracle 搜索方括号转义
+
+- 手写 `Features/Search/Endpoint.cs` 与 4 个已生成文件对齐主生成器 `Pattern(value, DatabaseProvider)`：始终转义 `~ % _`，仅 SqlServer 追加 `[` 转义。
+- 新增 `AdditionalDatabaseEnterpriseRequestSearchTests`（PostgreSql/Oracle 真实 Testcontainers），覆盖手写搜索、生成器主单列表、明细 QueryService 三层；2/2 通过，连同访问矩阵测试共 10/10。
+- 反向验证：还原旧逻辑后 Oracle 稳定复现 500（`OracleException`），PostgreSQL 仍通过；修复已还原。
+
+### 3. 仍未关闭的事项
+
+生产集群 CDC 切流/回退、备份调度、对象桶与密钥恢复、外部回执对账、RPO/RTO 与容量压测；全量回归与本批次未提交变更的提交；SQL Server/MySQL 存量数据跨库搬迁。状态维持 Capacity-not-verified。
+
+回归中另发现一处与本轮无关的既有基线失败（`DiagnoseCommandTests` 401 例中 100 例，Production 诊断夹具缺 `Cache:RedisConnectionString` 与缓存静态校验冲突，专用 `DiagnoseCachingConfigurationTests` 34/34 通过佐证实现无病），需独立排期修复，详见验证文档第三章。

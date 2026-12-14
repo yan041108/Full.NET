@@ -265,6 +265,16 @@ pnpm test:aot:analyzers
 pnpm test:aot:publish:linux
 ```
 
+#### Oracle 选装发布（ADR-0016）
+
+ODP.NET 默认不进入 Native AOT 闭包；需要 Oracle 原生包时显式追加 `FullNetOracleNative=true`，通过独立命令发布到 `artifacts/native-aot/linux-x64-oracle/`，与默认产物、manifest 和日志完全隔离：
+
+```bash
+pnpm test:aot:publish:linux:oracle
+```
+
+ODP.NET 的 `IL2104`/`IL3053`/`IL3000` 仅在选装门禁中按日志 origin + 告警码精确登记；默认发布出现这些告警仍会失败关闭。注意 NuGet 包名 `Oracle.ManagedDataAccess.Core` 与实际程序集文件名 `Oracle.ManagedDataAccess.dll` 不同，`IL3000` 在日志中由 `ILC` 前缀报告且门禁要求消息成员属于 ODP.NET。升级 ODP.NET 后必须重新发布并核对告警集合，上游补齐裁剪标注后应及时删除登记项。UDT、ODP.NET 跟踪、通知 AQ、TCPS 客户端证书发现等动态路径未取得 Native 证据，不得声明已验证。
+
 ### 9.4 原生运行门禁
 
 按受影响路径选择：

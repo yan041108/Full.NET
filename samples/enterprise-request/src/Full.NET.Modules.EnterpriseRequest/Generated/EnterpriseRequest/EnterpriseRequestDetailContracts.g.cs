@@ -97,18 +97,26 @@ public sealed class EnterpriseRequestDetailListQuery
         _ => true,
     };
 
-    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize) => new()
+    internal System.Collections.Generic.Dictionary<string, object?> Parameters(long offset, int pageSize,
+        Full.NET.Data.Abstractions.DatabaseProvider provider) => new()
     {
         ["Offset"] = offset, ["PageSize"] = pageSize, ["CodegenSortBy"] = SortBy ?? "id", ["CodegenDescending"] = Descending ?? false,
             ["Query_RequestId"] = FilterRequestId,
             ["Query_LineNumber"] = FilterLineNumber,
-            ["Query_ItemDescription"] = Pattern(FilterItemDescription),
+            ["Query_ItemDescription"] = Pattern(FilterItemDescription, provider),
             ["Query_Quantity"] = FilterQuantity,
             ["Query_UnitPrice"] = FilterUnitPrice,
             ["Query_LineAmount"] = FilterLineAmount
     };
 
-    // LIKE 转义同时覆盖两库通配符与 SQL Server 方括号，用户输入始终是字面量。
-    private static string? Pattern(string? value) => value is null ? null : "%" + value.Replace("~", "~~", StringComparison.Ordinal)
-        .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
+    // 方括号只在 SQL Server 中需要转义。Oracle 拒绝转义普通字符。
+    private static string? Pattern(string? value, Full.NET.Data.Abstractions.DatabaseProvider provider)
+    {
+        if (value is null) return null;
+        var literal = value.Replace("~", "~~", StringComparison.Ordinal)
+            .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal);
+        if (provider == Full.NET.Data.Abstractions.DatabaseProvider.SqlServer)
+            literal = literal.Replace("[", "~[", StringComparison.Ordinal);
+        return "%" + literal + "%";
+    }
 }
