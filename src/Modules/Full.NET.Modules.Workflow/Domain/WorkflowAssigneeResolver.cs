@@ -14,7 +14,7 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed class WorkflowAssigneeResolver(
     IHostUserBatchSelectionDirectory hostUserDirectory,
     ITenantMemberBatchSelectionDirectory tenantUserDirectory,
-    IWorkflowRoleMemberDirectory roleMemberDirectory,
+    IIdentityRoleMemberDirectory roleMemberDirectory,
     IWorkflowOrganizationAssigneeDirectory unitLeaderDirectory)
 {
     private const int MaximumResolvedUsers = 20;

@@ -37,6 +37,8 @@ internal static class Endpoint
             int? pageSize,
             string? usernameContains,
             Guid? userId,
+            DateTimeOffset? createdFromUtc,
+            DateTimeOffset? createdToUtc,
             HostOnlineSessionQueryService queries,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -47,12 +49,15 @@ internal static class Endpoint
                     pageSize ?? 20,
                     usernameContains,
                     userId,
+                    createdFromUtc,
+                    createdToUtc,
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
         .WithName("identityListHostOnlineSessions")
         .Produces<PagedResult<HostOnlineSessionResponse>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireFullNetPermission(IdentitySessionManagementPermissions.Read);

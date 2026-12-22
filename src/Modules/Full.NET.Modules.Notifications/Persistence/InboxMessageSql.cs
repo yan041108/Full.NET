@@ -113,6 +113,20 @@ internal static class InboxMessageSql
             """,
             SqlDataScope.Global);
 
+    /// <summary>同一往返返回收件箱总数与当前页。</summary>
+    public static readonly SqlStatement PageForRecipientSqlServer =
+        new(
+            "notifications.page_inbox_messages.sql_server",
+            CountForRecipient.Text.TrimEnd() + ";\n" + ListForRecipientSqlServer.Text,
+            SqlDataScope.Global);
+
+    /// <summary>同一往返返回收件箱总数与当前页。</summary>
+    public static readonly SqlStatement PageForRecipientMySql =
+        new(
+            "notifications.page_inbox_messages.mysql",
+            CountForRecipient.Text.TrimEnd() + ";\n" + ListForRecipientMySql.Text,
+            SqlDataScope.Global);
+
     public static readonly SqlStatement ListForSenderSqlServer =
         new(
             "notifications.list_sent_inbox_messages.sql_server",
@@ -149,6 +163,20 @@ internal static class InboxMessageSql
             FROM fn_notifications_inbox_message
             WHERE {SenderWhereClause}
             """,
+            SqlDataScope.Global);
+
+    /// <summary>同一往返返回已发送站内信总数与当前页。</summary>
+    public static readonly SqlStatement PageForSenderSqlServer =
+        new(
+            "notifications.page_sent_inbox_messages.sql_server",
+            CountForSender.Text.TrimEnd() + ";\n" + ListForSenderSqlServer.Text,
+            SqlDataScope.Global);
+
+    /// <summary>同一往返返回已发送站内信总数与当前页。</summary>
+    public static readonly SqlStatement PageForSenderMySql =
+        new(
+            "notifications.page_sent_inbox_messages.mysql",
+            CountForSender.Text.TrimEnd() + ";\n" + ListForSenderMySql.Text,
             SqlDataScope.Global);
 
     public static readonly SqlStatement CountUnreadForRecipient =
@@ -230,6 +258,8 @@ internal static class InboxMessageSql
           AND ((@Archived = 1 AND ArchivedAtUtc IS NOT NULL) OR (@Archived = 0 AND ArchivedAtUtc IS NULL))
           AND (@ProducerKey IS NULL OR ProducerKey = @ProducerKey)
           AND (@SceneKey IS NULL OR SceneKey = @SceneKey)
+          AND (@CreatedFromUtc IS NULL OR CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR CreatedAtUtc <= @CreatedToUtc)
         """;
 
     private const string SenderWhereClause =
@@ -237,5 +267,7 @@ internal static class InboxMessageSql
         CreatedByUserId = @CreatedByUserId
           AND TenantScopeKey = @TenantScopeKey
           AND (@Title IS NULL OR Title LIKE @TitlePattern)
+          AND (@CreatedFromUtc IS NULL OR CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR CreatedAtUtc <= @CreatedToUtc)
         """;
 }

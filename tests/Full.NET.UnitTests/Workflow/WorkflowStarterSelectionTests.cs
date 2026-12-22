@@ -45,7 +45,7 @@ public sealed class WorkflowStarterSelectionTests
     public async Task Specified_and_all_ranges_never_replace_invalid_or_missing_choices_with_the_initiator()
     {
         var actor = Guid.CreateVersion7(); var foreign = Guid.CreateVersion7(); var hosts = Hosts(actor, foreign);
-        var service = new WorkflowStarterSelectionPreparation(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>());
+        var service = new WorkflowStarterSelectionPreparation(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>());
         var policy = Policy("review", "specified_users", [actor]);
         Assert.IsFalse((await service.ResolveAsync([policy], Choices("review", foreign), Host(), default, true)).IsSuccess);
         Assert.IsFalse((await service.ResolveAsync([policy], null, Host(), default, true)).IsSuccess);
@@ -57,7 +57,7 @@ public sealed class WorkflowStarterSelectionTests
     [TestMethod]
     public async Task Role_ranges_use_one_selected_intersection_and_do_not_truncate_the_full_roster()
     {
-        var actor = Guid.CreateVersion7(); var role = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var actor = Guid.CreateVersion7(); var role = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindSelectedActiveMembersByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [role] = new[] { actor } });
         var service = new WorkflowStarterSelectionPreparation(Hosts(actor), Substitute.For<ITenantMemberSelectionDirectory>(), roles);
@@ -73,7 +73,7 @@ public sealed class WorkflowStarterSelectionTests
     public async Task Equal_choice_maps_have_equal_hashes_while_member_order_is_meaningful()
     {
         var first = Guid.CreateVersion7(); var second = Guid.CreateVersion7();
-        var service = new WorkflowStarterSelectionPreparation(Hosts(first, second), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>());
+        var service = new WorkflowStarterSelectionPreparation(Hosts(first, second), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>());
         var policies = new[] { Policy("a", "all") with { ModeKey = "multiple", MaximumUsers = 2 }, Policy("z", "all") };
         var one = await service.ResolveAsync(policies, new Dictionary<string, IReadOnlyList<Guid>> { ["z"] = [first], ["a"] = [first, second] }, Host(), default, true);
         var two = await service.ResolveAsync(policies, new Dictionary<string, IReadOnlyList<Guid>> { ["a"] = [first, second], ["z"] = [first] }, Host(), default, true);
@@ -91,7 +91,7 @@ public sealed class WorkflowStarterSelectionTests
     public async Task Resumed_activation_requires_its_own_intact_snapshot_and_current_identity(string scenario)
     {
         var actor = Guid.CreateVersion7(); var hosts = Hosts(actor); var query = Substitute.For<IQueryExecutor>();
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>(); var tenants = Substitute.For<ITenantMemberSelectionDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>(); var tenants = Substitute.For<ITenantMemberSelectionDirectory>();
         var snapshot = new WorkflowStarterSelectionSnapshot(scenario == "schema" ? 2 : 1, Choices("review", actor));
         var json = JsonSerializer.Serialize(snapshot, WorkflowJsonSerializerContext.Default.WorkflowStarterSelectionSnapshot);
         if (scenario == "unknown") json = json[..^1] + ",\"actorUserId\":\"external\"}";

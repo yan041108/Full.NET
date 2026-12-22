@@ -9,6 +9,7 @@ namespace Full.NET.Modules.Reporting.Features.ManageDefinitions;
 /// <summary>报表定义与发布版本只读查询。</summary>
 internal sealed class ReportingDefinitionQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     IOptions<DatabaseOptions> databaseOptions)
 {
     public async Task<Result<ReportingDefinitionResponse>> GetByIdAsync(
@@ -32,16 +33,20 @@ internal sealed class ReportingDefinitionQueryService(
         var name = NormalizeFilter(nameContains);
         var parameters = ReportingSqlParameters.Create(("GroupId", groupId),
             ("NameContains", name is null ? null : $"%{name}%"), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            ReportingDefinitionSql.CountSummaries, parameters, cancellationToken).ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<ReportingDefinitionRecord>(
-            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? ReportingDefinitionSql.ListSummariesMySql : ReportingDefinitionSql.ListSummariesSqlServer,
-            parameters, cancellationToken).ConfigureAwait(false);
+        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? ReportingDefinitionSql.PageSummariesMySql : ReportingDefinitionSql.PageSummariesSqlServer;
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+            pageStatement, parameters,
+            async (reader, _) =>
+            {
+                var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                var rows = await reader.ReadAsync<ReportingDefinitionRecord>().ConfigureAwait(false);
+                return (Total: total, Rows: rows);
+            }, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<ReportingDefinitionSummaryResponse>>.Success(new(
-            rows.Select(row => new ReportingDefinitionSummaryResponse(row.Id, row.GroupId, row.DataSourceId, row.DefinitionKey,
+            pageResult.Rows.Select(row => new ReportingDefinitionSummaryResponse(row.Id, row.GroupId, row.DataSourceId, row.DefinitionKey,
                 row.Name, row.Description, row.QueryPortKey, row.LatestPublishedVersionNumber, row.IsEnabled,
-                row.CreatedAtUtc, row.UpdatedAtUtc, row.Version)).ToArray(), page, pageSize, total));
+                row.CreatedAtUtc, row.UpdatedAtUtc, row.Version)).ToArray(), page, pageSize, pageResult.Total));
     }
 
     public async Task<Result<PagedResult<ReportingDefinitionVersionSummaryResponse>>> ListVersionsAsync(
@@ -52,16 +57,20 @@ internal sealed class ReportingDefinitionQueryService(
             ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
         if (await queryExecutor.QuerySingleOrDefaultAsync<long>(ReportingDefinitionSql.DefinitionExists,
             parameters, cancellationToken).ConfigureAwait(false) == 0) return NotFoundVersions();
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            ReportingDefinitionSql.CountVersionSummaries, parameters, cancellationToken).ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<ReportingDefinitionVersionRecord>(
-            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? ReportingDefinitionSql.ListVersionSummariesMySql : ReportingDefinitionSql.ListVersionSummariesSqlServer,
-            parameters, cancellationToken).ConfigureAwait(false);
+        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? ReportingDefinitionSql.PageVersionSummariesMySql : ReportingDefinitionSql.PageVersionSummariesSqlServer;
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+            pageStatement, parameters,
+            async (reader, _) =>
+            {
+                var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                var rows = await reader.ReadAsync<ReportingDefinitionVersionRecord>().ConfigureAwait(false);
+                return (Total: total, Rows: rows);
+            }, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<ReportingDefinitionVersionSummaryResponse>>.Success(new(
-            rows.Select(row => new ReportingDefinitionVersionSummaryResponse(row.Id, row.DefinitionId, row.VersionNumber,
+            pageResult.Rows.Select(row => new ReportingDefinitionVersionSummaryResponse(row.Id, row.DefinitionId, row.VersionNumber,
                 row.DataSourceId, row.QueryPortKey, row.ChangeNote, row.PublishedByUserId, row.PublishedAtUtc)).ToArray(),
-            page, pageSize, total));
+            page, pageSize, pageResult.Total));
     }
 
     public async Task<Result<ReportingDefinitionVersionResponse>> GetVersionAsync(

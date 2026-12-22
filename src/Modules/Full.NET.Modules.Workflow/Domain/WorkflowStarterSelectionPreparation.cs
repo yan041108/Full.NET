@@ -11,7 +11,7 @@ namespace Full.NET.Modules.Workflow.Domain;
 
 /// <summary>自选成员必须同时满足固定发布范围和当前可信身份；角色交集按并集批量读取，不截断完整名册。</summary>
 internal sealed class WorkflowStarterSelectionPreparation(IHostUserBatchSelectionDirectory hosts, ITenantMemberSelectionDirectory members,
-    IWorkflowRoleMemberDirectory roles)
+    IIdentityRoleMemberDirectory roles)
 {
     public static bool TryNormalize(IReadOnlyDictionary<string, IReadOnlyList<Guid>>? input,
         out IReadOnlyDictionary<string, IReadOnlyList<Guid>> normalized)

@@ -13,7 +13,7 @@ public sealed class WorkflowMultiInstanceSourcePreparationTests
     [TestMethod]
     public async Task Active_role_snapshot_is_copied_and_overflow_is_rejected_without_truncation()
     {
-        var id = Guid.CreateVersion7(); var members = new List<Guid> { Guid.CreateVersion7(), Guid.CreateVersion7() }; var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var id = Guid.CreateVersion7(); var members = new List<Guid> { Guid.CreateVersion7(), Guid.CreateVersion7() }; var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 3, Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [id] = members });
         var service = new WorkflowMultiInstanceSourcePreparation(roles); var prepared = await service.PrepareAsync(Role(id), new Dictionary<string, JsonElement>(), default);
@@ -24,7 +24,7 @@ public sealed class WorkflowMultiInstanceSourcePreparationTests
     [TestMethod]
     public async Task Missing_role_is_not_an_explicitly_empty_active_role()
     {
-        var id = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var id = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 3, Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, IReadOnlyList<Guid>>());
         Assert.IsNull(await new WorkflowMultiInstanceSourcePreparation(roles).PrepareAsync(Role(id, "skip"), new Dictionary<string, JsonElement>(), default));
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 3, Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [id] = [] });
@@ -34,7 +34,7 @@ public sealed class WorkflowMultiInstanceSourcePreparationTests
     [TestMethod]
     public async Task Fixed_count_does_not_query_identity()
     {
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>(); var policy = new WorkflowMultiInstancePolicy("serial", "fixed_count", 2, 2, null, null, null, 100, "reject", new Dictionary<string, string>());
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>(); var policy = new WorkflowMultiInstancePolicy("serial", "fixed_count", 2, 2, null, null, null, 100, "reject", new Dictionary<string, string>());
         Assert.IsNotNull(await new WorkflowMultiInstanceSourcePreparation(roles).PrepareAsync(policy, new Dictionary<string, JsonElement>(), default)); Assert.AreEqual(0, roles.ReceivedCalls().Count());
     }
 }

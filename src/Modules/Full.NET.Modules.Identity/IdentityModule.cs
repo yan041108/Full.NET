@@ -4,6 +4,7 @@ using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Dapper;
 using Full.NET.Messaging.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modularity.Modules;
 using Full.NET.Modules.Identity.Authorization;
 using Full.NET.Modules.Identity.Configuration;
@@ -288,6 +289,8 @@ public sealed class IdentityModule : IFullNetModule
             IIntegrationEventHandlerRegistry,
             global::Full.NET.Generated.IntegrationEventHandlerRegistry>());
         services.TryAddSingleton<IClock, SystemClock>();
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<HttpRequestAuthorityMemo>();
         // 后台组织归属业务服务使用静态数据范围契约，不引入 HTTP 授权中间件。
         services.TryAddSingleton<DataScope.RoleDataScopeProjection>();
         services.TryAddScoped<Contracts.IUserDataScopeResolver, DataScope.UserDataScopeResolver>();
@@ -305,7 +308,7 @@ public sealed class IdentityModule : IFullNetModule
         services.TryAddScoped<HostUsers.HostUserSelectionDirectory>();
         services.TryAddScoped<IHostUserSelectionDirectory>(provider =>
             provider.GetRequiredService<HostUsers.HostUserSelectionDirectory>());
-        services.TryAddScoped<IWorkflowRoleMemberDirectory, Workflow.WorkflowRoleMemberDirectory>();
+        services.TryAddScoped<IIdentityRoleMemberDirectory, Workflow.WorkflowRoleMemberDirectory>();
         // FAQ 后台核证当前原会话的完整角色授予，只公开既有只读目录。
         services.TryAddScoped<IActiveRoleDirectory, Roles.ActiveRoleDirectory>();
         services.TryAddScoped<Contracts.IBackgroundSessionBindingValidator, BackgroundSessionBindingValidator>();

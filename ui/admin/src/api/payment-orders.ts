@@ -28,6 +28,12 @@ function buildListQuery(query: PaymentOrderListQuery): string {
   if (query.outTradeNoContains) {
     params.set('outTradeNoContains', query.outTradeNoContains);
   }
+  if (query.fromUtc) {
+    params.set('fromUtc', query.fromUtc);
+  }
+  if (query.toUtc) {
+    params.set('toUtc', query.toUtc);
+  }
   return params.toString();
 }
 

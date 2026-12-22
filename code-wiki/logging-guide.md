@@ -15,7 +15,7 @@
 
 本知识库维护当前实现、配置和适用边界；实际验收状态、原始失败与分批复验结果统一见[整改计划](../docs/superpowers/plans/2026-10-17-logging-remediation.md)。发布成功、预检或局部用例通过不能代替受影响原生运行，未测容量保持 `Capacity-not-verified`。
 
-受控 HTTP 探针约 500/s，Summary/Projected 请求 P99 为 2.35–2.92ms；不外推到全业务 API 或万级容量。持续配额中，20% 保护把优先保留从 2/100 提升到 100/100，最终普通记录少 99–105 条；部分轮次普通文件出口 P99 约 1.02 秒、优先约 250ms，普通丢弃仍有波动。`PriorityReservePercent=20` 优先保存诊断历史，设 0 关闭保护；两通道共用磁盘，文件写入返回不表示 fsync 或端到端持久确认。
+受控 HTTP 探针约 500/s，Summary/Projected 请求 P99 为 2.35–2.92ms；不外推到全业务 API 或 2000 在途容量。持续配额中，20% 保护把优先保留从 2/100 提升到 100/100，最终普通记录少 99–105 条；部分轮次普通文件出口 P99 约 1.02 秒、优先约 250ms，普通丢弃仍有波动。`PriorityReservePercent=20` 优先保存诊断历史，设 0 关闭保护；两通道共用磁盘，文件写入返回不表示 fsync 或端到端持久确认。
 
 ## 2. 日志、审计、Trace 是不同的数据通路
 
@@ -82,7 +82,7 @@ Kafka 与 ES 在架构上分别可选，但**当前 `Host.LogConsumer` 必须配
 
 本地编译遵循[构建与测试指南](build-and-test.md)，真实链路测试需要 Docker。Kubernetes 部署需要可用集群、Helm、对应镜像、Secret 和网络路径；Prometheus Operator CRD 仅在启用消费者 PodMonitor 时需要。Chart 不创建 Broker/ES 集群。
 
-本机 `kind-fullnet-local` 可用于联调；三个节点共用一台 Docker Desktop 主机。按项目批准标准，本地实际测试可作为验收证据，结论必须限定硬件、规模和故障范围，不能据此宣称独立物理故障隔离或 10K 容量已通过。
+本机 `kind-fullnet-local` 可用于联调；三个节点共用一台 Docker Desktop 主机。按项目批准标准，本地实际测试可作为验收证据，结论必须限定硬件、规模和故障范围，不能据此宣称独立物理故障隔离或 2000 在途容量已通过。
 
 ApplicationKafka 涉及 Confluent.Kafka/native 依赖，不能仅改配置就让不含静态适配器的自定义宿主具备能力。已有 API/Worker 原生运行证据不自动覆盖其他 OS、RID 或自定义发布产物。运行时关闭也不代表依赖从发布闭包移除；核心 Hosting 已移除旧 ES Sink 及其传递依赖；修改宿主或依赖后，须按实际影响范围验证 Native AOT 发布与原生运行。
 
@@ -283,7 +283,7 @@ podMonitor:
 
 ### B2 请求摘要
 
-`Observability:HttpOperation` 默认开启 `Summary`。`CaptureMode` 可为 `Disabled`、`Summary`、`SanitizedPayload`；成功请求按容量档/`SuccessSampleRate` 采样，错误及慢请求按独立规则进入优先流。`CapacityProfile=XL` 是设计参考，不是 10K 实测通过标志。
+`Observability:HttpOperation` 默认开启 `Summary`。`CaptureMode` 可为 `Disabled`、`Summary`、`SanitizedPayload`；成功请求按容量档/`SuccessSampleRate` 采样，错误及慢请求按独立规则进入优先流。`CapacityProfile=XL` 是保守采样参考，不是 2000 在途实测通过标志。
 
 SanitizedPayload 只处理静态白名单 `PayloadRouteAllowList` 和受控安全投影；未列出的路由退回摘要。请求上限默认 2048 字节，响应上限默认 0；每实例投影预算默认 1000 事件/秒、2097152 字节/秒。它不能通过配置变成任意原始 Body 捕获器。`CaptureThreadId=false` 为默认；线程号仅说明捕获点，异步请求没有固定生命周期线程。
 
@@ -378,7 +378,7 @@ pnpm test:logging:route-comparison:live
 
 最后一个为真实链路性能实验，需遵循该[实验记录](../docs/verification/2026-10-01-logging-route-comparison.md)的环境和输入，不能当作无需准备的轻量单测。
 
-本期已有日志单测 318/318、Vue 23/23、SQL Server 真实浏览器 4/4、MySQL 8/8，以及局部 TLS/ACL、故障和原生运行证据，具体范围见收尾报告。未测 10K/长时间容量、所有物理故障与所有切流组合不自动升级；归档及专用可信安全事件入口属于后续扩展；旧 ES 出口移除属于 2026-10-17 整改修订，不复用历史原生结论。
+本期已有日志单测 318/318、Vue 23/23、SQL Server 真实浏览器 4/4、MySQL 8/8，以及局部 TLS/ACL、故障和原生运行证据，具体范围见收尾报告。未测 2000 在途/长时间容量、所有物理故障与所有切流组合不自动升级；归档及专用可信安全事件入口属于后续扩展；旧 ES 出口移除属于 2026-10-17 整改修订，不复用历史原生结论。
 
 ## 12. 代码导航
 

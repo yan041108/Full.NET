@@ -62,7 +62,7 @@ node scripts/testing/run-messaging-reliability.mjs --stage component-dual-worker
 
 本轮积压依据 `database-backlog.ndjson` 的真实 Outbox/processed Inbox 对账，排除唯一的负载前就绪探针，并额外记录 Broker 暂停期间和最终排空快照。Scope C 通用性能对象中尚未接入的 Broker backlog/oldest 等可选默认零值不作为测量结果。`resources.ndjson` 提供三个独享容器的采样最大 CPU/内存，每库实际115轮；不等于连续cgroup峰值，不包含测试宿主或整机资源认证。持续到达时首个零积压采样可能很晚，不能将它写成精确故障恢复耗时；单独报告控制暂停/解除、停载排空与端到端最大延迟。
 
-阈值来自开发验收：Runner 完整性对账、未知结果与重复业务副作用检查、排空期限及资源证据完整性；没有额外编造生产延迟预算。本机长跑已2/2通过，该场景不代替2K→5K→10K容量认证，不代表两个Host.Worker进程长稳或Kafka N+1，也不代替真实保留自动过期。能力状态继续`Capacity-not-verified`。
+阈值来自开发验收：Runner 完整性对账、未知结果与重复业务副作用检查、排空期限及资源证据完整性；没有额外编造生产延迟预算。本机长跑已2/2通过，该场景不代替2K→Soak容量认证，不代表两个Host.Worker进程长稳或Kafka N+1，也不代替真实保留自动过期。能力状态继续`Capacity-not-verified`。
 
 `--stage quorum` 独立选择三 Broker 的单节点暂停/恢复用例：每 Broker 1 核/1536 MiB、RF=3、256B 消息，精确比较 minISR=2 的持续确认与 minISR=3 的副本不足拒绝，再恢复 ISR 并对账实际消息尾部。本机1/1通过，故障起点至恢复确认30.652秒。该场景通过正式`KafkaMessagingProducer`，不引入另一套总线，不证明独立物理故障域或生产容量。
 

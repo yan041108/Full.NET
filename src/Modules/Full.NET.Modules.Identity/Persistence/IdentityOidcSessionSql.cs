@@ -329,6 +329,8 @@ internal static class IdentityOidcSessionSql
               AND identityUser.TenantId IS NULL
               AND (@UserId IS NULL OR session.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+              AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
             UNION ALL
             SELECT app.Id
             FROM fn_identity_oidc_application_session AS app
@@ -337,6 +339,8 @@ internal static class IdentityOidcSessionSql
             WHERE {ActiveHostApplicationSessionPredicate}
               AND (@UserId IS NULL OR app.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+              AND (@CreatedFromUtc IS NULL OR app.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR app.CreatedAtUtc <= @CreatedToUtc)
         ) AS combined
         """,
         SqlDataScope.HostOnly);
@@ -356,6 +360,8 @@ internal static class IdentityOidcSessionSql
               AND identityUser.TenantId IS NULL
               AND (@UserId IS NULL OR session.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+              AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
             UNION ALL
             SELECT app.Id
             FROM fn_identity_oidc_application_session AS app
@@ -364,6 +370,8 @@ internal static class IdentityOidcSessionSql
             WHERE {ActiveHostApplicationSessionPredicate}
               AND (@UserId IS NULL OR app.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+              AND (@CreatedFromUtc IS NULL OR app.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR app.CreatedAtUtc <= @CreatedToUtc)
         ) AS combined
         """,
         SqlDataScope.HostOnly);
@@ -397,6 +405,8 @@ internal static class IdentityOidcSessionSql
               AND identityUser.TenantId IS NULL
               AND (@UserId IS NULL OR session.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+              AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
             UNION ALL
             SELECT app.Id AS SessionId,
                    app.UserId,
@@ -412,6 +422,8 @@ internal static class IdentityOidcSessionSql
             WHERE {ActiveHostApplicationSessionPredicate}
               AND (@UserId IS NULL OR app.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+              AND (@CreatedFromUtc IS NULL OR app.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR app.CreatedAtUtc <= @CreatedToUtc)
         ) AS combined
         ORDER BY combined.CreatedAtUtc DESC, combined.SessionId DESC
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
@@ -447,6 +459,8 @@ internal static class IdentityOidcSessionSql
               AND identityUser.TenantId IS NULL
               AND (@UserId IS NULL OR session.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+              AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
             UNION ALL
             SELECT app.Id AS SessionId,
                    app.UserId,
@@ -462,9 +476,23 @@ internal static class IdentityOidcSessionSql
             WHERE {ActiveHostApplicationSessionPredicate}
               AND (@UserId IS NULL OR app.UserId = @UserId)
               AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+              AND (@CreatedFromUtc IS NULL OR app.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR app.CreatedAtUtc <= @CreatedToUtc)
         ) AS combined
         ORDER BY combined.CreatedAtUtc DESC, combined.SessionId DESC
         LIMIT @PageSize OFFSET @Offset
         """,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回 Host 在线会话总数与当前页，避免 COUNT 与 LIST 两次扫描。</summary>
+    public static readonly SqlStatement PageActiveHostSessionsCombinedSqlServer = new(
+        "identity.page_active_host_online_sessions_combined.sql_server",
+        $"{CountActiveHostSessionsCombinedSqlServer.Text.TrimEnd()};{Environment.NewLine}{ListActiveHostSessionsCombinedSqlServer.Text}",
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回 Host 在线会话总数与当前页，避免 COUNT 与 LIST 两次扫描。</summary>
+    public static readonly SqlStatement PageActiveHostSessionsCombinedMySql = new(
+        "identity.page_active_host_online_sessions_combined.mysql",
+        $"{CountActiveHostSessionsCombinedMySql.Text.TrimEnd()};{Environment.NewLine}{ListActiveHostSessionsCombinedMySql.Text}",
         SqlDataScope.HostOnly);
 }

@@ -1,7 +1,9 @@
 using Full.NET.Caching.Fusion;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Persistence;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -315,6 +317,50 @@ public sealed class TenantResolverTests
         await executor.Received(1).QueryAsync<TenantResolutionRecord>(
             TenantSql.GetAvailable,
             cancellationToken: Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Same_http_request_reuses_tenant_authority_including_missing()
+    {
+        var expected = CreateSummary();
+        var executor = Substitute.For<IQueryExecutor>();
+        executor.QuerySingleOrDefaultAsync<TenantResolutionRecord>(
+                TenantSql.FindById,
+                Arg.Any<object>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ToRecord(expected), (TenantResolutionRecord?)null);
+        var memo = new HttpRequestAuthorityMemo(new HttpContextAccessor { HttpContext = new DefaultHttpContext() });
+        var resolver = new TenantResolver(executor, memo);
+
+        Assert.AreEqual(expected.Id, (await resolver.ResolveByIdAsync(expected.Id))?.Id);
+        Assert.AreEqual(expected.Id, (await resolver.ResolveByIdAsync(expected.Id))?.Id);
+        var missingId = Guid.CreateVersion7();
+        Assert.IsNull(await resolver.ResolveByIdAsync(missingId));
+        Assert.IsNull(await resolver.ResolveByIdAsync(missingId));
+
+        await executor.Received(2).QuerySingleOrDefaultAsync<TenantResolutionRecord>(
+            TenantSql.FindById, Arg.Any<object>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Missing_http_context_requeries_tenant_authority()
+    {
+        var expected = CreateSummary();
+        var executor = Substitute.For<IQueryExecutor>();
+        executor.QuerySingleOrDefaultAsync<TenantResolutionRecord>(
+                TenantSql.FindById,
+                Arg.Any<object>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ToRecord(expected));
+        var resolver = new TenantResolver(
+            executor,
+            new HttpRequestAuthorityMemo(new HttpContextAccessor()));
+
+        Assert.IsNotNull(await resolver.ResolveByIdAsync(expected.Id));
+        Assert.IsNotNull(await resolver.ResolveByIdAsync(expected.Id));
+
+        await executor.Received(2).QuerySingleOrDefaultAsync<TenantResolutionRecord>(
+            TenantSql.FindById, Arg.Any<object>(), Arg.Any<CancellationToken>());
     }
 
     private static TenantSummary CreateSummary() => new(

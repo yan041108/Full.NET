@@ -27,7 +27,7 @@ public sealed class ReportingPublishedCatalogTests
                 DefinitionId = Guid.NewGuid(), VersionNumber = 1,
                 ParameterSchemaJson = """[{"parameterKey":"topN","displayName":"返回条数","dataTypeKey":"integer","isRequired":true,"defaultValue":"20"}]"""
             }});
-        var resolver = new ReportingPublishedDefinitionResolver(new(query, new ReportingDefinitionQueryService(query, database), tenant, database), query, tenant);
+        var resolver = new ReportingPublishedDefinitionResolver(new(query, new ReportingDefinitionQueryService(query, Substitute.For<IMultiResultQueryExecutor>(), database), tenant, database), query, tenant);
         var result = await resolver.ListAsync(CancellationToken.None);
         Assert.IsTrue(result.IsSuccess); var parameter = result.Value!.Single().ParameterSchema.Single();
         Assert.AreEqual("topN", parameter.ParameterKey); Assert.AreEqual("返回条数", parameter.DisplayName);

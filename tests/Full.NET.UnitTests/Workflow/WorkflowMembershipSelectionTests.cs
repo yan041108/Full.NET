@@ -79,7 +79,7 @@ public sealed class WorkflowMembershipSelectionTests
         services.AddSingleton(tenant); services.AddSingleton(legacy); services.AddSingleton(members); services.AddSingleton(memberPage);
         services.AddSingleton(Substitute.For<IHostUserBatchSelectionDirectory>());
         services.AddSingleton(Substitute.For<IHostUserSelectionDirectory>());
-        services.AddSingleton(Substitute.For<IWorkflowRoleMemberDirectory>());
+        services.AddSingleton(Substitute.For<IIdentityRoleMemberDirectory>());
         services.AddSingleton(Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         services.AddTransient<WorkflowAssigneeResolver>(); services.AddTransient<WorkflowRecipientCandidateQueryService>();
         services.AddTransient<WorkflowAssigneePublishValidator>();
@@ -95,9 +95,9 @@ public sealed class WorkflowMembershipSelectionTests
     {
         using var provider = CreateProvider(activeMember, out var userId, out var tenantId);
         var entityId = Guid.CreateVersion7();
-        var roles = provider.GetRequiredService<IWorkflowRoleMemberDirectory>();
+        var roles = provider.GetRequiredService<IIdentityRoleMemberDirectory>();
         roles.FindActiveRolesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
-            .Returns(new Dictionary<Guid, WorkflowRoleDirectoryEntry> { [entityId] = new(entityId, "role", "角色") });
+            .Returns(new Dictionary<Guid, IdentityRoleDirectoryEntry> { [entityId] = new(entityId, "role", "角色") });
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [entityId] = new[] { userId } });
         var units = provider.GetRequiredService<IWorkflowOrganizationAssigneeDirectory>();

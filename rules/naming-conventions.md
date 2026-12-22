@@ -141,8 +141,8 @@ Provider 物理类型固定如下：
 - 排序字段、表名和列名不能直接来自用户输入，只能来自封闭白名单；
 - 复杂 SQL 靠近 Feature 保存，Statement 标识使用 `{module}.{verb_or_purpose}`，每段为小写 snake_case；Provider 后缀使用 `.sql_server`、`.my_sql`；
 - SQL Server/MySQL 迁移文件使用相同的 `{NNN}_{PascalCasePurpose}.sql` 文件名和顺序；
-- SQL Server 与 MySQL 使用相同表、列、索引和约束名称，Provider 语法差异不得改变领域命名；
-- 新名称必须检查两库保留字并在 Linux MySQL 容器验证表名大小写；禁止通过修改 `lower_case_table_names` 掩盖不一致 SQL。
+- SQL Server、MySQL、PostgreSQL 与 Oracle 使用相同表、列、索引和约束名称，Provider 语法差异不得改变领域命名；
+- 新名称必须检查官方提供程序保留字并在 Linux MySQL 容器验证表名大小写；禁止通过修改 `lower_case_table_names` 掩盖不一致 SQL。
 
 ### 6.1 数据库对象注释
 

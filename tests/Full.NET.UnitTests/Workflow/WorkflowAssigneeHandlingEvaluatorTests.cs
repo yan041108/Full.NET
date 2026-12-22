@@ -29,10 +29,10 @@ public sealed class WorkflowAssigneeHandlingEvaluatorTests
     {
         var initiator = Guid.CreateVersion7(); var other = Guid.CreateVersion7(); var hosts = Hosts(initiator, other);
         var policy = Users(initiator, other) with { Handling = new(new("error", []), new("skip", [])) };
-        var result = await Evaluate(Resolver(hosts, Substitute.For<IWorkflowRoleMemberDirectory>()), policy, initiator);
+        var result = await Evaluate(Resolver(hosts, Substitute.For<IIdentityRoleMemberDirectory>()), policy, initiator);
         Assert.IsTrue(result.IsSuccess); CollectionAssert.AreEqual(new[] { other }, result.Value!.Members.ToArray());
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [other] = new(other, "other", "Other") });
-        Assert.IsFalse((await Evaluate(Resolver(hosts, Substitute.For<IWorkflowRoleMemberDirectory>()), policy, initiator)).IsSuccess);
+        Assert.IsFalse((await Evaluate(Resolver(hosts, Substitute.For<IIdentityRoleMemberDirectory>()), policy, initiator)).IsSuccess);
     }
 
     [TestMethod]
@@ -66,7 +66,7 @@ public sealed class WorkflowAssigneeHandlingEvaluatorTests
     {
         var source = new WorkflowAssigneeSource(WorkflowAssigneePolicy.FormUsers, [], [], null, null, FieldKey: "users");
         var policy = new WorkflowAssigneePolicy([source], new(new("auto_pass", []), new("keep", [])));
-        Assert.IsFalse((await Evaluate(Resolver(Hosts(), Substitute.For<IWorkflowRoleMemberDirectory>()), policy, Guid.CreateVersion7())).IsSuccess);
+        Assert.IsFalse((await Evaluate(Resolver(Hosts(), Substitute.For<IIdentityRoleMemberDirectory>()), policy, Guid.CreateVersion7())).IsSuccess);
     }
 
     private static Task<Full.NET.Abstractions.Results.Result<WorkflowHandledAssignees>> Evaluate(WorkflowAssigneeResolver resolver, WorkflowAssigneePolicy policy, Guid initiator) =>
@@ -75,11 +75,11 @@ public sealed class WorkflowAssigneeHandlingEvaluatorTests
     private static WorkflowAssigneePolicy Users(params Guid[] ids) => new([new(WorkflowAssigneePolicy.SpecifiedUsers, ids, [], null, null)]);
     private static WorkflowAssigneePolicy Role(Guid id) => new([new(WorkflowAssigneePolicy.RoleMembers, [], [id], null, null)]);
     private static WorkflowAssigneePolicy Initiator() => new([new(WorkflowAssigneePolicy.Initiator, [], [], null, null)]);
-    private static WorkflowAssigneeResolver Resolver(IHostUserBatchSelectionDirectory hosts, IWorkflowRoleMemberDirectory roles) =>
+    private static WorkflowAssigneeResolver Resolver(IHostUserBatchSelectionDirectory hosts, IIdentityRoleMemberDirectory roles) =>
         new(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
-    private static IWorkflowRoleMemberDirectory EmptyRole(Guid role)
+    private static IIdentityRoleMemberDirectory EmptyRole(Guid role)
     {
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [role] = Array.Empty<Guid>() }); return roles;
     }
     private static IHostUserBatchSelectionDirectory Hosts(params Guid[] active)

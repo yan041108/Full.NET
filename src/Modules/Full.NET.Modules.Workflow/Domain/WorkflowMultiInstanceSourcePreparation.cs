@@ -4,7 +4,7 @@ using Full.NET.Modules.Identity.Contracts;
 namespace Full.NET.Modules.Workflow.Domain;
 
 /// <summary>调用方必须在Workflow本地事务外准备；目录仅使用当前受信作用域，返回溢出哨兵也必须整体拒绝。</summary>
-internal sealed class WorkflowMultiInstanceSourcePreparation(IWorkflowRoleMemberDirectory roles)
+internal sealed class WorkflowMultiInstanceSourcePreparation(IIdentityRoleMemberDirectory roles)
 {
     public async Task<WorkflowMultiInstancePreparedSource?> PrepareAsync(WorkflowMultiInstancePolicy policy,
         IReadOnlyDictionary<string, JsonElement> input, CancellationToken token)

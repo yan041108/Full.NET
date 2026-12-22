@@ -3,7 +3,6 @@ using Full.NET.Data.Dapper;
 using Full.NET.Modules.Identity.Domain;
 using Full.NET.Modules.Identity.Features.ManageHostMenus;
 using Full.NET.Modules.Identity.Features.ManageTenantMembers;
-using Full.NET.Modules.Identity.Seeding;
 using global::Dapper;
 
 namespace Full.NET.Modules.Identity.Persistence;
@@ -18,8 +17,6 @@ internal sealed partial class IdentityDapperAotMaterializerContributor
         registrar.Register<TenantMemberRecord>(ReadTenantMemberRecord);
         registrar.Register<HostNavigationCatalogSyncService.HostMenuSyncRow>(ReadHostMenuSyncRow);
         registrar.Register<HostNavigationCatalogSyncService.HostMenuRouteNameRow>(ReadHostMenuRouteNameRow);
-        registrar.Register<BootstrapAdminTenantMembershipSeedContributor.ActiveTenantSeedRow>(reader =>
-            new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
         // OIDC 显式开启时，迁移贡献者仍只通过静态 Store 读取签名材料、应用与 Scope。
         registrar.Register<IdentityOidcApplicationRow>(ReadIdentityOidcApplicationRow);
         registrar.Register<IdentityOidcScopeRow>(ReadIdentityOidcScopeRow);

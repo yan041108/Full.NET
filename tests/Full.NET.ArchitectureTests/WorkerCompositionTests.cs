@@ -9,6 +9,15 @@ public sealed class WorkerCompositionTests
         "src/Hosts/Full.NET.Host.Worker/Program.cs".Replace('/', Path.DirectorySeparatorChar));
 
     [TestMethod]
+    public void Worker_program_validates_the_service_provider_on_build()
+    {
+        var source = File.ReadAllText(WorkerProgramPath);
+        StringAssert.Contains(source, "options.ValidateOnBuild = true");
+        StringAssert.Contains(source, "options.ValidateScopes = true");
+        Assert.IsFalse(source.Contains("ValidateOnBuild = false", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void Worker_program_registers_legacy_outbox_processors_in_hybrid_kafka_mode()
     {
         // HybridKafka 模式必须同时注册 OutboxProcessor 与 OutboxRetentionProcessor，

@@ -1,7 +1,7 @@
 // 权限快照读取 Port；供授权中间件在请求初态加载精确权限集。
 namespace Full.NET.Modules.Identity.Authorization;
 
-/// <summary>读取用户在某作用域下的权限快照；供授权管线缓存与失效，不写入权限。</summary>
+/// <summary>读取用户在某作用域下的权限快照；同一 HTTP 请求内可复用权威结果，不跨请求缓存，不写入权限。</summary>
 internal interface IPermissionSnapshotReader
 {
     Task<PermissionSnapshot> ReadAsync(

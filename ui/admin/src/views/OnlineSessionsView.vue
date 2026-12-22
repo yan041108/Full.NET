@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { ElButton, ElCard, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn } from 'element-plus';
 import type { FullNetProblemDetails, HostOnlineSession } from '@fullnet/client-contracts';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
 import ArtTableHeader from '../framework/art-design/components/ArtTableHeader.vue';
-import {
-  useArtClientPagination,
-  useArtCrudTableLayout
-} from '../framework/art-design/composables/useArtCrudTableLayout';
+import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
 import PermissionGate from '../components/PermissionGate.vue';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
@@ -29,6 +26,9 @@ const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ username: '' });
+const page = ref(1);
+const pageSize = ref(20);
+const total = ref(0);
 
 const {
   tableMainRef,
@@ -38,22 +38,8 @@ const {
   tableBorder,
   tableHeaderBackground,
   tableHeaderCellStyle,
-  updateTableHeight,
-  watchLoading
-} = useArtCrudTableLayout();
-
-const filteredItems = computed(() => {
-  const keyword = appliedFilters.value.username.trim().toLowerCase();
-  if (!keyword) {
-    return items.value;
-  }
-  return items.value.filter(item =>
-    item.username.toLowerCase().includes(keyword)
-    || item.displayName.toLowerCase().includes(keyword)
-  );
-});
-
-const { page, pageSize, total, pagedItems, resetPage } = useArtClientPagination(filteredItems);
+  syncTableLayout
+} = useArtPagedTableInCard(loading);
 
 const sessionPolicyHint = computed(() => {
   if (loginPolicy.value === 1) {
@@ -73,9 +59,10 @@ const searchItems = computed<ArtSearchBarItem[]>(() => [
   }
 ]);
 
-watchLoading(loading);
+watch([page, pageSize], () => void load(), { flush: 'post' });
 
 onMounted(() => {
+  void loadPolicy();
   void load();
 });
 
@@ -83,32 +70,53 @@ function rowIndex(index: number): number {
   return (page.value - 1) * pageSize.value + index + 1;
 }
 
+async function loadPolicy(): Promise<void> {
+  try {
+    const policy = await getHostSessionPolicy();
+    loginPolicy.value = policy.loginPolicy;
+  } catch (error: unknown) {
+    problem.value = toProblem(error);
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   problem.value = undefined;
   try {
-    const [pageResult, policy] = await Promise.all([
-      listHostOnlineSessions(),
-      getHostSessionPolicy()
-    ]);
+    const pageResult = await listHostOnlineSessions(
+      page.value,
+      pageSize.value,
+      appliedFilters.value.username
+    );
     items.value = pageResult.items;
-    loginPolicy.value = policy.loginPolicy;
-    await nextTick(updateTableHeight);
+    total.value = pageResult.total;
   } catch (error: unknown) {
     problem.value = toProblem(error);
   } finally {
     loading.value = false;
+    void syncTableLayout();
   }
 }
 
 function handleSearch(params: Record<string, string | undefined>): void {
   appliedFilters.value = { username: params.username ?? '' };
-  resetPage();
+  if (page.value === 1) void load();
+  else page.value = 1;
 }
 
 function resetSearch(): void {
   appliedFilters.value = { username: '' };
-  resetPage();
+  if (page.value === 1) void load();
+  else page.value = 1;
+}
+
+function setPage(value: number): void {
+  page.value = value;
+}
+
+function setPageSize(value: number): void {
+  page.value = 1;
+  pageSize.value = value;
 }
 
 async function revokeAll(item: HostOnlineSession): Promise<void> {
@@ -213,10 +221,10 @@ function toProblem(
           @refresh="load"
         />
 
-        <div class="art-table" :class="{ 'is-empty': pagedItems.length === 0 }">
+        <div class="art-table" :class="{ 'is-empty': items.length === 0 }">
           <el-table
             v-loading="loading"
-            :data="pagedItems"
+            :data="items"
             :height="tableHeight"
             :size="tableSize"
             :stripe="tableZebra"
@@ -275,16 +283,17 @@ function toProblem(
             <template #empty>{{ t('onlineSessions.emptyDirectory') }}</template>
           </el-table>
 
-          <div class="art-table__pagination center custom-pagination">
-            <el-pagination
-              v-model:current-page="page"
-              v-model:page-size="pageSize"
-              :total="total"
-              background
-              layout="total, sizes, prev, pager, next, jumper"
-              :page-sizes="[10, 20, 50, 100]"
-            />
-          </div>
+        <el-pagination
+          class="art-table-pagination"
+          :current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :page-sizes="[10, 20, 50, 100]"
+          @current-change="setPage"
+          @size-change="setPageSize"
+        />
         </div>
       </div>
     </el-card>

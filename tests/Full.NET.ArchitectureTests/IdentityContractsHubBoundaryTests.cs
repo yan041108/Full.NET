@@ -32,6 +32,7 @@ public sealed class IdentityContractsHubBoundaryTests
         "SerialNumbers",
         "CodeGeneration",
         "Observability",
+        "Workflow",
     ];
 
     private static readonly string[] AllowedOwnerDomainPrefixExceptions =

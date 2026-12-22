@@ -1,0 +1,105 @@
+{
+  "capturedAtUtc": "2026-12-22T01:14:19.589Z",
+  "finishedAtUtc": "2026-12-22T01:26:25.574Z",
+  "head": "e550de67212e050adc3fda762e80aef8436e7c18",
+  "workspace": "dirty working tree on main",
+  "snapshot": "arch-perf-continue-batch4-20261222",
+  "hardware": {
+    "os": "Windows 10.0.19045",
+    "cpu": "Intel Core i7-12700H, 20 logical processors",
+    "physicalRamGiB": 63.75
+  },
+  "topology": {
+    "api": "single Release JIT Host.Api on Windows, http://127.0.0.1:18080",
+    "database": "fullnet-it-mssql mapped port 64531, isolated measurement database dropped after the run",
+    "generator": "k6 v2.2.0 on the same host",
+    "observability": "otel collector contrib 0.163.1 remote-write to Prometheus, metric export interval 500 ms",
+    "redis": "API ran with empty Cache/Realtime Redis connection strings",
+    "sharedHost": true
+  },
+  "fixture": {
+    "rateLimitPerMinute": 1000000,
+    "accessTokenMinutes": 60,
+    "accountCount": 1,
+    "closedVus": 2000,
+    "deliveryCutoverEnabled": false
+  },
+  "apiInstance": "01a29b51-df8c-795e-9932-6cb5e9a47cfa",
+  "prometheusProbeStatus": 200,
+  "result": "LoadBudgetFailed",
+  "capacityStatus": "Capacity-not-verified",
+  "k6": {
+    "exitCode": 99,
+    "durationMs": 602417,
+    "httpReqs": {
+      "count": 2304884,
+      "rate": 3839.7913600854745
+    },
+    "httpReqFailed": {
+      "passes": 1274317,
+      "fails": 1030567,
+      "rate": 0.552876847598404
+    },
+    "httpReqDuration": {
+      "avg": 166.17645969675678,
+      "p(50)": 0,
+      "p(95)": 491.7767050000001,
+      "p(99)": 670.235351
+    },
+    "fullnetHttpErrorRate": {
+      "rate": 0.552876847598404,
+      "passes": 1274317,
+      "fails": 1030567
+    },
+    "checks": {
+      "rate": 0.4471231524015959,
+      "passes": 1030567,
+      "fails": 1274317
+    },
+    "vusMax": {
+      "value": 2000,
+      "min": 2000,
+      "max": 2000
+    },
+    "thresholds": {
+      "http_req_failed": {
+        "rate<0.01": {
+          "ok": false
+        }
+      },
+      "http_req_duration": {
+        "p(50)<200": {
+          "ok": true
+        },
+        "p(95)<500": {
+          "ok": true
+        },
+        "p(99)<1000": {
+          "ok": true
+        }
+      },
+      "fullnet_http_error_rate": {
+        "rate<0.01": {
+          "ok": false
+        }
+      }
+    }
+  },
+  "k6Warnings": {
+    "requestFailed": 1274317,
+    "connectionRefused": 1272777,
+    "first": "2026-12-22T09:16:23+08:00",
+    "last": "2026-12-22T09:26:23+08:00"
+  },
+  "inFlight": {
+    "collected": false,
+    "reason": "k6 thresholds failed, so the combined runner did not query the steady-window Prometheus samples"
+  },
+  "rawEvidence": "%TEMP%/fullnet-2k-sql-closed-IHBS1P/evidence.json",
+  "notes": [
+    "This is a local isolated SQL Server closed-loop 2K entry attempt, not a capacity certification.",
+    "VU count is not actual in-flight.",
+    "The isolated API raised the per-principal rate limit so 429s would not dominate the sample.",
+    "MySQL, open-loop, 5K, 10K and Soak were not run after this failed entry gate."
+  ]
+}

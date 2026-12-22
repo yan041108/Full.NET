@@ -13,6 +13,7 @@ using Full.NET.Modules.Reporting.Features.ManageExportTasks;
 using Full.NET.Modules.Reporting.Persistence;
 using Full.NET.Modules.Reporting.Serialization;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 namespace Full.NET.UnitTests.Reporting;
 
@@ -40,7 +41,7 @@ public sealed class ReportingExportColumnAuthorityTests
             ActorPermissionCodesJson = ReportingExportTaskMapper.SerializePermissionCodes(permissions) };
         var validSession = new ValidSession(); var queries = new RejectQueries();
         var options = Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer });
-        var catalog = new ReportingExecutionCatalog(queries, new ReportingDefinitionQueryService(queries, options), current, options);
+        var catalog = new ReportingExecutionCatalog(queries, new ReportingDefinitionQueryService(queries, Substitute.For<IMultiResultQueryExecutor>(), options), current, options);
         var sessions = new BackgroundSessionAuthorization(validSession, new CurrentPermissions());
         var denied = await new ReportingExportTaskAuthority(sessions, catalog, current).ValidateAsync(task, default);
         Assert.AreEqual(ReportingErrorCodes.ExportAuthorityDenied, denied?.Code); Assert.AreEqual(1, validSession.Calls);

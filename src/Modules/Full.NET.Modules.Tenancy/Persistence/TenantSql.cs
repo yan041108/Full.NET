@@ -83,6 +83,17 @@ internal static class TenantSql
         """,
         SqlDataScope.Global);
 
+    /// <summary>Migrator 种子在可信 Host 上下文枚举活动租户，不复用后台切换目录的排序。</summary>
+    public static readonly SqlStatement ListActiveForIdentitySeed = new(
+        "tenancy.list_active_tenants_for_identity_seed",
+        """
+        SELECT Id, Identifier, Name
+        FROM fn_tenancy_tenant
+        WHERE IsActive = 1
+        ORDER BY Identifier, Id
+        """,
+        SqlDataScope.Global);
+
     /// <summary>安全关键批量准入只读取显式Id，不复用后台可用租户全目录。</summary>
     public static readonly SqlStatement FindActiveByIds = new("tenancy.find_active_by_explicit_ids", """
         SELECT Id, Identifier, Name, Domain, IsActive, Version, DefaultLocale

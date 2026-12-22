@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const profilesDir = path.join(root, 'profiles');
-const required = ['2k.json', '5k.json', '10k.json', 'soak.json'];
-const order = ['2k', '5k', '10k', 'soak'];
+const required = ['2k.json', 'soak.json'];
+const order = ['2k', 'soak'];
 const errors = [];
 
 for (const file of required) {
@@ -24,7 +24,7 @@ for (const file of required) {
     errors.push(`${file}: unexecuted profiles must retain Capacity-not-verified; local acceptance requires actual run evidence`);
   }
   if (!Array.isArray(profile.executionOrderGate) || profile.executionOrderGate.join(',') !== order.join(',')) {
-    errors.push(`${file}: executionOrderGate must be 2k->5k->10k->soak`);
+    errors.push(`${file}: executionOrderGate must be 2k->soak`);
   }
   if (!profile.closedLoop || !profile.openLoop) {
     errors.push(`${file}: both closed_loop and open_loop models are required`);
@@ -32,8 +32,11 @@ for (const file of required) {
   if (!profile.providers?.includes('SqlServer') || !profile.providers?.includes('MySql')) {
     errors.push(`${file}: SqlServer and MySql must both be listed for separate certification`);
   }
-  if (profile.name === '10k' && profile.targetInFlight !== 10000) {
-    errors.push('10k.json: targetInFlight must be 10000');
+  if (profile.name === '2k' && profile.targetInFlight !== 2000) {
+    errors.push('2k.json: targetInFlight must be 2000');
+  }
+  if (profile.name === 'soak' && profile.targetInFlight !== 2000) {
+    errors.push('soak.json: targetInFlight must be 2000');
   }
   for (const scenario of profile.scenariosRequired ?? []) {
     const scenarioPath = path.join(root, 'k6', 'scenarios', `${scenario}.js`);
@@ -43,9 +46,15 @@ for (const file of required) {
   }
 }
 
+for (const retired of ['5k.json', '10k.json']) {
+  if (fs.existsSync(path.join(profilesDir, retired))) {
+    errors.push(`${retired}: retired after the 2000 in-flight design target; remove the profile`);
+  }
+}
+
 if (errors.length > 0) {
   console.error(errors.join('\n'));
   process.exit(1);
 }
 
-console.log('Load profiles validated: closed/open loop present; VU!=in-flight; order gate 2k->5k->10k->soak.');
+console.log('Load profiles validated: closed/open loop present; VU!=in-flight; order gate 2k->soak.');

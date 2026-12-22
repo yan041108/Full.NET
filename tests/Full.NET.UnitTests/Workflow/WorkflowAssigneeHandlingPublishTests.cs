@@ -21,7 +21,7 @@ public sealed class WorkflowAssigneeHandlingPublishTests
         IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> members = active ? new Dictionary<Guid, IReadOnlyList<Guid>> { [id] = [] } : new Dictionary<Guid, IReadOnlyList<Guid>>();
         organization.FindActivePositionMemberUserIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>()).Returns(members);
         organization.FindActiveUnitMemberUserIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>()).Returns(members);
-        var validator = new WorkflowAssigneePublishValidator(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), organization);
+        var validator = new WorkflowAssigneePublishValidator(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), organization);
         var source = new WorkflowAssigneeSource(kind, [], [], kind == "organization_unit_members" ? id : null, null,
             kind == "position_members" ? [id] : null);
         var policy = new WorkflowAssigneePolicy([source], new(new("suspend", []), new("keep", [])));
@@ -36,9 +36,9 @@ public sealed class WorkflowAssigneeHandlingPublishTests
     [DataRow(true, false, false)]
     public async Task Empty_role_requires_an_active_source_and_explicit_empty_handling(bool active, bool handled, bool expected)
     {
-        var id = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var id = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveRolesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
-            .Returns(active ? new Dictionary<Guid, WorkflowRoleDirectoryEntry> { [id] = new(id, "empty", "Empty") } : []);
+            .Returns(active ? new Dictionary<Guid, IdentityRoleDirectoryEntry> { [id] = new(id, "empty", "Empty") } : []);
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 1, Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [id] = [] });
         var validator = new WorkflowAssigneePublishValidator(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(),
@@ -50,9 +50,9 @@ public sealed class WorkflowAssigneeHandlingPublishTests
     [TestMethod]
     public async Task An_empty_fallback_can_be_tried_but_a_missing_later_fallback_is_not_hidden()
     {
-        var main = Guid.CreateVersion7(); var empty = Guid.CreateVersion7(); var missing = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var main = Guid.CreateVersion7(); var empty = Guid.CreateVersion7(); var missing = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveRolesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(call =>
-            call.ArgAt<IReadOnlyCollection<Guid>>(0).Where(id => id != missing).ToDictionary(id => id, id => new WorkflowRoleDirectoryEntry(id, "role", "Role")));
+            call.ArgAt<IReadOnlyCollection<Guid>>(0).Where(id => id != missing).ToDictionary(id => id, id => new IdentityRoleDirectoryEntry(id, "role", "Role")));
         var member = Guid.CreateVersion7();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 1, Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [main] = [member] });

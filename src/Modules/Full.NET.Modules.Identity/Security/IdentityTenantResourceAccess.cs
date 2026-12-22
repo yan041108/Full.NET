@@ -1,14 +1,20 @@
 using System.Security.Claims;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Persistence;
 
 namespace Full.NET.Modules.Identity.Security;
 
 /// <summary>租户业务授权实时核对统一账号准入；成员退出不撤销其全局账号或其他租户会话。</summary>
-internal sealed class IdentityTenantResourceAccess(IQueryExecutor queries, ICurrentTenant tenant)
+internal sealed class IdentityTenantResourceAccess(
+    IQueryExecutor queries,
+    ICurrentTenant tenant,
+    HttpRequestAuthorityMemo? requestMemo = null)
 {
+    private static readonly object TenantAccessMemoKeyPrefix = new();
+
     private static readonly SqlStatement FindAccess = new("identity.tenant_resource.find_access", """
         SELECT 1 FROM fn_identity_user AS actor
         WHERE actor.Id = @UserId AND actor.IsActive = 1 AND actor.ScopeKey = 'host' AND actor.TenantId IS NULL
@@ -45,7 +51,7 @@ internal sealed class IdentityTenantResourceAccess(IQueryExecutor queries, ICurr
         // 本人 Removed 回执与上下文切换保留；切换目的地仍由上下文服务独立核对准入。
         if (permissions.All(code => code is IdentityTenantMembershipPermissions.LeaveSelf or "tenancy.tenants.switch")) return true;
 
-        // 每次授权只查一个可信租户的标量事实，不缓存撤权结果，也不枚举账号的全部成员关系。
+        // 每次授权只查一个可信租户的标量事实；同一 HTTP 请求内可复用该结果，跨请求仍回源，也不枚举账号的全部成员关系。
         return await IsActorAllowedAsync(userId, actorScope, tenantId, cancellationToken).ConfigureAwait(false);
     }
 
@@ -58,7 +64,15 @@ internal sealed class IdentityTenantResourceAccess(IQueryExecutor queries, ICurr
         if (tenantId is not { } id) return actorScope == "host";
         if (actorScope == $"tenant:{id:N}") return true;
         if (actorScope != "host") return false;
-        return await queries.QuerySingleOrDefaultAsync<int>(FindAccess,
+        var memoKey = (TenantAccessMemoKeyPrefix, userId, id);
+        if (requestMemo?.TryGetValue(memoKey, out bool cached) == true)
+        {
+            return cached;
+        }
+
+        var allowed = await queries.QuerySingleOrDefaultAsync<int>(FindAccess,
             IdentitySqlParameters.Create(("UserId", userId), ("TenantId", id)), cancellationToken).ConfigureAwait(false) == 1;
+        requestMemo?.SetValue(memoKey, allowed);
+        return allowed;
     }
 }

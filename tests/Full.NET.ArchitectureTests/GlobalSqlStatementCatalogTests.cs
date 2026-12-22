@@ -176,7 +176,7 @@ public sealed class GlobalSqlStatementCatalogTests
         var declarations = ReadSqlStatements(root, type).Where(item => item.Statement.Scope == SqlDataScope.Global).ToArray();
         var document = JsonSerializer.Deserialize<GlobalSqlCatalogDocument>(File.ReadAllText(Path.Combine(root, "contracts", "architecture", "global-sql-statements.json")), JsonOptions)!;
         var entries = document.Entries!.Where(item => item.File == file).ToArray();
-        Assert.HasCount(21, declarations); Assert.HasCount(21, entries);
+        Assert.HasCount(22, declarations); Assert.HasCount(22, entries);
         var violations = Analyze(declarations, entries).ToArray();
         Assert.HasCount(0, violations, string.Join(Environment.NewLine, violations));
     }
@@ -201,7 +201,8 @@ public sealed class GlobalSqlStatementCatalogTests
     [TestMethod]
     [DataRow("Workflow", "WorkflowCollaborationListSql", "", 3)]
     [DataRow("Workflow", "WorkflowSql", "filtered", 12)]
-    [DataRow("Workflow", "WorkflowClaimSql", "mine", 4)]
+    [DataRow("Workflow", "WorkflowSql", "with_count", 6)]
+    [DataRow("Workflow", "WorkflowClaimSql", "mine", 6)]
     [DataRow("Workflow", "WorkflowRecoverySql", "for_scope", 4)]
     [DataRow("Tenancy", "TenantSql", "find_active_by_explicit_ids", 1)]
     public void Collaboration_pagination_and_tenant_batch_sql_is_exactly_cataloged(string module, string name, string part, int count)

@@ -1,5 +1,6 @@
 // Identity 授权相关 DI 扩展；策略、Handler 与权限目录组合。
 using System.Diagnostics.CodeAnalysis;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Authorization;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.DataScope;
@@ -32,6 +33,9 @@ internal static class IdentityAuthorizationServiceCollectionExtensions
             provider.GetServices<IAuthorizationCatalogContributor>()));
         services.TryAddSingleton<PermissionClaimEvaluator>();
         services.TryAddSingleton<IIdentityPermissionEvaluator>(provider => provider.GetRequiredService<PermissionClaimEvaluator>());
+        // 授权快照与租户准入只在同一 HTTP 请求内复用；无请求上下文时 memo 不保存结果。
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<HttpRequestAuthorityMemo>();
         services.TryAddScoped<IPermissionSnapshotReader, PermissionSnapshotReader>();
         services.TryAddScoped<IdentityTenantResourceAccess>();
         services.TryAddScoped<IIdentityTenantContextAccess, IdentityTenantContextAccessReader>();

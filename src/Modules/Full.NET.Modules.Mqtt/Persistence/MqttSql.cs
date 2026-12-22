@@ -98,6 +98,20 @@ internal static class MqttSql
             """,
             SqlDataScope.HostOnly);
 
+    /// <summary>同一往返返回 MQTT 消息总数与当前页。</summary>
+    public static readonly SqlStatement PageMessagesSqlServer =
+        new(
+            "mqtt.page_messages.sql_server",
+            CountMessagesSqlServer.Text.TrimEnd() + ";\n" + ListMessagesSqlServer.Text,
+            SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回 MQTT 消息总数与当前页。</summary>
+    public static readonly SqlStatement PageMessagesMySql =
+        new(
+            "mqtt.page_messages.mysql",
+            CountMessagesMySql.Text.TrimEnd() + ";\n" + ListMessagesMySql.Text,
+            SqlDataScope.HostOnly);
+
     public static readonly SqlStatement FindMessageById =
         new(
             "mqtt.find_message_by_id",

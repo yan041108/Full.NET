@@ -2,8 +2,8 @@ using Full.NET.Abstractions.Results;
 
 namespace Full.NET.Modules.Identity.Contracts;
 
-/// <summary>为 Workflow 提供可信作用域内活动角色与成员批量解析的最小只读目录。</summary>
-public interface IWorkflowRoleMemberDirectory
+/// <summary>Identity 拥有的活动角色与成员批量解析目录，供 Workflow 在可信作用域内读取办理人候选。</summary>
+public interface IIdentityRoleMemberDirectory
 {
     /// <summary>批量核对已选用户和角色的活动交集，避免截断角色名册或逐人查询。</summary>
     /// <param name="roleIds">同一启动计划的角色并集，最多 320 个。</param>
@@ -18,7 +18,7 @@ public interface IWorkflowRoleMemberDirectory
     /// <param name="pageSize">单页最多一百个用户。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>当前可信作用域内去重后的角色成员分页。</returns>
-    Task<PagedResult<WorkflowRoleUserDirectoryEntry>> ListActiveMembersOfRolesAsync(IReadOnlyCollection<Guid> roleIds,
+    Task<PagedResult<IdentityRoleUserDirectoryEntry>> ListActiveMembersOfRolesAsync(IReadOnlyCollection<Guid> roleIds,
         int page, int pageSize, CancellationToken cancellationToken = default);
     /// <summary>按指定用户检查其是否仍属于任一活动角色，不扫描或截断完整角色名册。</summary>
     /// <param name="userId">来自已授权资源的实际用户标识。</param>
@@ -31,7 +31,7 @@ public interface IWorkflowRoleMemberDirectory
     /// <param name="pageSize">受控单页数量。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>活动角色候选分页结果。</returns>
-    Task<PagedResult<WorkflowRoleDirectoryEntry>> ListActiveRolesAsync(
+    Task<PagedResult<IdentityRoleDirectoryEntry>> ListActiveRolesAsync(
         int page,
         int pageSize,
         CancellationToken cancellationToken = default);
@@ -40,7 +40,7 @@ public interface IWorkflowRoleMemberDirectory
     /// <param name="roleIds">待校验的角色标识集合。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>有效角色的目录项；无效或跨作用域角色不会进入结果。</returns>
-    Task<IReadOnlyDictionary<Guid, WorkflowRoleDirectoryEntry>> FindActiveRolesAsync(
+    Task<IReadOnlyDictionary<Guid, IdentityRoleDirectoryEntry>> FindActiveRolesAsync(
         IReadOnlyCollection<Guid> roleIds,
         CancellationToken cancellationToken = default);
 
@@ -55,11 +55,11 @@ public interface IWorkflowRoleMemberDirectory
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Workflow 设计器与发布校验使用的最小角色投影。</summary>
+/// <summary>活动角色的最小目录投影，供跨模块办理人配置读取。</summary>
 /// <param name="Id">稳定角色标识。</param>
 /// <param name="Code">稳定角色编码。</param>
 /// <param name="Name">角色显示名称。</param>
-public sealed record WorkflowRoleDirectoryEntry(
+public sealed record IdentityRoleDirectoryEntry(
     Guid Id,
     string Code,
     string Name);
@@ -68,4 +68,4 @@ public sealed record WorkflowRoleDirectoryEntry(
 /// <param name="Id">稳定用户标识。</param>
 /// <param name="Username">用户名。</param>
 /// <param name="DisplayName">显示名称。</param>
-public sealed record WorkflowRoleUserDirectoryEntry(Guid Id, string Username, string DisplayName);
+public sealed record IdentityRoleUserDirectoryEntry(Guid Id, string Username, string DisplayName);

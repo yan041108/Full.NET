@@ -21,6 +21,7 @@ internal sealed class BootstrapAdminTenantMembershipSeedContributor(
     ICurrentTenantContextWriter currentTenant,
     IClock clock,
     IIdGenerator idGenerator,
+    IIdentityActiveTenantDirectory activeTenants,
     IOptions<IdentityOptions> options) : IDataSeedContributor
 {
     private const string HostScope = "host";
@@ -71,9 +72,7 @@ internal sealed class BootstrapAdminTenantMembershipSeedContributor(
                 return new SeedContributionResult(0, 0, 1, "seeding.data.skipped");
             }
 
-            var tenants = await queryExecutor.QueryAsync<ActiveTenantSeedRow>(
-                    IdentityBaselineSeedSql.ListActiveTenants,
-                    cancellationToken: cancellationToken)
+            var tenants = await activeTenants.ListActiveTenantsAsync(cancellationToken)
                 .ConfigureAwait(false);
 
             var created = 0;
@@ -173,6 +172,4 @@ internal sealed class BootstrapAdminTenantMembershipSeedContributor(
 
         currentTenant.Clear();
     }
-
-    internal sealed record ActiveTenantSeedRow(Guid Id, string Identifier, string Name);
 }

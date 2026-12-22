@@ -56,7 +56,7 @@ Identity 是 Full.NET 的**安全底座模块**，是依赖图根模块（`Depen
 | `fn_identity_oauth_authorization_state` | OAuth 授权状态 | State, ProviderKey, ReturnUrl, ExpiresAtUtc |
 | `fn_identity_ldap_connection` | LDAP 连接 | ConnectionKey, Host, Port, BindDn, CredentialProtected |
 | `fn_identity_signature_nonce` | 签名 Nonce | Nonce, Timestamp, ConsumedAtUtc |
-| `fn_identity_workflow_role_member` | 工作流角色成员投影 | RoleCode, UserId（供 Workflow 通过 `IWorkflowRoleMemberDirectory` 读取） |
+| `fn_identity_workflow_role_member` | 工作流角色成员投影 | RoleCode, UserId（供 Workflow 通过 `IIdentityRoleMemberDirectory` 读取） |
 | `fn_identity_host_user_directory` | Host 用户目录投影 | UserId, Username, DisplayName（供跨模块 Port 读取） |
 | `fn_identity_host_tenant_user_directory` | Host 租户用户目录投影 | UserId, TenantId, Username |
 

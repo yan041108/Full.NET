@@ -8,7 +8,7 @@ namespace Full.NET.Modules.Workflow.Features.ManageDefinitions;
 /// <param name="roleMemberDirectory">活动角色批量目录。</param>
 internal sealed class WorkflowRoleCandidateQueryService(
     ICurrentTenant currentTenant,
-    IWorkflowRoleMemberDirectory roleMemberDirectory)
+    IIdentityRoleMemberDirectory roleMemberDirectory)
 {
     /// <summary>分页读取与当前工作流管理作用域一致的角色候选。</summary>
     /// <param name="page">从 1 开始的页码。</param>

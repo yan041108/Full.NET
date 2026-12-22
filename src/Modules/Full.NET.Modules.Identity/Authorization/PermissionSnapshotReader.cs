@@ -1,4 +1,5 @@
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Persistence;
 
@@ -6,8 +7,11 @@ namespace Full.NET.Modules.Identity.Authorization;
 
 internal sealed class PermissionSnapshotReader(
     IQueryExecutor queryExecutor,
-    AuthorizationCatalog catalog) : IPermissionSnapshotReader
+    AuthorizationCatalog catalog,
+    HttpRequestAuthorityMemo? requestMemo = null) : IPermissionSnapshotReader
 {
+    private static readonly object PermissionMemoKeyPrefix = new();
+
     /// <summary>
     /// 读取用户在指定身份作用域内的有效权限，并按授权目录过滤未知权限码。
     /// </summary>
@@ -22,6 +26,12 @@ internal sealed class PermissionSnapshotReader(
         Guid? tenantId,
         CancellationToken cancellationToken = default)
     {
+        var memoKey = (PermissionMemoKeyPrefix, userId, scopeKey, tenantId);
+        if (requestMemo?.TryGetValue(memoKey, out PermissionSnapshot cached) == true)
+        {
+            return cached;
+        }
+
         var authorizationParameters = IdentitySqlParameters.Create(
             ("UserId", userId),
             ("ScopeKey", scopeKey),
@@ -68,11 +78,13 @@ internal sealed class PermissionSnapshotReader(
             permissions = permissions.Concat(new[] { "identity.navigation.read", "tenancy.tenants.read", "tenancy.tenants.switch",
                 IdentitySelfTenantRegistrationPermissions.Read, IdentitySelfTenantRegistrationPermissions.Continue }.Where(knownCodes.Contains));
 
-        return new PermissionSnapshot(
+        var snapshot = new PermissionSnapshot(
             permissions
             .Distinct(StringComparer.Ordinal)
             .OrderBy(code => code, StringComparer.Ordinal)
             .ToArray(),
             isSuperAdministrator);
+        requestMemo?.SetValue(memoKey, snapshot);
+        return snapshot;
     }
 }

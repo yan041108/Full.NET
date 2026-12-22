@@ -27,6 +27,8 @@ export interface InboxMessageListQuery {
   archived?: boolean;
   producerKey?: string;
   sceneKey?: string;
+  fromUtc?: string;
+  toUtc?: string;
 }
 
 function buildListQuery(query: InboxMessageListQuery): string {
@@ -42,6 +44,8 @@ function buildListQuery(query: InboxMessageListQuery): string {
   if (query.archived) params.set('archived', 'true');
   if (query.producerKey?.trim()) params.set('producerKey', query.producerKey.trim());
   if (query.sceneKey?.trim()) params.set('sceneKey', query.sceneKey.trim());
+  if (query.fromUtc?.trim()) params.set('fromUtc', query.fromUtc.trim());
+  if (query.toUtc?.trim()) params.set('toUtc', query.toUtc.trim());
   return params.toString();
 }
 
@@ -73,7 +77,7 @@ export async function listInboxMessages(
 
 /** 分页查询当前用户已发送站内信列表。 */
 export async function listSentInboxMessages(
-  query: Pick<InboxMessageListQuery, 'page' | 'pageSize' | 'title'> = {},
+  query: Pick<InboxMessageListQuery, 'page' | 'pageSize' | 'title' | 'fromUtc' | 'toUtc'> = {},
   signal?: AbortSignal
 ): Promise<SentInboxMessagePage> {
   const params = new URLSearchParams();
@@ -81,6 +85,12 @@ export async function listSentInboxMessages(
   params.set('pageSize', String(query.pageSize ?? 20));
   if (query.title?.trim()) {
     params.set('title', query.title.trim());
+  }
+  if (query.fromUtc?.trim()) {
+    params.set('fromUtc', query.fromUtc.trim());
+  }
+  if (query.toUtc?.trim()) {
+    params.set('toUtc', query.toUtc.trim());
   }
 
   const value = await request<unknown>(

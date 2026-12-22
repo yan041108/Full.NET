@@ -40,6 +40,8 @@ internal static class Endpoint
             Guid? tenantId,
             string? tradeStateKey,
             string? outTradeNoContains,
+            DateTimeOffset? fromUtc,
+            DateTimeOffset? toUtc,
             PaymentOrderQueryService queries,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -51,12 +53,15 @@ internal static class Endpoint
                     tenantId,
                     tradeStateKey,
                     outTradeNoContains,
+                    fromUtc,
+                    toUtc,
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
         .WithName("paymentsListOrders")
         .Produces<PagedResult<PaymentOrderListItem>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(PaymentOrderPermissions.Read));

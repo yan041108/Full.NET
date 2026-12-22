@@ -32,4 +32,15 @@ internal sealed class ActiveTenantDirectory(IQueryExecutor queryExecutor)
             cancellationToken).ConfigureAwait(false);
         return (TenantActivityState)state;
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<IdentityActiveTenantDirectoryEntry>> ListActiveTenantsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await queryExecutor.QueryAsync<IdentityActiveTenantDirectoryEntry>(
+                TenantSql.ListActiveForIdentitySeed,
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return rows as IReadOnlyList<IdentityActiveTenantDirectoryEntry> ?? rows.ToArray();
+    }
 }

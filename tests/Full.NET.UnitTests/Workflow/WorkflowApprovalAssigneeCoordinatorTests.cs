@@ -16,7 +16,7 @@ public sealed class WorkflowApprovalAssigneeCoordinatorTests
     [DataRow("vote", "suspend")]
     public async Task Empty_handling_preserves_system_outcome_without_constructing_a_human_activation(string kind, string expected)
     {
-        var role = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var role = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [role] = [] });
         var coordinator = new WorkflowHumanActivityAssigneeCoordinator(new(Substitute.For<IHostUserBatchSelectionDirectory>(),

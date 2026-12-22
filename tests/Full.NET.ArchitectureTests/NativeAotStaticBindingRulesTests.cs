@@ -29,7 +29,11 @@ public sealed class NativeAotStaticBindingRulesTests
     {
         var directory = Path.Combine(ArchitectureRepositoryRoot.Find(), "src", "Modules", $"Full.NET.Modules.{module}");
         var source = File.ReadAllText(Path.Combine(directory, query.Replace('/', Path.DirectorySeparatorChar)));
-        StringAssert.Contains(source, $"QueryAsync<{row}>", "回归必须对应真实可达查询，不能以未使用的类型通过。");
+        // 单结果查询走 QueryAsync；QueryMultiple 同一往返用 ReadAsync 物化当前页，二者都是真实可达路径。
+        Assert.IsTrue(
+            source.Contains($"QueryAsync<{row}>", StringComparison.Ordinal)
+            || source.Contains($"ReadAsync<{row}>", StringComparison.Ordinal),
+            "回归必须对应真实可达查询，不能以未使用的类型通过。");
         var contributor = File.ReadAllText(Path.Combine(directory, "Persistence", $"{module}DapperAotMaterializerContributor.cs"));
         StringAssert.Contains(contributor, $"registrar.Register<{row}>", $"原生管理查询必须静态注册：{module}.{row}");
     }

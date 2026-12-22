@@ -74,4 +74,13 @@ public static class PaymentErrorCodes
 
     /// <summary>订单状态不允许当前操作。</summary>
     public const string OrderStateInvalid = "payments.order.state_invalid";
+
+    /// <summary>订单号 contains 查询缺少完整创建时间窗。</summary>
+    public const string OrderContainsTimeRangeRequired = "payments.order.contains_time_range_required";
+
+    /// <summary>订单查询时间窗起止顺序无效。</summary>
+    public const string OrderTimeRangeInvalid = "payments.order.time_range_invalid";
+
+    /// <summary>订单号 contains 查询时间窗超过允许上限。</summary>
+    public const string OrderContainsTimeRangeExceeded = "payments.order.contains_time_range_exceeded";
 }

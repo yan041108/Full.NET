@@ -8,6 +8,7 @@ using Full.NET.Modules.Tenancy.Features.ManageTenantEntitlements.Persistence;
 using Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions.Persistence;
 using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 using Full.NET.Modules.Tenancy.Seeding;
+using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Features.SubscriptionBilling;
 
 namespace Full.NET.Modules.Tenancy.Persistence;
@@ -23,6 +24,8 @@ internal sealed class TenancyDapperAotMaterializerContributor : IDapperAotMateri
         registrar.Register<LocalTenantSeedSummary>(ReadLocalTenantSeedSummary);
         registrar.Register<TenantEntitlementCatalogRecord>(ReadTenantEntitlementCatalogRecord);
         registrar.Register<TenantEntitlementEnforcementRecord>(ReadTenantEntitlementEnforcementRecord);
+        registrar.Register<IdentityActiveTenantDirectoryEntry>(reader =>
+            new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
     }
 
     public void RegisterMaterializers(DapperAotMaterializerRegistrar registrar)

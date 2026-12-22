@@ -7,6 +7,7 @@ using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Hosting.Api;
 using Full.NET.Hosting.RateLimiting;
+using Full.NET.Hosting.Security;
 using Full.NET.Localization;
 using Full.NET.Messaging.Abstractions;
 using Full.NET.Modules.Files.Contracts;
@@ -126,6 +127,9 @@ public sealed class IdentityModuleRegistrationTests
         Assert.AreEqual(1, services.Count(descriptor => descriptor.ServiceType == typeof(IHttpContextAccessor)));
         Assert.AreEqual(ServiceLifetime.Singleton,
             services.Single(descriptor => descriptor.ServiceType == typeof(IHttpContextAccessor)).Lifetime);
+        Assert.AreEqual(1, services.Count(descriptor => descriptor.ServiceType == typeof(HttpRequestAuthorityMemo)));
+        Assert.AreEqual(ServiceLifetime.Scoped,
+            services.Single(descriptor => descriptor.ServiceType == typeof(HttpRequestAuthorityMemo)).Lifetime);
         if (hostAccessor is not null) Assert.AreSame(hostAccessor, accessor);
     }
 
@@ -410,6 +414,8 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Type<
             IIdentityBootstrapService,
             IdentityBootstrapService>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Self<TenantDefaultRoleInitializer>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Factory<ITenantDefaultRoleInitializer>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<
             IAuthorizationCatalogContributor,
             IdentityAuthorizationContributor>(ServiceLifetime.Singleton),
@@ -597,6 +603,7 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Self<IdentityFeatures.ManageTenantMembers.TenantMembershipManagementService>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityFeatures.ManageTenantOwnership.TenantOwnerAccountGuard>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityFeatures.ManageTenantOwnership.TenantOwnershipService>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Type<ITenantIdentityBootstrap, TenantIdentityBootstrap>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityFeatures.ManageMfaRecoveryCodes.MfaRecoveryCodeService>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityFeatures.ManageTenantMembers.TenantMemberProvisionService>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityFeatures.AcceptTenantInvitation.AcceptTenantInvitationService>(ServiceLifetime.Scoped),
@@ -656,7 +663,7 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Factory<IHostTenantUserSelectionDirectory>(
             ServiceLifetime.Scoped),
         RegistrationExpectation.Type<
-            IWorkflowRoleMemberDirectory,
+            IIdentityRoleMemberDirectory,
             WorkflowRoleMemberDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<IActiveRoleDirectory, Full.NET.Modules.Identity.Roles.ActiveRoleDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<HostNavigationDefinitionLoader>(

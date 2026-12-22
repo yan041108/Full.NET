@@ -540,7 +540,7 @@ DeletedHostFileBlobCleanupRunner（后台 Worker）
 ### 12.5 依赖
 
 - `Files`：表单附件（实现 `IHostFileReferenceClaimProbe`）
-- `Identity`：办理人解析（用户、角色目录）、`IWorkflowRoleMemberDirectory`
+- `Identity`：办理人解析（用户、角色目录）、`IIdentityRoleMemberDirectory`
 - `Notifications`：可靠提醒事件 Port（发布 WorkflowTodo* 事件）
 - `Organization`：组织作用域办理人候选（`WorkflowOrganizationUnitCandidateQueryService`）
 - `Tenancy`：租户上下文与权益读取。权益读取放在本地事务之外
@@ -766,7 +766,7 @@ DeletedHostFileBlobCleanupRunner（后台 Worker）
 
 > 项目：[`src/Modules/Full.NET.Modules.GoView`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.GoView)
 > 稳定模块键：`GoView`
-> 公开契约：[`src/Modules/Full.NET.Modules.GoView.Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.GoView.Contracts)
+> 公开契约：[`src/Modules/Full.NET.Modules.GoView/Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.GoView/Contracts)
 
 ### 17.1 职责
 
@@ -846,7 +846,7 @@ DeletedHostFileBlobCleanupRunner（后台 Worker）
 
 > 项目：[`src/Modules/Full.NET.Modules.K3Cloud`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.K3Cloud)
 > 稳定模块键：`K3Cloud`
-> 公开契约：[`src/Modules/Full.NET.Modules.K3Cloud.Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.K3Cloud.Contracts)
+> 公开契约：[`src/Modules/Full.NET.Modules.K3Cloud/Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.K3Cloud/Contracts)
 
 ### 19.1 职责
 
@@ -962,7 +962,7 @@ DeletedHostFileBlobCleanupRunner（后台 Worker）
 
 > 项目：[`src/Modules/Full.NET.Modules.Ocr`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.Ocr)
 > 稳定模块键：`Ocr`
-> 公开契约：[`src/Modules/Full.NET.Modules.Ocr.Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.Ocr.Contracts)
+> 公开契约：[`src/Modules/Full.NET.Modules.Ocr/Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.Ocr/Contracts)
 
 ### 22.1 职责
 

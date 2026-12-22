@@ -28,7 +28,7 @@ async function exists(relativePath) {
   }
 }
 
-const profiles = ['2k', '5k', '10k', 'soak'];
+const profiles = ['2k', 'soak'];
 const scenarios = [
   'read-heavy',
   'mixed-write',
@@ -87,7 +87,7 @@ test('profiles keep Capacity-not-verified and never equate VU to in-flight', asy
     const profile = JSON.parse(await read(`eng/load/profiles/${name}.json`));
     assert.equal(profile.capacityStatus, 'Capacity-not-verified');
     assert.equal(profile.treatVuAsActualInFlight, false);
-    assert.deepEqual(profile.executionOrderGate, ['2k', '5k', '10k', 'soak']);
+    assert.deepEqual(profile.executionOrderGate, ['2k', 'soak']);
     assert.ok(profile.closedLoop, `${name} missing closedLoop`);
     assert.ok(profile.openLoop, `${name} missing openLoop`);
     assert.ok(profile.providers.includes('SqlServer'));
@@ -97,8 +97,10 @@ test('profiles keep Capacity-not-verified and never equate VU to in-flight', asy
     }
   }
 
-  const tenK = JSON.parse(await read('eng/load/profiles/10k.json'));
-  assert.equal(tenK.targetInFlight, 10000);
+  const twoK = JSON.parse(await read('eng/load/profiles/2k.json'));
+  assert.equal(twoK.targetInFlight, 2000);
+  const soak = JSON.parse(await read('eng/load/profiles/soak.json'));
+  assert.equal(soak.targetInFlight, 2000);
 });
 
 test('metrics and certification template require Incomplete when evidence missing', async () => {
@@ -114,7 +116,7 @@ test('metrics and certification template require Incomplete when evidence missin
   assert.ok(template.includes('Capacity-not-verified'));
   assert.ok(template.includes('Incomplete'));
   assert.ok(template.includes('actual_active_requests'));
-  assert.ok(template.includes('2K → 5K → 10K → Soak') || template.includes('2K -> 5K -> 10K -> Soak'));
+  assert.ok(template.includes('2K → Soak') || template.includes('2K -> Soak'));
 });
 
 test('k6 TestRun supports local Kubernetes and marks unmeasured capacity', async () => {
@@ -144,7 +146,7 @@ test('validate-profiles.mjs exits 0 for current profiles', () => {
   assert.match(result.stdout, /VU!=in-flight/);
 });
 
-test('roadmap retains Capacity-not-verified for 10K certification', async () => {
+test('roadmap retains Capacity-not-verified for 2000 in-flight certification', async () => {
   const roadmap = await read('docs/roadmap/capability-status.md');
   assert.ok(roadmap.includes('Capacity-not-verified'));
   assert.ok(roadmap.includes('eng/load'));

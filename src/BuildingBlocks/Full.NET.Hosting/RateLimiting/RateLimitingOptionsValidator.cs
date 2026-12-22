@@ -13,6 +13,12 @@ internal sealed class RateLimitingOptionsValidator : IValidateOptions<RateLimiti
                 $"{RateLimitingOptions.SectionName}:GlobalApiPermitLimitPerMinute must be zero or greater.");
         }
 
+        if (options.MaxConcurrentInFlightRequests < 0)
+        {
+            return ValidateOptionsResult.Fail(
+                $"{RateLimitingOptions.SectionName}:MaxConcurrentInFlightRequests must be zero or greater.");
+        }
+
         return ValidateOptionsResult.Success;
     }
 }

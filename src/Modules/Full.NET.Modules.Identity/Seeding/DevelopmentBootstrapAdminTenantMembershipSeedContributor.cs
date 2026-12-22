@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Identity.Configuration;
+using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Seeding.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -15,10 +16,11 @@ internal sealed class DevelopmentBootstrapAdminTenantMembershipSeedContributor(
     ICurrentTenantContextWriter currentTenant,
     IClock clock,
     IIdGenerator idGenerator,
+    IIdentityActiveTenantDirectory activeTenants,
     IOptions<IdentityOptions> options) : IDataSeedContributor
 {
     private readonly BootstrapAdminTenantMembershipSeedContributor membership =
-        new(queryExecutor, commandExecutor, currentTenant, clock, idGenerator, options);
+        new(queryExecutor, commandExecutor, currentTenant, clock, idGenerator, activeTenants, options);
 
     public string Name => "identity.development_admin_tenant_membership";
     public int Version => 1;

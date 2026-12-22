@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Oidc;
 using Full.NET.Modules.Identity.Persistence;
@@ -17,9 +18,11 @@ internal sealed class AccessSessionValidator(
     IQueryExecutor queryExecutor,
     IClock clock,
     IdentityOidcAccessSessionValidator oidcSessionValidator,
-    IOptions<IdentityOidcOptions> oidcOptions)
+    IOptions<IdentityOidcOptions> oidcOptions,
+    HttpRequestAuthorityMemo? requestMemo = null)
 {
     private readonly IdentityOidcOptions _oidcOptions = oidcOptions.Value;
+    private static readonly object SessionMemoKeyPrefix = new();
 
     public async Task<bool> IsValidAsync(
         ClaimsPrincipal principal,
@@ -48,6 +51,13 @@ internal sealed class AccessSessionValidator(
                 out var effectiveScope))
         {
             return false;
+        }
+
+        // 同一 HTTP 请求内 JWT 校验与后续会话授权会重复读取同一会话；只复用本请求已完成的权威结果。
+        var memoKey = (SessionMemoKeyPrefix, sessionId, securityStamp, actorScope, effectiveScope);
+        if (requestMemo?.TryGetValue(memoKey, out bool cached) == true)
+        {
+            return cached;
         }
 
         IReadOnlyDictionary<string, object?> parameters =
@@ -80,6 +90,7 @@ internal sealed class AccessSessionValidator(
 
         if (!IsActive(record, userId, securityStamp))
         {
+            requestMemo?.SetValue(memoKey, false);
             return false;
         }
 
@@ -90,14 +101,17 @@ internal sealed class AccessSessionValidator(
         if (!string.Equals(actorScope, record.ScopeKey, StringComparison.Ordinal)
             || !string.Equals(effectiveScope, expectedScope, StringComparison.Ordinal))
         {
+            requestMemo?.SetValue(memoKey, false);
             return false;
         }
 
         var tenantClaim = principal.FindFirstValue(IdentityClaimTypes.TenantId);
-        return effectiveTenantId.HasValue
+        var accepted = effectiveTenantId.HasValue
             ? Guid.TryParse(tenantClaim, out var tokenTenantId)
                 && tokenTenantId == effectiveTenantId.Value
             : string.IsNullOrEmpty(tenantClaim);
+        requestMemo?.SetValue(memoKey, accepted);
+        return accepted;
     }
 
     private bool IsActive(

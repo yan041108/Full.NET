@@ -14,7 +14,7 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed class WorkflowAssigneePublishValidator(
     IHostUserBatchSelectionDirectory hostUserDirectory,
     ITenantMemberBatchSelectionDirectory tenantUserDirectory,
-    IWorkflowRoleMemberDirectory roleMemberDirectory,
+    IIdentityRoleMemberDirectory roleMemberDirectory,
     IWorkflowOrganizationAssigneeDirectory unitLeaderDirectory)
 {
     /// <summary>显式无人策略允许活动空来源；替补逐级检查来源有效性，不要求每一级当前都有成员。</summary>

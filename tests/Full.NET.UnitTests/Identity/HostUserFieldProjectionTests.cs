@@ -237,6 +237,7 @@ public sealed class HostUserFieldProjectionTests
             .Returns(new PermissionSnapshot([], false));
         return new HostUserQueryService(
             query,
+            new RecordingMultiResultQueryExecutor(),
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
             resolver,
             permissionSnapshots);
@@ -299,7 +300,7 @@ public sealed class HostUserFieldProjectionTests
             return Task.FromResult<IReadOnlyList<T>>(values.Cast<T>().ToArray());
         }
 
-        private static HostUserListRow CreateRow() => new()
+        internal static HostUserListRow CreateRow() => new()
         {
             Id = TargetUserId,
             Username = "projection-user",
@@ -308,5 +309,24 @@ public sealed class HostUserFieldProjectionTests
             CreatedAtUtc = DateTimeOffset.Parse("2026-08-01T00:00:00Z"),
             Version = 1,
         };
+    }
+
+    private sealed class RecordingMultiResultQueryExecutor : IMultiResultQueryExecutor
+    {
+        public Task<TResult> QueryMultipleAsync<TResult>(
+            SqlStatement statement,
+            object? parameters,
+            Func<IMultiResultReader, CancellationToken, Task<TResult>> projector,
+            CancellationToken cancellationToken = default) =>
+            projector(new ScriptedMultiResultReader(), cancellationToken);
+    }
+
+    private sealed class ScriptedMultiResultReader : IMultiResultReader
+    {
+        public Task<T?> ReadSingleOrDefaultAsync<T>() =>
+            Task.FromResult((T?)(object)1L);
+
+        public Task<IReadOnlyList<T>> ReadAsync<T>() =>
+            Task.FromResult<IReadOnlyList<T>>([(T)(object)RecordingQueryExecutor.CreateRow()]);
     }
 }

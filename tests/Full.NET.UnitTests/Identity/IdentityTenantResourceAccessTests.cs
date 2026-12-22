@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Security;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 
 namespace Full.NET.UnitTests.Identity;
@@ -78,6 +80,17 @@ public sealed class IdentityTenantResourceAccessTests
             [IdentityTenantMembershipPermissions.Read], cancellation.Token));
     }
 
+    [TestMethod]
+    public async Task Same_http_request_reuses_tenant_membership_authority()
+    {
+        var f = new Fixture(withRequestMemo: true);
+        f.Queries.QuerySingleOrDefaultAsync<int>(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(1);
+        Assert.IsTrue(await f.Access.IsAllowedAsync(f.Principal, [IdentityTenantMembershipPermissions.Read]));
+        Assert.IsTrue(await f.Access.IsAllowedAsync(f.Principal, [IdentityTenantMembershipPermissions.Read]));
+        await f.Queries.Received(1).QuerySingleOrDefaultAsync<int>(Arg.Any<SqlStatement>(),
+            Arg.Is<object?>(value => MatchesAnchor(value, f.User, f.TenantId)), Arg.Any<CancellationToken>());
+    }
+
     private static bool MatchesAnchor(object? value, Guid user, Guid tenant) =>
         value is IReadOnlyDictionary<string, object?> map && Equals(map["UserId"], user) && Equals(map["TenantId"], tenant);
 
@@ -87,13 +100,16 @@ public sealed class IdentityTenantResourceAccessTests
         internal readonly IQueryExecutor Queries = Substitute.For<IQueryExecutor>();
         internal readonly ClaimsPrincipal Principal;
         internal readonly IdentityTenantResourceAccess Access;
-        internal Fixture()
+        internal Fixture(bool withRequestMemo = false)
         {
             var tenant = new CurrentTenantAccessor(); tenant.SetTenant(new TenantContext(TenantId, "a", "租户 A"));
             Principal = new(new ClaimsIdentity(new Claim[] { new("sub", User.ToString()),
                 new(IdentityClaimTypes.ActorScope, "host"), new(IdentityClaimTypes.Scope, $"tenant:{TenantId:N}"),
                 new(IdentityClaimTypes.TenantId, TenantId.ToString()) }, "test"));
-            Access = new(Queries, tenant);
+            HttpRequestAuthorityMemo? memo = withRequestMemo
+                ? new HttpRequestAuthorityMemo(new HttpContextAccessor { HttpContext = new DefaultHttpContext() })
+                : null;
+            Access = new(Queries, tenant, memo);
         }
     }
 }

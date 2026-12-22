@@ -61,6 +61,14 @@ type InboxDetailRecord =
 interface AppliedFilters {
   title: string;
   status: '' | 'read' | 'unread';
+  fromUtc: string;
+  toUtc: string;
+}
+
+const containsWindowMs = 31 * 24 * 60 * 60 * 1000;
+function defaultContainsWindow(): { fromUtc: string; toUtc: string } {
+  const toUtc = new Date();
+  return { fromUtc: new Date(toUtc.getTime() - containsWindowMs).toISOString(), toUtc: toUtc.toISOString() };
 }
 
 const session = useSessionStore();
@@ -86,7 +94,7 @@ const loading = ref(false);
 const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const searchForm = ref<Record<string, string | undefined>>({});
-const appliedFilters = ref<AppliedFilters>({ title: '', status: '' });
+const appliedFilters = ref<AppliedFilters>({ title: '', status: '', fromUtc: '', toUtc: '' });
 const detailOpen = ref(false);
 const detailRecord = shallowRef<InboxDetailRecord | null>(null);
 const detailTitle = computed(() => detailRecord.value?.message.title ?? t('inboxMessages.detailTitle'));
@@ -184,7 +192,7 @@ function resetList(): void {
   clearDetail();
   page.value = 1;
   searchForm.value = {};
-  appliedFilters.value = { title: '', status: '' };
+  appliedFilters.value = { title: '', status: '', fromUtc: '', toUtc: '' };
   sceneFilter.value = '';
   problem.value = undefined;
 }
@@ -309,7 +317,13 @@ async function load(): Promise<void> {
   try {
     do {
       reloadRequested = false;
-      const query = { page: page.value, pageSize: pageSize.value, title: appliedFilters.value.title };
+      const query = {
+        page: page.value,
+        pageSize: pageSize.value,
+        title: appliedFilters.value.title,
+        fromUtc: appliedFilters.value.fromUtc,
+        toUtc: appliedFilters.value.toUtc
+      };
       try {
         const unread = await getInboxUnreadCount(request.signal);
         if (!request.current()) return;
@@ -353,16 +367,19 @@ async function load(): Promise<void> {
 }
 
 function handleSearch(params: Record<string, string | undefined>): void {
+  const title = params.title ?? '';
+  const window = title.trim() ? defaultContainsWindow() : { fromUtc: '', toUtc: '' };
   appliedFilters.value = {
-    title: params.title ?? '',
-    status: (params.status as AppliedFilters['status']) ?? ''
+    title,
+    status: (params.status as AppliedFilters['status']) ?? '',
+    ...window
   };
   page.value = 1;
   void load();
 }
 
 function resetSearch(): void {
-  appliedFilters.value = { title: '', status: '' };
+  appliedFilters.value = { title: '', status: '', fromUtc: '', toUtc: '' };
   page.value = 1;
   void load();
 }

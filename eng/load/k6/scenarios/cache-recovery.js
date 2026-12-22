@@ -11,8 +11,6 @@ import { httpErrorRate } from '../lib/metrics.js';
 const profileName = __ENV.FULLNET_LOAD_PROFILE || '2k';
 const profiles = new SharedArray('profiles', () => [
   JSON.parse(open('../../profiles/2k.json')),
-  JSON.parse(open('../../profiles/5k.json')),
-  JSON.parse(open('../../profiles/10k.json')),
   JSON.parse(open('../../profiles/soak.json')),
 ]);
 const profile = profiles.find((item) => item.name === profileName);

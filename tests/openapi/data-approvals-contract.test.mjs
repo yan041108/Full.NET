@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const contractPath = path.join(repositoryRoot, 'contracts/openapi/data-approvals-v1.json');
-const contractsSourcePath = path.join(repositoryRoot, 'src/Modules/Full.NET.Modules.DataApproval/Contracts/DataApprovalContracts.cs');
+const contractsSourcePath = path.join(repositoryRoot, 'src/Modules/Full.NET.Modules.DataApproval.Contracts/DataApprovalContracts.cs');
 const endpointSourcePath = path.join(repositoryRoot, 'src/Modules/Full.NET.Modules.DataApproval/Features/ManageRequests/Endpoint.cs');
 
 test('DataApproval OpenAPI 夹具与 C# 契约和端点一致', async () => {

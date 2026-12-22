@@ -69,13 +69,23 @@ const canRead = computed(() => session.state === 'authenticated' && session.curr
 let listSequence = 0;
 let listPending: { cancel(): void } | undefined;
 const orderStates = ['created', 'awaiting_payment', 'succeeded', 'closed', 'failed', 'provider_unknown', 'refunding', 'refunded'] as const;
-const filters = reactive({ tenantId: '', state: 'all', outTradeNo: '' });
+const filters = reactive({ tenantId: '', state: 'all', outTradeNo: '', fromUtc: '', toUtc: '' });
 let appliedFilters = { ...filters }; let invalidFilters = false;
+const containsWindowMs = 31 * 24 * 60 * 60 * 1000;
+function defaultContainsWindow(): { fromUtc: string; toUtc: string } {
+  const toUtc = new Date();
+  return { fromUtc: new Date(toUtc.getTime() - containsWindowMs).toISOString(), toUtc: toUtc.toISOString() };
+}
+function parseUtc(value: string): number | undefined {
+  if (!value.trim()) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 const refundScope = useAuthorizedViewScope(session, () => {
   clearList(); page.value = 1;
   createOpen.value = false; creationLookupOpen.value = false; lastCodeUrl.value = ''; lastCreatedOrder.value = undefined; lastCreationReadAt.value = '';
   reconcileOpen.value = false; reconcileTarget.value = undefined; changing.value = false;
-  Object.assign(filters, { tenantId: '', state: 'all', outTradeNo: '' }); appliedFilters = { ...filters }; invalidFilters = false;
+  Object.assign(filters, { tenantId: '', state: 'all', outTradeNo: '', fromUtc: '', toUtc: '' }); appliedFilters = { ...filters }; invalidFilters = false;
   orderIdInput.value = ''; orderDetailId.value = ''; orderDetailOpen.value = false;
   refundOpen.value = false; refundOrderId.value = ''; refundSaving.value = false; refundAttempts.clear();
   Object.assign(refundForm, { amountYuan: '', reason: '' });
@@ -122,7 +132,8 @@ async function load(): Promise<void> {
   const operation = refundScope.begin('payments.orders.read'); if (!operation) return;
   const sequence = listSequence; listPending = operation;
   const query = { page: page.value, pageSize: pageSize.value, tenantId: appliedFilters.tenantId || undefined,
-    tradeStateKey: appliedFilters.state === 'all' ? undefined : appliedFilters.state, outTradeNoContains: appliedFilters.outTradeNo || undefined };
+    tradeStateKey: appliedFilters.state === 'all' ? undefined : appliedFilters.state, outTradeNoContains: appliedFilters.outTradeNo || undefined,
+    fromUtc: appliedFilters.fromUtc || undefined, toUtc: appliedFilters.toUtc || undefined };
   loading.value = true;
   problem.value = undefined;
   try {
@@ -149,13 +160,20 @@ function clearList(resetTotal = true) { listSequence++; listPending?.cancel(); l
 function searchOrders() {
   if (!canRead.value) return;
   clearList(); page.value = 1;
-  const next = { tenantId: filters.tenantId.trim(), state: filters.state, outTradeNo: filters.outTradeNo.trim() };
+  const next = { tenantId: filters.tenantId.trim(), state: filters.state, outTradeNo: filters.outTradeNo.trim(),
+    fromUtc: filters.fromUtc.trim(), toUtc: filters.toUtc.trim() };
+  if (next.outTradeNo && !next.fromUtc && !next.toUtc) Object.assign(next, defaultContainsWindow());
+  const fromMs = parseUtc(next.fromUtc); const toMs = parseUtc(next.toUtc);
   invalidFilters = (!!next.tenantId && !validPaymentId(next.tenantId))
-    || (next.state !== 'all' && !orderStates.some(state => state === next.state)) || next.outTradeNo.length > 64;
+    || (next.state !== 'all' && !orderStates.some(state => state === next.state)) || next.outTradeNo.length > 64
+    || (!!next.fromUtc && fromMs === undefined) || (!!next.toUtc && toMs === undefined)
+    || ((fromMs === undefined) !== (toMs === undefined))
+    || (fromMs !== undefined && toMs !== undefined && (fromMs > toMs || toMs - fromMs > containsWindowMs))
+    || (!!next.outTradeNo && (fromMs === undefined || toMs === undefined));
   if (invalidFilters) { problem.value = { type: 'about:blank', status: 400, code: 'client.invalid_payment_order_filter', title: t('paymentOrders.invalidFilter') }; return; }
   appliedFilters = next; void load();
 }
-function resetOrderFilters() { Object.assign(filters, { tenantId: '', state: 'all', outTradeNo: '' }); searchOrders(); }
+function resetOrderFilters() { Object.assign(filters, { tenantId: '', state: 'all', outTradeNo: '', fromUtc: '', toUtc: '' }); searchOrders(); }
 function changePage(value: number) { if (value !== page.value) { page.value = value; void load(); } }
 function orderStateLabel(value: string) { const key = `paymentOrders.status.${value}`; const label = translateRuntimeMessage(t, key); return label === key ? value : label; }
 
@@ -267,6 +285,8 @@ async function submitRefund(): Promise<void> {
       <ElFormItem :label="t('paymentOrders.fieldTenantId')"><ElInput v-model="filters.tenantId" clearable data-testid="payment-orders-filter-tenant" /></ElFormItem>
       <ElFormItem :label="t('paymentOrders.fieldStatus')"><ElSelect v-model="filters.state" data-testid="payment-orders-filter-state"><ElOption value="all" :label="t('paymentOrders.allStates')" /><ElOption v-for="state in orderStates" :key="state" :value="state" :label="orderStateLabel(state)" /></ElSelect></ElFormItem>
       <ElFormItem :label="t('paymentOrders.filterOutTradeNo')"><ElInput v-model="filters.outTradeNo" clearable maxlength="64" data-testid="payment-orders-filter-trade" /></ElFormItem>
+      <ElFormItem :label="t('paymentOrders.filterFromUtc')"><ElInput v-model="filters.fromUtc" clearable data-testid="payment-orders-filter-from" /></ElFormItem>
+      <ElFormItem :label="t('paymentOrders.filterToUtc')"><ElInput v-model="filters.toUtc" clearable data-testid="payment-orders-filter-to" /></ElFormItem>
       <div class="payment-order-filter-actions"><ElButton native-type="submit" type="primary" data-testid="payment-orders-search">{{ t('paymentOrders.search') }}</ElButton><ElButton data-testid="payment-orders-reset" @click="resetOrderFilters">{{ t('paymentOrders.reset') }}</ElButton></div>
     </ElForm>
     <p v-if="canRead" class="payment-order-filter-hint">{{ t('paymentOrders.filtersHint') }}</p>

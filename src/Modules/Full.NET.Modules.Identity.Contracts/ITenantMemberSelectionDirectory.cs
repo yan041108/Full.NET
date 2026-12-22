@@ -6,7 +6,7 @@ namespace Full.NET.Modules.Identity.Contracts;
 /// 为已完成授权校验的业务模块提供当前可信 Tenant 内活动成员候选目录。
 /// </summary>
 /// <remarks>
-/// 成员关系以 <c>fn_identity_tenant_member</c> 为准，状态须为 <see cref="TenantMemberStatuses.Active"/>；
+/// 成员关系以 Identity 租户成员记录为准，状态须为 <see cref="TenantMemberStatuses.Active"/>；
 /// 调用方不得传入 TenantId 跨租户枚举。
 /// </remarks>
 public interface ITenantMemberSelectionDirectory : ITenantMemberBatchSelectionDirectory

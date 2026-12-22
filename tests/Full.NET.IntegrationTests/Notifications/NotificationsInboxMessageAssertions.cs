@@ -98,6 +98,24 @@ internal static class NotificationsInboxMessageAssertions
         Assert.IsNotNull(page);
         Assert.IsTrue(page.Items.Any(item => item.Id == created.Id));
 
+        using var titleSearchRequest = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/v1/notifications/my-inbox-messages?page=1&pageSize=20&title={Uri.EscapeDataString(title)}");
+        titleSearchRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var titleSearchResponse = await client.SendAsync(titleSearchRequest, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, titleSearchResponse.StatusCode);
+        var titleSearchPage = await titleSearchResponse.Content.ReadFromJsonAsync<PagedInboxMessageResponses>(
+            cancellationToken);
+        Assert.IsNotNull(titleSearchPage);
+        Assert.IsTrue(titleSearchPage.Items.Any(item => item.Id == created.Id));
+
+        using var partialWindowRequest = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/v1/notifications/my-inbox-messages?page=1&pageSize=20&title={Uri.EscapeDataString(title)}&fromUtc={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"))}");
+        partialWindowRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var partialWindowResponse = await client.SendAsync(partialWindowRequest, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.BadRequest, partialWindowResponse.StatusCode);
+
         using var sentListRequest = new HttpRequestMessage(
             HttpMethod.Get,
             "/api/v1/notifications/my-inbox-messages/sent?page=1&pageSize=20");

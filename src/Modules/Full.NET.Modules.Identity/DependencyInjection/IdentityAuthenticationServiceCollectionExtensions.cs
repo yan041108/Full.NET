@@ -1,4 +1,5 @@
 // Identity 认证相关 DI 扩展；Cookie、Bearer 与签名等方案注册。
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Directory;
 using Full.NET.Modules.Identity.Features.ManageHostApiKeys;
@@ -33,6 +34,7 @@ internal static class IdentityAuthenticationServiceCollectionExtensions
         services.TryAddSingleton<IdentityAuthenticationRegistrationMarker>();
         // 当前会话授权依赖请求上下文；独立宿主无需额外补注册，已有宿主定制仍由 TryAdd 保留。
         services.AddHttpContextAccessor();
+        services.TryAddScoped<HttpRequestAuthorityMemo>();
         services.TryAddScoped<AccessSessionValidator>();
         services.TryAddScoped<Full.NET.Realtime.IRealtimeConnectionAuthorizer, RealtimeConnectionAuthorizer>();
         services.TryAddScoped<Full.NET.Modules.Identity.Contracts.ICurrentSessionAuthorization, CurrentSessionAuthorization>();

@@ -1,0 +1,120 @@
+{
+  "capturedAtUtc": "2026-12-22T02:37:26.660Z",
+  "finishedAtUtc": "2026-12-22T02:49:19.992Z",
+  "head": "e550de67212e050adc3fda762e80aef8436e7c18",
+  "workspace": "dirty working tree on main",
+  "snapshot": "inflight-2000-optimize-20261222",
+  "hardware": {
+    "os": "Windows 10.0.19045",
+    "cpu": "Intel Core i7-12700H, 20 logical processors",
+    "physicalRamGiB": 63.75,
+    "freePhysicalGiBBeforeRun": 7.42,
+    "freePhysicalGiBDuringK6": 4.41
+  },
+  "topology": {
+    "api": "single Release JIT Host.Api on Windows, http://127.0.0.1:18080",
+    "database": "fullnet-it-mssql mapped port 64531, isolated measurement database dropped after the run",
+    "generator": "k6 v2.2.0 on the same host",
+    "observability": "otel collector contrib remote-write to Prometheus, metric export interval 500 ms",
+    "redis": "API ran with empty Cache/Realtime Redis connection strings",
+    "sharedHost": true,
+    "unrelatedRunningContainers": [
+      "codex-bet-cdc-6761498dc55d",
+      "codex-game-statistics-5c7229b4de-sql"
+    ]
+  },
+  "fixture": {
+    "rateLimitPerMinute": 1000000,
+    "accessTokenMinutes": 60,
+    "accountCount": 1,
+    "closedVus": 2000,
+    "maxConcurrentInFlightRequests": 2000,
+    "listenBacklog": 4096,
+    "maxConcurrentConnections": 4096,
+    "deliveryCutoverEnabled": false
+  },
+  "apiInstance": "01a29b9d-c6f2-75cc-9c7a-63bf358c2014",
+  "prometheusProbeStatus": 200,
+  "result": "LoadBudgetFailed",
+  "capacityStatus": "Capacity-not-verified",
+  "k6": {
+    "exitCode": 99,
+    "durationMs": 607539,
+    "httpReqs": {
+      "count": 1618447,
+      "rate": 2687.2326118170495
+    },
+    "httpReqFailed": {
+      "passes": 781309,
+      "fails": 837138,
+      "rate": 0.4827522927843791
+    },
+    "httpReqDuration": {
+      "avg": 85.31661368836494,
+      "p(50)": 31.0571,
+      "p(95)": 180.57778,
+      "p(99)": 323.07069400000006
+    },
+    "httpReqDurationExpectedResponse": {
+      "avg": 130.69651335311426,
+      "p(50)": 98.40625,
+      "p(95)": 220.64494999999934,
+      "p(99)": 428.9002650000006
+    },
+    "fullnetHttpErrorRate": {
+      "rate": 0.4827522927843791,
+      "passes": 781309,
+      "fails": 837138
+    },
+    "checks": {
+      "rate": 0.5172477072156209,
+      "passes": 837138,
+      "fails": 781309
+    },
+    "vusMax": {
+      "value": 2000,
+      "min": 836,
+      "max": 2000
+    },
+    "thresholds": {
+      "http_req_failed": {
+        "rate<0.01": {
+          "ok": false
+        }
+      },
+      "http_req_duration": {
+        "p(50)<200": {
+          "ok": true
+        },
+        "p(95)<500": {
+          "ok": true
+        },
+        "p(99)<1000": {
+          "ok": true
+        }
+      },
+      "fullnet_http_error_rate": {
+        "rate<0.01": {
+          "ok": false
+        }
+      }
+    }
+  },
+  "k6Warnings": {
+    "requestFailed": 781309,
+    "connectionRefused": 779918,
+    "tooManyRequests": 0
+  },
+  "inFlight": {
+    "collected": false,
+    "reason": "k6 thresholds failed, so the combined runner did not query the steady-window Prometheus samples"
+  },
+  "rawEvidence": "%TEMP%/fullnet-2k-sql-remeasure-EcsSWw/evidence.json",
+  "notes": [
+    "This is a local SQL Server closed-loop 2K remasure after raising Kestrel backlog/connection limits and adding a 2000 in-flight limiter. It is not a capacity certification.",
+    "VU count is not actual in-flight.",
+    "The isolated API raised the per-principal rate limit so 429s would not dominate the sample. Production defaults were unchanged.",
+    "Unrelated CDC and game-statistics containers were running, and free physical memory fell to about 4.41 GiB during k6.",
+    "MySQL, open-loop and Soak were not run after this failed entry gate."
+  ]
+}

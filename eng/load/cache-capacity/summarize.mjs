@@ -165,7 +165,7 @@ const proof = {at: new Date().toISOString(), experimentCompleted: true, capacity
     activeScope,
     'C0/S2 configure the same binary; both use isolated 1,000,000/min/node quota; production default quota unchanged; no historical-version improvement claim',
     'SQL totals include authorization, auditing and control calls; peer timing includes PUT and polling',
-    'Redis command delay is not a disconnect or lost-message test; no 2K/5K/10K/Soak certification']};
+    'Redis command delay is not a disconnect or lost-message test; no 2K/Soak certification']};
 fs.writeFileSync(path.join(output, 'capacity-baseline-proof.json'), JSON.stringify(proof, null, 2));
 const n = value => value === null ? 'unknown' : Number(value).toFixed(2);
 const budgetNote = budgeted ? `连接预算：每 API 池上限 ${databaseBudget.ApiMaxPoolSize}，普通许可 ${databaseBudget.PermitLimit}、健康预留 ${databaseBudget.HealthReserve}、独立授权预留 ${databaseBudget.AuthorizationReadReserve}；两个 API 池合计 ${databaseBudget.ApiMaxReplicas * databaseBudget.ApiMaxPoolSize}。声明未运行 Worker 的 ${databaseBudget.WorkerMaxReplicas * databaseBudget.WorkerMaxPoolSize} 个池连接和运维预留 ${databaseBudget.MigrationReserve}，总预算 ${databaseBudget.TotalBudget}，声明服务端上限 ${databaseBudget.ServerConnectionLimit}，实际 MySQL 上限另经快照核对。实验队列 ${databaseBudget.QueueLimit}、等待 ${databaseBudget.AcquireTimeoutMilliseconds}ms；生产 Helm API 默认队列为零，不能声称生产配置等价。预算 SHA-256：\`${state.helperHashes['database-budget.json']}\`。` : '';

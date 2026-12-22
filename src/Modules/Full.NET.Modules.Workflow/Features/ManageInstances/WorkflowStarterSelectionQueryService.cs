@@ -15,7 +15,7 @@ namespace Full.NET.Modules.Workflow.Features.ManageInstances;
 /// <summary>启动选择器只公开当前可信作用域内可启动版本声明的范围，不借用定义管理权限或接受客户端范围。</summary>
 internal sealed class WorkflowStarterSelectionQueryService(IQueryExecutor query, ICurrentTenant tenant,
     IHostUserSelectionDirectory hostPages, IHostUserBatchSelectionDirectory hostUsers, ITenantMemberSelectionDirectory members,
-    IWorkflowRoleMemberDirectory roles, ITenantFeatureEntitlementPort entitlements)
+    IIdentityRoleMemberDirectory roles, ITenantFeatureEntitlementPort entitlements)
 {
     public async Task<Result<WorkflowStarterSelectionsResponse>> GetAsync(Guid versionId, CancellationToken token = default)
     {

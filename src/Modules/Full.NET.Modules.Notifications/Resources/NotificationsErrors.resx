@@ -12,6 +12,9 @@
   <data name="notifications.inbox_recipient_not_found" xml:space="preserve"><value>未找到收件人用户。</value></data>
   <data name="notifications.inbox_validation_failed" xml:space="preserve"><value>站内信标题或内容无效。</value></data>
   <data name="notifications.inbox_scope_forbidden" xml:space="preserve"><value>当前会话作用域不允许该站内信操作。</value></data>
+  <data name="notifications.inbox.contains_time_range_required" xml:space="preserve"><value>按标题搜索站内信时必须提供完整的创建时间范围。</value></data>
+  <data name="notifications.inbox.time_range_invalid" xml:space="preserve"><value>站内信查询的开始时间不能晚于结束时间。</value></data>
+  <data name="notifications.inbox.contains_time_range_exceeded" xml:space="preserve"><value>站内信标题搜索的时间范围超过允许上限。</value></data>
   <data name="notifications.recipient_endpoint_validation_failed" xml:space="preserve"><value>收件端点值或类型无效。</value></data>
   <data name="notifications.recipient_endpoint_not_found" xml:space="preserve"><value>未找到当前用户的收件端点。</value></data>
   <data name="notifications.recipient_endpoint_conflict" xml:space="preserve"><value>当前渠道配置已经登记相同类型的收件端点。</value></data>

@@ -59,13 +59,8 @@ public sealed class WorkflowTodoQueryServiceTests
             "purchase-flow",
             "approve");
         var query = Substitute.For<IQueryExecutor>();
-        query.QuerySingleOrDefaultAsync<long>(
-                WorkflowSql.CountPendingTodosFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns(1L);
-        query.QueryAsync<WorkflowTodoListRecord>(
-                WorkflowSql.PagePendingTodosFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns([record]);
-        var service = CreateService(query);
+        var multiple = new ScriptedTodoPageExecutor(1L, record);
+        var service = CreateService(query, multiple);
 
         var result = await service.ListPendingAsync(
             actorId, 1, 20, "purchase-flow", "purchase", null, null, CancellationToken.None);
@@ -77,7 +72,7 @@ public sealed class WorkflowTodoQueryServiceTests
     [TestMethod]
     public async Task ListHistoryAsync_rejects_invalid_filters()
     {
-        var service = CreateService(Substitute.For<IQueryExecutor>());
+        var service = CreateService(Substitute.For<IQueryExecutor>(), Substitute.For<IMultiResultQueryExecutor>());
         var result = await service.ListHistoryAsync(
             Guid.CreateVersion7(),
             1,
@@ -93,14 +88,31 @@ public sealed class WorkflowTodoQueryServiceTests
         Assert.AreEqual(WorkflowErrorCodes.SchemaInvalid, result.Error!.Code);
     }
 
-    private static WorkflowTodoQueryService CreateService(IQueryExecutor query)
+    private static WorkflowTodoQueryService CreateService(IQueryExecutor query, IMultiResultQueryExecutor multiple)
     {
         var tenant = Substitute.For<ICurrentTenant>();
         tenant.IsHost.Returns(true);
         return new WorkflowTodoQueryService(
-            query,
+            multiple,
             tenant,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }), WorkflowTodoManagementTestDependencies.CreateListAuthorization(query, tenant));
+    }
+
+    private sealed class ScriptedTodoPageExecutor(long total, WorkflowTodoListRecord row) : IMultiResultQueryExecutor
+    {
+        public Task<TResult> QueryMultipleAsync<TResult>(
+            SqlStatement statement,
+            object? parameters,
+            Func<IMultiResultReader, CancellationToken, Task<TResult>> projector,
+            CancellationToken cancellationToken = default) =>
+            projector(new ScriptedTodoPageReader(total, row), cancellationToken);
+    }
+
+    private sealed class ScriptedTodoPageReader(long total, WorkflowTodoListRecord row) : IMultiResultReader
+    {
+        public Task<T?> ReadSingleOrDefaultAsync<T>() => Task.FromResult((T?)(object)total);
+
+        public Task<IReadOnlyList<T>> ReadAsync<T>() => Task.FromResult<IReadOnlyList<T>>([(T)(object)row]);
     }
 
     private static async Task AssertEndpointPermissionAsync(string route, string permission, string operationName)

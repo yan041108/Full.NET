@@ -45,7 +45,7 @@ Full.NET 当前定位是面向管理系统、企业应用和中小型 SaaS 的�
 
 1. CRUD、实体、菜单和用例只形成主项目内的目录与垂直切片，不得单独建立项目；
 2. 独立 Contracts 项目必须存在真实跨模块或外部编译期消费者，并用于隔离稳定公开契约；
-3. **isolation-only Contracts**（仅本模块 OpenAPI/序列化隔离、无其他业务模块 `.csproj` 消费者）允许保留，但必须在 ADR 或 wiki 登记豁免理由与退役条件；当前示例：`Payments.Contracts`、`K3Cloud.Contracts`、`Ocr.Contracts`、`GoView.Contracts`、`Reporting.Contracts`、`Ai.Contracts`（仅本模块与 Composition 引用）；
+3. **isolation-only Contracts**（仅本模块 OpenAPI/序列化隔离、无其他业务模块 `.csproj` 消费者）允许保留，但必须在 ADR 或 wiki 登记豁免理由与退役条件；当前示例：`Payments.Contracts`、`Reporting.Contracts`、`Ai.Contracts`（仅本模块与 Composition 引用）。`GoView`、`K3Cloud`、`Ocr`、`SerialNumbers` 已将契约收回主项目内 `Contracts/` 目录；
 4. **`Files.Contracts`** 已有真实跨模块消费者（Document、Identity、Tenancy、Notifications、ImportExport、Reporting、Workflow、Ocr），与 isolation-only 类别不同；`Organization.Contracts`（Notifications、Workflow）与 `Settings.Contracts`（Jobs）同样已有跨模块消费者，不再属于 isolation-only 豁免；
 5. **`Identity.Contracts`** 作为平台 hub 允许跨模块引用，但禁止 owner-domain 写入/持久化类型进入 hub（Architecture `IdentityContractsHubBoundaryTests` + R-20260816）；
 6. 独立 `.Http`、`.Worker` 或其他适配项目必须证明同一核心被非该传输宿主复用，并产生可验证的依赖、打包或安全收益；

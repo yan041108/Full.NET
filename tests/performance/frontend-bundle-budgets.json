@@ -61,6 +61,34 @@
       }
     },
     {
+      "name": "Vue WorkflowVue3Designer lazy JavaScript",
+      "dist": "ui/admin/dist",
+      "asset": {
+        "directory": "assets",
+        "assetPrefix": "WorkflowVue3Designer-",
+        "assetSuffix": ".js"
+      },
+      "budget": {
+        "minifiedBytes": 199604,
+        "gzipBytes": 44237,
+        "maxRegressionPercent": 5
+      }
+    },
+    {
+      "name": "Vue workflow-vue3-adapter lazy JavaScript",
+      "dist": "ui/admin/dist",
+      "asset": {
+        "directory": "assets",
+        "assetPrefix": "workflow-vue3-adapter-",
+        "assetSuffix": ".js"
+      },
+      "budget": {
+        "minifiedBytes": 54809,
+        "gzipBytes": 12355,
+        "maxRegressionPercent": 5
+      }
+    },
+    {
       "name": "VForm3 complete isolated runtime JavaScript",
       "dist": "ui/admin/dist/vform3",
       "asset": {
@@ -69,8 +97,8 @@
         "assetSuffix": ".js"
       },
       "budget": {
-        "minifiedBytes": 3007445,
-        "gzipBytes": 796594,
+        "minifiedBytes": 3248876,
+        "gzipBytes": 873815,
         "maxRegressionPercent": 5
       }
     },

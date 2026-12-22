@@ -9,8 +9,6 @@
   ],
   "executionOrderGate": [
     "2k",
-    "5k",
-    "10k",
     "soak"
   ],
   "requestTimeout": "30s",

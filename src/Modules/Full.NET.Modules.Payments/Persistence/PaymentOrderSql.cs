@@ -109,39 +109,71 @@ internal static class PaymentOrderSql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly string CountSqlServer = """
+    public static readonly SqlStatement CountSqlServer = new(
+        "payments.count_orders.sql_server",
+        """
         SELECT COUNT(1)
         FROM fn_payment_order AS orders
         WHERE (@TenantId IS NULL OR orders.TenantId = @TenantId)
           AND (@TradeStateKey IS NULL OR orders.TradeStateKey = @TradeStateKey)
           AND (@OutTradeNoContains IS NULL OR orders.OutTradeNo LIKE '%' + @OutTradeNoContains + '%')
-        """;
+          AND (@FromUtc IS NULL OR orders.CreatedAtUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR orders.CreatedAtUtc <= @ToUtc)
+        """,
+        SqlDataScope.HostOnly);
 
-    public static readonly string ListSqlServer = $"""
+    public static readonly SqlStatement ListSqlServer = new(
+        "payments.list_orders.sql_server",
+        $"""
         SELECT {SelectColumns}
         FROM fn_payment_order AS orders
         WHERE (@TenantId IS NULL OR orders.TenantId = @TenantId)
           AND (@TradeStateKey IS NULL OR orders.TradeStateKey = @TradeStateKey)
           AND (@OutTradeNoContains IS NULL OR orders.OutTradeNo LIKE '%' + @OutTradeNoContains + '%')
+          AND (@FromUtc IS NULL OR orders.CreatedAtUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR orders.CreatedAtUtc <= @ToUtc)
         ORDER BY orders.CreatedAtUtc DESC, orders.Id
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        """;
+        """,
+        SqlDataScope.HostOnly);
 
-    public static readonly string CountMySql = """
+    public static readonly SqlStatement CountMySql = new(
+        "payments.count_orders.mysql",
+        """
         SELECT COUNT(1)
         FROM fn_payment_order AS orders
         WHERE (@TenantId IS NULL OR orders.TenantId = @TenantId)
           AND (@TradeStateKey IS NULL OR orders.TradeStateKey = @TradeStateKey)
           AND (@OutTradeNoContains IS NULL OR orders.OutTradeNo LIKE CONCAT('%', @OutTradeNoContains, '%'))
-        """;
+          AND (@FromUtc IS NULL OR orders.CreatedAtUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR orders.CreatedAtUtc <= @ToUtc)
+        """,
+        SqlDataScope.HostOnly);
 
-    public static readonly string ListMySql = $"""
+    public static readonly SqlStatement ListMySql = new(
+        "payments.list_orders.mysql",
+        $"""
         SELECT {SelectColumns}
         FROM fn_payment_order AS orders
         WHERE (@TenantId IS NULL OR orders.TenantId = @TenantId)
           AND (@TradeStateKey IS NULL OR orders.TradeStateKey = @TradeStateKey)
           AND (@OutTradeNoContains IS NULL OR orders.OutTradeNo LIKE CONCAT('%', @OutTradeNoContains, '%'))
+          AND (@FromUtc IS NULL OR orders.CreatedAtUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR orders.CreatedAtUtc <= @ToUtc)
         ORDER BY orders.CreatedAtUtc DESC, orders.Id
         LIMIT @PageSize OFFSET @Offset
-        """;
+        """,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回订单总数与当前页。</summary>
+    public static readonly SqlStatement PageSqlServer = new(
+        "payments.page_orders.sql_server",
+        CountSqlServer.Text.TrimEnd() + ";\n" + ListSqlServer.Text,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回订单总数与当前页。</summary>
+    public static readonly SqlStatement PageMySql = new(
+        "payments.page_orders.mysql",
+        CountMySql.Text.TrimEnd() + ";\n" + ListMySql.Text,
+        SqlDataScope.HostOnly);
 }

@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
+using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Notifications.Contracts;
 using Full.NET.Modules.Notifications.Persistence;
@@ -10,7 +11,9 @@ namespace Full.NET.Modules.Notifications.Features.ManageMyInboxMessages;
 /// <summary>当前用户站内信分页查询与未读计数；作用域只来自受信会话。</summary>
 internal sealed class MyInboxQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     ICurrentTenant currentTenant,
+    IClock clock,
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>精确读取本人当前作用域的消息；深链不依赖分页位置，也不隐式改变已读状态。</summary>
@@ -44,27 +47,41 @@ internal sealed class MyInboxQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        var title = NormalizeTitle(filter?.Title);
+        var timeRangeError = new NotificationsContainsTimeRangePolicy(clock).Validate(
+            filter?.FromUtc,
+            filter?.ToUtc,
+            title is not null,
+            out var effectiveFromUtc,
+            out var effectiveToUtc);
+        if (timeRangeError is not null)
+        {
+            return Result<PagedResult<InboxMessageResponse>>.Failure(timeRangeError);
+        }
+
         var offset = (page - 1) * pageSize;
         var scope = NotificationInboxScope.Resolve(currentTenant);
-        var parameters = BuildFilterParameters(scope.TenantScopeKey, recipientUserId, filter, offset, pageSize);
+        var parameters = BuildFilterParameters(
+            scope.TenantScopeKey, recipientUserId, filter, title, effectiveFromUtc, effectiveToUtc, offset, pageSize);
 
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                InboxMessageSql.CountForRecipient,
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+                ResolveRecipientPageStatement(),
                 parameters,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<InboxMessageRecord>(
-                ResolveListStatement(),
-                parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<InboxMessageRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
 
         return Result<PagedResult<InboxMessageResponse>>.Success(
             new PagedResult<InboxMessageResponse>(
-                rows.Select(Map).ToArray(),
+                pageResult.Rows.Select(Map).ToArray(),
                 page,
                 pageSize,
-                total));
+                pageResult.Total));
     }
 
     /// <summary>按发送者与当前作用域分页查询已发送站内信。</summary>
@@ -77,20 +94,36 @@ internal sealed class MyInboxQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        var title = NormalizeTitle(filter?.Title);
+        var timeRangeError = new NotificationsContainsTimeRangePolicy(clock).Validate(
+            filter?.FromUtc,
+            filter?.ToUtc,
+            title is not null,
+            out var effectiveFromUtc,
+            out var effectiveToUtc);
+        if (timeRangeError is not null)
+        {
+            return Result<PagedResult<SentInboxMessageResponse>>.Failure(timeRangeError);
+        }
+
         var offset = (page - 1) * pageSize;
         var scope = NotificationInboxScope.Resolve(currentTenant);
-        var parameters = BuildSentFilterParameters(scope.TenantScopeKey, senderUserId, filter, offset, pageSize);
+        var parameters = BuildSentFilterParameters(
+            scope.TenantScopeKey, senderUserId, title, effectiveFromUtc, effectiveToUtc, offset, pageSize);
 
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                InboxMessageSql.CountForSender,
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+                ResolveSenderPageStatement(),
                 parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<InboxMessageRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<InboxMessageRecord>(
-                ResolveSentListStatement(),
-                parameters,
-                cancellationToken)
-            .ConfigureAwait(false);
+        var total = pageResult.Total;
+        var rows = pageResult.Rows;
 
         return Result<PagedResult<SentInboxMessageResponse>>.Success(
             new PagedResult<SentInboxMessageResponse>(
@@ -145,20 +178,20 @@ internal sealed class MyInboxQueryService(
             record.ReadAtUtc,
             record.CreatedAtUtc);
 
-    private SqlStatement ResolveListStatement() =>
+    private SqlStatement ResolveRecipientPageStatement() =>
         databaseOptions.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => InboxMessageSql.ListForRecipientSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.ListForRecipientMySql,
+            DatabaseProvider.SqlServer => InboxMessageSql.PageForRecipientSqlServer,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.PageForRecipientMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
 
-    private SqlStatement ResolveSentListStatement() =>
+    private SqlStatement ResolveSenderPageStatement() =>
         databaseOptions.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => InboxMessageSql.ListForSenderSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.ListForSenderMySql,
+            DatabaseProvider.SqlServer => InboxMessageSql.PageForSenderSqlServer,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.PageForSenderMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
@@ -167,10 +200,12 @@ internal sealed class MyInboxQueryService(
         string tenantScopeKey,
         Guid recipientUserId,
         InboxMessageListFilter? filter,
+        string? title,
+        DateTimeOffset? createdFromUtc,
+        DateTimeOffset? createdToUtc,
         int offset,
         int pageSize)
     {
-        var title = string.IsNullOrWhiteSpace(filter?.Title) ? null : filter.Title.Trim();
         var status = NormalizeStatusFilter(filter?.Status);
         return NotificationPlatformSqlParameters.Create(
             ("RecipientUserId", recipientUserId),
@@ -181,24 +216,35 @@ internal sealed class MyInboxQueryService(
             ("TitlePattern", title is null ? null : $"%{title}%"),
             ("Status", status), ("Archived", filter?.Archived == true),
             ("ProducerKey", string.IsNullOrWhiteSpace(filter?.ProducerKey) ? null : filter.ProducerKey.Trim()),
-            ("SceneKey", string.IsNullOrWhiteSpace(filter?.SceneKey) ? null : filter.SceneKey.Trim()));
+            ("SceneKey", string.IsNullOrWhiteSpace(filter?.SceneKey) ? null : filter.SceneKey.Trim()),
+            ("CreatedFromUtc", createdFromUtc),
+            ("CreatedToUtc", createdToUtc));
     }
 
     private static Dictionary<string, object?> BuildSentFilterParameters(
         string tenantScopeKey,
         Guid senderUserId,
-        InboxMessageListFilter? filter,
+        string? title,
+        DateTimeOffset? createdFromUtc,
+        DateTimeOffset? createdToUtc,
         int offset,
         int pageSize)
     {
-        var title = string.IsNullOrWhiteSpace(filter?.Title) ? null : filter.Title.Trim();
         return NotificationPlatformSqlParameters.Create(
             ("CreatedByUserId", senderUserId),
             ("TenantScopeKey", tenantScopeKey),
             ("Offset", offset),
             ("PageSize", pageSize),
             ("Title", title),
-            ("TitlePattern", title is null ? null : $"%{title}%"));
+            ("TitlePattern", title is null ? null : $"%{title}%"),
+            ("CreatedFromUtc", createdFromUtc),
+            ("CreatedToUtc", createdToUtc));
+    }
+
+    private static string? NormalizeTitle(string? title)
+    {
+        var normalized = title?.Trim();
+        return string.IsNullOrEmpty(normalized) ? null : normalized;
     }
 
     internal static string? NormalizeStatusFilter(string? status)

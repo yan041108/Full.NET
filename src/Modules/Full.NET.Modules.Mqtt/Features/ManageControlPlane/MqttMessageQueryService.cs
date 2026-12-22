@@ -9,6 +9,7 @@ namespace Full.NET.Modules.Mqtt.Features.ManageControlPlane;
 /// <summary>MQTT 消息记录分页查询。</summary>
 internal sealed class MqttMessageQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>分页查询 MQTT 消息记录。</summary>
@@ -42,36 +43,30 @@ internal sealed class MqttMessageQueryService(
             ("ToUtc", toUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var countStatement = databaseOptions.Value.Provider switch
+        var pageStatement = databaseOptions.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => MqttSql.CountMessagesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.CountMessagesMySql,
+            DatabaseProvider.SqlServer => MqttSql.PageMessagesSqlServer,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.PageMessagesMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };
-        var listStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => MqttSql.ListMessagesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.ListMessagesMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                countStatement,
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+                pageStatement,
                 parameters,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<MqttMessageRecord>(
-                listStatement,
-                parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<MqttMessageRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return Result<PagedResult<MqttMessageResponse>>.Success(
             new PagedResult<MqttMessageResponse>(
-                rows.Select(Map).ToArray(),
+                pageResult.Rows.Select(Map).ToArray(),
                 page,
                 pageSize,
-                total));
+                pageResult.Total));
     }
 
     /// <summary>按标识查询单条 MQTT 消息记录。</summary>

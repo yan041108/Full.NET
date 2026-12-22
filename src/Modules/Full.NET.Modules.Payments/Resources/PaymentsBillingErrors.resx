@@ -17,4 +17,7 @@
   <data name="payments.order.creation_request_not_found" xml:space="preserve"><value>未找到该租户及原创建请求对应的订单。</value></data>
   <data name="payments.order.creation_lookup_forbidden" xml:space="preserve"><value>仅 Host 上下文可以核对支付订单创建请求。</value></data>
   <data name="payments.order.merchant_mismatch" xml:space="preserve"><value>当前商户配置与原订单的租户或渠道不一致，请先核对原资金身份。</value></data>
+  <data name="payments.order.contains_time_range_required" xml:space="preserve"><value>按商户订单号搜索时必须提供完整的创建时间范围。</value></data>
+  <data name="payments.order.time_range_invalid" xml:space="preserve"><value>订单查询的开始时间不能晚于结束时间。</value></data>
+  <data name="payments.order.contains_time_range_exceeded" xml:space="preserve"><value>订单号搜索的时间范围超过允许上限。</value></data>
 </root>

@@ -89,6 +89,8 @@ public sealed class WorkflowModule : IFullNetModule
             WorkflowFormSubmissionAttachmentProbe>());
         services.AddScoped<WorkflowCcManagementService>();
         services.AddScoped<WorkflowStarterSelectionQueryService>();
+        // 草稿仿真只服务 HTTP 定义端点，依赖启动选择查询，不进入 Worker 恢复闭包。
+        services.AddScoped<WorkflowSimulationService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IHostDashboardWorkflowEntryReader,
             HostDashboard.HostDashboardWorkflowEntryReader>());
@@ -134,7 +136,6 @@ public sealed class WorkflowModule : IFullNetModule
         services.AddScoped<WorkflowFormManagementService>();
         services.AddScoped<WorkflowWorkCalendarService>();
         services.AddScoped<WorkflowDefinitionManagementService>();
-        services.AddScoped<WorkflowSimulationService>();
         services.AddScoped<Features.ManageOperations.WorkflowOperationsService>();
         services.AddScoped<WorkflowConnectorManagementService>();
         services.AddScoped<WorkflowRouteManagementService>();

@@ -287,7 +287,7 @@ public sealed class OutputTaskBoundaryTests
             });
             var id = Substitute.For<IIdGenerator>(); id.NewId().Returns(taskId);
             var clock = Substitute.For<IClock>(); clock.UtcNow.Returns(DateTimeOffset.Parse("2026-10-15T00:00:00Z"));
-            var definitions = new ReportingExecutionCatalog(Query, new(Query, database), Tenant, database);
+            var definitions = new ReportingExecutionCatalog(Query, new(Query, Substitute.For<IMultiResultQueryExecutor>(), database), Tenant, database);
             Full.NET.UnitTests.TestInfrastructure.BackgroundSessionAuthorizationTestAdapter.DelegateAllToSingle(identity);
             reportingAuthorization = new(identity, definitions, Tenant);
             var permissions = Substitute.For<IIdentityPermissionEvaluator>();

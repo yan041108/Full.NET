@@ -28,11 +28,11 @@ helm upgrade --install <release> <fluent-bit-chart> -f deploy/observability/flue
 
 该配置只覆盖完整 `service`/`inputs` 字符串块，把输出 Flush 与 Tail 进度检查设为 200ms，继承基础路由和持久缓冲；增加文件系统检查频率，大文件数需另测。未启用的默认批次、默认 Collector 周期和 ES 一核不自动继承高档结论；模拟 CRI 文件的链路验收也不代替真实 kubelet 的所有行为。
 
-相关 Unit 53/53、Helm 契约 6/6、真实 Consumer 可靠性 9/9、原短档四轮通过；最终默认 Release 0 警告/错误，正式分片 1,332 项完整互斥。资源、CPU/内存、字节吞吐、原失败、各次 TRX 与来源详见[本批验收记录](../verification/2026-10-19-logging-remaining-capacity.md)。本结论不覆盖完整认证业务 HTTP、Linux/AOT 容量、多实例 HA、长期 Soak 或 2K/5K/10K；这些规模仍为 `Capacity-not-verified`。以下按日期保留历史验证及当时待办，以本节和计划最新状态为准。
+相关 Unit 53/53、Helm 契约 6/6、真实 Consumer 可靠性 9/9、原短档四轮通过；最终默认 Release 0 警告/错误，正式分片 1,332 项完整互斥。资源、CPU/内存、字节吞吐、原失败、各次 TRX 与来源详见[本批验收记录](../verification/2026-10-19-logging-remaining-capacity.md)。本结论不覆盖完整认证业务 HTTP、Linux/AOT 容量、多实例 HA、长期 Soak 或 2K；这些规模仍为 `Capacity-not-verified`。以下按日期保留历史验证及当时待办，以本节和计划最新状态为准。
 
 2026-10-19 新增 Local `.txt` 本地容量验收：真实 Kestrel/B2 在 CPU2/4GiB 的进程树预算内，以 500→1000 请求/秒、每档 30 秒运行 Disabled/Summary/Projected 正反序矩阵，12/12 样本、270,000 实测请求通过。开启日志的 180,000 条实测 HTTP 日志及 1,600 条预热日志全部完成文件对账，非预期响应和丢弃均为 0；HTTP P99 为 2.5552–3.4427ms，包含调度等待后的计划完成 P99 为 15.9104–17.6353ms。共享客户端/服务端进程两核 CPU 最高占比 14.66%，进程寿命工作集峰值 275.17MiB。环境、命令、完整分位数、原始失败与收据见[验收记录](../verification/2026-10-19-logging-local-capacity.md)。
 
-该 Local 批次仅覆盖本机、固定载荷、单宿主 B2 与 Local `.txt`；实际服务端在途峰值为 3–6，不能把 1000 请求/秒当成 1000 同时在途。它自身不证明磁盘 fsync、完整业务 API P99、B1 持续写库或集中投递容量；后续 B1 与集中投递验证见上节。2K/5K/10K/Soak 等未测规模仍为 `Capacity-not-verified`。复测入口是 Benchmark 的 `logging-local-capacity --output <新的系统临时子目录>`，需按正式资源池、实际 CPU/内存限制执行；不会修改生产日志配置。
+该 Local 批次仅覆盖本机、固定载荷、单宿主 B2 与 Local `.txt`；实际服务端在途峰值为 3–6，不能把 1000 请求/秒当成 1000 同时在途。它自身不证明磁盘 fsync、完整业务 API P99、B1 持续写库或集中投递容量；后续 B1 与集中投递验证见上节。2K/Soak 等未测规模仍为 `Capacity-not-verified`。复测入口是 Benchmark 的 `logging-local-capacity --output <新的系统临时子目录>`，需按正式资源池、实际 CPU/内存限制执行；不会修改生产日志配置。
 
 2026-10-18 19:41（上海时间）续验：当前 Integration 编译实际成功，0 警告/错误，耗时 10 分 22.74 秒；后续产物复制与正式登记超出 12 分钟准备预算，Core 未启动，不计通过。本轮容器、进程和自有锁已实际归还。下一候选将准备预算按实测增加至 18 分钟，保留原定完整 45 分钟 Core 门禁，等待共享资源交接；不重复已通过且输入未变的原生发布、Unit 或性能组。
 
@@ -308,7 +308,7 @@ logging:
 
 版本/保留天数须与下游受控映射一致。Secret 在目标命名空间预置，Producer 仅授予指定日志 Topic 的 Write/Describe 权限；CA 只包含公钥证书。普通 Kafka Producer、日志配置 Secret 和消费者凭据不共用；此示例不安装 Broker/ES，不触发自动切流。
 ApplicationKafka 入口在本地通过生产 Host/Helm 配置、TLS/SASL/ACL Broker 投递/拒绝与中断恢复、预算/关闭以及 API/Worker 原生运行后准入；不以完整容量矩阵或独立消费进程投产为启动前置。普通与优先使用两个长生命周期 Producer，`acks=all`、幂等及条数/字节/SDK 在途预算保持启用。请求不等 Broker ACK，无应用磁盘 Spool；入队 Accepted 不等于 Broker 确认，崩溃会丢未确认事件，重启不会自动重放。该入口用于 B2/运行诊断，不替代 B0/B1 审计。Broker 确认也不表示 ES 已索引；可选下游消费者按自己的确认/恢复契约验收。默认为 Collector，修改配置须重启，不自动切流，容量和 P99 不由入口开关推导。
-Collector 开关的准入验证在本地执行 Host/Helm、固定镜像路由、TLS/ACK 与故障场景，不再要求 CI 终态、专用生产等价集群或先完成完整 10K 容量矩阵。应用内继续写 Console 双通道，旧 ES Sink 不启用；平台采集与下游须另行配置，`configuration-only` 不表示端到端已确认。当前 kind 路由实测使用 stdout 测试出口；Forward/Kafka/ES、持久确认及恢复组合按自身的本地实际测试验收。已知有限重试/满盘/Pod 临时卷丢失属于日志损失边界，B0/B1 审计不依赖该链。未测 P99/规模保持 `Capacity-not-verified`，不对真实生产硬件外推。
+Collector 开关的准入验证在本地执行 Host/Helm、固定镜像路由、TLS/ACK 与故障场景，不再要求 CI 终态、专用生产等价集群或先完成完整 2000 在途容量矩阵。应用内继续写 Console 双通道，旧 ES Sink 不启用；平台采集与下游须另行配置，`configuration-only` 不表示端到端已确认。当前 kind 路由实测使用 stdout 测试出口；Forward/Kafka/ES、持久确认及恢复组合按自身的本地实际测试验收。已知有限重试/满盘/Pod 临时卷丢失属于日志损失边界，B0/B1 审计不依赖该链。未测 P99/规模保持 `Capacity-not-verified`，不对真实生产硬件外推。
 
 受 `observability.elasticsearch.read` 保护的监控响应报告入口和独立 ES 查询配置。`deliveryStatus` 为 `local`、`external-collector` 或 `application-kafka`，`deliveryConfirmationBoundary` 固定 `configuration-only`；不返回凭据、不探测集群，不保留旧 Sink 状态或前端兼容诊断。状态只反映当前宿主，不聚合其他 Pod，也不能证明 Broker 已确认、ES 已索引或平台采集器已收到；实际投递与恢复须查对应指标和验收证据。
 

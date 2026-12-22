@@ -1,6 +1,6 @@
 {
   "name": "soak",
-  "targetInFlight": 5000,
+  "targetInFlight": 2000,
   "treatVuAsActualInFlight": false,
   "capacityStatus": "Capacity-not-verified",
   "providers": [
@@ -9,8 +9,6 @@
   ],
   "executionOrderGate": [
     "2k",
-    "5k",
-    "10k",
     "soak"
   ],
   "requestTimeout": "30s",

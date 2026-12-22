@@ -563,7 +563,7 @@ SQL Server/MySQL    Redis           S3 / MinIO
 可观测性：OTel Collector → Prometheus/Grafana/Loki（外部管理）
 ```
 
-**月度 SLO**：99.9%。**容量目标**：1 万同时在途动态请求（需专用环境认证，开发机不承诺）。
+**月度 SLO**：99.9%。**容量目标**：2000 同时在途动态请求（本地实测可验收，未测保持 `Capacity-not-verified`）。
 
 ---
 

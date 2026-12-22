@@ -318,7 +318,7 @@ public sealed class PaymentExternalSideEffectTests
         var weChat = Substitute.For<IWeChatNativePayClient>();
         var alipay = Substitute.For<IAlipayPagePayClient>();
         var options = Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer });
-        var orderQueries = new PaymentOrderQueryService(store, options);
+        var orderQueries = new PaymentOrderQueryService(store, Substitute.For<IMultiResultQueryExecutor>(), clock, options);
         var refundQueries = new PaymentRefundQueryService(store, options);
         return new OrderFixture(
             tenantId,

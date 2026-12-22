@@ -56,7 +56,7 @@ public static class LoggingLocalCapacityRunner
             scope = "Loopback Kestrel, real B2 Summary/Projected and Local txt output; shared client/server process, CPU normalized to two cores; "
                 + "HTTP and planned-send-to-completion latency reported separately; observed server active request peak is not VU count; "
                 + "full receipt reconciliation includes warmup and completed shutdown, no fsync acknowledgement; "
-                + "no authenticated business API, B1 database, Kafka/Collector/ES, maximum capacity or 2K/5K/10K/Soak claim",
+                + "no authenticated business API, B1 database, Kafka/Collector/ES, maximum capacity or 2K/Soak claim",
         }, new JsonSerializerOptions { WriteIndented = true }), deadline.Token);
     }
 }

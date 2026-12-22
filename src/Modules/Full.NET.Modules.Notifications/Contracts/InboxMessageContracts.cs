@@ -81,12 +81,16 @@ public sealed record InboxUnreadCountResponse(int UnreadCount);
 /// <param name="Archived">是否筛选已归档消息；默认 false 表示仅未归档。</param>
 /// <param name="ProducerKey">按生产者键精确过滤；null 表示不过滤。</param>
 /// <param name="SceneKey">按场景键精确过滤；null 表示不过滤。</param>
+/// <param name="FromUtc">可选创建起始时间（UTC）。标题 contains 未传时间时由服务端填入默认窗。</param>
+/// <param name="ToUtc">可选创建结束时间（UTC）。标题 contains 未传时间时由服务端填入默认窗。</param>
 public sealed record InboxMessageListFilter(
     string? Title = null,
     string? Status = null,
     bool Archived = false,
     string? ProducerKey = null,
-    string? SceneKey = null);
+    string? SceneKey = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null);
 
 /// <summary>当前用户发件箱列表项；包含收件人标识供管理端展示。</summary>
 /// <param name="Id">站内信消息标识。</param>

@@ -1,6 +1,8 @@
 using Full.NET.AI.Abstractions.Tools;
 using Full.NET.Agents.Tools;
 using Full.NET.Modules.Ai;
+using Full.NET.Modules.Ai.Features.ManageAgentApprovals;
+using Full.NET.Modules.Ai.Features.ManageAgentDelegations;
 using Full.NET.Modules.Ai.Features.ManageAgentTools;
 using Full.NET.Modules.Ai.Security;
 using Full.NET.Modules.Ai.Runtime;
@@ -28,6 +30,8 @@ public sealed class AiModuleWorkerRegistrationTests
         AssertService<AiAgentRunCoordinator>(services);
         AssertService<AiAgentTerminalBudgetRepair>(services);
         AssertService<AiAgentTerminalBudgetRepairProcessor>(services);
+        Assert.IsFalse(services.Any(descriptor => descriptor.ServiceType == typeof(AiAgentApprovalService)));
+        Assert.IsFalse(services.Any(descriptor => descriptor.ServiceType == typeof(AiAgentDelegationService)));
     }
 
     private static void AssertService<TService, TImplementation>(IServiceCollection services) =>

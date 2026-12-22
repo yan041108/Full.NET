@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 const metricName = 'http_server_active_requests';
-const profiles = ['2k', '5k', '10k', 'soak'];
+const profiles = ['2k', 'soak'];
 
 function parseUtc(value) {
   const millis = Date.parse(value);

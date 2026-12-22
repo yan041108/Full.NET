@@ -31,12 +31,12 @@ describe('订单来源筛选与分页', () => {
     await wrapper.get('[data-testid="payment-orders-filter-tenant"]').setValue(id(4));
     await wrapper.get('[data-testid="payment-orders-filter-trade"]').setValue(' original ');
     wrapper.getComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', 'refunding'); await search(wrapper);
-    expect(listPaymentOrders).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, tenantId: id(4), tradeStateKey: 'refunding', outTradeNoContains: 'original' }, expect.any(AbortSignal));
+    expect(listPaymentOrders).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 20, tenantId: id(4), tradeStateKey: 'refunding', outTradeNoContains: 'original', fromUtc: expect.any(String), toUtc: expect.any(String) }), expect.any(AbortSignal));
     await wrapper.get('[data-testid="payment-orders-filter-tenant"]').setValue(id(5));
     wrapper.getComponent({ name: 'ElPagination' }).vm.$emit('current-change', 2); await flushPromises();
-    expect(vi.mocked(listPaymentOrders).mock.calls.at(-1)![0]).toEqual({ page: 2, pageSize: 20, tenantId: id(4), tradeStateKey: 'refunding', outTradeNoContains: 'original' });
+    expect(vi.mocked(listPaymentOrders).mock.calls.at(-1)![0]).toEqual(expect.objectContaining({ page: 2, pageSize: 20, tenantId: id(4), tradeStateKey: 'refunding', outTradeNoContains: 'original', fromUtc: expect.any(String), toUtc: expect.any(String) }));
     await wrapper.get('[data-testid="payment-orders-reset"]').trigger('click'); await flushPromises();
-    expect(listPaymentOrders).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, tenantId: undefined, tradeStateKey: undefined, outTradeNoContains: undefined }, expect.any(AbortSignal));
+    expect(listPaymentOrders).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, tenantId: undefined, tradeStateKey: undefined, outTradeNoContains: undefined, fromUtc: undefined, toUtc: undefined }, expect.any(AbortSignal));
   });
   it.each(['bad', '00000000-0000-0000-0000-000000000000'])('无效租户 %s 清空旧页，不回退全局或发送请求', async value => {
     const { wrapper } = await panel(); await wrapper.get('[data-testid="payment-orders-filter-tenant"]').setValue(value); await search(wrapper);

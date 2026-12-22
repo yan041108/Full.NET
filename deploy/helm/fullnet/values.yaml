@@ -126,6 +126,7 @@ edgeProtection:
 # 应用内每实例限流（纵深防御）；扩到 maxReplicas 后总和不得超过全局额度。
 applicationRateLimiting:
   globalApiPermitLimitPerMinutePerReplica: 100
+  maxConcurrentInFlightRequestsPerReplica: 2000
 
 logging:
   # Collector 为默认入口；仅发布本地路由标识，采集链仍须单独验证。

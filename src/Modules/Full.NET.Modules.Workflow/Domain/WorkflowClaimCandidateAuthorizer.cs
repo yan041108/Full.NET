@@ -7,7 +7,7 @@ namespace Full.NET.Modules.Workflow.Domain;
 
 /// <summary>领取时按指定用户检查当前原来源；不重新截取前二十名替代成员资格证明。</summary>
 internal sealed class WorkflowClaimCandidateAuthorizer(WorkflowAssigneeResolver identities,
-    IWorkflowRoleMemberDirectory roles, IWorkflowOrganizationAssigneeDirectory organizations, IDataTransactionState transaction)
+    IIdentityRoleMemberDirectory roles, IWorkflowOrganizationAssigneeDirectory organizations, IDataTransactionState transaction)
 {
     public async Task<bool> IsCurrentCandidateAsync(WorkflowAssigneePolicy policy, WorkflowManagementScope scope,
         Guid initiator, Guid actor, CancellationToken token, WorkflowAssigneeResolutionSnapshot? frozenResolution = null)

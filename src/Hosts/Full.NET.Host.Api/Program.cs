@@ -16,6 +16,7 @@ using Full.NET.Realtime.SignalR;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddFullNetApiServerLimits();
 builder.AddFullNetServiceDefaults(KafkaLogSnapshotExporter.Create);
 builder.Services.AddFullNetDataProtection(builder.Configuration, builder.Environment);
 builder.Services.AddFullNetTrustedProxyForwarding(builder.Configuration);
@@ -65,6 +66,7 @@ app.Run();
 /// <remarks>
 /// 启动顺序：
 /// <list type="number">
+/// <item><c>AddFullNetApiServerLimits</c>：Kestrel 监听积压与并发连接上限；</item>
 /// <item><c>AddFullNetServiceDefaults</c>：基础观测与 ServiceDefaults；</item>
 /// <item>BuildingBlocks：DataProtection、Forwarding、OpenApi、RateLimiter、Dapper、MemoryPack、Kafka、Caching、SignalR；</item>
 /// <item><c>AddFullNetApplicationModules</c> 以 <see cref="FullNetHostProfile.Api"/> 装配模块并物化只读目录；</item>

@@ -92,13 +92,13 @@ public sealed class DevelopmentBootstrapAdminTenantMembershipSeedContributorTest
         tenant.IsHost.Returns(true);
         query.QuerySingleOrDefaultAsync<IdentityUserRecord>(IdentitySql.FindUserByScopeAndUsername,
             Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(new IdentityUserRecord { Id = UserId, IsActive = true });
-        List<BootstrapAdminTenantMembershipSeedContributor.ActiveTenantSeedRow> tenants =
+        List<IdentityActiveTenantDirectoryEntry> tenants =
             [new(OtherTenantId, "other", "Other")];
         if (includeLocal) tenants.Add(new(LocalTenantId, "local", "Local"));
-        query.QueryAsync<BootstrapAdminTenantMembershipSeedContributor.ActiveTenantSeedRow>(IdentityBaselineSeedSql.ListActiveTenants,
-            Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(tenants);
+        var activeTenants = Substitute.For<IIdentityActiveTenantDirectory>();
+        activeTenants.ListActiveTenantsAsync(Arg.Any<CancellationToken>()).Returns(tenants);
         var contributor = new DevelopmentBootstrapAdminTenantMembershipSeedContributor(query, command, tenant,
-            Substitute.For<IClock>(), Substitute.For<IIdGenerator>(), Options.Create(new IdentityOptions
+            Substitute.For<IClock>(), Substitute.For<IIdGenerator>(), activeTenants, Options.Create(new IdentityOptions
             { Bootstrap = new IdentityBootstrapOptions { Username = "admin" } }));
         return new(contributor, query, command, tenant);
     }

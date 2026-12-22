@@ -175,6 +175,9 @@ public sealed class FullNetModuleCatalogTests
         Assert.IsTrue(services.Any(descriptor =>
             descriptor.ServiceType == typeof(ICurrentTenantContextWriter)
             && descriptor.Lifetime == ServiceLifetime.Scoped));
+        Assert.IsTrue(services.Any(descriptor =>
+            descriptor.ServiceType == typeof(Full.NET.Modules.Identity.Contracts.IIdentityActiveTenantDirectory)
+            && descriptor.Lifetime == ServiceLifetime.Scoped));
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

@@ -5,7 +5,7 @@ namespace Full.NET.Hosting.Observability;
 /// </summary>
 public static class HttpOperationLogProfile
 {
-    /// <summary>面向 10K 设计目标的初始参考档；不等于容量已认证。</summary>
+    /// <summary>面向 2000 在途设计目标的保守采样参考档；不等于容量已认证。</summary>
     public const LoggingCapacityProfile DesignTargetProfile = LoggingCapacityProfile.XL;
 
     /// <summary>

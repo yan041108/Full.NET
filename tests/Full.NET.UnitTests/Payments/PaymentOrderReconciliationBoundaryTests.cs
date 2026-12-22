@@ -40,7 +40,7 @@ public sealed class PaymentOrderReconciliationBoundaryTests
         var coordinator = new RecordingDbTransactionCoordinator(); var transaction = new DapperCommandTransaction(coordinator);
         var clock = Substitute.For<IClock>(); var facts = new PaymentFinancialFactPublisher(Substitute.For<IOutboxWriter>());
         var service = new PaymentOrderReconciliationService(queries, commands, transaction,
-            new PaymentOrderQueryService(queries, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer })),
+            new PaymentOrderQueryService(queries, Substitute.For<IMultiResultQueryExecutor>(), Substitute.For<IClock>(), Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer })),
             wechat, alipay, clock, new PaymentRefundReconciliationService(queries, commands, transaction, wechat, clock, facts), facts);
         var result = await service.ReconcileAsync(orderId);
         Assert.AreEqual(scenario == "valid" ? PaymentErrorCodes.OrderProviderFailed : PaymentErrorCodes.OrderMerchantMismatch, result.Error!.Code);

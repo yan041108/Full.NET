@@ -9,11 +9,11 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Workflow.Features.ManageInstances;
 
 /// <summary>在可信作用域内分页查询工作流实例列表。</summary>
-/// <param name="queryExecutor">受控查询执行器。</param>
+/// <param name="multiResultQueryExecutor">同一往返读取总数与当前页。</param>
 /// <param name="currentTenant">可信当前租户上下文。</param>
 /// <param name="databaseOptions">数据库提供程序配置。</param>
 internal sealed class WorkflowInstanceQueryService(
-    IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     ICurrentTenant currentTenant,
     IOptions<DatabaseOptions> databaseOptions, WorkflowCollaborationListAuthorization authorization)
 {
@@ -129,25 +129,26 @@ internal sealed class WorkflowInstanceQueryService(
         if (!proof.IsSuccess) return Result<PagedResult<WorkflowInstanceListItemResponse>>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
 
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                databaseOptions.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSql.CountInstancesFilteredSqlServer : WorkflowSql.CountInstancesFilteredMySql,
-                parameters,
-                cancellationToken)
-            .ConfigureAwait(false);
         var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? WorkflowSql.PageInstancesFilteredMySql
-            : WorkflowSql.PageInstancesFilteredSqlServer;
-        var rows = await queryExecutor.QueryAsync<WorkflowInstanceListRecord>(
+            ? WorkflowSql.PageInstancesWithCountMySql
+            : WorkflowSql.PageInstancesWithCountSqlServer;
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<WorkflowInstanceListRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return Result<PagedResult<WorkflowInstanceListItemResponse>>.Success(
             new PagedResult<WorkflowInstanceListItemResponse>(
-                rows.Select(Map).ToArray(),
+                pageResult.Rows.Select(Map).ToArray(),
                 page,
                 pageSize,
-                total));
+                pageResult.Total));
     }
 
     private static WorkflowInstanceListItemResponse Map(WorkflowInstanceListRecord record) =>

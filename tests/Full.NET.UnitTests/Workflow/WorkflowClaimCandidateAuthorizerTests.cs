@@ -17,7 +17,7 @@ public sealed class WorkflowClaimCandidateAuthorizerTests
     {
         var actor = Guid.CreateVersion7(); var initiator = Guid.CreateVersion7(); var users = Substitute.For<ITenantMemberSelectionDirectory>();
         users.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, TenantUserDirectoryEntry> { [actor] = new(actor, "manager", "Manager") });
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         organizations.ResolveDirectManagerAsync(initiator, Arg.Any<CancellationToken>()).Returns(new WorkflowDirectManagerResolution(true, Guid.CreateVersion7(), current ? actor : Guid.CreateVersion7(), 2));
         var authorizer = new WorkflowClaimCandidateAuthorizer(new(Substitute.For<IHostUserBatchSelectionDirectory>(), users, roles, organizations), roles, organizations, Substitute.For<IDataTransactionState>());
         var actual = await authorizer.IsCurrentCandidateAsync(new([new(WorkflowAssigneePolicy.InitiatorDirectManager, [], [], null, null)]), new(Guid.CreateVersion7(), "tenant", "tenant:test"), initiator, actor, default);
@@ -36,7 +36,7 @@ public sealed class WorkflowClaimCandidateAuthorizerTests
         var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "user", "User") });
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.IsActiveMemberOfAnyRoleAsync(actor, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids != null && ids.Contains(usedRole)), Arg.Any<CancellationToken>()).Returns(currentMember);
         roles.IsActiveMemberOfAnyRoleAsync(actor, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids != null && ids.Contains(unusedRole)), Arg.Any<CancellationToken>()).Returns(true);
         var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
@@ -61,7 +61,7 @@ public sealed class WorkflowClaimCandidateAuthorizerTests
         var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(active ? new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "user", "User") } : []);
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.IsActiveMemberOfAnyRoleAsync(actor, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(member);
         var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         var authorizer = new WorkflowClaimCandidateAuthorizer(new(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, organizations),
@@ -78,7 +78,7 @@ public sealed class WorkflowClaimCandidateAuthorizerTests
     [TestMethod]
     public async Task Ambient_transaction_is_rejected_before_any_identity_read()
     {
-        var hosts = Substitute.For<IHostUserBatchSelectionDirectory>(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var hosts = Substitute.For<IHostUserBatchSelectionDirectory>(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>(); var transaction = Substitute.For<IDataTransactionState>();
         transaction.HasTransaction.Returns(true);
         var authorizer = new WorkflowClaimCandidateAuthorizer(new(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, organizations), roles, organizations, transaction);

@@ -149,6 +149,8 @@ export interface PaymentOrderListQuery {
   tenantId?: string;
   tradeStateKey?: string;
   outTradeNoContains?: string;
+  fromUtc?: string;
+  toUtc?: string;
 }
 
 export interface PaymentRefundListItem {

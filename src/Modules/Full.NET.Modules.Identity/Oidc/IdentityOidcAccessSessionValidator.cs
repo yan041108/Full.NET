@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Persistence;
@@ -18,11 +19,13 @@ internal sealed class IdentityOidcAccessSessionValidator(
     IClock clock,
     ICurrentTenantContextWriter tenantContextWriter,
     IOptions<IdentityOidcOptions> oidcOptions,
-    IOptions<IdentityOptions> identityOptions)
+    IOptions<IdentityOptions> identityOptions,
+    HttpRequestAuthorityMemo? requestMemo = null)
 {
     private readonly IdentityOidcOptions _oidcOptions = oidcOptions.Value;
     private readonly IdentityOptions _identityOptions = identityOptions.Value;
     private readonly IClock _clock = clock;
+    private static readonly object OidcSessionMemoKeyPrefix = new();
 
     public async Task<bool> IsValidAsync(
         ClaimsPrincipal principal,
@@ -51,6 +54,12 @@ internal sealed class IdentityOidcAccessSessionValidator(
         if (!string.Equals(tokenUse, IdentityOidcPrincipalFactory.TokenUseAccess, StringComparison.Ordinal))
         {
             return false;
+        }
+
+        var memoKey = (OidcSessionMemoKeyPrefix, applicationSessionId, expectedAudience ?? _identityOptions.Audience);
+        if (requestMemo?.TryGetValue(memoKey, out bool cached) == true)
+        {
+            return cached;
         }
 
         // 权威表为 HostOnly，但工具执行期间也会复验会话；查询后必须恢复调用者的可信上下文。
@@ -99,6 +108,7 @@ internal sealed class IdentityOidcAccessSessionValidator(
 
         if (!IsActive(record, userId, _clock.UtcNow))
         {
+            requestMemo?.SetValue(memoKey, false);
             return false;
         }
 
@@ -107,14 +117,17 @@ internal sealed class IdentityOidcAccessSessionValidator(
         if (!string.Equals(actorScope, record!.ActorScope, StringComparison.Ordinal)
             || !string.Equals(effectiveScope, record.EffectiveScope, StringComparison.Ordinal))
         {
+            requestMemo?.SetValue(memoKey, false);
             return false;
         }
 
         var tenantClaim = principal.FindFirstValue(IdentityClaimTypes.TenantId);
-        return record.ActiveTenantId.HasValue
+        var accepted = record.ActiveTenantId.HasValue
             ? Guid.TryParse(tenantClaim, out var tokenTenantId)
                 && tokenTenantId == record.ActiveTenantId.Value
             : string.IsNullOrEmpty(tenantClaim);
+        requestMemo?.SetValue(memoKey, accepted);
+        return accepted;
     }
 
     private static bool IsAudienceValid(ClaimsPrincipal principal, string expectedAudience)

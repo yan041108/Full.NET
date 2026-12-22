@@ -8,7 +8,7 @@
 - 详细说明：[日志模块](../../operations/logging-module.md)
 - 唯一活动计划：[LG00—LG08](../../superpowers/plans/2026-09-28-configurable-log-delivery.md)，LG00 为消费者与持久边界准入实验
 
-**验收修订（2026-09-30）：**项目所有者明确将本项目全部验收改为本地测试实际通过即可，执行位置统一遵守[开发质量 §11](../../../rules/development-quality.md#11-测试与验证)。Collector 的应用配置准入以本地 Host/Helm、固定版采集路由、TLS/ACK 和有界故障测试为依据，允许生产 API/Worker 显式选择 Collector，不再以专用环境、CI 终态或完整 10K 压测作为该开关的前置。该开关表示应用通过 stdout 交由外部采集，不证明平台下游已部署；可选 Kafka/ES 消费组合仍按本地实际测试验证自己的确认与恢复行为。容量保持 `Capacity-not-verified` 直到对应规模实测完成，B2 允许丢弃、已知满盘/缓冲损失及未验证范围按原始证据披露。历史段落中的旧环境门禁由本修订替代；生产部署/切流需当前用户授权。
+**验收修订（2026-09-30）：**项目所有者明确将本项目全部验收改为本地测试实际通过即可，执行位置统一遵守[开发质量 §11](../../../rules/development-quality.md#11-测试与验证)。Collector 的应用配置准入以本地 Host/Helm、固定版采集路由、TLS/ACK 和有界故障测试为依据，允许生产 API/Worker 显式选择 Collector，不再以专用环境、CI 终态或完整 2000 在途压测作为该开关的前置。该开关表示应用通过 stdout 交由外部采集，不证明平台下游已部署；可选 Kafka/ES 消费组合仍按本地实际测试验证自己的确认与恢复行为。容量保持 `Capacity-not-verified` 直到对应规模实测完成，B2 允许丢弃、已知满盘/缓冲损失及未验证范围按原始证据披露。历史段落中的旧环境门禁由本修订替代；生产部署/切流需当前用户授权。
 
 **ApplicationKafka 准入修订（2026-09-30）：**用户继续授权推进生产入口，按本地 Host/Helm 配置、双通道预算和关闭、真实 TLS/SASL/ACL Broker 投递/故障恢复及 API/Worker 原生运行验收。API/Worker 可显式选 ApplicationKafka，必须保持 Production 环境、同值预期模式、静态适配、双 Topic、TLS、冻结索引路由和专用 Producer Secret；不启用旧 ES Sink，Collector 排除 applicationkafka Pod。入口准入止于 Broker 投递边界，Accepted 不代表 ACK，默认无跨重启 Spool；B2/运行诊断可过载丢弃，B0/B1 审计仍独立。原完整容量比较前禁止入口的前置由本修订替代，容量、最终存储及具体可靠消费组合仍分别取得实际本地证据。具体结果以活动计划/Verification 为准；未授权生产切流。
 **直接演进修订（2026-10-17）：**移除旧 Serilog ES Sink、配置与安全事件副本，宿主及 Helm 默认 Collector，仅保留 Local/Collector/ApplicationKafka。显式入口仍要求同值 ExpectedDeliveryMode，生产 Local 仍须文件存储；默认 Collector 不证明外部采集存在。失效 `FullNet:Logging:Elasticsearch` 配置节拒绝启动。管理面只报告投递入口与独立 ES 时间线查询配置，不探测旧写入节点或暴露 Sink 注册字段。独立消费者 ES 写入和授权查询保留。下列旧兼容过渡要求由本修订替代；发布/AOT 结论必须使用新输入验证。

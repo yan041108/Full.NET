@@ -1,7 +1,9 @@
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Oidc;
 using Full.NET.Modules.Identity.Persistence;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 
 namespace Full.NET.UnitTests.Identity;
@@ -195,6 +197,22 @@ public sealed class IdentityOidcSessionTests
     }
 
     [TestMethod]
+    public async Task Same_http_request_reuses_oidc_session_validation()
+    {
+        var fixture = new ValidatorFixture(CreateValidationRecord(), withRequestMemo: true);
+        var principal = ValidatorFixture.CreateOidcPrincipal(
+            ApplicationSessionId, UserId, "host", "host", "https://localhost/identity", "Full.NET.Api");
+
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(principal));
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(principal));
+        await fixture.QueryExecutor.Received(1)
+            .QuerySingleOrDefaultAsync<IdentityOidcApplicationSessionValidationRecord>(
+                IdentityOidcSessionSql.FindApplicationSessionValidationById,
+                Arg.Any<object?>(),
+                Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
     [DataRow("tenant", "success")]
     [DataRow("tenant", "missing")]
     [DataRow("tenant", "outage")]
@@ -316,7 +334,9 @@ public sealed class IdentityOidcSessionTests
 
     private sealed class ValidatorFixture
     {
-        public ValidatorFixture(IdentityOidcApplicationSessionValidationRecord? record)
+        public ValidatorFixture(
+            IdentityOidcApplicationSessionValidationRecord? record,
+            bool withRequestMemo = false)
         {
             QueryExecutor = Substitute.For<IQueryExecutor>();
             QueryExecutor
@@ -325,6 +345,9 @@ public sealed class IdentityOidcSessionTests
                     Arg.Any<object?>(),
                     Arg.Any<CancellationToken>())
                 .Returns(record);
+            HttpRequestAuthorityMemo? memo = withRequestMemo
+                ? new HttpRequestAuthorityMemo(new HttpContextAccessor { HttpContext = new DefaultHttpContext() })
+                : null;
             Validator = new IdentityOidcAccessSessionValidator(
                 QueryExecutor,
                 new FixedClock(),
@@ -337,7 +360,8 @@ public sealed class IdentityOidcSessionTests
                 Microsoft.Extensions.Options.Options.Create(new Modules.Identity.Configuration.IdentityOptions
                 {
                     Audience = "Full.NET.Api",
-                }));
+                }),
+                memo);
         }
 
         public IQueryExecutor QueryExecutor { get; }

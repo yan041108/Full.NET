@@ -1,4 +1,5 @@
 using Full.NET.Abstractions.Results;
+using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Payments.Contracts;
 using Full.NET.Modules.Payments.Persistence;
@@ -9,6 +10,8 @@ namespace Full.NET.Modules.Payments.Features.ManageOrders;
 /// <summary>支付订单分页列表与详情只读查询。</summary>
 internal sealed class PaymentOrderQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
+    IClock clock,
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>按标识读取支付订单详情。</summary>
@@ -38,6 +41,8 @@ internal sealed class PaymentOrderQueryService(
     /// <param name="tenantId">可选租户筛选。</param>
     /// <param name="tradeStateKey">可选交易状态筛选。</param>
     /// <param name="outTradeNoContains">可选商户订单号模糊筛选。</param>
+    /// <param name="fromUtc">可选创建起始时间（UTC）。</param>
+    /// <param name="toUtc">可选创建结束时间（UTC）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>分页结果。</returns>
     public async Task<Result<PagedResult<PaymentOrderListItem>>> ListAsync(
@@ -46,44 +51,57 @@ internal sealed class PaymentOrderQueryService(
         Guid? tenantId,
         string? tradeStateKey,
         string? outTradeNoContains,
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toUtc,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        var contains = NormalizeFilter(outTradeNoContains);
+        var timeRangeError = new PaymentsContainsTimeRangePolicy(clock).Validate(
+            fromUtc,
+            toUtc,
+            contains is not null,
+            out var effectiveFromUtc,
+            out var effectiveToUtc);
+        if (timeRangeError is not null)
+        {
+            return Result<PagedResult<PaymentOrderListItem>>.Failure(timeRangeError);
+        }
+
         var offset = (page - 1) * pageSize;
         var filter = PaymentSqlParameters.Create(
             ("TenantId", tenantId),
             ("TradeStateKey", NormalizeFilter(tradeStateKey)),
-            ("OutTradeNoContains", NormalizeFilter(outTradeNoContains)),
+            ("OutTradeNoContains", contains),
+            ("FromUtc", effectiveFromUtc),
+            ("ToUtc", effectiveToUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
+        var pageStatement = databaseOptions.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => (
-                PaymentOrderSql.CountSqlServer,
-                PaymentOrderSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                PaymentOrderSql.CountMySql,
-                PaymentOrderSql.ListMySql),
+            DatabaseProvider.SqlServer => PaymentOrderSql.PageSqlServer,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PaymentOrderSql.PageMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                new SqlStatement("payments.count_orders", countStatement, SqlDataScope.HostOnly),
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+                pageStatement,
                 filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<PaymentOrderRecord>(
-                new SqlStatement("payments.list_orders", listStatement, SqlDataScope.HostOnly),
-                filter,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<PaymentOrderRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return Result<PagedResult<PaymentOrderListItem>>.Success(
             new PagedResult<PaymentOrderListItem>(
-                rows.Select(PaymentOrderMapper.MapListItem).ToArray(),
+                pageResult.Rows.Select(PaymentOrderMapper.MapListItem).ToArray(),
                 page,
                 pageSize,
-                total));
+                pageResult.Total));
     }
 
     private static string? NormalizeFilter(string? value)

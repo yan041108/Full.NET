@@ -388,8 +388,7 @@ public sealed class AiModule : IFullNetModule
         services.TryAddScoped<AiMcpRemoteTokenProtector>();
         services.TryAddScoped<AiAgentRunApprovalGate>();
         services.TryAddScoped<AiAgentApprovalConsumption>();
-        services.TryAddScoped<AiAgentApprovalService>();
-        services.TryAddScoped<AiAgentDelegationService>();
+        // 审批与委托管理依赖当前 HTTP 会话，Worker 只保留后台消费与恢复门禁。
         services.TryAddSingleton<AiAgentWorkerHeartbeatService>();
         services.TryAddScoped<AiAgentRunCoordinator>();
         services.TryAddScoped<AiAgentTerminalBudgetRepair>();

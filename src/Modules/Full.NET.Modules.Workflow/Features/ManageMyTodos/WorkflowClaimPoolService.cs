@@ -19,7 +19,7 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Workflow.Features.ManageMyTodos;
 
 /// <summary>领取前在事务外校验当前候选，实例锁内CAS唯一领取；管理分配入口有独立精确授权。</summary>
-internal sealed class WorkflowClaimPoolService(IQueryExecutor query, ICommandExecutor command, ICommandTransaction transaction,
+internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResultQueryExecutor multiResultQueryExecutor, ICommandExecutor command, ICommandTransaction transaction,
     ICurrentTenant tenant, IClock clock, IIdGenerator ids, WorkflowClaimCandidateAuthorizer candidates,
     IHostUserBatchSelectionDirectory hosts, ITenantMemberSelectionDirectory members, WorkflowBranchStateCoordinator branches,
     WorkflowHumanActivityActivationWriter activation, WorkflowNotificationOutboxPublisher notifications,
@@ -34,13 +34,21 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, ICommandExe
         var proof = await authorization.PrepareAsync("claim", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowClaimPoolPageResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
-        var count = await query.QuerySingleOrDefaultAsync<int>(database.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowClaimSql.CountMineSqlServer : WorkflowClaimSql.CountMineMySql, parameters, token).ConfigureAwait(false);
-        var rows = await query.QueryAsync<WorkflowClaimPoolListRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowClaimSql.ListMineSqlServer : WorkflowClaimSql.ListMineMySql, parameters, token).ConfigureAwait(false);
-        return Result<WorkflowClaimPoolPageResponse>.Success(new(rows.Select(row => new WorkflowClaimPoolResponse(row.Id,
+        var pageStatement = database.Value.Provider == DatabaseProvider.SqlServer
+            ? WorkflowClaimSql.PageMineSqlServer : WorkflowClaimSql.PageMineMySql;
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
+            pageStatement,
+            parameters,
+            async (reader, _) =>
+            {
+                var count = await reader.ReadSingleOrDefaultAsync<int>().ConfigureAwait(false);
+                var rows = await reader.ReadAsync<WorkflowClaimPoolListRecord>().ConfigureAwait(false);
+                return (Count: count, Rows: rows);
+            },
+            token).ConfigureAwait(false);
+        return Result<WorkflowClaimPoolPageResponse>.Success(new(pageResult.Rows.Select(row => new WorkflowClaimPoolResponse(row.Id,
             row.InstanceId, row.NodeKey, row.DefinitionKey, row.BusinessType, row.BusinessId, row.BusinessTitle,
-            row.Revision, row.ClaimCycle, row.CreatedAtUtc, row.DueAtUtc)).ToArray(), count, page, pageSize));
+            row.Revision, row.ClaimCycle, row.CreatedAtUtc, row.DueAtUtc)).ToArray(), pageResult.Count, page, pageSize));
     }
 
     public Task<Result<WorkflowInstanceResponse>> ClaimAsync(Guid poolId, Guid actor, ClaimWorkflowPoolRequest request, CancellationToken token) =>

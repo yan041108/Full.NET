@@ -177,7 +177,7 @@ test('the integrated runner rejects mismatched plans, missing timing and invalid
   for (const bad of [
     { provider: 'MySql' },
     { model: 'closed_loop' },
-    { profile: '5k' },
+    { profile: 'soak' },
     { generatorPlan: { requireTarget: true, duration: '2s' } },
     { scenarioStartedAtMs: null },
   ]) {

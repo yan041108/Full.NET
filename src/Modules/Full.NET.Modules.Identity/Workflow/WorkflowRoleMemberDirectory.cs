@@ -14,10 +14,10 @@ namespace Full.NET.Modules.Identity.Workflow;
 internal sealed class WorkflowRoleMemberDirectory(
     IQueryExecutor queryExecutor,
     IOptions<DatabaseOptions> databaseOptions,
-    ICurrentTenant currentTenant) : IWorkflowRoleMemberDirectory
+    ICurrentTenant currentTenant) : IIdentityRoleMemberDirectory
 {
     /// <inheritdoc />
-    public async Task<PagedResult<WorkflowRoleUserDirectoryEntry>> ListActiveMembersOfRolesAsync(IReadOnlyCollection<Guid> roleIds,
+    public async Task<PagedResult<IdentityRoleUserDirectoryEntry>> ListActiveMembersOfRolesAsync(IReadOnlyCollection<Guid> roleIds,
         int page, int pageSize, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(roleIds);
@@ -35,7 +35,7 @@ internal sealed class WorkflowRoleMemberDirectory(
         }
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<WorkflowRoleUserRow>(list, parameters, cancellationToken).ConfigureAwait(false);
-        return new(rows.Select(row => new WorkflowRoleUserDirectoryEntry(row.Id, row.Username, row.DisplayName)).ToArray(), page, pageSize, total);
+        return new(rows.Select(row => new IdentityRoleUserDirectoryEntry(row.Id, row.Username, row.DisplayName)).ToArray(), page, pageSize, total);
     }
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> FindSelectedActiveMembersByRoleIdsAsync(
@@ -77,7 +77,7 @@ internal sealed class WorkflowRoleMemberDirectory(
     /// <param name="pageSize">受控单页数量。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>活动角色候选分页结果。</returns>
-    public async Task<PagedResult<WorkflowRoleDirectoryEntry>> ListActiveRolesAsync(
+    public async Task<PagedResult<IdentityRoleDirectoryEntry>> ListActiveRolesAsync(
         int page,
         int pageSize,
         CancellationToken cancellationToken = default)
@@ -106,7 +106,7 @@ internal sealed class WorkflowRoleMemberDirectory(
                     parameters,
                     cancellationToken)
                 .ConfigureAwait(false);
-            return new PagedResult<WorkflowRoleDirectoryEntry>(
+            return new PagedResult<IdentityRoleDirectoryEntry>(
                 rows.Select(Map).ToArray(),
                 page,
                 pageSize,
@@ -136,7 +136,7 @@ internal sealed class WorkflowRoleMemberDirectory(
                 tenantParameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        return new PagedResult<WorkflowRoleDirectoryEntry>(
+        return new PagedResult<IdentityRoleDirectoryEntry>(
             tenantRows.Select(Map).ToArray(),
             page,
             pageSize,
@@ -147,7 +147,7 @@ internal sealed class WorkflowRoleMemberDirectory(
     /// <param name="roleIds">待校验的角色标识集合。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
     /// <returns>有效角色的目录项。</returns>
-    public async Task<IReadOnlyDictionary<Guid, WorkflowRoleDirectoryEntry>> FindActiveRolesAsync(
+    public async Task<IReadOnlyDictionary<Guid, IdentityRoleDirectoryEntry>> FindActiveRolesAsync(
         IReadOnlyCollection<Guid> roleIds,
         CancellationToken cancellationToken = default)
     {
@@ -155,7 +155,7 @@ internal sealed class WorkflowRoleMemberDirectory(
         var distinctRoleIds = roleIds.Distinct().ToArray();
         if (distinctRoleIds.Length == 0)
         {
-            return new Dictionary<Guid, WorkflowRoleDirectoryEntry>();
+            return new Dictionary<Guid, IdentityRoleDirectoryEntry>();
         }
 
         if (currentTenant.IsHost)
@@ -218,7 +218,7 @@ internal sealed class WorkflowRoleMemberDirectory(
     /// <summary>将数据库投影映射为 Workflow Contract 最小角色条目。</summary>
     /// <param name="row">角色列表行。</param>
     /// <returns>角色目录项。</returns>
-    private static WorkflowRoleDirectoryEntry Map(WorkflowRoleListRow row) =>
+    private static IdentityRoleDirectoryEntry Map(WorkflowRoleListRow row) =>
         new(row.Id, row.Code, row.Name);
 
     /// <summary>从可信上下文解析 Tenant 查询参数。</summary>

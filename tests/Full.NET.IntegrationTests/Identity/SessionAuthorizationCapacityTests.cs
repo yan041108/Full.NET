@@ -116,12 +116,13 @@ public sealed class SessionAuthorizationCapacityTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (statement.Name == IdentitySql.FindRefreshSessionById.Name
+            // 普通 JWT 热路径读取的是访问会话校验语句，不能再拦截已不用于该路径的 refresh 明细语句。
+            if (statement.Name == IdentitySql.FindAccessSessionValidationById.Name
                 || statement.Name == IdentityOidcSessionSql.FindApplicationSessionValidationById.Name)
             {
                 if (fault.Failure is ServiceCapacityExceededException)
                 {
-                    if (statement.Name == IdentitySql.FindRefreshSessionById.Name) Interlocked.Increment(ref fault.OrdinaryCapacityReads);
+                    if (statement.Name == IdentitySql.FindAccessSessionValidationById.Name) Interlocked.Increment(ref fault.OrdinaryCapacityReads);
                     else Interlocked.Increment(ref fault.OidcCapacityReads);
                 }
                 if (fault.Failure is { } failure) return Task.FromException<T?>(failure);

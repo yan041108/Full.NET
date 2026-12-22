@@ -11,35 +11,30 @@ internal static class AiKnowledgeFaqLifecycleSql
     private const string ReleaseRoot = " FROM fn_ai_knowledge_faq_release AS faqRelease INNER JOIN fn_ai_knowledge_faq AS f ON f.Id=faqRelease.FaqId INNER JOIN fn_ai_knowledge_base AS k ON k.Id=f.KnowledgeBaseId WHERE f.Id=@FaqId AND f.KnowledgeBaseId=@KnowledgeBaseId AND f.ReservedDocumentId=@DocumentId AND k.IsEnabled=1";
     private const string ReleaseColumns = "faqRelease.Id,faqRelease.FaqId,faqRelease.RevisionId,faqRelease.VersionId,faqRelease.SourceHash,faqRelease.ContentHash,faqRelease.RequestHash,faqRelease.CreatedAtUtc";
     private static string Scope(bool mysql, bool scoped) => (scoped ? Tenant : Host) + " AND " + AiKnowledgeFaqReadSql.AudienceForRoot(mysql, scoped);
-    private static SqlStatement RootRevision(bool mysql, bool scoped) => new("ai.knowledge_faq_lifecycle.revision_" + (mysql ? "mysql" : "sqlserver") + (scoped ? "_tenant" : "_host"),
-        (scoped ? AiKnowledgeFaqDraftSql.RevisionTenant : AiKnowledgeFaqDraftSql.RevisionHost).Text.Replace("k.OwnerUserId=@OwnerUserId", AiKnowledgeFaqReadSql.AudienceForRoot(mysql, scoped), StringComparison.Ordinal).Replace("r.Id=@RevisionId", "((@RevisionId IS NULL AND r.Id=f.HeadRevisionId) OR r.Id=@RevisionId)", StringComparison.Ordinal),
-        scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement RevisionSqlServerHost = RootRevision(false, false);
-    private static readonly SqlStatement RevisionSqlServerTenant = RootRevision(false, true);
-    private static readonly SqlStatement RevisionMySqlHost = RootRevision(true, false);
-    private static readonly SqlStatement RevisionMySqlTenant = RootRevision(true, true);
+    private static string RootRevisionText(bool mysql, bool scoped) =>
+        (scoped ? AiKnowledgeFaqDraftSql.RevisionTenant : AiKnowledgeFaqDraftSql.RevisionHost).Text.Replace("k.OwnerUserId=@OwnerUserId", AiKnowledgeFaqReadSql.AudienceForRoot(mysql, scoped), StringComparison.Ordinal).Replace("r.Id=@RevisionId", "((@RevisionId IS NULL AND r.Id=f.HeadRevisionId) OR r.Id=@RevisionId)", StringComparison.Ordinal);
+    private static readonly SqlStatement RevisionSqlServerHost = new("ai.knowledge_faq_lifecycle.revision_sqlserver_host", RootRevisionText(false, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement RevisionSqlServerTenant = new("ai.knowledge_faq_lifecycle.revision_sqlserver_tenant", RootRevisionText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    private static readonly SqlStatement RevisionMySqlHost = new("ai.knowledge_faq_lifecycle.revision_mysql_host", RootRevisionText(true, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement RevisionMySqlTenant = new("ai.knowledge_faq_lifecycle.revision_mysql_tenant", RootRevisionText(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement RevisionFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? RevisionMySqlTenant : RevisionMySqlHost : scoped ? RevisionSqlServerTenant : RevisionSqlServerHost;
 
-    private static SqlStatement FindRelease(bool mysql, bool scoped) => new("ai.knowledge_faq_lifecycle.release_" + (mysql ? "mysql" : "sqlserver") + (scoped ? "_tenant" : "_host"),
-        "SELECT " + ReleaseColumns + ReleaseRoot + " AND faqRelease.Id=@Id" + Scope(mysql, scoped), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement ReleaseSqlServerHost = FindRelease(false, false);
-    private static readonly SqlStatement ReleaseSqlServerTenant = FindRelease(false, true);
-    private static readonly SqlStatement ReleaseMySqlHost = FindRelease(true, false);
-    private static readonly SqlStatement ReleaseMySqlTenant = FindRelease(true, true);
+    private static string FindReleaseText(bool mysql, bool scoped) =>
+        "SELECT " + ReleaseColumns + ReleaseRoot + " AND faqRelease.Id=@Id" + Scope(mysql, scoped);
+    private static readonly SqlStatement ReleaseSqlServerHost = new("ai.knowledge_faq_lifecycle.release_sqlserver_host", FindReleaseText(false, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement ReleaseSqlServerTenant = new("ai.knowledge_faq_lifecycle.release_sqlserver_tenant", FindReleaseText(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    private static readonly SqlStatement ReleaseMySqlHost = new("ai.knowledge_faq_lifecycle.release_mysql_host", FindReleaseText(true, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement ReleaseMySqlTenant = new("ai.knowledge_faq_lifecycle.release_mysql_tenant", FindReleaseText(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement ReleaseFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? ReleaseMySqlTenant : ReleaseMySqlHost : scoped ? ReleaseSqlServerTenant : ReleaseSqlServerHost;
 
     private const string CurrentDocument = "EXISTS (SELECT 1 FROM fn_ai_knowledge_version AS version WHERE version.Id=@VersionId AND version.DocumentId=document.Id AND version.FaqRevisionId=@RevisionId AND " + AiKnowledgeFaqIndexSql.CurrentOrigin + ")";
-    private static SqlStatement Governed(SqlStatement ordinary, string operation) => ordinary with
-    {
-        Name = "ai.knowledge_faq_publication." + operation,
-        Text = ordinary.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal)
-    };
-    internal static readonly SqlStatement InsertHost = Governed(AiKnowledgePublicationSql.InsertHost, "insert_host");
-    internal static readonly SqlStatement InsertTenant = Governed(AiKnowledgePublicationSql.InsertTenant, "insert_tenant");
-    internal static readonly SqlStatement DecideHost = Governed(AiKnowledgePublicationSql.DecideHost, "decide_host");
-    internal static readonly SqlStatement DecideTenant = Governed(AiKnowledgePublicationSql.DecideTenant, "decide_tenant");
-    internal static readonly SqlStatement PublishHeadHost = Governed(AiKnowledgePublicationSql.PublishHeadHost, "publish_head_host");
-    internal static readonly SqlStatement PublishHeadTenant = Governed(AiKnowledgePublicationSql.PublishHeadTenant, "publish_head_tenant");
+    // 治理语句只改名称和固定可见性片段，克隆必须发生在静态字段初始化中。
+    internal static readonly SqlStatement InsertHost = AiKnowledgePublicationSql.InsertHost with { Name = "ai.knowledge_faq_publication.insert_host", Text = AiKnowledgePublicationSql.InsertHost.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement InsertTenant = AiKnowledgePublicationSql.InsertTenant with { Name = "ai.knowledge_faq_publication.insert_tenant", Text = AiKnowledgePublicationSql.InsertTenant.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement DecideHost = AiKnowledgePublicationSql.DecideHost with { Name = "ai.knowledge_faq_publication.decide_host", Text = AiKnowledgePublicationSql.DecideHost.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement DecideTenant = AiKnowledgePublicationSql.DecideTenant with { Name = "ai.knowledge_faq_publication.decide_tenant", Text = AiKnowledgePublicationSql.DecideTenant.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement PublishHeadHost = AiKnowledgePublicationSql.PublishHeadHost with { Name = "ai.knowledge_faq_publication.publish_head_host", Text = AiKnowledgePublicationSql.PublishHeadHost.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement PublishHeadTenant = AiKnowledgePublicationSql.PublishHeadTenant with { Name = "ai.knowledge_faq_publication.publish_head_tenant", Text = AiKnowledgePublicationSql.PublishHeadTenant.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
     private const string InsertRelease = "INSERT INTO fn_ai_knowledge_faq_release (Id,FaqId,RevisionId,VersionId,SourceHash,ContentHash,RequestHash,CreatedAtUtc) SELECT @Id,f.Id,@RevisionId,@VersionId,f.SourceHash,@ContentHash,@RequestHash,@Now" + Root + " AND f.HeadRevisionId=@RevisionId AND f.HeadVersion=@DocumentVersion AND k.OwnerUserId=@ActorUserId";
     internal static readonly SqlStatement BindHost = new("ai.knowledge_faq_publication.bind_host", InsertRelease + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement BindTenant = new("ai.knowledge_faq_publication.bind_tenant", InsertRelease + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
@@ -51,11 +46,10 @@ internal static class AiKnowledgeFaqLifecycleSql
     internal static readonly SqlStatement WithdrawTenant = new("ai.knowledge_faq_publication.withdraw_tenant", WithdrawRoot + "TenantId=@TenantId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private const string Published = "SELECT faqRelease.Id,faqRelease.FaqId,faqRelease.RevisionId,faqRelease.VersionId,faqRelease.SourceHash,faqRelease.ContentHash,faqRelease.RequestHash,faqRelease.CreatedAtUtc" + ReleaseRoot
         + " AND f.PublicationId=faqRelease.Id AND EXISTS (SELECT 1 FROM fn_ai_knowledge_publication_head AS head INNER JOIN fn_ai_knowledge_publication AS publication ON publication.Id=head.PublicationId WHERE head.Id=f.ReservedDocumentId AND head.PublicationId=faqRelease.Id AND publication.DocumentId=head.Id AND publication.VersionId=faqRelease.VersionId AND publication.StateKey='published' AND publication.EffectiveFromUtc<=@Now AND publication.EffectiveToUtc>@Now)";
-    private static SqlStatement CurrentRelease(bool mysql, bool scoped) => new("ai.knowledge_faq_lifecycle.published_" + (mysql ? "mysql" : "sqlserver") + (scoped ? "_tenant" : "_host"), Published + Scope(mysql, scoped), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement PublishedSqlServerHost = CurrentRelease(false, false);
-    private static readonly SqlStatement PublishedSqlServerTenant = CurrentRelease(false, true);
-    private static readonly SqlStatement PublishedMySqlHost = CurrentRelease(true, false);
-    private static readonly SqlStatement PublishedMySqlTenant = CurrentRelease(true, true);
+    private static readonly SqlStatement PublishedSqlServerHost = new("ai.knowledge_faq_lifecycle.published_sqlserver_host", Published + Scope(false, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement PublishedSqlServerTenant = new("ai.knowledge_faq_lifecycle.published_sqlserver_tenant", Published + Scope(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    private static readonly SqlStatement PublishedMySqlHost = new("ai.knowledge_faq_lifecycle.published_mysql_host", Published + Scope(true, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement PublishedMySqlTenant = new("ai.knowledge_faq_lifecycle.published_mysql_tenant", Published + Scope(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement PublishedFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? PublishedMySqlTenant : PublishedMySqlHost : scoped ? PublishedSqlServerTenant : PublishedSqlServerHost;
 
     private const string DeleteQueries = "DELETE FROM fn_ai_knowledge_faq_query WHERE KnowledgeBaseId=@KnowledgeBaseId AND FaqId=@FaqId AND EXISTS (SELECT 1 FROM fn_ai_knowledge_base AS k WHERE k.Id=@KnowledgeBaseId AND k.OwnerUserId=@ActorUserId AND ";
@@ -65,8 +59,8 @@ internal static class AiKnowledgeFaqLifecycleSql
     internal static readonly SqlStatement ClaimQueryHost = new("ai.knowledge_faq_query.claim_host", ClaimQuery + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement ClaimQueryTenant = new("ai.knowledge_faq_query.claim_tenant", ClaimQuery + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
-    internal static readonly SqlStatement PublishedStateHost = Governed(AiKnowledgePublicationSql.PublishedHost, "published_host");
-    internal static readonly SqlStatement PublishedStateTenant = Governed(AiKnowledgePublicationSql.PublishedTenant, "published_tenant");
+    internal static readonly SqlStatement PublishedStateHost = AiKnowledgePublicationSql.PublishedHost with { Name = "ai.knowledge_faq_publication.published_host", Text = AiKnowledgePublicationSql.PublishedHost.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
+    internal static readonly SqlStatement PublishedStateTenant = AiKnowledgePublicationSql.PublishedTenant with { Name = "ai.knowledge_faq_publication.published_tenant", Text = AiKnowledgePublicationSql.PublishedTenant.Text.Replace(AiKnowledgeOrdinaryDocumentSql.Visible, CurrentDocument, StringComparison.Ordinal) };
     internal static readonly SqlStatement OwnedDocumentHost = new("ai.knowledge_faq_lifecycle.owned_document_host", "SELECT f.ReservedDocumentId FROM fn_ai_knowledge_faq AS f INNER JOIN fn_ai_knowledge_base AS k ON k.Id=f.KnowledgeBaseId WHERE f.Id=@FaqId AND f.KnowledgeBaseId=@KnowledgeBaseId AND k.OwnerUserId=@ActorUserId AND k.IsEnabled=1" + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement OwnedDocumentTenant = new("ai.knowledge_faq_lifecycle.owned_document_tenant", "SELECT f.ReservedDocumentId FROM fn_ai_knowledge_faq AS f INNER JOIN fn_ai_knowledge_base AS k ON k.Id=f.KnowledgeBaseId WHERE f.Id=@FaqId AND f.KnowledgeBaseId=@KnowledgeBaseId AND k.OwnerUserId=@ActorUserId AND k.IsEnabled=1" + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private const string ExpiredQueries = "DELETE FROM fn_ai_knowledge_faq_query WHERE KnowledgeBaseId=@KnowledgeBaseId AND EXISTS (SELECT 1 FROM fn_ai_knowledge_faq AS f INNER JOIN fn_ai_knowledge_base AS k ON k.Id=f.KnowledgeBaseId LEFT JOIN fn_ai_knowledge_publication AS publication ON publication.Id=f.PublicationId WHERE f.Id=fn_ai_knowledge_faq_query.FaqId AND k.Id=@KnowledgeBaseId AND k.OwnerUserId=@ActorUserId AND (publication.Id IS NULL OR publication.StateKey<>'published' OR publication.EffectiveToUtc<=@Now)";

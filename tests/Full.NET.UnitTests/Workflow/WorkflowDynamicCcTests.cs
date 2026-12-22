@@ -30,7 +30,7 @@ public sealed class WorkflowDynamicCcTests
     [DataRow(false)]
     public async Task Empty_active_role_records_zero_recipients_but_missing_role_is_invalid(bool exists)
     {
-        var role = Guid.CreateVersion7(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var role = Guid.CreateVersion7(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         roles.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>()).Returns(exists ? new Dictionary<Guid, IReadOnlyList<Guid>> { [role] = [] } : []);
         var coordinator = Coordinator(Substitute.For<IHostUserBatchSelectionDirectory>(), roles);
         Assert.IsTrue(WorkflowCcNodeConfiguration.TryReadPolicy(Config(new { resolverKindKey = "role_members", roleIds = new[] { role } }), out var policy));
@@ -51,7 +51,7 @@ public sealed class WorkflowDynamicCcTests
     [DataRow("[\"00000000-0000-0000-0000-000000000000\"]", false)]
     public async Task Empty_bound_field_differs_from_invalid_identity_input(string json, bool expected)
     {
-        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         using var document = JsonDocument.Parse(json); var context = Context(new Dictionary<string, JsonElement> { ["people"] = document.RootElement });
         var policy = new WorkflowAssigneePolicy([new(WorkflowAssigneePolicy.FormUsers, [], [], null, null, FieldKey: "people")]);
         var result = await resolver.ResolveAsync(policy, [], new(null, "host", "host"), Guid.CreateVersion7(), context: context, allowEmpty: true);
@@ -61,7 +61,7 @@ public sealed class WorkflowDynamicCcTests
     [TestMethod]
     public async Task Current_completing_actor_is_deferred_before_creating_a_cc_snapshot()
     {
-        var query = Substitute.For<IQueryExecutor>(); var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var query = Substitute.For<IQueryExecutor>(); var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         var preparation = new WorkflowHumanActivityPreparation(Coordinator(Substitute.For<IHostUserBatchSelectionDirectory>(), roles), query, WorkflowTodoManagementTestDependencies.CreateStarterSelectionPreparation());
         Assert.IsTrue(WorkflowCcNodeConfiguration.TryReadPolicy(Config(new { resolverKindKey = "previous_node_actors", nodeKey = "review" }), out var policy));
         var transition = new WorkflowRuntimeTransition(null, true, [new("cc", "notify.cc", [], null, policy)], null);
@@ -74,11 +74,11 @@ public sealed class WorkflowDynamicCcTests
     {
         var first = Guid.CreateVersion7(); var revoked = Guid.CreateVersion7(); var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [first] = new(first, "first", "First") });
-        var result = await Coordinator(hosts, Substitute.For<IWorkflowRoleMemberDirectory>()).ResolveCcAsync(new([new(WorkflowAssigneePolicy.SpecifiedUsers, [first, revoked], [], null, null)]), new(null, "host", "host"), Guid.CreateVersion7(), Context(), default);
+        var result = await Coordinator(hosts, Substitute.For<IIdentityRoleMemberDirectory>()).ResolveCcAsync(new([new(WorkflowAssigneePolicy.SpecifiedUsers, [first, revoked], [], null, null)]), new(null, "host", "host"), Guid.CreateVersion7(), Context(), default);
         Assert.IsFalse(result.IsSuccess);
     }
 
-    private static WorkflowHumanActivityAssigneeCoordinator Coordinator(IHostUserBatchSelectionDirectory hosts, IWorkflowRoleMemberDirectory roles) =>
+    private static WorkflowHumanActivityAssigneeCoordinator Coordinator(IHostUserBatchSelectionDirectory hosts, IIdentityRoleMemberDirectory roles) =>
         new(new(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, Substitute.For<IWorkflowOrganizationAssigneeDirectory>()));
     private static JsonElement Config(object source) => JsonSerializer.SerializeToElement(new { nextNodeKeys = new[] { "end" }, recipientPolicy = new { sources = new[] { source } } });
     private static WorkflowAssigneeRuntimeContext Context(IReadOnlyDictionary<string, JsonElement>? values = null) => new(values ?? new Dictionary<string, JsonElement>(), new Dictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>());

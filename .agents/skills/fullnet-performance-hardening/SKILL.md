@@ -18,7 +18,7 @@ description: Use when analyzing or changing Full.NET request latency, throughput
 3. 记录基线提交、Release 配置和原始结果位置；BenchmarkDotNet 必须保留运行环境。
 4. 开发前明确预算、回归场景和基线采集方式；保留变更前来源及已有有效基线，必要的瓶颈诊断使用最小实验。按[集中验收与构建复用](../../../rules/development-quality.md#r-20261008-concentrated-acceptance模块批次集中验收与测试资源复用)连续完成已批准的关联功能后，集中运行回归和同环境基线/候选对比，不随每个小改动反复压测或完整发布；缺失实测时不得宣称性能改善。
 5. 缺少真实 SQL Server/MySQL 环境时停止数据库性能结论，只报告静态风险与未验证项。
-6. 开发阶段不要求达到 1 万同时在途；本地测试可完成性能与容量验收，无需专用容量环境。按实际硬件、数据和规模报告结果，未测规模保持 `Capacity-not-verified`，不得承诺固定 QPS；执行位置遵守开发质量 §11。
+6. 开发阶段不要求达到 2000 同时在途；本地测试可完成性能与容量验收，无需专用容量环境。按实际硬件、数据和规模报告结果，未测规模保持 `Capacity-not-verified`，不得承诺固定 QPS；执行位置遵守开发质量 §11。
 
 ## 2. 定位请求链
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { ElButton, ElCard, ElDialog, ElDrawer, ElLoading, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import {
@@ -54,15 +54,16 @@ import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessag
 import type { MessageKey } from '@fullnet/admin-i18n';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { isEffectiveSessionContext } from '../auth/tenant-session-context';
-import WorkflowVue3Designer from '../workflow/WorkflowVue3Designer.vue';
 import WorkflowStarterSelectionPicker from '../workflow/WorkflowStarterSelectionPicker.vue';
 import WorkflowVersionCompare from '../workflow/WorkflowVersionCompare.vue';
 import WorkflowSimulation from '../workflow/WorkflowSimulation.vue';
 import type { WorkflowAssigneeSelections } from '../api/workflow-starter-selections';
 import WorkflowFormRenderer from '../workflow/WorkflowFormRenderer.vue';
-import { toWorkflowVue3Tree, type WorkflowVue3Node } from '../workflow/workflow-vue3-adapter';
+import type { WorkflowVue3Node } from '../workflow/workflow-vue3-adapter';
 import { formatAdminDateTime } from '../workflow/workflowAdminFormat';
 import { useArtCrudTableLayout } from '../framework/art-design/composables/useArtCrudTableLayout';
+
+const WorkflowVue3Designer = defineAsyncComponent(() => import('../workflow/WorkflowVue3Designer.vue'));
 
 const vLoading = ElLoading.directive;
 const sameDefinitionDraft = (a: WorkflowDefinitionDraft, b: WorkflowDefinitionDraft) =>
@@ -488,9 +489,15 @@ watch(
   },
   { deep: true, flush: 'sync' }
 );
-function assignDraft(value: WorkflowDefinitionDraft): void {
+let workflowVue3Adapter: typeof import('../workflow/workflow-vue3-adapter') | undefined;
+async function loadWorkflowVue3Adapter(): Promise<typeof import('../workflow/workflow-vue3-adapter')> {
+  workflowVue3Adapter ??= await import('../workflow/workflow-vue3-adapter');
+  return workflowVue3Adapter;
+}
+async function assignDraft(value: WorkflowDefinitionDraft): Promise<void> {
   applyingDraft = true;
   try {
+    const { toWorkflowVue3Tree } = await loadWorkflowVue3Adapter();
     const tree = toWorkflowVue3Tree(value);
     localDraft.value = copyDraft(value);
     workflowTree.value = tree;
@@ -663,7 +670,7 @@ async function reloadEditor(): Promise<void> {
       editingDefinition.value.draftRevision === value.draftRevision &&
       workflowTree.value !== undefined;
     if (!keep) {
-      assignDraft(value.draft);
+      await assignDraft(value.draft);
       applyingDraft = true;
       try {
         businessTitleTemplate.value = value.businessTitleTemplate ?? '';
@@ -751,15 +758,16 @@ async function saveDefinitionDraft(): Promise<void> {
     (value) => {
       replaceDefinition(value);
       editingDefinition.value = value;
-      assignDraft(value.draft);
-      applyingDraft = true;
-      try {
-        businessTitleTemplate.value = value.businessTitleTemplate ?? '';
-      } finally {
-        applyingDraft = false;
-      }
-      editorReady.value = true;
-      editorWindow.value++;
+      void assignDraft(value.draft).then(() => {
+        applyingDraft = true;
+        try {
+          businessTitleTemplate.value = value.businessTitleTemplate ?? '';
+        } finally {
+          applyingDraft = false;
+        }
+        editorReady.value = true;
+        editorWindow.value++;
+      });
     }
   );
 }

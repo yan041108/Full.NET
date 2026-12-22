@@ -2,7 +2,7 @@
 
 - Status default: `Capacity-not-verified`
 - Incomplete rule: missing any checklist item ⇒ result = `Incomplete`
-- Order gate: 2K → 5K → 10K → Soak
+- Order gate: 2K → Soak
 - Providers: certify SQL Server and MySQL separately; never cross-claim
 - Acceptance environment: local processes, isolated containers or kind Kubernetes are sufficient under the 2026-09-30 project decision. Record shared resources and limit conclusions to the tested hardware and scope.
 
@@ -18,7 +18,7 @@
 | Redis cache / realtime parameters URI | |
 | Data scale | |
 | Load model (`closed_loop` / `open_loop`) | |
-| Profile (`2k` / `5k` / `10k` / `soak`) | |
+| Profile (`2k` / `soak`) | |
 | Minimum continuous time at the read target (`minimumContinuousTargetMs`, when configured) | |
 | Raw results URI | |
 
@@ -70,4 +70,4 @@ Record any early stop for error rate, P99, recovery time, DB connection/lock/IO,
 | MySql | 2k | closed_loop | | |
 | MySql | 2k | open_loop | | |
 
-Only after the required 10K + Soak scenarios actually pass for both providers may a separate task update the corresponding capacity status. Local evidence is sufficient; an unexecuted profile or a smaller smoke does not establish 10K capacity.
+Only after the required 2K + Soak scenarios actually pass for both providers may a separate task update the corresponding capacity status. Local evidence is sufficient; an unexecuted profile or a smaller smoke does not establish 2000 in-flight capacity.

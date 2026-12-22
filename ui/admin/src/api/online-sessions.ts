@@ -21,6 +21,8 @@ export async function listHostOnlineSessions(
   pageSize = 20,
   usernameContains?: string,
   userId?: string,
+  createdFromUtc?: string,
+  createdToUtc?: string,
   signal?: AbortSignal
 ): Promise<HostOnlineSessionPage> {
   const trimmedUsername = usernameContains?.trim();
@@ -30,7 +32,9 @@ export async function listHostOnlineSessions(
       page,
       pageSize,
       ...(trimmedUsername ? { usernameContains: trimmedUsername } : {}),
-      ...(userId ? { userId } : {})
+      ...(userId ? { userId } : {}),
+      ...(createdFromUtc ? { createdFromUtc } : {}),
+      ...(createdToUtc ? { createdToUtc } : {})
     },
     signal
   );

@@ -114,6 +114,6 @@ public sealed class WorkflowGroupApprovalConfigurationTests
         var host = Substitute.For<IHostUserBatchSelectionDirectory>(); var members = Substitute.For<ITenantMemberSelectionDirectory>();
         host.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(active.ToDictionary(x => x, x => new HostUserDirectoryEntry(x, "user", "User")));
         members.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(active.ToDictionary(x => x, x => new TenantUserDirectoryEntry(x, "user", "User")));
-        return (new(new(host, members, Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>())), host, members);
+        return (new(new(host, members, Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>())), host, members);
     }
 }

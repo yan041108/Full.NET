@@ -32,8 +32,9 @@ catch (OutboxVersionRetirementException exception)
 var builder = WebApplication.CreateBuilder(commandLine.HostArguments.ToArray());
 builder.Host.UseDefaultServiceProvider((_, options) =>
 {
-    // Worker 仅装配各模块声明的后台闭包，完整依赖图无法在 Build 时静态穷举；HostedService 按实际路径解析。
-    options.ValidateOnBuild = false;
+    // Worker 后台闭包必须在 Build 时闭合；缺失依赖失败关闭，禁止延迟到首个 HostedService 解析。
+    options.ValidateOnBuild = true;
+    options.ValidateScopes = true;
 });
 if (commandLine.VersionRetirement is not null)
 {

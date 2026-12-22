@@ -25,7 +25,7 @@ public sealed class WorkflowAssigneePreviewServiceTests
             (call.Arg<IReadOnlyCollection<Guid>>() ?? []).ToDictionary(id => id, id => new TenantUserDirectoryEntry(id, "user", "User")));
         var tenant = new CurrentTenantAccessor();
         if (tenantScope) tenant.SetTenant(new TenantContext(Guid.CreateVersion7(), "test", "Test")); else tenant.SetHost();
-        var resolver = new WorkflowAssigneeResolver(host, members, Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(host, members, Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var service = new WorkflowAssigneePreviewService(tenant, resolver, host, members);
         var policy = JsonSerializer.SerializeToElement(new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { first } } } });
         var result = await service.PreviewAsync(new(policy, actor, [second, first]), actor);
@@ -46,7 +46,7 @@ public sealed class WorkflowAssigneePreviewServiceTests
             _ => Enumerable.Range(0, 21).Select(_ => Guid.CreateVersion7()).ToArray() };
         var host = Substitute.For<IHostUserBatchSelectionDirectory>(); var members = Substitute.For<ITenantMemberSelectionDirectory>();
         var tenant = new CurrentTenantAccessor(); tenant.SetHost();
-        var resolver = new WorkflowAssigneeResolver(host, members, Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(host, members, Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var policy = JsonSerializer.SerializeToElement(new { sources = new[] { new { resolverKindKey = "initiator" } } });
         var result = await new WorkflowAssigneePreviewService(tenant, resolver, host, members).PreviewAsync(new(policy, id, additional), id);
         Assert.IsFalse(result.IsSuccess);

@@ -7,7 +7,7 @@ k6 harness for local capacity acceptance, including local Kubernetes. A dedicate
 - Keep `Capacity-not-verified` until the required capacity scenarios actually pass. Local results are sufficient for acceptance; record hardware and tested scope and do not label them production-equivalent.
 - Never treat k6 VU count as actual in-flight requests. Always record `actual active requests`.
 - Run both closed-loop (stability) and open-loop (arrival / queueing / coordinated omission) models.
-- Execution order gate: **2K → 5K → 10K → Soak**.
+- Execution order gate: **2K → Soak**.
 - Certify **SQL Server** and **MySQL** separately with the same profile set.
 - Missing any required evidence checklist item ⇒ result = `Incomplete`.
 
@@ -15,10 +15,8 @@ k6 harness for local capacity acceptance, including local Kubernetes. A dedicate
 
 | Profile | Target in-flight | Notes |
 |---|---|---|
-| `2k` | 2000 | Entry gate |
-| `5k` | 5000 | Mid gate |
-| `10k` | 10000 | Design target; still Capacity-not-verified until certified |
-| `soak` | 5000 | Long soak after 10k gate |
+| `2k` | 2000 | Design target and entry gate |
+| `soak` | 2000 | Long soak after the 2k gate |
 
 ## Scenarios
 
@@ -39,7 +37,7 @@ This validates profile contracts. It does **not** start a load run against local
 For a bounded two-instance cache baseline below certification scale, use the
 [Native cache capacity driver](cache-capacity/README.md). Its C0/S2 curves and
 failure observations retain `Capacity-not-verified`; they do not satisfy the
-2K → 5K → 10K → Soak gates above.
+2K → Soak gates above.
 
 ## Local or dedicated cluster run (manual)
 
@@ -154,7 +152,7 @@ Certification evidence template: `docs/verification/high-concurrency-capacity-ce
 - [ ] Data Protection Key Ring 多实例共享与轮换演练
 - [ ] 全局限流 / 租户限流与 Files 多实例一致性
 - [ ] 1 / 2 / 4 / 8 实例模块化单体矩阵（读重、混合写、缓存恢复、审计、Outbox/Jobs 积压）
-- [ ] SQL Server 与 MySQL 分别完成 2K→5K→10K→Soak 门禁
+- [ ] SQL Server 与 MySQL 分别完成 2K→Soak 门禁
 - [ ] 滚动升级、连接耗尽、Broker/DB 故障注入与恢复对账
 - [ ] 运维 Runbook 与告警阈值在本地验收环境实测
 

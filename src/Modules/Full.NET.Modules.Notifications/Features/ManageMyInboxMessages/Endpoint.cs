@@ -40,6 +40,8 @@ internal static class Endpoint
             bool? archived,
             string? producerKey,
             string? sceneKey,
+            DateTimeOffset? fromUtc,
+            DateTimeOffset? toUtc,
             MyInboxQueryService queries,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -54,13 +56,14 @@ internal static class Endpoint
                     userId,
                     page ?? 1,
                     pageSize ?? 20,
-                    new InboxMessageListFilter(title, status, archived ?? false, producerKey, sceneKey),
+                    new InboxMessageListFilter(title, status, archived ?? false, producerKey, sceneKey, fromUtc, toUtc),
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
         .WithName("notificationsListMyInboxMessages")
         .Produces<PagedResult<InboxMessageResponse>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(InboxPermissions.Read));
@@ -69,6 +72,8 @@ internal static class Endpoint
             int? page,
             int? pageSize,
             string? title,
+            DateTimeOffset? fromUtc,
+            DateTimeOffset? toUtc,
             MyInboxQueryService queries,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -83,13 +88,14 @@ internal static class Endpoint
                     userId,
                     page ?? 1,
                     pageSize ?? 20,
-                    new InboxMessageListFilter(title),
+                    new InboxMessageListFilter(title, FromUtc: fromUtc, ToUtc: toUtc),
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
         .WithName("notificationsListMySentInboxMessages")
         .Produces<PagedResult<SentInboxMessageResponse>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(InboxPermissions.Send));

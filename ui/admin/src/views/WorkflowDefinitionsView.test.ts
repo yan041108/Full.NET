@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h, type Component } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,13 @@ function mountWithPermissions(
       }
     }
   });
+}
+
+async function waitForAsyncDesigner(wrapper: VueWrapper, testId: string): Promise<void> {
+  // 定义页把设计器与适配器改成动态导入后，必须等到异步模块落地才能断言画布已挂载。
+  await vi.dynamicImportSettled();
+  await flushPromises();
+  await vi.waitFor(() => expect(wrapper.find(`[data-testid="${testId}"]`).exists()).toBe(true));
 }
 
 const WorkflowVue3DesignerStub = defineComponent({
@@ -169,7 +176,7 @@ describe('WorkflowDefinitionsView', () => {
     ]);
     await flushPromises();
     await wrapper.get('[data-testid="workflow-definition-edit"]').trigger('click');
-    await flushPromises();
+    await waitForAsyncDesigner(wrapper, 'workflow-vue3-designer-stub');
 
     expect(wrapper.find('[data-testid="workflow-vue3-designer-stub"]').exists()).toBe(true);
     await wrapper.get('[data-testid="workflow-definition-save"]').trigger('click');
@@ -233,7 +240,7 @@ describe('WorkflowDefinitionsView', () => {
     );
     await flushPromises();
     await wrapper.get('[data-testid="workflow-definition-edit"]').trigger('click');
-    await flushPromises();
+    await waitForAsyncDesigner(wrapper, 'workflow-designer-not-ready');
     await wrapper.get('[data-testid="workflow-definition-save"]').trigger('click');
     await flushPromises();
 
@@ -246,7 +253,7 @@ describe('WorkflowDefinitionsView', () => {
     try {
       await flushPromises();
       await wrapper.get('[data-testid="workflow-definition-simulate"]').trigger('click');
-      await flushPromises();
+      await waitForAsyncDesigner(wrapper, 'workflow-vue3-designer-stub');
       expect(wrapper.find('[data-testid="workflow-simulation-open"]').exists()).toBe(true);
       expect(wrapper.getComponent(WorkflowVue3DesignerStub).vm.$attrs.disabled).toBe(true);
       expect(wrapper.find('[data-testid="workflow-definition-save"]').exists()).toBe(false);
@@ -261,7 +268,7 @@ describe('WorkflowDefinitionsView', () => {
     ]);
     await flushPromises();
     await wrapper.get('[data-testid="workflow-definition-edit"]').trigger('click');
-    await flushPromises();
+    await waitForAsyncDesigner(wrapper, 'workflow-vue3-designer-stub');
 
     expect(wrapper.find('[data-testid="workflow-vue3-designer-stub"]').exists()).toBe(true);
     expect(listWorkflowForms).not.toHaveBeenCalled();
@@ -280,7 +287,7 @@ describe('WorkflowDefinitionsView', () => {
     ]);
     await flushPromises();
     await wrapper.get('[data-testid="workflow-definition-edit"]').trigger('click');
-    await flushPromises();
+    await waitForAsyncDesigner(wrapper, 'workflow-vue3-designer-stub');
     await wrapper.get('[data-testid="workflow-definition-publish"]').trigger('click');
     await flushPromises();
 

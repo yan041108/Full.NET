@@ -43,7 +43,7 @@ internal static class WorkflowTodoManagementTestDependencies
         new(new(query, command, new WorkflowBranchStateCoordinator(query, command), ids), Substitute.For<IOutboxWriter>());
     /// <summary>没有自选声明的普通夹具只需空选择服务；自选行为使用独立真实范围替身验证。</summary>
     internal static WorkflowStarterSelectionPreparation CreateStarterSelectionPreparation() => new(
-        Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>());
+        Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>());
     /// <summary>办理收敛复用当前夹具的写入边界，不引入额外目录或外部调用。</summary>
     internal static WorkflowTaskDecisionCoordinator CreateTaskDecisions(IQueryExecutor query, ICommandExecutor command,
         IIdGenerator ids, IOutboxWriter outbox) => new(query, command,
@@ -107,7 +107,7 @@ internal static class WorkflowTodoManagementTestDependencies
         IHostUserBatchSelectionDirectory? hostUsers = null,
         ITenantMemberBatchSelectionDirectory? tenantUsers = null)
     {
-        var roleDirectory = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roleDirectory = Substitute.For<IIdentityRoleMemberDirectory>();
         var unitDirectory = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         if (hostUsers is null)
         {
@@ -177,7 +177,7 @@ internal static class WorkflowTodoManagementTestDependencies
     {
         var hostUsers = Substitute.For<IHostUserBatchSelectionDirectory>();
         var tenantUsers = Substitute.For<ITenantMemberBatchSelectionDirectory>();
-        var roleDirectory = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roleDirectory = Substitute.For<IIdentityRoleMemberDirectory>();
         var unitDirectory = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         hostUsers.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(call => (call.Arg<IReadOnlyCollection<Guid>>() ?? Array.Empty<Guid>())
@@ -187,7 +187,7 @@ internal static class WorkflowTodoManagementTestDependencies
                 .ToDictionary(userId => userId, userId => new TenantUserDirectoryEntry(userId, "user", "User")));
         roleDirectory.FindActiveRolesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(call => (call.Arg<IReadOnlyCollection<Guid>>() ?? Array.Empty<Guid>())
-                .ToDictionary(roleId => roleId, roleId => new WorkflowRoleDirectoryEntry(roleId, "role", "Role")));
+                .ToDictionary(roleId => roleId, roleId => new IdentityRoleDirectoryEntry(roleId, "role", "Role")));
         roleDirectory.FindActiveMemberUserIdsByRoleIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(call => (call.Arg<IReadOnlyCollection<Guid>>() ?? Array.Empty<Guid>())
                 .ToDictionary(roleId => roleId, _ => (IReadOnlyList<Guid>)[Guid.CreateVersion7()]));

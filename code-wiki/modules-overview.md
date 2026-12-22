@@ -191,9 +191,6 @@ public static class FullNetModuleCatalog
 | `Full.NET.Modules.Reporting.Contracts` | 无（仅 Reporting 主项目自引用） | OpenAPI/序列化隔离 |
 | `Full.NET.Modules.Printing.Contracts` | Tenancy | 租户打印配置绑定 Port |
 | `Full.NET.Modules.Ai.Contracts` | 无（仅 Ai 主项目自引用） | OpenAPI/序列化隔离 |
-| `Full.NET.Modules.GoView.Contracts` | 无（仅 GoView 主项目自引用） | OpenAPI/序列化隔离 |
-| `Full.NET.Modules.K3Cloud.Contracts` | 无（仅 K3Cloud 主项目自引用） | OpenAPI/序列化隔离 |
-| `Full.NET.Modules.Ocr.Contracts` | 无（仅 Ocr 主项目自引用） | OpenAPI/序列化隔离 |
 | `Full.NET.Modules.Payments.Contracts` | 无（仅 Payments 主项目自引用） | OpenAPI/序列化隔离 |
 | `Full.NET.Modules.DataApproval.Contracts` | SerialNumbers | 审批提交、场景策略和消费方拥有的场景处理端口 |
 
@@ -204,7 +201,7 @@ public static class FullNetModuleCatalog
 | 条件 | 建议 |
 |------|------|
 | ≥1 个其他模块 `.csproj` 需要稳定 DTO/Port/事件类型 | 独立 `{Module}.Contracts.csproj` |
-| 仅本模块 OpenAPI/序列化隔离，无外部 consumer | 可保留 isolation-only `.Contracts`（须 ADR/wiki 登记豁免） |
+| 仅本模块 OpenAPI/序列化隔离，无外部 consumer | 契约留在主项目内 `Contracts/` 目录；存量 isolation-only 项目须 ADR/wiki 登记豁免 |
 | 仅本模块 Features 使用的 DTO | 主项目内 `Contracts/` 目录即可（见 §3.3） |
 | 跨模块读取 Port / Integration Event | **消费方** Contracts 定义 Port 与 wire 类型；owner 模块实现适配器（见 ADR-0002 数据所有权） |
 
@@ -219,11 +216,13 @@ public static class FullNetModuleCatalog
 | Document | `Full.NET.Modules.Document.Contracts` | 文档模块 DTO |
 | Notifications | `Full.NET.Modules.Notifications.Contracts` | 通知 DTO（与 .Contracts 项目并存，详见 §3.2） |
 | CodeGeneration | `Full.NET.Modules.CodeGeneration.Contracts` | 生成器契约 |
-| SerialNumbers | `Full.NET.Modules.SerialNumbers.Contracts` | 编号规则 DTO |
+| GoView | `Full.NET.Modules.GoView.Contracts` | 大屏项目 DTO；无跨模块编译期消费者 |
+| K3Cloud | `Full.NET.Modules.K3Cloud.Contracts` | 金蝶同步 DTO；无跨模块编译期消费者 |
+| Ocr | `Full.NET.Modules.Ocr.Contracts` | OCR 任务 DTO；无跨模块编译期消费者 |
+| SerialNumbers | `Full.NET.Modules.SerialNumbers.Contracts` | 编号规则 DTO；无跨模块编译期消费者 |
 | Workflow | `Full.NET.Modules.Workflow.Contracts` | 工作流 DTO（与 .Contracts 项目并存） |
 | Calendar | `Full.NET.Modules.Calendar.Contracts` | 日历 DTO |
 | Cryptography | `Full.NET.Modules.Cryptography.Contracts` | 国密 DTO |
-| DataApproval | `Full.NET.Modules.DataApproval.Contracts` | 审批 DTO |
 | Mqtt | `Full.NET.Modules.Mqtt.Contracts` | MQTT DTO |
 | Platform | `Full.NET.Modules.Platform.Contracts` | 平台 DTO |
 | Regions | `Full.NET.Modules.Regions.Contracts` | 区划 DTO |

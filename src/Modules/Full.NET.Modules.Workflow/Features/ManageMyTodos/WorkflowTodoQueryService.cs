@@ -10,11 +10,11 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Workflow.Features.ManageMyTodos;
 
 /// <summary>在可信作用域内分页查询当前用户的待办与已办历史。</summary>
-/// <param name="queryExecutor">受控查询执行器。</param>
+/// <param name="multiResultQueryExecutor">同一往返读取总数与当前页。</param>
 /// <param name="currentTenant">可信当前租户上下文。</param>
 /// <param name="databaseOptions">数据库提供程序配置。</param>
 internal sealed class WorkflowTodoQueryService(
-    IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     ICurrentTenant currentTenant,
     IOptions<DatabaseOptions> databaseOptions, WorkflowCollaborationListAuthorization authorization)
 {
@@ -138,38 +138,30 @@ internal sealed class WorkflowTodoQueryService(
         if (!proof.IsSuccess) return Result<PagedResult<WorkflowTodoListItemResponse>>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
 
-        var countStatement = (databaseOptions.Value.Provider == DatabaseProvider.SqlServer, isHistory) switch
+        var pageStatement = (databaseOptions.Value.Provider == DatabaseProvider.SqlServer, isHistory) switch
         {
-            (true, true) => WorkflowSql.CountHistoryTodosFilteredSqlServer, (false, true) => WorkflowSql.CountHistoryTodosFilteredMySql,
-            (true, false) => WorkflowSql.CountPendingTodosFilteredSqlServer, _ => WorkflowSql.CountPendingTodosFilteredMySql
+            (true, true) => WorkflowSql.PageHistoryTodosWithCountSqlServer,
+            (false, true) => WorkflowSql.PageHistoryTodosWithCountMySql,
+            (true, false) => WorkflowSql.PagePendingTodosWithCountSqlServer,
+            _ => WorkflowSql.PagePendingTodosWithCountMySql
         };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                countStatement,
-                parameters,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var pageStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => isHistory
-                ? WorkflowSql.PageHistoryTodosFilteredSqlServer
-                : WorkflowSql.PagePendingTodosFilteredSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => isHistory
-                ? WorkflowSql.PageHistoryTodosFilteredMySql
-                : WorkflowSql.PagePendingTodosFilteredMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
-        var rows = await queryExecutor.QueryAsync<WorkflowTodoListRecord>(
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 pageStatement,
                 parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var rows = await reader.ReadAsync<WorkflowTodoListRecord>().ConfigureAwait(false);
+                    return (Total: total, Rows: rows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return Result<PagedResult<WorkflowTodoListItemResponse>>.Success(
             new PagedResult<WorkflowTodoListItemResponse>(
-                rows.Select(Map).ToArray(),
+                pageResult.Rows.Select(Map).ToArray(),
                 page,
                 pageSize,
-                total));
+                pageResult.Total));
     }
 
     private static WorkflowTodoListItemResponse Map(WorkflowTodoListRecord record) =>

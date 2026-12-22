@@ -7,6 +7,7 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Dapper;
 using Full.NET.Hosting.Api;
+using Full.NET.Hosting.Security;
 using Full.NET.Modularity.Modules;
 using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Identity.Contracts;
@@ -175,6 +176,10 @@ public sealed class TenancyModule : IFullNetModule
         services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
         // 开通编排需要查询最终状态，Migrator 的种子闭包必须能独立解析。
         services.TryAddScoped<Features.ManageHostTenants.HostTenantQueryService>();
+        // Migrator 只走 AddMigrationServices；Identity Baseline 种子经消费方 Port 枚举活动租户。
+        services.TryAddScoped<Directories.ActiveTenantDirectory>();
+        services.TryAddScoped<IIdentityActiveTenantDirectory>(provider =>
+            provider.GetRequiredService<Directories.ActiveTenantDirectory>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
             IDataSeedContributor,
             LocalTenantSeedContributor>());
@@ -222,6 +227,8 @@ public sealed class TenancyModule : IFullNetModule
 #endif
         AddTenantContextAccessor(services);
         AddTenancyOptionsOnce(services, configuration);
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<HttpRequestAuthorityMemo>();
         // Worker 文件恢复也会解析租户文件服务；活动目录不能只由 API 入口提供。
         services.TryAddScoped<Directories.ActiveTenantDirectory>();
         services.TryAddScoped<IIdentityActiveTenantDirectory>(provider =>

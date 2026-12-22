@@ -9172,6 +9172,8 @@ export interface IdentityListHostOnlineSessionsParameters {
   readonly pageSize?: number;
   readonly usernameContains?: string;
   readonly userId?: string;
+  readonly createdFromUtc?: string;
+  readonly createdToUtc?: string;
 }
 
 export async function identityListHostOnlineSessions(
@@ -9192,6 +9194,12 @@ export async function identityListHostOnlineSessions(
   }
   if (parameters.userId !== undefined) {
     query.set('userId', String(parameters.userId));
+  }
+  if (parameters.createdFromUtc !== undefined) {
+    query.set('createdFromUtc', String(parameters.createdFromUtc));
+  }
+  if (parameters.createdToUtc !== undefined) {
+    query.set('createdToUtc', String(parameters.createdToUtc));
   }
   const path = query.size === 0 ? `/api/v1/identity/online-sessions` : `/api/v1/identity/online-sessions?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
@@ -11942,6 +11950,8 @@ export interface NotificationsListMyInboxMessagesParameters {
   readonly archived?: boolean;
   readonly producerKey?: string;
   readonly sceneKey?: string;
+  readonly fromUtc?: string;
+  readonly toUtc?: string;
 }
 
 export async function notificationsListMyInboxMessages(
@@ -11971,6 +11981,12 @@ export async function notificationsListMyInboxMessages(
   }
   if (parameters.sceneKey !== undefined) {
     query.set('sceneKey', String(parameters.sceneKey));
+  }
+  if (parameters.fromUtc !== undefined) {
+    query.set('fromUtc', String(parameters.fromUtc));
+  }
+  if (parameters.toUtc !== undefined) {
+    query.set('toUtc', String(parameters.toUtc));
   }
   const path = query.size === 0 ? `/api/v1/notifications/my-inbox-messages` : `/api/v1/notifications/my-inbox-messages?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
@@ -14095,6 +14111,8 @@ export interface PaymentsListOrdersParameters {
   readonly tenantId?: string;
   readonly tradeStateKey?: string;
   readonly outTradeNoContains?: string;
+  readonly fromUtc?: string;
+  readonly toUtc?: string;
 }
 
 export async function paymentsListOrders(
@@ -14118,6 +14136,12 @@ export async function paymentsListOrders(
   }
   if (parameters.outTradeNoContains !== undefined) {
     query.set('outTradeNoContains', String(parameters.outTradeNoContains));
+  }
+  if (parameters.fromUtc !== undefined) {
+    query.set('fromUtc', String(parameters.fromUtc));
+  }
+  if (parameters.toUtc !== undefined) {
+    query.set('toUtc', String(parameters.toUtc));
   }
   const path = query.size === 0 ? `/api/v1/payments/orders` : `/api/v1/payments/orders?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };

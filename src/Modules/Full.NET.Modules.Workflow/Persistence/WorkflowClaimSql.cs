@@ -65,6 +65,9 @@ internal static class WorkflowClaimSql
     public static readonly SqlStatement CountMineMySql = new("workflow.claim.count_mine.mysql", "SELECT COUNT(*) " + MyPools + " AND " + WorkflowCollaborationListSql.AllowsMySql, SqlDataScope.Global);
     public static readonly SqlStatement ListMineSqlServer = new("workflow.claim.list_mine.sqlserver", MyProjection + MyPools + " AND " + WorkflowCollaborationListSql.AllowsSqlServer + " ORDER BY pool.CreatedAtUtc, pool.Id OFFSET @Offset ROWS FETCH NEXT @Take ROWS ONLY", SqlDataScope.Global);
     public static readonly SqlStatement ListMineMySql = new("workflow.claim.list_mine.mysql", MyProjection + MyPools + " AND " + WorkflowCollaborationListSql.AllowsMySql + " ORDER BY pool.CreatedAtUtc, pool.Id LIMIT @Take OFFSET @Offset", SqlDataScope.Global);
+    /// <summary>同一往返返回领取池总数与当前页，授权证明仍在 COUNT 与 LIST 中复核。</summary>
+    public static readonly SqlStatement PageMineSqlServer = new("workflow.claim.page_mine.sqlserver", CountMineSqlServer.Text.TrimEnd() + ";\n" + ListMineSqlServer.Text, SqlDataScope.Global);
+    public static readonly SqlStatement PageMineMySql = new("workflow.claim.page_mine.mysql", CountMineMySql.Text.TrimEnd() + ";\n" + ListMineMySql.Text, SqlDataScope.Global);
 
     public static readonly SqlStatement InsertTodo = new("workflow.claim.insert_todo", """
         INSERT INTO fn_workflow_todo (Id, InstanceId, StepId, AssigneeUserId, StatusKey, Revision, ArrivedAtUtc,

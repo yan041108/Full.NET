@@ -2,6 +2,7 @@ using Full.NET.Caching.Fusion;
 using Full.NET.Composition;
 using FullNetAppNameToken.Composition;
 using Full.NET.Data.Dapper;
+using Full.NET.Hosting.Api;
 using Full.NET.Hosting.Forwarding;
 using Full.NET.Hosting.Observability;
 using Full.NET.Hosting.OpenApi;
@@ -16,6 +17,7 @@ using Scalar.AspNetCore;
 
 // 应用拥有自己的启动入口；框架模块由随应用分发的 Composition 装配。
 var builder = WebApplication.CreateBuilder(args);
+builder.AddFullNetApiServerLimits();
 builder.AddFullNetServiceDefaults();
 builder.Services.AddFullNetDataProtection(builder.Configuration, builder.Environment);
 builder.Services.AddFullNetTrustedProxyForwarding(builder.Configuration);

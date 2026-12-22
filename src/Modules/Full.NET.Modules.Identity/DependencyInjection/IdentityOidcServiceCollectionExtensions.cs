@@ -1,4 +1,5 @@
 // Identity OIDC 服务器 DI 扩展；OpenIddict 存储与端点管线注册。
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Features.ManageOidcAuthorizations;
 using Full.NET.Modules.Identity.Features.ManageOidcClients;
@@ -40,6 +41,8 @@ internal static class IdentityOidcServiceCollectionExtensions
         // 关闭协议入口后仍须允许管理端撤销历史授权，不依赖签发密钥或 OpenIddict 服务。
         services.TryAddScoped<IdentityOidcGrantRevocationService>();
         services.TryAddSingleton<IdentityOidcPrincipalFactory>();
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<HttpRequestAuthorityMemo>();
         services.TryAddScoped<IdentityOidcAccessSessionValidator>();
         services.AddOptions<IdentityOidcOptions>()
             .ValidateOnStart();

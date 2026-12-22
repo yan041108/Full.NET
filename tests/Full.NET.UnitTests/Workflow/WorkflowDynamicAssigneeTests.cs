@@ -48,7 +48,7 @@ public sealed class WorkflowDynamicAssigneeTests
         var actor = Guid.CreateVersion7(); var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "actor", "Actor") });
-        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var policy = new WorkflowAssigneePolicy([new(WorkflowAssigneePolicy.FormUsers, [], [], null, null, FieldKey: "users")]);
         var context = new WorkflowAssigneeRuntimeContext(new Dictionary<string, JsonElement> { ["users"] = JsonSerializer.SerializeToElement(actor) }, new Dictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>());
         var result = await resolver.ResolveAsync(policy, [], new(null, "host", "host"), Guid.CreateVersion7(), context: context);
@@ -66,7 +66,7 @@ public sealed class WorkflowDynamicAssigneeTests
         var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "actor", "Actor") });
-        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var preparation = new WorkflowHumanActivityPreparation(new(resolver), query, WorkflowTodoManagementTestDependencies.CreateStarterSelectionPreparation());
         Assert.IsTrue(WorkflowRuntimePlan.TryCreate(Graph(new { resolverKindKey = "previous_node_actors", nodeKey = "first" }), out var plan));
         Assert.IsTrue(plan!.TryResolveAfterHuman("first", out var next));
@@ -102,7 +102,7 @@ public sealed class WorkflowDynamicAssigneeTests
         organizations.FindActiveUnitMemberUserIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), 21, Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, IReadOnlyList<Guid>> { [unit] = new[] { actor } });
         organizations.IsActiveMemberOfAnyUnitAsync(actor, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(stillMember);
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>();
         var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), tenantUsers, roles, organizations);
         var policy = new WorkflowAssigneePolicy([new(WorkflowAssigneePolicy.FormUnits, [], [], null, null, FieldKey: "units")]);
         var context = new WorkflowAssigneeRuntimeContext(new Dictionary<string, JsonElement> { ["units"] = JsonSerializer.SerializeToElement(unit) },
@@ -127,7 +127,7 @@ public sealed class WorkflowDynamicAssigneeTests
         var actor = Guid.CreateVersion7(); var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "actor", "Actor") });
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, organizations);
         var source = new WorkflowAssigneeSource(kind, [], [], null, null, FieldKey: kind == "form_users" ? "users" : null,
             PreviousNodeKey: kind == "previous_node_actors" ? "first" : null);

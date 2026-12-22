@@ -61,19 +61,30 @@ internal static class AiKnowledgeFaqFeedbackSql
         string Hash(string column) => mysql ? "UPPER(SHA2(CONVERT(" + column + " USING utf8mb4),256))"
             : "CONVERT(varchar(64),HASHBYTES('SHA2_256',CONVERT(varbinary(max),CONVERT(nvarchar(max)," + column + "))),2)";
     }
-    private static SqlStatement Find(bool scoped) => new("ai.knowledge_faq_feedback.find_" + (scoped ? "tenant" : "host"),
+    // 语句必须在静态字段初始化中构造，禁止经辅助方法在运行时 new SqlStatement。
+    private static readonly SqlStatement FindHost = new("ai.knowledge_faq_feedback.find_host",
         "SELECT feedback.Id AS FeedbackId,feedback.Version AS FeedbackVersion,review.Id AS ReviewId,review.Version AS ReviewVersion,message.Id AS MessageId,session.Id AS SessionId,session.OwnerUserId,session.TenantId,feedback.LineageHash,message.KnowledgeLineage,message.Content AS Answer"
-        + From(scoped) + " AND feedback.Id=@FeedbackId", scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement FindHost = Find(false), FindTenant = Find(true);
+        + From(false) + " AND feedback.Id=@FeedbackId", SqlDataScope.HostOnly);
+    private static readonly SqlStatement FindTenant = new("ai.knowledge_faq_feedback.find_tenant",
+        "SELECT feedback.Id AS FeedbackId,feedback.Version AS FeedbackVersion,review.Id AS ReviewId,review.Version AS ReviewVersion,message.Id AS MessageId,session.Id AS SessionId,session.OwnerUserId,session.TenantId,feedback.LineageHash,message.KnowledgeLineage,message.Content AS Answer"
+        + From(true) + " AND feedback.Id=@FeedbackId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement FindFor(bool scoped) => scoped ? FindTenant : FindHost;
-    private static SqlStatement Pending(bool mysql, bool scoped) => new("ai.knowledge_faq_feedback.pending_" + (mysql ? "mysql_" : "sqlserver_") + (scoped ? "tenant" : "host"),
-        "SELECT 1 WHERE " + Current(mysql, scoped, "@SourceJson", "@OriginKey", "@TargetClassification"), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement PendingSqlServerHost = Pending(false, false), PendingSqlServerTenant = Pending(false, true), PendingMySqlHost = Pending(true, false), PendingMySqlTenant = Pending(true, true);
+    private static readonly SqlStatement PendingSqlServerHost = new("ai.knowledge_faq_feedback.pending_sqlserver_host",
+        "SELECT 1 WHERE " + Current(false, false, "@SourceJson", "@OriginKey", "@TargetClassification"), SqlDataScope.HostOnly);
+    private static readonly SqlStatement PendingSqlServerTenant = new("ai.knowledge_faq_feedback.pending_sqlserver_tenant",
+        "SELECT 1 WHERE " + Current(false, true, "@SourceJson", "@OriginKey", "@TargetClassification"), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    private static readonly SqlStatement PendingMySqlHost = new("ai.knowledge_faq_feedback.pending_mysql_host",
+        "SELECT 1 WHERE " + Current(true, false, "@SourceJson", "@OriginKey", "@TargetClassification"), SqlDataScope.HostOnly);
+    private static readonly SqlStatement PendingMySqlTenant = new("ai.knowledge_faq_feedback.pending_mysql_tenant",
+        "SELECT 1 WHERE " + Current(true, true, "@SourceJson", "@OriginKey", "@TargetClassification"), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement PendingFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? PendingMySqlTenant : PendingMySqlHost : scoped ? PendingSqlServerTenant : PendingSqlServerHost;
-    private static SqlStatement PendingGraph(bool mysql, bool scoped) => new("ai.knowledge_faq_feedback.graph_" + (mysql ? "mysql_" : "sqlserver_") + (scoped ? "tenant" : "host"),
+    private static string GraphSql(bool mysql, bool scoped) =>
         "SELECT 1 FROM fn_ai_knowledge_base AS k CROSS JOIN (SELECT @SourceJson AS SourceJson) AS f WHERE k.Id=@KnowledgeBaseId AND k.OwnerUserId=@OwnerUserId AND k.IsEnabled=1 AND k.Version=@TargetKnowledgeVersion AND k.DataClassification=@TargetClassification AND "
         + Scope(scoped, "k") + " AND " + AiKnowledgeFaqDraftSql.ReadableLeaves(mysql, scoped) + " AND " + AiKnowledgeFaqParentSql.Current(mysql, scoped)
-        + " AND " + Current(mysql, scoped, "@SourceJson", "@OriginKey", "k.DataClassification"), scoped ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, scoped ? SqlTenantBinding.CurrentTenantId : SqlTenantBinding.None);
-    private static readonly SqlStatement GraphSqlServerHost = PendingGraph(false, false), GraphSqlServerTenant = PendingGraph(false, true), GraphMySqlHost = PendingGraph(true, false), GraphMySqlTenant = PendingGraph(true, true);
+        + " AND " + Current(mysql, scoped, "@SourceJson", "@OriginKey", "k.DataClassification");
+    private static readonly SqlStatement GraphSqlServerHost = new("ai.knowledge_faq_feedback.graph_sqlserver_host", GraphSql(false, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement GraphSqlServerTenant = new("ai.knowledge_faq_feedback.graph_sqlserver_tenant", GraphSql(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    private static readonly SqlStatement GraphMySqlHost = new("ai.knowledge_faq_feedback.graph_mysql_host", GraphSql(true, false), SqlDataScope.HostOnly);
+    private static readonly SqlStatement GraphMySqlTenant = new("ai.knowledge_faq_feedback.graph_mysql_tenant", GraphSql(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     internal static SqlStatement PendingGraphFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? GraphMySqlTenant : GraphMySqlHost : scoped ? GraphSqlServerTenant : GraphSqlServerHost;
 }

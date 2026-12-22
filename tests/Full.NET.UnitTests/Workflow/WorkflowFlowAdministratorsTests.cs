@@ -41,7 +41,7 @@ public sealed class WorkflowFlowAdministratorsTests
     {
         var user = Guid.CreateVersion7(); var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(active ? new Dictionary<Guid, HostUserDirectoryEntry> { [user] = new(user, "admin", "Admin") } : []);
-        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var policy = Policy(); var scope = new WorkflowManagementScope(null, "host", "host"); var initiator = Guid.CreateVersion7();
         Assert.IsFalse((await resolver.ResolveAsync(policy, [], scope, initiator, allowEmpty: true)).IsSuccess);
         var result = await resolver.ResolveAsync(policy, [], scope, initiator, context: new(new Dictionary<string, JsonElement>(), new Dictionary<string, IReadOnlyList<Full.NET.Modules.Workflow.Persistence.WorkflowPreviousActorRecord>>(), FlowAdministratorUserIds: [user]));
@@ -53,7 +53,7 @@ public sealed class WorkflowFlowAdministratorsTests
     [DataRow(true)]
     public async Task Empty_published_list_only_allows_explicit_empty_handling(bool allowEmpty)
     {
-        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var result = await resolver.ResolveAsync(Policy(), [], new(null, "host", "host"), Guid.CreateVersion7(), context: new(new Dictionary<string, JsonElement>(), new Dictionary<string, IReadOnlyList<Full.NET.Modules.Workflow.Persistence.WorkflowPreviousActorRecord>>(), FlowAdministratorUserIds: []), allowEmpty: allowEmpty);
         Assert.AreEqual(allowEmpty, result.IsSuccess);
     }
@@ -62,7 +62,7 @@ public sealed class WorkflowFlowAdministratorsTests
     public async Task Publishing_rejects_unprepared_or_inactive_administrators_even_with_empty_fallback()
     {
         var hosts = Substitute.For<IHostUserBatchSelectionDirectory>(); hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry>());
-        var validator = new WorkflowAssigneePublishValidator(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+        var validator = new WorkflowAssigneePublishValidator(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var policy = Policy() with { Handling = new(new("suspend", []), new("keep", [])) }; var scope = new WorkflowManagementScope(null, "host", "host");
         Assert.IsFalse(await validator.ValidatePolicyAsync(policy, scope, default));
         Assert.IsTrue(await validator.ValidatePolicyAsync(policy, scope, default, []));
@@ -76,7 +76,7 @@ public sealed class WorkflowFlowAdministratorsTests
     {
         var actor = Guid.CreateVersion7(); var initiator = Guid.CreateVersion7(); var hosts = Substitute.For<IHostUserBatchSelectionDirectory>();
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [actor] = new(actor, "admin", "Admin") });
-        var roles = Substitute.For<IWorkflowRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>(); var organizations = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
         var authorizer = new WorkflowClaimCandidateAuthorizer(new(hosts, Substitute.For<ITenantMemberSelectionDirectory>(), roles, organizations), roles, organizations, Substitute.For<Full.NET.Data.Abstractions.IDataTransactionState>());
         var policy = Policy(); var snapshot = new WorkflowAssigneeResolutionSnapshot(1, initiator, [actor], captured ? [new("assignee_policy", 0, policy.Sources[0], [actor], [])] : []);
         Assert.AreEqual(expected, await authorizer.IsCurrentCandidateAsync(policy, new(null, "host", "host"), initiator, actor, default, snapshot));

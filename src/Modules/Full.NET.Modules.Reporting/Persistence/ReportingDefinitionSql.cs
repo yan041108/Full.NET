@@ -187,4 +187,28 @@ internal static class ReportingDefinitionSql
         """
         SELECT Id, DefinitionId, VersionNumber, DataSourceId, QueryPortKey, '' AS ParameterSchemaJson, '' AS LayoutConfigJson, ChangeNote, PublishedByUserId, PublishedAtUtc FROM fn_reporting_definition_version WHERE DefinitionId = @DefinitionId ORDER BY VersionNumber DESC, Id DESC LIMIT @PageSize OFFSET @Offset
         """, SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回报表定义总数与当前页。</summary>
+    public static readonly SqlStatement PageSummariesSqlServer = new(
+        "reporting.page_definition_summaries.sql_server",
+        CountSummaries.Text.TrimEnd() + ";\n" + ListSummariesSqlServer.Text,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回报表定义总数与当前页。</summary>
+    public static readonly SqlStatement PageSummariesMySql = new(
+        "reporting.page_definition_summaries.mysql",
+        CountSummaries.Text.TrimEnd() + ";\n" + ListSummariesMySql.Text,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回报表定义版本总数与当前页。</summary>
+    public static readonly SqlStatement PageVersionSummariesSqlServer = new(
+        "reporting.page_definition_version_summaries.sql_server",
+        CountVersionSummaries.Text.TrimEnd() + ";\n" + ListVersionSummariesSqlServer.Text,
+        SqlDataScope.HostOnly);
+
+    /// <summary>同一往返返回报表定义版本总数与当前页。</summary>
+    public static readonly SqlStatement PageVersionSummariesMySql = new(
+        "reporting.page_definition_version_summaries.mysql",
+        CountVersionSummaries.Text.TrimEnd() + ";\n" + ListVersionSummariesMySql.Text,
+        SqlDataScope.HostOnly);
 }

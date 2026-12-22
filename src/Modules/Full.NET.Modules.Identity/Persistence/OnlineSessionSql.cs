@@ -26,6 +26,8 @@ internal static class OnlineSessionSql
         INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId
         WHERE {ActiveSessionListPredicate}
           AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+          AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
         """,
         SqlDataScope.HostOnly);
 
@@ -37,6 +39,8 @@ internal static class OnlineSessionSql
         INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId
         WHERE {ActiveSessionListPredicate}
           AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+          AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
         """,
         SqlDataScope.HostOnly);
 
@@ -55,6 +59,8 @@ internal static class OnlineSessionSql
         INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId
         WHERE {ActiveSessionListPredicate}
           AND (@UsernameContains IS NULL OR identityUser.Username LIKE '%' + @UsernameContains + '%')
+          AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
         ORDER BY session.CreatedAtUtc DESC, session.Id DESC
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         """,
@@ -75,6 +81,8 @@ internal static class OnlineSessionSql
         INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId
         WHERE {ActiveSessionListPredicate}
           AND (@UsernameContains IS NULL OR identityUser.Username LIKE CONCAT('%', @UsernameContains, '%'))
+          AND (@CreatedFromUtc IS NULL OR session.CreatedAtUtc >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR session.CreatedAtUtc <= @CreatedToUtc)
         ORDER BY session.CreatedAtUtc DESC, session.Id DESC
         LIMIT @PageSize OFFSET @Offset
         """,

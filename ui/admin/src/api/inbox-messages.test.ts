@@ -41,11 +41,18 @@ describe('inbox-messages api', () => {
       .mockResolvedValueOnce({ unreadCount: 1 });
 
     await expect(
-      listInboxMessages({ page: 1, pageSize: 20, title: '系统', status: 'unread' })
+      listInboxMessages({
+        page: 1,
+        pageSize: 20,
+        title: '系统',
+        status: 'unread',
+        fromUtc: '2026-11-20T00:00:00.000Z',
+        toUtc: '2026-12-21T00:00:00.000Z'
+      })
     ).resolves.toMatchObject({ total: 1 });
     expect(requestMock).toHaveBeenNthCalledWith(
       1,
-      '/api/v1/notifications/my-inbox-messages?page=1&pageSize=20&title=%E7%B3%BB%E7%BB%9F&status=unread',
+      '/api/v1/notifications/my-inbox-messages?page=1&pageSize=20&title=%E7%B3%BB%E7%BB%9F&status=unread&fromUtc=2026-11-20T00%3A00%3A00.000Z&toUtc=2026-12-21T00%3A00%3A00.000Z',
       { method: 'GET' },
       undefined
     );

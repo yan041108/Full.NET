@@ -30,7 +30,7 @@
 - 本地样本预算为业务错误率 `<1%`、P95 `<500ms`、P99 `<1000ms`，开环 dropped iterations 为零。401/403 或成功响应载荷损坏是正确性失败，直接停止批次。退出码 99 保留为预算边界；未知退出码、无请求或必需指标缺失是 `Incomplete`。
 - 原生 API 每个进程显式限制 GC 堆为 1 GiB、可见 CPU 为 2；驱动容器上限 4 CPU/8 GiB，SQL Server 2 CPU/3 GiB、MySQL 2 CPU/2 GiB、Redis 1 CPU/512 MiB、Collector 1 CPU/512 MiB、k6 2 CPU/1 GiB。编译器使用默认 GC。启动要求 Windows 空闲物理/虚拟内存至少 4/5 GiB，Docker 引擎虚拟机 `MemAvailable` 至少 14 GiB；运行中相应余量低于 2/1/2 GiB 停止负载。引擎虚拟机的可回收页缓存属于已分配给虚拟机的内存，不能再次当作本批新增主机内存预算。
 
-VU 和目标 RPS 是发生器配置。在途指标来自两个 API 的 `http_server_active_requests` 导出值之和；两个节点采样不同步，它不能证明同一时刻的全局峰值或其下界。发生器、应用和依赖共享主机，不能将本实验升级为平台 2K/5K/10K/Soak 验收；全部结果保持 `Capacity-not-verified`。
+VU 和目标 RPS 是发生器配置。在途指标来自两个 API 的 `http_server_active_requests` 导出值之和；两个节点采样不同步，它不能证明同一时刻的全局峰值或其下界。发生器、应用和依赖共享主机，不能将本实验升级为平台 2K/Soak 验收；全部结果保持 `Capacity-not-verified`。
 
 ## 执行
 

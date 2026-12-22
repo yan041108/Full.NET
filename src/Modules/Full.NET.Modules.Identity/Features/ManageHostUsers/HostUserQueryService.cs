@@ -11,6 +11,7 @@ namespace Full.NET.Modules.Identity.Features.ManageHostUsers;
 /// <summary>Host 用户分页列表与详情只读查询。</summary>
 internal sealed class HostUserQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     IOptions<DatabaseOptions> databaseOptions,
     IUserFieldProjectionResolver projectionResolver,
     IPermissionSnapshotReader permissionSnapshots,
@@ -52,23 +53,26 @@ internal sealed class HostUserQueryService(
             ("Phone", SqlSearchPattern.ContainsLiteral(filter.Phone)), ("Email", SqlSearchPattern.ContainsLiteral(filter.Email)),
             ("RevealPhone", revealPhone), ("IsActive", filter.Status == "active" ? true : filter.Status == "inactive" ? false : (bool?)null),
             ("OrganizationTenantId", filter.OrganizationTenantId), ("OrganizationUnitId", filter.OrganizationUnitId));
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? HostUserSearchSql.CountMySql : HostUserSearchSql.CountSqlServer,
-                parameters,
-                cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
         var statement = databaseOptions.Value.Provider switch
         {
-            DatabaseProvider.SqlServer => HostUserSearchSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostUserSearchSql.ListMySql,
+            DatabaseProvider.SqlServer => HostUserSearchSql.PageSqlServer,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostUserSearchSql.PageMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
-        var rows = await queryExecutor.QueryAsync<HostUserListRow>(
+        var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 parameters,
+                async (reader, _) =>
+                {
+                    var total = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var pageRows = await reader.ReadAsync<HostUserListRow>().ConfigureAwait(false);
+                    return (Total: total, Rows: pageRows);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
+        var total = pageResult.Total;
+        var rows = pageResult.Rows;
         var projectedFields = await LoadProjectedFieldsAsync(
                 rows.Select(row => row.Id).ToArray(),
                 projection,

@@ -140,14 +140,10 @@ src/
 │   ├── Full.NET.Modules.Payments            # 支付：渠道、订单、对账
 │   ├── Full.NET.Modules.Payments.Contracts
 │   ├── Full.NET.Modules.GoView              # 数据可视化看板
-│   ├── Full.NET.Modules.GoView.Contracts
 │   ├── Full.NET.Modules.K3Cloud             # 金蝶 K3 Cloud 集成
-│   ├── Full.NET.Modules.K3Cloud.Contracts
 │   ├── Full.NET.Modules.Ocr                 # OCR 识别：任务、模板
-│   ├── Full.NET.Modules.Ocr.Contracts
 │   ├── Full.NET.Modules.CodeGeneration      # 代码生成：模板、预览、运行、回滚、保留
 │   ├── Full.NET.Modules.SerialNumbers       # 流水号：规则引擎、并发生成
-│   ├── Full.NET.Modules.SerialNumbers.Contracts
 │   ├── Full.NET.Modules.DataApproval        # 数据审批：流程、申请、恢复
 │   ├── Full.NET.Modules.DataApproval.Contracts
 │   ├── Full.NET.Modules.ObservabilityAdmin  # 可观测性管理：诊断策略、日志降级

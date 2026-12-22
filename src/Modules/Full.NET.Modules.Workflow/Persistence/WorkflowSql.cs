@@ -1857,6 +1857,18 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    /// <summary>同一往返返回实例总数与当前页。</summary>
+    public static readonly SqlStatement PageInstancesWithCountSqlServer = new(
+        "workflow.instance.page_with_count.sqlserver",
+        CountInstancesFilteredSqlServer.Text.TrimEnd() + ";\n" + PageInstancesFilteredSqlServer.Text,
+        SqlDataScope.Global);
+
+    /// <summary>同一往返返回实例总数与当前页。</summary>
+    public static readonly SqlStatement PageInstancesWithCountMySql = new(
+        "workflow.instance.page_with_count.mysql",
+        CountInstancesFilteredMySql.Text.TrimEnd() + ";\n" + PageInstancesFilteredMySql.Text,
+        SqlDataScope.Global);
+
     private const string TodoListSelectColumns = """
         todo.Id,
         todo.InstanceId,
@@ -2016,5 +2028,29 @@ internal static class WorkflowSql
         ORDER BY todo.CompletedAtUtc DESC, todo.Id ASC
         LIMIT @PageSize OFFSET @Offset
         """,
+        SqlDataScope.Global);
+
+    /// <summary>同一往返返回待办总数与当前页。</summary>
+    public static readonly SqlStatement PagePendingTodosWithCountSqlServer = new(
+        "workflow.todo.page_pending_with_count.sqlserver",
+        CountPendingTodosFilteredSqlServer.Text.TrimEnd() + ";\n" + PagePendingTodosFilteredSqlServer.Text,
+        SqlDataScope.Global);
+
+    /// <summary>同一往返返回待办总数与当前页。</summary>
+    public static readonly SqlStatement PagePendingTodosWithCountMySql = new(
+        "workflow.todo.page_pending_with_count.mysql",
+        CountPendingTodosFilteredMySql.Text.TrimEnd() + ";\n" + PagePendingTodosFilteredMySql.Text,
+        SqlDataScope.Global);
+
+    /// <summary>同一往返返回已办总数与当前页。</summary>
+    public static readonly SqlStatement PageHistoryTodosWithCountSqlServer = new(
+        "workflow.todo.page_history_with_count.sqlserver",
+        CountHistoryTodosFilteredSqlServer.Text.TrimEnd() + ";\n" + PageHistoryTodosFilteredSqlServer.Text,
+        SqlDataScope.Global);
+
+    /// <summary>同一往返返回已办总数与当前页。</summary>
+    public static readonly SqlStatement PageHistoryTodosWithCountMySql = new(
+        "workflow.todo.page_history_with_count.mysql",
+        CountHistoryTodosFilteredMySql.Text.TrimEnd() + ";\n" + PageHistoryTodosFilteredMySql.Text,
         SqlDataScope.Global);
 }

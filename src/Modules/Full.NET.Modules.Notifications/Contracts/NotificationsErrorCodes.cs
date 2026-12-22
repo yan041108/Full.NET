@@ -41,6 +41,15 @@ public static class NotificationsErrorCodes
     /// <summary>当前会话作用域不允许该站内信发送路径。</summary>
     public const string InboxScopeForbidden = "notifications.inbox_scope_forbidden";
 
+    /// <summary>站内信标题 contains 查询缺少完整创建时间窗。</summary>
+    public const string InboxContainsTimeRangeRequired = "notifications.inbox.contains_time_range_required";
+
+    /// <summary>站内信查询时间窗起止顺序无效。</summary>
+    public const string InboxTimeRangeInvalid = "notifications.inbox.time_range_invalid";
+
+    /// <summary>站内信标题 contains 查询时间窗超过允许上限。</summary>
+    public const string InboxContainsTimeRangeExceeded = "notifications.inbox.contains_time_range_exceeded";
+
     /// <summary>收件端点原值或类型校验失败。</summary>
     public const string RecipientEndpointValidationFailed = "notifications.recipient_endpoint_validation_failed";
 
@@ -254,6 +263,9 @@ public static class NotificationsErrorCodes
         InboxRecipientNotFound,
         InboxValidationFailed,
         InboxScopeForbidden,
+        InboxContainsTimeRangeRequired,
+        InboxTimeRangeInvalid,
+        InboxContainsTimeRangeExceeded,
         RecipientEndpointValidationFailed,
         RecipientEndpointNotFound,
         RecipientEndpointConflict,

@@ -19,7 +19,7 @@ public sealed class HttpOperationLogOptions
     /// </summary>
     public HttpOperationCaptureMode CaptureMode { get; set; } = HttpOperationCaptureMode.Summary;
 
-    /// <summary>部署选定的容量档；默认 XL 作为 10K 设计参考（Capacity-not-verified）。</summary>
+    /// <summary>部署选定的容量档；默认 XL 作为 2000 在途目标下的保守采样参考（Capacity-not-verified）。</summary>
     public LoggingCapacityProfile CapacityProfile { get; set; } =
         HttpOperationLogProfile.DesignTargetProfile;
 

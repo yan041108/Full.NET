@@ -1,11 +1,14 @@
 using System.Security.Claims;
+using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Oidc;
 using Full.NET.Modules.Identity.Persistence;
 using Full.NET.Modules.Identity.Security;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using NSubstitute;
@@ -186,6 +189,61 @@ public sealed class AccessSessionValidatorTests
                 default);
     }
 
+    [TestMethod]
+    public async Task Same_http_request_reuses_completed_session_validation()
+    {
+        var fixture = new Fixture(CreateRecord(), withRequestMemo: true);
+
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(CreatePrincipal()));
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(CreatePrincipal()));
+
+        await fixture.QueryExecutor.Received(1).QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
+            IdentitySql.FindAccessSessionValidationById,
+            Arg.Any<object?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Missing_http_context_revalidates_session_on_each_call()
+    {
+        var fixture = new Fixture(CreateRecord(), withRequestMemo: true, attachHttpContext: false);
+
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(CreatePrincipal()));
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(CreatePrincipal()));
+
+        await fixture.QueryExecutor.Received(2).QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
+            IdentitySql.FindAccessSessionValidationById,
+            Arg.Any<object?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Capacity_failure_is_not_stored_in_request_memo()
+    {
+        var fixture = new Fixture(CreateRecord(), withRequestMemo: true);
+        var failure = new ServiceCapacityExceededException(
+            ServiceCapacityFailureKind.Rejected,
+            TimeSpan.FromMilliseconds(250));
+        fixture.QueryExecutor
+            .QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
+                IdentitySql.FindAccessSessionValidationById,
+                Arg.Any<object?>(),
+                Arg.Any<CancellationToken>())
+            .Returns<AccessSessionValidationRecord?>(_ => throw failure);
+
+        var first = await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => fixture.Validator.IsValidAsync(CreatePrincipal()));
+        var second = await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => fixture.Validator.IsValidAsync(CreatePrincipal()));
+
+        Assert.AreSame(failure, first);
+        Assert.AreSame(failure, second);
+        await fixture.QueryExecutor.Received(2).QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
+            IdentitySql.FindAccessSessionValidationById,
+            Arg.Any<object?>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static ClaimsPrincipal CreatePrincipal(
         Guid? activeTenantId = null,
         string actorScope = "host")
@@ -227,7 +285,10 @@ public sealed class AccessSessionValidatorTests
 
     private sealed class Fixture
     {
-        public Fixture(AccessSessionValidationRecord record)
+        public Fixture(
+            AccessSessionValidationRecord record,
+            bool withRequestMemo = false,
+            bool attachHttpContext = true)
         {
             QueryExecutor = Substitute.For<IQueryExecutor>();
             QueryExecutor.QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
@@ -235,17 +296,29 @@ public sealed class AccessSessionValidatorTests
                     Arg.Any<object?>(),
                     Arg.Any<CancellationToken>())
                 .Returns(record);
+            HttpRequestAuthorityMemo? memo = null;
+            if (withRequestMemo)
+            {
+                var accessor = new HttpContextAccessor
+                {
+                    HttpContext = attachHttpContext ? new DefaultHttpContext() : null,
+                };
+                memo = new HttpRequestAuthorityMemo(accessor);
+            }
+
             var oidcValidator = new IdentityOidcAccessSessionValidator(
                 QueryExecutor,
                 new FixedClock(),
                 new Full.NET.Abstractions.Tenancy.CurrentTenantAccessor(),
                 Options.Create(new IdentityOidcOptions()),
-                Options.Create(new IdentityOptions()));
+                Options.Create(new IdentityOptions()),
+                memo);
             Validator = new AccessSessionValidator(
                 QueryExecutor,
                 new FixedClock(),
                 oidcValidator,
-                Options.Create(new IdentityOidcOptions()));
+                Options.Create(new IdentityOidcOptions()),
+                memo);
         }
 
         public IQueryExecutor QueryExecutor { get; }

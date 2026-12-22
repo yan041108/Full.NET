@@ -38,14 +38,14 @@
 - 1.0 保持强化型模块化单体，API、Worker、Migrator 分离，AppHost 只负责编排；业务模块默认一个主项目，拆分须有真实消费者与证据。见 [架构与模块边界](rules/development-quality.md#3-架构与模块边界)。
 - 模块内可 JOIN 并维护本地事务；后台列表、搜索、报表及同语义导出允许集中在查询侧、精确登记依赖的跨模块只读 JOIN。业务操作与权威判断走 Contract，禁止跨模块写表、外键和事务；可靠状态推进使用 Outbox、幂等、补偿与对账。查询返回 DTO，保留租户和数据权限，登记表/列依赖，区分当前信息与历史快照，按需替换查询以支持未来拆分。见 [ADR-0014](docs/architecture/adr/ADR-0014-controlled-cross-module-read-queries.md) 与 [ADR-0002](docs/architecture/adr/ADR-0002-modular-monolith-evolution.md)。
 - 业务数据访问使用 Dapper 与显式 SQL，经 Full.NET 自有执行与事务边界访问；禁止模块直连数据库、通用 Repository、自动 CRUD 或未经决策引入 EF Core。见 [数据规则](rules/development-quality.md#5-dapper事务与双数据库)。
-- SQL Server 与 MySQL 为正式提供程序，数据行为变更必须成对实现与验证；当前阶段可直接调整目标结构，仍须保证部署与失败恢复正确。见 [数据规则](rules/development-quality.md#5-dapper事务与双数据库)。
+- SQL Server、MySQL、PostgreSQL 与 Oracle 为正式提供程序。SQL Server 与 MySQL 使用成对增量迁移；PostgreSQL 与 Oracle 使用冻结基线加有序增量。数据行为变更必须验证 SQL Server 与 MySQL；若变更触及共享 SQL、基线或 PostgreSQL/Oracle 专有语句，还必须验证受影响的新提供程序。禁止默认把 MySQL SQL 视为对 PostgreSQL/Oracle 等价。当前阶段可直接调整目标结构，仍须保证部署与失败恢复正确。见 [数据规则](rules/development-quality.md#5-dapper事务与双数据库)。
 - 官方逻辑主键采用应用端 UUID v7，C# 使用 `Guid`；表按 `{owner}_{module}_{entity}` 命名，官方 owner 为 `fn`，`sys` 保留，列为 PascalCase，禁止运行时动态前缀。见 [命名规范](rules/naming-conventions.md)。
 - 租户来自可信上下文，权限与输入验证独立，后台页面和受保护业务操作使用稳定精确权限；前端隐藏不能替代 Endpoint 授权，超级管理员也不得绕过隔离、会话或最后一名保护。见 [安全规则](rules/development-quality.md#4-安全权限与租户隔离)与 [客户端规则](rules/client-frontend.md)。
 - 对外 HTTP 使用标准状态码与 ProblemDetails，Admin.NET 包络仅在兼容层；JSON 使用 System.Text.Json，可靠事件按受控边界使用 MemoryPack。见 [契约规则](rules/development-quality.md#7-api错误与序列化契约)。
 - Host.Api Native AOT 可达路径保持静态闭包；源生成、DI、Dapper、native binding 和发布状态遵守 [Native AOT 规则](rules/native-aot.md)。
 - 重要可靠业务事件通过事务 Outbox 发布；缓存、日志、Trace、Metrics 和 Audit 不使用 Outbox。CDC/Kafka 仅按已批准阶段建设，保持至少一次、Inbox 幂等、单一发布所有权及切流回退门禁。见 [事件规则](rules/development-quality.md#6-并发重试幂等与-outbox)与 [ADR-0006](docs/architecture/adr/ADR-0006-transactional-outbox-cdc-kafka-event-delivery.md)。
 - 缓存统一 FusionCache 与 `.AsHybridCache()`，多实例失效使用直接 L1/L2 删除、Redis Backplane 及 TTL/版本/权威源兜底，强一致类别禁用 L1。见 [缓存规则](rules/development-quality.md#8-缓存实时通信和基础设施)。
-- 生产参考为 Kubernetes + Helm 多实例模块化单体，月度可用性 SLO 99.9%；开发设计目标为 1 万同时在途，未完成相应容量实测前保持 `Capacity-not-verified`，本地测试可作为验收证据，结论注明硬件与范围。见 [ADR-0005](docs/architecture/adr/ADR-0005-high-concurrency-modular-monolith-multi-instance-production-baseline.md)。
+- 生产参考为 Kubernetes + Helm 多实例模块化单体，月度可用性 SLO 99.9%；开发设计目标为 2000 同时在途，未完成相应容量实测前保持 `Capacity-not-verified`，本地测试可作为验收证据，结论注明硬件与范围。见 [ADR-0005](docs/architecture/adr/ADR-0005-high-concurrency-modular-monolith-multi-instance-production-baseline.md)。
 - Admin.NET 仅作功能参考，不隐式改变架构或发布许可；框架采用 MIT，第三方及 Admin.NET.Pro 代码和资源须符合再分发授权。见 [许可规则](rules/development-quality.md#122-一般文档依赖与发布要求)。
 - Vue `ui/admin` 是后台唯一持续交付线；Layui `ui/admin-layui` 冻结，仅允许明确授权的安全修复、迁移或退役。见 [客户端规则](rules/client-frontend.md)。
 - 多语言使用规范 BCP 47 与稳定机器码，业务不依赖译文；种子数据分生产安全 Baseline 与环境 Overlay，Production 仅允许 Baseline，API/Worker 不播种。见 [多语言规则](rules/development-quality.md#r-20260717-full-stack-localization-boundary多语言必须覆盖协议组件库和服务端生成文本)与 [种子规则](rules/development-quality.md#r-20260717-seed-data-boundary生产-baseline环境-overlay-与场景测试数据必须分层)。

@@ -23,7 +23,7 @@ public sealed class WorkflowAssigneeResolverTests
         directory.ResolveDirectManagerAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(new WorkflowDirectManagerResolution(valid, relation, manager, 7));
         var members = Substitute.For<ITenantMemberSelectionDirectory>();
         members.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(active ? new Dictionary<Guid, TenantUserDirectoryEntry> { [manager] = new(manager, "manager", "Manager") } : []);
-        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), members, Substitute.For<IWorkflowRoleMemberDirectory>(), directory);
+        var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), members, Substitute.For<IIdentityRoleMemberDirectory>(), directory);
         var capture = new WorkflowAssigneeResolutionCapture(); var initiator = Guid.CreateVersion7();
         var result = await resolver.ResolveAsync(new([new(WorkflowAssigneePolicy.InitiatorDirectManager, [], [], null, null)]), [], new(Guid.CreateVersion7(), "tenant", "tenant:test"), initiator, capture: capture);
         Assert.AreEqual(expected, result.IsSuccess);
@@ -41,7 +41,7 @@ public sealed class WorkflowAssigneeResolverTests
             .Returns(new WorkflowOrganizationLeaderResolution(valid, []));
         var members = Substitute.For<ITenantMemberSelectionDirectory>();
         var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), members,
-            Substitute.For<IWorkflowRoleMemberDirectory>(), directory);
+            Substitute.For<IIdentityRoleMemberDirectory>(), directory);
         var result = await resolver.ResolveAsync(new([new(WorkflowAssigneePolicy.OrganizationUnitLeader, [], [], unit, null)]), [],
             new(Guid.CreateVersion7(), "tenant", "tenant:test"), Guid.CreateVersion7(), allowEmpty: allowEmpty);
         Assert.AreEqual(expected, result.IsSuccess); Assert.AreEqual(0, members.ReceivedCalls().Count());
@@ -66,7 +66,7 @@ public sealed class WorkflowAssigneeResolverTests
         tenantUsers.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(users.ToDictionary(id => id, id => new TenantUserDirectoryEntry(id, "member", "Member")));
         var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), tenantUsers,
-            Substitute.For<IWorkflowRoleMemberDirectory>(), organizations);
+            Substitute.For<IIdentityRoleMemberDirectory>(), organizations);
         var source = kind switch {
             "position_members" => new WorkflowAssigneeSource(kind, [], [], null, null, [sourceId]),
             "organization_unit_members" => new WorkflowAssigneeSource(kind, [], [], sourceId, null),
@@ -100,7 +100,7 @@ public sealed class WorkflowAssigneeResolverTests
         tenantUsers.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, TenantUserDirectoryEntry>());
         var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(), tenantUsers,
-            Substitute.For<IWorkflowRoleMemberDirectory>(), organizations);
+            Substitute.For<IIdentityRoleMemberDirectory>(), organizations);
         var policy = new WorkflowAssigneePolicy([new(WorkflowAssigneePolicy.OrganizationUnitMembers, [], [], unit, null)]);
         Assert.IsFalse((await resolver.ResolveAsync(policy, [], new(null, "host", "host"), inactive)).IsSuccess);
         Assert.AreEqual(0, organizations.ReceivedCalls().Count());
@@ -138,7 +138,7 @@ public sealed class WorkflowAssigneeResolverTests
         var resolver = new WorkflowAssigneeResolver(
             Substitute.For<IHostUserBatchSelectionDirectory>(),
             tenantUsers,
-            Substitute.For<IWorkflowRoleMemberDirectory>(),
+            Substitute.For<IIdentityRoleMemberDirectory>(),
             unitDirectory);
 
         var policy = new WorkflowAssigneePolicy([
@@ -178,7 +178,7 @@ public sealed class WorkflowAssigneeResolverTests
         var resolver = new WorkflowAssigneeResolver(
             hostUsers,
             tenantUsers,
-            Substitute.For<IWorkflowRoleMemberDirectory>(),
+            Substitute.For<IIdentityRoleMemberDirectory>(),
             Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
 
         var result = await resolver.ResolveAsync(
@@ -201,7 +201,7 @@ public sealed class WorkflowAssigneeResolverTests
     {
         var tenantId = Guid.CreateVersion7();
         var resolver = new WorkflowAssigneeResolver(Substitute.For<IHostUserBatchSelectionDirectory>(),
-            Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IWorkflowRoleMemberDirectory>(),
+            Substitute.For<ITenantMemberSelectionDirectory>(), Substitute.For<IIdentityRoleMemberDirectory>(),
             Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var scope = tenantScope ? new WorkflowManagementScope(tenantId, "tenant", $"tenant:{tenantId:N}") : new(null, "host", "host");
         var result = await resolver.ResolveAsync(WorkflowAssigneePolicy.CreateDefault(), [], scope, Guid.CreateVersion7(),
@@ -217,7 +217,7 @@ public sealed class WorkflowAssigneeResolverTests
         hosts.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [hostId] = new(hostId, "host", "Host") });
         var resolver = new WorkflowAssigneeResolver(hosts, Substitute.For<ITenantMemberSelectionDirectory>(),
-            Substitute.For<IWorkflowRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
+            Substitute.For<IIdentityRoleMemberDirectory>(), Substitute.For<IWorkflowOrganizationAssigneeDirectory>());
         var result = await resolver.ResolveAsync(WorkflowAssigneePolicy.CreateDefault(), [],
             new(tenantId, "tenant", $"tenant:{tenantId:N}"), hostId);
         Assert.IsFalse(result.IsSuccess);
@@ -240,7 +240,7 @@ public sealed class WorkflowAssigneeResolverTests
         var resolver = new WorkflowAssigneeResolver(
             Substitute.For<IHostUserBatchSelectionDirectory>(),
             Substitute.For<ITenantMemberBatchSelectionDirectory>(),
-            Substitute.For<IWorkflowRoleMemberDirectory>(),
+            Substitute.For<IIdentityRoleMemberDirectory>(),
             unitDirectory);
 
         var policy = new WorkflowAssigneePolicy([

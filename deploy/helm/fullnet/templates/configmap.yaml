@@ -73,6 +73,7 @@ data:
   Messaging__Kafka__Enabled: "false"
 {{- end }}
   RateLimiting__GlobalApiPermitLimitPerMinute: {{ .Values.applicationRateLimiting.globalApiPermitLimitPerMinutePerReplica | quote }}
+  RateLimiting__MaxConcurrentInFlightRequests: {{ .Values.applicationRateLimiting.maxConcurrentInFlightRequestsPerReplica | quote }}
   FULLNET_CAPACITY_STATUS: "Capacity-not-verified"
 {{- if .Values.codeGeneration.artifacts.enabled }}
   CodeGeneration__Artifacts__RootDirectory: {{ .Values.codeGeneration.artifacts.rootDirectory | quote }}

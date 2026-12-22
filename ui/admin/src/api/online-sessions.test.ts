@@ -40,6 +40,22 @@ describe('Vue Host 在线会话 API', () => {
     );
   });
 
+  it('把用户名 contains 与分页参数交给服务端', async () => {
+    requestMock.mockResolvedValueOnce({
+      items: [sampleSession],
+      page: 2,
+      pageSize: 10,
+      total: 11
+    });
+
+    await expect(listHostOnlineSessions(2, 10, '  operator  ')).resolves.toMatchObject({ total: 11 });
+    expect(requestMock).toHaveBeenCalledWith(
+      '/api/v1/identity/online-sessions?page=2&pageSize=10&usernameContains=operator',
+      { method: 'GET' },
+      undefined
+    );
+  });
+
   it('通过 POST 强制下线会话', async () => {
     requestMock.mockResolvedValueOnce(sampleSession);
 

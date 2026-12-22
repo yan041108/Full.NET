@@ -71,6 +71,15 @@ public static class IdentityErrorCodes
     /// <summary>目标在线会话不存在或已下线。</summary>
     public const string OnlineSessionNotFound = "identity.online_session_not_found";
 
+    /// <summary>在线会话 contains 查询缺少完整创建时间窗。</summary>
+    public const string OnlineSessionContainsTimeRangeRequired = "identity.online_session.contains_time_range_required";
+
+    /// <summary>在线会话查询时间窗起止顺序无效。</summary>
+    public const string OnlineSessionTimeRangeInvalid = "identity.online_session.time_range_invalid";
+
+    /// <summary>在线会话 contains 查询时间窗超过允许上限。</summary>
+    public const string OnlineSessionContainsTimeRangeExceeded = "identity.online_session.contains_time_range_exceeded";
+
     /// <summary>认证会话写请求超过允许速率。</summary>
     public const string AuthenticationRateLimited = "identity.authentication.rate_limited";
 
@@ -531,6 +540,9 @@ public static class IdentityErrorCodes
         RefreshTokenReuseDetected,
         SessionContextConflict,
         SessionNotActive,
+        OnlineSessionContainsTimeRangeRequired,
+        OnlineSessionTimeRangeInvalid,
+        OnlineSessionContainsTimeRangeExceeded,
         AuthenticationRateLimited,
         SuperAdministratorRemoteManagementDisabled,
         SuperAdministratorReauthenticationFailed,

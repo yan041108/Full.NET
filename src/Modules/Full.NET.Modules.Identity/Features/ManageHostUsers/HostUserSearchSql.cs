@@ -38,4 +38,9 @@ internal static class HostUserSearchSql
     internal static readonly SqlStatement ListMySql = new("identity.host_users.list_filtered.mysql",
         "SELECT " + Columns + " " + FromWhere.Replace("{length}", "CHAR_LENGTH", StringComparison.Ordinal)
         + " ORDER BY users.NormalizedUsername,users.Id LIMIT @PageSize OFFSET @Offset", SqlDataScope.HostOnly);
+    /// <summary>同一往返返回 Host 用户总数与当前页。</summary>
+    internal static readonly SqlStatement PageSqlServer = new("identity.host_users.page_filtered.sql_server",
+        CountSqlServer.Text.TrimEnd() + ";\n" + ListSqlServer.Text, SqlDataScope.HostOnly);
+    internal static readonly SqlStatement PageMySql = new("identity.host_users.page_filtered.mysql",
+        CountMySql.Text.TrimEnd() + ";\n" + ListMySql.Text, SqlDataScope.HostOnly);
 }

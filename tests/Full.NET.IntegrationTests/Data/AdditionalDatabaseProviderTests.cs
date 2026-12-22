@@ -10,8 +10,10 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Data.Dapper;
 using Full.NET.Migrations.DbUp;
 using Full.NET.Messaging.Abstractions;
+using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.SerialNumbers.Persistence;
 using Full.NET.Modules.Reporting.Domain;
+using Full.NET.Modules.Tenancy.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -104,6 +106,10 @@ public sealed class AdditionalDatabaseProviderTests
         writer.SetHost();
 
         await CheckReportQueriesAsync(options, token);
+        // Identity 种子枚举活动租户的共享 SQL 必须能在 PostgreSQL/Oracle 上执行。
+        _ = await queries.QueryAsync<IdentityActiveTenantDirectoryEntry>(
+            TenantSql.ListActiveForIdentitySeed,
+            cancellationToken: token);
         var cdc = sp.GetRequiredService<ICdcPlatformHealthReader>();
         var capture = await cdc.ReadAsync(token);
         Assert.AreEqual(oracle ? "oracle" : "postgresql", capture.Provider);
@@ -243,6 +249,16 @@ public sealed class AdditionalDatabaseProviderTests
             "payments/orders",
             "serial-numbers/rules",
             "identity/users",
+            // PostgreSQL/Oracle 复用 MySQL 分页语句；QueryMultiple 合并后的列表必须在真实驱动上执行。
+            "workflow/instances",
+            "workflow/instances/mine",
+            "workflow/todos/mine",
+            "workflow/todos/mine/history",
+            "workflow/claim-pools",
+            "mqtt/messages",
+            "notifications/my-inbox-messages",
+            "notifications/my-inbox-messages/sent",
+            "reporting/definitions",
             "identity/roles",
             "me",
             "platform/host-dashboard-summary",

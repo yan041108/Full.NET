@@ -161,8 +161,8 @@ public sealed record WebhookDeliveryAttemptResponse(Guid Id, Guid TenantId, Guid
 /// 单次 Webhook 投递记录响应契约；用于投递历史查询与失败排查。
 /// </summary>
 /// <remarks>
-/// 投递所有权：LegacyPolling 与 ShadowCdc 来源写入 fn_outbox_message 表，
-/// CdcKafka 来源写入 fn_messaging_outbox_event 表；Status 取值自 WebhookDeliveryStatuses。
+/// 投递所有权：LegacyPolling 与 ShadowCdc 来源写入 Legacy Outbox，
+/// CdcKafka 来源写入 Messaging Outbox 事件；Status 取值自 WebhookDeliveryStatuses。
 /// </remarks>
 /// <param name="Id">投递记录稳定标识。</param>
 /// <param name="SubscriptionId">关联订阅标识。</param>
@@ -182,8 +182,8 @@ public sealed record WebhookDeliveryResponse(
 /// Webhook 事件信封契约；承载一次业务事件触发的投递载荷，按订阅扇出至目标端点。
 /// </summary>
 /// <remarks>
-/// 事件流所有权由 DeliveryOwner 决定：LegacyPolling 与 ShadowCdc 投递从 fn_outbox_message 出队，
-/// CdcKafka 投递从 fn_messaging_outbox_event 出队；切换所有权时必须先排空旧所有者积压。
+/// 事件流所有权由 DeliveryOwner 决定：LegacyPolling 与 ShadowCdc 投递从 Legacy Outbox 出队，
+/// CdcKafka 投递从 Messaging Outbox 事件出队；切换所有权时必须先排空旧所有者积压。
 /// </remarks>
 /// <param name="EventType">事件类型稳定标识，决定订阅匹配与 Handler 路由。</param>
 /// <param name="EventId">事件唯一标识，订阅方据此做幂等去重，重复投递不产生重复业务副作用。</param>

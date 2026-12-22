@@ -58,13 +58,8 @@ public sealed class WorkflowInstanceQueryServiceTests
             startedAt,
             null);
         var query = Substitute.For<IQueryExecutor>();
-        query.QuerySingleOrDefaultAsync<long>(
-                WorkflowSql.CountInstancesFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns(1L);
-        query.QueryAsync<WorkflowInstanceListRecord>(
-                WorkflowSql.PageInstancesFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns([record]);
-        var service = CreateService(query);
+        var multiple = new ScriptedInstancePageExecutor(1L, record);
+        var service = CreateService(query, multiple);
 
         var result = await service.ListAsync(
             Guid.CreateVersion7(),
@@ -87,7 +82,7 @@ public sealed class WorkflowInstanceQueryServiceTests
     [TestMethod]
     public async Task ListMineAsync_rejects_empty_actor_and_pages_initiated_instances()
     {
-        var service = CreateService(Substitute.For<IQueryExecutor>());
+        var service = CreateService(Substitute.For<IQueryExecutor>(), Substitute.For<IMultiResultQueryExecutor>());
         var invalid = await service.ListMineAsync(
             Guid.Empty,
             1,
@@ -103,13 +98,8 @@ public sealed class WorkflowInstanceQueryServiceTests
 
         var actorId = Guid.CreateVersion7();
         var query = Substitute.For<IQueryExecutor>();
-        query.QuerySingleOrDefaultAsync<long>(
-                WorkflowSql.CountInstancesFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns(0L);
-        query.QueryAsync<WorkflowInstanceListRecord>(
-                WorkflowSql.PageInstancesFilteredSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns(Array.Empty<WorkflowInstanceListRecord>());
-        service = CreateService(query);
+        var multiple = new ScriptedInstancePageExecutor(0L, null);
+        service = CreateService(query, multiple);
 
         var result = await service.ListMineAsync(
             actorId,
@@ -124,17 +114,14 @@ public sealed class WorkflowInstanceQueryServiceTests
 
         Assert.IsTrue(result.IsSuccess);
         Assert.HasCount(0, result.Value!.Items);
-        await query.Received(1).QuerySingleOrDefaultAsync<long>(
-            WorkflowSql.CountInstancesFilteredSqlServer,
-            Arg.Is<object?>(parameters => parameters != null),
-            Arg.Any<CancellationToken>());
+        Assert.AreEqual(WorkflowSql.PageInstancesWithCountSqlServer, multiple.Statement);
     }
 
     /// <summary>非法筛选条件必须返回稳定校验错误。</summary>
     [TestMethod]
     public async Task ListAsync_rejects_invalid_filters()
     {
-        var service = CreateService(Substitute.For<IQueryExecutor>());
+        var service = CreateService(Substitute.For<IQueryExecutor>(), Substitute.For<IMultiResultQueryExecutor>());
         var result = await service.ListAsync(
             Guid.CreateVersion7(),
             1,
@@ -150,14 +137,37 @@ public sealed class WorkflowInstanceQueryServiceTests
         Assert.AreEqual(WorkflowErrorCodes.SchemaInvalid, result.Error!.Code);
     }
 
-    private static WorkflowInstanceQueryService CreateService(IQueryExecutor query)
+    private static WorkflowInstanceQueryService CreateService(IQueryExecutor query, IMultiResultQueryExecutor multiple)
     {
         var tenant = Substitute.For<ICurrentTenant>();
         tenant.IsHost.Returns(true);
         return new WorkflowInstanceQueryService(
-            query,
+            multiple,
             tenant,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }), WorkflowTodoManagementTestDependencies.CreateListAuthorization(query, tenant));
+    }
+
+    private sealed class ScriptedInstancePageExecutor(long total, WorkflowInstanceListRecord? row) : IMultiResultQueryExecutor
+    {
+        public SqlStatement? Statement { get; private set; }
+
+        public Task<TResult> QueryMultipleAsync<TResult>(
+            SqlStatement statement,
+            object? parameters,
+            Func<IMultiResultReader, CancellationToken, Task<TResult>> projector,
+            CancellationToken cancellationToken = default)
+        {
+            Statement = statement;
+            return projector(new ScriptedInstancePageReader(total, row), cancellationToken);
+        }
+    }
+
+    private sealed class ScriptedInstancePageReader(long total, WorkflowInstanceListRecord? row) : IMultiResultReader
+    {
+        public Task<T?> ReadSingleOrDefaultAsync<T>() => Task.FromResult((T?)(object)total);
+
+        public Task<IReadOnlyList<T>> ReadAsync<T>() =>
+            Task.FromResult<IReadOnlyList<T>>(row is null ? [] : [(T)(object)row]);
     }
 
     private static async Task AssertEndpointPermissionAsync(string route, string permission, string operationName)
