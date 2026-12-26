@@ -6,7 +6,7 @@ public static class ReportingDefinitionGrantPermissions
     /// <summary>读取 Host 管理的定义租户授权。</summary>
     public const string Read = "reporting.definition_grants.read";
     /// <summary>启用或撤销定义到租户的发布授权。</summary>
-    public const string Manage = "reporting.definition_grants.manage";
+    public const string Update = "reporting.definition_grants.update";
     /// <summary>读取当前租户已获授权的发布目录，不授予定义编辑能力。</summary>
     public const string PublishedRead = "reporting.published_definitions.read";
 }

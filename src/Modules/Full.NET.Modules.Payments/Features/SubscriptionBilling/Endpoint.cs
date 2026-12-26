@@ -20,7 +20,7 @@ internal static class Endpoint
             .WithName("paymentsCheckoutSubscription").WithTags("PaymentSubscriptionFulfillment")
             .Produces<SubscriptionCheckoutResponse>()
             .RequireAuthorization(FullNetPermissionPolicies.For(PaymentOrderPermissions.Create),
-                FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.Manage));
+                FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.Checkout));
         endpoints.MapGet("/api/v1/payments/orders/{orderId:guid}/subscription-fulfillment", async (
             Guid orderId, SubscriptionCheckoutService service, IApiResultMapper mapper, HttpContext context, CancellationToken token) =>
             mapper.Map(await service.StatusAsync(orderId, token).ConfigureAwait(false), context))
@@ -37,6 +37,6 @@ internal static class Endpoint
         }).WithName("paymentsRetrySubscriptionFulfillment").WithTags("PaymentSubscriptionFulfillment")
             .Produces<SubscriptionFulfillmentStatusResponse>()
             .RequireAuthorization(FullNetPermissionPolicies.For(PaymentOrderPermissions.Reconcile),
-                FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.Manage));
+                FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.FulfillmentRetry));
     }
 }

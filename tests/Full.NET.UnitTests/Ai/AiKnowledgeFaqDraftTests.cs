@@ -149,7 +149,7 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
         var query = FaqQuery(f, root); var proof = new FaqDraftProof(() => true);
         f.R.DeniedPermission = AiChatPermissions.Read;
         var guard = new AiKnowledgeFaqDraftSourceGuard(query, f.R.F.Transactions, f.R.F.Tenant, Options.Create(new DatabaseOptions()), FaqAccess(f), proof, permissions: f.R.Permissions);
-        Assert.IsTrue((await guard.AuthorizeAsync([root], f.R.Actor, AiKnowledgeFaqPermissions.Write, default)).Contains(root.Id));
+        Assert.IsTrue((await guard.AuthorizeAsync([root], f.R.Actor, AiKnowledgeFaqPermissions.Create, default)).Contains(root.Id));
         Assert.AreEqual(1, proof.Calls);
         Assert.AreEqual(0, f.Budget.Requests.Count); Assert.AreEqual(0, f.Factory.ChatCalls); Assert.AreEqual(0, f.Factory.EmbeddingCalls);
     }
@@ -176,7 +176,7 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
         query.BoundDocuments = 1;
         var proof = new FaqDraftProof(() => true);
         var guard = new AiKnowledgeFaqDraftSourceGuard(query, f.R.F.Transactions, f.R.F.Tenant, Options.Create(new DatabaseOptions()), FaqAccess(f), proof, permissions: f.R.Permissions);
-        Assert.AreEqual(0, (await guard.AuthorizeAsync([root], f.R.Actor, AiKnowledgeFaqPermissions.Write, default)).Count);
+        Assert.AreEqual(0, (await guard.AuthorizeAsync([root], f.R.Actor, AiKnowledgeFaqPermissions.Create, default)).Count);
         Assert.AreEqual(0, proof.Calls);
     }
     private static AiKnowledgeFaqDraftRecord FaqRoot(PaidAnswerFixture f)

@@ -39,7 +39,7 @@ public sealed class ConsumerOwnedBoundaryTests
     {
         Assert.IsFalse(typeof(Full.NET.Migrations.DbUp.IDatabaseMigrationRunner).Assembly.GetManifestResourceNames()
             .Any(name => name.Contains("DemoEnterpriseRequest", StringComparison.Ordinal)));
-        Assert.HasCount(2, typeof(Full.NET.Modules.EnterpriseRequest.EnterpriseRequestModule).Assembly.GetManifestResourceNames()
+        Assert.HasCount(4, typeof(Full.NET.Modules.EnterpriseRequest.EnterpriseRequestModule).Assembly.GetManifestResourceNames()
             .Where(name => name.EndsWith("001_EnterpriseRequest.sql", StringComparison.Ordinal)).ToArray());
     }
 }

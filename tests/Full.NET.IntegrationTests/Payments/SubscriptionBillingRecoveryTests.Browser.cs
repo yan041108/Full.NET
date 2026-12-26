@@ -90,7 +90,7 @@ public sealed partial class SubscriptionBillingRecoveryTests
             var basic = new[] { "identity.navigation.read", PaymentOrderPermissions.Read };
             var subscription = new[] { TenancyTenantManagementPermissions.HostTenantsRead, TenancyTenantSubscriptionPermissions.Read };
             await factory.CreateHostIdentityAsync(Reader, [..basic, ..subscription, PaymentRefundPermissions.Read], password: FullNetApiFactory.TestPassword);
-            await factory.CreateHostIdentityAsync(Operator, [..basic, ..subscription, TenancyTenantSubscriptionPermissions.Manage, PaymentOrderPermissions.Create],
+            await factory.CreateHostIdentityAsync(Operator, [..basic, ..subscription, TenancyTenantSubscriptionPermissions.Purchase, TenancyTenantSubscriptionPermissions.Checkout, TenancyTenantSubscriptionPermissions.Cancel, PaymentOrderPermissions.Create],
                 password: FullNetApiFactory.TestPassword);
             await factory.CreateHostIdentityAsync(Reconciler, [..basic, PaymentOrderPermissions.Reconcile, PaymentRefundPermissions.Read],
                 password: FullNetApiFactory.TestPassword);

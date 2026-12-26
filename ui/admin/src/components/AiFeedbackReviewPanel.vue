@@ -19,7 +19,7 @@ const parent = computed(() => !session.switching && session.can('ai.chat.session
 const readable = computed(() => parent.value && session.can('ai.knowledge_answer_feedback.review_read'));
 const reviewer = computed(() => readable.value && session.can('ai.knowledge_answer_feedback.review'));
 const evaluator = computed(() => readable.value && session.can('ai.knowledge_answer_feedback.evaluation_prepare'));
-const faqWriter = computed(() => readable.value && ['ai.knowledge_bases.read','ai.knowledge_faqs.read','ai.knowledge_faqs.write','ai.knowledge_faqs.feedback',
+const faqWriter = computed(() => readable.value && ['ai.knowledge_bases.read','ai.knowledge_faqs.read','ai.knowledge_faqs.feedback',
   'ai.knowledge_documents.read','ai.knowledge_documents.source_read','ai.knowledge_documents.index_read'].every(code=>session.can(code)));
 const exportable = computed(() => parent.value && session.can('ai.knowledge_answer_feedback.export'));
 const available = computed(() => readable.value || exportable.value);

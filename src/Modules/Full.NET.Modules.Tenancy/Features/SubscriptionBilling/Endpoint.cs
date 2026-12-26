@@ -60,7 +60,7 @@ internal static class Endpoint
                 CreatePaidTenantSubscriptionResponse.From(result.Value!)), context);
         }).WithName("tenancyCreatePaidSubscription").WithTags("TenancySubscriptionBilling")
             .Produces<CreatePaidTenantSubscriptionResponse>()
-            .RequireAuthorization(FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.Manage));
+            .RequireAuthorization(FullNetPermissionPolicies.For(TenancyTenantSubscriptionPermissions.Purchase));
     }
 
     private static bool TryActor(ClaimsPrincipal principal, out Guid actor) =>

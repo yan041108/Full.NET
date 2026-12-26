@@ -84,7 +84,7 @@
   <data name="workflow.calendar.not_found" xml:space="preserve"><value>当前作用域不存在该工作日历。</value></data>
   <data name="workflow.calendar.key_exists" xml:space="preserve"><value>当前作用域已存在相同日历键。</value></data>
   <data name="workflow.calendar.version_not_found" xml:space="preserve"><value>当前作用域不存在该日历版本。</value></data>
-  <data name="workflow.business_owner_required" xml:space="preserve"><value>请从对应业务入口发起该审批，不能直接创建业务所有者保留类型的工作流。</value></data>
+  <data name="workflow.business.owner_required" xml:space="preserve"><value>请从对应业务入口发起该审批，不能直接创建业务所有者保留类型的工作流。</value></data>
   <data name="workflow.definition.business_command_invalid" xml:space="preserve"><value>请选择当前作用域可用的业务动作，并将它直接放在根审批之后、结束节点之前。</value></data>
   <data name="workflow.definition.subprocess_invalid" xml:space="preserve"><value>请选择可用的子流程版本，并校验字段映射与执行额度。</value></data>
   <data name="workflow.subprocess.activation_invalid" xml:space="preserve"><value>当前父活动、固定子输入或剩余额度不允许启动子流程。</value></data>

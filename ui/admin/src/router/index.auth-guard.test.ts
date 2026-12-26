@@ -132,7 +132,7 @@ describe('Vue 管理端路由守卫', () => {
     const tenantId = scenario.tenant ? '01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f62' : null;
     const permissions = ['tenancy.tenants.read'];
     if (scenario.read) permissions.push('tenancy.tenant_subscriptions.read');
-    if (scenario.manage) permissions.push('tenancy.tenant_subscriptions.manage');
+    if (scenario.manage) permissions.push('tenancy.tenant_subscriptions.create');
     useSessionStore().$patch({
       state: 'authenticated',
       switching: scenario.switching,

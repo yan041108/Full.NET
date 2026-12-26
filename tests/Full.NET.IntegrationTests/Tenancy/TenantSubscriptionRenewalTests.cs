@@ -161,7 +161,7 @@ public sealed class TenantSubscriptionRenewalTests
         using var client = factory.CreateClientForHost("localhost");
         var path = $"/api/v1/tenancy/tenants/{tenant:D}/subscriptions/{terms.SubscriptionId:D}/invoice";
         using var anonymous = await client.GetAsync(path); Assert.AreEqual(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        client.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(["tenancy.tenant_subscriptions.manage"]));
+        client.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(["tenancy.tenant_subscriptions.create"]));
         using var denied = await client.GetAsync(path); Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(["tenancy.tenant_subscriptions.read"]));
         using var response = await client.GetAsync(path); Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);

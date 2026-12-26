@@ -19,6 +19,8 @@ public sealed class WorkflowModuleArchitectureTests
             "Full.NET.Modules.Workflow.csproj");
         var document = XDocument.Load(projectPath);
         var references = document.Descendants("ProjectReference")
+            // 源生成器只参与编译，不进入运行时 Building Block 闭包。
+            .Where(IsRuntimeProjectReference)
             .Select(element => Path.GetFileNameWithoutExtension(
                 element.Attribute("Include")!.Value.Replace('\\', Path.DirectorySeparatorChar)))
             .Order(StringComparer.Ordinal)
@@ -31,6 +33,7 @@ public sealed class WorkflowModuleArchitectureTests
                 "Full.NET.Data.Abstractions",
                 "Full.NET.Data.Dapper",
                 "Full.NET.Hosting",
+                "Full.NET.Messaging.Abstractions",
                 "Full.NET.Modularity",
                 "Full.NET.Modules.Files.Contracts",
                 "Full.NET.Modules.Identity.Contracts",
@@ -39,7 +42,12 @@ public sealed class WorkflowModuleArchitectureTests
                 "Full.NET.Modules.Workflow.Contracts",
             },
             references);
-        Assert.IsFalse(document.Descendants("PackageReference").Any());
+        CollectionAssert.AreEqual(
+            new[] { "NodaTime" },
+            document.Descendants("PackageReference")
+                .Select(element => element.Attribute("Include")!.Value)
+                .Order(StringComparer.Ordinal)
+                .ToArray());
     }
 
     [TestMethod]
@@ -129,4 +137,18 @@ public sealed class WorkflowModuleArchitectureTests
 
         StringAssert.Contains(module, "WorkflowDapperAotMaterializerContributor");
     }
+
+    /// <summary>判断 ProjectReference 是否进入运行时程序集闭包；Analyzer 与 ReferenceOutputAssembly=false 不计入。</summary>
+    private static bool IsRuntimeProjectReference(XElement element)
+    {
+        var outputItemType = ReadProjectReferenceMetadata(element, "OutputItemType");
+        var referenceOutputAssembly = ReadProjectReferenceMetadata(element, "ReferenceOutputAssembly");
+        return !string.Equals(outputItemType, "Analyzer", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(referenceOutputAssembly, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>读取 ProjectReference 的属性或同名子元素元数据。</summary>
+    private static string? ReadProjectReferenceMetadata(XElement element, string name) =>
+        element.Attribute(name)?.Value
+        ?? element.Elements().FirstOrDefault(child => child.Name.LocalName == name)?.Value;
 }

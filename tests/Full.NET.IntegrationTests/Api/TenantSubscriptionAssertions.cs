@@ -20,7 +20,8 @@ internal static class TenantSubscriptionAssertions
         var token = await factory.CreateHostAccessTokenAsync(
             [
                 "tenancy.tenant_subscriptions.read",
-                "tenancy.tenant_subscriptions.manage",
+                "tenancy.tenant_subscriptions.create",
+                "tenancy.tenant_subscriptions.cancel",
                 "tenancy.host_tenants.read",
                 "tenancy.tenant_packages.create",
                 "tenancy.tenants.create",

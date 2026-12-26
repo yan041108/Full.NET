@@ -30,8 +30,7 @@ internal static class TransferEndpoint
             "aiImportKnowledgeFaqs", AiKnowledgeFaqPermissions.Import).Produces<AiKnowledgeFaqImportReport>();
     }
     private static RouteHandlerBuilder Common(RouteHandlerBuilder endpoint, string name, string permission) => endpoint.WithName(name)
-        .RequireAuthorization(new[] { AiKnowledgePermissions.Read, AiKnowledgeFaqPermissions.Read, permission,
-            permission == AiKnowledgeFaqPermissions.Import ? AiKnowledgeFaqPermissions.Write : permission }.Distinct().Select(FullNetPermissionPolicies.For).ToArray())
+        .RequireAuthorization(new[] { AiKnowledgePermissions.Read, AiKnowledgeFaqPermissions.Read, permission }.Distinct().Select(FullNetPermissionPolicies.For).ToArray())
         .AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";

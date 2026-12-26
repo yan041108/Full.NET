@@ -35,7 +35,7 @@ internal sealed class AiKnowledgeCorrectionPreparationQueue(IQueryExecutor query
         p["Now"] = Now();
         return await transaction.ExecuteResultAsync(async ct =>
         {
-            if (!await Lock(b, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict();
+            if (!await LockAsync(b, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict();
             var existing = await query.QuerySingleOrDefaultAsync<AiKnowledgeCorrectionPreparationRecord>(scoped ? AiKnowledgeCorrectionPreparationSql.KeyTenant : AiKnowledgeCorrectionPreparationSql.KeyHost, p, ct).ConfigureAwait(false);
             if (existing is not null)
             {
@@ -66,7 +66,7 @@ internal sealed class AiKnowledgeCorrectionPreparationQueue(IQueryExecutor query
         p["Now"] = Now(); p["LeaseToken"] = ids.NewId(); p["LeaseExpiresAtUtc"] = Now().AddSeconds(180); p["ParserRuntimeId"] = runtime ?? "unavailable";
         var result = await transaction.ExecuteResultAsync(async ct =>
         {
-            if (!await Lock(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict();
+            if (!await LockAsync(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict();
             var row = await query.QuerySingleOrDefaultAsync<AiKnowledgeCorrectionPreparationRecord>(scoped ? AiKnowledgeCorrectionPreparationSql.ReadTenant : AiKnowledgeCorrectionPreparationSql.ReadHost, p, ct).ConfigureAwait(false);
             if (row is null || row.StateKey is not ("queued" or "running") || row.StateKey == "running" && row.LeaseExpiresAtUtc > Now()) return Conflict();
             if (row.IsCurrent != 1 || row.AttemptCount >= 3 || runtime is null || row.ParserRuntimeId is { } frozen && frozen != runtime)
@@ -94,7 +94,7 @@ internal sealed class AiKnowledgeCorrectionPreparationQueue(IQueryExecutor query
         p["Now"] = Now(); p["LeaseToken"] = lease; p["StateKey"] = "failed"; p["FailureCode"] = "ai.knowledge.correction_preparation_unavailable";
         await transaction.ExecuteResultAsync(async ct =>
         {
-            if (!await Lock(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Result<bool>.Success(false);
+            if (!await LockAsync(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Result<bool>.Success(false);
             var row = await query.QuerySingleOrDefaultAsync<AiKnowledgeCorrectionPreparationRecord>(scoped ? AiKnowledgeCorrectionPreparationSql.ReadTenant : AiKnowledgeCorrectionPreparationSql.ReadHost, p, ct).ConfigureAwait(false);
             if (row?.StateKey != "running" || row.LeaseToken != lease || row.LeaseExpiresAtUtc <= Now()) return Result<bool>.Success(false);
             var changed = await command.ExecuteAsync(scoped ? AiKnowledgeCorrectionPreparationSql.FailTenant : AiKnowledgeCorrectionPreparationSql.FailHost, p, ct).ConfigureAwait(false);
@@ -102,7 +102,7 @@ internal sealed class AiKnowledgeCorrectionPreparationQueue(IQueryExecutor query
         }, token).ConfigureAwait(false);
     }
 
-    private async Task<bool> Lock(AiKnowledgeCorrectionStore.Binding b, Dictionary<string, object?> p, bool scoped, Guid? tenantId, CancellationToken token) =>
+    private async Task<bool> LockAsync(AiKnowledgeCorrectionStore.Binding b, Dictionary<string, object?> p, bool scoped, Guid? tenantId, CancellationToken token) =>
         Same(scoped, tenantId) && await query.QuerySingleOrDefaultAsync<Guid>(AiKnowledgePublicationSql.LockFor(database.Value.Provider, scoped), p, token).ConfigureAwait(false) == b.DocumentId && Same(scoped, tenantId);
     private bool Same(bool scoped, Guid? id) => Scoped == scoped && tenant.Id == id && (scoped ? tenant.IsAvailable : tenant.IsHost);
     private void Check(CancellationToken token) { token.ThrowIfCancellationRequested(); if (state.HasTransaction) throw new InvalidOperationException("Preparation queue requires an independent transaction."); }

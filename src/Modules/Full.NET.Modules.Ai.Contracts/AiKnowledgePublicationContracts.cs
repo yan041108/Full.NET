@@ -49,6 +49,12 @@ public static class AiKnowledgePublicationPermissions
     public const string Publish = "ai.knowledge_publications.publish";
     /// <summary>撤销已发布内容，发布头保留空身份而非回退旧版。</summary>
     public const string Withdraw = "ai.knowledge_publications.withdraw";
-    /// <summary>管理知识目录结构；不授予来源读取或发布资格。</summary>
-    public const string DirectoryManage = "ai.knowledge_directories.manage";
+    /// <summary>创建知识目录文件夹；不授予来源读取或发布资格。</summary>
+    public const string DirectoryCreate = "ai.knowledge_directories.create";
+    /// <summary>更新知识目录文件夹；不授予来源读取或发布资格。</summary>
+    public const string DirectoryUpdate = "ai.knowledge_directories.update";
+    /// <summary>删除知识目录文件夹；不授予来源读取或发布资格。</summary>
+    public const string DirectoryDelete = "ai.knowledge_directories.delete";
+    /// <summary>批量调整文档目录归属、标签与责任人。</summary>
+    public const string DirectoryBatch = "ai.knowledge_directories.batch";
 }

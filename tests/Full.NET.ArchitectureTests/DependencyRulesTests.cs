@@ -396,6 +396,7 @@ public sealed class DependencyRulesTests
                 typeof(Full.NET.Modules.Tenancy.Contracts.ConfirmTenantQuotaRequest).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.CreateHostTenantPackageRequest).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.CreatePaidTenantSubscriptionRequest).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.CreatePaidTenantSubscriptionResponse).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.CreateTenantEntitlementBindingRequest).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.CreateTenantEntitlementCatalogRequest).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.CreateTenantSubscriptionRequest).FullName,
@@ -442,7 +443,12 @@ public sealed class DependencyRulesTests
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaMetricCodes).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaMetricResponse).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaReservationStatuses).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaUsageDiagnosticResponse).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaUsageItemResponse).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.TenantQuotaUsageSummaryResponse).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantRuntimeBrandingResponse).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.TenantSubscriptionInvoiceResponse).FullName,
+                typeof(Full.NET.Modules.Tenancy.Contracts.TenantSubscriptionRenewalPreviewResponse).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantSubscriptionResponse).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantSubscriptionStatuses).FullName,
                 typeof(Full.NET.Modules.Tenancy.Contracts.TenantSummary).FullName,
@@ -556,9 +562,6 @@ public sealed class DependencyRulesTests
                 "..\\Full.NET.Modularity\\Full.NET.Modularity.csproj",
                 "Confluent.Kafka",
                 "Microsoft.Extensions.Diagnostics.HealthChecks",
-                "Microsoft.Extensions.Hosting.Abstractions",
-                "Microsoft.Extensions.Logging.Abstractions",
-                "Microsoft.Extensions.Options",
                 "Microsoft.Extensions.Options.ConfigurationExtensions",
                 "OpenTelemetry.Api",
             },
@@ -593,6 +596,8 @@ public sealed class DependencyRulesTests
             Path.Combine("tests", "Full.NET.UnitTests", "Full.NET.UnitTests.csproj"),
             Path.Combine("tests", "Full.NET.IntegrationTests", "Full.NET.IntegrationTests.csproj"),
             Path.Combine("tests", "Full.NET.ArchitectureTests", "Full.NET.ArchitectureTests.csproj"),
+            // 样例独立 Worker 测试宿主链接官方 Worker 管线，Kafka 引用与 Host.Worker 同边界。
+            Path.Combine("tests", "Tools", "Full.NET.EnterpriseRequest.WorkerFixture", "Full.NET.EnterpriseRequest.WorkerFixture.csproj"),
         };
         var consumers = EnumerateRepositoryFiles(root, "*.csproj")
             .Where(path => XDocument.Load(path)
@@ -1216,10 +1221,12 @@ public sealed class DependencyRulesTests
     [TestMethod]
     public void ProductionTypes_DoNotExposeServiceLocatorMembers()
     {
-        var allowedTypes = new HashSet<Type>
+        var allowedTypeNames = new HashSet<string>(StringComparer.Ordinal)
         {
-            typeof(Full.NET.Modularity.Messaging.CommandDispatcher),
-            typeof(Full.NET.Modularity.Messaging.QueryDispatcher),
+            typeof(Full.NET.Modularity.Messaging.CommandDispatcher).FullName!,
+            typeof(Full.NET.Modularity.Messaging.QueryDispatcher).FullName!,
+            // IChatClient 契约要求 GetService；静态完成图只返回空，不解析容器或请求服务。
+            "Full.NET.Modules.Ai.Runtime.AiStaticToolOnlyClient",
         };
         var forbiddenNames = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -1229,7 +1236,7 @@ public sealed class DependencyRulesTests
         };
         var offenders = ProductionAssemblies.All
             .SelectMany(GetLoadableTypes)
-            .Where(type => !allowedTypes.Contains(type))
+            .Where(type => type.FullName is null || !allowedTypeNames.Contains(type.FullName))
             .SelectMany(type => type
                 .GetMembers(BindingFlags.Public
                     | BindingFlags.NonPublic

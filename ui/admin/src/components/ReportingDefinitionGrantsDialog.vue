@@ -15,7 +15,7 @@ const items = ref<ReportingDefinitionTenantGrant[]>([]), tenants = ref<HostTenan
 const page = ref(1), total = ref(0), selected = ref(''), loading = ref(false), saving = ref(false);
 const scope = () => [session.currentUser?.sessionId, session.currentUser?.tenantId, session.currentUser?.id].join('|');
 const readable = computed(() => !session.switching && session.currentUser?.tenantId === null && session.can('reporting.definition_grants.read'));
-const manageable = computed(() => readable.value && session.can('reporting.definition_grants.manage'));
+const manageable = computed(() => readable.value && session.can('reporting.definition_grants.update'));
 let generation = 0, searchVersion = 0; let cancellation = new AbortController(), search: AbortController | undefined;
 function reset() {
   generation++; cancellation.abort(); cancellation = new AbortController(); search?.abort(); searchVersion++;

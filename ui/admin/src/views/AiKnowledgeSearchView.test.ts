@@ -40,7 +40,7 @@ describe('独立知识搜索工作台', () => {
     expect(api.searchKnowledge).not.toHaveBeenCalled();
   });
   it('创建 FAQ 冻结全部发布来源，权限独立且不调用模型',async()=>{const w=await render();await choose(w);await submit(w);await w.get('[data-testid="search-faq"]').trigger('click');expect(w.findComponent({name:'AiKnowledgeFaqDraftDialog'}).props('selection')).toEqual({embeddingModelConfigId:id(6),embeddingModelVersion:1,sources:[source]});});
-  it('没有 FAQ 写权限不显示派生入口',async()=>{const w=await render(code=>code!=='ai.knowledge_faqs.write');await choose(w);await submit(w);expect(w.find('[data-testid="search-faq"]').exists()).toBe(false);});
+  it('没有 FAQ 写权限不显示派生入口',async()=>{const w=await render(code=>code!=='ai.knowledge_faqs.create');await choose(w);await submit(w);expect(w.find('[data-testid="search-faq"]').exists()).toBe(false);});
   it('只有已批准处理模型才开放实验，回答仍保留原查询和全部来源', async () => {
     vi.mocked(knowledge.getKnowledgeBase).mockResolvedValue({ ...base, generationModelConfigId: id(7), generationModelVersion: 3 });
     const wrapper = await render(); await choose(wrapper); await submit(wrapper); await wrapper.get('[data-testid="search-refine"]').trigger('click');

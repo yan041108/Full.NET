@@ -15,7 +15,7 @@ public static class WorkflowErrorCodes
     /// <summary>授权修订、状态或幂等载荷冲突。</summary>
     public const string CollaborationGrantConflict="workflow.collaboration_grant.conflict";
     /// <summary>业务所有者保留类型只能从实际业务入口经受信端口发起。</summary>
-    public const string BusinessOwnerRequired = "workflow.business_owner_required";
+    public const string BusinessOwnerRequired = "workflow.business.owner_required";
     /// <summary>实际业务动作不在当前目录或不符合受控根审批最终提交位置。</summary>
     public const string DefinitionBusinessCommandInvalid = "workflow.definition.business_command_invalid";
     /// <summary>固定子版本、字段映射或层级执行额度无效。</summary>

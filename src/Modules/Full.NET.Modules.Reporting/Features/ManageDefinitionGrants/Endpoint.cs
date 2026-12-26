@@ -31,7 +31,7 @@ internal static class Endpoint
             return mapper.Map(await service.SetAsync(definitionId, tenantId, request, actor, token).ConfigureAwait(false), context);
         }).WithName("reportingSetDefinitionTenantGrant")
             .Produces<ReportingDefinitionTenantGrantResponse>()
-            .RequireAuthorization(FullNetPermissionPolicies.For(ReportingDefinitionGrantPermissions.Manage));
+            .RequireAuthorization(FullNetPermissionPolicies.For(ReportingDefinitionGrantPermissions.Update));
         group.MapGet("/published-definitions", async (string? nameContains, int? page, int? pageSize,
             ReportingExecutionCatalog catalog, IApiResultMapper mapper, HttpContext context, CancellationToken token) =>
             mapper.Map(await catalog.ListAsync(nameContains, page ?? 1, pageSize ?? 20, token).ConfigureAwait(false), context))

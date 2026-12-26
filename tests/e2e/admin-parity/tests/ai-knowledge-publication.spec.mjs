@@ -24,7 +24,7 @@ async function setup(page, { state = 'approved', reviewer = false, manage = true
     actorScope: 'host', scope: 'host', isSuperAdministrator: false, sessionId: id(9), preferredLocale: 'zh-CN', profileVersion: 1, passwordChangeRequired: false,
     permissions: ['identity.navigation.read', 'ai.knowledge_bases.read', 'ai.knowledge_documents.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.index_read',
       'ai.knowledge_publications.read', 'ai.knowledge_publications.request', 'ai.knowledge_publications.review', 'ai.knowledge_publications.publish', 'ai.knowledge_publications.withdraw',
-      ...(manage ? ['ai.knowledge_directories.manage'] : [])] }));
+      ...(manage ? ['ai.knowledge_directories.create', 'ai.knowledge_directories.update', 'ai.knowledge_directories.delete', 'ai.knowledge_directories.batch'] : [])] }));
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'knowledge', parentId: null, routeName: 'ai-knowledge-documents', path: '/ai/knowledge-documents', componentKey: 'ai-knowledge-documents', title: '知识文件', caption: '授权文件', icon: 'document', order: 1, requiredPermission: 'ai.knowledge_documents.read', children: [] }]));
   await page.route('**/api/v1/tenancy/available', route => json(route, []));
   await page.route('**/api/v1/notifications/my-inbox-messages/unread-count', route => json(route, { unreadCount: 0 }));

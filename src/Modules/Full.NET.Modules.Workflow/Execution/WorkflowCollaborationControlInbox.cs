@@ -42,12 +42,21 @@ internal sealed class WorkflowCollaborationControlInbox(IIntegrationEventSeriali
 
 internal abstract class WorkflowCollaborationControlHandler(WorkflowCollaborationControlInbox inbox, string kind) : IIntegrationEventHandler
 {
-    public string EventType => WorkflowCollaborationControlPolicy.EventType(kind);
+    public abstract string EventType { get; }
     public int SchemaVersion => 1;
     public IntegrationEventIdempotencyStrategy IdempotencyStrategy => IntegrationEventIdempotencyStrategy.NaturallyIdempotent;
     public Task HandleAsync(IntegrationEventContext context, ReadOnlyMemory<byte> payload, CancellationToken token) => inbox.ReceiveAsync(kind, context, payload, token);
     public Task HandleAsync(ReadOnlyMemory<byte> payload, CancellationToken token) => throw new InvalidDataException("workflow.collaboration.control_invalid");
 }
-internal sealed class WorkflowCollaborationCreatedHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "created");
-internal sealed class WorkflowCollaborationCompletedHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "completed");
-internal sealed class WorkflowCollaborationCancelledHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "cancelled");
+internal sealed class WorkflowCollaborationCreatedHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "created")
+{
+    public override string EventType => WorkflowCollaborationIntegrationEventTypes.Created;
+}
+internal sealed class WorkflowCollaborationCompletedHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "completed")
+{
+    public override string EventType => WorkflowCollaborationIntegrationEventTypes.Completed;
+}
+internal sealed class WorkflowCollaborationCancelledHandler(WorkflowCollaborationControlInbox inbox) : WorkflowCollaborationControlHandler(inbox, "cancelled")
+{
+    public override string EventType => WorkflowCollaborationIntegrationEventTypes.Cancelled;
+}

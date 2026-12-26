@@ -43,7 +43,7 @@ internal sealed class AiKnowledgeCorrectionEditService(AiKnowledgeCorrectionAuth
         if (replay is not null)
         {
             if (replay.RequestHash != hash || replay.ActorUserId != actor.UserId) return Conflict();
-            var verified = await ReadSnapshot(context, replay.SourceId, replay.Id, bounded).ConfigureAwait(false);
+            var verified = await ReadSnapshotAsync(context, replay.SourceId, replay.Id, bounded).ConfigureAwait(false);
             return verified is not null && await authority.StillCurrentAsync(context, actor, permission, bounded).ConfigureAwait(false)
                 ? Result<AiKnowledgeCorrectionRevisionResponse>.Success(Response(replay)) : Unavailable();
         }
@@ -56,7 +56,7 @@ internal sealed class AiKnowledgeCorrectionEditService(AiKnowledgeCorrectionAuth
         AiKnowledgeCorrectionDocument next; string runtime; Guid sourceId;
         if (targetSource is { } source)
         {
-            var selected = await ReadSnapshot(context, source, targetRevision, bounded).ConfigureAwait(false);
+            var selected = await ReadSnapshotAsync(context, source, targetRevision, bounded).ConfigureAwait(false);
             if (selected is null) return Unavailable();
             next = selected.Document; runtime = selected.ParserRuntimeId; sourceId = selected.Identity.SourceId;
         }
@@ -102,7 +102,7 @@ internal sealed class AiKnowledgeCorrectionEditService(AiKnowledgeCorrectionAuth
         return Result<AiKnowledgeCorrectionRevisionPageResponse>.Success(new(items, rows.Count > 20 ? items[^1].HeadVersion : null));
     }
 
-    private async Task<AiKnowledgeCorrectionSnapshot?> ReadSnapshot(AiKnowledgeCorrectionContext context, Guid sourceId, Guid? revisionId, CancellationToken token)
+    private async Task<AiKnowledgeCorrectionSnapshot?> ReadSnapshotAsync(AiKnowledgeCorrectionContext context, Guid sourceId, Guid? revisionId, CancellationToken token)
     {
         var source = await store.ReadSourceAsync(context.Binding, sourceId, token).ConfigureAwait(false);
         var revision = revisionId is { } id ? await store.ReadRevisionAsync(context.Binding, id, token).ConfigureAwait(false) : null;

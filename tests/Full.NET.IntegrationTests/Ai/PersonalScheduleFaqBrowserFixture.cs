@@ -15,7 +15,7 @@ internal static class PersonalScheduleFaqBrowserFixture
     internal static readonly string[] Permissions=["identity.navigation.read","platform.dashboard.read",AiModelPermissions.Read,
         AiKnowledgePermissions.Read,AiKnowledgePermissions.Create,AiKnowledgePermissions.PolicyUpdate,AiKnowledgeSearchPermissions.Read,
         AiKnowledgeDocumentPermissions.Read,AiKnowledgeDocumentPermissions.SourceRead,AiKnowledgeDocumentPermissions.IndexRead,
-        AiKnowledgeFaqPermissions.Read,AiKnowledgeFaqPermissions.Write,AiKnowledgeFaqPermissions.Export,AiKnowledgeFaqPermissions.Import,
+        AiKnowledgeFaqPermissions.Read,AiKnowledgeFaqPermissions.Create,AiKnowledgeFaqPermissions.Update,AiKnowledgeFaqPermissions.Restore,AiKnowledgeFaqPermissions.Copy,AiKnowledgeFaqPermissions.Export,AiKnowledgeFaqPermissions.Import,
         CalendarPermissions.Read,CalendarPermissions.Create,CalendarPermissions.Update,PersonalScheduleKnowledgePermissions.Read];
     internal static async Task VerifyAsync(HttpClient client,DbConnection db,string bridge,IReadOnlyList<(string Username,Guid UserId)> users,
         string sourceKnowledgeName,Guid embedding,int embeddingVersion,Guid generation,int generationVersion)

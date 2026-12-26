@@ -253,7 +253,7 @@ internal static class TenantEntitlementAssertions
                 "tenancy.tenant_lifecycle.reactivate",
                 "tenancy.tenant_entitlements.manage_enforcement",
                 "tenancy.tenant_entitlements.read",
-                "tenancy.tenant_subscriptions.manage",
+                "tenancy.tenant_subscriptions.create",
                 "tenancy.tenant_packages.create",
                 "tenancy.tenants.create",
             ],

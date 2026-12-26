@@ -14,7 +14,7 @@ import { getTenantQuotaUsage } from '../api/tenant-quota';
 vi.mock('../api/subscription-billing', () => ({ createPaidSubscription: vi.fn(), getPackageOffer: vi.fn(), getSubscriptionRenewalPreview: vi.fn(), checkoutSubscription: vi.fn(), getSubscriptionFulfillment: vi.fn(), retrySubscriptionFulfillment: vi.fn() }));
 vi.mock('../api/tenant-quota', () => ({ getTenantQuotaUsage: vi.fn() }));
 const id = (n: number) => `019bc2b1-2a40-7cc3-8992-a80de51bf2${String(n).padStart(2, '0')}`;
-const permissions = ['tenancy.tenant_packages.read', 'tenancy.tenant_subscriptions.manage', 'payments.orders.create', 'payments.orders.read', 'tenancy.tenant_subscriptions.read', 'payments.orders.reconcile'];
+const permissions = ['tenancy.tenant_packages.read', 'tenancy.tenant_subscriptions.purchase', 'tenancy.tenant_subscriptions.checkout', 'tenancy.tenant_subscriptions.fulfillment_retry', 'payments.orders.create', 'payments.orders.read', 'tenancy.tenant_subscriptions.read', 'payments.orders.reconcile'];
 const pkg = { id: id(2), code: 'plan', name: 'Plan', description: null, isActive: true, version: 1, assignedTenantCount: 0 };
 const offer = { packageId: pkg.id, paymentTenantId: id(3), merchantConfigId: id(4), amountMinor: '12500', currency: 'CNY', seatLimit: '20', storageLimit: '1000', durationDays: 30, entitlementIds: [], isActive: true, version: 3 };
 const fulfillment = { subscriptionId: id(5), beneficiaryTenantId: id(1), paymentOrderId: id(6), stateKey: 'Review', errorCode: null, attempt: 1, updatedAtUtc: '2026-11-05T00:00:00Z',

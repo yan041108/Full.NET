@@ -12,7 +12,7 @@ const props = defineProps<{ orderId: string }>();
 const session = useSessionStore(); const { locale } = useAdminI18n();
 const text = (key: Parameters<typeof subscriptionBillingText>[1]) => subscriptionBillingText(locale.value, key);
 const allowed = computed(() => session.state === 'authenticated' && session.can('payments.orders.read') && session.can('tenancy.tenant_subscriptions.read'));
-const retryAllowed = computed(() => allowed.value && session.can('payments.orders.reconcile') && session.can('tenancy.tenant_subscriptions.manage'));
+const retryAllowed = computed(() => allowed.value && session.can('payments.orders.reconcile') && session.can('tenancy.tenant_subscriptions.fulfillment_retry'));
 const open = ref(false); const loading = ref(false); const failure = ref(''); const uncertain = ref(false);
 const status = ref<SubscriptionFulfillmentStatusResponse>();
 type RetryConfirmation = Readonly<{ orderId: string; subscriptionId: string; beneficiaryTenantId: string; readAtUtc: string }>;

@@ -43,7 +43,7 @@ MySQL 外部连接固定使用 `SslMode=VerifyFull`，要求 TLS、可信证书�
 
 数据源、定义编辑和版本发布由 Host 管理。发布不自动向租户共享：在 Vue 报表定义页打开“租户发布授权”，选择活动租户并授权。数据源属于特定租户时，只能授权给该租户；Host 数据源也必须逐租户显式授权。停用的数据源或定义不出现在租户发布目录。
 
-Host 使用 `reporting.definition_grants.read` 和 `reporting.definition_grants.manage` 读取与修改授权；页面选择目标租户还需要 `tenancy.tenants.read`。新授权提交 `expectedVersion=0`，更新或撤销提交读取的当前版本，冲突返回 409，不覆盖其他管理员的修改。
+Host 使用 `reporting.definition_grants.read` 和 `reporting.definition_grants.update` 读取与修改授权；页面选择目标租户还需要 `tenancy.tenants.read`。新授权提交 `expectedVersion=0`，更新或撤销提交读取的当前版本，冲突返回 409，不覆盖其他管理员的修改。
 
 租户页面使用 `reporting.published_definitions.read` 选择发布版本，`reporting.export_tasks.create/read/download` 分别控制排队、读取任务和下载。列权限仍由发布版本的布局决定。主要接口为：
 

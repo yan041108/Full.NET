@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({ listHostTenants: vi.fn(), listReportingDefinitio
 vi.mock('../api/tenants', () => ({ listHostTenants: api.listHostTenants }));
 vi.mock('../api/reporting-publications', () => api);
 const wrappers: VueWrapper[] = [];
-const all = ['reporting.definition_grants.read', 'reporting.definition_grants.manage', 'tenancy.tenants.read'];
+const all = ['reporting.definition_grants.read', 'reporting.definition_grants.update', 'tenancy.tenants.read'];
 const grant = { id: 'grant', definitionId: 'definition', tenantId: 'tenant', isEnabled: true, version: 3 };
 function page(items: unknown[] = []) { return { items, page: 1, pageSize: 20, total: items.length }; }
 function render(permissions = all) {

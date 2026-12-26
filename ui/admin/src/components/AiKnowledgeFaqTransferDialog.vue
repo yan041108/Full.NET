@@ -12,7 +12,7 @@ const props=defineProps<{open:boolean;knowledgeBaseId:string;mode:'import'|'expo
 const emit=defineEmits<{'update:open':[boolean];completed:[];unavailable:[];openFaq:[string]}>();
 const session=useSessionStore();const {locale}=useAdminI18n();const tr=(key:Parameters<typeof knowledgeFaqTransferText>[1])=>knowledgeFaqTransferText(locale.value,key);
 const text=ref('');const selected=ref<string[]>([]);const busy=ref(false);const report=ref<AiKnowledgeFaqImportReport>();const exported=ref(false);
-const allowed=computed(()=>!session.switching&&session.can('ai.knowledge_bases.read')&&session.can('ai.knowledge_faqs.read')&&session.can(props.mode==='export'?'ai.knowledge_faqs.export':'ai.knowledge_faqs.import')&&(props.mode==='export'||session.can('ai.knowledge_faqs.write')));
+const allowed=computed(()=>!session.switching&&session.can('ai.knowledge_bases.read')&&session.can('ai.knowledge_faqs.read')&&session.can(props.mode==='export'?'ai.knowledge_faqs.export':'ai.knowledge_faqs.import'));
 let epoch=0;let controller:AbortController|undefined;let pending:{package:AiKnowledgeFaqTransferPackage;digest:string;keys:string[]}|undefined;
 function stop(){++epoch;controller?.abort();busy.value=false;}
 function clear(){stop();text.value='';selected.value=[];report.value=undefined;exported.value=false;pending=undefined;}

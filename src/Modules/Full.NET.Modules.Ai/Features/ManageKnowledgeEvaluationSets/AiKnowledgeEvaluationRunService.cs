@@ -21,7 +21,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
     AiKnowledgeEvaluationRunAccess authority,AiKnowledgeEvaluationOperationScope operations,AiKnowledgePermissionGuard permissions,
     AiKnowledgeSearchComparisonService comparison,AiKnowledgeSearchRefinementService refinement,ICurrentSessionAuthorization authorization,AiChatCleanupScope cleanup)
 {
-    internal Task<Result<AiKnowledgeEvaluationEntryPage>> EntriesAsync(Guid knowledge,Guid? after,Guid actor,bool runs,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationEntryPage>> EntriesAsync(Guid knowledge,Guid? after,Guid actor,bool runs,CancellationToken token)=>RunAsync(async ()=>
     {
         Key(knowledge);if(after.HasValue)Key(after.Value);var scope=tenant.Id;var scoped=AiKnowledgeScope.IsTenant(tenant);
         var session=await authorization.AuthorizeAllAsync([AiKnowledgePermissions.Read,AiKnowledgeEvaluationPermissions.Read,AiKnowledgeEvaluationRunPermissions.Read],token).ConfigureAwait(false);
@@ -32,7 +32,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         return new AiKnowledgeEvaluationEntryPage(rows.Take(8).ToArray(),rows.Count>8?rows[7].Id:null);
     });
     internal Task<Result<AiKnowledgeEvaluationStrategy>> SaveStrategyAsync(Guid knowledge,Guid strategy,Guid actor,
-        CaptureAiKnowledgeEvaluationStrategy request,CancellationToken token)=>Run(async ()=>
+        CaptureAiKnowledgeEvaluationStrategy request,CancellationToken token)=>RunAsync(async ()=>
     {
         Key(strategy);Key(request.RequestKey);if(request.ExpectedVersion<0)throw Invalid();
         var context=await authority.CaptureAsync(knowledge,actor,AiKnowledgeEvaluationRunPermissions.Plan,request,token).ConfigureAwait(false);
@@ -55,15 +55,15 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         {
             var current=await query.QuerySingleOrDefaultAsync<AiKnowledgeEvaluationStrategyRow>(Sql(context,"strategy_replay"),p,ct).ConfigureAwait(false);
             if(current is not null){if(current.RequestHash!=hash)throw Conflict();p["StrategyRevisionId"]=current.RevisionId;return;}
-            if(old is null)await Execute("insert_strategy",p,context,ct).ConfigureAwait(false);
-            else await Execute("advance_strategy",p,context,ct).ConfigureAwait(false);
-            await Execute("append_strategy",p,context,ct).ConfigureAwait(false);
+            if(old is null)await ExecuteAsync("insert_strategy",p,context,ct).ConfigureAwait(false);
+            else await ExecuteAsync("advance_strategy",p,context,ct).ConfigureAwait(false);
+            await ExecuteAsync("append_strategy",p,context,ct).ConfigureAwait(false);
         },token).ConfigureAwait(false);
         return await StrategyAsync(knowledge,strategy,(Guid)p["StrategyRevisionId"]!,actor,AiKnowledgeEvaluationRunPermissions.Plan,token).ConfigureAwait(false);
     });
 
     internal Task<Result<AiKnowledgeEvaluationStrategy>> GetStrategyAsync(Guid knowledge,Guid strategy,Guid? revision,Guid actor,CancellationToken token)=>
-        Run(()=>StrategyAsync(knowledge,strategy,revision,actor,AiKnowledgeEvaluationRunPermissions.Read,token));
+        RunAsync(()=>StrategyAsync(knowledge,strategy,revision,actor,AiKnowledgeEvaluationRunPermissions.Read,token));
 
     private async Task<AiKnowledgeEvaluationStrategy> StrategyAsync(Guid knowledge,Guid strategy,Guid? revision,Guid actor,string permission,CancellationToken token)
     {
@@ -72,14 +72,14 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         return Map(row);
     }
 
-    internal Task<Result<AiKnowledgeEvaluationRunAdmission>> AdmissionAsync(Guid knowledge,Guid strategy,Guid revision,Guid actor,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationRunAdmission>> AdmissionAsync(Guid knowledge,Guid strategy,Guid revision,Guid actor,CancellationToken token)=>RunAsync(async ()=>
     {
         var row=await StrategyRowAsync(knowledge,strategy,revision,token).ConfigureAwait(false);var definition=Definition(row);
         var context=await authority.ProveAsync(actor,AiKnowledgeEvaluationRunPermissions.Create,definition,true,token).ConfigureAwait(false);
         return Admission(row,context.Set.Revision.Cases.Count);
     });
 
-    internal Task<Result<AiKnowledgeEvaluationRun>> CreateRunAsync(Guid knowledge,Guid strategy,Guid actor,CreateAiKnowledgeEvaluationRun request,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationRun>> CreateRunAsync(Guid knowledge,Guid strategy,Guid actor,CreateAiKnowledgeEvaluationRun request,CancellationToken token)=>RunAsync(async ()=>
     {
         Key(request.RequestKey);if(!request.ConfirmPaidModelCalls)throw Invalid();
         var row=await StrategyRowAsync(knowledge,strategy,request.StrategyRevisionId,token).ConfigureAwait(false);var definition=Definition(row);
@@ -98,15 +98,15 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         {
             var existing=await query.QuerySingleOrDefaultAsync<AiKnowledgeEvaluationRunRow>(Sql(context,"run_replay"),p,ct).ConfigureAwait(false);
             if(existing is not null){if(existing.RequestHash!=(string)p["RequestHash"]!)throw Conflict();p["RunId"]=existing.Id;return;}
-            await Execute("insert_run",p,context,ct).ConfigureAwait(false);
+            await ExecuteAsync("insert_run",p,context,ct).ConfigureAwait(false);
             foreach(var item in cases)
             {
-                p["CaseId"]=item.Id;p["SampleId"]=item.SampleId;p["Sequence"]=item.Sequence;await Execute("insert_case",p,context,ct).ConfigureAwait(false);
+                p["CaseId"]=item.Id;p["SampleId"]=item.SampleId;p["Sequence"]=item.Sequence;await ExecuteAsync("insert_case",p,context,ct).ConfigureAwait(false);
                 foreach(var stage in item.Operations)
                 {
                     var model=stage.Stage is "refinement_rewrite" or "refinement_rerank"?definition.ProcessingModel!:definition.EmbeddingModel;
                     p["OperationId"]=stage.Id;p["StageKey"]=stage.Stage;p["ModelConfigId"]=model.Id;p["ModelConfigVersion"]=model.Version;
-                    await Execute("insert_operation",p,context,ct).ConfigureAwait(false);
+                    await ExecuteAsync("insert_operation",p,context,ct).ConfigureAwait(false);
                 }
             }
             // 循环写入用的模型参数不能覆盖最终完整来源门禁的原批准模型。
@@ -115,7 +115,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         var saved=await RunRowAsync(knowledge,(Guid)p["RunId"]!,token).ConfigureAwait(false);return await ReadRunAsync(saved,actor,token).ConfigureAwait(false);
     });
 
-    internal Task<Result<AiKnowledgeEvaluationRun>> GetRunAsync(Guid knowledge,Guid run,Guid actor,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationRun>> GetRunAsync(Guid knowledge,Guid run,Guid actor,CancellationToken token)=>RunAsync(async ()=>
         await ReadRunAsync(await RunRowAsync(knowledge,run,token).ConfigureAwait(false),actor,token).ConfigureAwait(false));
 
     private async Task<AiKnowledgeEvaluationRun> ReadRunAsync(AiKnowledgeEvaluationRunRow run,Guid actor,CancellationToken token)
@@ -151,9 +151,9 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         var rows=await query.QueryAsync<AiKnowledgeIndexStatusRecord>(Sql(context,"current"),p,token).ConfigureAwait(false);
         if(rows.Count!=context.Sources.Sources.Count||context.Sources.Sources.Any(expected=>rows.Count(row=>row==expected)!=1))throw Unavailable();
     }
-    private Task<int> Execute(string purpose,Dictionary<string,object?> p,AiKnowledgeEvaluationRunAccess.Context context,CancellationToken token)=>
-        ExecuteOne(Sql(context,purpose),p,token);
-    private async Task<int> ExecuteOne(SqlStatement sql,Dictionary<string,object?> p,CancellationToken token)
+    private Task<int> ExecuteAsync(string purpose,Dictionary<string,object?> p,AiKnowledgeEvaluationRunAccess.Context context,CancellationToken token)=>
+        ExecuteOneAsync(Sql(context,purpose),p,token);
+    private async Task<int> ExecuteOneAsync(SqlStatement sql,Dictionary<string,object?> p,CancellationToken token)
     {var count=await commands.ExecuteAsync(sql,p,token).ConfigureAwait(false);if(count!=1)throw Conflict();return count;}
     private SqlStatement Sql(AiKnowledgeEvaluationRunAccess.Context context,string purpose)=>AiKnowledgeEvaluationRunSql.For(database.Value.Provider,context.Scoped,purpose);
     private Dictionary<string,object?> Parameters(Guid knowledge)=>new(){["KnowledgeBaseId"]=knowledge};
@@ -182,7 +182,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService(IQueryExecutor que
         return new(row.Id,row.SampleId,row.Sequence,row.Version,row.StateKey,row.ReasonCode,row.DurationMs.HasValue?(double)row.DurationMs.Value:null,
             row.StartedAtUtc,row.FinishedAtUtc,row.BaselineSupports,row.CandidateSupports);
     }
-    private async Task<Result<T>> Run<T>(Func<Task<T>> action)
+    private async Task<Result<T>> RunAsync<T>(Func<Task<T>> action)
     {
         if(transactions.HasTransaction)throw new InvalidOperationException("实际评估不能加入已有事务。");
         try{return Result<T>.Success(await action().ConfigureAwait(false));}

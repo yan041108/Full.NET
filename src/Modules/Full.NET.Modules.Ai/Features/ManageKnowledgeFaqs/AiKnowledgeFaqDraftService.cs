@@ -35,11 +35,11 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
     {
         if ((!inside && transactions.HasTransaction) || tenant.Id != context.TenantId || AiKnowledgeScope.IsTenant(tenant) != context.Scoped) throw new UnauthorizedAccessException();
     }
-    private async Task Authorize(Context context, string operation, CancellationToken token)
+    private async Task AuthorizeAsync(Context context, string operation, CancellationToken token)
     {
         Check(context); if (!await permissions.IsAuthorizedAsync([AiKnowledgePermissions.Read, AiKnowledgeFaqPermissions.Read, operation], context.Actor, token).ConfigureAwait(false)) throw new UnauthorizedAccessException(); Check(context);
     }
-    private async Task<Result<T>> Run<T>(Guid actor, string operation, Func<Context, CancellationToken, Task<Result<T>>> action, CancellationToken token)
+    private async Task<Result<T>> RunAsync<T>(Guid actor, string operation, Func<Context, CancellationToken, Task<Result<T>>> action, CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); if (transactions.HasTransaction) throw new InvalidOperationException("FAQ 草稿操作不能加入外部事务。");
         var context = new Context(actor, tenant.Id, AiKnowledgeScope.IsTenant(tenant));
@@ -47,7 +47,7 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
         try
         {
             if (actor == Guid.Empty || context.TenantId == Guid.Empty || context.Scoped != context.TenantId.HasValue) throw new UnauthorizedAccessException();
-            await Authorize(context, operation, deadline.Token).ConfigureAwait(false);
+            await AuthorizeAsync(context, operation, deadline.Token).ConfigureAwait(false);
             return await action(context, deadline.Token).ConfigureAwait(false);
         }
         catch (UnauthorizedAccessException) { return Fail<T>("authorization.permission_denied", ErrorType.Forbidden); }
@@ -58,26 +58,26 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
         catch (Exception error) when (error is InvalidDataException or ArgumentException)
         { return Fail<T>("ai.knowledge_faqs.input_invalid", ErrorType.Validation); }
     }
-    private async Task<bool> Owned(Guid knowledge, Context context, CancellationToken token)
+    private async Task<bool> OwnedAsync(Guid knowledge, Context context, CancellationToken token)
     {
         var p = Parameters(knowledge, context); p["Id"] = knowledge;
         var row = await query.QuerySingleOrDefaultAsync<AiKnowledgeBaseRecord>(Choose(context, AiKnowledgeSql.FindHost, AiKnowledgeSql.FindTenant), p, token).ConfigureAwait(false); Check(context);
         return row is { IsEnabled: true };
     }
-    private async Task<AiKnowledgeFaqDraftRecord?> Read(Guid knowledge, Guid id, Context context, CancellationToken token)
+    private async Task<AiKnowledgeFaqDraftRecord?> ReadAsync(Guid knowledge, Guid id, Context context, CancellationToken token)
     {
         var row = await query.QuerySingleOrDefaultAsync<AiKnowledgeFaqDraftRecord>(Choose(context, AiKnowledgeFaqDraftSql.ReadHost, AiKnowledgeFaqDraftSql.ReadTenant), Parameters(knowledge, context, id), token).ConfigureAwait(false); Check(context); return row;
     }
-    private async Task<bool> Proven(IReadOnlyList<AiKnowledgeFaqDraftRecord> rows, Context context, string operation, CancellationToken token, bool stored = true)
+    private async Task<bool> ProvenAsync(IReadOnlyList<AiKnowledgeFaqDraftRecord> rows, Context context, string operation, CancellationToken token, bool stored = true)
     {
         var allowed = await sources.AuthorizeAsync(rows, context.Actor, operation, token, stored).ConfigureAwait(false); Check(context);
         return rows.All(row => allowed.Contains(row.Id));
     }
     internal Task<Result<AiKnowledgeFaqDraftMutation>> IndependentAsync(Guid knowledge, Guid actor, CreateAiKnowledgeFaqIndependentDraft request, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Write, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Create, async (context, work) =>
         {
             AiKnowledgeFaqDraftPolicy.Key(request.RequestKey); var json = AiKnowledgeFaqDraftPolicy.Encode(request.Content);
-            return await Create(knowledge, context, request.RequestKey, json, new(1, "independent", AiKnowledgeFaqDraftPolicy.Basis(request.Basis), []), null, work).ConfigureAwait(false);
+            return await CreateAsync(knowledge, context, request.RequestKey, json, new(1, "independent", AiKnowledgeFaqDraftPolicy.Basis(request.Basis), []), null, AiKnowledgeFaqPermissions.Create, work).ConfigureAwait(false);
         }, token);
     internal Task<Result<AiKnowledgeFaqDraftMutation>> DocumentsAsync(Guid knowledge, Guid actor, CreateAiKnowledgeFaqDocumentDraft request, CancellationToken token) =>
         DerivedCoreAsync(knowledge, actor, request.RequestKey, request.Content, request.Selection, false, token);
@@ -85,12 +85,12 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
         DerivedCoreAsync(knowledge, actor, request.RequestKey, request.Content, request.Selection, true, token);
     private Task<Result<AiKnowledgeFaqDraftMutation>> DerivedCoreAsync(Guid knowledge, Guid actor, Guid requestKey, AiKnowledgeFaqContent content,
         AiKnowledgeFaqDocumentSelection selection, bool parents, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Write, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Create, async (context, work) =>
         {
             AiKnowledgeFaqDraftPolicy.Key(requestKey); var json = AiKnowledgeFaqDraftPolicy.Encode(content);
             if (knowledge == Guid.Empty || selection is null || selection.EmbeddingModelConfigId == Guid.Empty || selection.EmbeddingModelVersion < 1 || selection.Sources is null || selection.Sources.Count is < 1 or > 8 || selection.Sources.Any(source => source is null)) return Invalid<AiKnowledgeFaqDraftMutation>();
             if (parents != selection.Sources.Any(source => source.SourceKind == "faq-revision-v1")) return Invalid<AiKnowledgeFaqDraftMutation>();
-            if (!await Owned(knowledge, context, work).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftMutation>();
+            if (!await OwnedAsync(knowledge, context, work).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftMutation>();
             var model = await query.QuerySingleOrDefaultAsync<AiModelConfigRecord>(Choose(context, AiModelConfigSql.FindAvailableForHostChat, AiModelConfigSql.FindAvailableForTenantChat), AiSqlParameters.Create(("ModelConfigId", selection.EmbeddingModelConfigId)), work).ConfigureAwait(false); Check(context);
             if (model is null || model.Version != selection.EmbeddingModelVersion) return Unavailable<AiKnowledgeFaqDraftMutation>();
             AiKnowledgeRetrievalSnapshot snapshot;
@@ -109,19 +109,19 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
             var origin = parents ? AiKnowledgeFaqGraphs.Capture(snapshot) : new AiKnowledgeFaqProvenance(1, "document_derived", null, snapshot.Sources.Select(AiKnowledgeFaqProvenanceCodec.Dependency).ToArray());
             var business = AiKnowledgeFaqBusinessSources.For(snapshot);
             if (business.Count > 0) origin = origin with { Version = 4, PersonalSchedules = business };
-            return await Create(knowledge, context, requestKey, json, origin, null, work).ConfigureAwait(false);
+            return await CreateAsync(knowledge, context, requestKey, json, origin, null, AiKnowledgeFaqPermissions.Create, work).ConfigureAwait(false);
         }, token);
-    private async Task<Result<AiKnowledgeFaqDraftMutation>> Create(Guid knowledge, Context context, Guid key, string json,
-        AiKnowledgeFaqProvenance origin, CopyBinding? copy, CancellationToken token)
+    private async Task<Result<AiKnowledgeFaqDraftMutation>> CreateAsync(Guid knowledge, Context context, Guid key, string json,
+        AiKnowledgeFaqProvenance origin, CopyBinding? copy, string operation, CancellationToken token)
     {
-        if (knowledge == Guid.Empty || !await Owned(knowledge, context, token).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftMutation>();
+        if (knowledge == Guid.Empty || !await OwnedAsync(knowledge, context, token).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftMutation>();
         var sourceJson = AiKnowledgeFaqProvenanceCodec.Encode(origin); var sourceHash = AiKnowledgeFaqDraftPolicy.Hash(sourceJson);
         var id = NewId(); var revision = NewId(); var contentHash = AiKnowledgeFaqDraftPolicy.ContentHash(json, sourceHash);
         var fingerprint = AiKnowledgeFaqDraftPolicy.Hash("create\n" + knowledge.ToString("D") + "\n" + contentHash + "\n" + context.Actor.ToString("D") + "\n" + (copy is null ? "" : copy.Id.ToString("D") + ":" + copy.RevisionId.ToString("D") + ":" + copy.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var candidate = new AiKnowledgeFaqDraftRecord { Id = id, KnowledgeBaseId = knowledge, TenantId = context.TenantId, OriginKey = origin.Origin, Basis = origin.Basis, SourceJson = sourceJson, SourceHash = sourceHash };
-        if (!await Proven([candidate], context, AiKnowledgeFaqPermissions.Write, token, false).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
-        await Authorize(context, AiKnowledgeFaqPermissions.Write, token).ConfigureAwait(false);
-        if (copy?.Transfer is not null) await Authorize(context, AiKnowledgeFaqPermissions.Import, token).ConfigureAwait(false);
+        if (!await ProvenAsync([candidate], context, operation, token, false).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
+        await AuthorizeAsync(context, operation, token).ConfigureAwait(false);
+        if (copy?.Transfer is not null) await AuthorizeAsync(context, AiKnowledgeFaqPermissions.Import, token).ConfigureAwait(false);
         var p = Parameters(knowledge, context, id); p["RequestKey"] = key;
         if (origin.RequiresFeedbackPermission || origin.PersonalSchedules is not null)
         {
@@ -140,8 +140,8 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
                 return Conflict<Saved>();
             if (copy?.Transfer is { } approval)
             {
-                var sourceRoot = await TransferKnowledge(copy.KnowledgeBaseId, context, ct, inside: true).ConfigureAwait(false);
-                var targetRoot = await TransferKnowledge(knowledge, context, ct, inside: true).ConfigureAwait(false);
+                var sourceRoot = await TransferKnowledgeAsync(copy.KnowledgeBaseId, context, ct, inside: true).ConfigureAwait(false);
+                var targetRoot = await TransferKnowledgeAsync(knowledge, context, ct, inside: true).ConfigureAwait(false);
                 if (sourceRoot is null || targetRoot is null || sourceRoot.Version != approval.SourceVersion || targetRoot.Version != approval.TargetVersion
                     || sourceRoot.DataClassification != approval.SourceRootClassification || targetRoot.DataClassification != approval.TargetClassification
                     || !AiKnowledgeFaqTransferPolicy.CanPlace(approval.MinimumClassification, targetRoot.DataClassification, copy.KnowledgeBaseId == knowledge)) return Conflict<Saved>();
@@ -161,38 +161,39 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
             if (await command.ExecuteAsync(Choose(context, AiKnowledgeFaqDraftSql.InsertRevisionHost, AiKnowledgeFaqDraftSql.InsertRevisionTenant), p, ct).ConfigureAwait(false) != 1) return Conflict<Saved>();
             Check(context, true); return Result<Saved>.Success(new(id, revision, false));
         }, token).ConfigureAwait(false); Check(context);
-        return await Mutation(knowledge, saved, context, token).ConfigureAwait(false);
+        return await MutationAsync(knowledge, saved, context, operation, token).ConfigureAwait(false);
     }
     internal Task<Result<AiKnowledgeFaqDraftMutation>> SaveAsync(Guid knowledge, Guid id, Guid actor, SaveAiKnowledgeFaqDraft request, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Write, (context, work) => Save(knowledge, id, context, request.RequestKey, request.ExpectedRevisionId, request.ExpectedHeadVersion,
+        RunAsync(actor, AiKnowledgeFaqPermissions.Update, (context, work) => SaveAsync(knowledge, id, context, request.RequestKey, request.ExpectedRevisionId, request.ExpectedHeadVersion,
             AiKnowledgeFaqDraftPolicy.Encode(request.Content), null, work), token);
     internal Task<Result<AiKnowledgeFaqDraftMutation>> RestoreAsync(Guid knowledge, Guid id, Guid actor, RestoreAiKnowledgeFaqDraft request, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Write, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Restore, async (context, work) =>
         {
             AiKnowledgeFaqDraftPolicy.Key(request.RevisionId); var p = Parameters(knowledge, context, id); p["RevisionId"] = request.RevisionId;
             var old = await query.QuerySingleOrDefaultAsync<AiKnowledgeFaqDraftRecord>(Choose(context, AiKnowledgeFaqDraftSql.RevisionHost, AiKnowledgeFaqDraftSql.RevisionTenant), p, work).ConfigureAwait(false); Check(context);
             if (old is null) return Missing<AiKnowledgeFaqDraftMutation>(); _ = MapRevision(old);
-            return await Save(knowledge, id, context, request.RequestKey, request.ExpectedRevisionId, request.ExpectedHeadVersion, old.ContentJson, request.RevisionId, work).ConfigureAwait(false);
+            return await SaveAsync(knowledge, id, context, request.RequestKey, request.ExpectedRevisionId, request.ExpectedHeadVersion, old.ContentJson, request.RevisionId, work).ConfigureAwait(false);
         }, token);
     internal Task<Result<AiKnowledgeFaqDraftMutation>> CopyAsync(Guid knowledge, Guid id, Guid actor, CopyAiKnowledgeFaqDraft request, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Write, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Copy, async (context, work) =>
         {
             AiKnowledgeFaqDraftPolicy.Key(request.RequestKey); AiKnowledgeFaqDraftPolicy.Key(request.ExpectedRevisionId); if (request.ExpectedHeadVersion < 1) return Invalid<AiKnowledgeFaqDraftMutation>();
             var p = Parameters(knowledge, context, id); p["RevisionId"] = request.ExpectedRevisionId;
             var original = await query.QuerySingleOrDefaultAsync<AiKnowledgeFaqDraftRecord>(Choose(context, AiKnowledgeFaqDraftSql.RevisionHost, AiKnowledgeFaqDraftSql.RevisionTenant), p, work).ConfigureAwait(false); Check(context);
             if (original is null) return Missing<AiKnowledgeFaqDraftMutation>(); if (original.RevisionNo != request.ExpectedHeadVersion) return Conflict<AiKnowledgeFaqDraftMutation>();
             _ = MapRevision(original);
-            if (!await Proven([original], context, AiKnowledgeFaqPermissions.Write, work).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
-            return await Create(knowledge, context, request.RequestKey, original.ContentJson, AiKnowledgeFaqProvenanceCodec.Decode(original), new(knowledge, id, request.ExpectedRevisionId, request.ExpectedHeadVersion), work).ConfigureAwait(false);
+            if (!await ProvenAsync([original], context, AiKnowledgeFaqPermissions.Copy, work).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
+            return await CreateAsync(knowledge, context, request.RequestKey, original.ContentJson, AiKnowledgeFaqProvenanceCodec.Decode(original), new(knowledge, id, request.ExpectedRevisionId, request.ExpectedHeadVersion), AiKnowledgeFaqPermissions.Copy, work).ConfigureAwait(false);
         }, token);
-    private async Task<Result<AiKnowledgeFaqDraftMutation>> Save(Guid knowledge, Guid id, Context context, Guid key, Guid expected, int version, string json, Guid? restored, CancellationToken token)
+    private async Task<Result<AiKnowledgeFaqDraftMutation>> SaveAsync(Guid knowledge, Guid id, Context context, Guid key, Guid expected, int version, string json, Guid? restored, CancellationToken token)
     {
         AiKnowledgeFaqDraftPolicy.Key(key); AiKnowledgeFaqDraftPolicy.Key(expected); if (version < 1) return Invalid<AiKnowledgeFaqDraftMutation>();
-        var current = await Read(knowledge, id, context, token).ConfigureAwait(false); if (current is null) return Missing<AiKnowledgeFaqDraftMutation>();
-        if (!await Proven([current], context, AiKnowledgeFaqPermissions.Write, token).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
+        var current = await ReadAsync(knowledge, id, context, token).ConfigureAwait(false); if (current is null) return Missing<AiKnowledgeFaqDraftMutation>();
+        var operation = restored.HasValue ? AiKnowledgeFaqPermissions.Restore : AiKnowledgeFaqPermissions.Update;
+        if (!await ProvenAsync([current], context, operation, token).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
         var hash = AiKnowledgeFaqDraftPolicy.ContentHash(json, current.SourceHash);
         var fingerprint = AiKnowledgeFaqDraftPolicy.Hash((restored.HasValue ? "restore" : "save") + "\n" + context.Actor.ToString("D") + "\n" + expected.ToString("D") + "\n" + version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + hash + "\n" + restored?.ToString("D"));
-        await Authorize(context, AiKnowledgeFaqPermissions.Write, token).ConfigureAwait(false);
+        await AuthorizeAsync(context, operation, token).ConfigureAwait(false);
         var p = Parameters(knowledge, context, id); p["RequestKey"] = key;
         var origin = AiKnowledgeFaqProvenanceCodec.Decode(current);
         if (origin.RequiresFeedbackPermission || origin.PersonalSchedules is not null)
@@ -218,26 +219,26 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
             if (await command.ExecuteAsync(Choose(context, AiKnowledgeFaqDraftSql.AdvanceHost, AiKnowledgeFaqDraftSql.AdvanceTenant), p, ct).ConfigureAwait(false) != 1) return Conflict<Saved>();
             Check(context, true); return Result<Saved>.Success(new(id, revision, false));
         }, token).ConfigureAwait(false); Check(context);
-        return await Mutation(knowledge, saved, context, token).ConfigureAwait(false);
+        return await MutationAsync(knowledge, saved, context, operation, token).ConfigureAwait(false);
     }
-    private async Task<Result<AiKnowledgeFaqDraftMutation>> Mutation(Guid knowledge, Result<Saved> saved, Context context, CancellationToken token)
+    private async Task<Result<AiKnowledgeFaqDraftMutation>> MutationAsync(Guid knowledge, Result<Saved> saved, Context context, string operation, CancellationToken token)
     {
         if (!saved.IsSuccess) return Result<AiKnowledgeFaqDraftMutation>.Failure(saved.Error!);
-        var current = await Read(knowledge, saved.Value!.Id, context, token).ConfigureAwait(false);
-        if (current is null || !await Proven([current], context, AiKnowledgeFaqPermissions.Write, token).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
+        var current = await ReadAsync(knowledge, saved.Value!.Id, context, token).ConfigureAwait(false);
+        if (current is null || !await ProvenAsync([current], context, operation, token).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftMutation>();
         return Result<AiKnowledgeFaqDraftMutation>.Success(new(Map(current), saved.Value.RevisionId, saved.Value.Replayed));
     }
     internal Task<Result<AiKnowledgeFaqDraftWorkspace>> GetAsync(Guid knowledge, Guid id, Guid actor, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
         {
-            var current = await Read(knowledge, id, context, work).ConfigureAwait(false); if (current is null) return Missing<AiKnowledgeFaqDraftWorkspace>();
-            return await Proven([current], context, AiKnowledgeFaqPermissions.Read, work).ConfigureAwait(false)
+            var current = await ReadAsync(knowledge, id, context, work).ConfigureAwait(false); if (current is null) return Missing<AiKnowledgeFaqDraftWorkspace>();
+            return await ProvenAsync([current], context, AiKnowledgeFaqPermissions.Read, work).ConfigureAwait(false)
                 ? Result<AiKnowledgeFaqDraftWorkspace>.Success(Map(current)) : Unavailable<AiKnowledgeFaqDraftWorkspace>();
         }, token);
     internal Task<Result<AiKnowledgeFaqDraftPage>> ListAsync(Guid knowledge, Guid? after, Guid actor, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
         {
-            if (after == Guid.Empty) return Invalid<AiKnowledgeFaqDraftPage>(); if (!await Owned(knowledge, context, work).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftPage>();
+            if (after == Guid.Empty) return Invalid<AiKnowledgeFaqDraftPage>(); if (!await OwnedAsync(knowledge, context, work).ConfigureAwait(false)) return Missing<AiKnowledgeFaqDraftPage>();
             var p = Parameters(knowledge, context); p["AfterId"] = after;
             var rows = await query.QueryAsync<AiKnowledgeFaqDraftRecord>(AiKnowledgeFaqDraftSql.PageFor(database.Value.Provider, context.Scoped), p, work).ConfigureAwait(false); Check(context);
             if (rows.Count > 26) throw new InvalidDataException(); var window = rows.Take(25).ToArray();
@@ -245,14 +246,14 @@ internal sealed partial class AiKnowledgeFaqDraftService(IQueryExecutor query, I
             return Result<AiKnowledgeFaqDraftPage>.Success(new(window.Where(row => allowed.Contains(row.Id)).Select(Map).ToArray(), rows.Count > 25 ? window[^1].Id : null));
         }, token);
     internal Task<Result<AiKnowledgeFaqDraftRevisionPage>> HistoryAsync(Guid knowledge, Guid id, Guid? after, Guid actor, CancellationToken token) =>
-        Run(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
+        RunAsync(actor, AiKnowledgeFaqPermissions.Read, async (context, work) =>
         {
-            if (after == Guid.Empty) return Invalid<AiKnowledgeFaqDraftRevisionPage>(); var current = await Read(knowledge, id, context, work).ConfigureAwait(false);
+            if (after == Guid.Empty) return Invalid<AiKnowledgeFaqDraftRevisionPage>(); var current = await ReadAsync(knowledge, id, context, work).ConfigureAwait(false);
             if (current is null) return Missing<AiKnowledgeFaqDraftRevisionPage>();
             var p = Parameters(knowledge, context, id); p["AfterId"] = after;
             var rows = await query.QueryAsync<AiKnowledgeFaqDraftRecord>(AiKnowledgeFaqDraftSql.HistoryFor(database.Value.Provider, context.Scoped), p, work).ConfigureAwait(false); Check(context);
             if (rows.Count > 26 || rows.Any(row => row.SourceHash != current.SourceHash)) return Unavailable<AiKnowledgeFaqDraftRevisionPage>();
-            if (!await Proven([current], context, AiKnowledgeFaqPermissions.Read, work).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftRevisionPage>();
+            if (!await ProvenAsync([current], context, AiKnowledgeFaqPermissions.Read, work).ConfigureAwait(false)) return Unavailable<AiKnowledgeFaqDraftRevisionPage>();
             var window = rows.Take(25).ToArray(); return Result<AiKnowledgeFaqDraftRevisionPage>.Success(new(window.Select(MapRevision).ToArray(), rows.Count > 25 ? window[^1].RevisionId : null));
         }, token);
     private static AiKnowledgeFaqDraftWorkspace Map(AiKnowledgeFaqDraftRecord row)

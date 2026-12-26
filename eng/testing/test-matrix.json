@@ -2676,6 +2676,10 @@
       },
       "098": {
         "filter": "FullyQualifiedName~Migration098JobsDefinitionHandlerKindAndArgsRecoveryTests.MySql_|FullyQualifiedName~Migration098JobsDefinitionHandlerKindAndArgsRecoveryTests.SqlServer_"
+      },
+      "386": {
+        "filter": "FullyQualifiedName~Migration386CoarseActionPermissionSplitRecoveryTests",
+        "minimum": 6
       }
     },
     "mainPartitions": [
@@ -2703,7 +2707,7 @@
       },
       "migrations": {
         "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Migrations",
-        "minimum": 642,
+        "minimum": 648,
         "timeout": "120m"
       },
       "infrastructure": {
@@ -2736,7 +2740,7 @@
       },
       "full": {
         "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
-        "minimum": 2332,
+        "minimum": 2338,
         "timeout": "90m"
       },
       "logging-metrics": {

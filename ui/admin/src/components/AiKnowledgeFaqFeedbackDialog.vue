@@ -16,7 +16,7 @@ const props=defineProps<{feedback:AiKnowledgeAnswerFeedbackReviewItem;disabled?:
 const emit=defineEmits<{unavailable:[]}>();
 const session=useSessionStore();const {locale}=useAdminI18n();const text=(key:Parameters<typeof knowledgeFaqFeedbackText>[1])=>knowledgeFaqFeedbackText(locale.value,key);
 const permitted=computed(()=>!session.switching&&props.feedback.reviewStateKey==='approved'&&['ai.chat.sessions.read','ai.knowledge_answer_feedback.review_read','ai.knowledge_bases.read',
-  'ai.knowledge_faqs.read','ai.knowledge_faqs.write','ai.knowledge_faqs.feedback','ai.knowledge_documents.read','ai.knowledge_documents.source_read','ai.knowledge_documents.index_read'].every(code=>session.can(code)));
+  'ai.knowledge_faqs.read','ai.knowledge_faqs.feedback','ai.knowledge_documents.read','ai.knowledge_documents.source_read','ai.knowledge_documents.index_read'].every(code=>session.can(code)));
 const open=ref(false);const base=ref('');const busy=ref(false);const preview=ref<AiKnowledgeFaqFeedbackPreview>();const saved=ref<AiKnowledgeFaqDraftWorkspace>();const editOpen=ref(false);
 const unknown=ref(false);const state=ref<'saved'|'restricted'|'unavailable'|'invalid'|'failed'>();
 const form=reactive({question:'',aliases:'',category:'',from:'',until:''});let epoch=0;let controller:AbortController|undefined;

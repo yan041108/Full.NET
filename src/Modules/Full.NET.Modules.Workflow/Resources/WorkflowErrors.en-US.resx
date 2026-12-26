@@ -84,7 +84,7 @@
   <data name="workflow.calendar.not_found" xml:space="preserve"><value>The work calendar was not found in this scope.</value></data>
   <data name="workflow.calendar.key_exists" xml:space="preserve"><value>The calendar key already exists in this scope.</value></data>
   <data name="workflow.calendar.version_not_found" xml:space="preserve"><value>The calendar version was not found in this scope.</value></data>
-  <data name="workflow.business_owner_required" xml:space="preserve"><value>Start this approval from its business owner. Reserved business types cannot be started directly.</value></data>
+  <data name="workflow.business.owner_required" xml:space="preserve"><value>Start this approval from its business owner. Reserved business types cannot be started directly.</value></data>
   <data name="workflow.definition.business_command_invalid" xml:space="preserve"><value>Select an available business action and place it directly after a root approval and before the end.</value></data>
   <data name="workflow.definition.subprocess_invalid" xml:space="preserve"><value>Select an available child version and check field mappings and execution limits.</value></data>
   <data name="workflow.subprocess.activation_invalid" xml:space="preserve"><value>The parent activity, fixed input, or remaining budget does not allow this child activation.</value></data>

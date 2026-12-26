@@ -16,7 +16,7 @@ const baseId=ref('');const rows=ref<AiKnowledgeFaqDraftWorkspace[]>([]);const af
 const route=useRoute();const lifecycleOpen=ref(false);const lifecycleBase=ref('');const lifecycleFaq=ref('');const lifecyclePublication=ref<string>();
 const transferOpen=ref(false);const transferMode=ref<'import'|'export'>('import');
 const canRead=computed(()=>!session.switching&&session.can('ai.knowledge_faqs.read')&&session.can('ai.knowledge_bases.read'));
-const canWrite=computed(()=>canRead.value&&session.can('ai.knowledge_faqs.write')); let epoch=0;let controller:AbortController|undefined;
+const canCreate=computed(()=>canRead.value&&session.can('ai.knowledge_faqs.create')); let epoch=0;let controller:AbortController|undefined;
 function clear(){++epoch;controller?.abort();rows.value=[];after.value=undefined;busy.value=false;selected.value=undefined;open.value=false;lifecycleOpen.value=false;transferOpen.value=false;}
 function govern(w:AiKnowledgeFaqDraftWorkspace){lifecycleBase.value=w.knowledgeBaseId;lifecycleFaq.value=w.id;lifecyclePublication.value=undefined;lifecycleOpen.value=true;}
 async function load(next=false){if(!canRead.value||!baseId.value||busy.value)return;const cursor=next?after.value:undefined;clear();const current=++epoch;controller=new AbortController();busy.value=true;failed.value=false;
@@ -35,8 +35,8 @@ watch(()=>[route?.query,canRead.value],()=>{const q=route?.query;const valid=(v:
 <template><ElCard data-testid="faq-workbench"><h2>{{tr('title')}}</h2><ElAlert :title="tr('hint')" type="info" :closable="false" />
   <ElAlert v-if="failed||!canRead" :title="tr('unavailable')" type="error" :closable="false" data-testid="faq-list-error" />
   <template v-if="canRead"><AiKnowledgeBaseSelect v-model="baseId" :disabled="busy" />
-    <div class="faq-actions"><ElButton v-if="canWrite" :disabled="busy||!baseId" data-testid="faq-create" @click="selected=undefined;open=true">{{tr('create')}}</ElButton><ElButton :disabled="busy||!baseId" @click="load()">{{tr('refresh')}}</ElButton>
-      <ElButton v-if="canWrite&&session.can('ai.knowledge_faqs.import')" :disabled="busy||!baseId" data-testid="faq-import" @click="transferMode='import';transferOpen=true">{{tr('import')}}</ElButton>
+    <div class="faq-actions"><ElButton v-if="canCreate" :disabled="busy||!baseId" data-testid="faq-create" @click="selected=undefined;open=true">{{tr('create')}}</ElButton><ElButton :disabled="busy||!baseId" @click="load()">{{tr('refresh')}}</ElButton>
+      <ElButton v-if="session.can('ai.knowledge_faqs.import')" :disabled="busy||!baseId" data-testid="faq-import" @click="transferMode='import';transferOpen=true">{{tr('import')}}</ElButton>
       <ElButton v-if="session.can('ai.knowledge_faqs.export')" :disabled="busy||!baseId||!rows.length" data-testid="faq-export" @click="transferMode='export';transferOpen=true">{{tr('export')}}</ElButton></div>
     <p v-if="busy" role="status">{{tr('loading')}}</p><p v-else-if="!baseId">{{tr('ready')}}</p><p v-else-if="!rows.length&&!failed">{{tr('empty')}}</p>
     <article v-for="w in rows" :key="w.id" data-testid="faq-list-item"><h3>{{w.revision.content.question}}</h3><p>{{tr(w.origin==='independent'?'independent':w.origin==='faq_derived'?'parentDerived':'derived')}} · {{tr('revision')}} {{w.headVersion}}</p>

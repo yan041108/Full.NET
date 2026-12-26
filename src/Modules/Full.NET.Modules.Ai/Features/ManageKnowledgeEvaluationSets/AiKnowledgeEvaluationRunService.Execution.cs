@@ -13,11 +13,11 @@ namespace Full.NET.Modules.Ai.Features.ManageKnowledgeEvaluationSets;
 /// <summary>每个样例领取一次；失败、取消或未知结算不自动重派，不用新的操作身份掩盖旧状态。</summary>
 internal sealed partial class AiKnowledgeEvaluationRunService
 {
-    internal Task<Result<AiKnowledgeEvaluationCaseResult>> CaseAsync(Guid knowledge,Guid run,Guid item,Guid actor,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationCaseResult>> CaseAsync(Guid knowledge,Guid run,Guid item,Guid actor,CancellationToken token)=>RunAsync(async ()=>
         await ReadCaseAsync(await RunRowAsync(knowledge,run,token).ConfigureAwait(false),item,actor,token).ConfigureAwait(false));
 
     internal Task<Result<AiKnowledgeEvaluationCaseResult>> ActAsync(Guid knowledge,Guid runId,Guid caseId,Guid actor,
-        ExecuteAiKnowledgeEvaluationCase request,string purpose,CancellationToken token)=>Run(async ()=>
+        ExecuteAiKnowledgeEvaluationCase request,string purpose,CancellationToken token)=>RunAsync(async ()=>
     {
         Key(caseId);Key(request.RequestKey);if(request.ExpectedVersion<1||purpose is not("execute" or "skip" or "close_unknown"))throw Invalid();
         var permission=purpose switch{"execute"=>AiKnowledgeEvaluationRunPermissions.Execute,"skip"=>AiKnowledgeEvaluationRunPermissions.Skip,_=>AiKnowledgeEvaluationRunPermissions.CloseUnknown};
@@ -42,8 +42,8 @@ internal sealed partial class AiKnowledgeEvaluationRunService
         p["FinishedAtUtc"]=purpose=="skip"?Now():null;
         await WriteAsync(context,p,async ct=>
         {
-            await Execute(purpose=="close_unknown"?"close_unknown":"claim",p,context,ct).ConfigureAwait(false);
-            await Execute("touch_run",p,context,ct).ConfigureAwait(false);
+            await ExecuteAsync(purpose=="close_unknown"?"close_unknown":"claim",p,context,ct).ConfigureAwait(false);
+            await ExecuteAsync("touch_run",p,context,ct).ConfigureAwait(false);
         },token).ConfigureAwait(false);
         if(purpose!="execute")return await ReadCaseAsync(run,caseId,actor,token).ConfigureAwait(false);
         var originalTenant=context.TenantId is {} tenantId?new TenantContext(tenantId,tenant.Identifier!,tenant.Name!):null;
@@ -127,7 +127,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService
             {EffectiveQuery=result?.EffectiveQuery};
     }
 
-    internal Task<Result<AiKnowledgeEvaluationCaseResult>> ReviewAsync(Guid knowledge,Guid runId,Guid caseId,Guid actor,ReviewAiKnowledgeEvaluationResult request,CancellationToken token)=>Run(async ()=>
+    internal Task<Result<AiKnowledgeEvaluationCaseResult>> ReviewAsync(Guid knowledge,Guid runId,Guid caseId,Guid actor,ReviewAiKnowledgeEvaluationResult request,CancellationToken token)=>RunAsync(async ()=>
     {
         Key(request.RequestKey);if(!request.ConfirmHumanReview||request.ExpectedVersion<1)throw Invalid();
         var run=await RunRowAsync(knowledge,runId,token).ConfigureAwait(false);var strategy=await StrategyRowAsync(knowledge,run.StrategyId,run.StrategyRevisionId,token).ConfigureAwait(false);
@@ -142,7 +142,7 @@ internal sealed partial class AiKnowledgeEvaluationRunService
         if(AiKnowledgeEvaluationPolicy.Hash(row.ResultJson)!=row.ResultHash||result.Candidate is null&&request.CandidateSupportsReference)throw Invalid();
         p["ReviewId"]=NewId();p["ResultHash"]=row.ResultHash;p["Actor"]=actor;p["BaselineSupports"]=request.BaselineSupportsReference;p["CandidateSupports"]=request.CandidateSupportsReference;
         p["ExpectedCaseVersion"]=request.ExpectedVersion;p["RequestHash"]=hash;p["Now"]=Now();
-        await WriteAsync(context,p,async ct=>{await Execute("review",p,context,ct).ConfigureAwait(false);await Execute("insert_review",p,context,ct).ConfigureAwait(false);await Execute("touch_run",p,context,ct).ConfigureAwait(false);},token).ConfigureAwait(false);
+        await WriteAsync(context,p,async ct=>{await ExecuteAsync("review",p,context,ct).ConfigureAwait(false);await ExecuteAsync("insert_review",p,context,ct).ConfigureAwait(false);await ExecuteAsync("touch_run",p,context,ct).ConfigureAwait(false);},token).ConfigureAwait(false);
         return await ReadCaseAsync(run,caseId,actor,token).ConfigureAwait(false);
     });
 

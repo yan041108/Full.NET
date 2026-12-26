@@ -68,8 +68,14 @@ public static class AiKnowledgeFaqPermissions
 {
     /// <summary>读取当前作用域的 FAQ 草稿工作区与修订历史。</summary>
     public const string Read = "ai.knowledge_faqs.read";
-    /// <summary>创建和修改 FAQ 草稿及其来源引用。</summary>
-    public const string Write = "ai.knowledge_faqs.write";
+    /// <summary>创建独立、文档派生或来源派生的 FAQ 草稿。</summary>
+    public const string Create = "ai.knowledge_faqs.create";
+    /// <summary>保存当前 FAQ 草稿的新修订。</summary>
+    public const string Update = "ai.knowledge_faqs.update";
+    /// <summary>把历史修订恢复为当前草稿头。</summary>
+    public const string Restore = "ai.knowledge_faqs.restore";
+    /// <summary>复制现有 FAQ 草稿为新草稿。</summary>
+    public const string Copy = "ai.knowledge_faqs.copy";
     /// <summary>窄用途读取已批准私人回答及其派生 FAQ；不授予任意聊天会话读取权。</summary>
     public const string Feedback = "ai.knowledge_faqs.feedback";
     /// <summary>明确确认 FAQ 修订索引与可能发生的费用。</summary>

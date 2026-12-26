@@ -13,7 +13,7 @@ const props = defineProps<{ tenantId: string; subscriptionId: string }>();
 const emit = defineEmits<{ dialogOpen: [value: boolean] }>();
 const session = useSessionStore(); const { locale } = useAdminI18n();
 const text = (key: Parameters<typeof subscriptionBillingText>[1]) => subscriptionBillingText(locale.value, key);
-const allowed = computed(() => session.state === 'authenticated' && session.can('payments.orders.create') && session.can('tenancy.tenant_subscriptions.manage'));
+const allowed = computed(() => session.state === 'authenticated' && session.can('payments.orders.create') && session.can('tenancy.tenant_subscriptions.checkout'));
 const open = ref(false); const loading = ref(false); const failure = ref(''); const attempted = ref(false); const checkout = ref<SubscriptionCheckoutResponse>();
 const scope = useAuthorizedViewScope(session, () => { open.value = false; loading.value = false; failure.value = ''; checkout.value = undefined; attempted.value = false; }, () => {});
 let pending: ReturnType<typeof scope.begin>;

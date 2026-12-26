@@ -13,7 +13,11 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 const session = useSessionStore(); const { locale } = useAdminI18n();
 const text = (key: Parameters<typeof knowledgeGovernanceText>[1]) => knowledgeGovernanceText(locale.value, key);
 const readable = computed(() => !session.switching && ['ai.knowledge_bases.read', 'ai.knowledge_documents.read'].every(code => session.can(code)));
-const writable = computed(() => readable.value && session.can('ai.knowledge_directories.manage'));
+const canCreateFolder = computed(() => readable.value && session.can('ai.knowledge_directories.create'));
+const canUpdateFolder = computed(() => readable.value && session.can('ai.knowledge_directories.update'));
+const canDeleteFolder = computed(() => readable.value && session.can('ai.knowledge_directories.delete'));
+const canBatch = computed(() => readable.value && session.can('ai.knowledge_directories.batch'));
+const folderWritable = computed(() => canCreateFolder.value || canUpdateFolder.value || canDeleteFolder.value);
 const publicationReadable = computed(() => ['ai.knowledge_publications.read', 'ai.knowledge_documents.source_read', 'ai.knowledge_documents.index_read'].every(code => session.can(code)));
 const folders = ref<AiKnowledgeFolderResponse[]>([]), rows = ref<AiKnowledgeDirectoryResponse[]>([]), selected = ref<AiKnowledgeDirectoryResponse[]>([]);
 const total = ref(0), page = ref(1), busy = ref(false), failed = ref(false);
@@ -57,23 +61,24 @@ function chooseFolder() {
   folderName.value = folder?.name ?? ''; folderParent.value = folder?.parentId ?? '';
 }
 async function saveFolder(current: number, signal: AbortSignal) {
-  if (!writable.value || !folderName.value.trim()) return;
+  if (!folderName.value.trim()) return;
   const existing = folders.value.find(item => item.id === editingFolder.value);
+  if (existing ? !canUpdateFolder.value : !canCreateFolder.value) return;
   const body = { name: folderName.value.trim(), parentId: folderParent.value || null, version: existing?.version ?? 0 };
   if (existing) await api.updateFolder(props.knowledgeBaseId, existing.id, body, signal); else await api.createFolder(props.knowledgeBaseId, body, signal);
   if (current === epoch) { editingFolder.value = ''; folderName.value = ''; folderParent.value = ''; await load(current, signal); }
 }
 async function deleteFolder(current: number, signal: AbortSignal) {
-  const folder = folders.value.find(item => item.id === editingFolder.value); if (!folder || !writable.value) return;
+  const folder = folders.value.find(item => item.id === editingFolder.value); if (!folder || !canDeleteFolder.value) return;
   confirming = true;
   try { await ElMessageBox.confirm(text('confirmDelete'), text('folder'), { type: 'warning' }); }
   finally { confirming = false; }
-  if (current !== epoch || signal.aborted || !writable.value) return;
+  if (current !== epoch || signal.aborted || !canDeleteFolder.value) return;
   await api.deleteFolder(props.knowledgeBaseId, folder.id, folder.version, signal);
   if (current === epoch) { editingFolder.value = ''; folderName.value = ''; folderParent.value = ''; await load(current, signal); }
 }
 async function batch(current: number, signal: AbortSignal, retry = false) {
-  if (!writable.value) return;
+  if (!canBatch.value) return;
   let items: SetAiKnowledgeDirectoryItem[];
   if (retry && originalBatch) {
     const failures = new Set(results.value.filter(result => !result.succeeded).map(result => result.documentId));
@@ -116,14 +121,14 @@ const hasFailures = computed(() => results.value.some(item => !item.succeeded));
         <ElSelect v-model="stateFilter" clearable :aria-label="text('state')" :placeholder="text('state')" :disabled="busy"><ElOption v-for="state in (['draft','published','scheduled','expired'] as const)" :key="state" :label="text(state)" :value="state" /></ElSelect>
         <ElButton native-type="submit" :disabled="busy" data-testid="knowledge-governance-filter">{{ text('filter') }}</ElButton>
       </form>
-      <fieldset v-if="writable" :disabled="busy"><legend>{{ text('folder') }}</legend>
+      <fieldset v-if="folderWritable" :disabled="busy"><legend>{{ text('folder') }}</legend>
         <ElSelect v-model="editingFolder" clearable :aria-label="text('renameFolder')" :placeholder="text('renameFolder')" @change="chooseFolder"><ElOption v-for="folder in folders" :key="folder.id" :label="folder.name" :value="folder.id" /></ElSelect>
         <ElInput v-model="folderName" :maxlength="100" :aria-label="text('name')" :placeholder="text('name')" />
         <ElSelect v-model="folderParent" clearable :aria-label="text('parent')" :placeholder="text('parent')"><ElOption v-for="folder in folders.filter(item => item.id !== editingFolder)" :key="folder.id" :label="folder.name" :value="folder.id" /></ElSelect>
-        <ElButton :disabled="busy || !folderName.trim()" @click="act(saveFolder)">{{ text(editingFolder ? 'saveFolder' : 'createFolder') }}</ElButton>
-        <ElButton v-if="editingFolder" type="danger" :disabled="busy" @click="act(deleteFolder)">{{ text('deleteFolder') }}</ElButton>
+        <ElButton v-if="editingFolder ? canUpdateFolder : canCreateFolder" :disabled="busy || !folderName.trim()" @click="act(saveFolder)">{{ text(editingFolder ? 'saveFolder' : 'createFolder') }}</ElButton>
+        <ElButton v-if="editingFolder && canDeleteFolder" type="danger" :disabled="busy" @click="act(deleteFolder)">{{ text('deleteFolder') }}</ElButton>
       </fieldset>
-      <fieldset v-if="writable" :disabled="busy"><legend>{{ text('organization') }}</legend>
+      <fieldset v-if="canBatch" :disabled="busy"><legend>{{ text('organization') }}</legend>
         <ElSelect v-model="targetFolder" clearable :aria-label="text('folder')" :placeholder="text('root')"><ElOption v-for="folder in folders" :key="folder.id" :label="folder.name" :value="folder.id" /></ElSelect>
         <ElInput v-model="tags" :maxlength="1024" :aria-label="text('tags')" :placeholder="text('tags')" />
         <ElInput v-model="responsible" :aria-label="text('responsible')" :placeholder="text('responsible')" />
@@ -131,7 +136,7 @@ const hasFailures = computed(() => results.value.some(item => !item.succeeded));
         <ElButton v-if="hasFailures" :disabled="busy" data-testid="knowledge-governance-retry" @click="act((current, signal) => batch(current, signal, true))">{{ text('retry') }}</ElButton>
       </fieldset>
       <ElTable v-if="rows.length" :data="rows" row-key="id" max-height="460" @selection-change="selected = $event">
-        <ElTableColumn v-if="writable" type="selection" width="48" />
+        <ElTableColumn v-if="canBatch" type="selection" width="48" />
         <ElTableColumn prop="title" :label="text('name')" min-width="170" />
         <ElTableColumn :label="text('folder')" min-width="130"><template #default="{ row }">{{ folders.find(item => item.id === row.folderId)?.name ?? text('root') }}</template></ElTableColumn>
         <ElTableColumn :label="text('tags')" min-width="180"><template #default="{ row }"><ElTag v-for="tag in row.tags" :key="tag">{{ tag }}</ElTag></template></ElTableColumn>

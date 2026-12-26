@@ -58,7 +58,7 @@ internal static class Endpoint
         .WithName("tenancyCreateTenantSubscription")
         .Produces<TenantSubscriptionResponse>(StatusCodes.Status200OK)
         .RequireAuthorization(FullNetPermissionPolicies.For(
-            TenancyTenantSubscriptionPermissions.Manage));
+            TenancyTenantSubscriptionPermissions.Create));
 
         group.MapPost("/{subscriptionId:guid}/cancel", async (
             Guid tenantId,
@@ -80,6 +80,6 @@ internal static class Endpoint
         .WithName("tenancyCancelTenantSubscription")
         .Produces<TenantSubscriptionResponse>(StatusCodes.Status200OK)
         .RequireAuthorization(FullNetPermissionPolicies.For(
-            TenancyTenantSubscriptionPermissions.Manage));
+            TenancyTenantSubscriptionPermissions.Cancel));
     }
 }

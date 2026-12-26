@@ -72,7 +72,7 @@ internal sealed class AiKnowledgeCorrectionPreparationService(AiKnowledgeCorrect
             return saved.IsSuccess && Valid(saved.Value!, context, bounded)
                 && await authority.StillCurrentAsync(context, actor, Permission, bounded).ConfigureAwait(false) ? saved.Value : null;
         }
-        finally { if (owned is not null) await Close(owned, cleanup).ConfigureAwait(false); }
+        finally { if (owned is not null) await CloseAsync(owned, cleanup).ConfigureAwait(false); }
     }
 
     internal string? RuntimeFor(string contentType)
@@ -150,25 +150,25 @@ internal sealed class AiKnowledgeCorrectionPreparationService(AiKnowledgeCorrect
                     {
                         Opened? result;
                         try { result = await pending.ConfigureAwait(false); } catch { return; }
-                        if (result is not null) await Close(result.Content, cleanup).ConfigureAwait(false);
+                        if (result is not null) await CloseAsync(result.Content, cleanup).ConfigureAwait(false);
                     }
                     finally { retained.Dispose(); }
                 }
-                var ending = Task.WhenAll(Observe(io.CancelAsync()), Complete());
+                var ending = Task.WhenAll(ObserveAsync(io.CancelAsync()), Complete());
                 try { await ending.WaitAsync(CleanupLimit).ConfigureAwait(false); }
                 catch (TimeoutException) { throw new IOException("Correction source opening cleanup was not confirmed."); }
-                finally { if (ending.IsCompleted) io.Dispose(); else _ = DisposeLater(ending, io); }
+                finally { if (ending.IsCompleted) io.Dispose(); else _ = DisposeLaterAsync(ending, io); }
             }
         }
     }
-    private static async Task Close(Stream stream, AiKnowledgePdfIoScheduler.Reservation cleanup)
+    private static async Task CloseAsync(Stream stream, AiKnowledgePdfIoScheduler.Reservation cleanup)
     {
         var closing = cleanup.RunAsync(async () => await stream.DisposeAsync().ConfigureAwait(false));
         try { await closing.WaitAsync(CleanupLimit).ConfigureAwait(false); }
-        catch (TimeoutException) { _ = Observe(closing); throw new IOException("Correction source disposal was not confirmed."); }
+        catch (TimeoutException) { _ = ObserveAsync(closing); throw new IOException("Correction source disposal was not confirmed."); }
     }
-    private static async Task Observe(Task task) { try { await task.ConfigureAwait(false); } catch { } }
-    private static async Task DisposeLater(Task ending, CancellationTokenSource io) { await Observe(ending).ConfigureAwait(false); io.Dispose(); }
+    private static async Task ObserveAsync(Task task) { try { await task.ConfigureAwait(false); } catch { } }
+    private static async Task DisposeLaterAsync(Task ending, CancellationTokenSource io) { await ObserveAsync(ending).ConfigureAwait(false); io.Dispose(); }
     internal static string RequestHash(AiKnowledgeCorrectionContext context, SessionBindingSnapshot actor, string runtime, CancellationToken token)
     {
         // BinaryWriter 字符串自带长度；完整原会话参与幂等，新的登录不能接管旧准备请求。

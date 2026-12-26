@@ -24,9 +24,9 @@ public static class WorkflowBusinessCommandHash
 public static class WorkflowBusinessCommandIntegrationEventTypes
 {
     /// <summary>业务命令执行请求事件类型；由受控 OwnerKey 与注册 Sink 决定实际所有者。</summary>
-    public const string Requested = "fullnet.workflow.business.command.requested";
+    public const string Requested = "fullnet.workflow.business_command.requested";
     /// <summary>所有者回执的结果事件类型；只携带效果凭据与错误码。</summary>
-    public const string Result = "fullnet.workflow.business.command.result";
+    public const string Result = "fullnet.workflow.business_command.result";
 }
 
 /// <summary>PhaseKey为execute或compensate；租户始终来自消息上下文。</summary>

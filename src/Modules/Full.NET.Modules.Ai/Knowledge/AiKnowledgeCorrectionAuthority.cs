@@ -24,7 +24,7 @@ internal sealed class AiKnowledgeCorrectionAuthority(IQueryExecutor query, IData
     {
         Check(token);
         if (knowledgeId == Guid.Empty || documentId == Guid.Empty || versionId == Guid.Empty
-            || !await Authorized(actor, permission, token).ConfigureAwait(false)) return null;
+            || !await AuthorizedAsync(actor, permission, token).ConfigureAwait(false)) return null;
         var p = new Dictionary<string, object?> { ["KnowledgeBaseId"] = knowledgeId, ["DocumentId"] = documentId, ["VersionId"] = versionId, ["OwnerUserId"] = actor.UserId };
         var document = await query.QuerySingleOrDefaultAsync<AiKnowledgeDocumentRecord>(Scoped ? AiKnowledgeDocumentSql.FindTenant : AiKnowledgeDocumentSql.FindHost, p, token).ConfigureAwait(false);
         if (document is null || document.Version < 1 || expectedDocumentVersion.HasValue && document.Version != expectedDocumentVersion.Value) return null;
@@ -36,7 +36,7 @@ internal sealed class AiKnowledgeCorrectionAuthority(IQueryExecutor query, IData
             || Domain.AiKnowledgeFilePolicy.Validate(version.OriginalFileName, version.ContentType, document.Version, version.Id, version.SizeBytes) is not null
             || AiKnowledgeDocumentFormats.Policy(version.ContentType, version.ParsingPolicyKey) is null) return null;
         var context = new AiKnowledgeCorrectionContext(new(knowledgeId, documentId, versionId, actor.UserId, document.Version), version);
-        if (!await FileReadyAsync(version, actor, token).ConfigureAwait(false) || !await Authorized(actor, permission, token).ConfigureAwait(false)) return null;
+        if (!await FileReadyAsync(version, actor, token).ConfigureAwait(false) || !await AuthorizedAsync(actor, permission, token).ConfigureAwait(false)) return null;
         // Files 与 Identity 等待后，以同一 AI 权威版本结束复核；不声称存在跨模块原子事务。
         var final = await query.QuerySingleOrDefaultAsync<AiKnowledgeVersionRecord>(Scoped ? AiKnowledgeCorrectionSql.VersionTenant : AiKnowledgeCorrectionSql.VersionHost, p, token).ConfigureAwait(false);
         Check(token);
@@ -50,7 +50,7 @@ internal sealed class AiKnowledgeCorrectionAuthority(IQueryExecutor query, IData
         return current is not null && current.Binding == b && SameVersion(expected.Version, current.Version);
     }
 
-    private async Task<bool> Authorized(SessionBindingSnapshot actor, string permission, CancellationToken token)
+    private async Task<bool> AuthorizedAsync(SessionBindingSnapshot actor, string permission, CancellationToken token)
     {
         Check(token);
         if (permission is not (AiKnowledgeCorrectionPermissions.Read or AiKnowledgeCorrectionPermissions.Prepare or AiKnowledgeCorrectionPermissions.Edit or AiKnowledgeCorrectionPermissions.Restore) || !SameActor(actor)

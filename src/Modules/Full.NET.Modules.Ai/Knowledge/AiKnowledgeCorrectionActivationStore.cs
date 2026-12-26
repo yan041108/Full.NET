@@ -84,15 +84,15 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         Check(token); using var deadline = Deadline(token); var bounded = deadline.Token;
         var p = tasks.HeldParameters(binding, taskId, leaseToken, bounded);
         // 正文读取之前先按当前读者复核两层资源权限及精确发布身份；写入人绑定不能授予读权。
-        if (expected is not null && !await Visible(expected, readParameters!, bounded).ConfigureAwait(false)) return false;
-        var pointer = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexActivationRecord>(Choose(AiKnowledgeIndexActivationSql.PointerHost, AiKnowledgeIndexActivationSql.PointerTenant), p, ct), bounded).ConfigureAwait(false);
+        if (expected is not null && !await VisibleAsync(expected, readParameters!, bounded).ConfigureAwait(false)) return false;
+        var pointer = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexActivationRecord>(Choose(AiKnowledgeIndexActivationSql.PointerHost, AiKnowledgeIndexActivationSql.PointerTenant), p, ct), bounded).ConfigureAwait(false);
         if (pointer is null || pointer.Id != taskId || pointer.IndexTaskId != taskId || pointer.DocumentId != binding.DocumentId || pointer.VersionId != binding.VersionId
             || pointer.LeaseToken != leaseToken || pointer.ReceiptJson is not { Length: <= MaxReceiptBytes }
             || Encoding.UTF8.GetByteCount(pointer.ReceiptJson) > MaxReceiptBytes || Hash(pointer.ReceiptJson) != pointer.ReceiptHash) return false;
-        var sessionRow = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexSessionRecord>(Choose(AiKnowledgeIndexActivationSql.SessionHost, AiKnowledgeIndexActivationSql.SessionTenant), p, ct), bounded).ConfigureAwait(false);
+        var sessionRow = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexSessionRecord>(Choose(AiKnowledgeIndexActivationSql.SessionHost, AiKnowledgeIndexActivationSql.SessionTenant), p, ct), bounded).ConfigureAwait(false);
         if (sessionRow is null || sessionRow.Id == Guid.Empty || sessionRow.IndexTaskId != taskId) return false; var session = Snapshot(sessionRow);
-        if (expected is null && !await Authorized(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
-        var metadata = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeVersionRecord>(AiKnowledgeCorrectionActivationSql.MetadataFor(tasks.IsTenant), p, ct), bounded).ConfigureAwait(false);
+        if (expected is null && !await AuthorizedAsync(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
+        var metadata = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeVersionRecord>(AiKnowledgeCorrectionActivationSql.MetadataFor(tasks.IsTenant), p, ct), bounded).ConfigureAwait(false);
         if (metadata is null || metadata.Id != binding.VersionId || metadata.DocumentId != binding.DocumentId || metadata.FileId == Guid.Empty
             || metadata.SizeBytes is <= 0 or > int.MaxValue || metadata.ContentHash is not { Length: 64 } || !metadata.ContentHash.All(char.IsAsciiHexDigit)
             || AiKnowledgeDocumentFormats.Format(metadata.ContentType) is not { } format
@@ -100,8 +100,8 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
             || expected is not null && (metadata.FileId != expected.FileId || metadata.ContentHash != expected.ContentHash
                 || metadata.SizeBytes != expected.SizeBytes || metadata.ContentType != expected.ContentType || metadata.ParsingPolicyKey != expected.ParsingPolicyKey)
             || !await files.FileReadyAsync(metadata, session, bounded).ConfigureAwait(false)
-            || expected is null && !await Authorized(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
-        var row = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionActivationSql.ManifestFor(database.Value.Provider, tasks.IsTenant), p, ct), bounded).ConfigureAwait(false);
+            || expected is null && !await AuthorizedAsync(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
+        var row = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionActivationSql.ManifestFor(database.Value.Provider, tasks.IsTenant), p, ct), bounded).ConfigureAwait(false);
         if (row is null || row.Id != taskId || row.FormatKey != AiKnowledgeCorrectionManifestCodec.FormatKey || row.PayloadHash != pointer.ManifestHash
             || row.Payload is not { Length: >= 8 and <= AiKnowledgeCorrectionManifestCodec.MaxPayloadBytes }) return false;
         var owned = row.Payload.ToArray(); AiKnowledgeCorrectionIndexPlan plan;
@@ -134,11 +134,11 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
             if (source is null || source.FileId != metadata.FileId) return false;
             var current = await query.QuerySingleOrDefaultAsync<AiKnowledgeIndexActivationRecord>(Choose(AiKnowledgeIndexActivationSql.PointerHost, AiKnowledgeIndexActivationSql.PointerTenant), p, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            return current == pointer && (expected is null || await Visible(expected, readParameters!, ct).ConfigureAwait(false));
+            return current == pointer && (expected is null || await VisibleAsync(expected, readParameters!, ct).ConfigureAwait(false));
         }, bounded).ConfigureAwait(false);
         // Files 元数据与原写入会话在线状态无关；读者授权由外层重验，仍需复核当前文件就绪性。
         if (!valid || !await files.FileReadyAsync(metadata, session, bounded).ConfigureAwait(false)
-            || expected is null && !await Authorized(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
+            || expected is null && !await AuthorizedAsync(binding, taskId, leaseToken, session, bounded).ConfigureAwait(false)) return false;
         // 最后外部等待后再锁读同一 AI 权威和全部实际摘要，不能返回等待前的成功缓存。
         var finalProof = await proofTransactions.ExecuteAsync(async ct =>
         {
@@ -147,7 +147,7 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
             var current = await query.QuerySingleOrDefaultAsync<AiKnowledgeIndexActivationRecord>(Choose(AiKnowledgeIndexActivationSql.PointerHost, AiKnowledgeIndexActivationSql.PointerTenant), p, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             return source is not null && source.FileId == metadata.FileId && current == pointer
-                && (expected is null || await Visible(expected, readParameters!, ct).ConfigureAwait(false));
+                && (expected is null || await VisibleAsync(expected, readParameters!, ct).ConfigureAwait(false));
         }, bounded).ConfigureAwait(false);
         Check(bounded); return finalProof;
     }
@@ -165,7 +165,7 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         }, token).ConfigureAwait(false);
     }
 
-    private async Task<bool> Visible(AiKnowledgeIndexStatusRecord expected, Dictionary<string, object?> readParameters, CancellationToken token)
+    private async Task<bool> VisibleAsync(AiKnowledgeIndexStatusRecord expected, Dictionary<string, object?> readParameters, CancellationToken token)
     {
         var p = new Dictionary<string, object?>(readParameters, StringComparer.Ordinal) { ["KnowledgeBaseId"] = expected.KnowledgeBaseId,
             ["DocumentId"] = expected.DocumentId, ["VersionId"] = expected.VersionId, ["TaskId"] = expected.TaskId, ["PublicationId"] = expected.PublicationId };
@@ -177,11 +177,11 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
     internal async Task<IReadOnlyList<AiKnowledgeAnswerReference>> MatchReferencesAsync(AiKnowledgeIndexStatusRecord source,
         Dictionary<string, object?> parameters, IReadOnlyList<AiKnowledgeAnswerReference> references, CancellationToken token)
     {
-        Check(token); if (references.Count == 0) return []; if (references.Count > 512 || !await Visible(source, parameters, token).ConfigureAwait(false)) return [];
+        Check(token); if (references.Count == 0) return []; if (references.Count > 512 || !await VisibleAsync(source, parameters, token).ConfigureAwait(false)) return [];
         var binding = new AiKnowledgeIndexTaskBinding(source.KnowledgeBaseId, source.DocumentId, source.VersionId, source.DocumentVersion, source.KnowledgeBaseVersion, source.OwnerUserId);
         if (source.TaskId is not { } task || source.ActiveLeaseToken is not { } completion || source.CorrectionRevisionId is null) return [];
         var p = tasks.HeldParameters(binding, task, completion, token);
-        var row = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionActivationSql.ManifestFor(database.Value.Provider, tasks.IsTenant), p, ct), token).ConfigureAwait(false);
+        var row = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionActivationSql.ManifestFor(database.Value.Provider, tasks.IsTenant), p, ct), token).ConfigureAwait(false);
         if (row is null || row.Id != task || row.FormatKey != AiKnowledgeCorrectionManifestCodec.FormatKey || row.PayloadHash != source.ActiveManifestHash
             || row.Payload is not { Length: >= 8 and <= AiKnowledgeCorrectionManifestCodec.MaxPayloadBytes }
             || Convert.ToHexString(SHA256.HashData(row.Payload)) != source.ActiveManifestHash || source.SizeBytes is <= 0 or > int.MaxValue
@@ -201,7 +201,7 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
                 projected.Add(reference.Sequence, expected = AiKnowledgeCorrectionCitations.Create(plan, plan.Chunks[reference.Sequence], token));
             if (actual.RevisionId == expected.RevisionId && actual.TextLength == expected.TextLength && actual.Spans.SequenceEqual(expected.Spans)) accepted.Add(reference);
         }
-        Check(token); return await Visible(source, parameters, token).ConfigureAwait(false) ? accepted.AsReadOnly() : [];
+        Check(token); return await VisibleAsync(source, parameters, token).ConfigureAwait(false) ? accepted.AsReadOnly() : [];
     }
 
     private async Task<AiKnowledgeIndexDispatchRecord?> LockedAsync(AiKnowledgeIndexTaskBinding binding, Dictionary<string, object?> p,
@@ -269,13 +269,13 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         && rows.Select((r, i) => r.Id != Guid.Empty && r.BatchOrdinal == i && r.InputCount == plan.Batches[i].Chunks.Count
             && Digest(r.RequestHash) && Digest(r.PayloadHash) && r.ProviderKey == plan.Model.ProviderKey && r.ModelId == plan.Model.ModelId
             && r.Dimensions == AiKnowledgeCorrectionVectorCodec.Dimensions(plan) && r.DistanceKey == "cosine" && r.FormatKey == AiKnowledgeCorrectionVectorCodec.FormatKey).All(x => x);
-    private async Task<bool> Authorized(AiKnowledgeIndexTaskBinding binding, Guid taskId, Guid leaseToken, SessionBindingSnapshot session, CancellationToken token)
+    private async Task<bool> AuthorizedAsync(AiKnowledgeIndexTaskBinding binding, Guid taskId, Guid leaseToken, SessionBindingSnapshot session, CancellationToken token)
     {
         if (session.UserId != binding.OwnerUserId || session.TenantId != tenant.Id || session.SessionId == Guid.Empty || session.SessionKind is not (SessionBindingKinds.Refresh or SessionBindingKinds.OidcApplication)) return false;
-        var row = await Read(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexSessionRecord>(Choose(AiKnowledgeIndexActivationSql.SessionHost, AiKnowledgeIndexActivationSql.SessionTenant), tasks.HeldParameters(binding, taskId, leaseToken, ct), ct), token).ConfigureAwait(false);
+        var row = await ReadAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexSessionRecord>(Choose(AiKnowledgeIndexActivationSql.SessionHost, AiKnowledgeIndexActivationSql.SessionTenant), tasks.HeldParameters(binding, taskId, leaseToken, ct), ct), token).ConfigureAwait(false);
         if (row is null || row.Generation < 0 || Snapshot(row) != session) return false;
         string[] required = row.Generation > 0 ? [.. Permissions, AiKnowledgeDocumentPermissions.IndexRead, AiKnowledgeDocumentPermissions.IndexRebuild] : Permissions;
-        var actor = await Read(ct => authorization.AuthorizeAllAsync(session, required, ct), token).ConfigureAwait(false);
+        var actor = await ReadAsync(ct => authorization.AuthorizeAllAsync(session, required, ct), token).ConfigureAwait(false);
         return actor?.UserId == session.UserId && actor.TenantId == session.TenantId && actor.SessionId == session.SessionId;
     }
     private bool Live(AiKnowledgeIndexDispatchRecord source) => source.LeaseExpiresAtUtc > clock.UtcNow && (source.GrantExpiresAtUtc is null || source.GrantExpiresAtUtc > clock.UtcNow);
@@ -288,7 +288,7 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
     private SqlStatement BatchStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? Choose(AiKnowledgeIndexActivationSql.BatchesMySqlHost, AiKnowledgeIndexActivationSql.BatchesMySqlTenant) : Choose(AiKnowledgeIndexActivationSql.BatchesSqlServerHost, AiKnowledgeIndexActivationSql.BatchesSqlServerTenant);
     private SqlStatement ReceiptStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? Choose(AiKnowledgeIndexDocumentActivationSql.ReceiptsMySqlHost, AiKnowledgeIndexDocumentActivationSql.ReceiptsMySqlTenant) : Choose(AiKnowledgeIndexDocumentActivationSql.ReceiptsSqlServerHost, AiKnowledgeIndexDocumentActivationSql.ReceiptsSqlServerTenant);
     private SqlStatement PayloadStatement => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? Choose(AiKnowledgeIndexDocumentActivationSql.PayloadMySqlHost, AiKnowledgeIndexDocumentActivationSql.PayloadMySqlTenant) : Choose(AiKnowledgeIndexDocumentActivationSql.PayloadSqlServerHost, AiKnowledgeIndexDocumentActivationSql.PayloadSqlServerTenant);
-    private async Task<T> Read<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
+    private async Task<T> ReadAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
     { Check(token); var result = await AiKnowledgeIndexPdfAuthorityBoundary.RunAsync(action, token).ConfigureAwait(false); Check(token); return result; }
     private void Check(CancellationToken token) { token.ThrowIfCancellationRequested(); if (transactions.HasTransaction) throw new InvalidOperationException("Correction activation cannot join an ambient transaction."); }
     private static CancellationTokenSource Deadline(CancellationToken token) { var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(25)); return deadline; }

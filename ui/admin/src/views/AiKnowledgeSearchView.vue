@@ -50,7 +50,7 @@ function citation(hit: AiKnowledgeSearchResult['hits'][number]): Omit<AiKnowledg
     offset: hit.offset, length: hit.length, sourceLocation: hit.sourceLocation, docxLocation: hit.docxLocation, correction: hit.correction, faqSource: knowledgeFaqCitation(hit.source, metadata.value?.embeddingModelConfigId, metadata.value?.embeddingModelVersion) };
 }
 const faqOpen=ref(false);const faqSelection=ref<AiKnowledgeFaqDocumentSelection>();
-const canFaq=computed(()=>!session.switching&&session.can('ai.knowledge_faqs.read')&&session.can('ai.knowledge_faqs.write')&&!!result.value);
+const canFaq=computed(()=>!session.switching&&session.can('ai.knowledge_faqs.read')&&session.can('ai.knowledge_faqs.create')&&!!result.value);
 function openFaq(){if(!canFaq.value||!result.value||!metadata.value?.embeddingModelConfigId||!metadata.value.embeddingModelVersion)return;
   faqSelection.value={embeddingModelConfigId:metadata.value.embeddingModelConfigId,embeddingModelVersion:metadata.value.embeddingModelVersion,sources:result.value.sources.map(s=>({...s}))};faqOpen.value=true;}
 function clearResult() { ++searchEpoch; searchAbort?.abort(); busy.value = false; result.value = undefined; changed.value = false; failed.value = false; sourceOpen.value = false; preview.value = undefined; contextOpen.value = false; contextTarget.value = undefined; relationsOpen.value = false; relationsTarget.value = undefined; refineOpen.value = false; refineTarget.value = undefined; answerOpen.value = false; answerTarget.value = undefined; compareOpen.value = false; compareTarget.value = undefined; faqOpen.value=false;faqSelection.value=undefined; }

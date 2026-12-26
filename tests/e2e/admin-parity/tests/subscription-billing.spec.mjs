@@ -6,7 +6,7 @@ const id = n => `019bc2b1-2a40-7cc3-8992-${String(n).padStart(12, '0')}`;
 const tenantId = id(1), packageId = id(2), merchantId = id(3), subscriptionId = id(4), orderId = id(5);
 const permissions = ['identity.navigation.read', 'tenancy.tenants.read', 'tenancy.tenant_packages.read', 'tenancy.tenant_packages.update',
   'tenancy.tenant_entitlements.read', 'tenancy.tenant_entitlements.manage_bindings', 'tenancy.tenant_subscriptions.read',
-  'tenancy.tenant_subscriptions.manage', 'payments.orders.read', 'payments.orders.create', 'payments.orders.reconcile'];
+  'tenancy.tenant_subscriptions.purchase', 'tenancy.tenant_subscriptions.checkout', 'tenancy.tenant_subscriptions.fulfillment_retry', 'payments.orders.read', 'payments.orders.create', 'payments.orders.reconcile'];
 const pkg = { id: packageId, code: 'billing-plan', name: '付费套餐', description: null, isActive: true, version: 1, assignedTenantCount: 1 };
 const offer = { packageId, paymentTenantId: tenantId, merchantConfigId: merchantId, amountMinor: '12500', currency: 'CNY',
   seatLimit: '20', storageLimit: '100000', durationDays: 30, entitlementIds: [id(6)], isActive: true, version: 1 };
@@ -219,7 +219,7 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
 for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
   test(`只读履约等待生效与服务器读取时间 ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    const readOnly = permissions.filter(code => !['payments.orders.create', 'payments.orders.reconcile', 'tenancy.tenant_subscriptions.manage'].includes(code));
+    const readOnly = permissions.filter(code => !['payments.orders.create', 'payments.orders.reconcile', 'tenancy.tenant_subscriptions.purchase', 'tenancy.tenant_subscriptions.checkout', 'tenancy.tenant_subscriptions.fulfillment_retry'].includes(code));
     await setup(page, readOnly, locale);
     await page.route('**/api/v1/payments/orders?*', r => json(r, { items: [{ id: orderId, tenantId, merchantConfigId: merchantId,
       channelKey: 'wechat_native', outTradeNo: 'original', tradeStateKey: 'succeeded', amountMinor: '12500', currency: 'CNY',

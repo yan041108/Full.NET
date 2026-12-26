@@ -18,7 +18,7 @@ const scheduled = computed(() => props.renewal || props.changePackage);
 const targetPackages = computed(() => props.changePackage ? props.packages.filter(pkg => pkg.isActive && pkg.id.toLowerCase() !== props.source?.packageId.toLowerCase()) : props.packages);
 const open = ref(false); const loading = ref(false); const failure = ref(''); const attempted = ref(false);
 const allowed = computed(() => !props.disabled && !(props.renewal && props.changePackage) && session.state === 'authenticated'
-  && session.can('tenancy.tenant_packages.read') && session.can('tenancy.tenant_subscriptions.manage')
+  && session.can('tenancy.tenant_packages.read') && session.can('tenancy.tenant_subscriptions.purchase')
   && (!scheduled.value || (!!props.source && session.can('tenancy.tenant_subscriptions.read')))
   // 原请求可能已被接受；目录退出销售不应阻止按原身份核对，而新提案仍要求活动目标。
   && (attempted.value || (props.changePackage ? targetPackages.value.length > 0
@@ -83,7 +83,7 @@ async function create() {
   if (!frozen && (!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(form.effectiveFromUtc) || !Number.isFinite(Date.parse(form.effectiveFromUtc)))) {
     failure.value = text('validation'); return;
   }
-  const operation = scope.begin('tenancy.tenant_subscriptions.manage'); if (!operation) return;
+  const operation = scope.begin('tenancy.tenant_subscriptions.purchase'); if (!operation) return;
   const tenantId = props.tenantId; const offer = quote.value;
   frozen ??= Object.freeze({ ...form, offerVersion: offer.version,
     ...(scheduled.value ? { renewalOfSubscriptionId: props.source!.subscriptionId, renewalSourceVersion: renewalSourceVersion.value! } : {}) });

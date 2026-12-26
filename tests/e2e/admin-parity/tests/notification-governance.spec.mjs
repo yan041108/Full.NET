@@ -45,7 +45,7 @@ for (const width of [1440, 390]) {
         row.version++;
         row.maxCount = 11;
         return route.fulfill({ status: 409, contentType: 'application/problem+json',
-          body: JSON.stringify({ status: 409, title: '配额已变更', code: 'notifications.quota_policy_concurrency_conflict' }) });
+          body: JSON.stringify({ status: 409, title: '配额已变更', code: 'notifications.quota_policy.concurrency_conflict' }) });
       }
       row.version++;
       row.maxCount = req.postDataJSON().maxCount;

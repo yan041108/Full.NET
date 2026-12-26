@@ -10,7 +10,7 @@ async function setup(page, { readOnly = false, active = true, rows = [], locale 
   await mockAuthenticatedRefresh(page, route => json(route, { accessToken: 'fixture', tokenType: 'Bearer', expiresAtUtc: '2099-01-01T00:00:00Z' }));
   await page.route('**/api/v1/me', route => json(route, { id: id(9), username: 'operator', displayName: 'Operator', actorScope: 'host', scope: 'host',
     isSuperAdministrator: false, tenantId: null, permissions: ['identity.navigation.read', 'tenancy.tenants.read', 'tenancy.tenant_packages.read', 'tenancy.tenant_subscriptions.read',
-      ...(readOnly ? [] : ['tenancy.tenant_subscriptions.manage'])], sessionId: id(10), preferredLocale: locale, profileVersion: 1, passwordChangeRequired: false }));
+      ...(readOnly ? [] : ['tenancy.tenant_subscriptions.create', 'tenancy.tenant_subscriptions.cancel', 'tenancy.tenant_subscriptions.purchase', 'tenancy.tenant_subscriptions.checkout'])], sessionId: id(10), preferredLocale: locale, profileVersion: 1, passwordChangeRequired: false }));
   await page.route('**/api/v1/navigation', route => json(route, [{ id: 'tenants', parentId: null, routeName: 'tenant-management', path: '/tenants', componentKey: 'tenants',
     title: '租户管理', caption: '', icon: 'setting', order: 1, requiredPermission: 'tenancy.tenants.read', children: [] }]));
   await page.route('**/api/v1/tenancy/available', route => json(route, []));

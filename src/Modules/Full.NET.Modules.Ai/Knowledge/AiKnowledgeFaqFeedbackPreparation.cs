@@ -18,7 +18,7 @@ internal sealed class AiKnowledgeFaqFeedbackPreparation(IQueryExecutor query, ID
     IOptions<DatabaseOptions> database, AiKnowledgeReadAccess access, AiKnowledgePermissionGuard permissions,
     AiKnowledgeAnswerHistoryGuard history, AiKnowledgeFaqPublishedSourceReader faqs, AiKnowledgeFaqDraftSourceGuard guard, AiDataProcessingPolicy processing)
 {
-    private static readonly string[] WriteRequired = [AiKnowledgePermissions.Read, AiKnowledgeFaqPermissions.Read, AiKnowledgeFaqPermissions.Write, AiKnowledgeFaqPermissions.Feedback,
+    private static readonly string[] WriteRequired = [AiKnowledgePermissions.Read, AiKnowledgeFaqPermissions.Read, AiKnowledgeFaqPermissions.Feedback,
         AiKnowledgeDocumentPermissions.Read, AiKnowledgeDocumentPermissions.SourceRead, AiKnowledgeDocumentPermissions.IndexRead];
     private static readonly string[] Required = [.. WriteRequired, AiKnowledgeAnswerFeedbackReviewPermissions.Read, AiChatPermissions.Read];
 

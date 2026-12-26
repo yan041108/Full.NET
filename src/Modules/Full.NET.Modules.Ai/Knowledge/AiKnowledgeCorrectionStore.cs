@@ -99,7 +99,7 @@ internal sealed class AiKnowledgeCorrectionStore(IQueryExecutor query, ICommandE
         }
         return await transaction.ExecuteResultAsync(async ct =>
         {
-            if (!await Lock(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict<AiKnowledgeCorrectionSourceRecord>();
+            if (!await LockAsync(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict<AiKnowledgeCorrectionSourceRecord>();
             p["LeaseNow"] = Now();
             if (preparation is not null && await query.QuerySingleOrDefaultAsync<int>(scoped ? AiKnowledgeCorrectionPreparationSql.HeldTenant : AiKnowledgeCorrectionPreparationSql.HeldHost, p, ct).ConfigureAwait(false) != 1)
                 return Conflict<AiKnowledgeCorrectionSourceRecord>();
@@ -146,7 +146,7 @@ internal sealed class AiKnowledgeCorrectionStore(IQueryExecutor query, ICommandE
                 document.Source.SizeBytes, document.Source.Policy, token) is null) return Conflict<AiKnowledgeCorrectionRevisionRecord>();
         return await transaction.ExecuteResultAsync(async ct =>
         {
-            if (!await Lock(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict<AiKnowledgeCorrectionRevisionRecord>();
+            if (!await LockAsync(binding, p, scoped, tenantId, ct).ConfigureAwait(false)) return Conflict<AiKnowledgeCorrectionRevisionRecord>();
             var existing = await query.QuerySingleOrDefaultAsync<AiKnowledgeCorrectionRevisionRecord>(AiKnowledgeCorrectionSql.RevisionFor(database.Value.Provider, scoped, true), p, ct).ConfigureAwait(false);
             if (existing is not null) return existing.RequestHash == requestHash && existing.ActorUserId == binding.OwnerUserId
                 ? Result<AiKnowledgeCorrectionRevisionRecord>.Success(existing) : Conflict<AiKnowledgeCorrectionRevisionRecord>();
@@ -165,7 +165,7 @@ internal sealed class AiKnowledgeCorrectionStore(IQueryExecutor query, ICommandE
         }, token).ConfigureAwait(false);
     }
 
-    private async Task<bool> Lock(Binding binding, Dictionary<string, object?> p, bool scoped, Guid? tenantId, CancellationToken token) =>
+    private async Task<bool> LockAsync(Binding binding, Dictionary<string, object?> p, bool scoped, Guid? tenantId, CancellationToken token) =>
         Same(scoped, tenantId) && await query.QuerySingleOrDefaultAsync<Guid>(AiKnowledgePublicationSql.LockFor(database.Value.Provider, scoped), p, token).ConfigureAwait(false) == binding.DocumentId
             && Same(scoped, tenantId);
     private bool Same(bool scoped, Guid? tenantId) => Scoped == scoped && tenant.Id == tenantId && (scoped ? tenant.IsAvailable : tenant.IsHost);

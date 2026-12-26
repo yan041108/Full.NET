@@ -23,7 +23,7 @@ export function resolveLoginProblemMessageKey(
     case 'identity.session_context_conflict':
     case 'identity.invalid_refresh_token':
     case 'identity.refresh_token_reuse_detected':
-    case 'identity.browser_session_unavailable':
+    case 'identity.browser.session_unavailable':
       return 'auth.loginSessionUnavailable';
     case 'client.network_unavailable':
       return 'auth.loginNetworkUnavailable';

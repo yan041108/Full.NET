@@ -20,7 +20,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 async function panel(options: { readOnly?: boolean; active?: boolean } = {}) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia); session.state = 'authenticated';
   session.currentUser = { id: id(9), username: 'operator', displayName: 'Operator', tenantId: null, actorScope: 'host', scope: 'host', isSuperAdministrator: false,
-    passwordChangeRequired: false, sessionId: id(10), permissions: ['tenancy.tenant_subscriptions.read', ...(options.readOnly ? [] : ['tenancy.tenant_subscriptions.manage'])], preferredLocale: 'zh-CN', profileVersion: 1 };
+    passwordChangeRequired: false, sessionId: id(10), permissions: ['tenancy.tenant_subscriptions.read', ...(options.readOnly ? [] : ['tenancy.tenant_subscriptions.create', 'tenancy.tenant_subscriptions.cancel', 'tenancy.tenant_subscriptions.purchase', 'tenancy.tenant_subscriptions.checkout'])], preferredLocale: 'zh-CN', profileVersion: 1 };
   const wrapper = mount(TenantSubscriptionsDialog, { props: { open: true, tenant: { ...tenant, isActive: options.active ?? true }, packages: [pkg, second] },
     global: { plugins: [pinia], stubs: { ArtFormDialog: dialog, PaidSubscriptionPurchase: true, SubscriptionCheckoutAction: true } } });
   await flushPromises(); return { wrapper, session };

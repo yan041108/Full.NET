@@ -114,7 +114,7 @@ public sealed partial class SubscriptionBillingRecoveryTests
         reader.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(
             ["identity.navigation.read", TenancyTenantSubscriptionPermissions.Read, PaymentOrderPermissions.Read, PaymentRefundPermissions.Read]));
         subscriptionOperator.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(
-            [TenancyTenantSubscriptionPermissions.Read, TenancyTenantSubscriptionPermissions.Manage, PaymentOrderPermissions.Read, PaymentOrderPermissions.Create]));
+            [TenancyTenantSubscriptionPermissions.Read, TenancyTenantSubscriptionPermissions.Purchase, TenancyTenantSubscriptionPermissions.Checkout, TenancyTenantSubscriptionPermissions.Cancel, PaymentOrderPermissions.Read, PaymentOrderPermissions.Create]));
         reconciler.DefaultRequestHeaders.Authorization = new("Bearer", await factory.CreateHostAccessTokenAsync(
             [PaymentOrderPermissions.Read, PaymentOrderPermissions.Reconcile, PaymentRefundPermissions.Read]));
 

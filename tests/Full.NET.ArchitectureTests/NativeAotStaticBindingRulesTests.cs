@@ -910,7 +910,7 @@ public sealed class NativeAotStaticBindingRulesTests
             ExtractSelectProjection(platformSqlSource, "ListAbandonedQuotaReservationsMySql"),
             "QuotaReservation 孤儿预留 MySQL 投影顺序必须与物化器一致。");
         Assert.AreEqual(
-            "DimensionKey, StateKey, COUNT(*) AS ReservationCount",
+            "DimensionKey, StateKey, CAST(COUNT(*) AS SIGNED) AS ReservationCount",
             ExtractSelectProjection(platformSqlSource, "CountQuotaOutstandingByScope"),
             "QuotaOutstanding 聚合投影顺序必须与物化器一致。");
     }

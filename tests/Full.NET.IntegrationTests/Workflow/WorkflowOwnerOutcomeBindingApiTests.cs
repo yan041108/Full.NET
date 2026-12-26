@@ -58,7 +58,7 @@ public sealed class WorkflowOwnerOutcomeBindingApiTests
         foreach (var businessType in new[] { DataApprovalWorkflowBusinessTypes.SerialRuleUpdate, " " + DataApprovalWorkflowBusinessTypes.SerialRuleDisable + " ", "demo.enterprise_request" }) {
             var denied = await PostAsync(client, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType,
                 businessId = ruleId.ToString("D"), initialValues = new { }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Forbidden);
-            Assert.AreEqual("workflow.business_owner_required", denied.GetProperty("code").GetString());
+            Assert.AreEqual("workflow.business.owner_required", denied.GetProperty("code").GetString());
         }
         var snapshot = JsonSerializer.Serialize(new UpdateSerialNumberRuleRequest("Approved", null, SerialNumberRuleScope.Host, SerialNumberResetInterval.Never,
             "OWN-{sequence:4}", 1, 9999, 0, true, rule.GetProperty("version").GetInt64()), new JsonSerializerOptions(JsonSerializerDefaults.Web));

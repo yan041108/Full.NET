@@ -14,7 +14,7 @@ namespace Full.NET.IntegrationTests.Ai;
 public sealed class AiKnowledgeFaqTransferAuthorizationApiTests
 {
     [TestMethod] [DataRow(DatabaseProvider.SqlServer)] [DataRow(DatabaseProvider.MySql)]
-    public Task Faq_transfer_requires_each_operation_and_import_write_permission(DatabaseProvider provider)=>FaqTransferAuthorizationAssertions.VerifyAsync(provider,false);
+    public Task Faq_transfer_requires_each_operation_permission(DatabaseProvider provider)=>FaqTransferAuthorizationAssertions.VerifyAsync(provider,false);
 }
 
 /// <summary>四类授权组合实际请求生产 Native Endpoint，不以客户端隐藏替代权限。</summary>
@@ -43,16 +43,17 @@ internal static class FaqTransferAuthorizationAssertions
         await using var api=artifact is null?null:await NativeApiProcessHost.StartAsync(artifact,provider,connection,settings,NativeAotTestTimeouts.ProcessStartup);
         using var client=api?.CreateClient()??factory.CreateClientForHost("localhost");
         var source=Guid.CreateVersion7();var faq=Guid.CreateVersion7();var content=new AiKnowledgeFaqContent("只验证权限",[],"权限场景正文","制度",null,null);
-        var package=new AiKnowledgeFaqTransferPackage("faq-transfer-v1",[new(faq,source,Guid.CreateVersion7(),1,"independent","独立依据",new('A',64),new('B',64),content,[])]);
-        foreach(var mode in new[]{"write_only","export_only","import_without_write","import_with_write"})
+        // 授权探测必须使用当前传输格式，否则已授权请求会先被包校验拦成 input_invalid，无法证明缺失知识库返回 404。
+        var package=new AiKnowledgeFaqTransferPackage("faq-transfer-v4",[new(faq,source,Guid.CreateVersion7(),1,"independent","独立依据",new('A',64),new('B',64),content,[])]);
+        foreach(var mode in new[]{"create_only","export_only","import_only"})
         {
-            string[] operation=mode switch{"write_only"=>[AiKnowledgeFaqPermissions.Write],"export_only"=>[AiKnowledgeFaqPermissions.Export],"import_without_write"=>[AiKnowledgeFaqPermissions.Import],_=>[AiKnowledgeFaqPermissions.Import,AiKnowledgeFaqPermissions.Write]};
+            string[] operation=mode switch{"create_only"=>[AiKnowledgeFaqPermissions.Create],"export_only"=>[AiKnowledgeFaqPermissions.Export],_=>[AiKnowledgeFaqPermissions.Import]};
             var name="faq-transfer-auth-"+Guid.CreateVersion7().ToString("N");
             await factory.CreateHostIdentityAsync(name,[AiKnowledgePermissions.Read,AiKnowledgeFaqPermissions.Read,..operation],password:FullNetApiFactory.TestPassword);
             var token=await IntegrationTestAuthHelper.LoginAsHostUserAsync(client,name);var root=$"/api/v1/ai/knowledge-bases/{source}/faq-transfer";
             await Check(root+"/export",new ExportAiKnowledgeFaqs([faq]),mode=="export_only");
-            await Check(root+"/preview",new PreviewAiKnowledgeFaqImport(package),mode=="import_with_write");
-            await Check(root+"/import",new ImportAiKnowledgeFaqs(package,new('C',64),[Guid.CreateVersion7()]),mode=="import_with_write",invalidDigest:true);
+            await Check(root+"/preview",new PreviewAiKnowledgeFaqImport(package),mode=="import_only");
+            await Check(root+"/import",new ImportAiKnowledgeFaqs(package,new('C',64),[Guid.CreateVersion7()]),mode=="import_only",invalidDigest:true);
             async Task Check(string path,object body,bool allowed,bool invalidDigest=false)
             {
                 using var request=new HttpRequestMessage(HttpMethod.Post,path){Content=JsonContent.Create(body)};request.Headers.Authorization=new("Bearer",token);

@@ -18,12 +18,12 @@ internal sealed class AiKnowledgeQualityService(IQueryExecutor query,IDataTransa
     {
         var range=Range(from,to);if(range is null||knowledge==Guid.Empty)return Fail<AiKnowledgeFinanceReport>(ErrorType.Validation);
         var scope=tenant.Id;var scoped=AiKnowledgeScope.IsTenant(tenant);var required=new[]{AiKnowledgeFinancePermissions.Read};
-        var original=await Authorize(actor,required,token).ConfigureAwait(false);if(original is null)return Fail<AiKnowledgeFinanceReport>(ErrorType.Forbidden);
+        var original=await AuthorizeAsync(actor,required,token).ConfigureAwait(false);if(original is null)return Fail<AiKnowledgeFinanceReport>(ErrorType.Forbidden);
         var p=new Dictionary<string,object?>{["ScopeKey"]=scope?.ToString("N")??"host",["ScopeTenantId"]=scope,["KnowledgeBaseId"]=knowledge,
             ["FromUtc"]=range.Value.Start,["ToUtc"]=range.Value.End,["FromMonth"]=range.Value.Start.ToString("yyyy-MM",CultureInfo.InvariantCulture),["ToMonth"]=range.Value.End.ToString("yyyy-MM",CultureInfo.InvariantCulture)};
         var rows=await query.QueryAsync<AiKnowledgeFinanceRow>(AiKnowledgeFinanceSql.ReadFor(database.Value.Provider),p,token).ConfigureAwait(false);
         Outside();if(scope!=tenant.Id||scoped!=AiKnowledgeScope.IsTenant(tenant))return Fail<AiKnowledgeFinanceReport>(ErrorType.Forbidden);
-        var current=await Authorize(actor,required,token).ConfigureAwait(false);
+        var current=await AuthorizeAsync(actor,required,token).ConfigureAwait(false);
         if(current!=original||scope!=tenant.Id||scoped!=AiKnowledgeScope.IsTenant(tenant))return Fail<AiKnowledgeFinanceReport>(ErrorType.Forbidden);
         // 查询等待后的权限必须重新取得；授权等待后的账本也重新读取，不交付旧快照。
         rows=await query.QueryAsync<AiKnowledgeFinanceRow>(AiKnowledgeFinanceSql.ReadFor(database.Value.Provider),p,token).ConfigureAwait(false);
@@ -39,11 +39,11 @@ internal sealed class AiKnowledgeQualityService(IQueryExecutor query,IDataTransa
         var range=Range(from,to);if(range is null||knowledge==Guid.Empty)return Fail<AiKnowledgeQualityObservation>(ErrorType.Validation);
         var scope=tenant.Id;var scoped=AiKnowledgeScope.IsTenant(tenant);
         string[] required=[AiKnowledgeOperationsPermissions.Read,AiKnowledgePermissions.Read,AiKnowledgeAnswerFeedbackReviewPermissions.Read];
-        var original=await Authorize(actor,required,token).ConfigureAwait(false);if(original is null)return Fail<AiKnowledgeQualityObservation>(ErrorType.Forbidden);
+        var original=await AuthorizeAsync(actor,required,token).ConfigureAwait(false);if(original is null)return Fail<AiKnowledgeQualityObservation>(ErrorType.Forbidden);
         var p=new Dictionary<string,object?>{["KnowledgeBaseId"]=knowledge,["Actor"]=actor,["FromUtc"]=range.Value.Start,["ToUtc"]=range.Value.End};
         var row=await query.QuerySingleOrDefaultAsync<AiKnowledgeQualityObservationRow>(AiKnowledgeObservationSql.ReadFor(database.Value.Provider,scoped),p,token).ConfigureAwait(false);
         Outside();if(row is null||scope!=tenant.Id||scoped!=AiKnowledgeScope.IsTenant(tenant))return Fail<AiKnowledgeQualityObservation>(ErrorType.NotFound);
-        var current=await Authorize(actor,required,token).ConfigureAwait(false);
+        var current=await AuthorizeAsync(actor,required,token).ConfigureAwait(false);
         if(current!=original||scope!=tenant.Id||scoped!=AiKnowledgeScope.IsTenant(tenant))return Fail<AiKnowledgeQualityObservation>(ErrorType.Forbidden);
         // 最后SQL重新核对所有者、库状态及当前反馈，覆盖等待授权期间的转移和撤回。
         row=await query.QuerySingleOrDefaultAsync<AiKnowledgeQualityObservationRow>(AiKnowledgeObservationSql.ReadFor(database.Value.Provider,scoped),p,token).ConfigureAwait(false);
@@ -52,7 +52,7 @@ internal sealed class AiKnowledgeQualityService(IQueryExecutor query,IDataTransa
         return Result<AiKnowledgeQualityObservation>.Success(new(knowledge,range.Value.Start,range.Value.End,row.RecordedAnswers,row.Refused,row.Measured,
             row.MeanPipelineMs.HasValue?(double)row.MeanPipelineMs.Value:null,row.FirstRecordedAtUtc,row.CurrentNegativeFeedback,"older_answers_not_recorded","paid_knowledge_pipeline_monotonic_v1"));
     }
-    private async Task<Guid?> Authorize(Guid actor,string[] permissions,CancellationToken token)
+    private async Task<Guid?> AuthorizeAsync(Guid actor,string[] permissions,CancellationToken token)
     {Outside();var session=await authorization.AuthorizeAllAsync(permissions,token).ConfigureAwait(false);Outside();return session?.UserId==actor&&session.TenantId==tenant.Id?session.SessionId:null;}
     private (DateTimeOffset Start,DateTimeOffset End)? Range(DateTimeOffset? from,DateTimeOffset? to)
     {Outside();var end=to?.ToUniversalTime()??clock.UtcNow;if(end.UtcTicks<TimeSpan.FromDays(30).Ticks)return null;var start=from?.ToUniversalTime()??end.AddDays(-30);return start<end&&end<=clock.UtcNow&&end-start<=TimeSpan.FromDays(31)?(start,end):null;}

@@ -44,7 +44,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
 
     internal Task<Result<AiKnowledgeEvaluationPreparedFeedback>> PrepareFeedbackAsync(Guid knowledge, Guid actor,
         PrepareAiKnowledgeEvaluationFeedback request, CancellationToken token) =>
-        Run(actor, AiKnowledgeEvaluationPermissions.Feedback, async (context, work) =>
+        RunAsync(actor, AiKnowledgeEvaluationPermissions.Feedback, async (context, work) =>
         {
             var p = await ParametersAsync(knowledge, null, context, work).ConfigureAwait(false); p["Id"] = knowledge;
             var root = await query.QuerySingleOrDefaultAsync<AiKnowledgeBaseRecord>(AiKnowledgeSql.ReadFor(database.Value.Provider, context.Scoped), p, work).ConfigureAwait(false);
@@ -67,7 +67,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
         }, token);
 
     internal Task<Result<AiKnowledgeEvaluationPage>> ListAsync(Guid knowledge, Guid? after, Guid actor, CancellationToken token) =>
-        Run(actor, AiKnowledgeEvaluationPermissions.Read, async (context, work) =>
+        RunAsync(actor, AiKnowledgeEvaluationPermissions.Read, async (context, work) =>
         {
             if (knowledge == Guid.Empty || after == Guid.Empty) return Invalid<AiKnowledgeEvaluationPage>();
             var p = await ParametersAsync(knowledge, null, context, work).ConfigureAwait(false); p["AfterId"] = after;
@@ -103,7 +103,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
         }, token);
 
     internal Task<Result<AiKnowledgeEvaluationWorkspace>> GetAsync(Guid knowledge, Guid set, Guid? revision, Guid actor, CancellationToken token) =>
-        Run(actor, AiKnowledgeEvaluationPermissions.Read, async (context, work) =>
+        RunAsync(actor, AiKnowledgeEvaluationPermissions.Read, async (context, work) =>
         {
             if (revision == Guid.Empty) return Invalid<AiKnowledgeEvaluationWorkspace>();
             var p = await ParametersAsync(knowledge, set, context, work).ConfigureAwait(false); p["RevisionId"] = revision;
@@ -117,7 +117,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
 
     internal Task<Result<AiKnowledgeEvaluationMutation>> SaveAsync(Guid knowledge, Guid? set, Guid actor,
         SaveAiKnowledgeEvaluationSet request, CancellationToken token) =>
-        Run(actor, set.HasValue ? AiKnowledgeEvaluationPermissions.Append : AiKnowledgeEvaluationPermissions.Create, async (context, work) =>
+        RunAsync(actor, set.HasValue ? AiKnowledgeEvaluationPermissions.Append : AiKnowledgeEvaluationPermissions.Create, async (context, work) =>
         {
             if (request.RequestKey == Guid.Empty || !request.ConfirmManualRedaction || request.Cases is null
                 || request.Cases.Count is < 1 or > AiKnowledgeEvaluationPolicy.MaximumCases
@@ -173,7 +173,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
 
     internal Task<Result<AiKnowledgeEvaluationMutation>> RestoreAsync(Guid knowledge, Guid set, Guid actor,
         RestoreAiKnowledgeEvaluationSet request, CancellationToken token) =>
-        Run(actor, AiKnowledgeEvaluationPermissions.Restore, async (context, work) =>
+        RunAsync(actor, AiKnowledgeEvaluationPermissions.Restore, async (context, work) =>
         {
             if (request.RequestKey == Guid.Empty || request.RevisionId == Guid.Empty) return Invalid<AiKnowledgeEvaluationMutation>();
             var current = await ReadAsync(knowledge, set, context, work).ConfigureAwait(false);
@@ -191,7 +191,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
 
     internal Task<Result<AiKnowledgeEvaluationMutation>> CopyAsync(Guid knowledge, Guid set, Guid actor,
         CopyAiKnowledgeEvaluationSet request, CancellationToken token) =>
-        Run(actor, AiKnowledgeEvaluationPermissions.Copy, async (context, work) =>
+        RunAsync(actor, AiKnowledgeEvaluationPermissions.Copy, async (context, work) =>
         {
             if (request.RequestKey == Guid.Empty) return Invalid<AiKnowledgeEvaluationMutation>();
             var current = await ReadAsync(knowledge, set, context, work).ConfigureAwait(false);
@@ -209,7 +209,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
 
     internal Task<Result<AiKnowledgeEvaluationMutation>> ReviewAsync(Guid knowledge, Guid set, Guid actor,
         ReviewAiKnowledgeEvaluationSet request, CancellationToken token) =>
-        Run(actor, request.Decision == "withdrawn" ? AiKnowledgeEvaluationPermissions.Withdraw : AiKnowledgeEvaluationPermissions.Approve, async (context, work) =>
+        RunAsync(actor, request.Decision == "withdrawn" ? AiKnowledgeEvaluationPermissions.Withdraw : AiKnowledgeEvaluationPermissions.Approve, async (context, work) =>
         {
             if (request.RequestKey == Guid.Empty || request.Decision is not ("approved" or "withdrawn")) return Invalid<AiKnowledgeEvaluationMutation>();
             var current = await ReadAsync(knowledge, set, context, work).ConfigureAwait(false);
@@ -373,7 +373,7 @@ internal sealed class AiKnowledgeEvaluationService(IQueryExecutor query, IComman
             row.ContentHash, row.SourceHash, source.Sources.Count, row.CreatedAtUtc, row.RestoredFromRevisionId),
             row.ApprovalState ?? "none", row.ApprovalId, row.RevisionId == row.HeadRevisionId && AiKnowledgeEvaluationPolicy.CanApprove(body, source, actor));
     }
-    private async Task<Result<T>> Run<T>(Guid actor, string permission, Func<Context, CancellationToken, Task<Result<T>>> action, CancellationToken token)
+    private async Task<Result<T>> RunAsync<T>(Guid actor, string permission, Func<Context, CancellationToken, Task<Result<T>>> action, CancellationToken token)
     {
         if (transactions.HasTransaction) throw new InvalidOperationException("评估集用例不能加入外部事务。");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(90));

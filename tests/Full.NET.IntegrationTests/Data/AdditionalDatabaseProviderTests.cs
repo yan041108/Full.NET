@@ -50,7 +50,7 @@ public sealed class AdditionalDatabaseProviderTests
         var runner = new DbUpMigrationRunner(Options.Create(options), NullLoggerFactory.Instance);
         // 新增业务脚本时同步验证本库的就绪清单，避免固定数量随迁移增长过期。
         var required = DatabaseSchemaRequirements.Read(provider, new FrameworkManifestMigrationOptions());
-        Assert.IsTrue(required.Any(name => name.EndsWith(".385_RegionsTreeRevision.sql", StringComparison.Ordinal)));
+        Assert.IsTrue(required.Any(name => name.EndsWith(".386_CoarseActionPermissionSplit.sql", StringComparison.Ordinal)));
         Assert.AreEqual(required.Count, (await runner.MigrateAsync(token)).ExecutedScriptCount);
         Assert.AreEqual(0, (await runner.MigrateAsync(token)).ExecutedScriptCount);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

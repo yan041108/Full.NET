@@ -102,7 +102,7 @@ internal sealed class AiKnowledgeCorrectionIndexService(IQueryExecutor query, IC
     private async Task<CurrentPlan?> ReadProvenPlanAsync(AiKnowledgeIndexTaskBinding binding, Guid taskId, Guid leaseToken, CancellationToken token)
     {
         var state = await CurrentAsync(binding, taskId, leaseToken, token).ConfigureAwait(false); if (state is null) return null;
-        var row = await Bound(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionManifestSql.Find(database.Value.Provider, tasks.IsTenant),
+        var row = await BoundAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeIndexTextManifestRecord>(AiKnowledgeCorrectionManifestSql.Find(database.Value.Provider, tasks.IsTenant),
             Parameters(binding, state, ct), ct), token).ConfigureAwait(false);
         if (row is null || row.Id != taskId || row.FormatKey != AiKnowledgeCorrectionManifestCodec.FormatKey
             || row.Payload is not { Length: >= 8 and <= AiKnowledgeCorrectionManifestCodec.MaxPayloadBytes }) return null;
@@ -126,7 +126,7 @@ internal sealed class AiKnowledgeCorrectionIndexService(IQueryExecutor query, IC
     private async Task<AiKnowledgeCorrectionSnapshot?> FrozenAsync(State state, CancellationToken token)
     {
         var v = state.Context.Version;
-        return await Bound(ct => corrections.ReadFrozenAsync(state.Context.Binding, AiKnowledgeIndexCorrectionInput.Identity(state.Source)!,
+        return await BoundAsync(ct => corrections.ReadFrozenAsync(state.Context.Binding, AiKnowledgeIndexCorrectionInput.Identity(state.Source)!,
             AiKnowledgeDocumentFormats.Format(v.ContentType)!.Value, v.ContentHash, checked((int)v.SizeBytes),
             AiKnowledgeDocumentFormats.Policy(v.ContentType, v.ParsingPolicyKey)!, ct), token).ConfigureAwait(false);
     }
@@ -137,26 +137,26 @@ internal sealed class AiKnowledgeCorrectionIndexService(IQueryExecutor query, IC
     private async Task<State?> ReadCurrentStateAsync(AiKnowledgeIndexTaskBinding binding, Guid taskId, Guid leaseToken, CancellationToken token)
     {
         Check(token); _ = tasks.HeldParameters(binding, taskId, leaseToken, token);
-        var source = await Bound(ct => tasks.ReadDispatchAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
+        var source = await BoundAsync(ct => tasks.ReadDispatchAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
         if (source is null || AiKnowledgeIndexCorrectionInput.Identity(source) is null) return null;
-        var session = await Bound(ct => sessions.ReadHeldAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
+        var session = await BoundAsync(ct => sessions.ReadHeldAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
         if (session is null || session.UserId != binding.OwnerUserId || session.TenantId != tenant.Id) return null;
-        var actor = await Bound(ct => authorization.AuthorizeAllAsync(session, Permissions, ct), token).ConfigureAwait(false);
+        var actor = await BoundAsync(ct => authorization.AuthorizeAllAsync(session, Permissions, ct), token).ConfigureAwait(false);
         if (actor?.UserId != session.UserId || actor.TenantId != session.TenantId || actor.SessionId != session.SessionId) return null;
         var context = await AiKnowledgeTelemetry.RunAsync("knowledge_correction_authority",
-            () => Bound(ct => authority.ReadAsync(binding.KnowledgeBaseId, binding.DocumentId, binding.VersionId, session,
+            () => BoundAsync(ct => authority.ReadAsync(binding.KnowledgeBaseId, binding.DocumentId, binding.VersionId, session,
                 AiKnowledgeCorrectionPermissions.Read, ct, binding.DocumentVersion), token), token).ConfigureAwait(false);
         if (context is null) return null;
         var p = new Dictionary<string, object?> { ["Id"] = binding.KnowledgeBaseId, ["OwnerUserId"] = binding.OwnerUserId, ["ModelConfigId"] = source.ModelConfigId };
-        var knowledge = await Bound(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeBaseRecord>(tasks.IsTenant ? AiKnowledgeSql.FindTenant : AiKnowledgeSql.FindHost, p, ct), token).ConfigureAwait(false);
-        var model = await Bound(ct => query.QuerySingleOrDefaultAsync<AiModelConfigRecord>(tasks.IsTenant ? AiModelConfigSql.FindAvailableForTenantChat : AiModelConfigSql.FindAvailableForHostChat, p, ct), token).ConfigureAwait(false);
+        var knowledge = await BoundAsync(ct => query.QuerySingleOrDefaultAsync<AiKnowledgeBaseRecord>(tasks.IsTenant ? AiKnowledgeSql.FindTenant : AiKnowledgeSql.FindHost, p, ct), token).ConfigureAwait(false);
+        var model = await BoundAsync(ct => query.QuerySingleOrDefaultAsync<AiModelConfigRecord>(tasks.IsTenant ? AiModelConfigSql.FindAvailableForTenantChat : AiModelConfigSql.FindAvailableForHostChat, p, ct), token).ConfigureAwait(false);
         if (knowledge is null || model is null || knowledge.Id != binding.KnowledgeBaseId || knowledge.OwnerUserId != binding.OwnerUserId
             || knowledge.Version != binding.KnowledgeBaseVersion || knowledge.TenantId != tenant.Id || model.TenantId == Guid.Empty
             || model.TenantId.HasValue && model.TenantId != tenant.Id || model.Id != source.ModelConfigId || model.Version != source.ModelConfigVersion
             || AiKnowledgeCorrectionModelBinding.Capture(knowledge, model) is not { Valid: true } modelBinding) return null;
-        if (await Bound(ct => sessions.ReadHeldAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false) != session
-            || !await Bound(ct => authority.StillCurrentAsync(context, session, AiKnowledgeCorrectionPermissions.Read, ct), token).ConfigureAwait(false)) return null;
-        var final = await Bound(ct => tasks.ReadDispatchAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
+        if (await BoundAsync(ct => sessions.ReadHeldAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false) != session
+            || !await BoundAsync(ct => authority.StillCurrentAsync(context, session, AiKnowledgeCorrectionPermissions.Read, ct), token).ConfigureAwait(false)) return null;
+        var final = await BoundAsync(ct => tasks.ReadDispatchAsync(binding, taskId, leaseToken, ct), token).ConfigureAwait(false);
         if (final is null || !AiKnowledgeIndexEmbeddingService.SameSource(source, final) || final.DataClassification != modelBinding.DataClassification
             || final.ModelProviderKey != model.ProviderKey || final.ModelId != model.ModelId || final.ModelEndpointBaseUrl != model.EndpointBaseUrl
             || final.ModelOrganizationId != model.OrganizationId) return null;
@@ -174,7 +174,7 @@ internal sealed class AiKnowledgeCorrectionIndexService(IQueryExecutor query, IC
     private static bool Same(State expected, State? current) => current is not null && current.Session == expected.Session
         && current.Context.Binding == expected.Context.Binding && current.ModelBinding == expected.ModelBinding
         && AiKnowledgeIndexEmbeddingService.SameSource(expected.Source, current.Source);
-    private async Task<T> Bound<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
+    private async Task<T> BoundAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
     { Check(token); var value = await AiKnowledgeIndexPdfAuthorityBoundary.RunAsync(action, token).ConfigureAwait(false); Check(token); return value; }
     private void Check(CancellationToken token)
     { token.ThrowIfCancellationRequested(); if (transactions.HasTransaction) throw new InvalidOperationException("Correction indexing requires a transaction-free boundary."); }

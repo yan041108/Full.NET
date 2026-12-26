@@ -28,15 +28,15 @@ internal static class Endpoint
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409)
             .RequireAuthorization(permissions.Append(AiAgentApprovalPermissions.Request).Select(FullNetPermissionPolicies.For).ToArray());
         group.MapGet("", (Guid runId, AiScheduleCompletionService service, ICurrentTenant tenant, IApiResultMapper mapper,
-            HttpContext http, CancellationToken token) => Read(runId, false, service, tenant, mapper, http, token))
+            HttpContext http, CancellationToken token) => ReadAsync(runId, false, service, tenant, mapper, http, token))
             .WithName("aiGetPersonalScheduleCompletionStatus").Produces<AiPersonalScheduleCompletionStatus>()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).RequireAuthorization(permissions.Select(FullNetPermissionPolicies.For).ToArray());
         group.MapPost("/reconcile", (Guid runId, AiScheduleCompletionService service, ICurrentTenant tenant, IApiResultMapper mapper,
-            HttpContext http, CancellationToken token) => Read(runId, true, service, tenant, mapper, http, token))
+            HttpContext http, CancellationToken token) => ReadAsync(runId, true, service, tenant, mapper, http, token))
             .WithName("aiReconcilePersonalScheduleCompletion").Produces<AiPersonalScheduleCompletionStatus>()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).RequireAuthorization(permissions.Select(FullNetPermissionPolicies.For).ToArray());
     }
-    private static async Task<IResult> Read(Guid runId, bool reconcile, AiScheduleCompletionService service, ICurrentTenant tenant,
+    private static async Task<IResult> ReadAsync(Guid runId, bool reconcile, AiScheduleCompletionService service, ICurrentTenant tenant,
         IApiResultMapper mapper, HttpContext http, CancellationToken token)
     {
         http.Response.Headers.CacheControl = "no-store";

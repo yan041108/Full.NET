@@ -21,7 +21,7 @@ internal sealed class ReportingAuthorizationContributor : IAuthorizationCatalogC
         new(ReportingGroupPermissions.Update, "更新报表分组", AuthorizationScope.Host),
         new(ReportingGroupPermissions.Delete, "删除报表分组", AuthorizationScope.Host),
         new(ReportingDefinitionGrantPermissions.Read, "读取发布租户授权", AuthorizationScope.Host),
-        new(ReportingDefinitionGrantPermissions.Manage, "管理发布租户授权", AuthorizationScope.Host),
+        new(ReportingDefinitionGrantPermissions.Update, "更新发布租户授权", AuthorizationScope.Host),
         new(ReportingDefinitionGrantPermissions.PublishedRead, "读取租户已授权发布报表", AuthorizationScope.Tenant),
         new(ReportingDefinitionPermissions.Read, "读取报表定义", AuthorizationScope.Host),
         new(ReportingDefinitionPermissions.Create, "创建报表定义", AuthorizationScope.Host),
@@ -172,5 +172,12 @@ internal sealed class ReportingAuthorizationContributor : IAuthorizationCatalogC
             "发布版本",
             "publish",
             70),
+        new AuthorizationActionDefinition(
+            "reporting.definition_grants.update",
+            "reporting-definitions",
+            ReportingDefinitionGrantPermissions.Update,
+            "更新发布授权",
+            "grant-update",
+            80),
     ];
 }

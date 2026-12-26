@@ -20,7 +20,7 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
     private const string Kind = "faq-publication-v1";
 
     internal Task<Result<AiKnowledgeFaqPublication>> RequestAsync(Guid knowledge, Guid faq, RequestAiKnowledgeFaqPublication request,
-        SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+        SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         if (!await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Publish, ct, AiKnowledgePublicationPermissions.Request).ConfigureAwait(false)) return Denied<AiKnowledgeFaqPublication>();
         AiKnowledgeFaqDraftPolicy.Key(request.RequestKey); AiKnowledgeFaqDraftPolicy.Key(request.ExpectedRevisionId); AiKnowledgeFaqDraftPolicy.Key(request.VersionId);
@@ -39,9 +39,9 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
         var existing = await query.QuerySingleOrDefaultAsync<AiKnowledgePublicationRecord>(gate.Choose(AiKnowledgePublicationSql.FindKeyHost, AiKnowledgePublicationSql.FindKeyTenant), p, ct).ConfigureAwait(false);
         if (existing is not null)
         {
-            p["Id"] = existing.Id; var link = await Link(p, ct).ConfigureAwait(false);
+            p["Id"] = existing.Id; var link = await LinkAsync(p, ct).ConfigureAwait(false);
             if (link is null || link.RequestHash != requestHash || !Original(existing, actor)) return Conflict<AiKnowledgeFaqPublication>();
-            return await GetCore(p, existing.Id, actor, AiKnowledgeFaqPermissions.Publish, ct).ConfigureAwait(false);
+            return await GetCoreAsync(p, existing.Id, actor, AiKnowledgeFaqPermissions.Publish, ct).ConfigureAwait(false);
         }
         var source = await gate.CandidateAsync(root, request.VersionId, p, actor, AiKnowledgeFaqPermissions.Publish, true, ct).ConfigureAwait(false);
         if (source is null || source.OwnerUserId != actor.UserId) return Conflict<AiKnowledgeFaqPublication>();
@@ -56,45 +56,45 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             || !await gate.ProveAsync(root, actor, AiKnowledgeFaqPermissions.Publish, true, ct).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublication>();
         var stored = await transaction.ExecuteResultAsync(async tx =>
         {
-            if (!await Lock(p, source.OwnerUserId, tx).ConfigureAwait(false)) return Conflict<bool>();
+            if (!await LockAsync(p, source.OwnerUserId, tx).ConfigureAwait(false)) return Conflict<bool>();
             _ = await command.ExecuteAsync(gate.Choose(AiKnowledgePublicationSql.EnsureHeadHost, AiKnowledgePublicationSql.EnsureHeadTenant), p, tx).ConfigureAwait(false);
-            var head = await Head(p, tx).ConfigureAwait(false);
+            var head = await HeadAsync(p, tx).ConfigureAwait(false);
             if (head?.Version != request.ExpectedPublicationVersion
                 || await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.InsertHost, AiKnowledgeFaqLifecycleSql.InsertTenant), p, tx).ConfigureAwait(false) != 1
                 || await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.BindHost, AiKnowledgeFaqLifecycleSql.BindTenant), p, tx).ConfigureAwait(false) != 1) return Conflict<bool>();
-            await Audit(p, "requested", tx).ConfigureAwait(false); return Result<bool>.Success(true);
+            await AuditAsync(p, "requested", tx).ConfigureAwait(false); return Result<bool>.Success(true);
         }, ct).ConfigureAwait(false);
         if (!stored.IsSuccess) return Result<AiKnowledgeFaqPublication>.Failure(stored.Error!);
-        return await GetCore(p, (Guid)p["Id"]!, actor, AiKnowledgeFaqPermissions.Publish, ct).ConfigureAwait(false);
+        return await GetCoreAsync(p, (Guid)p["Id"]!, actor, AiKnowledgeFaqPermissions.Publish, ct).ConfigureAwait(false);
     }, token);
 
-    internal Task<Result<AiKnowledgeFaqPublication>> ReadAsync(Guid knowledge, Guid faq, Guid id, SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+    internal Task<Result<AiKnowledgeFaqPublication>> ReadAsync(Guid knowledge, Guid faq, Guid id, SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         var operation = await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Review, ct, AiKnowledgePublicationPermissions.Read).ConfigureAwait(false) ? AiKnowledgeFaqPermissions.Review
             : await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Publish, ct, AiKnowledgePublicationPermissions.Read).ConfigureAwait(false) ? AiKnowledgeFaqPermissions.Publish : null;
         if (operation is null) return Denied<AiKnowledgeFaqPublication>();
         var p = await gate.ParametersAsync(knowledge, faq, actor, ct).ConfigureAwait(false);
         if (await gate.ReadAsync(p, null, ct, false).ConfigureAwait(false) is null) return Missing<AiKnowledgeFaqPublication>();
-        return await GetCore(p, id, actor, operation, ct).ConfigureAwait(false);
+        return await GetCoreAsync(p, id, actor, operation, ct).ConfigureAwait(false);
     }, token);
 
     internal Task<Result<AiKnowledgeFaqPublication>> ReviewAsync(Guid knowledge, Guid faq, Guid id, ReviewAiKnowledgePublication request,
-        SessionBindingSnapshot actor, CancellationToken token) => Decide(knowledge, faq, id, request.Version, request.SnapshotHash, false, request.Approve, actor, token);
+        SessionBindingSnapshot actor, CancellationToken token) => DecideAsync(knowledge, faq, id, request.Version, request.SnapshotHash, false, request.Approve, actor, token);
     internal Task<Result<AiKnowledgeFaqPublication>> PublishAsync(Guid knowledge, Guid faq, Guid id, PublishAiKnowledgePublication request,
-        SessionBindingSnapshot actor, CancellationToken token) => Decide(knowledge, faq, id, request.Version, request.SnapshotHash, true, true, actor, token);
+        SessionBindingSnapshot actor, CancellationToken token) => DecideAsync(knowledge, faq, id, request.Version, request.SnapshotHash, true, true, actor, token);
 
-    private Task<Result<AiKnowledgeFaqPublication>> Decide(Guid knowledge, Guid faq, Guid id, int version, string hash, bool publishing, bool approved,
-        SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+    private Task<Result<AiKnowledgeFaqPublication>> DecideAsync(Guid knowledge, Guid faq, Guid id, int version, string hash, bool publishing, bool approved,
+        SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         var operation = publishing ? AiKnowledgeFaqPermissions.Publish : AiKnowledgeFaqPermissions.Review;
         if (!await gate.AuthorizedAsync(actor, operation, ct, publishing ? AiKnowledgePublicationPermissions.Publish : AiKnowledgePublicationPermissions.Review).ConfigureAwait(false)) return Denied<AiKnowledgeFaqPublication>();
         if (id == Guid.Empty || version < 1 || hash is not { Length: 64 }) return Invalid<AiKnowledgeFaqPublication>();
         var p = await gate.ParametersAsync(knowledge, faq, actor, ct).ConfigureAwait(false);
         if (await gate.ReadAsync(p, null, ct, false).ConfigureAwait(false) is null) return Missing<AiKnowledgeFaqPublication>();
-        p["Id"] = id; var link = await Link(p, ct).ConfigureAwait(false); var row = await Find(p, ct).ConfigureAwait(false);
+        p["Id"] = id; var link = await LinkAsync(p, ct).ConfigureAwait(false); var row = await FindAsync(p, ct).ConfigureAwait(false);
         if (link is null || row is null || row.SnapshotHash != hash || publishing && !Original(row, actor) || !publishing && row.ActorUserId == actor.UserId) return Conflict<AiKnowledgeFaqPublication>();
         if (publishing && row.StateKey == "published" && row.Version == version + 1)
-            return await GetCore(p, id, actor, operation, ct).ConfigureAwait(false);
+            return await GetCoreAsync(p, id, actor, operation, ct).ConfigureAwait(false);
         if (row.Version != version || row.StateKey != (publishing ? "approved" : "pending") || row.EffectiveToUtc <= gate.Now) return Conflict<AiKnowledgeFaqPublication>();
         var root = await gate.ReadAsync(p, link.RevisionId, ct, false).ConfigureAwait(false);
         if (root is null || root.HeadRevisionId != link.RevisionId || root.SourceHash != link.SourceHash || root.ContentHash != link.ContentHash) return Conflict<AiKnowledgeFaqPublication>();
@@ -108,10 +108,10 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             || !await gate.ProveAsync(root, actor, operation, publishing, ct).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublication>();
         var stored = await transaction.ExecuteResultAsync(async tx =>
         {
-            if (!await Lock(p, source.OwnerUserId, tx).ConfigureAwait(false)) return Conflict<bool>();
+            if (!await LockAsync(p, source.OwnerUserId, tx).ConfigureAwait(false)) return Conflict<bool>();
             if (publishing)
             {
-                var head = await Head(p, tx).ConfigureAwait(false); p["PreviousPublicationId"] = head?.PublicationId;
+                var head = await HeadAsync(p, tx).ConfigureAwait(false); p["PreviousPublicationId"] = head?.PublicationId;
                 if (head?.Version != row.ExpectedHeadVersion) return Conflict<bool>();
                 _ = await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.ExpireQueriesHost, AiKnowledgeFaqLifecycleSql.ExpireQueriesTenant), p, tx).ConfigureAwait(false);
                 _ = await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.DeleteQueriesHost, AiKnowledgeFaqLifecycleSql.DeleteQueriesTenant), p, tx).ConfigureAwait(false);
@@ -127,14 +127,14 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
                 if (await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.PublishedStateHost, AiKnowledgeFaqLifecycleSql.PublishedStateTenant), p, tx).ConfigureAwait(false) != 1) return Conflict<bool>();
             }
             else if (await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.DecideHost, AiKnowledgeFaqLifecycleSql.DecideTenant), p, tx).ConfigureAwait(false) != 1) return Conflict<bool>();
-            await Audit(p, publishing ? "published" : approved ? "approved" : "rejected", tx).ConfigureAwait(false); return Result<bool>.Success(true);
+            await AuditAsync(p, publishing ? "published" : approved ? "approved" : "rejected", tx).ConfigureAwait(false); return Result<bool>.Success(true);
         }, ct).ConfigureAwait(false);
         if (!stored.IsSuccess) return Result<AiKnowledgeFaqPublication>.Failure(stored.Error!);
-        return await GetCore(p, id, actor, operation, ct).ConfigureAwait(false);
+        return await GetCoreAsync(p, id, actor, operation, ct).ConfigureAwait(false);
     }, token);
 
     internal Task<Result<AiKnowledgePublicationHeadResponse>> WithdrawAsync(Guid knowledge, Guid faq, WithdrawAiKnowledgePublication request,
-        SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+        SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         if (!await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Publish, ct, AiKnowledgePublicationPermissions.Withdraw).ConfigureAwait(false)) return Denied<AiKnowledgePublicationHeadResponse>();
         if (request.PublicationId == Guid.Empty || request.ExpectedHeadVersion is < 1 or int.MaxValue) return Invalid<AiKnowledgePublicationHeadResponse>();
@@ -143,21 +143,21 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
         var document = await query.QuerySingleOrDefaultAsync<Guid>(gate.Choose(AiKnowledgeFaqLifecycleSql.OwnedDocumentHost, AiKnowledgeFaqLifecycleSql.OwnedDocumentTenant), p, ct).ConfigureAwait(false);
         if (document == Guid.Empty) return Missing<AiKnowledgePublicationHeadResponse>();
         p["DocumentId"] = document; p["Id"] = request.PublicationId; p["ExpectedHeadVersion"] = request.ExpectedHeadVersion;
-        if (await Link(p, ct).ConfigureAwait(false) is null) return Missing<AiKnowledgePublicationHeadResponse>();
+        if (await LinkAsync(p, ct).ConfigureAwait(false) is null) return Missing<AiKnowledgePublicationHeadResponse>();
         if (!await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Publish, ct, AiKnowledgePublicationPermissions.Withdraw).ConfigureAwait(false)) return Denied<AiKnowledgePublicationHeadResponse>();
         return await transaction.ExecuteResultAsync(async tx =>
         {
-            if (!await Lock(p, actor.UserId, tx).ConfigureAwait(false)
+            if (!await LockAsync(p, actor.UserId, tx).ConfigureAwait(false)
                 || await command.ExecuteAsync(gate.Choose(AiKnowledgePublicationSql.WithdrawHeadHost, AiKnowledgePublicationSql.WithdrawHeadTenant), p, tx).ConfigureAwait(false) != 1
                 || await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.WithdrawHost, AiKnowledgeFaqLifecycleSql.WithdrawTenant), p, tx).ConfigureAwait(false) != 1
                 || await command.ExecuteAsync(gate.Choose(AiKnowledgePublicationSql.WithdrawnHost, AiKnowledgePublicationSql.WithdrawnTenant), p, tx).ConfigureAwait(false) != 1) return Conflict<AiKnowledgePublicationHeadResponse>();
             _ = await command.ExecuteAsync(gate.Choose(AiKnowledgeFaqLifecycleSql.DeleteQueriesHost, AiKnowledgeFaqLifecycleSql.DeleteQueriesTenant), p, tx).ConfigureAwait(false);
-            await Audit(p, "withdrawn", tx).ConfigureAwait(false);
+            await AuditAsync(p, "withdrawn", tx).ConfigureAwait(false);
             return Result<AiKnowledgePublicationHeadResponse>.Success(new(document, null, request.ExpectedHeadVersion + 1));
         }, ct).ConfigureAwait(false);
     }, token);
 
-    internal Task<Result<AiKnowledgeFaqLifecycle>> LifecycleAsync(Guid knowledge, Guid faq, SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+    internal Task<Result<AiKnowledgeFaqLifecycle>> LifecycleAsync(Guid knowledge, Guid faq, SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         if (!await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Read, ct).ConfigureAwait(false)) return Denied<AiKnowledgeFaqLifecycle>();
         var p = await gate.ParametersAsync(knowledge, faq, actor, ct).ConfigureAwait(false);
@@ -176,10 +176,10 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
                 ? await gate.CandidateAsync(root, index.Id, p, actor, AiKnowledgeFaqPermissions.Read, true, ct).ConfigureAwait(false) is not null ? "ready" : "failed"
                 : status.StateKey == "running" ? "processing" : status.StateKey ?? "pending_processing";
         }
-        var head = await Head(p, ct).ConfigureAwait(false); AiKnowledgePublicationRecord? publication = null; AiKnowledgeFaqReleaseRecord? published = null;
+        var head = await HeadAsync(p, ct).ConfigureAwait(false); AiKnowledgePublicationRecord? publication = null; AiKnowledgeFaqReleaseRecord? published = null;
         if (head?.PublicationId is { } id)
         {
-            p["Id"] = id; publication = await Find(p, ct).ConfigureAwait(false); published = await Link(p, ct).ConfigureAwait(false);
+            p["Id"] = id; publication = await FindAsync(p, ct).ConfigureAwait(false); published = await LinkAsync(p, ct).ConfigureAwait(false);
         }
         var publicationState = publication is null ? "unpublished" : publication.StateKey != "published" ? "unavailable"
             : publication.EffectiveToUtc <= gate.Now ? "expired" : publication.EffectiveFromUtc > gate.Now ? "scheduled" : "published";
@@ -190,17 +190,17 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             state, head?.PublicationId, head?.Version ?? 0, published?.RevisionId, publicationState, publication?.EffectiveFromUtc, publication?.EffectiveToUtc, pending));
     }, token);
 
-    internal Task<Result<AiKnowledgeFaqPublishedContent>> PublishedAsync(Guid knowledge, Guid faq, SessionBindingSnapshot actor, CancellationToken token) => Run(async ct =>
+    internal Task<Result<AiKnowledgeFaqPublishedContent>> PublishedAsync(Guid knowledge, Guid faq, SessionBindingSnapshot actor, CancellationToken token) => RunAsync(async ct =>
     {
         if (!await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Read, ct).ConfigureAwait(false)) return Denied<AiKnowledgeFaqPublishedContent>();
         var p = await gate.ParametersAsync(knowledge, faq, actor, ct).ConfigureAwait(false);
         if (await gate.ReadAsync(p, null, ct, false).ConfigureAwait(false) is null) return Missing<AiKnowledgeFaqPublishedContent>();
         var link = await query.QuerySingleOrDefaultAsync<AiKnowledgeFaqReleaseRecord>(AiKnowledgeFaqLifecycleSql.PublishedFor(gate.Provider, gate.Scoped), p, ct).ConfigureAwait(false);
         if (link is null) return Missing<AiKnowledgeFaqPublishedContent>();
-        p["Id"] = link.Id; var row = await Find(p, ct).ConfigureAwait(false); var root = await gate.ReadAsync(p, link.RevisionId, ct, false).ConfigureAwait(false);
+        p["Id"] = link.Id; var row = await FindAsync(p, ct).ConfigureAwait(false); var root = await gate.ReadAsync(p, link.RevisionId, ct, false).ConfigureAwait(false);
         if (row is null || root is null || root.SourceHash != link.SourceHash || root.ContentHash != link.ContentHash) return SourceMissing<AiKnowledgeFaqPublishedContent>();
         var frozen = Decode(row, link);
-        if (!await PublishedProof(root, row, frozen, p, actor, AiKnowledgeFaqPermissions.Read, ct).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublishedContent>();
+        if (!await PublishedProofAsync(root, row, frozen, p, actor, AiKnowledgeFaqPermissions.Read, ct).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublishedContent>();
         p["Now"] = gate.Now;
         var final = await query.QuerySingleOrDefaultAsync<AiKnowledgeFaqReleaseRecord>(AiKnowledgeFaqLifecycleSql.PublishedFor(gate.Provider, gate.Scoped), p, ct).ConfigureAwait(false);
         if (final != link || !await gate.AuthorizedAsync(actor, AiKnowledgeFaqPermissions.Read, ct).ConfigureAwait(false)
@@ -210,15 +210,15 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             { Graph = AiKnowledgeFaqGraphs.PublicGraph(AiKnowledgeFaqProvenanceCodec.Decode(root).Graph), Feedback = AiKnowledgeFaqProvenanceCodec.Decode(root).Feedback?.Public(), PersonalSchedules = AiKnowledgeFaqBusinessSources.Public(AiKnowledgeFaqProvenanceCodec.Decode(root)) });
     }, token);
 
-    private async Task<Result<AiKnowledgeFaqPublication>> GetCore(Dictionary<string, object?> p, Guid id, SessionBindingSnapshot actor, string operation, CancellationToken token)
+    private async Task<Result<AiKnowledgeFaqPublication>> GetCoreAsync(Dictionary<string, object?> p, Guid id, SessionBindingSnapshot actor, string operation, CancellationToken token)
     {
-        p["Id"] = id; var link = await Link(p, token).ConfigureAwait(false); var row = await Find(p, token).ConfigureAwait(false);
+        p["Id"] = id; var link = await LinkAsync(p, token).ConfigureAwait(false); var row = await FindAsync(p, token).ConfigureAwait(false);
         if (link is null || row is null) return Missing<AiKnowledgeFaqPublication>();
         var root = await gate.ReadAsync(p, link.RevisionId, token, false).ConfigureAwait(false);
         if (root is null || root.SourceHash != link.SourceHash || root.ContentHash != link.ContentHash
             || !await gate.ProveAsync(root, actor, operation, false, token).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublication>();
         var snapshot = Decode(row, link); bool current;
-        if (row.StateKey == "published") current = await PublishedProof(root, row, snapshot, p, actor, operation, token).ConfigureAwait(false);
+        if (row.StateKey == "published") current = await PublishedProofAsync(root, row, snapshot, p, actor, operation, token).ConfigureAwait(false);
         else current = await gate.CandidateAsync(root, link.VersionId, p, actor, operation, false, token).ConfigureAwait(false) == snapshot.Source && row.EffectiveToUtc > gate.Now;
         if (!await gate.ProveAsync(root, actor, operation, false, token).ConfigureAwait(false)
             || !await gate.AuthorizedAsync(actor, operation, token).ConfigureAwait(false)) return SourceMissing<AiKnowledgeFaqPublication>();
@@ -228,7 +228,7 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             { Graph = AiKnowledgeFaqGraphs.PublicGraph(AiKnowledgeFaqProvenanceCodec.Decode(root).Graph), Feedback = AiKnowledgeFaqProvenanceCodec.Decode(root).Feedback?.Public(), PersonalSchedules = AiKnowledgeFaqBusinessSources.Public(AiKnowledgeFaqProvenanceCodec.Decode(root)) });
     }
 
-    private async Task<bool> PublishedProof(AiKnowledgeFaqDraftRecord root, AiKnowledgePublicationRecord row, AiKnowledgeFaqPublicationSnapshot snapshot,
+    private async Task<bool> PublishedProofAsync(AiKnowledgeFaqDraftRecord root, AiKnowledgePublicationRecord row, AiKnowledgeFaqPublicationSnapshot snapshot,
         Dictionary<string, object?> p, SessionBindingSnapshot actor, string operation, CancellationToken token)
     {
         if (publishedSources is not null)
@@ -255,16 +255,16 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
             || value.Source.FileId is not null || value.Source.PublicationId is not null || value.Source.IsCurrent != 1 || value.Source.StateKey != "completed") throw new InvalidDataException();
         return value;
     }
-    private Task<AiKnowledgeFaqReleaseRecord?> Link(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgeFaqReleaseRecord>(AiKnowledgeFaqLifecycleSql.ReleaseFor(gate.Provider, gate.Scoped), p, token);
-    private Task<AiKnowledgePublicationRecord?> Find(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgePublicationRecord>(gate.Choose(AiKnowledgePublicationSql.FindHost, AiKnowledgePublicationSql.FindTenant), p, token);
-    private Task<AiKnowledgePublicationHeadRecord?> Head(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgePublicationHeadRecord>(gate.Choose(AiKnowledgePublicationSql.HeadHost, AiKnowledgePublicationSql.HeadTenant), p, token);
-    private async Task<bool> Lock(Dictionary<string, object?> p, Guid owner, CancellationToken token)
+    private Task<AiKnowledgeFaqReleaseRecord?> LinkAsync(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgeFaqReleaseRecord>(AiKnowledgeFaqLifecycleSql.ReleaseFor(gate.Provider, gate.Scoped), p, token);
+    private Task<AiKnowledgePublicationRecord?> FindAsync(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgePublicationRecord>(gate.Choose(AiKnowledgePublicationSql.FindHost, AiKnowledgePublicationSql.FindTenant), p, token);
+    private Task<AiKnowledgePublicationHeadRecord?> HeadAsync(Dictionary<string, object?> p, CancellationToken token) => query.QuerySingleOrDefaultAsync<AiKnowledgePublicationHeadRecord>(gate.Choose(AiKnowledgePublicationSql.HeadHost, AiKnowledgePublicationSql.HeadTenant), p, token);
+    private async Task<bool> LockAsync(Dictionary<string, object?> p, Guid owner, CancellationToken token)
     {
         p["Now"] = gate.Now; var owned = new Dictionary<string, object?>(p) { ["OwnerUserId"] = owner };
         return await query.QuerySingleOrDefaultAsync<Guid>(AiKnowledgeFaqDraftSql.LockFor(gate.Provider, gate.Scoped), owned, token).ConfigureAwait(false) == (Guid)p["KnowledgeBaseId"]!
             && await query.QuerySingleOrDefaultAsync<Guid>(AiKnowledgePublicationSql.LockFor(gate.Provider, gate.Scoped), p, token).ConfigureAwait(false) == (Guid)p["DocumentId"]!;
     }
-    private async Task Audit(Dictionary<string, object?> p, string action, CancellationToken token)
+    private async Task AuditAsync(Dictionary<string, object?> p, string action, CancellationToken token)
     {
         p["EventId"] = ids.NewId(); p["ActionKey"] = action;
         if (await command.ExecuteAsync(gate.Choose(AiKnowledgePublicationSql.AuditHost, AiKnowledgePublicationSql.AuditTenant), p, token).ConfigureAwait(false) != 1) throw new InvalidOperationException("FAQ 发布事件必须与状态一起提交。");
@@ -277,7 +277,7 @@ internal sealed class AiKnowledgeFaqPublicationService(IQueryExecutor query, ICo
     private static bool Original(AiKnowledgePublicationRecord row, SessionBindingSnapshot actor) => row.ActorUserId == actor.UserId && row.SessionId == actor.SessionId
         && row.SessionKind == actor.SessionKind && row.SecurityStamp == actor.SecurityStamp && row.ActorScope == actor.ActorScope && row.EffectiveScope == actor.EffectiveScope;
     private static DateTimeOffset Time(DateTimeOffset value) => new(value.UtcTicks - value.UtcTicks % 10, TimeSpan.Zero);
-    private static async Task<Result<T>> Run<T>(Func<CancellationToken, Task<Result<T>>> action, CancellationToken token)
+    private static async Task<Result<T>> RunAsync<T>(Func<CancellationToken, Task<Result<T>>> action, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(90));
         try { return await action(deadline.Token).ConfigureAwait(false); }

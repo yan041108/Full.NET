@@ -21,7 +21,7 @@ public sealed class ReportingAuthorizationContributorTests
         Assert.AreEqual(AuthorizationScope.Tenant, catalog.Permissions.Single(item => item.Code == ReportingExportTaskPermissions.Create).Scope);
         Assert.AreEqual(AuthorizationScope.Tenant, catalog.Permissions.Single(item => item.Code == ReportingExportTaskPermissions.Cancel).Scope);
         Assert.AreEqual(AuthorizationScope.Tenant, catalog.Permissions.Single(item => item.Code == ReportingDefinitionGrantPermissions.PublishedRead).Scope);
-        Assert.AreEqual(AuthorizationScope.Host, catalog.Permissions.Single(item => item.Code == ReportingDefinitionGrantPermissions.Manage).Scope);
+        Assert.AreEqual(AuthorizationScope.Host, catalog.Permissions.Single(item => item.Code == ReportingDefinitionGrantPermissions.Update).Scope);
         Assert.IsTrue(catalog.Permissions.Single(item => item.Code == ReportingExecutionPermissions.ColumnSchemaName).Scope.HasFlag(AuthorizationScope.Tenant));
     }
     [TestMethod]
@@ -66,7 +66,7 @@ public sealed class ReportingAuthorizationContributorTests
                 ReportingGroupPermissions.Delete,
                 ReportingDefinitionPermissions.Read,
                 ReportingDefinitionGrantPermissions.Read,
-                ReportingDefinitionGrantPermissions.Manage,
+                ReportingDefinitionGrantPermissions.Update,
                 ReportingDefinitionGrantPermissions.PublishedRead,
                 ReportingDefinitionPermissions.Create,
                 ReportingDefinitionPermissions.Update,
@@ -125,6 +125,7 @@ public sealed class ReportingAuthorizationContributorTests
                 ["update-definition"] = ReportingDefinitionPermissions.Update,
                 ["delete-definition"] = ReportingDefinitionPermissions.Delete,
                 ["publish"] = ReportingDefinitionPermissions.Publish,
+                ["grant-update"] = ReportingDefinitionGrantPermissions.Update,
             },
             catalog.Actions
                 .Where(action => action.NavigationId == "reporting-definitions")

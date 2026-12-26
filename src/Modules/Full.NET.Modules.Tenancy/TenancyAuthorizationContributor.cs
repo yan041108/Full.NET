@@ -110,8 +110,24 @@ internal sealed class TenancyAuthorizationContributor
             "读取租户订阅",
             AuthorizationScope.Host),
         new PermissionDefinition(
-            TenancyTenantSubscriptionPermissions.Manage,
-            "管理租户订阅",
+            TenancyTenantSubscriptionPermissions.Create,
+            "创建租户订阅",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            TenancyTenantSubscriptionPermissions.Cancel,
+            "取消租户订阅",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            TenancyTenantSubscriptionPermissions.Purchase,
+            "购买或续费租户订阅",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            TenancyTenantSubscriptionPermissions.Checkout,
+            "发起租户订阅结账",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            TenancyTenantSubscriptionPermissions.FulfillmentRetry,
+            "重试租户订阅履约",
             AuthorizationScope.Host),
         new PermissionDefinition(
             TenancyTenantQuotaPermissions.Read,
@@ -291,5 +307,40 @@ internal sealed class TenancyAuthorizationContributor
             "禁用套餐",
             "disable",
             30),
+        new AuthorizationActionDefinition(
+            "tenancy.tenant_subscriptions.create",
+            "tenant-management",
+            TenancyTenantSubscriptionPermissions.Create,
+            "创建订阅",
+            "subscription-create",
+            50),
+        new AuthorizationActionDefinition(
+            "tenancy.tenant_subscriptions.cancel",
+            "tenant-management",
+            TenancyTenantSubscriptionPermissions.Cancel,
+            "取消订阅",
+            "subscription-cancel",
+            51),
+        new AuthorizationActionDefinition(
+            "tenancy.tenant_subscriptions.purchase",
+            "tenant-management",
+            TenancyTenantSubscriptionPermissions.Purchase,
+            "购买订阅",
+            "subscription-purchase",
+            52),
+        new AuthorizationActionDefinition(
+            "tenancy.tenant_subscriptions.checkout",
+            "tenant-management",
+            TenancyTenantSubscriptionPermissions.Checkout,
+            "订阅结账",
+            "subscription-checkout",
+            53),
+        new AuthorizationActionDefinition(
+            "tenancy.tenant_subscriptions.fulfillment_retry",
+            "tenant-management",
+            TenancyTenantSubscriptionPermissions.FulfillmentRetry,
+            "重试订阅履约",
+            "subscription-fulfillment-retry",
+            54),
     ];
 }
