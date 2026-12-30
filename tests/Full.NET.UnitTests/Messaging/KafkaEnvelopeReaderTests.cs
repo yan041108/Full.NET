@@ -12,6 +12,38 @@ public sealed class KafkaEnvelopeReaderTests
     private static readonly byte[] SamplePayload = [0x01, 0x02, 0x03];
 
     [TestMethod]
+    [DataRow(KafkaEnvelopeHeaderNames.EventId)]
+    [DataRow(KafkaEnvelopeHeaderNames.MessageType)]
+    [DataRow(KafkaEnvelopeHeaderNames.SchemaVersion)]
+    [DataRow(KafkaEnvelopeHeaderNames.ContentType)]
+    [DataRow(KafkaEnvelopeHeaderNames.Producer)]
+    [DataRow(KafkaEnvelopeHeaderNames.OccurredAtUtc)]
+    [DataRow(KafkaEnvelopeHeaderNames.TenantId)]
+    [DataRow(KafkaEnvelopeHeaderNames.CorrelationId)]
+    [DataRow(KafkaEnvelopeHeaderNames.CausationId)]
+    [DataRow(KafkaEnvelopeHeaderNames.TraceParent)]
+    public void Duplicate_envelope_fields_are_rejected_before_identity_resolution(string key)
+    {
+        var fields = CreateRequiredHeaders();
+        fields.TryAdd(key, string.Empty);
+        var message = CreateConsumeResult("aggregate", SamplePayload, fields);
+        message.Message.Headers.Add(key, Encoding.UTF8.GetBytes(Guid.CreateVersion7().ToString("D")));
+
+        Assert.IsFalse(new KafkaEnvelopeReader().TryRead(message, out var envelope, out var code));
+        Assert.IsNull(envelope);
+        Assert.AreEqual(KafkaEnvelopeReader.DuplicateHeader, code);
+    }
+
+    [TestMethod]
+    public void Unrelated_repeatable_headers_do_not_change_envelope_identity()
+    {
+        var message = CreateConsumeResult("aggregate", SamplePayload, CreateRequiredHeaders());
+        message.Message.Headers.Add("extension", [1]);
+        message.Message.Headers.Add("extension", [2]);
+        Assert.IsTrue(new KafkaEnvelopeReader().TryRead(message, out _, out _));
+    }
+
+    [TestMethod]
     public void TryRead_maps_headers_key_and_value_to_envelope()
     {
         var eventId = Guid.CreateVersion7();

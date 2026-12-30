@@ -2,6 +2,8 @@
 using Confluent.Kafka;
 using Full.NET.Messaging.Abstractions;
 using Full.NET.Messaging.Kafka;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.IntegrationTests.Messaging;
 
@@ -30,7 +32,11 @@ public sealed class KafkaFailureRecoveryTests
             IntegrationEventFailureKind.Transient,
             IntegrationEventFailureCodes.TransientPrefix + "broker_or_io",
             "Transient broker or I/O failure.");
-        var retryRouter = environment.CreateRetryRouter("fullnet.kafka.test.retry-router");
+        // 路由器不拥有生产者，测试必须在共享 Broker 关闭前释放底层连接。
+        var options = Options.Create(environment.CreateOptions("fullnet.kafka.test.retry-router"));
+        using var retryProducer = new KafkaMessagingProducer(options);
+        var retryRouter = new KafkaRetryRouter(options, retryProducer, NullLogger<KafkaRetryRouter>.Instance);
+        var beforePublish = DateTimeOffset.UtcNow;
         var routed = await retryRouter.TryRouteAsync(
                 consumed,
                 "fullnet.messaging.kafka.test",
@@ -39,6 +45,7 @@ public sealed class KafkaFailureRecoveryTests
                 CancellationToken.None)
             .ConfigureAwait(false);
         Assert.IsTrue(routed);
+        var afterPublish = DateTimeOffset.UtcNow;
         consumer.Commit(consumed);
 
         using var retryConsumer = environment.CreateConsumer("fullnet.kafka.test.retry-target", "fullnet.kafka.test.retry-target");
@@ -55,7 +62,12 @@ public sealed class KafkaFailureRecoveryTests
         Assert.IsTrue(KafkaDeliveryHeaders.TryReadRetryNotBeforeUtc(
             retryResult.Message.Headers,
             out var retryNotBeforeUtc));
-        Assert.IsTrue(retryNotBeforeUtc >= DateTimeOffset.UtcNow.AddSeconds(3));
+        // 用发布窗口验证到期时间，消费组加入与 Broker 排队耗时不应影响断言。
+        Assert.IsTrue(retryNotBeforeUtc >= beforePublish.AddSeconds(5)
+            && retryNotBeforeUtc <= afterPublish.AddSeconds(5));
+        Assert.IsTrue(KafkaDeliveryHeaders.TryGetRetryDelay(
+            retryResult.Message.Headers, "5s", beforePublish, out var delay));
+        Assert.AreEqual(TimeSpan.FromSeconds(5), delay);
     }
 
     [TestMethod]
@@ -78,7 +90,9 @@ public sealed class KafkaFailureRecoveryTests
             IntegrationEventFailureKind.Contract,
             IntegrationEventFailureCodes.MessageIdPayloadMismatch,
             "Permanent contract failure.");
-        var publisher = environment.CreateDeadLetterPublisher("fullnet.kafka.test.dlq-publisher");
+        var options = Options.Create(environment.CreateOptions("fullnet.kafka.test.dlq-publisher"));
+        using var deadLetterProducer = new KafkaMessagingProducer(options);
+        var publisher = new KafkaDeadLetterPublisher(options, deadLetterProducer, NullLogger<KafkaDeadLetterPublisher>.Instance);
         var published = await publisher.TryPublishAsync(
                 consumed,
                 "fullnet.messaging.kafka.test",
@@ -125,7 +139,7 @@ public sealed class KafkaFailureRecoveryTests
         consumer.Subscribe(topic);
         var consumed = await KafkaTestMessages.ConsumeOneAsync(consumer, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
 
-        var brokenOptions = Microsoft.Extensions.Options.Options.Create(new KafkaMessagingOptions
+        var brokenOptions = Options.Create(new KafkaMessagingOptions
         {
             Enabled = true,
             BootstrapServers = "127.0.0.1:1",
@@ -134,10 +148,9 @@ public sealed class KafkaFailureRecoveryTests
             RetryStages = ["5s"],
             DeliveryTimeoutMilliseconds = 1_000,
         });
+        using var brokenProducer = new KafkaMessagingProducer(brokenOptions);
         var brokenPublisher = new KafkaDeadLetterPublisher(
-            brokenOptions,
-            new KafkaMessagingProducer(brokenOptions),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<KafkaDeadLetterPublisher>.Instance);
+            brokenOptions, brokenProducer, NullLogger<KafkaDeadLetterPublisher>.Instance);
 
         var failure = new IntegrationEventFailure(
             IntegrationEventFailureKind.Contract,

@@ -133,6 +133,7 @@ internal static class KafkaRetryStageParser
             return false;
         }
 
-        return delay > TimeSpan.Zero;
+        // 发布端和消费端共用解析规则，避免写出 Task.Delay 无法等待的重试阶段。
+        return delay > TimeSpan.Zero && delay <= TimeSpan.FromMilliseconds(uint.MaxValue - 1);
     }
 }

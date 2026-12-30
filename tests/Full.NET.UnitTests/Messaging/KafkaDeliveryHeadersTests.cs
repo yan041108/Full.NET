@@ -9,6 +9,51 @@ namespace Full.NET.UnitTests.Messaging;
 public sealed class KafkaDeliveryHeadersTests
 {
     [TestMethod]
+    [DataRow(-60, 5)]
+    [DataRow(2, 3)]
+    [DataRow(5, 0)]
+    [DataRow(60, 0)]
+    public void Retry_wait_is_bounded_by_the_stage_even_when_clocks_differ(int elapsed, int expected)
+    {
+        var headers = new Headers { { KafkaDeliveryHeaderNames.LastFailedAtUtc, "2026-01-01T00:00:00.0000000+00:00"u8.ToArray() } };
+        var failedAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        KafkaDeliveryHeaders.SetRetryNotBeforeUtc(headers, failedAt.AddSeconds(5));
+
+        Assert.IsTrue(KafkaDeliveryHeaders.TryGetRetryDelay(headers, "5s", failedAt.AddSeconds(elapsed), out var delay));
+        Assert.AreEqual(TimeSpan.FromSeconds(expected), delay);
+    }
+
+    [TestMethod]
+    public void Retry_rejects_inconsistent_deadline_and_missing_or_duplicate_failure_time()
+    {
+        var headers = new Headers();
+        var failedAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        KafkaDeliveryHeaders.SetRetryNotBeforeUtc(headers, failedAt.AddDays(1));
+        Assert.IsFalse(KafkaDeliveryHeaders.TryGetRetryDelay(headers, "5s", failedAt, out _));
+        var timestamp = "2026-01-01T00:00:00.0000000+00:00"u8.ToArray();
+        headers.Add(KafkaDeliveryHeaderNames.LastFailedAtUtc, timestamp);
+        Assert.IsFalse(KafkaDeliveryHeaders.TryGetRetryDelay(headers, "5s", failedAt, out _));
+        KafkaDeliveryHeaders.SetRetryNotBeforeUtc(headers, failedAt.AddSeconds(5));
+        headers.Add(KafkaDeliveryHeaderNames.LastFailedAtUtc, timestamp);
+        Assert.IsFalse(KafkaDeliveryHeaders.TryGetRetryDelay(headers, "5s", failedAt, out _));
+    }
+
+    [TestMethod]
+    public void Ambiguous_retry_headers_cannot_select_a_group_stage_or_deadline()
+    {
+        var headers = new Headers();
+        for (var i = 0; i < 2; i++)
+        {
+            headers.Add(KafkaDeliveryHeaderNames.ConsumerName, "fullnet.messaging.group"u8.ToArray());
+            headers.Add(KafkaDeliveryHeaderNames.AttemptCount, "1"u8.ToArray());
+            headers.Add(KafkaDeliveryHeaderNames.RetryNotBeforeUtc, "2026-01-01T00:00:00.0000000+00:00"u8.ToArray());
+        }
+        Assert.IsFalse(KafkaDeliveryHeaders.TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.ConsumerName, out _));
+        Assert.AreEqual(0, KafkaDeliveryHeaders.ReadAttemptCount(headers));
+        Assert.IsFalse(KafkaDeliveryHeaders.TryReadRetryNotBeforeUtc(headers, out _));
+    }
+
+    [TestMethod]
     public void Mutable_delivery_headers_replace_previous_retry_metadata()
     {
         var consumeResult = new ConsumeResult<string, byte[]>

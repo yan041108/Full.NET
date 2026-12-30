@@ -611,7 +611,7 @@ internal static class KafkaMessagingOptionsValidation
 
         if (!retryStagesValid)
         {
-            failures.Add($"{KafkaMessagingOptions.SectionName}:RetryStages must be configured.");
+            failures.Add($"{KafkaMessagingOptions.SectionName}:RetryStages must contain positive s/m/h durations within the Task.Delay limit.");
         }
         else if (retryDelays.Zip(retryDelays.Skip(1), (left, right) => right > left)
                  .Any(increases => !increases))

@@ -5317,7 +5317,7 @@ export function readKafkaRangeReplayRequest(value: unknown): KafkaRangeReplayReq
 }
 
 function isKafkaRangeReplayRequest(value: unknown): value is KafkaRangeReplayRequest {
-  return isRecord(value) && ((value["fromOffset"] === null) || (Number.isSafeInteger(value["fromOffset"]))) && ((value["fromTimestampUtc"] === null) || (typeof value["fromTimestampUtc"] === 'string')) && (Number.isSafeInteger(value["maxMessages"])) && (Array.isArray(value["partitions"]) && value["partitions"].every(item19 => Number.isSafeInteger(item19))) && (typeof value["reason"] === 'string') && (typeof value["replayConsumerName"] === 'string') && ((value["toOffset"] === null) || (Number.isSafeInteger(value["toOffset"]))) && (typeof value["topicCode"] === 'string') && ((value["toTimestampUtc"] === null) || (typeof value["toTimestampUtc"] === 'string'));
+  return isRecord(value) && ((value["fromOffset"] === null) || (Number.isSafeInteger(value["fromOffset"]))) && ((value["fromTimestampUtc"] === null) || (typeof value["fromTimestampUtc"] === 'string')) && (Number.isSafeInteger(value["maxMessages"])) && (Array.isArray(value["partitions"]) && value["partitions"].every(item19 => Number.isSafeInteger(item19))) && (typeof value["reason"] === 'string') && (typeof value["replayConsumerName"] === 'string') && (typeof value["requestId"] === 'string' && guidPattern.test(value["requestId"])) && ((value["toOffset"] === null) || (Number.isSafeInteger(value["toOffset"]))) && (typeof value["topicCode"] === 'string') && ((value["toTimestampUtc"] === null) || (typeof value["toTimestampUtc"] === 'string'));
 }
 
 export function readKafkaRangeReplayResponse(value: unknown): KafkaRangeReplayResponse {

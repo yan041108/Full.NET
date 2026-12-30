@@ -45,7 +45,7 @@ catch (Exception exception) when (exception is ArgumentException or FormatExcept
 {
     Console.Error.WriteLine(exception.Message);
     Console.Error.WriteLine(
-        "Usage: --api-base-uri <uri> --topic <code> --consumer <code> --reason <text> "
+        "Usage: --api-base-uri <uri> --request-id <uuid> --topic <code> --consumer <code> --reason <text> "
         + "(--from-offset <n> --to-offset <n> | --from-time <utc> --to-time <utc>) "
         + "[--partitions 0,1] [--max-messages 1000]. "
         + $"Set {TokenEnvironmentVariable} instead of passing credentials on the command line.");
@@ -57,6 +57,7 @@ static Dictionary<string, string> ParseArguments(string[] args)
     var allowedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "api-base-uri",
+        "request-id",
         "topic",
         "consumer",
         "reason",
@@ -104,7 +105,10 @@ static ReplayRequest CreateRequest(IReadOnlyDictionary<string, string> arguments
             .Select(int.Parse)
             .ToArray()
         : [];
+    if (!Guid.TryParse(GetRequired(arguments, "request-id"), out var requestId) || requestId == Guid.Empty)
+        throw new ArgumentException("--request-id must be a non-empty UUID.");
     return new ReplayRequest(
+        requestId,
         GetRequired(arguments, "topic"),
         hasTimes ? DateTimeOffset.Parse(GetRequired(arguments, "from-time")) : null,
         hasTimes ? DateTimeOffset.Parse(GetRequired(arguments, "to-time")) : null,
@@ -132,6 +136,7 @@ static string GetRequired(
 /// <see cref="ReplayConsumerName"/> 必须是显式注册的 Kafka 消费者名称，服务端据此解析订阅三元组。
 /// </remarks>
 internal sealed record ReplayRequest(
+    Guid RequestId,
     string TopicCode,
     DateTimeOffset? FromTimestampUtc,
     DateTimeOffset? ToTimestampUtc,

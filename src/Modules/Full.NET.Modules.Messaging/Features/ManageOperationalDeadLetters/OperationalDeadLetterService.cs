@@ -84,13 +84,17 @@ internal sealed class OperationalDeadLetterService(IOutboxDeadLetterStore legacy
             var row = await kafka.FindAsync(id, cancellationToken);
             if (row is null) return Result<RecoverDeadLetterResponse>.Failure(NotFound());
             if (!row.CanReplay)
-                return Failure("messaging.dead_letter.not_replayable", "信封损坏或缺少消费者，须先核查来源，不能执行重放。");
+                return Failure("messaging.dead_letter.not_replayable", "信封或投递信息未通过校验，须先核查来源，不能执行重放。");
             var snapshot = DeadLetterMessageSnapshot.FromJson(row.SnapshotJson);
             if (snapshot.Envelope is null || snapshot.Envelope.EventId != row.MessageId)
                 return Failure("messaging.dead_letter.snapshot_invalid", "持久化信封与消息身份不一致。");
             IIntegrationEventSubscription subscription;
             try { subscription = catalog.GetRequired(row.ConsumerName, snapshot.Envelope.MessageType, snapshot.Envelope.SchemaVersion); }
             catch (InvalidOperationException) { return Failure(MessagingErrorCodes.SubscriptionRouteNotFound, "消费者路由尚未登记。"); }
+            // 即使同一组订阅了多个流，也不能通过人工重放绕过原始主题与信封的绑定。
+            var topic = catalog.GetTopicRequired(snapshot.Envelope.MessageType, snapshot.Envelope.SchemaVersion);
+            if (topic.TopicCode != row.SourceTopic || row.DlqTopic != topic.TopicCode + ".dlq")
+                return Failure(MessagingErrorCodes.SubscriptionRouteNotFound, "死信来源与订阅主题不匹配。");
             var owner = await owners.GetDeliveryOwnerAsync(snapshot.Envelope.MessageType, snapshot.Envelope.SchemaVersion, cancellationToken);
             if (owner is not EventDeliveryOwner.CdcKafka)
                 return Failure("messaging.dead_letter.owner_conflict", "事件流当前不允许 Kafka 消费重放。");

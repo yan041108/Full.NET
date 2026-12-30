@@ -68,14 +68,6 @@ internal sealed class KafkaDeadLetterProjectionWorker(IOptions<KafkaMessagingOpt
 /// <summary>把 Kafka DLQ 记录转换为静态持久契约；损坏信封保留定位而不允许执行。</summary>
 internal static class KafkaDeadLetterCapture
 {
-    private static readonly HashSet<string> EnvelopeHeaders = new(StringComparer.Ordinal)
-    {
-        KafkaEnvelopeHeaderNames.EventId, KafkaEnvelopeHeaderNames.MessageType, KafkaEnvelopeHeaderNames.SchemaVersion,
-        KafkaEnvelopeHeaderNames.ContentType, KafkaEnvelopeHeaderNames.TenantId, KafkaEnvelopeHeaderNames.CorrelationId,
-        KafkaEnvelopeHeaderNames.CausationId, KafkaEnvelopeHeaderNames.TraceParent, KafkaEnvelopeHeaderNames.Producer,
-        KafkaEnvelopeHeaderNames.OccurredAtUtc,
-    };
-
     public static IntegrationEventDeadLetterCapture Create(ConsumeResult<string, byte[]> message, KafkaEnvelopeReader reader)
     {
         var headers = message.Message.Headers ?? new Headers();
@@ -87,39 +79,39 @@ internal static class KafkaDeadLetterCapture
             envelope = null;
             invalidCode = "messaging.dead_letter.metadata_invalid";
         }
-        var consumer = Header(headers, KafkaDeliveryHeaderNames.ConsumerName, "unknown", 200);
-        var sourceTopic = Header(headers, KafkaDeliveryHeaderNames.SourceTopic, message.Topic, 249);
-        var partition = Number(headers, KafkaDeliveryHeaderNames.SourcePartition, message.Partition.Value);
-        var offset = Number(headers, KafkaDeliveryHeaderNames.SourceOffset, message.Offset.Value);
+        var consumer = Header(headers, KafkaDeliveryHeaderNames.ConsumerName, 200) ?? "unknown";
+        var sourceTopic = Header(headers, KafkaDeliveryHeaderNames.SourceTopic, 249);
+        var hasPosition = KafkaDeliveryHeaders.TryReadSourcePosition(headers, out var partition, out var offset);
         var now = DateTimeOffset.UtcNow;
         var first = Time(headers, KafkaDeliveryHeaderNames.FirstFailedAtUtc, now);
         var last = Time(headers, KafkaDeliveryHeaderNames.LastFailedAtUtc, first);
         var snapshot = new DeadLetterMessageSnapshot(valid ? null : message.Message.Key,
             valid ? null : message.Message.Value, valid ? [] : headers
-                .Where(h => EnvelopeHeaders.Contains(h.Key))
+                .Where(h => KafkaEnvelopeHeaderNames.FieldMask(h.Key) != 0)
                 .Select(h => new DeadLetterMessageHeader(h.Key, h.GetValueBytes())).ToArray(),
             envelope is null ? null : DeadLetterReplayEnvelope.FromEnvelope(envelope));
+        var errorCode = Header(headers, KafkaDeliveryHeaderNames.FailureCode, 128);
+        // 缺失或冲突的元数据只允许定位 DLQ 记录，不能据此恢复原始投递或选取消费者。
+        var canReplay = valid && consumer != "unknown" && hasPosition && sourceTopic is not null
+            && message.Topic == KafkaTopicNames.GetDeadLetterTopic(sourceTopic)
+            && errorCode is not (null or KafkaConsumerMessageProcessor.InvalidRetryRoute or KafkaConsumerMessageProcessor.TopicMismatch);
         return new IntegrationEventDeadLetterCapture(Guid.CreateVersion7(), consumer, message.Topic,
-            message.Partition.Value, message.Offset.Value, sourceTopic, checked((int)partition), offset,
+            message.Partition.Value, message.Offset.Value, sourceTopic ?? message.Topic,
+            hasPosition ? partition : message.Partition.Value, hasPosition ? offset : message.Offset.Value,
             envelope?.EventId, envelope?.MessageType, envelope?.SchemaVersion, envelope?.TenantId,
             KafkaDeliveryHeaders.ReadAttemptCount(headers),
-            Header(headers, KafkaDeliveryHeaderNames.FailureCode, invalidCode ?? "messaging.dead_letter.unknown", 128),
-            first, last, valid && consumer != "unknown", snapshot.ToJson());
+            errorCode ?? invalidCode ?? "messaging.dead_letter.metadata_invalid", first, last, canReplay,
+            snapshot.ToJson());
     }
 
-    private static string Header(Headers headers, string key, string fallback, int limit) =>
-        KafkaDeliveryHeaders.TryReadHeader(headers, key, out var value) && value.Length <= limit && IsAscii(value) ? value : fallback;
+    private static string? Header(Headers headers, string key, int limit) =>
+        KafkaDeliveryHeaders.TryReadUniqueHeader(headers, key, out var value) && value.Length <= limit && IsAscii(value) ? value : null;
 
     private static bool IsAscii(string value) => value.All(c => c is >= ' ' and <= '~');
 
-    private static long Number(Headers headers, string key, long fallback) =>
-        KafkaDeliveryHeaders.TryReadHeader(headers, key, out var value)
-            && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            && number >= 0 && (key != KafkaDeliveryHeaderNames.SourcePartition || number <= int.MaxValue) ? number : fallback;
-
     private static DateTimeOffset Time(Headers headers, string key, DateTimeOffset fallback)
     {
-        if (!KafkaDeliveryHeaders.TryReadHeader(headers, key, out var value)
+        if (!KafkaDeliveryHeaders.TryReadUniqueHeader(headers, key, out var value)
             || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time))
             return fallback;
         var utc = time.ToUniversalTime();

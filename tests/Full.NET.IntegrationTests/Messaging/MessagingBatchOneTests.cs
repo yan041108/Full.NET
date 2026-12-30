@@ -38,6 +38,7 @@ public sealed class MessagingBatchOneTests
 {
     private const string LegacyType = "fullnet.messaging.batch.legacy";
     private const string KafkaType = "fullnet.messaging.batch.kafka";
+    private const string TimeoutType = "fullnet.messaging.batch.timeout";
 
     [TestMethod]
     public async Task SqlServer_real_failures_are_queryable_and_recoverable_with_audit() =>
@@ -57,6 +58,9 @@ public sealed class MessagingBatchOneTests
                 services.AddSingleton(IntegrationEventTopicDefinition.Create(state.Topic, KafkaType, 1, EventDeliveryOwner.CdcKafka));
                 services.AddSingleton(IntegrationEventTopicDefinition.Create(state.LegacyTopic, LegacyType, 1, EventDeliveryOwner.LegacyPolling));
                 services.AddScoped<IIntegrationEventSubscription, FailingSubscription>();
+                services.AddSingleton(IntegrationEventTopicDefinition.Create(state.TimeoutTopic, TimeoutType, 1, EventDeliveryOwner.CdcKafka));
+                services.AddScoped<IIntegrationEventSubscription>(_ => new TimeoutSubscription(state.Consumer, state));
+                services.AddScoped<IIntegrationEventSubscription>(_ => new TimeoutSubscription(state.SecondConsumer, state));
                 services.AddScoped<IIntegrationEventHandler, FailingLegacyHandler>();
                 services.AddScoped<ITransactionalDomainAuditWriter<MessagingDomainAuditWrite>, SwitchableAuditWriter>();
             }, includeEnterpriseRequest: true);
@@ -75,7 +79,7 @@ public sealed class MessagingBatchOneTests
         await connection.ExecuteAsync(provider == DatabaseProvider.SqlServer
             ? "CREATE TABLE fn_messaging_test_effect (MessageId uniqueidentifier NOT NULL PRIMARY KEY NONCLUSTERED)"
             : "CREATE TABLE fn_messaging_test_effect (MessageId BINARY(16) NOT NULL PRIMARY KEY)");
-        await SeedOwnerAsync(connection, provider, state.Topic, state.LegacyTopic);
+        await SeedOwnerAsync(connection, state.Topic, state.LegacyTopic, state.TimeoutTopic);
 
         // Legacy 失败由真实 Worker 产生；运维回队不覆盖消息正文或 Attempts。
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -141,6 +145,7 @@ public sealed class MessagingBatchOneTests
         }
         await broker.EnsureTopicsAsync(topics.SelectMany(t => new[] { t, t + ".dlq", t + ".retry.5s", t + ".retry.1m", t + ".retry.15m" }).ToArray());
         var kafkaOptions = broker.CreateOptions("messaging-batch-" + Guid.NewGuid().ToString("N"));
+        kafkaOptions.RetryStages = ["5s"];
         kafkaOptions.DeadLetterProjectionGroupId = "fullnet.batch.projection." + Guid.NewGuid().ToString("N");
         var wrapped = Options.Create(kafkaOptions);
         using var producer = broker.CreateProducer("fullnet.batch.producer");
@@ -228,6 +233,63 @@ public sealed class MessagingBatchOneTests
             await connection.ExecuteAsync(migration);
             await connection.ExecuteAsync(migration);
             Assert.AreEqual(2L, await connection.QuerySingleAsync<long>("SELECT COUNT(*) FROM fn_messaging_dead_letter"));
+
+            // 同组的另一个合法类型投错主题时，在线消费和人工恢复都必须拒绝。
+            var misplaced = Guid.CreateVersion7();
+            await producer.ProduceAsync(state.Topic, KafkaTestMessages.Create(state.Topic, "misplaced", [1], TimeoutType, misplaced));
+            await WaitAsync(async () => (await PageAsync(client, "kafka", TimeoutType)).Items.Any(item => item.MessageId == misplaced));
+            var wrongTopic = (await PageAsync(client, "kafka", TimeoutType)).Items.Single(item => item.MessageId == misplaced);
+            Assert.IsFalse(wrongTopic.CanReplay);
+            Assert.AreEqual(KafkaConsumerMessageProcessor.TopicMismatch, wrongTopic.ErrorCode);
+            var replay = new KafkaReplayMessageProcessor(factory.Services.GetRequiredService<IServiceScopeFactory>(), new KafkaEnvelopeReader());
+            Assert.AreEqual(KafkaReplayMessageOutcome.Rejected, await replay.ProcessAsync(state.Consumer,
+                new ConsumeResult<string, byte[]> { Topic = state.Topic, Message = KafkaTestMessages.Create(state.Topic, "misplaced", [1], TimeoutType, misplaced) },
+                CancellationToken.None));
+            using var deniedReplay = await RecoverAsync(client, "kafka", wrongTopic.Id, "reject mismatched topic");
+            Assert.AreEqual(HttpStatusCode.Conflict, deniedReplay.StatusCode);
+            Assert.AreEqual(0, state.TimeoutCalls);
+
+            // 两组同时超时，各自只能执行首次处理和一次重试，重试耗尽后各产生一条死信。
+            var timedOut = Guid.CreateVersion7();
+            await producer.ProduceAsync(state.TimeoutTopic, KafkaTestMessages.Create(state.TimeoutTopic, "timeout", [1], TimeoutType, timedOut));
+            await WaitAsync(async () => (await PageAsync(client, "kafka", TimeoutType)).Items
+                .Count(item => item.MessageId == timedOut && item.Attempts == 1) >= 2);
+            var exhausted = (await PageAsync(client, "kafka", TimeoutType)).Items.Where(item => item.MessageId == timedOut).ToArray();
+            CollectionAssert.AreEquivalent(new[] { state.Consumer, state.SecondConsumer }, exhausted.Select(item => item.ConsumerName).ToArray());
+            Assert.AreEqual(4, state.TimeoutCalls);
+
+            // 目标组正确、来源主题错误时必须隔离，不能借重试路径进入业务处理。
+            var invalidId = Guid.CreateVersion7();
+            var invalid = KafkaTestMessages.Create(state.TimeoutTopic, "bad-source", [1], TimeoutType, invalidId);
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.ConsumerName, Encoding.UTF8.GetBytes(state.Consumer));
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.SourceTopic, Encoding.UTF8.GetBytes(state.Topic));
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.SourcePartition, "0"u8.ToArray());
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.SourceOffset, "42"u8.ToArray());
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.AttemptCount, "1"u8.ToArray());
+            var failedAt = DateTimeOffset.UtcNow.AddSeconds(-5);
+            invalid.Headers.Add(KafkaDeliveryHeaderNames.LastFailedAtUtc, Encoding.UTF8.GetBytes(failedAt.ToString("O")));
+            KafkaDeliveryHeaders.SetRetryNotBeforeUtc(invalid.Headers, failedAt.AddSeconds(5));
+            await producer.ProduceAsync(KafkaTopicNames.GetRetryTopic(state.TimeoutTopic, "5s"), invalid);
+            await WaitAsync(async () => (await PageAsync(client, "kafka", TimeoutType)).Items
+                .Any(item => item.MessageId == invalidId && !item.CanReplay && item.ErrorCode == KafkaConsumerMessageProcessor.InvalidRetryRoute));
+            Assert.AreEqual(4, state.TimeoutCalls);
+
+            // 首个空租户头不能遮蔽后续租户，也不能通过管理端恢复为 Host 事件。
+            var ambiguous = KafkaTestMessages.Create(state.Topic, "ambiguous", [1], KafkaType, Guid.CreateVersion7());
+            ambiguous.Headers.Remove(KafkaEnvelopeHeaderNames.TenantId);
+            ambiguous.Headers.Add(KafkaEnvelopeHeaderNames.TenantId, []);
+            ambiguous.Headers.Add(KafkaEnvelopeHeaderNames.TenantId, Encoding.UTF8.GetBytes(Guid.CreateVersion7().ToString("D")));
+            await producer.ProduceAsync(state.Topic, ambiguous);
+            OperationalDeadLetterResponse? blocked = null;
+            await WaitAsync(async () =>
+            {
+                blocked = (await PageAsync(client, "kafka")).Items.SingleOrDefault(item =>
+                    item.DlqTopic == state.Topic + ".dlq" && item.ErrorCode == KafkaEnvelopeReader.DuplicateHeader);
+                return blocked is not null;
+            });
+            Assert.IsFalse(blocked!.CanReplay);
+            using var deniedTenant = await RecoverAsync(client, "kafka", blocked.Id, "reject ambiguous tenant");
+            Assert.AreEqual(HttpStatusCode.Conflict, deniedTenant.StatusCode);
         }
         finally
         {
@@ -267,9 +329,10 @@ public sealed class MessagingBatchOneTests
         ? new SqlConnection(options.ConnectionString) : new MySqlConnection(MySqlConnectionStringPolicy.Create(options.ConnectionString,
             MySqlGuidStorageMode.Binary16, allowUserVariables: false));
 
-    private static Task SeedOwnerAsync(DbConnection connection, DatabaseProvider provider, string topic, string legacyTopic) => connection.ExecuteAsync(
+    private static Task SeedOwnerAsync(DbConnection connection, string topic, string legacyTopic, string timeoutTopic) => connection.ExecuteAsync(
         "INSERT INTO fn_messaging_stream_ownership (MessageType, SchemaVersion, TopicCode, CurrentOwner, PreviousOwner, CutoffEventId, CutoffOccurredAtUtc, Reason, CreatedAtUtc, UpdatedAtUtc) VALUES (@Type, 1, @Topic, @Owner, 0, @Empty, @Now, @Reason, @Now, @Now)",
         new[] { new { Type = KafkaType, Topic = topic, Owner = 2, Empty = Guid.CreateVersion7(), Now = DateTime.UtcNow, Reason = "batch-one real failure test" },
+            new { Type = TimeoutType, Topic = timeoutTopic, Owner = 2, Empty = Guid.CreateVersion7(), Now = DateTime.UtcNow, Reason = "shared retry timeout test" },
             new { Type = LegacyType, Topic = legacyTopic, Owner = 0, Empty = Guid.CreateVersion7(), Now = DateTime.UtcNow, Reason = "batch-one real failure test" } });
 
     private static async Task<PagedResult<OperationalDeadLetterResponse>> PageAsync(HttpClient client, string source, string? type = null)
@@ -304,6 +367,9 @@ public sealed class MessagingBatchOneTests
     {
         public volatile bool FailLegacy = true;
         public volatile bool FailKafka = true;
+        public string TimeoutTopic => Topic[..^3] + ".timeout.v1";
+        public string SecondConsumer => Consumer + ".second";
+        public int TimeoutCalls;
         public volatile bool FailAudit;
         public int LegacyHandled { get; set; }
         public Guid TenantId { get; } = Guid.CreateVersion7();
@@ -323,6 +389,19 @@ public sealed class MessagingBatchOneTests
             if (state.FailLegacy) throw new IOException("simulated legacy dependency failure");
             state.LegacyHandled++;
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TimeoutSubscription(string consumerName, FailureState state) : IIntegrationEventSubscription
+    {
+        public string ConsumerName => consumerName;
+        public string EventType => TimeoutType;
+        public int SchemaVersion => 1;
+        public IntegrationEventIdempotencyStrategy IdempotencyStrategy => IntegrationEventIdempotencyStrategy.MessageIdDeduplication;
+        public Task HandleAsync(IntegrationEventContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref state.TimeoutCalls);
+            throw new TaskCanceledException("模拟订阅独立超时。");
         }
     }
 

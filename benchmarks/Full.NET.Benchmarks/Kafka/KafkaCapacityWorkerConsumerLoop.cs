@@ -185,12 +185,9 @@ public sealed class KafkaCapacityWorkerConsumerLoop : IAsyncDisposable
 
         public bool HasOwnershipRevoked => Volatile.Read(ref revoked) != 0;
 
-        public bool ContainsRoute(string eventType, int schemaVersion) =>
-            string.Equals(
-                eventType,
-                KafkaCapacityWorkerContracts.EventType,
-                StringComparison.Ordinal)
-            && schemaVersion == KafkaCapacityWorkerContracts.SchemaVersion;
+        public string? FindRouteTopic(string eventType, int schemaVersion) =>
+            eventType == KafkaCapacityWorkerContracts.EventType && schemaVersion == KafkaCapacityWorkerContracts.SchemaVersion
+                ? KafkaCapacityWorkerContracts.TopicCode : null;
 
         public void SetOwnershipRevoked(
             string eventType,

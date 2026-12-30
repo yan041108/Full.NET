@@ -62,6 +62,46 @@ public sealed class OperationalDeadLetterTests
     }
 
     [TestMethod]
+    [DataRow(KafkaDeliveryHeaderNames.ConsumerName)]
+    [DataRow(KafkaDeliveryHeaderNames.SourceTopic)]
+    [DataRow(KafkaDeliveryHeaderNames.SourcePartition)]
+    [DataRow(KafkaDeliveryHeaderNames.SourceOffset)]
+    [DataRow(KafkaDeliveryHeaderNames.FailureCode)]
+    public void Missing_or_ambiguous_delivery_metadata_is_queryable_but_cannot_authorize_replay(string key)
+    {
+        var message = Message(Guid.CreateVersion7());
+        var headers = message.Message.Headers;
+        headers.Add(key, headers.Single(header => header.Key == key).GetValueBytes());
+        var duplicate = KafkaDeadLetterCapture.Create(message, new KafkaEnvelopeReader());
+        Assert.IsFalse(duplicate.CanReplay);
+        Assert.AreEqual(12L, duplicate.DlqOffset);
+        Assert.IsNotNull(duplicate.MessageId);
+
+        headers.Remove(key);
+        var missing = KafkaDeadLetterCapture.Create(message, new KafkaEnvelopeReader());
+        Assert.IsFalse(missing.CanReplay);
+        Assert.AreEqual(12L, missing.DlqOffset);
+        Assert.AreEqual(duplicate.MessageId, missing.MessageId);
+    }
+
+    [TestMethod]
+    [DataRow(KafkaDeliveryHeaderNames.SourceTopic, "fullnet.messaging.other.v1")]
+    [DataRow(KafkaDeliveryHeaderNames.SourcePartition, "-1")]
+    [DataRow(KafkaDeliveryHeaderNames.SourcePartition, "2147483648")]
+    [DataRow(KafkaDeliveryHeaderNames.SourceOffset, "-1")]
+    [DataRow(KafkaDeliveryHeaderNames.SourceOffset, "9223372036854775808")]
+    public void Invalid_source_cannot_fall_back_to_a_replayable_dead_letter_position(string key, string value)
+    {
+        var message = Message(Guid.CreateVersion7());
+        message.Message.Headers.Remove(key);
+        message.Message.Headers.Add(key, Encoding.UTF8.GetBytes(value));
+        var capture = KafkaDeadLetterCapture.Create(message, new KafkaEnvelopeReader());
+        Assert.IsFalse(capture.CanReplay);
+        Assert.AreEqual(message.Topic, capture.DlqTopic);
+        Assert.AreEqual(message.Offset.Value, capture.DlqOffset);
+    }
+
+    [TestMethod]
     public void Failure_time_uses_utc_provider_bounds_before_persisting_projection()
     {
         var message = Message(Guid.CreateVersion7());

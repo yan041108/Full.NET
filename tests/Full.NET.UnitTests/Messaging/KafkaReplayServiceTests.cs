@@ -222,7 +222,21 @@ public sealed class KafkaReplayServiceTests
         await f.Progress.DidNotReceive().AfterMessageAsync(Arg.Any<int>(), Arg.Any<long>(), Arg.Any<KafkaReplayConfirmedOutcome>(), Arg.Any<CancellationToken>());
     }
 
-    private static (KafkaReplayService Service, IKafkaReplayConsumer Consumer, IKafkaReplayMessageProcessor Processor, IKafkaReplayProgressSink Progress) TrackedFixture(long low, long high, long[] offsets)
+    [TestMethod]
+    public async Task Early_eof_cannot_advance_the_checkpoint_to_the_frozen_end()
+    {
+        var f = TrackedFixture(10, 13, [10], eof: 11);
+        await Assert.ThrowsExactlyAsync<KafkaReplayWindowUnavailableException>(() =>
+            f.Service.ReplayTrackedAsync(CreateRequest(10, 12), null, f.Progress, default));
+        await f.Progress.Received(1).AfterMessageAsync(0, 10, KafkaReplayConfirmedOutcome.Processed, Arg.Any<CancellationToken>());
+        await f.Progress.DidNotReceive().CompletePartitionAsync(Arg.Any<int>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+
+        var sparse = TrackedFixture(10, 13, [10]);
+        await sparse.Service.ReplayTrackedAsync(CreateRequest(10, 12), null, sparse.Progress, default);
+        await sparse.Progress.Received(1).CompletePartitionAsync(0, 13, Arg.Any<CancellationToken>());
+    }
+
+    private static (KafkaReplayService Service, IKafkaReplayConsumer Consumer, IKafkaReplayMessageProcessor Processor, IKafkaReplayProgressSink Progress) TrackedFixture(long low, long high, long[] offsets, long? eof = null)
     {
         var consumer = Substitute.For<IKafkaReplayConsumer>();
         var partition = new TopicPartition("messaging.orders.v1", 0);
@@ -230,7 +244,7 @@ public sealed class KafkaReplayServiceTests
         consumer.ReadResourceIdentityAsync(partition.Topic, Arg.Any<CancellationToken>()).Returns(("cluster-a", "topic-a"));
         consumer.QueryWatermarkOffsets(partition, Arg.Any<TimeSpan>()).Returns(new WatermarkOffsets(low, high));
         var queue = new Queue<ConsumeResult<string, byte[]>>(offsets.Select(offset => CreateResult(partition, offset)));
-        consumer.Consume(Arg.Any<TimeSpan>()).Returns(_ => queue.Count > 0 ? queue.Dequeue() : new ConsumeResult<string, byte[]> { Topic = partition.Topic, Partition = 0, Offset = high, IsPartitionEOF = true });
+        consumer.Consume(Arg.Any<TimeSpan>()).Returns(_ => queue.Count > 0 ? queue.Dequeue() : new ConsumeResult<string, byte[]> { Topic = partition.Topic, Partition = 0, Offset = eof ?? high, IsPartitionEOF = true });
         var factory = Substitute.For<IKafkaReplayConsumerFactory>(); factory.Create(Arg.Any<ConsumerConfig>()).Returns(consumer);
         var processor = Substitute.For<IKafkaReplayMessageProcessor>();
         processor.ProcessAsync(Arg.Any<string>(), Arg.Any<ConsumeResult<string, byte[]>>(), Arg.Any<CancellationToken>()).Returns(KafkaReplayMessageOutcome.Processed);

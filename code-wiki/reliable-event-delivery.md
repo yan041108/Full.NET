@@ -244,7 +244,8 @@ Kafka 路径把临时故障送到有上限的分级 Retry Topic。契约错误�
 | `POST /api/v1/messaging/delivery/rollback` | `messaging.delivery.rollback` | 回退交付所有权 |
 | `GET /api/v1/messaging/dead-letters` | `messaging.dead_letters.read` | 查询消费死信 |
 | `POST /api/v1/messaging/dead-letters/replay` | `messaging.dead_letters.replay` | 按消费者和消息重放一条死信 |
-| `POST /api/v1/messaging/kafka/replay` | `messaging.kafka.range_replay` | 按受控范围重放 Kafka |
+| `POST /api/v1/messaging/kafka/replay` | `messaging.kafka.range_replay` | 按受控范围执行首批，重试复用同一 `requestId` 和正文 |
+| `POST /api/v1/messaging/kafka/replay-operations/{id}/execute` | `messaging.kafka.range_replay` | 按原操作的固定窗口和检查点执行或继续 |
 
 切换使用数据库事务里的比较并交换，避免两个发布者同时拥有同一条流。切到 `CdcKafka` 之前要排空该流的 Legacy 积压、完成影子比对，并确认 `Messaging:DeliveryCutover:Enabled=true`。回退先停止该流的 CDC Relay 和消费者，记录位点，再恢复旧 Worker。不要用两套发布者同时开启来做回退。
 

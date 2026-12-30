@@ -75,7 +75,11 @@ internal sealed class KafkaPartitionWorkScheduler : IAsyncDisposable
         _lanes.TryGetValue(partition, out var lane) && lane.ShouldPause;
 
     public bool ShouldResumePartition(TopicPartition partition) =>
-        !_lanes.TryGetValue(partition, out var lane) || lane.ShouldResume;
+        !_lanes.TryGetValue(partition, out var lane) || (!lane.IsCancelled && lane.ShouldResume);
+
+    // 主动撤销的通道已从字典移除。仍在字典中的取消通道正等待轮询线程处理失败完成通知。
+    internal bool IsAwaitingRewind(TopicPartition partition) =>
+        _lanes.TryGetValue(partition, out var lane) && lane.IsCancelled;
 
     public bool TrySchedule(
         ConsumeResult<string, byte[]> consumeResult,
@@ -322,6 +326,8 @@ internal sealed class KafkaPartitionWorkScheduler : IAsyncDisposable
 
         public int Depth => _localPressure.Depth;
 
+        public bool IsCancelled => Volatile.Read(ref _cancelled) != 0;
+
         public bool ShouldPause => _localPressure.ShouldPause;
 
         public bool ShouldResume => _localPressure.ShouldResume;
@@ -331,7 +337,7 @@ internal sealed class KafkaPartitionWorkScheduler : IAsyncDisposable
             out bool reachedHighWatermark)
         {
             reachedHighWatermark = false;
-            if (Volatile.Read(ref _cancelled) != 0 || !_localPressure.TryAccept())
+            if (IsCancelled || !_localPressure.TryAccept())
             {
                 return false;
             }

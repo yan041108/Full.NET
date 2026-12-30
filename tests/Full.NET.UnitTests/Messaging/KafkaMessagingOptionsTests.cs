@@ -75,6 +75,18 @@ public sealed class KafkaMessagingOptionsTests
     }
 
     [TestMethod]
+    public void Validation_rejects_retry_stage_above_timer_limit()
+    {
+        var options = CreateValidDevelopmentOptions();
+        options.RetryStages = ["4294967s"];
+        Assert.IsTrue(KafkaMessagingOptionsValidation.Validate(options, "Development").Succeeded);
+        options.RetryStages = ["4294968s"];
+        var result = KafkaMessagingOptionsValidation.Validate(options, "Development");
+        Assert.IsFalse(result.Succeeded);
+        StringAssert.Contains(result.FailureMessage, "RetryStages");
+    }
+
+    [TestMethod]
     public void Validation_rejects_retry_stages_that_do_not_increase()
     {
         var options = CreateValidDevelopmentOptions();

@@ -30,6 +30,22 @@ public static class KafkaEnvelopeHeaderNames
     public const string Producer = "producer";
     /// <summary>事件发生时间（UTC，ISO 8601）。</summary>
     public const string OccurredAtUtc = "occurred_at_utc";
+
+    // 同一份清单用于信封去重和损坏消息的快照过滤。扩展头没有对应位，可按 Kafka 约定重复。
+    internal static int FieldMask(string key) => key switch
+    {
+        EventId => 1 << 0,
+        MessageType => 1 << 1,
+        SchemaVersion => 1 << 2,
+        ContentType => 1 << 3,
+        TenantId => 1 << 4,
+        CorrelationId => 1 << 5,
+        CausationId => 1 << 6,
+        TraceParent => 1 << 7,
+        Producer => 1 << 8,
+        OccurredAtUtc => 1 << 9,
+        _ => 0,
+    };
 }
 
 /// <summary>
@@ -37,6 +53,8 @@ public static class KafkaEnvelopeHeaderNames
 /// </summary>
 public sealed class KafkaEnvelopeReader
 {
+    internal const string DuplicateHeader = IntegrationEventFailureCodes.ContractPrefix + "duplicate_envelope_header";
+
     /// <summary>
     /// 从 Kafka <see cref="ConsumeResult{TKey,TValue}"/> 解析 <see cref="IntegrationEventEnvelope"/>；
     /// 不向调用方暴露 broker offset，任何头或载荷校验失败均返回稳定错误码。
@@ -80,6 +98,22 @@ public sealed class KafkaEnvelopeReader
         {
             failureCode = IntegrationEventFailureCodes.PartitionKeyRequired;
             return false;
+        }
+
+        // 必须在解析可选字段前判重，防止空值遮蔽后续租户头并被误判为 Host 事件。
+        if (consumeResult.Message.Headers is { } headers)
+        {
+            var seen = 0;
+            foreach (var header in headers)
+            {
+                var field = KafkaEnvelopeHeaderNames.FieldMask(header.Key);
+                if ((seen & field) != 0)
+                {
+                    failureCode = DuplicateHeader;
+                    return false;
+                }
+                seen |= field;
+            }
         }
 
         if (!TryGetHeader(consumeResult.Message.Headers, KafkaEnvelopeHeaderNames.EventId, out var eventIdText)

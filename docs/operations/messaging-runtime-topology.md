@@ -158,7 +158,13 @@ flowchart TB
 
 ### 持久范围重放与分区检查点
 
-第三批将 HTTP 范围重放统一到 `fn_messaging_replay_operation`（双库迁移 293）。推荐先 `POST /api/v1/messaging/kafka/replay-operations`，携带一次创建意图内稳定的 `requestId`、目录 Topic/消费者、范围、每次消息预算和理由；201 返回应用生成的 UUID v7 操作 ID。创建不执行业务，网络重试复用相同键和请求；不同正文或操作者复用键返回冲突。原快捷入口仍复用该日志协议。
+HTTP 范围重放统一使用 `fn_messaging_replay_operation`（双库迁移 293）。推荐先 `POST /api/v1/messaging/kafka/replay-operations`，携带一次创建意图内稳定的 `requestId`、目录 Topic/消费者、范围、每次消息预算和理由。201 返回应用生成的 UUID v7 操作 ID。创建不执行业务，网络重试复用相同键和请求，不同正文或操作者复用键返回冲突。快捷入口 `POST /api/v1/messaging/kafka/replay` 也必须传入 `requestId`，只自动执行首批，后续重试返回操作当前状态。
+
+多个消费组共享同一重试 Topic，各组只处理明确指向自己的记录，其他组直接确认自身位点。目标组校验来源、阶段、计数和到期时间，按目录核对原始 Topic 与事件类型及版本。订阅独立超时计入重试预算，分区撤销与宿主取消保留未确认位点。
+
+重试发布端使用同一次时钟采样写入 `last_failed_at_utc` 和 `retry_not_before_utc`。时间头缺失、重复或两者之差与阶段时长不符时，目标组将记录转入不可重放死信。节点间存在时钟偏差时，单次等待最多为该阶段时长。超过 `Task.Delay` 上限的阶段配置在启动校验时拒绝。
+
+事件信封的每个标准头只能出现一次，包括可选的租户头。重复的标准头会阻止在线分派与范围重放，扩展头仍可重复。重试记录必须包含唯一、合法的原始分区和位点。死信缺少消费者、来源主题、原始分区、原始位点或错误码，或这些字段重复、来源与死信主题不匹配时，仍可按死信位置查询，禁止人工重放。
 
 `GET /api/v1/messaging/kafka/replay-operations[/{id}]` 查询记录，`POST /{id}/execute` 执行或继续，`POST /{id}/cancel` 持久请求取消；写权限为 `messaging.kafka.range_replay`，每次人工操作必填理由。执行只接受当前 CDC 所有者及匹配订阅，固定实际 Cluster/Topic 身份、分区与结束位点。恢复不扩大窗口，不重置正式 Group 位点；原资源重建或保留范围丢失时阻断。
 

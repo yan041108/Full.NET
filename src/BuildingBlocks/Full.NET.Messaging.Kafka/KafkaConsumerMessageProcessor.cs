@@ -17,7 +17,7 @@ internal interface IKafkaConsumerRoutePlan
 
     bool HasOwnershipRevoked { get; }
 
-    bool ContainsRoute(string eventType, int schemaVersion);
+    string? FindRouteTopic(string eventType, int schemaVersion);
 
     void SetOwnershipRevoked(string eventType, int schemaVersion, bool revoked);
 
@@ -30,6 +30,8 @@ internal interface IKafkaConsumerRoutePlan
 internal sealed class KafkaConsumerMessageProcessor
 {
     private const string ProviderCode = "kafka";
+    internal const string InvalidRetryRoute = IntegrationEventFailureCodes.ContractPrefix + "retry_route_invalid";
+    internal const string TopicMismatch = IntegrationEventFailureCodes.ContractPrefix + "topic_mismatch";
     private readonly KafkaMessagingOptions _options;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly KafkaEnvelopeReader _reader;
@@ -64,11 +66,27 @@ internal sealed class KafkaConsumerMessageProcessor
         ConsumeResult<string, byte[]> consumeResult,
         CancellationToken cancellationToken)
     {
-        if (KafkaDeliveryHeaders.TryReadRetryNotBeforeUtc(
-                consumeResult.Message.Headers,
-                out var retryNotBeforeUtc))
+        if (KafkaTopicNames.TryGetRetryStage(consumeResult.Topic, out var stage))
         {
-            var delay = retryNotBeforeUtc - DateTimeOffset.UtcNow;
+            var headers = consumeResult.Message.Headers;
+            // 各组独立推进共享重试主题的水位。非目标组不得等待、分派或再次发布。
+            var targeted = KafkaDeliveryHeaders.TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.ConsumerName, out var target);
+            if (targeted && target != plan.ConsumerName)
+                return true;
+
+            var attempt = KafkaDeliveryHeaders.ReadAttemptCount(headers);
+            if (!targeted || attempt <= 0 || attempt > _options.RetryStages.Length
+                || _options.RetryStages[attempt - 1] != stage
+                || !KafkaDeliveryHeaders.TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.SourceTopic, out var source)
+                || source != KafkaTopicNames.ResolveBaseTopic(consumeResult.Topic)
+                || !KafkaDeliveryHeaders.TryReadSourcePosition(headers, out _, out _)
+                || !KafkaDeliveryHeaders.TryGetRetryDelay(headers, stage, DateTimeOffset.UtcNow, out var delay))
+            {
+                return await HandleDeliveryFailureAsync(plan, consumeResult, null,
+                    new IntegrationEventFailure(IntegrationEventFailureKind.Security, InvalidRetryRoute,
+                        "Invalid Kafka retry routing metadata."), cancellationToken).ConfigureAwait(false);
+            }
+
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
@@ -107,12 +125,13 @@ internal sealed class KafkaConsumerMessageProcessor
                 .ConfigureAwait(false);
         }
 
-        if (!plan.ContainsRoute(envelope.MessageType, envelope.SchemaVersion))
+        var expectedTopic = plan.FindRouteTopic(envelope.MessageType, envelope.SchemaVersion);
+        if (expectedTopic != topicCode)
         {
             var failure = new IntegrationEventFailure(
                 IntegrationEventFailureKind.Security,
-                IntegrationEventFailureCodes.SchemaVersionUnknown,
-                "No subscription route is registered for the integration event.");
+                expectedTopic is null ? IntegrationEventFailureCodes.SchemaVersionUnknown : TopicMismatch,
+                "The subscription route does not match the integration event topic.");
             KafkaMessagingTelemetry.RecordConsume(
                 ProviderCode,
                 topicCode,
@@ -203,7 +222,8 @@ internal sealed class KafkaConsumerMessageProcessor
             await Task.Delay(ownershipWait, cancellationToken).ConfigureAwait(false);
             return false;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // 仅宿主停止或分区撤销可以跳过重试。处理器自己的超时仍需消耗本组重试预算。
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             var failure = _failureClassifier.Classify(exception);
             return await HandleDeliveryFailureAsync(
@@ -225,8 +245,8 @@ internal sealed class KafkaConsumerMessageProcessor
     {
         var topicCode = plan.ResolveTopicCode(consumeResult.Topic);
         var messageType = envelope?.MessageType ?? "unknown";
-        var attemptCount = KafkaDeliveryHeaders.ReadAttemptCount(
-            consumeResult.Message.Headers);
+        var attemptCount = KafkaTopicNames.TryGetRetryStage(consumeResult.Topic, out _)
+            ? KafkaDeliveryHeaders.ReadAttemptCount(consumeResult.Message.Headers) : 0;
 
         if (_failureClassifier.ShouldRetry(failure)
             && _retryRouter.GetNextRetryTopic(consumeResult.Topic, attemptCount) is not null)

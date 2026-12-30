@@ -95,6 +95,7 @@ internal static class MessagingOperationsAssertions
                 [MessagingPermissions.DeadLettersReplay],
                 cancellationToken),
             new KafkaRangeReplayRequest(
+                Guid.CreateVersion7(),
                 MessagingInboxTestSupport.TopicCode,
                 FromTimestampUtc: null,
                 ToTimestampUtc: null,
@@ -118,6 +119,7 @@ internal static class MessagingOperationsAssertions
             "/api/v1/messaging/kafka/replay",
             adminToken,
             new KafkaRangeReplayRequest(
+                Guid.CreateVersion7(),
                 MessagingInboxTestSupport.TopicCode,
                 FromTimestampUtc: null,
                 ToTimestampUtc: null,

@@ -157,15 +157,17 @@ public sealed record DeadLetterReplayResponse(
 /// <c>(ConsumerName, MessageId)</c> Inbox 去重，重复重放不会产生重复业务写入。
 /// </remarks>
 /// <param name="TopicCode">Kafka Topic 的稳定编码标识，用于目录映射到真实 Topic 名。</param>
-/// <param name="FromTimestampUtc">扫描起始时间（UTC，含）；与 FromOffset 至少提供一个，同时提供时取先到达者。</param>
-/// <param name="ToTimestampUtc">扫描结束时间（UTC，含）；与 ToOffset 至少提供一个，同时提供时取先到达者。</param>
+/// <param name="FromTimestampUtc">扫描起始时间（UTC，含）；完整时间范围与位点范围互斥。</param>
+/// <param name="ToTimestampUtc">扫描结束时间（UTC，不含）。</param>
 /// <param name="FromOffset">扫描起始偏移量（含）；与 FromTimestampUtc 至少提供一个。</param>
 /// <param name="ToOffset">扫描结束偏移量（含）；与 ToTimestampUtc 至少提供一个。</param>
 /// <param name="Partitions">只扫描指定分区列表；空集合表示扫描该 Topic 的全部可用分区。</param>
 /// <param name="ReplayConsumerName">此次重放使用的消费者名，决定消费端 Inbox 去重与业务 Handler 路由。</param>
 /// <param name="MaxMessages">单次同步重放的最大消息数上限，用于限制单次运维操作影响面。</param>
 /// <param name="Reason">运维操作理由，写入领域审计且不可编辑。</param>
+/// <param name="RequestId">客户端为一次重放意图生成的非空 UUID，网络重试必须复用。</param>
 public sealed record KafkaRangeReplayRequest(
+    Guid RequestId,
     string TopicCode,
     DateTimeOffset? FromTimestampUtc,
     DateTimeOffset? ToTimestampUtc,

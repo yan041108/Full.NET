@@ -80,6 +80,7 @@ internal static class NativeApiKafkaReplayE2EAssertions
             .ConfigureAwait(false);
 
         var replayBody = new KafkaRangeReplayRequest(
+            Guid.CreateVersion7(),
             MessagingInboxTestSupport.TopicCode,
             FromTimestampUtc: null,
             ToTimestampUtc: null,
@@ -121,8 +122,17 @@ internal static class NativeApiKafkaReplayE2EAssertions
                 cancellationToken)
             .ConfigureAwait(false);
         Assert.IsNotNull(duplicate);
-        Assert.AreEqual(0, duplicate.ProcessedMessages);
-        Assert.AreEqual(1, duplicate.AlreadyProcessedMessages);
+        Assert.AreEqual(first, duplicate);
+
+        // 新的显式意图才允许重新扫描，仍由原订阅 Inbox 阻止重复副作用。
+        using var newIntent = CreateBearerJsonRequest(HttpMethod.Post, "/api/v1/messaging/kafka/replay",
+            token, replayBody with { RequestId = Guid.CreateVersion7() });
+        using var retried = await client.SendAsync(newIntent, cancellationToken);
+        var confirmed = await retried.Content.ReadFromJsonAsync<KafkaRangeReplayResponse>(cancellationToken);
+        Assert.IsNotNull(confirmed);
+        Assert.AreNotEqual(first.OperationId, confirmed.OperationId);
+        Assert.AreEqual(0, confirmed.ProcessedMessages);
+        Assert.AreEqual(1, confirmed.AlreadyProcessedMessages);
 
         await host.StopGracefullyAsync(cancellationToken).ConfigureAwait(false);
         host.AssertNoFatalMarkersInLogs();

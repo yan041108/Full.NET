@@ -1,8 +1,6 @@
 ﻿using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Full.NET.Messaging.Kafka;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Testcontainers.Kafka;
 
 namespace Full.NET.IntegrationTests.Messaging;
@@ -137,24 +135,6 @@ public sealed class KafkaTestEnvironment : IAsyncDisposable
         {
             // 同批可同时包含新建成功和已存在的 Topic；两种成功状态都保持 Ensure 的幂等语义。
         }
-    }
-
-    internal KafkaRetryRouter CreateRetryRouter(string clientId)
-    {
-        var options = Options.Create(CreateOptions(clientId));
-        return new KafkaRetryRouter(
-            options,
-            new KafkaMessagingProducer(options),
-            NullLogger<KafkaRetryRouter>.Instance);
-    }
-
-    internal KafkaDeadLetterPublisher CreateDeadLetterPublisher(string clientId)
-    {
-        var options = Options.Create(CreateOptions(clientId));
-        return new KafkaDeadLetterPublisher(
-            options,
-            new KafkaMessagingProducer(options),
-            NullLogger<KafkaDeadLetterPublisher>.Instance);
     }
 
     public async Task InterruptBrokerAsync()

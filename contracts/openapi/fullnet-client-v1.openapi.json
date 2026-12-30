@@ -92114,6 +92114,10 @@
           "replayConsumerName": {
             "type": "string"
           },
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "toOffset": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -92135,6 +92139,7 @@
           }
         },
         "required": [
+          "requestId",
           "topicCode",
           "fromTimestampUtc",
           "toTimestampUtc",

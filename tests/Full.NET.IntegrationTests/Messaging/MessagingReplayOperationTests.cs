@@ -109,6 +109,27 @@ public sealed class MessagingReplayOperationTests
         Assert.AreEqual(2L, await connection.QuerySingleAsync<long>("SELECT COUNT(*) FROM fn_messaging_test_effect"));
         Assert.AreEqual("completed", (await Execute(operation.OperationId)).State);
 
+        // 模拟首批响应丢失。重试同一快捷请求不得偷偷执行第二批，只有显式继续才可推进。
+        const string shortcut = "/api/v1/messaging/kafka/replay";
+        var intent = new KafkaRangeReplayRequest(Guid.CreateVersion7(), state.Topic, null, null, first, second,
+            [0], state.Consumer, 1, "recover lost shortcut response");
+        using var initial = await client.PostAsJsonAsync(shortcut, intent);
+        var partial = await Read<KafkaRangeReplayResponse>(initial, HttpStatusCode.OK);
+        Assert.AreEqual("partial", partial.State);
+        using var repeated = await client.PostAsJsonAsync(shortcut, intent);
+        Assert.AreEqual(partial, await Read<KafkaRangeReplayResponse>(repeated, HttpStatusCode.OK));
+        Assert.AreEqual(1, (await Get(partial.OperationId)).AttemptCount);
+        using var changed = await client.PostAsJsonAsync(shortcut, intent with { MaxMessages = 2 });
+        Assert.AreEqual(HttpStatusCode.Conflict, changed.StatusCode);
+        using var empty = await client.PostAsJsonAsync(shortcut, intent with { RequestId = Guid.Empty });
+        Assert.AreEqual(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.AreEqual("completed", (await Execute(partial.OperationId)).State);
+        using var afterCompletion = await client.PostAsJsonAsync(shortcut, intent);
+        var completed = await Read<KafkaRangeReplayResponse>(afterCompletion, HttpStatusCode.OK);
+        Assert.AreEqual(partial.OperationId, completed.OperationId);
+        Assert.AreEqual("completed", completed.State);
+        Assert.AreEqual(2, (await Get(partial.OperationId)).AttemptCount);
+
         // 业务已提交，检查点故障：计数保持未确认，恢复经真实 Inbox 去重，业务行只能有一份。
         var offset = await Produce(); operation = await Create(offset, offset); state.LoseCheckpoint = true;
         using (var failure = await client.PostAsJsonAsync($"{Route}/{operation.OperationId}/execute", new ChangeKafkaReplayOperationRequest("inject checkpoint loss"))) Assert.AreEqual(HttpStatusCode.InternalServerError, failure.StatusCode);

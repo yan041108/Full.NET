@@ -189,12 +189,15 @@ public sealed class KafkaConsumerPartitionCoordinatorTests
     }
 
     [TestMethod]
-    public async Task Failed_completion_seeks_current_offset_and_resumes_only_after_backoff()
+    [DataRow(1)]
+    [DataRow(8)]
+    public async Task Failed_completion_seeks_current_offset_and_resumes_only_after_backoff(int highWatermark)
     {
         var partition = new TopicPartition("fullnet.test.events.v1", 3);
         var consumer = CreateConsumer(partition);
-        await using var scheduler = new KafkaPartitionWorkScheduler((_, _) => Task.FromResult(false));
-        var coordinator = CreateCoordinator(consumer, scheduler);
+        var options = new KafkaMessagingOptions { PartitionBufferHighWatermark = highWatermark, UncommittedRetryBackoffMilliseconds = 100 };
+        await using var scheduler = new KafkaPartitionWorkScheduler((_, _) => Task.FromResult(false), options);
+        var coordinator = CreateCoordinator(consumer, scheduler, options, DateTimeOffset.UtcNow);
         coordinator.OnAssigned([partition]);
         var message = CreateResult(partition, 31);
         Assert.IsTrue(coordinator.TryDispatch(message));
@@ -204,6 +207,7 @@ public sealed class KafkaConsumerPartitionCoordinatorTests
         coordinator.ProcessCompletions(now);
         coordinator.ResumeDuePartitions(now.AddMilliseconds(99));
 
+        consumer.Received(1).Pause(Arg.Is<IEnumerable<TopicPartition>>(items => items != null && items.SequenceEqual(new[] { partition })));
         consumer.Received(1).Seek(message.TopicPartitionOffset);
         consumer.DidNotReceiveWithAnyArgs().Commit(default(IEnumerable<TopicPartitionOffset>)!);
         consumer.DidNotReceiveWithAnyArgs().Resume(default(IEnumerable<TopicPartition>)!);
@@ -211,6 +215,36 @@ public sealed class KafkaConsumerPartitionCoordinatorTests
         coordinator.ResumeDuePartitions(now.AddMilliseconds(100));
         consumer.Received(1).Resume(Arg.Is<IEnumerable<TopicPartition>>(
             partitions => partitions != null && partitions.SequenceEqual(new[] { partition })));
+    }
+
+    [TestMethod]
+    public async Task Prefetch_during_failed_lane_shutdown_waits_for_rewind_before_resuming()
+    {
+        var partition = new TopicPartition("fullnet.test.events.v1", 3);
+        var consumer = CreateConsumer(partition);
+        var options = new KafkaMessagingOptions { PartitionBufferHighWatermark = 8, UncommittedRetryBackoffMilliseconds = 100 };
+        var calls = 0;
+        await using var scheduler = new KafkaPartitionWorkScheduler((_, _) => Task.FromResult(Interlocked.Increment(ref calls) > 1), options);
+        var now = DateTimeOffset.UtcNow;
+        var coordinator = CreateCoordinator(consumer, scheduler, options, now);
+        coordinator.OnAssigned([partition]);
+        var first = CreateResult(partition, 31);
+        Assert.IsTrue(coordinator.TryDispatch(first));
+        await WaitForCompletionAsync(scheduler);
+        // 模拟轮询已返回下一条，失败通知尚未出队。
+        Assert.IsTrue(coordinator.TryDispatch(CreateResult(partition, 32)));
+        coordinator.ResumeDuePartitions(now);
+        consumer.DidNotReceiveWithAnyArgs().Resume(default(IEnumerable<TopicPartition>)!);
+        coordinator.ProcessCompletions(now);
+        consumer.Received(1).Seek(first.TopicPartitionOffset);
+        consumer.DidNotReceiveWithAnyArgs().Commit(default(IEnumerable<TopicPartitionOffset>)!);
+        Assert.AreEqual(1, calls);
+        coordinator.ResumeDuePartitions(now.AddMilliseconds(100));
+        Assert.IsTrue(coordinator.TryDispatch(first));
+        await WaitForCompletionAsync(scheduler);
+        coordinator.ProcessCompletions(now.AddMilliseconds(101));
+        consumer.Received(1).Commit(Arg.Is<IEnumerable<TopicPartitionOffset>>(offsets =>
+            offsets != null && offsets.Single().Offset.Value == 32));
     }
 
     [TestMethod]

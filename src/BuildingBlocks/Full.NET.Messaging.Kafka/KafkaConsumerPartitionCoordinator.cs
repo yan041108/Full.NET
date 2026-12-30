@@ -106,7 +106,11 @@ internal sealed class KafkaConsumerPartitionCoordinator(
 
         if (!scheduler.TrySchedule(consumeResult, assignmentEpoch, out var pressure))
         {
-            return false;
+            // Consume 阻塞期间处理器可能已失败。此条尚未登记，随即将到来的 Seek 一起重读。
+            if (!scheduler.IsAwaitingRewind(consumeResult.TopicPartition))
+                return false;
+            PauseForRetry(consumeResult.TopicPartition);
+            return true;
         }
 
         _offsetTracker.Track(consumeResult.TopicPartitionOffset, assignmentEpoch);
@@ -172,6 +176,8 @@ internal sealed class KafkaConsumerPartitionCoordinator(
                 scheduler.Revoke(retryOffset.TopicPartition);
                 RestartAssignmentEpoch(retryOffset.TopicPartition);
                 _partitionPressurePaused.Remove(retryOffset.TopicPartition);
+                // 预取未达高水位时分区仍在消费，必须先暂停，等退避与背压条件都解除才恢复。
+                PauseForRetry(retryOffset.TopicPartition);
                 consumer.Seek(retryOffset);
                 _resumeAtUtc[retryOffset.TopicPartition] = nowUtc.AddMilliseconds(
                     options.UncommittedRetryBackoffMilliseconds);
@@ -182,6 +188,13 @@ internal sealed class KafkaConsumerPartitionCoordinator(
         FlushOffsets(_commitCoordinator.GetReady(nowUtc), nowUtc);
         EvaluatePressureAndResume();
         RecordState();
+    }
+
+    private void PauseForRetry(TopicPartition partition)
+    {
+        if (!_paused.Add(partition)) return;
+        consumer.Pause([partition]);
+        RecordFlow(partition, "paused");
     }
 
     private void RestartAssignmentEpoch(TopicPartition partition)
@@ -270,6 +283,7 @@ internal sealed class KafkaConsumerPartitionCoordinator(
             if (_globalPressurePaused
                 || _partitionPressurePaused.Contains(partition)
                 || _resumeAtUtc.ContainsKey(partition)
+                || scheduler.IsAwaitingRewind(partition)
                 || !IsStillAssigned(partition))
             {
                 continue;

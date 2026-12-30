@@ -4317,6 +4317,7 @@ export interface KafkaRangeReplayRequest {
   readonly partitions: Array<number>;
   readonly reason: string;
   readonly replayConsumerName: string;
+  readonly requestId: string;
   readonly toOffset: null | number;
   readonly topicCode: string;
   readonly toTimestampUtc: null | string;

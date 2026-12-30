@@ -81,7 +81,8 @@ internal sealed class KafkaReplayOperationService(KafkaReplayOperationStore stor
     }
 
     /// <summary>同一操作只允许一个执行者；每次恢复仍有独立消息数/时间预算，不扩大原 Broker 范围。</summary>
-    internal async Task<Result<KafkaReplayOperationResponse>> ExecuteAsync(Guid id, ChangeKafkaReplayOperationRequest request, CancellationToken token)
+    internal async Task<Result<KafkaReplayOperationResponse>> ExecuteAsync(Guid id, ChangeKafkaReplayOperationRequest request,
+        CancellationToken token, bool firstAttemptOnly = false)
     {
         var actor = MessagingOperationActor.Resolve(context);
         if (MessagingOperationActor.Validate(actor, request.Reason) is { } actorError) return Result<KafkaReplayOperationResponse>.Failure(actorError);
@@ -90,7 +91,9 @@ internal sealed class KafkaReplayOperationService(KafkaReplayOperationStore stor
         if (execution is null) return Conflict("This replay operation has an active executor.");
         var row = await store.FindAsync(id, token).ConfigureAwait(false);
         if (row is null) return NotFound();
-        if (row.State == KafkaReplayOperationStates.Completed) return Result<KafkaReplayOperationResponse>.Success(Map(row, clock.UtcNow));
+        // 快捷入口只准首次执行。在操作锁内重读，避免并发重试自动续跑下一批或重新启动已取消的操作。
+        if (row.State == KafkaReplayOperationStates.Completed || firstAttemptOnly && row.State != KafkaReplayOperationStates.Prepared)
+            return Result<KafkaReplayOperationResponse>.Success(Map(row, clock.UtcNow));
         if ((row.State is KafkaReplayOperationStates.Running or KafkaReplayOperationStates.CancelRequested) && row.LeaseUntilUtc > clock.UtcNow)
             return Conflict("The previous execution lease is still active.");
         var original = JsonSerializer.Deserialize(row.RequestJson, MessagingJsonSerializerContext.Default.CreateKafkaReplayOperationRequest)

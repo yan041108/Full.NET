@@ -44,7 +44,11 @@ test('持久重放和影子采集保留固定操作身份与正文边界', async
     assert.ok(operation.responses[id === 'messagingCreateReplayOperation' ? '201' : '200'], id);
   }
   const schemas = document.components.schemas;
-  for (const name of ['StartShadowCaptureRequest', 'CloseShadowCaptureRequest', 'CreateKafkaReplayOperationRequest', 'ChangeKafkaReplayOperationRequest']) {
+  for (const name of ['CreateKafkaReplayOperationRequest', 'KafkaRangeReplayRequest']) {
+    assert.ok(schemas[name].required.includes('requestId'), name);
+    assert.equal(schemas[name].properties.requestId.format, 'uuid');
+  }
+  for (const name of ['StartShadowCaptureRequest', 'CloseShadowCaptureRequest', 'CreateKafkaReplayOperationRequest', 'ChangeKafkaReplayOperationRequest', 'KafkaRangeReplayRequest']) {
     assert.ok(schemas[name].required.includes('reason'), name);
     assert.ok(!Object.keys(schemas[name].properties).some(key => /actor|userId|ready|fingerprint|resources|payload/i.test(key)), name);
   }

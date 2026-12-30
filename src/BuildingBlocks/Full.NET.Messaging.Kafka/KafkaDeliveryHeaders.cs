@@ -12,7 +12,7 @@ internal static class KafkaDeliveryHeaders
 {
     public static int ReadAttemptCount(Headers? headers)
     {
-        if (!TryReadHeader(headers, KafkaDeliveryHeaderNames.AttemptCount, out var text)
+        if (!TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.AttemptCount, out var text)
             || !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
             || count < 0)
         {
@@ -49,13 +49,33 @@ internal static class KafkaDeliveryHeaders
 
     public static bool TryReadRetryNotBeforeUtc(
         Headers? headers,
-        out DateTimeOffset value)
+        out DateTimeOffset value) =>
+        TryReadTimestamp(headers, KafkaDeliveryHeaderNames.RetryNotBeforeUtc, out value);
+
+    internal static bool TryGetRetryDelay(
+        Headers? headers, string stage, DateTimeOffset nowUtc, out TimeSpan delay)
+    {
+        delay = default;
+        // 同一发布端用一次时钟采样生成两个时间头。先验证差值，再限制跨节点时钟偏差导致的额外等待。
+        if (!KafkaRetryStageParser.TryParse(stage, out var duration)
+            || !TryReadTimestamp(headers, KafkaDeliveryHeaderNames.LastFailedAtUtc, out var failedAt)
+            || !TryReadRetryNotBeforeUtc(headers, out var deadline)
+            || deadline - failedAt != duration)
+        {
+            return false;
+        }
+
+        if (deadline > nowUtc)
+        {
+            delay = failedAt > nowUtc ? duration : deadline - nowUtc;
+        }
+        return true;
+    }
+
+    private static bool TryReadTimestamp(Headers? headers, string key, out DateTimeOffset value)
     {
         value = default;
-        return TryReadHeader(
-                headers,
-                KafkaDeliveryHeaderNames.RetryNotBeforeUtc,
-                out var text)
+        return TryReadUniqueHeader(headers, key, out var text)
             && DateTimeOffset.TryParseExact(
                 text,
                 "O",
@@ -105,6 +125,21 @@ internal static class KafkaDeliveryHeaders
             SetHeader(headers, KafkaDeliveryHeaderNames.FirstFailedAtUtc, failedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         }
     }
+
+    // 原始坐标来自首次投递。重试与死信不能用当前跳的分区和位点作为原始凭据。
+    internal static bool TryReadSourcePosition(Headers? headers, out int partition, out long offset)
+    {
+        partition = default;
+        offset = default;
+        return TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.SourcePartition, out var partitionText)
+            && int.TryParse(partitionText, NumberStyles.None, CultureInfo.InvariantCulture, out partition)
+            && TryReadUniqueHeader(headers, KafkaDeliveryHeaderNames.SourceOffset, out var offsetText)
+            && long.TryParse(offsetText, NumberStyles.None, CultureInfo.InvariantCulture, out offset);
+    }
+
+    // Kafka 允许同名头，路由元数据有歧义时不能任选一个消费者或重试阶段。
+    internal static bool TryReadUniqueHeader(Headers? headers, string key, out string value) =>
+        TryReadHeader(headers, key, out value) && headers!.Count(header => header.Key == key) == 1;
 
     public static bool TryReadHeader(Headers? headers, string key, out string value)
     {

@@ -176,7 +176,10 @@ internal sealed class KafkaReplayService(
             }
 
             var endExclusive = ranges[result.TopicPartition].EndExclusive;
-            if (result.IsPartitionEOF || result.Offset.Value >= endExclusive)
+            // 固定窗口内提前 EOF 无法证明剩余记录已处理，禁止用目标终点覆盖真实检查点。
+            if (result.IsPartitionEOF && result.Offset.Value < endExclusive)
+                throw new KafkaReplayWindowUnavailableException();
+            if (result.Offset.Value >= endExclusive)
             {
                 if (progress is not null)
                     await progress.CompletePartitionAsync(result.Partition.Value, endExclusive, cancellationToken).ConfigureAwait(false);
@@ -413,6 +416,9 @@ internal sealed class KafkaReplayMessageProcessor(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var catalog = scope.ServiceProvider.GetRequiredService<IIntegrationEventSubscriptionCatalog>();
+            var topic = catalog.GetTopicByCodeRequired(consumeResult.Topic);
+            if (topic.EventType != envelope!.MessageType || topic.SchemaVersion != envelope.SchemaVersion)
+                return KafkaReplayMessageOutcome.Rejected;
             var subscription = KafkaConsumerWorker.ResolveSubscription(
                 scope.ServiceProvider,
                 catalog,

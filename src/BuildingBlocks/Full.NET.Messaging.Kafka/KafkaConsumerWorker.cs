@@ -292,9 +292,9 @@ internal sealed class KafkaConsumerWorker : BackgroundService
         return catalog.GetRequired(consumerName, messageType, schemaVersion);
     }
 
-    private sealed class ConsumerGroupPlan : IKafkaConsumerRoutePlan
+    internal sealed class ConsumerGroupPlan : IKafkaConsumerRoutePlan
     {
-        private readonly HashSet<(string EventType, int SchemaVersion)> _routes = [];
+        private readonly Dictionary<(string EventType, int SchemaVersion), string> _routes = [];
         private readonly System.Collections.Concurrent.ConcurrentDictionary<
             (string EventType, int SchemaVersion), byte> _revokedRoutes = [];
 
@@ -312,13 +312,11 @@ internal sealed class KafkaConsumerWorker : BackgroundService
         public void AddRoute(IIntegrationEventSubscription subscription, string topicCode)
         {
             TopicCodes.Add(topicCode);
-            _routes.Add((subscription.EventType, subscription.SchemaVersion));
+            _routes.Add((subscription.EventType, subscription.SchemaVersion), topicCode);
         }
 
-        public bool ContainsRoute(
-            string eventType,
-            int schemaVersion) =>
-            _routes.Contains((eventType, schemaVersion));
+        public string? FindRouteTopic(string eventType, int schemaVersion) =>
+            _routes.GetValueOrDefault((eventType, schemaVersion));
 
         public void SetOwnershipRevoked(
             string eventType,
