@@ -21,6 +21,7 @@ export function assessGenerator(summary, execution, spec, profile) {
   if (execution.exitCode !== 0 || summary?.scenario !== 'read-heavy' ||
       summary.profile !== spec.profile || summary.provider !== spec.provider || summary.model !== spec.model ||
       summary.targetInFlight !== profile.targetInFlight || summary.generatorPlan?.requireTarget !== true ||
+      summary.generatorPlan.calibrationSeconds !== undefined ||
       summary.generatorPlan.duration !== profile.phases.steady) {
     return failed('Incomplete', 'Missing or mismatched summary for this k6 target run.');
   }
@@ -61,7 +62,7 @@ async function runK6(spec, profile, baseUrl) {
     await writeFile(config, '{}');
 
     // 单发生器使用此轮的 profile。避免用户级 k6 配置写出云端结果或替换执行场景。
-    const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^K6_/i.test(key)));
+    const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(K6_|FULLNET_READ_CALIBRATION_SECONDS$)/i.test(key)));
     const script = fileURLToPath(new URL('k6/scenarios/read-heavy.js', import.meta.url));
     const launchedAtMs = Date.now();
     const child = spawn(process.env.FULLNET_K6_EXE || 'k6',

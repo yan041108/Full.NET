@@ -8,7 +8,7 @@ k6 harness for local capacity acceptance, including local Kubernetes. A dedicate
 - Never treat k6 VU count as actual in-flight requests. Always record `actual active requests`.
 - Run both closed-loop (stability) and open-loop (arrival / queueing / coordinated omission) models.
 - Execution order gate: **2K → Soak**.
-- Certify **SQL Server** and **MySQL** separately with the same profile set.
+- Certify **SQL Server**, **MySQL**, **PostgreSQL**, and **Oracle** separately with the same profile set.
 - Missing any required evidence checklist item ⇒ result = `Incomplete`.
 
 ## Profiles
@@ -43,7 +43,7 @@ failure observations retain `Capacity-not-verified`; they do not satisfy the
 
 ```bash
 export FULLNET_BASE_URL=https://api.example
-export FULLNET_DB_PROVIDER=SqlServer   # or MySql
+export FULLNET_DB_PROVIDER=SqlServer   # or MySql, PostgreSql, Oracle
 export FULLNET_LOAD_PROFILE=2k
 export FULLNET_LOAD_MODEL=closed_loop  # or open_loop
 # Set FULLNET_READ_BEARER_TOKEN from the test account before running.
@@ -53,6 +53,8 @@ k6 run eng/load/k6/scenarios/read-heavy.js
 `read-heavy.js` 以测试账号的有效 Bearer 令牌读取 `GET /api/v1/me`，同时校验 HTTP 200 和当前用户响应。运行前检查 `/health/ready`。脚本执行 profile 的稳态阶段，正式验收所需的预热由环境编排。开环要求 k6 内置 `dropped_iterations` 为零，有调度丢弃则阈值失败。实际在途数由应用另行采集，未采集时脚本报告 `null` / `Incomplete`。VU 和到达率是发生器配置，达到目标在途数须有应用指标证据。
 
 `2k` 的起步配置为闭环 200 VU、开环最多 800 VU。每个 VU 同时只发出一个请求，按默认值只能验证路径和观测链路。正式读负载启用 `FULLNET_READ_REQUIRE_TARGET=1`，并根据发生器资源和预跑结果设置对应变量。
+
+短档校准可直接运行 `read-heavy.js`，在 `2k` profile 下添加 `FULLNET_READ_CALIBRATION_SECONDS=20`。允许 5 至 120 秒，采用固定 VU 数或固定到达率，保留正式的延迟、错误率与零调度丢弃预算，结果标记 `calibrationSeconds`。校准与 `FULLNET_READ_REQUIRE_TARGET=1` 互斥，正式联合运行器和离线复算拒绝用校准结果证明 2K。2K 运行达到入口门槛后，再进入同一提供程序的四小时 `soak`。
 
 | 模型 | 运行变量 | 含义 |
 | --- | --- | --- |
@@ -92,6 +94,8 @@ node eng/load/read-in-flight.mjs /tmp/fullnet-read-run.json http://127.0.0.1:909
 ```
 
 工具通过 Prometheus 即时查询 API 获取区间向量，保留应用导出的原始采样时间和原始响应。只汇总所有预期实例都出现的相同记录时间戳。单实例达到目标也可直接记录。退出码 `0` 表示采样观察到目标，`1` 表示有对齐样本但低于目标，`2` 表示证据缺失或无效。各实例时钟须同步。应用指标按 GET 和协议聚合，需隔离无关 GET 流量并记录健康探针范围。该结果只覆盖稳态窗口内的采样观测，持续时间、业务错误率、调度丢弃和完整容量门禁仍需使用对应证据判断。
+
+PostgreSQL 和 Oracle 测量需在 API 的 OTLP 资源上绑定 `database.provider=PostgreSql` 或 `database.provider=Oracle`。标签应来自该 API 的实际数据库配置，并由同实例数据库连接指标上的 `provider`、数据库原生会话和迁移记录交叉核对。指标链路把该属性提升为 Prometheus 的 `database_provider`，span 保留原属性。提供程序缺失或不符的原始样本无法通过核验。同步保留 `fullnet_db_connection_wait_seconds` 直方图、准入队列峰值、数据库活跃会话及锁等待和容器 CPU／I/O；不要从请求延迟推算连接池等待。
 
 ### 用请求 span 核对同时在途数
 
@@ -152,7 +156,7 @@ Certification evidence template: `docs/verification/high-concurrency-capacity-ce
 - [ ] Data Protection Key Ring 多实例共享与轮换演练
 - [ ] 全局限流 / 租户限流与 Files 多实例一致性
 - [ ] 1 / 2 / 4 / 8 实例模块化单体矩阵（读重、混合写、缓存恢复、审计、Outbox/Jobs 积压）
-- [ ] SQL Server 与 MySQL 分别完成 2K→Soak 门禁
+- [ ] SQL Server、MySQL、PostgreSQL 和 Oracle 分别完成 2K→Soak 门禁
 - [ ] 滚动升级、连接耗尽、Broker/DB 故障注入与恢复对账
 - [ ] 运维 Runbook 与告警阈值在本地验收环境实测
 

@@ -87,6 +87,13 @@ if (targetMode !== '0' && targetMode !== '1') {
   throw new Error('FULLNET_READ_REQUIRE_TARGET must be 0 or 1');
 }
 const requireTarget = targetMode === '1';
+const calibrationSeconds = positiveIntegerEnv('FULLNET_READ_CALIBRATION_SECONDS', undefined);
+if (calibrationSeconds !== undefined &&
+    (profileName !== '2k' || requireTarget || calibrationSeconds < 5 || calibrationSeconds > 120 ||
+      __ENV.FULLNET_READ_OPEN_RAMP_SECONDS !== undefined)) {
+  throw new Error('Read calibration requires the 2k profile, 5–120 seconds, and neither target mode nor an open-loop ramp.');
+}
+const duration = calibrationSeconds === undefined ? profile.phases.steady : `${calibrationSeconds}s`;
 const plan = model === 'open_loop'
   ? {
       executor: 'constant-arrival-rate',
@@ -109,19 +116,22 @@ if (requireTarget && maxVUs < profile.targetInFlight) {
 }
 
 export const options = {
-  scenarios: { [model]: { ...plan, duration: profile.phases.steady } },
+  scenarios: { [model]: { ...plan, duration } },
   thresholds: model === 'open_loop'
     ? { ...profile.thresholds, dropped_iterations: ['count==0'] }
     : profile.thresholds,
 };
 
-let planChecked = !requireTarget;
+let planChecked = !requireTarget && calibrationSeconds === undefined;
 function verifyEffectivePlan() {
   if (planChecked) return;
   const scenarios = exec.test.options.scenarios;
   const effective = scenarios?.[model];
+  const effectiveDuration = /^(?:(\d+)m)?(?:(\d+)s)?$/.exec(effective?.duration);
+  const effectiveSeconds = effectiveDuration ? Number(effectiveDuration[1] ?? 0) * 60 + Number(effectiveDuration[2] ?? 0) : NaN;
   if (!effective || Object.keys(scenarios).length !== 1 ||
-      Object.entries(plan).some(([key, value]) => effective[key] !== value)) {
+      Object.entries(plan).some(([key, value]) => effective[key] !== value) ||
+      (calibrationSeconds !== undefined && effectiveSeconds !== calibrationSeconds)) {
     exec.test.abort('Effective k6 scenario differs from the read-heavy target plan');
   }
   planChecked = true;
@@ -182,7 +192,10 @@ export function handleSummary(data) {
     model,
     targetInFlight: profile.targetInFlight,
     accountCount: accounts?.length ?? 1,
-    generatorPlan: { requireTarget, ...plan, duration: profile.phases.steady },
+    generatorPlan: {
+      requireTarget, ...plan, duration,
+      ...(calibrationSeconds === undefined ? {} : { calibrationSeconds }),
+    },
     scenarioStartedAtMs: start?.min === start?.max ? start?.min ?? null : null,
     actualActiveRequests: null,
     droppedIterations: data.metrics.dropped_iterations?.values?.count ?? null,
