@@ -15,7 +15,7 @@ import unittest
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
 PREPARED = False
 STUB = r'''#!/usr/bin/env python3
-import hashlib,json,os,pathlib,re,subprocess,sys,time
+import base64,hashlib,json,os,pathlib,re,subprocess,sys,time
 statefile=pathlib.Path(os.environ['FULLNET_RELEASE_TEST_STATE'])
 state=json.loads(statefile.read_text())
 name=pathlib.Path(sys.argv[0]).name
@@ -34,6 +34,13 @@ elif name=='mysql':
         if not (value==0 and state.get('restore_no_change')) and not (value==1 and state.get('enable_no_change')):
             state['mysql_value']=value
         if value==1 and state.get('enable_response_lost'): fail()
+elif name=='kubectl':
+    print(json.dumps({'metadata': {'name': 'fullnet-database', 'namespace': 'fullnet-production',
+                                   'uid': 'fixture-secret', 'resourceVersion': '1'},
+                      'data': {'connectionString': base64.b64encode(b'release-connection-fixture').decode()}}))
+elif name=='fullnet-relational-backup-probe':
+    if sys.stdin.read() != 'release-connection-fixture' or 'backup_live_target' not in state: fail()
+    print(json.dumps(state['backup_live_target']))
 elif name=='helm':
     operation=args[0]
     role=args[1].removeprefix('fullnet-') if operation=='template' else args[2].removeprefix('fullnet-') if operation=='upgrade' else None
@@ -71,6 +78,7 @@ elif name=='helm':
             print(f'kind: ConfigMap\nmetadata:\n  name: fullnet-config\ndata:\n  Database__Provider: "{provider}"\n---')
             print(f'kind: {kind}\nspec:\n  template:\n    spec:\n      containers:\n        - name: {role}\n          image: {image}')
             print('          env:\n            - name: Database__Provider\n              valueFrom:\n                configMapKeyRef:\n                  name: "fullnet-config"\n                  key: Database__Provider')
+            print('            - name: Database__ConnectionString\n              valueFrom:\n                secretKeyRef:\n                  name: fullnet-database\n                  key: connectionString')
             if state.get('duplicate_provider_binding') and role == 'api':
                 print('            - name: Database__Provider\n              value: "SqlServer"')
         if operation=='template' and state.get('mutate_original'):
@@ -107,7 +115,7 @@ class _Base(unittest.TestCase):
         self.statefile.write_text(json.dumps({'mysql_value': 0, 'events': []}))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        for name in ['helm', 'mysql', 'systemctl']:
+        for name in ('helm', 'mysql', 'systemctl', 'kubectl', 'fullnet-relational-backup-probe'):
             file = self.bin / name
             file.write_text(STUB, encoding='utf-8')
             file.chmod(0o700)

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from datetime import datetime, timezone
 
 from candidate_evidence_test import host, SOURCE, RUN
 from ubuntu_role_release_test import _Base
@@ -100,7 +101,7 @@ class RelationalReleaseEvidenceTests(_Base):
         upgrades = [event[3].removeprefix("fullnet-") for event in events if event[:2] == ["helm", "upgrade"]]
         backups = sum(event[:3] == ["systemctl", "start", "fullnet-backup.service"] for event in events)
         self.assertEqual(list(roles), upgrades)
-        self.assertEqual(int("migrator" in roles), backups)
+        self.assertEqual(0, backups)
         if os.environ.get("FULLNET_RELATIONAL_RELEASE_REPORT"):
             print(json.dumps({"provider": self.provider, "scenario": scenario, "exitCode": result.returncode,
                               "rejectionCode": reason, "helmUpgradeRoles": upgrades, "backupInvocations": backups,
@@ -130,12 +131,50 @@ class RelationalReleaseEvidenceTests(_Base):
                 expected = self.root / "expected.json"
                 expected.write_text(plan.stdout, encoding="utf-8")
                 expected.chmod(0o600)
-                result = self.execute("all", "--ordinary-upgrade", *options, "--expected-plan", str(expected))
+                target = {"cluster": "application-cluster", "database": "fullnet", "databaseId": "1234",
+                          "schema": "application", "schemaId": "42"}
+                backup = self.root / (provider + "-backup")
+                backup.mkdir(mode=0o700)
+                name = "database.dump" if provider == "PostgreSql" else "database.dmp"
+                archive = backup / name
+                archive.write_bytes(b"archive fixture")
+                archive.chmod(0o600)
+                receipt = {"schemaVersion": 1, "provider": provider, "target": target,
+                           "tool": "pg_dump" if provider == "PostgreSql" else "datapump",
+                           "completedAtUtc": datetime.now(timezone.utc).isoformat(),
+                           "archive": {"file": name, "bytes": archive.stat().st_size,
+                                       "sha256": "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()}}
+                write(backup / "backup.json", receipt)
+
+                def expect_backup_blocked(reason, *arguments):
+                    self.configure(events=[])
+                    blocked = self.execute("all", "--ordinary-upgrade", *options, *arguments)
+                    self.assert_no_success(blocked)
+                    directory = next(line.rsplit("：", 1)[1] for line in blocked.stderr.splitlines() if "私有诊断目录：" in line)
+                    self.assertEqual(reason, (Path(directory) / "relational-backup.log").read_text().strip())
+                    self.assertFalse(any(event[0] in ("mysql", "systemctl") or event[:2] == ["helm", "upgrade"]
+                                         for event in self.state()["events"]))
+
+                self.configure(backup_live_target=target)
+                expect_backup_blocked("relational_backup_required")
+                backup_args = ("--relational-backup", str(backup))
+                archive.rename(backup / "held")
+                expect_backup_blocked("backup_input_missing", *backup_args)
+                (backup / "held").rename(archive)
+                self.configure(backup_live_target={**target, "databaseId": "another-database"})
+                expect_backup_blocked("backup_target_mismatch", *backup_args)
+                self.configure(backup_live_target=target)
+                archive.write_bytes(b"altered archive")
+                expect_backup_blocked("backup_archive_digest_mismatch", *backup_args)
+                archive.write_bytes(b"archive fixture")
+                self.configure(events=[])
+                result = self.execute("all", "--ordinary-upgrade", *options, *backup_args, "--expected-plan", str(expected))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 receipt = json.loads(result.stdout)
                 self.assertEqual(ROLES, tuple(receipt["completedRoles"]))
                 self.assertIs(receipt["expectedPlanMatched"], True)
                 self.assertEqual(provider, receipt["releaseEvidence"]["provider"])
+                self.assertEqual(provider, receipt["relationalBackup"]["provider"])
                 self.assertEqual({name: "sha256:" + hashlib.sha256(data).hexdigest() for name, data in self.original.items()},
                                  receipt["releaseEvidence"]["evidence"]["receiptSha256"])
                 self.assertFalse(any(event[0] == "mysql" for event in self.state()["events"]))

@@ -84,7 +84,7 @@ def rendered_role(path, role):
         r'(?P=indent)      key: Database__Provider[ \t]*$',
         body, "release_render_provider_binding_invalid")
     require(binding["name"] == name, "release_render_provider_binding_invalid")
-    return provider, container["image"].strip('"')
+    return provider, container["image"].strip('"'), body
 
 
 def verify_upgrade(receipt, provider, inputs):
@@ -202,7 +202,7 @@ def main():
         if provider in PROVIDERS:
             identity, hashes = verify_receipts(args.evidence, args.root_owned)
             require(args.tag is None or args.tag == identity["sourceCommit"], "release_render_candidate_mismatch")
-            for role, (_, image) in rendered.items():
+            for role, (_, image, _) in rendered.items():
                 match = re.fullmatch(r'[a-zA-Z0-9_./:-]+@(sha256:[0-9a-f]{64})', image)
                 require(match and match[1] == identity["roles"][role]["manifestDigest"],
                         "release_render_candidate_digest_mismatch")

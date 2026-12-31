@@ -8,7 +8,7 @@ on:
         required: true
         default: enterprise-delivery
         type: choice
-        options: [enterprise-delivery, oidc-proof, import-receipt, ai-files-tenant, identity-browser, password-recovery-session, tenant-seat-process, cache-backplane-process, host-platform-metrics]
+        options: [enterprise-delivery, oidc-proof, import-receipt, ai-files-tenant, identity-browser, password-recovery-session, tenant-seat-process, cache-backplane-process, host-platform-metrics, relational-joint-recovery]
 
 permissions:
   contents: read
@@ -36,8 +36,14 @@ jobs:
         with:
           global-json-file: global.json
       - name: Prepare the two database providers
-        if: inputs.scenario != 'cache-backplane-process' && inputs.scenario != 'host-platform-metrics'
+        if: inputs.scenario != 'cache-backplane-process' && inputs.scenario != 'host-platform-metrics' && inputs.scenario != 'relational-joint-recovery'
         run: node scripts/testing/prepare-ci-test-images.mjs
+      - name: Prepare PostgreSQL, Oracle and object storage images
+        if: inputs.scenario == 'relational-joint-recovery'
+        run: |
+          docker pull postgres:17-alpine
+          docker pull gvenzl/oracle-free:23-slim-faststart
+          docker pull ghcr.io/coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
       - uses: azure/setup-helm@v4
         if: inputs.scenario == 'host-platform-metrics'
         with:
@@ -99,6 +105,12 @@ jobs:
             host-platform-metrics)
               filter='FullyQualifiedName=Full.NET.IntegrationTests.Observability.HostLoggingMetricsPipelineTests.Host_queue_metrics_reach_prometheus_and_priority_drop_alert_fires_then_resolves'
               minimum=1 ;;
+            relational-joint-recovery)
+              filter='FullyQualifiedName=Full.NET.IntegrationTests.Api.PaymentRefundBackupRecoveryApiTests.Relational_restore_recovers_object_key_and_refund_receipt'
+              minimum=2
+              export FULLNET_RELATIONAL_RECOVERY_OUTPUT="$RUNNER_TEMP/relational-joint-recovery"
+              mkdir -m 0700 "$FULLNET_RELATIONAL_RECOVERY_OUTPUT"
+              ;;
             *) exit 64 ;;
           esac
           git rev-parse HEAD
@@ -117,5 +129,24 @@ jobs:
           assert.equal(count('skipped'), 0);
           assert.equal(count('total'), count('succeeded'));
           assert.ok(count('succeeded') >= Number(process.env.MINIMUM));
+          if (process.env.SCENARIO === 'relational-joint-recovery') {
+            assert.equal(count('succeeded'), 2);
+            for (const provider of ['PostgreSql', 'Oracle']) {
+              const evidence = JSON.parse(fs.readFileSync(`${process.env.FULLNET_RELATIONAL_RECOVERY_OUTPUT}/${provider}.recovery.json`, 'utf8'));
+              assert.equal(evidence.databaseProvider, provider);
+              assert.equal(evidence.scope, 'isolated-refund-object-key-recovery');
+              assert.ok(evidence.observedRpoSeconds >= 0 && evidence.observedRtoSeconds > 0);
+              assert.equal(evidence.protectedCredentialRecovered && evidence.lateObjectExcluded, true);
+              assert.equal(evidence.channelRefundSubmissions, 1);
+              assert.equal(evidence.reconciledFacts, 1);
+            }
+          }
           NODE
           test "$before" = "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/upload-artifact@v4
+        if: inputs.scenario == 'relational-joint-recovery'
+        with:
+          name: fullnet-relational-joint-recovery-${{ github.run_id }}
+          path: ${{ runner.temp }}/relational-joint-recovery/*.recovery.json
+          if-no-files-found: error
+          retention-days: 7

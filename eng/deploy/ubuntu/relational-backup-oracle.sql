@@ -1,0 +1,12 @@
+SELECT json_object(
+    'cluster' VALUE SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME'),
+    'database' VALUE pdb.name,
+    'databaseId' VALUE RAWTOHEX(pdb.guid),
+    'schema' VALUE SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'),
+    'schemaId' VALUE SYS_CONTEXT('USERENV', 'CURRENT_SCHEMAID')
+    RETURNING VARCHAR2(4000)
+)
+FROM SYS.V_$PDBS pdb
+WHERE pdb.con_id = SYS_CONTEXT('USERENV', 'CON_ID')
+  AND pdb.open_mode = 'READ WRITE'
+  AND SYS_CONTEXT('USERENV', 'DATABASE_ROLE') = 'PRIMARY'

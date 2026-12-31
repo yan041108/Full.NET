@@ -300,5 +300,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 计划回执的 `releaseEvidence.evidence` 记录通过门禁的应用提交、OCI 作业和六个输入文件的摘要。批准应用时沿用该证据目录和相同的镜像值，可再传入 `--expected-plan` 校验计划输入。
 
+Ubuntu 实际执行这两种数据库的迁移发布时，还应指定 `--relational-backup DIR`。入口核对原生归档和实际迁移目标的数据库身份，验证通过后将备份证据写入 `relationalBackup`。[生成备份、安装探针与校验方法](relational-release-backup.md)
+
 - `tests/deployment/foundation-preset-release.test.mjs`
 - 发布清单：`docs/verification/f16-release-checklist.md`

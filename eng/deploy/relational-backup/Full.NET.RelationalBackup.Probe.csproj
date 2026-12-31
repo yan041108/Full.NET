@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>fullnet-relational-backup-probe</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/BuildingBlocks/Full.NET.Data.Providers/Full.NET.Data.Providers.csproj" />
+    <EmbeddedResource Include="../ubuntu/relational-backup-postgresql.sql" LogicalName="postgresql.sql" />
+    <EmbeddedResource Include="../ubuntu/relational-backup-oracle.sql" LogicalName="oracle.sql" />
+  </ItemGroup>
+</Project>

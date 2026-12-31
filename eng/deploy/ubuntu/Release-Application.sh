@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 [[ $EUID == 0 ]] || exit 2
-(( $# >= 2 )) || { echo '用法：Release-Application.sh CHART ROLE [MODE] [--relational-evidence DIR]；批量可追加 --expected-plan FILE、--candidate-evidence FILE' >&2; exit 2; }
+(( $# >= 2 )) || { echo '用法：Release-Application.sh CHART ROLE [MODE] [--relational-evidence DIR] [--relational-backup DIR]；批量可追加 --expected-plan FILE、--candidate-evidence FILE' >&2; exit 2; }
 script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 chart=$1
 role=$2
@@ -19,12 +19,14 @@ fi
 expected_plan=''
 candidate_evidence=''
 relational_evidence=''
+relational_backup=''
 while (( $# )); do
   [[ $# -ge 2 && -n $2 ]] || exit 2
   case "$1" in
     --expected-plan) [[ $role == all && -z $expected_plan ]] || exit 2; expected_plan=$2 ;;
     --candidate-evidence) [[ $role == all && -z $candidate_evidence ]] || exit 2; candidate_evidence=$2 ;;
     --relational-evidence) [[ -z $relational_evidence ]] || exit 2; relational_evidence=$2 ;;
+    --relational-backup) [[ ( $role == all || $role == migrator ) && -z $relational_backup ]] || exit 2; relational_backup=$2 ;;
     *) exit 2 ;;
   esac
   shift 2
@@ -54,6 +56,7 @@ expected_plan_matched=null
 candidate_evidence_matched=null
 candidate_evidence_sha_json=null
 release_gate_json=null
+release_backup_json=null
 
 roles_json() {
   local separator=''
@@ -118,8 +121,8 @@ finish() {
       "$requested_role" "$(roles_json "${completed_roles[@]}")" "$restore_required" >&2
   fi
   if [[ $result == 0 ]]; then
-    printf '{"schemaVersion":1,"role":"%s","roles":%s,"completedRoles":%s,"namespace":"fullnet-production","action":"%s","chartSha256":"%s","chartContentSha256":"%s","valuesSha256":{%s},"candidateImageTag":%s,"candidateImageDigests":%s,"expectedPlanMatched":%s,"candidateEvidenceMatched":%s,"candidateEvidenceSha256":%s,"releaseEvidence":%s}\n' \
-      "$requested_role" "$(roles_json "${roles[@]}")" "$(roles_json "${completed_roles[@]}")" "$action" "$chart_digest" "$chart_content_digest" "$values_digest_json" "$candidate_image_tag_json" "$candidate_image_digests_json" "$expected_plan_matched" "$candidate_evidence_matched" "$candidate_evidence_sha_json" "$release_gate_json"
+    printf '{"schemaVersion":1,"role":"%s","roles":%s,"completedRoles":%s,"namespace":"fullnet-production","action":"%s","chartSha256":"%s","chartContentSha256":"%s","valuesSha256":{%s},"candidateImageTag":%s,"candidateImageDigests":%s,"expectedPlanMatched":%s,"candidateEvidenceMatched":%s,"candidateEvidenceSha256":%s,"releaseEvidence":%s,"relationalBackup":%s}\n' \
+      "$requested_role" "$(roles_json "${roles[@]}")" "$(roles_json "${completed_roles[@]}")" "$action" "$chart_digest" "$chart_content_digest" "$values_digest_json" "$candidate_image_tag_json" "$candidate_image_digests_json" "$expected_plan_matched" "$candidate_evidence_matched" "$candidate_evidence_sha_json" "$release_gate_json" "$release_backup_json"
   fi
   exit "$result"
 }
@@ -368,9 +371,16 @@ for role in "${roles[@]}"; do
   verify_frozen
   select_values
   if [[ $role == migrator ]]; then
-    perform backup systemctl start fullnet-backup.service
-    perform backup-result systemctl show fullnet-backup.service -p Result --value
-    [[ $(< "$last_output") == success ]] || { gate_failure backup-result-value '备份服务没有成功完成。'; exit 1; }
+    if [[ $release_provider == PostgreSql || $release_provider == Oracle ]]; then
+      backup_args=(--rendered "$work/migrator-render.log")
+      if [[ -n $relational_backup ]]; then backup_args+=(--directory "$relational_backup"); fi
+      perform relational-backup python3 -IB "$script_directory/Relational-Backup.py" verify "${backup_args[@]}"
+      release_backup_json=$(< "$last_output")
+    else
+      perform backup systemctl start fullnet-backup.service
+      perform backup-result systemctl show fullnet-backup.service -p Result --value
+      [[ $(< "$last_output") == success ]] || { gate_failure backup-result-value '备份服务没有成功完成。'; exit 1; }
+    fi
   fi
   if [[ $role == migrator && $release_provider == MySql ]]; then
     perform ddl-original timeout --foreground --kill-after=5s 30s mysql --connect-timeout=5 --protocol=socket -uroot \

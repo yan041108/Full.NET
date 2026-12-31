@@ -1,17 +1,23 @@
 using System.Data.Common;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Xml.Linq;
+using Amazon.S3.Model;
 using Dapper;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Data;
+using Full.NET.IntegrationTests.NativeAot;
+using Full.NET.Migrations.DbUp;
 using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Payments.Connectivity;
 using Full.NET.Modules.Payments.Contracts;
@@ -21,6 +27,8 @@ using Full.NET.Modules.Payments.Security;
 using Full.NET.Modules.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.IntegrationTests.Api;
 
@@ -32,9 +40,16 @@ public sealed class PaymentRefundBackupRecoveryApiTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    public Task Restoring_preserves_original_refund_and_reconciles_without_resubmitting(DatabaseProvider provider) =>
+        VerifyRecoveryAsync(provider);
+
+    [TestMethod]
     [DataRow(DatabaseProvider.PostgreSql)]
     [DataRow(DatabaseProvider.Oracle)]
-    public async Task Restoring_preserves_original_refund_and_reconciles_without_resubmitting(DatabaseProvider provider)
+    public Task Relational_restore_recovers_object_key_and_refund_receipt(DatabaseProvider provider) =>
+        VerifyRecoveryAsync(provider);
+
+    private static async Task VerifyRecoveryAsync(DatabaseProvider provider)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var token = deadline.Token;
@@ -51,8 +66,10 @@ public sealed class PaymentRefundBackupRecoveryApiTests
             _ => fixture!.ConnectionString
         };
         using var media = new ApplicationRecoveryMedia();
+        await using var sourceStore = fixture is not null ? await MinioTestEnvironment.StartAsync() : null;
+        await using var recoveryStore = fixture is not null ? await MinioTestEnvironment.StartAsync() : null;
         var channel = new ControlledRefundChannel();
-        using var source = BuildApi(sourceConnection, media.SourceSettings);
+        using var source = BuildApi(sourceConnection, WithObjectStore(media.SourceSettings, sourceStore));
         await source.InitializeAsync(token, useSchemaTemplate: false);
         using var client = source.CreateClientForHost("localhost");
         await AuthenticateAsync(client);
@@ -103,22 +120,64 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         var refundPath = $"/api/v1/payments/refunds/{original.Id:D}";
         var sourceSerializer = source.Services.GetRequiredService<IIntegrationEventSerializer>();
         Assert.HasCount(0, await ReadFactsAsync(sourceConnection));
+        var recoveryPoint = DateTimeOffset.UtcNow;
+        var lastTrustedCommit = recoveryPoint;
+        var faultAt = recoveryPoint;
+        long faultTimestamp = 0;
+        HostFileResponse? lateFile = null;
+        PaymentRefundSucceededFact? originalFact = null;
+        var objectKey = string.Create(CultureInfo.InvariantCulture, $"host/{file.CreatedAtUtc:yyyy}/{file.CreatedAtUtc:MM}/{file.Id:N}");
 
         async Task AfterBackupAsync()
         {
             // 冻结点后推进模拟渠道和源库；恢复端需读取旧记录并按原编号对账。
             media.Capture();
+            if (sourceStore is not null)
+            {
+                using var storage = sourceStore.CreateAdminClient();
+                using var originalObject = await storage.GetObjectAsync(sourceStore.BucketName, objectKey, token);
+                await using var archived = File.Create(media.ObjectArchive);
+                await originalObject.ResponseStream.CopyToAsync(archived, token);
+                using var lateUpload = new MultipartFormDataContent();
+                lateUpload.Add(new ByteArrayContent("备份点之后"u8.ToArray()), "file", "after-snapshot.txt");
+                using var lateResponse = await client.PostAsync("/api/v1/files/host-files", lateUpload, token);
+                Assert.AreEqual(HttpStatusCode.Created, lateResponse.StatusCode);
+                lateFile = await lateResponse.Content.ReadFromJsonAsync<HostFileResponse>(token);
+                Assert.IsNotNull(lateFile);
+            }
             channel.Settled = true;
             await ReconcileAsync(client, HttpStatusCode.OK);
             var settled = await client.GetFromJsonAsync<PaymentRefundResponse>(refundPath, token);
             Assert.AreEqual(PaymentRefundStateKeys.Succeeded, settled!.RefundStateKey);
-            Assert.HasCount(1, await ReadFactsAsync(sourceConnection));
+            var sourceFacts = await ReadFactsAsync(sourceConnection);
+            Assert.HasCount(1, sourceFacts);
+            originalFact = sourceSerializer.Deserialize<PaymentRefundSucceededFact>(sourceFacts[0]);
+            lastTrustedCommit = DateTimeOffset.UtcNow;
+            faultAt = DateTimeOffset.UtcNow;
+            faultTimestamp = Stopwatch.GetTimestamp();
+            if (fixture is not null) source.Dispose();
         }
         var restoredConnection = fixture is null
             ? await DatabaseRecoveryBackup.RestoreAsync(provider, sourceConnection, AfterBackupAsync, token)
             : await DatabaseRecoveryBackup.RestoreAsync(provider, fixture, AfterBackupAsync, token);
 
-        using var restored = BuildApi(restoredConnection, media.Restore());
+        var databaseRestoredAt = DateTimeOffset.UtcNow;
+        if (recoveryStore is not null)
+        {
+            var migrator = new DbUpMigrationRunner(Options.Create(new DatabaseOptions
+                {Provider = provider, ConnectionString = restoredConnection}), NullLoggerFactory.Instance);
+            Assert.AreEqual(0, (await migrator.MigrateAsync(token)).ExecutedScriptCount);
+            using var storage = recoveryStore.CreateAdminClient();
+            await using var input = File.OpenRead(media.ObjectArchive);
+            Assert.AreEqual(file.ContentHash, Convert.ToHexStringLower(await SHA256.HashDataAsync(input, token)));
+            input.Position = 0;
+            await storage.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = recoveryStore.BucketName, Key = objectKey, InputStream = input,
+                ContentType = "text/plain", AutoCloseStream = false
+            }, token);
+        }
+        using var restored = BuildApi(restoredConnection, WithObjectStore(media.Restore(), recoveryStore));
         using var recovered = restored.CreateClientForHost("localhost");
         using var readiness = await recovered.GetAsync("/health/ready", token);
         Assert.AreEqual(HttpStatusCode.OK, readiness.StatusCode, await readiness.Content.ReadAsStringAsync(token));
@@ -126,6 +185,11 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         var filePath = $"/api/v1/files/host-files/{file.Id:D}/content";
         Assert.AreEqual(file, await recovered.GetFromJsonAsync<HostFileResponse>($"/api/v1/files/host-files/{file.Id:D}", token));
         CollectionAssert.AreEqual(payload, await recovered.GetByteArrayAsync(filePath, token));
+        if (lateFile is not null)
+        {
+            using var missing = await recovered.GetAsync($"/api/v1/files/host-files/{lateFile.Id:D}/content", token);
+            Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+        }
         using var denied = restored.CreateClientForHost("localhost");
         denied.DefaultRequestHeaders.Authorization = new("Bearer", await restored.CreateHostAccessTokenAsync([], token));
         using var deniedResponse = await denied.GetAsync(filePath, token);
@@ -159,15 +223,38 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         Assert.AreEqual(1, channel.CreateCalls);
         CollectionAssert.AreEqual(new[] { original.OutRefundNo, original.OutRefundNo }, channel.QueriedRefundNumbers);
 
-        var originalFact = sourceSerializer.Deserialize<PaymentRefundSucceededFact>((await ReadFactsAsync(sourceConnection)).Single());
         var recoveredFact = restored.Services.GetRequiredService<IIntegrationEventSerializer>()
             .Deserialize<PaymentRefundSucceededFact>((await ReadFactsAsync(restoredConnection)).Single());
+        Assert.AreEqual(originalFact, sourceSerializer.Deserialize<PaymentRefundSucceededFact>((await ReadFactsAsync(sourceConnection)).Single()));
         Assert.AreEqual(originalFact, recoveredFact);
         Assert.AreEqual(original.Id, recoveredFact.RefundId);
         Assert.AreEqual(order, recoveredFact.Payment.OrderId);
         Assert.AreEqual(tenant, recoveredFact.Payment.TenantId);
         Assert.AreEqual(creationKey, recoveredFact.Payment.CreationKey);
         Assert.AreEqual(29L, recoveredFact.RefundAmountMinor);
+        if (recoveryStore is not null)
+        {
+            var businessRecoveredAt = DateTimeOffset.UtcNow;
+            var result = new
+            {
+                schemaVersion = 1, databaseProvider = provider.ToString(),
+                scope = "isolated-refund-object-key-recovery", verifiedRecoveryPointAtUtc = recoveryPoint,
+                lastTrustedCommitAtUtc = lastTrustedCommit, faultAtUtc = faultAt, databaseRestoredAtUtc = databaseRestoredAt,
+                businessRecoveredAtUtc = businessRecoveredAt,
+                observedRpoSeconds = (lastTrustedCommit - recoveryPoint).TotalSeconds,
+                observedRtoSeconds = Stopwatch.GetElapsedTime(faultTimestamp).TotalSeconds,
+                preBackupObjectSha256 = file.ContentHash, lateObjectExcluded = lateFile is not null,
+                protectedCredentialRecovered = true, migrationsReplayed = 0,
+                channelRefundSubmissions = channel.CreateCalls, reconciledFacts = 1
+            };
+            var json = JsonSerializer.Serialize(result);
+            Console.WriteLine(json);
+            if (Environment.GetEnvironmentVariable("FULLNET_RELATIONAL_RECOVERY_OUTPUT") is {Length: > 0} output)
+            {
+                using var evidence = new FileStream(Path.Combine(output, $"{provider}.recovery.json"), FileMode.CreateNew);
+                await JsonSerializer.SerializeAsync(evidence, result, cancellationToken: token);
+            }
+        }
 
         FullNetApiFactory BuildApi(string connection, IReadOnlyDictionary<string, string?> settings) => new(provider, connection, settings,
             configureTestServices: services =>
@@ -194,6 +281,13 @@ public sealed class PaymentRefundBackupRecoveryApiTests
 
         DbConnection Open(string connection) => fixture is null ? MyTasksApiTests.Open(provider, connection)
             : RelationalProvider.Create(provider, connection);
+
+        static Dictionary<string, string?> WithObjectStore(Dictionary<string, string?> settings, MinioTestEnvironment? store)
+        {
+            if (store is not null)
+                foreach (var (name, value) in store.CreateNativeHostSettings()) settings[name] = value;
+            return settings;
+        }
     }
 
     private sealed class ApplicationRecoveryMedia : IDisposable
@@ -215,6 +309,7 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         }
 
         internal Dictionary<string, string?> SourceSettings => Settings(_source);
+        internal string ObjectArchive => Path.Combine(_root.FullName, "object.bin");
 
         internal void Capture()
         {
