@@ -307,7 +307,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 用正式 OCI 作业编号启动 `linux-oci-import`，同时选择 `Production`、`PostgreSqlAndOracle`、启动校验和存量升级校验，填写已批准上一版的 OCI 作业编号。导入通过后，`relational-release-gate` 从这次导入自动取两库回执并验收。手动补跑可只填写 `oci_run_id`。若同一候选有多次符合条件的导入，请同时指定两个导入作业编号。
 
-门禁输出 `fullnet-relational-release-<OCI 作业编号>.zip`、`handoff.json` 和发布门禁回执。ZIP 保留本次 OCI、上一版 OCI、两库 Production 启动、两库升级及门禁结果的原始字节。GitHub Actions 归档请求保留 90 天，实际期限受仓库策略约束。发布方可在手动运行门禁时提供 `archive_release_tag`，把通过校验的 ZIP 附到指向本次应用完整提交 SHA 的现有 GitHub 发布草稿。重复运行只接受同名且字节一致的资产。
+门禁输出 `fullnet-relational-release-<OCI 作业编号>.zip`、`handoff.json` 和发布门禁回执。ZIP 保留本次 OCI、上一版 OCI、两库 Production 启动、两库升级及门禁结果的原始字节。GitHub Actions 归档请求保留 90 天，实际期限受仓库策略约束。发布方可在手动运行门禁时提供 `archive_release_tag`，把通过校验的 ZIP 附到现有 GitHub 发布草稿。草稿已有标签时核对标签实际指向的提交，标签尚未创建时核对草稿配置的完整提交 SHA。重复运行只接受同名且字节一致的资产。
 
 独立核验时，从已批准的门禁作业读取 OCI 作业编号、应用提交和归档 SHA-256。校验成功后可将 ZIP 解压到发布证据目录，再交给 `--relational-evidence`。
 
