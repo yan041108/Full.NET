@@ -61,10 +61,14 @@ test('SQL Server candidate workflow runs the affinity fixture safeguards', async
 });
 
 test('OCI import workflow runs candidate evidence safeguards before importing', async () => {
-  const workflow = await read('.github/workflows/linux-oci-import.yml');
-  const safeguard = workflow.indexOf('      - name: Verify candidate evidence safeguards\n        run: python3 -O tests/deployment/candidate_evidence_test.py');
+  const workflow = (await read('.github/workflows/linux-oci-import.yml')).replaceAll('\r\n', '\n');
+  const safeguard = workflow.indexOf('      - name: Verify candidate evidence safeguards\n');
   const importer = workflow.indexOf('      - name: Import and inspect only the candidate images');
-  assert.ok(safeguard >= 0 && importer > safeguard);
+  const nextStep = workflow.indexOf('\n      - name: ', safeguard + 1);
+  assert.ok(safeguard >= 0 && nextStep > safeguard && importer > nextStep);
+  const verificationStep = workflow.slice(safeguard, nextStep);
+  assert.match(verificationStep, /^ *(?:run: )?python3 -O tests\/deployment\/candidate_evidence_test\.py$/mu);
+  assert.doesNotMatch(verificationStep, /^ {8}(?:if|continue-on-error):/mu);
 });
 
 test('container image contract runner exists for post-build verification', async () => {

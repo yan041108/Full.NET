@@ -163,6 +163,10 @@ internal static class DocumentTaxonomyConcurrencyAssertions
         }
     }
 
+    internal static Task WaitForTaxonomyWriteAsync(FullNetApiFactory factory, Func<Task<HttpResponseMessage>> start,
+        Func<DbConnection, DbTransaction, Task> publish, HttpStatusCode status, string code, CancellationToken ct) =>
+        WaitAndCommitAsync(factory, TagGuard, start, publish, status, code, ct);
+
     private static async Task WaitAndCommitAsync(FullNetApiFactory factory, Guid scope, Func<Task<HttpResponseMessage>> start,
         Func<DbConnection, DbTransaction, Task> publish, HttpStatusCode status, string code, CancellationToken ct)
     {

@@ -222,7 +222,9 @@ public sealed class DocumentCategoryReferenceTests
         private DocumentItemTitleService Titles() => new(this);
         private DocumentItemRestoreService Restores() => new(commands, Categories(), clock, Titles());
         private DocumentItemWriteGuard ItemWrites() => new(this, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
-        public HostDocumentItemManagementService Items() => new(this, commands, new InlineTransaction(), new(commands), Restores(), null!, null!, null!, Tags(), clock, ids, new TestDocumentAccessPolicy(), new(this, Options.Create(new DatabaseOptions())), null!);
+        public HostDocumentItemManagementService Items() => new(this, commands, new InlineTransaction(), new(commands),
+            Categories(), Restores(), null!, null!, null!, Tags(), clock, ids, new TestDocumentAccessPolicy(),
+            new(this, Options.Create(new DatabaseOptions())), null!);
         public HostRecycleBinManagementService Recycle() => new(this, commands, new InlineTransaction(),
             new(null!, this, null!, null!, Tags(), Options.Create(new DatabaseOptions()), new TestDocumentAccessPolicy()), clock, new(commands), Restores(), new TestDocumentAccessPolicy(), new(this, Options.Create(new DatabaseOptions())), null!, Options.Create(new DatabaseOptions()), null!, ids, null!);
 

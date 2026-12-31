@@ -90,10 +90,12 @@ internal static partial class EnterpriseRequestAssertions
         }
         using (var deniedDelete = await Send(HttpMethod.Post, $"{path}/delete", new DeleteEnterpriseRequestRequest(submitted.Version)))
             await AssertDenied(deniedDelete, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
+        var removeLine = new UpdateEnterpriseRequestAggregateRequest(
+            edit with { Version = submitted.Version, TotalAmount = 0m }, [], [], [new(lineId, 1)]);
+        using (var deniedLines = await Send(HttpMethod.Put, $"{path}/aggregate", removeLine))
+            await AssertDenied(deniedLines, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
         Assert.AreEqual(submitted, await Read());
         Assert.AreEqual(1L, await LineCount());
-        using (var deniedLines = await Send(HttpMethod.Put, $"{path}/lines", new { version = submitted.Version.ToString(), items = Array.Empty<object>() }))
-            await AssertDenied(deniedLines, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
 
         async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? payload)
         {

@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
@@ -18,7 +17,6 @@ namespace Full.NET.IntegrationTests.Document;
 internal static class DocumentTitleConcurrencyAssertions
 {
     private const string Items = "/api/v1/document/host/items";
-    private static readonly Guid GuardId = Guid.Parse("01a12eb3-0272-733d-910a-117839ae8c66");
 
     public static async Task VerifyAsync(HttpClient client, string token, DatabaseProvider provider, string connectionString, CancellationToken ct)
     {
@@ -80,58 +78,19 @@ internal static class DocumentTitleConcurrencyAssertions
 
     public static async Task VerifyWaitingAdmissionAsync(FullNetApiFactory factory, HttpClient client, string token, CancellationToken ct)
     {
-        var mysql = factory.Provider == DatabaseProvider.MySql;
-        await using var holder = Connection(factory.Provider, factory.ConnectionString);
-        var observerString = mysql ? new MySqlConnectionStringBuilder(await SharedDatabaseFixture.GetMySqlRootConnectionStringAsync())
-            { Database = new MySqlConnectionStringBuilder(factory.ConnectionString).Database }.ConnectionString : factory.ConnectionString;
-        await using var observer = Connection(factory.Provider, observerString);
-        await holder.OpenAsync(ct);
-        await observer.OpenAsync(ct);
-        var holderId = await holder.QuerySingleAsync<long>(mysql ? "SELECT CONNECTION_ID()" : "SELECT CAST(@@SPID AS bigint)");
+        await using var database = Connection(factory.Provider, factory.ConnectionString);
+        await database.OpenAsync(ct);
         foreach (var operation in new[] { "create", "update", "restore", "recycle" })
         {
             var title = NewTitle();
             HostDocumentItemResponse? target = operation == "create" ? null : await ItemAsync(client, token, operation == "update" ? NewTitle() : title, null, ct);
             if (operation is "restore" or "recycle") await DeleteAsync(client, token, target!, ct);
-            await using var transaction = await holder.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-            await holder.ExecuteAsync(new CommandDefinition("UPDATE fn_document_item_write_guard SET TenantId = TenantId WHERE Id = @Id",
-                new { Id = GuardId }, transaction, cancellationToken: ct));
-            var pending = MutateAsync(client, token, operation, target, title, ct);
-            var committed = false;
-            try
-            {
-                // 观察关联自有持锁会话的真实等待，不能用请求耗时或 Task.WhenAll 代替屏障。
-                var sql = mysql ? """
-                    SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-                    JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID
-                    JOIN performance_schema.data_locks l ON l.ENGINE = w.ENGINE AND l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-                    WHERE t.PROCESSLIST_ID = @HolderId AND l.OBJECT_SCHEMA = DATABASE()
-                      AND l.OBJECT_NAME = 'fn_document_item_write_guard'
-                    """ : """
-                    SELECT COUNT_BIG(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) s
-                    WHERE r.database_id = DB_ID() AND r.blocking_session_id = @HolderId
-                      AND s.text LIKE '%fn_document_item_write_guard%'
-                    """;
-                var waiting = false;
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
-                while (!waiting && DateTimeOffset.UtcNow < deadline)
-                {
-                    waiting = await observer.QuerySingleAsync<long>(new CommandDefinition(sql, new { HolderId = holderId }, cancellationToken: ct)) > 0;
-                    if (!waiting) await Task.Delay(50, ct);
-                }
-                Assert.IsTrue(waiting, $"{operation} must wait for the unclassified title admission transaction.");
-                await InsertAsync(holder, title, transaction, ct);
-                await transaction.CommitAsync(ct);
-                committed = true;
-                using var response = await pending;
-                await ConflictAsync(response, ct);
-                Assert.AreEqual(1L, await CountAsync(holder, title, ct));
-            }
-            finally
-            {
-                if (!committed) await transaction.RollbackAsync(CancellationToken.None);
-                using var response = await pending;
-            }
+            // 未分类标题与分类、标签引用共用生产写入门禁。
+            await DocumentTaxonomyConcurrencyAssertions.WaitForTaxonomyWriteAsync(factory,
+                () => MutateAsync(client, token, operation, target, title, ct),
+                (holder, transaction) => InsertAsync(holder, title, transaction, ct),
+                HttpStatusCode.Conflict, DocumentErrorCodes.TitleConflict, ct);
+            Assert.AreEqual(1L, await CountAsync(database, title, ct));
         }
     }
 

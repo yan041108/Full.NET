@@ -5,6 +5,7 @@ using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Document.Contracts;
 using Full.NET.Modules.Document.Features.ManageHostDocumentCategories;
 using Full.NET.Modules.Document.Persistence;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace Full.NET.UnitTests.Document;
@@ -97,13 +98,13 @@ public sealed class DocumentCategoryHierarchyTests
         Assert.AreEqual(1, statements.Count(statement => statement == DocumentCategorySql.LockTree));
         Assert.AreSame(DocumentCategorySql.LockTree, statements[0]);
         Assert.AreEqual(SqlDataScope.HostOnly, statements[0].Scope);
-        Assert.AreSame(operation == "create" ? DocumentCategorySql.ListActive : DocumentCategorySql.FindActiveById, statements[1]);
-        var mutation = operation switch
+        var (firstRead, mutation) = operation switch
         {
-            "create" => DocumentCategorySql.Insert,
-            "update" => DocumentCategorySql.Update,
-            _ => DocumentCategorySql.SoftDelete,
+            "create" => (DocumentCategorySql.ListActive, DocumentCategorySql.Insert),
+            "update" => (DocumentCategorySql.FindActiveById, DocumentCategorySql.Update),
+            _ => (DocumentCategorySql.LockActiveByIdSqlServer, DocumentCategorySql.SoftDelete),
         };
+        Assert.AreSame(firstRead, statements[1]);
         Assert.IsTrue(statements.Contains(mutation));
     }
 
@@ -126,7 +127,7 @@ public sealed class DocumentCategoryHierarchyTests
 
     private static HostDocumentCategoryManagementService CreateService(TestQueries queries, ICommandExecutor commands) =>
         new(queries, commands, new InlineTransaction(), new(queries), Substitute.For<IClock>(), Substitute.For<IIdGenerator>(),
-            new Full.NET.Modules.Document.Features.DocumentCategoryGuard(commands));
+            new Full.NET.Modules.Document.Features.DocumentCategoryGuard(commands), new(queries, Options.Create(new DatabaseOptions())));
 
     [TestMethod]
     public async Task Delete_rechecks_children_after_acquiring_the_tree_guard()

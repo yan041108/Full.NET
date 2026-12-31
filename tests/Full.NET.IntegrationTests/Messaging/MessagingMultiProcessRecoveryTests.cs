@@ -81,9 +81,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
     private async Task VerifyAsync(DatabaseOptions database, bool soak, string databaseId)
     {
         var automaticTtlTarget = AutomaticTtlTarget(soak);
-        if ((soak || automaticTtlTarget is not null)
-            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FULLNET_KAFKA_STREAM_FILTER_JAR")))
-            throw new InvalidOperationException("Native 长稳和 TTL 必须加载经摘要校验的真实流过滤插件。");
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FULLNET_KAFKA_STREAM_FILTER_JAR")))
+            throw new InvalidOperationException("真实多进程 CDC 验收必须加载经摘要校验的专用流过滤插件。");
         Step(database, "bootstrap isolated database");
         await using var bootstrap = new FullNetApiFactory(database.Provider, database.ConnectionString,
             new Dictionary<string, string?> { ["Identity:SessionLoginPolicy"] = "AllowMultiple" });
@@ -547,10 +546,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
                 config["database.port"] = connectorDatabaseWire.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             var isolated = new Dictionary<string, string>(CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connectorName, config), StringComparer.Ordinal);
-            if (soak || automaticTtlTarget is not null)
-            {
-                ConfigureDedicatedStream(isolated, database.Provider, source, EventType, 1, formal ? Topic : Shadow, formal);
-            }
+            // 故障恢复与长稳都通过相同的切流证明，正式和影子 Connector 必须绑定各自的源表和事件版本。
+            ConfigureDedicatedStream(isolated, database.Provider, source, EventType, 1, formal ? Topic : Shadow, formal);
             await realConnect.RegisterConnectorAsync(connectorName, isolated);
             Assert.IsTrue(await realConnect.WaitForConnectorHealthyAsync(connectorName, TimeSpan.FromSeconds(120)));
         }
