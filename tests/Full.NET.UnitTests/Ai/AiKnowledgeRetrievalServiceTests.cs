@@ -33,6 +33,36 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => r.Service.RevalidateAsync(snapshot, default));
     }
     [TestMethod]
+    [DataRow("recover")]
+    [DataRow("revoke")]
+    [DataRow("repeat")]
+    public async Task Retrieval_restarts_authority_check_once_after_database_deadlock(string outcome)
+    {
+        var fixture = await RetrievalFixture.Create(false);
+        var snapshot = await fixture.Read();
+        fixture.Query.SourceReads = 0;
+        var deadlock = new DataCommandException(DataCommandFailureKind.Deadlock, new IOException());
+        fixture.Query.BeforeSources = () =>
+        {
+            if (fixture.Query.SourceReads == 1)
+            {
+                if (outcome == "revoke") fixture.Denied = true;
+                throw deadlock;
+            }
+            if (outcome == "repeat") throw deadlock;
+        };
+
+        var revalidating = fixture.Service.RevalidateAsync(snapshot, default);
+        if (outcome == "revoke")
+            await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => revalidating);
+        else if (outcome == "repeat")
+            Assert.AreSame(deadlock, await Assert.ThrowsExactlyAsync<DataCommandException>(() => revalidating));
+        else
+            await revalidating;
+
+        Assert.AreEqual(outcome == "revoke" ? 1 : outcome == "repeat" ? 2 : 3, fixture.Query.SourceReads);
+    }
+    [TestMethod]
     public async Task Retrieval_captured_vectors_must_match_active_receipt_even_when_current_proof_is_valid()
     {
         var r = await RetrievalFixture.Create(false); var original = r.F.Payloads[0]; var changed = original.Payload.ToArray();
@@ -279,6 +309,7 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
         internal AiModelConfigRecord Model = null!; internal AiModelConfigRecord? GenerationModel; internal int SourceReads, VectorReads;
         internal Func<CancellationToken, Task>? BeforeGenerationModel;
         internal Func<CancellationToken, Task>? BeforeVectors;
+        internal Action? BeforeSources;
         internal Guid? RequiredRole, RequiredOrganization;
         public async Task<T?> QuerySingleOrDefaultAsync<T>(SqlStatement sql, object? p = null, CancellationToken token = default)
         {
@@ -294,7 +325,9 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
                 new AiKnowledgeDocumentRecord { Id = row.DocumentId, KnowledgeBaseId = row.KnowledgeBaseId, Title = "测试知识", Version = row.DocumentVersion }).ToArray();
             if (typeof(T) == typeof(AiKnowledgeIndexStatusRecord))
             {
-                SourceReads++; var parameters = (Dictionary<string, object?>)p!;
+                SourceReads++;
+                BeforeSources?.Invoke();
+                var parameters = (Dictionary<string, object?>)p!;
                 var visible = (!RequiredRole.HasValue || ((string)parameters["ActiveRoleIdsJson"]!).Contains(RequiredRole.Value.ToString(), StringComparison.Ordinal))
                     && (!RequiredOrganization.HasValue || ((string)parameters["ActiveOrganizationUnitIdsJson"]!).Contains(RequiredOrganization.Value.ToString(), StringComparison.Ordinal));
                 if (parameters["GenerationModelConfigId"] is Guid generationId)

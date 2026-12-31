@@ -6,6 +6,7 @@ using Full.NET.Modules.Ai.Persistence;
 using Microsoft.Extensions.Options;
 using Full.NET.Modules.Ai.Contracts;
 using Full.NET.Modules.Ai.Serialization;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text;
@@ -231,6 +232,19 @@ internal sealed class AiKnowledgeRetrievalService(IQueryExecutor query, IDataTra
         CheckScope(snapshot, token);
     }
     private async Task<(IReadOnlyList<AiKnowledgeIndexStatusRecord> Rows, Dictionary<string, object?> Parameters, IReadOnlyDictionary<Guid, AiKnowledgeFaqAnswerSource> Faqs)> LoadAsync(
+        AiKnowledgeRetrievalSnapshot snapshot, CancellationToken token)
+    {
+        try { return await LoadCoreAsync(snapshot, token).ConfigureAwait(false); }
+        catch (DataCommandException error) when (error.Kind == DataCommandFailureKind.Deadlock)
+        {
+            // 权威读取不加入事务。发生死锁后重新核验权限与来源，避免沿用前一轮的关系快照。
+            Activity.Current?.AddEvent(new ActivityEvent("ai.knowledge.retrieval.deadlock_retry"));
+            await Task.Delay(TimeSpan.FromMilliseconds(25), token).ConfigureAwait(false);
+            return await LoadCoreAsync(snapshot, token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<(IReadOnlyList<AiKnowledgeIndexStatusRecord> Rows, Dictionary<string, object?> Parameters, IReadOnlyDictionary<Guid, AiKnowledgeFaqAnswerSource> Faqs)> LoadCoreAsync(
         AiKnowledgeRetrievalSnapshot snapshot, CancellationToken token)
     {
         CheckScope(snapshot, token);
