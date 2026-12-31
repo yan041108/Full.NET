@@ -19,6 +19,7 @@ namespace Full.NET.Modules.ObservabilityAdmin.Features.ManageLogFiles;
 public sealed partial class LogFileControlPlane
 {
     private const int UnixOpenReadOnly = 0;
+    private const int UnixSeekFromBeginning = 0;
     private const int LinuxOpenCloseOnExec = 0x80000;
     private const int LinuxOpenNoFollow = 0x20000;
     private const int LinuxOpenNonBlocking = 0x800;
@@ -153,9 +154,13 @@ public sealed partial class LogFileControlPlane
         var snapshotLength = opened.SizeBytes;
         var bytesToRead = (int)Math.Min(snapshotLength, byteLimit);
         var buffer = new byte[bytesToRead];
-        // 使用已经校验的文件句柄按绝对位置读取尾部，避免平台不同的 FileStream 缓冲位置影响范围。
         var startOffset = snapshotLength - bytesToRead;
         var handle = stream.SafeFileHandle;
+        // Linux 以 open 构造的句柄可能按描述符的当前位置读取；先对齐内核偏移，不重新按路径打开文件。
+        if (startOffset > 0 && OperatingSystem.IsLinux()
+            && SeekUnix(handle, startOffset, UnixSeekFromBeginning) != startOffset)
+            throw new IOException("无法定位日志尾部读取位置。");
+
         var totalRead = 0;
         while (totalRead < buffer.Length)
         {
@@ -521,6 +526,9 @@ public sealed partial class LogFileControlPlane
 
     [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int OpenUnix(string path, int flags);
+
+    [LibraryImport("libc", EntryPoint = "lseek", SetLastError = true)]
+    private static partial long SeekUnix(SafeFileHandle file, long offset, int origin);
 
     [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static unsafe partial int StatxUnix(
