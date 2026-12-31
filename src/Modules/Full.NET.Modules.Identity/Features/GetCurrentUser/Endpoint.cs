@@ -25,6 +25,7 @@ internal static class Endpoint
         endpoints.MapGet("/api/v1/me", async (
             ClaimsPrincipal principal,
             IQueryExecutor queryExecutor,
+            AccessSessionValidator sessionValidator,
             PermissionClaimEvaluator permissionClaimEvaluator,
             IApiResultMapper mapper,
             IClock clock,
@@ -51,17 +52,22 @@ internal static class Endpoint
                 return mapper.Map(Unauthorized(), httpContext);
             }
 
-            var profileParameters = new Dictionary<string, object?>(2, StringComparer.Ordinal)
+            var profile = sessionValidator.GetValidatedProfile(userId, sessionId, actorScope);
+            if (profile is null)
             {
-                ["UserId"] = userId,
-                ["ScopeKey"] = actorScope,
-            };
-            var profile = await queryExecutor
-                .QuerySingleOrDefaultAsync<IdentityProfileRecord>(
-                    IdentitySql.FindProfileByIdentity,
-                    profileParameters,
-                    cancellationToken)
-                .ConfigureAwait(false);
+                // OIDC 和其他未投影资料的认证路径继续按已验证身份读取资料。
+                var profileParameters = new Dictionary<string, object?>(2, StringComparer.Ordinal)
+                {
+                    ["UserId"] = userId,
+                    ["ScopeKey"] = actorScope,
+                };
+                profile = await queryExecutor
+                    .QuerySingleOrDefaultAsync<IdentityProfileRecord>(
+                        IdentitySql.FindProfileByIdentity,
+                        profileParameters,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
             if (profile is not { IsActive: true })
             {
                 return mapper.Map(Unauthorized(), httpContext);
@@ -100,6 +106,7 @@ internal static class Endpoint
             return mapper.Map(Result<CurrentUserResponse>.Success(response), httpContext);
         })
         .WithName("identityGetCurrentUser")
+        .WithMetadata(new CurrentUserProfileMetadata())
         .WithTags("IdentityMe")
         .Produces<CurrentUserResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -112,3 +119,6 @@ internal static class Endpoint
             Message: "The current session is no longer active.",
             Type: ErrorType.Unauthorized));
 }
+
+/// <summary>允许认证阶段为当前用户端点一并读取资料。</summary>
+internal sealed class CurrentUserProfileMetadata;

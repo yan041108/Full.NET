@@ -57,7 +57,8 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         registrar.Register<IdentityAuthorizationRow>(ReadIdentityAuthorizationRow);
         registrar.Register<IdentityProfileRecord>(ReadIdentityProfileRecord);
         registrar.Register<RefreshSessionRecord>(ReadRefreshSessionRecord);
-        registrar.Register<AccessSessionValidationRecord>(ReadAccessSessionValidationRecord);
+        registrar.Register<AccessSessionValidationRecord>(ReadAccessSessionValidationRecord<AccessSessionValidationRecord>);
+        registrar.Register<CurrentUserAccessSessionRecord>(ReadCurrentUserAccessSessionRecord);
         registrar.Register<HostUserDirectoryRecord>(ReadHostUserDirectoryRecord);
         registrar.Register<HostTenantUserDirectoryRecord>(ReadHostTenantUserDirectoryRecord);
         registrar.Register<HostUserListRow>(ReadHostUserListRow);
@@ -208,7 +209,8 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             PasswordChangedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 6),
         };
 
-    private static AccessSessionValidationRecord ReadAccessSessionValidationRecord(DbDataReader reader) =>
+    private static T ReadAccessSessionValidationRecord<T>(DbDataReader reader)
+        where T : AccessSessionValidationRecord, new() =>
         new()
         {
             UserId = reader.GetGuid(0),
@@ -222,6 +224,18 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             LockoutEndUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 8),
             SecurityStamp = reader.GetString(9),
         };
+
+    private static CurrentUserAccessSessionRecord ReadCurrentUserAccessSessionRecord(DbDataReader reader)
+    {
+        var record = ReadAccessSessionValidationRecord<CurrentUserAccessSessionRecord>(reader);
+        record.Username = reader.GetString(10);
+        record.DisplayName = reader.GetString(11);
+        record.PreferredLocale = reader.GetString(12);
+        record.ProfileVersion = AotDataReaderExtensions.ReadInt32(reader, 13);
+        record.MustChangePassword = AotDataReaderExtensions.ReadBoolean(reader, 14);
+        record.PasswordChangedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 15);
+        return record;
+    }
 
     private static RefreshSessionRecord ReadRefreshSessionRecord(DbDataReader reader) =>
         new()

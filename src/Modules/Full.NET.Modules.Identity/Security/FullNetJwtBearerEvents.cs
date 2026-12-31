@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
+using Full.NET.Modules.Identity.Features.GetCurrentUser;
 using Full.NET.Modules.Identity.Oidc;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
@@ -46,7 +47,8 @@ internal sealed class FullNetJwtBearerEvents(
         var isValid = context.Principal is not null
             && await sessionValidator.IsValidAsync(
                     context.Principal,
-                    context.HttpContext.RequestAborted, audience)
+                    context.HttpContext.RequestAborted, audience,
+                    includeProfile: context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<CurrentUserProfileMetadata>() is not null)
                 .ConfigureAwait(false);
         if (!isValid)
         {

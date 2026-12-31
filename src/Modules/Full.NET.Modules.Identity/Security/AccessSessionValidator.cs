@@ -23,11 +23,19 @@ internal sealed class AccessSessionValidator(
 {
     private readonly IdentityOidcOptions _oidcOptions = oidcOptions.Value;
     private static readonly object SessionMemoKeyPrefix = new();
+    private static readonly object ProfileMemoKeyPrefix = new();
+
+    /// <summary>读取当前请求中与已校验身份关联的资料。未投影资料时由调用方回源。</summary>
+    public IdentityProfileRecord? GetValidatedProfile(Guid userId, Guid sessionId, string actorScope) =>
+        requestMemo?.TryGetValue((ProfileMemoKeyPrefix, userId, sessionId, actorScope), out IdentityProfileRecord profile) == true
+            ? profile
+            : null;
 
     public async Task<bool> IsValidAsync(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken = default,
-        string? expectedOidcAudience = null)
+        string? expectedOidcAudience = null,
+        bool includeProfile = false)
     {
         ArgumentNullException.ThrowIfNull(principal);
         var issuer = principal.FindFirstValue(JwtRegisteredClaimNames.Iss);
@@ -68,11 +76,17 @@ internal sealed class AccessSessionValidator(
         AccessSessionValidationRecord? record;
         try
         {
-            record = await queryExecutor.QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
+            record = includeProfile
+                ? await queryExecutor.QuerySingleOrDefaultAsync<CurrentUserAccessSessionRecord>(
+                    IdentitySql.FindCurrentUserAccessSessionById,
+                    parameters,
+                    cancellationToken)
+                    .ConfigureAwait(false)
+                : await queryExecutor.QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
                     IdentitySql.FindAccessSessionValidationById,
                     parameters,
                     cancellationToken)
-                .ConfigureAwait(false);
+                    .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -111,6 +125,11 @@ internal sealed class AccessSessionValidator(
                 && tokenTenantId == effectiveTenantId.Value
             : string.IsNullOrEmpty(tenantClaim);
         requestMemo?.SetValue(memoKey, accepted);
+        if (accepted && record is CurrentUserAccessSessionRecord withProfile)
+        {
+            // 只有完整性与作用域校验通过后才共享资料，且下一次请求仍从数据库校验。
+            requestMemo?.SetValue((ProfileMemoKeyPrefix, userId, sessionId, actorScope), withProfile.ToProfile());
+        }
         return accepted;
     }
 
