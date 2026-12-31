@@ -177,7 +177,7 @@ internal sealed class WorkflowWorkCalendar
     private static bool TryMinute(string? value,bool allowEnd,out int minute)
     {
         minute=0;if(allowEnd && value=="24:00"){minute=1440;return true;}
-        if(value is null || value.Length!=5 || !TimeOnly.TryParseExact(value,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var time))return false;
+        if (value is null || value.Length != 5 || !WorkflowFormFieldConstraints.TryParseClockTime(value, out var time)) return false;
         minute=time.Hour*60+time.Minute;return true;
     }
     private static void WriteRanges(Utf8JsonWriter writer,IEnumerable<CalendarRange> ranges)

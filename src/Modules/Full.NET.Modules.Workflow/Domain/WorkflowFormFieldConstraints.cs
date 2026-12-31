@@ -140,12 +140,7 @@ internal static class WorkflowFormFieldConstraints
                 out var date):
                 sortableValue = date.DayNumber;
                 return true;
-            case "time" when TimeOnly.TryParseExact(
-                text,
-                ["HH:mm", "HH:mm:ss"],
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var time):
+            case "time" when TryParseClockTime(text, out var time):
                 sortableValue = time.Ticks;
                 return true;
             case "datetime":
@@ -153,6 +148,14 @@ internal static class WorkflowFormFieldConstraints
             default:
                 return false;
         }
+    }
+
+    /// <summary>业务时刻要求原样往返，拒绝可能被运行时归一化为次日零点的 24:00。</summary>
+    internal static bool TryParseClockTime(string text, out TimeOnly time)
+    {
+        var format = text.Length == 5 ? "HH:mm" : "HH:mm:ss";
+        return TimeOnly.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out time)
+            && string.Equals(text, time.ToString(format, CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     private static bool TryReadOptionalInt32(

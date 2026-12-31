@@ -568,6 +568,24 @@ jobs:
           --configuration Release
           --no-restore
 
+      - name: Build and verify the Kafka stream filter
+        if: matrix.shard == 'messaging-heavy'
+        shell: bash
+        run: |
+          docker pull quay.io/debezium/connect:3.4.3.Final
+          node scripts/testing/build-kafka-stream-filter.mjs | tee "$RUNNER_TEMP/fullnet-stream-filter.log"
+          node --input-type=module - "$RUNNER_TEMP/fullnet-stream-filter.log" <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { isAbsolute } from 'node:path';
+          const prefix = 'FULLNET_STREAM_FILTER ';
+          const records = readFileSync(process.argv[2], 'utf8').split(/\r?\n/u).filter(line => line.startsWith(prefix));
+          if (records.length !== 1) throw new Error('流过滤插件构建必须输出唯一的产物记录。');
+          const { jar, sha256 } = JSON.parse(records[0].slice(prefix.length));
+          if (typeof jar !== 'string' || !isAbsolute(jar) || /[\r\n]/u.test(jar) || !/^[a-f0-9]{64}$/u.test(sha256))
+            throw new Error('流过滤插件产物记录无效。');
+          appendFileSync(process.env.GITHUB_ENV, `FULLNET_KAFKA_STREAM_FILTER_JAR=${jar}\nFULLNET_KAFKA_STREAM_FILTER_SHA256=${sha256}\n`);
+          NODE
+
       - name: Run Integration shard
         env:
           FULLNET_TEST_REPOSITORY_ROOT: ${{ github.workspace }}

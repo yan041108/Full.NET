@@ -153,12 +153,16 @@ public sealed partial class LogFileControlPlane
         var snapshotLength = opened.SizeBytes;
         var bytesToRead = (int)Math.Min(snapshotLength, byteLimit);
         var buffer = new byte[bytesToRead];
-        stream.Seek(snapshotLength - bytesToRead, SeekOrigin.Begin);
+        // 使用已经校验的文件句柄按绝对位置读取尾部，避免平台不同的 FileStream 缓冲位置影响范围。
+        var startOffset = snapshotLength - bytesToRead;
+        var handle = stream.SafeFileHandle;
         var totalRead = 0;
         while (totalRead < buffer.Length)
         {
-            var read = await stream.ReadAsync(
+            var read = await RandomAccess.ReadAsync(
+                    handle,
                     buffer.AsMemory(totalRead),
+                    startOffset + totalRead,
                     cancellationToken)
                 .ConfigureAwait(false);
             if (read == 0)

@@ -10,13 +10,15 @@ namespace Full.NET.UnitTests.Reporting;
 [TestClass]
 public sealed class ReportingExternalConnectionMapperTests
 {
-    /// <summary>SQL Server 与 MySQL 映射到对应 Provider，未知键失败关闭。</summary>
+    /// <summary>四种已登记的数据源键映射到对应提供程序，未知键失败关闭。</summary>
     /// <param name="providerKey">数据源提供程序键。</param>
     /// <param name="expectedProvider">期望的数据边界提供程序；-1 表示应拒绝。</param>
     [TestMethod]
     [DataRow(ReportingDataSourceProviderKeys.SqlServer, (int)DatabaseProvider.SqlServer)]
     [DataRow(ReportingDataSourceProviderKeys.MySql, (int)DatabaseProvider.MySql)]
-    [DataRow("oracle", -1)]
+    [DataRow(ReportingDataSourceProviderKeys.PostgreSql, (int)DatabaseProvider.PostgreSql)]
+    [DataRow(ReportingDataSourceProviderKeys.Oracle, (int)DatabaseProvider.Oracle)]
+    [DataRow("unknown", -1)]
     public void Mapper_accepts_only_supported_provider_keys(string providerKey, int expectedProvider)
     {
         var record = new ReportingDataSourceRecord
