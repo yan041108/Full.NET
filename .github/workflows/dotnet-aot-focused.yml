@@ -13,9 +13,14 @@ on:
         required: false
         default: false
         type: boolean
+      oracle_jit_run_id:
+        description: 选装 Oracle 的 API 原生发布，使用同仓库成功的正式 JIT 候选 run ID
+        required: false
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   analyze:
@@ -23,7 +28,32 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
+      - name: Verify the source of the Oracle native candidate
+        if: inputs.oracle_jit_run_id != ''
+        id: oracle-source
+        uses: actions/github-script@v7
+        env:
+          JIT_RUN_ID: ${{ inputs.oracle_jit_run_id }}
+          HOST_ROLE: ${{ inputs.host }}
+          PUBLISH: ${{ inputs.publish }}
+        with:
+          script: |
+            const id = process.env.JIT_RUN_ID;
+            if (process.env.HOST_ROLE !== 'api' || process.env.PUBLISH !== 'true' || !/^[1-9][0-9]{0,14}$/.test(id)) {
+              throw new Error('oracle_native_candidate_input_invalid');
+            }
+            const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id: id});
+            if (run.path !== '.github/workflows/linux-jit-candidate.yml' ||
+                run.head_branch !== 'main' || run.event !== 'workflow_dispatch' ||
+                run.head_repository.full_name !== `${context.repo.owner}/${context.repo.repo}` ||
+                run.status !== 'completed' || run.conclusion !== 'success' ||
+                !/^[0-9a-f]{40}$/.test(run.head_sha)) {
+              throw new Error('oracle_native_candidate_source_untrusted');
+            }
+            core.setOutput('commit', run.head_sha);
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.oracle-source.outputs.commit || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -31,6 +61,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Analyze the frozen host closure
+        if: inputs.oracle_jit_run_id == ''
         env:
           HOST_ROLE: ${{ inputs.host }}
         run: |
@@ -44,7 +75,7 @@ jobs:
           node scripts/testing/run-build-with-resources.mjs --cpu 2 --memory-gib 4 -- node "$script"
           test "$before" = "$(git status --porcelain --untracked-files=all)"
       - name: Publish only the selected Native host
-        if: inputs.publish
+        if: inputs.publish && inputs.oracle_jit_run_id == ''
         env:
           HOST_ROLE: ${{ inputs.host }}
         run: |
@@ -52,6 +83,48 @@ jobs:
           before="$(git status --porcelain --untracked-files=all)"
           node scripts/testing/run-api-aot-publish-linux.mjs --host "$HOST_ROLE"
           test "$before" = "$(git status --porcelain --untracked-files=all)"
+      - name: Publish and seal the same-source Oracle native API
+        if: inputs.oracle_jit_run_id != ''
+        env:
+          JIT_RUN_ID: ${{ inputs.oracle_jit_run_id }}
+          CANDIDATE_SOURCE: ${{ steps.oracle-source.outputs.commit }}
+          DOTNET_PROCESSOR_COUNT: '2'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SOURCE"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          node scripts/testing/run-api-aot-publish-linux.mjs --host api --oracle-native
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SOURCE"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          # 选装原生产物与正式 JIT 候选绑定，验证端按回执核对实际执行的 ELF。
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, struct
+          root = pathlib.Path('artifacts/native-aot/linux-x64-oracle')
+          manifest = json.loads((root / 'publish-manifest.json').read_text())
+          binary = root / 'publish/Full.NET.Host.Api'
+          with binary.open('rb') as stream:
+              header = stream.read(20)
+              if header[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<H', header, 18)[0] != 62:
+                  raise RuntimeError('oracle_native_elf_invalid')
+              stream.seek(0)
+              digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+          if manifest['executableBytes'] != binary.stat().st_size or manifest['msBuildProperties']['FullNetOracleNative'] != 'true':
+              raise RuntimeError('oracle_native_manifest_mismatch')
+          receipt = {'sourceCommit': os.environ['CANDIDATE_SOURCE'], 'jitRunId': os.environ['JIT_RUN_ID'],
+                     'runtimeIdentifier': 'linux-x64', 'oracleNative': True, 'warningGatePassed': True,
+                     'bytes': binary.stat().st_size, 'elfSha256': digest}
+          (root / 'candidate.json').write_text(json.dumps(receipt, indent=2) + '\n')
+          PY
+      - name: Preserve the same-source Oracle native API
+        if: inputs.oracle_jit_run_id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fullnet-oracle-native-api-${{ steps.oracle-source.outputs.commit }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            artifacts/native-aot/linux-x64-oracle/candidate.json
+            artifacts/native-aot/linux-x64-oracle/publish/Full.NET.Host.Api
       - name: Preserve minimal Native publish receipts
         if: always() && inputs.publish
         uses: actions/upload-artifact@v4
