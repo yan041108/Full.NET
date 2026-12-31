@@ -152,7 +152,7 @@ internal static partial class EnterpriseRequestAssertions
         async Task Decide(string key, HttpStatusCode expected)
         {
             using var request = AuthorizedRuntimeRequest(HttpMethod.Post, $"/api/v1/workflow/todos/{work.Id:D}/approve", token,
-                new { expectedRevision = 1, fieldPatch = new { }, comment = "恢复后审批", idempotencyKey = key });
+                new { expectedRevision = 1, expectedFormRevision = 1, fieldPatch = new { }, comment = "恢复后审批", idempotencyKey = key });
             using var response = await client.SendAsync(request, ct);
             Assert.AreEqual(expected, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
         }

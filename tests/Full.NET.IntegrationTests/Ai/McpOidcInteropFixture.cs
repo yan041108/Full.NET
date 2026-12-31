@@ -10,21 +10,24 @@ namespace Full.NET.IntegrationTests.Ai;
 /// <summary>旧互操作场景使用真实 OIDC 专用资源令牌和准确登记的独立数据库。</summary>
 internal static class McpOidcInteropFixture
 {
+    private const string Resource = "https://mcp.example.test/api/v1/ai/mcp";
+
+    internal static Dictionary<string, string?> CreateSettings() => new(IdentityOidcProtocolAssertions.Settings)
+    {
+        ["Identity:Oidc:Clients:0:ResourceAudience"] = Resource,
+        ["FullNet:Ai:Mcp:ResourceIdentifier"] = Resource,
+        ["FullNet:Ai:Network:PrivateOnly"] = "true",
+        ["FullNet:Ai:Mcp:Client:ApprovedOrigins:0"] = "http://localhost",
+    };
+
     internal static async Task<FullNetApiFactory> CreateAsync(DatabaseProvider provider, Action<IServiceCollection>? configure = null)
     {
         var connection = provider == DatabaseProvider.SqlServer
             ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
         var stamp = Guid.CreateVersion7().ToString("N");
-        const string resource = "https://mcp.example.test/api/v1/ai/mcp";
-        var settings = new Dictionary<string, string?>(IdentityOidcProtocolAssertions.Settings)
-        {
-            ["Identity:Oidc:Clients:0:ResourceAudience"] = resource,
-            ["FullNet:Ai:Mcp:ResourceIdentifier"] = resource,
-            ["FullNet:Ai:Network:PrivateOnly"] = "true",
-            ["FullNet:Ai:Mcp:Client:ApprovedOrigins:0"] = "http://localhost",
-            ["Files:Local:RootPath"] = Path.Combine(Path.GetTempPath(), "fullnet-a04-interop-files", stamp),
-            ["DataProtection:KeyRingPath"] = Path.Combine(Path.GetTempPath(), "fullnet-a04-interop-keys", stamp),
-        };
+        var settings = CreateSettings();
+        settings["Files:Local:RootPath"] = Path.Combine(Path.GetTempPath(), "fullnet-a04-interop-files", stamp);
+        settings["DataProtection:KeyRingPath"] = Path.Combine(Path.GetTempPath(), "fullnet-a04-interop-keys", stamp);
         await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
         await db.OpenAsync();
         var registry = Environment.GetEnvironmentVariable("FULLNET_A04_INTEROP_DATABASE_REGISTRY")
@@ -40,7 +43,7 @@ internal static class McpOidcInteropFixture
         var issued = await IdentityOidcRelyingPartyFixture.RunAuthorizationCodeFlowAsync(browser,
             IdentityOidcRelyingPartyFixture.PublicClientId, IdentityOidcRelyingPartyFixture.PublicRedirectUri,
             null, username, FullNetApiFactory.TestPassword, requestOfflineAccess: false,
-            resource: "https://mcp.example.test/api/v1/ai/mcp");
+            resource: Resource);
         Assert.IsFalse(string.IsNullOrWhiteSpace(issued.AccessToken), "OIDC 必须真实签发专用资源令牌。");
         return issued.AccessToken;
     }

@@ -89,7 +89,8 @@ internal static class AiKnowledgeIndexRetryApiAssertions
             var files = new AiKnowledgeIndexEmbeddingAssertions.ControlledFiles((Guid)row["FileId"]!, binding.VersionId, bytes, hash);
             var provider = new AiKnowledgeIndexEmbeddingAssertions.ControlledFactory { InputTokens = scoped ? null : 7 };
             var generation = AiKnowledgeIndexStatusApiAssertions.Generation(services, tasks, files, provider);
-            Assert.IsTrue(await generation.ExecuteTextGenerationAsync(binding, taskId, held.LeaseToken!.Value, default));
+            Assert.IsTrue(await generation.ExecuteTextBatchAsync(binding, taskId, held.LeaseToken!.Value, 0, default));
+            Assert.IsTrue(await generation.IsTextGenerationStoredAsync(binding, taskId, held.LeaseToken!.Value, default));
             await Expect(client, retry, HttpStatusCode.Conflict);
             var saved = await RecoveryData(); var calls = provider.Calls;
             // 模拟派生数据已落盘而任务最终确认失败；恢复不能重新收费或重新派发。
@@ -106,7 +107,8 @@ internal static class AiKnowledgeIndexRetryApiAssertions
             Assert.IsFalse(await tasks.FailAsync(binding, taskId, oldLease, AiKnowledgeIndexFailure.IndexUnavailable, default));
             Assert.IsFalse(await tasks.RenewAsync(binding, taskId, oldLease, default));
             Assert.AreEqual(held.LeaseToken, (await tasks.FindAsync(binding, taskId, default))!.LeaseToken);
-            Assert.IsTrue(await generation.ExecuteTextGenerationAsync(binding, taskId, held.LeaseToken!.Value, default));
+            Assert.IsTrue(await generation.ExecuteTextBatchAsync(binding, taskId, held.LeaseToken!.Value, 0, default));
+            Assert.IsTrue(await generation.IsTextGenerationStoredAsync(binding, taskId, held.LeaseToken!.Value, default));
             Assert.AreEqual(calls, provider.Calls); Assert.AreEqual(saved, await RecoveryData());
             // 已付费载荷丢失时，重试可入队，但执行必须失败关闭且不能免费补发。
             await db.ExecuteAsync("DELETE FROM fn_ai_knowledge_index_vector WHERE Id IN (SELECT Id FROM fn_ai_knowledge_index_batch WHERE IndexTaskId=@TaskId)", row);

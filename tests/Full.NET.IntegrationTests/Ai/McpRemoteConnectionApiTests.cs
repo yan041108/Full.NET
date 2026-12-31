@@ -42,7 +42,8 @@ internal static class McpRemoteConnectionApiAssertions
         McpLoopbackHttpClientTestSupport.Bind(factory);
         var serviceIdentity = await factory.CreateHostIdentityAsync(
             $"mcp-service-{Guid.NewGuid():N}",
-            [AiAgentToolPermissions.CatalogRead, AiMcpPermissions.RemoteInvoke]);
+            [AiAgentToolPermissions.CatalogRead, AiMcpPermissions.RemoteInvoke], password: FullNetApiFactory.TestPassword);
+        var remoteToken = await McpOidcInteropFixture.IssueAsync(factory, serviceIdentity.Username);
         string[] managePermissions =
         [
             AiMcpPermissions.Manage,
@@ -60,7 +61,7 @@ internal static class McpRemoteConnectionApiAssertions
                 "loopback",
                 "Loopback MCP",
                 endpoint.ToString(),
-                serviceIdentity.AccessToken,
+                remoteToken,
                 null));
         Assert.IsTrue(createResponse.IsSuccessStatusCode, await createResponse.Content.ReadAsStringAsync());
         var connection = await createResponse.Content.ReadFromJsonAsync<AiMcpRemoteConnectionResponse>();
@@ -97,10 +98,7 @@ internal static class McpRemoteConnectionApiAssertions
         return new FullNetApiFactory(
             provider,
             connectionString,
-            settingsOverrides: new Dictionary<string, string?>
-            {
-                ["FullNet:Ai:Mcp:Client:ApprovedOrigins:0"] = "http://localhost",
-            },
+            settingsOverrides: McpOidcInteropFixture.CreateSettings(),
             configureTestServices: McpLoopbackHttpClientTestSupport.ConfigureServices);
     }
 }
