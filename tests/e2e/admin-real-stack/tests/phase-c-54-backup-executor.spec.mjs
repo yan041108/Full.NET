@@ -71,11 +71,11 @@ test('UI：授权备份执行器页（清单 54，Vue）', async ({ page }, test
   await loginAsHostAdmin(page);
   await clickMainNavLink(page, /授权备份/);
 
-  await expect(page.getByText('授权备份执行器', { exact: true }).first()).toBeVisible({
+  const view = page.locator('.backup-executor-view');
+  await expect(view.getByRole('heading', { name: '任务目录', exact: true })).toBeVisible({
     timeout: 20_000
   });
-  await expect(page.getByText('任务目录', { exact: true })).toBeVisible();
-  await expect(page.getByText('运行结果', { exact: true })).toBeVisible();
-  await expect(page.getByText('不包含生产恢复操作', { exact: false })).toBeVisible();
+  await expect(view.getByRole('heading', { name: '运行结果', exact: true })).toBeVisible();
+  await expect(view.locator('p.art-muted')).toContainText('不包含生产恢复操作');
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

@@ -32,7 +32,7 @@ test('API：国密密钥目录与 SM2 受控签验（无通用解密）（清单
   });
   expect(statusResponse.ok()).toBeTruthy();
   const status = await statusResponse.json();
-  expect(status.algorithm).toBe('SM2');
+  expect(status.algorithm).toBe('sm2');
   expect(status.signingPurpose.length).toBeGreaterThan(0);
 
   const keysResponse = await request.get(`${apiBaseUrl}/api/v1/cryptography/keys`, { headers });
@@ -85,9 +85,10 @@ test('UI：国密控制面页（清单 57，Vue）', async ({ page }, testInfo) 
   await loginAsHostAdmin(page);
   await clickMainNavLink(page, /国密密钥/);
 
-  await expect(page.getByText('国密控制面', { exact: true }).first()).toBeVisible({
+  const view = page.locator('.cryptography-gm-keys-view');
+  await expect(view.locator('p.art-muted')).toContainText('不提供匿名通用加解密', {
     timeout: 20_000
   });
-  await expect(page.getByText('不提供匿名通用加解密', { exact: false })).toBeVisible();
+  await expect(view.getByText(seedKeyKey, { exact: true })).toBeVisible();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

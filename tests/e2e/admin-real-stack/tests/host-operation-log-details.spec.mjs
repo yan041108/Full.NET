@@ -55,19 +55,19 @@ test('真实详情三页签按需加载且分页保留筛选', async ({ page }) 
 test('低视口日志表格保留可操作高度且分页不覆盖数据行', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await loginAsHostAdmin(page);
-  for (const [name, selector] of [
-    [/操作日志/, '.operation-logs-view'],
-    [/异常日志/, '.exception-logs-view'],
-    [/访问日志/, '.access-logs-view']
+  for (const [name, selector, paginationSelector] of [
+    [/操作日志/, '.operation-logs-view', '.el-pagination'],
+    [/异常日志/, '.exception-logs-view', '.el-pagination'],
+    [/访问日志/, '.access-logs-view', '.art-table__pagination']
   ]) {
     await clickMainNavLink(page, name);
     const view = page.locator(selector);
-    await expect(view.locator('.el-pagination')).toBeVisible();
-    await expect.poll(() => view.evaluate(element => {
+    await expect(view.locator(paginationSelector)).toBeVisible();
+    await expect.poll(() => view.evaluate((element, paginationSelector) => {
       const table = element.querySelector('.art-crud-data-table').getBoundingClientRect();
-      const pagination = element.querySelector('.el-pagination').getBoundingClientRect();
+      const pagination = element.querySelector(paginationSelector).getBoundingClientRect();
       return table.height >= 120 && pagination.top >= table.bottom - 1;
-    })).toBe(true);
+    }, paginationSelector)).toBe(true);
   }
 });
 

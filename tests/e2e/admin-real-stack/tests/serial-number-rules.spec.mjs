@@ -73,11 +73,14 @@ test('Host 管理员可创建、更新并预览流水号规则', async ({ page, 
   await expect(view.getByTestId('serial-rule-key')).toBeDisabled({ timeout: 15_000 });
 
   const updatedDisplayName = `E2E 流水号更新 ${stamp}`;
+  let expectedDisplayName = `E2E 流水号 ${stamp}`;
   const saveButton = view.getByTestId('serial-rule-save');
+  await expect(saveButton.or(view.getByTestId('serial-rule-submit-approval'))).toBeVisible();
   if (await saveButton.isVisible()) {
     await view.getByTestId('serial-rule-display-name').fill(updatedDisplayName);
     await saveButton.click();
     await expect(page.getByText('规则已更新')).toBeVisible({ timeout: 15_000 });
+    expectedDisplayName = updatedDisplayName;
   } else {
     const listAfterCreate = await request.get(
       `${apiBaseUrl}/api/v1/serial-numbers/rules?page=1&pageSize=20&key=${encodeURIComponent(ruleKey)}&sortBy=ruleKey&sortDirection=asc`,
@@ -113,11 +116,8 @@ test('Host 管理员可创建、更新并预览流水号规则', async ({ page, 
         }
       }
     );
-    expect(updateResponse.ok()).toBeTruthy();
-    await view.getByTestId('serial-rule-filter-key').fill(ruleKey);
-    await view.getByTestId('serial-rule-filter-apply').click();
-    await view.locator('[data-testid="serial-rule-load"]').filter({ hasText: ruleKey }).first().click();
-    await expect(view.getByTestId('serial-rule-display-name')).toHaveValue(updatedDisplayName);
+    expect(updateResponse.status()).toBe(409);
+    expect((await updateResponse.json()).code).toBe('serial_numbers.rule.update_requires_approval');
   }
 
   await view.getByTestId('serial-rule-preview-tenant').fill('acme');
@@ -140,7 +140,7 @@ test('Host 管理员可创建、更新并预览流水号规则', async ({ page, 
   );
   expect(listResponse.status()).toBe(200);
   const pageBody = await listResponse.json();
-  expect(pageBody.items.some(item => item.ruleKey === ruleKey)).toBeTruthy();
+  expect(pageBody.items.find(item => item.ruleKey === ruleKey)?.displayName).toBe(expectedDisplayName);
 });
 
 test('受限 Host 账号访问流水号规则 API 被拒绝且导航裁剪', async ({

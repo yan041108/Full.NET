@@ -70,6 +70,6 @@ test('UI：MQTT 控制面页（清单 56，Vue）', async ({ page }, testInfo) =
   await expect(page.getByText('MQTT 控制面', { exact: true }).first()).toBeVisible({
     timeout: 20_000
   });
-  await expect(page.getByText('Kafka', { exact: false })).toBeVisible();
+  await expect(page.locator('.mqtt-control-plane-view .mqtt-control-plane-notice')).toContainText('Kafka');
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

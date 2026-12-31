@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   clickMainNavLink,
+  enterDevelopmentTenant,
   loginAsHostAdmin
 } from './support/real-stack-auth.mjs';
 import {

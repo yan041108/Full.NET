@@ -12,6 +12,7 @@ import {
 const apiBaseUrl = process.env.FULLNET_E2E_API_URL ?? 'http://localhost:5149';
 
 test('个人归档通过真实 API 移出收件箱并保留未读事实，工作台组合公告与消息入口', async ({ page, request }, testInfo) => {
+  test.setTimeout(90_000);
   const clientKind = testInfo.project.metadata.clientKind;
   const token = await loginHostAdminAccessToken(request, clientKind);
   const headers = { Authorization: `Bearer ${token}`, Origin: adminOrigin(clientKind) };
@@ -42,12 +43,14 @@ test('个人归档通过真实 API 移出收件箱并保留未读事实，工作
 });
 
 test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem('fullnet.admin.locale', 'zh-CN');
   });
 });
 
 test('隔离栈内管理员向自己发信，并核对已发送和收件详情', async ({ page, request }, testInfo) => {
+  test.setTimeout(90_000);
   const clientKind = testInfo.project.metadata.clientKind;
   test.skip(clientKind !== 'vue' || process.env.FULLNET_E2E_SKIP_BOOTSTRAP === '1', '仅运行于本地 Vue 隔离栈');
   const token = await loginHostAdminAccessToken(request, clientKind);

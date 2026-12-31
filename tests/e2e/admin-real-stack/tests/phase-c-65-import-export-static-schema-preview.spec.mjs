@@ -92,16 +92,20 @@ test('UI：导入任务页下载真实模板并上传预校验（清单 65）', 
   await expect(page.getByTestId('import-export-task-create')).toBeVisible();
   await page.getByTestId('import-export-task-create').click();
   const dialog = page.getByRole('dialog', { name: '提交导入', exact: true });
+  await dialog.getByTestId('import-create-schema').click();
+  await page.getByRole('option', { name: '租户职位', exact: true }).click();
+  await dialog.getByTestId('import-create-worksheet').click();
+  await page.getByRole('option', { name: '职位', exact: true }).click();
   const downloading = page.waitForEvent('download');
-  await dialog.getByTestId('import-task-template').click();
+  await dialog.getByTestId('import-create-template').click();
   const download = await downloading;
   const chunks = [];
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   const bytes = Buffer.concat(chunks);
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
-  await dialog.getByTestId('import-task-file').setInputFiles({ name: 'template.xlsx',
+  await dialog.getByTestId('import-create-file').setInputFiles({ name: 'template.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bytes });
-  await dialog.getByTestId('import-task-submit').click();
+  await dialog.getByTestId('import-create-submit').click();
   await expect(page.getByRole('dialog', { name: '任务详情', exact: true })).toBeVisible();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);

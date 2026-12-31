@@ -9,7 +9,7 @@ const notificationPages = [
   { link: /通知模板/, heading: '通知模板' },
   { link: /场景绑定/, heading: '场景绑定' },
   { link: /投递运维/, heading: '投递运维' },
-  { link: /通知偏好/, heading: '通知偏好' },
+  { link: /通知偏好/, heading: '通知发送偏好' },
   { link: /公告管理/, heading: '公告管理' }
 ];
 

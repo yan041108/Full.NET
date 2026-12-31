@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectNotificationProviderReceipt } from './support/notification-provider-ui.mjs';
 import {
   adminOrigin,
   clickMainNavLink,
@@ -72,20 +73,7 @@ test('UI：企业微信渠道 Profile 与投递/偏好页冒烟（清单 60，Vu
   test.setTimeout(120_000);
 
   await loginAsHostAdmin(page);
-  await clickMainNavLink(page, /渠道配置/, '通知');
-
-  const emptyCatalog = page.getByTestId('notification-profiles-empty-catalog');
-  if (!(await emptyCatalog.isVisible())) {
-    const createButton = page.getByTestId('notification-profiles-create');
-    await expect(createButton).toBeVisible();
-    await createButton.click();
-    await page.getByTestId('notification-profiles-type').click();
-    const wecomOption = page.getByRole('option', { name: 'im.wecom' });
-    if (await wecomOption.isVisible()) {
-      await wecomOption.click();
-      await expect(page.getByTestId('notification-profiles-receipt-mode')).toContainText('无回执');
-    }
-  }
+  await expectNotificationProviderReceipt(page, 'im.wecom', '无回执');
 
   await clickMainNavLink(page, /投递运维/, '通知');
   await expect(page.getByRole('heading', { name: '投递运维', exact: true })).toBeVisible({

@@ -59,7 +59,8 @@ test('离线期间遗漏的站内信在 SignalR 重连后补拉恢复', async ({
       await panel.getByRole('button', { name: '全部已读' }).click();
       expect((await marked).status()).toBe(200);
       await expectUnreadCount(page, clientKind, 0);
-      await expect(panel.locator('.art-notification-panel__empty')).toBeVisible();
+      await expect(panel.locator('.art-notification-panel__scroll')).toHaveAttribute('aria-busy', 'false');
+      await expect(panel.getByText(title, { exact: true })).toHaveCount(0);
       await panel.getByRole('button', { name: '查看全部' }).click();
       await expect(panel).toHaveCount(0);
       const row = page.locator('.inbox-messages-view .el-table__row').filter({ hasText: title });

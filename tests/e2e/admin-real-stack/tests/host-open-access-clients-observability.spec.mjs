@@ -151,8 +151,18 @@ test('Host 管理员可在详情抽屉查看日志、用量与签名调试（清
 
   await drawer.getByRole('tab', { name: '签名调试' }).click();
   await drawer.getByLabel('客户端 Secret', { exact: true }).fill(secret);
+  await drawer.getByLabel('时间戳', { exact: true }).fill(Math.floor(Date.now() / 1000).toString());
+  await drawer.getByLabel('Nonce', { exact: true }).fill(crypto.randomUUID());
+  await drawer.getByLabel('签名', { exact: true }).fill('a'.repeat(64));
+  const debug = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === `/api/v1/identity/open-access-clients/${created.client.id}/signature-debug`);
   await drawer.getByTestId('open-access-client-debug-submit').click();
-  await expect(drawer.locator('code').first()).toBeVisible({ timeout: 15_000 });
+  const result = await debug;
+  expect(result.status()).toBe(200);
+  const { canonicalString } = await result.json();
+  expect(canonicalString.length).toBeGreaterThan(0);
+  await expect(drawer.locator('.open-access-client-debug-result code').first()).toHaveText(canonicalString);
   const drawerText = await drawer.innerText();
   expect(drawerText.includes(secret)).toBe(false);
 });

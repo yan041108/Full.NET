@@ -105,6 +105,14 @@ test('Host 管理员可在生成工作台预览列同步并合并到 Schema（�
       {
         ...nameBefore,
         ui: {
+          showInList: true,
+          includeInCreate: true,
+          includeInUpdate: true,
+          required: !nameBefore.isNullable,
+          queryable: false,
+          queryKind: 'none',
+          unique: false,
+          includeInImportExport: false,
           ...(nameBefore.ui ?? {}),
           controlKind: 'textarea',
           sortable: false
@@ -116,10 +124,12 @@ test('Host 管理员可在生成工作台预览列同步并合并到 Schema（�
 
   const syncResponse = page.waitForResponse(response =>
     response.request().method() === 'POST'
-    && response.url().endsWith('/api/v1/code-generation/catalog/column-sync')
+    && new URL(response.url()).pathname === '/api/v1/code-generation/catalog/column-sync'
   );
   await view.getByTestId('codegen-catalog-sync-preview').click();
-  const syncPayload = await (await syncResponse).json();
+  const response = await syncResponse;
+  expect(response.status(), await response.text()).toBe(200);
+  const syncPayload = await response.json();
   expect(syncPayload.addedColumnNames?.length ?? 0).toBeGreaterThan(0);
 
   await expect(view.getByTestId('codegen-catalog-sync-diff')).toBeVisible();

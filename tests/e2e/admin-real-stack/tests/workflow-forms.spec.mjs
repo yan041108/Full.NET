@@ -416,15 +416,15 @@ test('管理员可通过 Workflow-Vue3 创建、保存并绑定已发布表单�
   await view.getByTestId('workflow-definition-create').click();
   await view.getByTestId('workflow-definition-key').fill(definitionKey);
   await view.getByTestId('workflow-definition-create-submit').click();
-  await view.getByRole('row').filter({ hasText: definitionKey }).getByTestId('workflow-definition-edit').click();
-
-  const designer = view.getByTestId('workflow-vue3-designer');
+  const editor = view.locator('.workflow-definitions__panel--designer');
+  await expect(editor.getByRole('heading', { name: definitionKey, exact: true })).toBeVisible();
+  const designer = editor.getByTestId('workflow-vue3-designer');
   await expect(designer).toBeVisible({ timeout: 15_000 });
-  await view.getByTestId('workflow-definition-save').click();
-  await expect(view.getByRole('dialog').getByText('Revision 2', { exact: true }))
+  await editor.getByTestId('workflow-definition-save').click();
+  await expect(editor.getByText('Revision 2', { exact: true }))
     .toBeVisible({ timeout: 15_000 });
-  await view.getByTestId('workflow-definition-form-version').selectOption(formVersion.id);
-  await view.getByTestId('workflow-definition-publish').click();
+  await editor.getByTestId('workflow-definition-form-version').selectOption(formVersion.id);
+  await editor.getByTestId('workflow-definition-publish').click();
 
   headers.Authorization = `Bearer ${currentAccessToken()}`;
   const definitionsResponse = await request.get(`${apiBaseUrl}/api/v1/workflow/definitions`, { headers });

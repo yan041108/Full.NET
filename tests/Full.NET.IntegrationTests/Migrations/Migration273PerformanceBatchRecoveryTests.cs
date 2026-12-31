@@ -1,6 +1,7 @@
 using Dapper;
 using DbUp;
 using DbUp.Helpers;
+using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
@@ -72,11 +73,11 @@ public sealed class Migration273PerformanceBatchRecoveryTests
         await using var scope=factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
         var serializer=scope.ServiceProvider.GetRequiredService<IIntegrationEventSerializer>();
-        var handler=new OrganizationUserUnitChangedIntegrationEventHandler(serializer,
+        IIntegrationEventHandler handler=new OrganizationUserUnitChangedIntegrationEventHandler(serializer,
             scope.ServiceProvider.GetRequiredService<ICommandExecutor>(),Options.Create(new DatabaseOptions { Provider=provider }));
         var assignmentId=Guid.CreateVersion7(); var userId=Guid.CreateVersion7(); var unitId=Guid.CreateVersion7();
         var latest=new IdentityOrganizationUserUnitChangedIntegrationEvent(tenantId,assignmentId,userId,unitId,false,2,DateTimeOffset.UtcNow);
-        var context = new Full.NET.Abstractions.Messaging.IntegrationEventContext(Guid.CreateVersion7(),
+        var context = new IntegrationEventContext(Guid.CreateVersion7(),
             handler.EventType, handler.SchemaVersion, tenantId, null, latest.ChangedAtUtc);
         await handler.HandleAsync(context, serializer.Serialize(latest), default);
         await handler.HandleAsync(context, serializer.Serialize(latest with { IsActive = true, Version = 1 }), default);

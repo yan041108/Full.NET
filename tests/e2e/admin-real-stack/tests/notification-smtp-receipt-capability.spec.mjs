@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { expectNotificationProviderReceipt } from './support/notification-provider-ui.mjs';
 import {
   adminOrigin,
-  clickMainNavLink,
   loginAsHostAdmin,
   loginHostAdminAccessToken
 } from './support/real-stack-auth.mjs';
@@ -62,28 +62,12 @@ test('API：SMTP 无回执声明且匿名 Webhook fail-closed（清单 44）', a
   }
 });
 
-test('UI：SMTP 渠道展示「无回执」标签（清单 44，需 Provider 目录非空）', async ({ page }, testInfo) => {
+test('UI：SMTP 回执展示遵循当前部署目录（清单 44）', async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.metadata.clientKind === 'layui',
     '通知渠道配置仅验证 Vue 管理端'
   );
 
   await loginAsHostAdmin(page);
-  await clickMainNavLink(page, /渠道配置/, '通知');
-
-  const emptyCatalog = page.getByTestId('notification-profiles-empty-catalog');
-  if (await emptyCatalog.isVisible()) {
-    test.skip(
-      true,
-      'SMTP Provider 未在 real-stack 启用；回执标签由 NotificationProviderProfilesView.test.ts 覆盖'
-    );
-  }
-
-  const createButton = page.getByTestId('notification-profiles-create');
-  await expect(createButton).toBeVisible();
-  await createButton.click();
-
-  await page.getByTestId('notification-profiles-type').click();
-  await page.getByRole('option', { name: 'email.smtp' }).click();
-  await expect(page.getByTestId('notification-profiles-receipt-mode')).toContainText('无回执');
+  await expectNotificationProviderReceipt(page, 'email.smtp', '无回执');
 });

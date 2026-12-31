@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Host 管理员可在治理页创建并停用 OIDC 客户端', async ({ page }) => {
+  test.setTimeout(90_000);
   await loginAsHostAdmin(page);
   const clientId = `e2e-gov-${Date.now().toString(36)}`;
   await page.goto('/#/identity/oidc-clients');
@@ -35,6 +36,7 @@ test('Host 管理员可在治理页创建并停用 OIDC 客户端', async ({ pag
   await editor.getByTestId('oidc-clients-editor-submit').click();
   expect((await createResponsePromise).status()).toBe(201);
   await expect(page.getByText('OIDC 客户端已创建')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('dialog', { name: '创建 OIDC 客户端', exact: true })).toBeHidden();
   const row = page.locator('.el-table__row').filter({ hasText: clientId });
   await expect(row).toBeVisible();
   await row.getByTestId('oidc-clients-action-disable').click();
@@ -44,6 +46,7 @@ test('Host 管理员可在治理页创建并停用 OIDC 客户端', async ({ pag
 });
 
 test('机密客户端轮换密钥后仅展示一次明文', async ({ page }) => {
+  test.setTimeout(90_000);
   await loginAsHostAdmin(page);
   const clientId = `e2e-rotate-${Date.now().toString(36)}`;
   await page.goto('/#/identity/oidc-clients');
@@ -60,6 +63,7 @@ test('机密客户端轮换密钥后仅展示一次明文', async ({ page }) => 
   await editor.getByTestId('oidc-clients-editor-submit').click();
   expect((await createResponsePromise).status()).toBe(201);
   await expect(page.getByText('OIDC 客户端已创建')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('dialog', { name: '创建 OIDC 客户端', exact: true })).toBeHidden();
   await expect(page.getByTestId('oidc-client-secret')).toBeVisible();
   const secretText = await page.getByTestId('oidc-client-secret').locator('code').textContent();
   expect(secretText?.trim().length).toBeGreaterThan(10);

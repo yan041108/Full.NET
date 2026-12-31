@@ -15,7 +15,7 @@ const navEntries = [
   { link: /文档统计/, heading: '文档统计', group: documentGroup },
   { link: /文档回收站/, heading: '文档回收站', group: documentGroup },
   { link: '代码生成模板', heading: '代码生成模板', group: codegenGroup },
-  { link: /数据库目录/, heading: '数据库目录', group: codegenGroup },
+  { link: /数据库目录/, placeholder: '按对象名筛选', group: codegenGroup },
   { link: /代码生成预览/, heading: 'CRUD 产物预览', group: codegenGroup },
   { link: /任务定义/, heading: /任务定义/, group: jobsGroup, level: 1 },
   { link: /任务计划/, heading: /任务计划/, level: 1 },
@@ -47,8 +47,10 @@ test('Phase D-86：运维与新模块页面导航冒烟（清单 86）', async (
       typeof entry.heading === 'string'
         ? { name: entry.heading, exact: true, level: entry.level ?? undefined }
         : { name: entry.heading, level: entry.level ?? undefined };
-    const heading = page.getByRole('heading', headingOptions);
-    await expect(heading).toBeVisible({ timeout: 25_000 });
+    const content = entry.placeholder
+      ? page.getByPlaceholder(entry.placeholder, { exact: true })
+      : page.getByRole('heading', headingOptions);
+    await expect(content).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText('403', { exact: true })).toHaveCount(0);
   }
 

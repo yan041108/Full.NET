@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectNotificationProviderReceipt } from './support/notification-provider-ui.mjs';
 import {
   adminOrigin,
   clickMainNavLink,
@@ -71,7 +72,7 @@ test('API：sms.aliyun 目录与伪造回执 fail-closed（清单 45）', async 
   }
 });
 
-test('UI：阿里云渠道展示「验签回执」且模板可选 sms（清单 45，需 Provider 目录非空）', async ({
+test('UI：阿里云回执与短信模板选项遵循当前部署目录（清单 45）', async ({
   page
 }, testInfo) => {
   test.skip(
@@ -80,22 +81,12 @@ test('UI：阿里云渠道展示「验签回执」且模板可选 sms（清单 4
   );
 
   await loginAsHostAdmin(page);
-  await clickMainNavLink(page, /渠道配置/, '通知');
-
-  const emptyCatalog = page.getByTestId('notification-profiles-empty-catalog');
-  if (await emptyCatalog.isVisible()) {
-    test.skip(
-      true,
-      'Aliyun SMS Provider 未在 real-stack 启用；验签回执标签由 NotificationProviderProfilesView.test.ts 覆盖'
-    );
-  }
-
-  await page.getByTestId('notification-profiles-create').click();
-  await page.getByTestId('notification-profiles-type').click();
-  await page.getByRole('option', { name: 'sms.aliyun' }).click();
-  await expect(page.getByTestId('notification-profiles-receipt-mode')).toContainText('验签回执');
+  const types = await expectNotificationProviderReceipt(page, 'sms.aliyun', '验签回执');
 
   await clickMainNavLink(page, /通知模板/, '通知');
+  await page.getByTestId('notification-templates-create').click();
   await page.getByTestId('notification-templates-channel').click();
-  await expect(page.getByRole('option', { name: 'sms', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'inbox', exact: true })).toBeVisible();
+  const supportsSms = types.some(type => type.supportedChannelKeys.includes('sms'));
+  await expect(page.getByRole('option', { name: 'sms', exact: true })).toHaveCount(supportsSms ? 1 : 0);
 });

@@ -73,31 +73,32 @@ test('UI：注册策略与注册方式管理页（清单 48，Vue）', async ({ 
   await loginAsHostAdmin(page);
   await clickMainNavLink(page, /注册方式/);
 
-  await expect(page.getByRole('heading', { name: '注册方式', exact: true })).toBeVisible({
+  const view = page.locator('.registration-ways-view');
+  await expect(view.getByText('注册策略', { exact: true })).toBeVisible({
     timeout: 20_000
   });
-  await expect(page.getByText('注册策略', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('registration-policy-mode')).toContainText('禁用注册');
-  await expect(page.getByTestId('registration-policy-mode')).toBeVisible();
+  const selector = view.getByTestId('registration-policy-mode');
+  await expect(selector).toContainText('仅邀请注册');
   const token = currentToken();
   const headers = { Authorization: 'Bearer ' + token, Origin: adminOrigin('vue') };
   const policyUrl = apiBaseUrl + '/api/v1/identity/registration-policy';
   const originalResponse = await page.request.get(policyUrl, { headers });
   expect(originalResponse.ok()).toBeTruthy();
   const original = await originalResponse.json();
-  const selector = page.getByTestId('registration-policy-mode');
-  await expect(selector).toBeVisible();
+  const save = view.getByTestId('registration-policy-save');
   try {
-    for (const [mode, label] of [[0, '关闭注册'], [2, '公开注册'], [1, '仅邀请注册']]) {
-      await selector.locator('.el-select__wrapper').click();
-      const responsePromise = page.waitForResponse(response => response.url().includes('/registration-policy') && response.request().method() === 'PUT');
+    for (const [mode, label] of [[0, '禁用注册'], [2, '开放注册'], [1, '仅邀请注册']]) {
+      await selector.getByRole('combobox', { name: '注册模式' }).click();
       await page.getByRole('option', { name: label, exact: true }).click();
+      const responsePromise = page.waitForResponse(response => response.url().includes('/registration-policy') && response.request().method() === 'PUT');
+      await save.click();
       const response = await responsePromise;
       expect(response.status()).toBe(200);
       const saved = await response.json();
       expect(saved.registrationMode).toBe(mode);
       expect(saved.isPublicRegistrationEnabled).toBe(mode === 2);
-      await expect(page.getByTestId('registration-policy-current')).toHaveText(label);
+      await expect(selector).toContainText(label);
+      await expect(save).toBeDisabled();
       const invalid = await page.request.put(policyUrl, { headers, data: { registrationMode: 255, isPublicRegistrationEnabled: true, version: saved.version } });
       expect(invalid.status()).toBe(400);
       expect((await invalid.json()).code).toBe('validation.failed');

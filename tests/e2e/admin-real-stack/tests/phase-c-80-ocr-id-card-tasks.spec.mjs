@@ -89,9 +89,8 @@ test('UI：OCR Provider 与身份证识别任务页（清单 80）', async ({ pa
   await expect(page.getByTestId('ocr-provider-save')).toBeVisible();
 
   await clickMainNavLink(page, /身份证 OCR/);
-  await expect(page.getByText('身份证 OCR 任务', { exact: true }).first()).toBeVisible({
+  await expect(page.getByTestId('ocr-id-card-upload').getByRole('button')).toBeVisible({
     timeout: 20_000
   });
-  await expect(page.getByTestId('ocr-id-card-upload')).toBeVisible();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

@@ -79,10 +79,11 @@ test('UI：报表定义页分组与定义入口（清单 68）', async ({ page }
   await loginAsHostAdmin(page);
   await clickMainNavLink(page, /报表定义/);
 
-  await expect(page.getByRole('heading', { name: '报表定义', exact: true })).toBeVisible({
+  const view = page.locator('.reporting-definitions-view');
+  await expect(view.getByTestId('reporting-config-refresh')).toBeVisible({
     timeout: 20_000
   });
-  await expect(page.getByTestId('reporting-group-create')).toBeVisible();
-  await expect(page.getByTestId('reporting-definition-create')).toBeVisible();
+  await expect(view.getByTestId('reporting-group-create')).toBeVisible();
+  await expect(view.getByTestId('reporting-definition-create')).toBeVisible();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

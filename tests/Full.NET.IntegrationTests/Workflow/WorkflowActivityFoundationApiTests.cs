@@ -101,13 +101,17 @@ public sealed class WorkflowActivityFoundationApiTests
         Assert.AreEqual("active", started.GetProperty("statusKey").GetString());
         Assert.AreEqual(JsonValueKind.Null, started.GetProperty("activeTodoId").ValueKind);
         var instanceId = started.GetProperty("id").GetGuid();
+        // 启动节点有独立的因果记录，活动预算仅统计实际抄送节点。
+        Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId AND Id=@instanceId AND NodeTypeKey='start'",
+            new { instanceId }));
         Assert.AreEqual(32, await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId }));
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeTypeKey='notify.cc'", new { instanceId }));
         Assert.AreEqual(1, await ProcessAsync(factory));
         Assert.AreEqual("completed", await connection.ExecuteScalarAsync<string>(
             "SELECT StatusKey FROM fn_workflow_instance WHERE Id=@instanceId", new { instanceId }));
         Assert.AreEqual(35, await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId }));
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeTypeKey='notify.cc'", new { instanceId }));
         var replay = await PostAsync(client, "/api/v1/workflow/instances", request, HttpStatusCode.Created);
         Assert.AreEqual(started.GetRawText(), replay.GetRawText());
         Assert.AreEqual(0, await ProcessAsync(factory));
@@ -177,7 +181,8 @@ public sealed class WorkflowActivityFoundationApiTests
         await connection.ExecuteAsync("UPDATE fn_identity_user SET IsActive=0 WHERE Id=@Id", new { Id = initiator.UserId });
         Assert.AreEqual(1, await ProcessAsync(factory));
         Assert.AreEqual(0, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_todo WHERE InstanceId=@instanceId", new { instanceId }));
-        Assert.AreEqual(32, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId }));
+        Assert.AreEqual(32, await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeTypeKey='control.empty'", new { instanceId }));
         // 失败推进回滚，身份重新有效后以同一工作项/输入重领，不能把 Worker 当前身份当作发起人。
         await connection.ExecuteAsync("UPDATE fn_identity_user SET IsActive=1 WHERE Id=@Id", new { Id = initiator.UserId });
         await connection.ExecuteAsync("UPDATE fn_workflow_activity_work SET LeaseExpiresAtUtc=@past WHERE InstanceId=@instanceId",
