@@ -560,7 +560,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: integration-matrix
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: ${{ matrix.shard == 'messaging-heavy' && 180 || 130 }}
     strategy:
       fail-fast: false
       matrix:

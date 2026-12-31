@@ -71,14 +71,15 @@ public sealed class MessagingKafkaQuorumRecoveryTests
             using var producer = new KafkaMessagingProducer(Options.Create(options));
             Assert.IsTrue(await SendAsync(strict, "before"));
             for (var i = 0; i < 10; i++) Assert.IsTrue(await SendAsync(available, "before-" + i));
-            var leader = admin.GetMetadata(strict, TimeSpan.FromSeconds(5)).Topics.Single().Partitions.Single().Leader;
-            var stopped = Enumerable.Range(1, 3).First(id => id != leader);
+            // 两个 Topic 可由不同 Broker 领导；本场景暂停共同的跟随副本，避免把领导切换混入 ISR 验证。
+            var leaders = new[] { GetPartition(available).Leader, GetPartition(strict).Leader };
+            var stopped = Enumerable.Range(1, 3).First(id => !leaders.Contains(id));
             var interrupted = DateTimeOffset.UtcNow;
             await brokers[stopped - 1].PauseAsync();
             bool refused;
             try
             {
-                await WaitAsync(() => HasIsr(available, 2) && HasIsr(strict, 2), "单节点中断后真实 ISR 降至二");
+                await WaitAsync(() => HasIsr(available, 2, stopped) && HasIsr(strict, 2, stopped), "单节点中断后真实 ISR 降至二");
                 for (var i = 0; i < 10; i++) Assert.IsTrue(await SendAsync(available, "during-" + i), "RF=3/minISR=2 应继续确认。");
                 refused = !await SendAsync(strict, "must-refuse");
                 Assert.IsTrue(refused, "RF=3/minISR=3 在副本不足时不能返回成功。");
@@ -107,12 +108,19 @@ public sealed class MessagingKafkaQuorumRecoveryTests
                 Name = name, NumPartitions = 1, ReplicationFactor = 3,
                 Configs = new() { ["min.insync.replicas"] = minimum, ["unclean.leader.election.enable"] = "false" },
             };
-            bool HasIsr(string topic, int count)
+            PartitionMetadata GetPartition(string topic) =>
+                admin.GetMetadata(topic, TimeSpan.FromSeconds(5)).Topics.Single().Partitions.Single();
+
+            bool HasIsr(string topic, int count, int? paused = null)
             {
                 try
                 {
                     var metadata = admin.GetMetadata(topic, TimeSpan.FromSeconds(5)).Topics.Single();
-                    return !metadata.Error.IsError && metadata.Partitions.Count == 1 && metadata.Partitions[0].InSyncReplicas.Length == count;
+                    if (metadata.Error.IsError || metadata.Partitions.Count != 1) return false;
+                    var partition = metadata.Partitions[0];
+                    return !partition.Error.IsError && partition.InSyncReplicas.Length == count
+                        && partition.InSyncReplicas.Contains(partition.Leader)
+                        && (paused is null || !partition.InSyncReplicas.Contains(paused.Value));
                 }
                 catch (KafkaException exception) when (exception.Error.Code is ErrorCode.Local_TimedOut
                     or ErrorCode.Local_Transport or ErrorCode.NetworkException or ErrorCode.RequestTimedOut)
