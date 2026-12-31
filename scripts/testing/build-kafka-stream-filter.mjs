@@ -23,8 +23,10 @@ const run = args => new Promise((resolve, reject) => {
   const process = spawn('docker', args, { cwd, stdio: 'inherit', windowsHide: true });
   process.on('error', reject); process.on('close', code => code === 0 ? resolve() : reject(Error('Docker exit ' + code)));
 });
+// Linux 的 mkdtemp 目录仅属主可写，容器以相同身份写入产物，供运行器后续读取和挂载。
+const buildUser = process.platform === 'linux' ? `${process.getuid()}:${process.getgid()}` : '0';
 const base = ['run', '--rm', '--network', 'none', '--hostname', 'fullnet-filter-build', '--add-host', 'fullnet-filter-build:127.0.0.1', '--memory', '512m', '--memory-swap', '512m', '--cpus', '1',
-  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '128', '--user', '0',
+  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '128', '--user', buildUser,
   '-v', `${cwd.replaceAll('\\', '/')}:/src:ro`, '-v', `${directory.replaceAll('\\', '/')}:/out`, '--entrypoint', 'java', image];
 await withTestRun({ cwd: directory, build: true, buildBudget: { cpu: 1, memoryGiB: 2 }, timeoutMs: 45 * 60_000 }, async () => {
   const before = await identities();
