@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -362,27 +365,54 @@ function mysql {
     Invoke-TestDatabaseProbe
 }
 ${relationalProbe('Invoke-TestDatabaseProbe', 'db.example.invalid')}
+$ordinaryRelease = $scenario -like 'normal*' -or $scenario -in 'role-secrets', 'invalid-role-secret'
 function helm {
     if ($args[0] -eq 'template') {
         $release = $args[1]
         if ('--is-upgrade' -notin $args -or '--show-only' -notin $args -or 'templates/configmap.yaml' -notin $args) {
             throw 'Unexpected chart preview.'
         }
-        if (($release -ceq 'fullnet-api') -ne ('api.reportingExportAdmissionEnabled=false' -in $args)) { throw 'Preview uses a different admission override.' }
+        if ((-not $ordinaryRelease -and $release -ceq 'fullnet-api') -ne ('api.reportingExportAdmissionEnabled=false' -in $args)) { throw 'Preview uses a different admission override.' }
         Write-Host "chart-preview=$release"
-        if ($env:FULLNET_CUTOVER_REAL_HELM -and $scenario -in 'ready', 'provider-mismatch', 'cutover-role-secrets') {
+        if ($scenario -eq 'normal' -and $provider -ne 'SqlServer' -and $args -like '*values-provider-sqlserver.yaml') {
+            throw 'An implicit SQL Server overlay would override the configured provider.'
+        }
+        if ($env:FULLNET_CUTOVER_REAL_HELM -and $scenario -in 'ready', 'provider-mismatch', 'cutover-role-secrets', 'normal') {
             & $env:FULLNET_CUTOVER_REAL_HELM @args
             return
         }
-        if ($scenario -eq 'render-failed' -and $release -eq 'fullnet-worker') {
+        if ($scenario -in 'render-failed', 'normal-render-failed' -and $release -eq 'fullnet-worker') {
             $global:LASTEXITCODE = 1
             'sensitive-render-diagnostic'
             return
         }
         $global:LASTEXITCODE = 0
-        $chartProvider = if ($scenario -eq 'provider-mismatch' -and $release -eq 'fullnet-worker') { 'MySql' } else { $provider }
+        $chartProvider = if ($scenario -in 'provider-mismatch', 'normal-provider-mismatch' -and $release -eq 'fullnet-worker') {
+            'MySql'
+        } else { $provider }
         'sensitive-render-diagnostic'
+        'kind: ConfigMap'
+        'metadata:'
+        "  name: $release-config"
+        'data:'
         '  Database__Provider: "{0}"' -f $chartProvider
+        '---'
+        if ($release -eq 'fullnet-migrator') { 'kind: Job' } else { 'kind: Deployment' }
+        'spec:'
+        '  template:'
+        '    spec:'
+        '      containers:'
+        "        - name: $($release.Substring(8))"
+        "          image: fullnet/fixture:fixed-test"
+        '          env:'
+        '            - name: Database__Provider'
+        '              valueFrom:'
+        '                configMapKeyRef:'
+        $providerMap = if ($scenario -eq 'normal-provider-binding-mismatch' -and $release -eq 'fullnet-worker') {
+            'unrelated-config'
+        } else { "$release-config" }
+        '                  name: "{0}"' -f $providerMap
+        '                  key: Database__Provider'
         $secret = @($args | Where-Object { $_ -like 'database.connectionSecretName=*' })
         $secretName = if ($secret.Count -eq 1) { $secret[0].Split('=')[1] } else { 'fullnet-database' }
         if ($release -eq 'fullnet-worker' -and $scenario -eq 'secret-mismatch') { $secretName = 'fullnet-api.db' }
@@ -408,7 +438,7 @@ function helm {
     if ($args[-2] -ne '--kube-context' -or $args[-1] -ne 'isolated-test') { throw 'Unexpected Helm context.' }
     if ('--wait' -notin $args -or '--wait-for-jobs' -notin $args) { throw 'Missing Helm wait flags.' }
     $admission = @($args | Where-Object { $_ -like 'api.reportingExportAdmissionEnabled=*' })
-    $expectedPause = $scenario -notin 'normal', 'role-secrets', 'invalid-role-secret' -and $args[2] -ceq 'fullnet-api'
+    $expectedPause = -not $ordinaryRelease -and $args[2] -ceq 'fullnet-api'
     if ($expectedPause) {
         $index = [array]::IndexOf($args, 'api.reportingExportAdmissionEnabled=false')
         if ($admission.Count -ne 1 -or $index -le 0 -or $args[$index - 1] -cne '--set') {
@@ -430,13 +460,19 @@ function helm {
     Write-Host "helm-stage=$($args[2])"
 }
 $parameters = @{ Namespace='fixture'; ImageTag='fixed-test'; KubeContext='isolated-test' }
+if ($env:FULLNET_CUTOVER_TEST_EVIDENCE) {
+    $parameters.RelationalEvidenceDirectory = $env:FULLNET_CUTOVER_TEST_EVIDENCE
+}
+if ($scenario -eq 'normal' -and $provider -ne 'SqlServer') {
+    $parameters.ValuesFile = "./deploy/helm/fullnet/ci/values-provider-$($provider.ToLowerInvariant()).yaml"
+}
 if ($scenario -in 'role-secrets', 'invalid-role-secret', 'cutover-role-secrets', 'secret-mismatch') {
     $parameters.ApiDatabaseSecretName = 'fullnet-api.db'
     $parameters.WorkerDatabaseSecretName = 'fullnet-worker.db'
     $parameters.MigratorDatabaseSecretName = 'fullnet-migrator.db'
     if ($scenario -eq 'invalid-role-secret') { $parameters.ApiDatabaseSecretName = 'db,image.tag=injected' }
 }
-if ($scenario -notin 'normal', 'role-secrets', 'invalid-role-secret') {
+if (-not $ordinaryRelease) {
     $parameters.ReportingOutputCutover = $true
     $parameters.ReportingDatabaseProvider = $provider
     $parameters.ReportingDatabaseServer = 'db.example.invalid'
@@ -458,12 +494,27 @@ if ($scenario -notin 'normal', 'role-secrets', 'invalid-role-secret') {
 }
 & './eng/deploy/Invoke-FullNetRelease.ps1' @parameters
 `;
-  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    cwd: root, encoding: 'utf8', timeout: 20_000, windowsHide: true,
-    env: { ...process.env, FULLNET_CUTOVER_TEST_CASE: scenario, FULLNET_CUTOVER_TEST_PROVIDER: provider }
-  });
-  assert.ifError(result.error);
-  return result;
+  // 报表测试专注切版顺序，原始双库回执另由发布门禁行为测试验收。
+  const directory = ['PostgreSql', 'Oracle'].includes(provider) ? mkdtempSync(join(tmpdir(), 'fullnet-cutover-gate-')) : '';
+  try {
+    const env = { ...process.env, FULLNET_CUTOVER_TEST_CASE: scenario, FULLNET_CUTOVER_TEST_PROVIDER: provider,
+      FULLNET_CUTOVER_TEST_EVIDENCE: directory };
+    if (directory) {
+      const windows = process.platform === 'win32';
+      const ack = '{"evidence":{},"provider":"fixture"}';
+      writeFileSync(join(directory, windows ? 'python3.cmd' : 'python3'),
+        windows ? `@echo off\r\necho ${ack}\r\n` : `#!/bin/sh\nprintf '%s\\n' '${ack}'\n`, { mode: 0o700 });
+      const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
+      env[pathKey] = directory + delimiter + (env[pathKey] ?? '');
+    }
+    const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      cwd: root, encoding: 'utf8', timeout: 20_000, windowsHide: true, env
+    });
+    assert.ifError(result.error);
+    return result;
+  } finally {
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 for (const provider of providers) {
@@ -524,12 +575,28 @@ for (const [scenario, message, probesDatabase] of [
   });
 }
 
-test('ordinary release keeps the stage order without probing reporting', () => {
-  const { status, stdout, stderr } = run('normal');
-  assert.equal(status, 0, stderr);
-  assert.doesNotMatch(stdout, /database-probed|chart-preview/);
-  assert.match(stdout, /helm-stage=fullnet-migrator[\s\S]+helm-stage=fullnet-worker[\s\S]+helm-stage=fullnet-api/);
-});
+for (const provider of providers) {
+  test(`ordinary ${provider} release previews every role before deploying in stage order`, () => {
+    const { status, stdout, stderr } = run('normal', provider);
+    assert.equal(status, 0, stderr);
+    assert.doesNotMatch(stdout, /database-probed|reporting-admission/);
+    assert.match(stdout, /chart-preview=fullnet-migrator[\s\S]+chart-preview=fullnet-worker[\s\S]+chart-preview=fullnet-api[\s\S]+helm-stage=fullnet-migrator[\s\S]+helm-stage=fullnet-worker[\s\S]+helm-stage=fullnet-api/);
+    assert.match(stdout, new RegExp(`database provider ${provider}\\.`));
+  });
+}
+
+for (const [scenario, message] of [
+  ['normal-render-failed', /could not render the chart for 'fullnet-worker'/],
+  ['normal-provider-mismatch', /provider does not match the Migrator for 'fullnet-worker'/],
+  ['normal-provider-binding-mismatch', /must bind the database provider from its ConfigMap for 'fullnet-worker'/],
+]) {
+  test(`${scenario} ordinary release blocks before Migrator`, () => {
+    const { status, stdout, stderr } = run(scenario, 'PostgreSql');
+    assert.notEqual(status, 0);
+    assert.match(stderr, message);
+    assert.doesNotMatch(stdout + stderr, /helm-stage|database-probed|sensitive-render-diagnostic/);
+  });
+}
 
 for (const provider of ['PostgreSql', 'Oracle']) {
   for (const [scenario, error] of [

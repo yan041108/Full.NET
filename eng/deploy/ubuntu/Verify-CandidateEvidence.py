@@ -37,6 +37,11 @@ def load(path):
     with path.open("rb") as stream:
         content = stream.read(262145)
     require(len(content) <= 262144, "receipt_too_large")
+    return parse(content)
+
+
+def parse(content):
+    """同一份已读字节用于摘要与 JSON 校验，避免二次读取更换回执。"""
     return json.loads(content.decode("utf-8"), object_pairs_hook=pairs, parse_float=finite_number,
                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("receipt_nonfinite")))
 

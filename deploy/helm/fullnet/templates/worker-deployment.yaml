@@ -59,6 +59,12 @@ spec:
 {{- include "fullnet.loggingModeEnv" . | nindent 12 }}
 {{- include "fullnet.loggingKafkaEnv" . | nindent 12 }}
 {{- include "fullnet.loggingLocalFileEnv" . | nindent 12 }}
+            # 显式配置提供程序，优先于运行时共享 ConfigMap 和 Secret。
+            - name: Database__Provider
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ printf "%s-config" (include "fullnet.fullname" .) | quote }}
+                  key: Database__Provider
             - name: Database__ConnectionString
               valueFrom:
                 secretKeyRef:

@@ -281,5 +281,24 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 两个选项可交换顺序，重复选项及单角色拒绝。提供候选证据时三角色必须全部按 digest 固定，image.tag 必须等于回执的应用 sourceCommit，各角色摘要须等于回执的 manifestDigest；tag-only 配置不能借此获得匹配。入口先冻结本轮需要的内容，纳入调用内摘要保护，全部渲染后、备份/DDL/upgrade 前匹配；不匹配不执行升级副作用。成功回执 candidateEvidenceMatched=true、candidateEvidenceSha256 为原输入字节 SHA-256，未提供时两项为 null；原文件后续变化不替代已冻结输入。该匹配不验证回执签名、最终仓库身份、实际集群或授权，也不绕过旧报表切版门禁。
 
+### PostgreSQL 与 Oracle 正式发布门禁
+
+从所选的正式 OCI 候选和成功的两次导入作业中取出以下原始文件，放入同一个受发布者控制的目录。保留文件的原始字节，回执摘要按文件计算。
+
+| 来源 | 文件 |
+| --- | --- |
+| 正式 OCI 候选 | `candidate.json` |
+| PostgreSQL 和 Oracle Production 启动作业 | `PostgreSql.verification.json`、`Oracle.verification.json` |
+| PostgreSQL 和 Oracle 存量升级作业 | `PostgreSql.upgrade.json`、`Oracle.upgrade.json`、`relational-upgrade-evidence.json` |
+
+Ubuntu 入口使用 `--relational-evidence DIR`，目录及文件须由 root 控制，文件须为普通单链接文件且不可由组或其他用户写入。将 `Verify-RelationalRelease.py`、`Verify-CandidateEvidence.py` 和 `Release-Application.sh` 安装到同一目录。PowerShell 入口使用 `-RelationalEvidenceDirectory DIR`，运行机需要 Python 3。两种入口均在备份与 Helm 更新之前，根据实际渲染的 ConfigMap 引用识别数据库，核对两库的启动、续跑、回退和权限回执，以及本次角色的固定镜像摘要。缺项、检查失败或镜像漂移都会中止发布。
+
+```bash
+sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan \
+  --relational-evidence /var/lib/fullnet/release-plans/relational-evidence
+```
+
+计划回执的 `releaseEvidence.evidence` 记录通过门禁的应用提交、OCI 作业和六个输入文件的摘要。批准应用时沿用该证据目录和相同的镜像值，可再传入 `--expected-plan` 校验计划输入。
+
 - `tests/deployment/foundation-preset-release.test.mjs`
 - 发布清单：`docs/verification/f16-release-checklist.md`

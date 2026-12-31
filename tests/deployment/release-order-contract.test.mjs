@@ -26,7 +26,7 @@ test('Invoke-FullNetRelease.ps1 enforces migrator -> worker -> api order', async
   assert.equal(await exists('eng/deploy/Invoke-FullNetRelease.ps1'), true);
   const script = await read('eng/deploy/Invoke-FullNetRelease.ps1');
   // 前置渲染会先读取各角色配置，只有实际升级调用决定发布顺序。
-  const upgrades = [...script.matchAll(/^Invoke-HelmUpgrade\s+-ReleaseName\s+'([^']+)'/gm)]
+  const upgrades = [...script.matchAll(/^[ \t]*Invoke-HelmUpgrade\s+-ReleaseName\s+'([^']+)'/gm)]
     .map(match => match[1]);
   assert.deepEqual(upgrades, ['fullnet-migrator', 'fullnet-worker', 'fullnet-api']);
   assert.match(script, /Stage 1\/3/);

@@ -3,28 +3,32 @@
 set -Eeuo pipefail
 umask 077
 [[ $EUID == 0 ]] || exit 2
-[[ $# == 2 || $# == 3 || $# == 5 || $# == 7 ]] || { echo '用法：Release-Application.sh CHART ROLE [MODE]；批量可追加 --expected-plan FILE、--candidate-evidence FILE' >&2; exit 2; }
+(( $# >= 2 )) || { echo '用法：Release-Application.sh CHART ROLE [MODE] [--relational-evidence DIR]；批量可追加 --expected-plan FILE、--candidate-evidence FILE' >&2; exit 2; }
+script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 chart=$1
 role=$2
 requested_role=$role
 [[ $role == migrator || $role == worker || $role == api || $role == all ]] || exit 2
-mode=${3:-}
+shift 2
+mode=''
+if (( $# )); then
+  case "$1" in
+    ''|--plan|--ordinary-upgrade) mode=$1; shift ;;
+  esac
+fi
 expected_plan=''
 candidate_evidence=''
-if (( $# > 3 )); then
-  [[ $role == all ]] || exit 2
-  for (( argument=4; argument<=$#; argument+=2 )); do
-    option=${!argument}
-    value_index=$((argument+1))
-    value=${!value_index}
-    [[ -n $value ]] || exit 2
-    case "$option" in
-      --expected-plan) [[ -z $expected_plan ]] || exit 2; expected_plan=$value ;;
-      --candidate-evidence) [[ -z $candidate_evidence ]] || exit 2; candidate_evidence=$value ;;
-      *) exit 2 ;;
-    esac
-  done
-fi
+relational_evidence=''
+while (( $# )); do
+  [[ $# -ge 2 && -n $2 ]] || exit 2
+  case "$1" in
+    --expected-plan) [[ $role == all && -z $expected_plan ]] || exit 2; expected_plan=$2 ;;
+    --candidate-evidence) [[ $role == all && -z $candidate_evidence ]] || exit 2; candidate_evidence=$2 ;;
+    --relational-evidence) [[ -z $relational_evidence ]] || exit 2; relational_evidence=$2 ;;
+    *) exit 2 ;;
+  esac
+  shift 2
+done
 [[ -z $mode || $mode == --plan || ( $role == all && $mode == --ordinary-upgrade ) ]] || exit 2
 [[ $role != all || $mode == --plan || $mode == --ordinary-upgrade ]] || { echo '批量须明确 --plan 或 --ordinary-upgrade；报表格式切版仍走专用门禁。' >&2; exit 2; }
 [[ -d $chart && -f $chart/Chart.yaml ]] || { echo '候选 Chart 目录无效。' >&2; exit 2; }
@@ -49,6 +53,7 @@ candidate_image_digests_json=null
 expected_plan_matched=null
 candidate_evidence_matched=null
 candidate_evidence_sha_json=null
+release_gate_json=null
 
 roles_json() {
   local separator=''
@@ -113,8 +118,8 @@ finish() {
       "$requested_role" "$(roles_json "${completed_roles[@]}")" "$restore_required" >&2
   fi
   if [[ $result == 0 ]]; then
-    printf '{"schemaVersion":1,"role":"%s","roles":%s,"completedRoles":%s,"namespace":"fullnet-production","action":"%s","chartSha256":"%s","chartContentSha256":"%s","valuesSha256":{%s},"candidateImageTag":%s,"candidateImageDigests":%s,"expectedPlanMatched":%s,"candidateEvidenceMatched":%s,"candidateEvidenceSha256":%s}\n' \
-      "$requested_role" "$(roles_json "${roles[@]}")" "$(roles_json "${completed_roles[@]}")" "$action" "$chart_digest" "$chart_content_digest" "$values_digest_json" "$candidate_image_tag_json" "$candidate_image_digests_json" "$expected_plan_matched" "$candidate_evidence_matched" "$candidate_evidence_sha_json"
+    printf '{"schemaVersion":1,"role":"%s","roles":%s,"completedRoles":%s,"namespace":"fullnet-production","action":"%s","chartSha256":"%s","chartContentSha256":"%s","valuesSha256":{%s},"candidateImageTag":%s,"candidateImageDigests":%s,"expectedPlanMatched":%s,"candidateEvidenceMatched":%s,"candidateEvidenceSha256":%s,"releaseEvidence":%s}\n' \
+      "$requested_role" "$(roles_json "${roles[@]}")" "$(roles_json "${completed_roles[@]}")" "$action" "$chart_digest" "$chart_content_digest" "$values_digest_json" "$candidate_image_tag_json" "$candidate_image_digests_json" "$expected_plan_matched" "$candidate_evidence_matched" "$candidate_evidence_sha_json" "$release_gate_json"
   fi
   exit "$result"
 }
@@ -321,6 +326,14 @@ for role in "${roles[@]}"; do
     --namespace fullnet-production "${values[@]}"
 done
 verify_frozen
+# 以冻结输入生成的工作负载为准，在备份或 Helm 更新之前统一核对两库回执。
+gate_args=(--root-owned)
+if [[ -n $relational_evidence ]]; then gate_args+=(--evidence "$relational_evidence"); fi
+if [[ $candidate_image_tag_json != null ]]; then gate_args+=(--tag "${candidate_image_tag_json:1:-1}"); fi
+for role in "${roles[@]}"; do gate_args+=(--rendered "$role" "$work/$role-render.log"); done
+perform relational-release-evidence python3 -IB "$script_directory/Verify-RelationalRelease.py" "${gate_args[@]}"
+release_gate_json=$(< "$last_output")
+release_provider=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["provider"])' "$release_gate_json")
 if [[ -n $candidate_evidence ]]; then
   perform candidate-evidence-match python3 - "$work/candidate-evidence.json" "$candidate_image_tag_json" "$candidate_image_digests_json" <<'PY'
 import json,pathlib,sys
@@ -334,13 +347,15 @@ PY
   candidate_evidence_matched=true
 fi
 if [[ -n $expected_plan ]]; then
-  perform expected-plan-match python3 - "$work/expected-plan.json" "$chart_content_digest" "$candidate_image_tag_json" "$work" "$candidate_image_digests_json" <<'PY'
+  perform expected-plan-match python3 - "$work/expected-plan.json" "$chart_content_digest" "$candidate_image_tag_json" "$work" "$candidate_image_digests_json" "$release_gate_json" <<'PY'
 import hashlib,json,pathlib,sys
 try:
     expected=json.loads(pathlib.Path(sys.argv[1]).read_text())
     actual={name:hashlib.sha256((pathlib.Path(sys.argv[4])/(name+'.json')).read_bytes()).hexdigest() for name in ('common','migrator','worker','api')}
     if expected['chartContentSha256']!=sys.argv[2] or expected['candidateImageTag']!=json.loads(sys.argv[3]) or expected['valuesSha256']!=actual: raise ValueError()
     if expected.get('candidateImageDigests')!=json.loads(sys.argv[5]): raise ValueError()
+    gate=json.loads(sys.argv[6])
+    if gate['evidence'] is not None and expected.get('releaseEvidence')!=gate: raise ValueError()
 except (OSError,ValueError,KeyError):
     print('当前候选或 values 与预期 plan 不一致。',file=sys.stderr)
     sys.exit(1)
@@ -356,6 +371,8 @@ for role in "${roles[@]}"; do
     perform backup systemctl start fullnet-backup.service
     perform backup-result systemctl show fullnet-backup.service -p Result --value
     [[ $(< "$last_output") == success ]] || { gate_failure backup-result-value '备份服务没有成功完成。'; exit 1; }
+  fi
+  if [[ $role == migrator && $release_provider == MySql ]]; then
     perform ddl-original timeout --foreground --kill-after=5s 30s mysql --connect-timeout=5 --protocol=socket -uroot \
       -NBe 'SELECT @@GLOBAL.log_bin_trust_function_creators;'
     original=$(< "$last_output")

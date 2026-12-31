@@ -128,11 +128,13 @@ jobs:
               expected = 19
               if batch:
                   import ubuntu_batch_release_test as batches
+                  import relational_release_evidence_test as release_evidence
                   suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(batches.BatchReleaseTests))
+                  suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(release_evidence.RelationalReleaseEvidenceTests))
                   suite.addTest(fixture.RealHelmRolePlanTests('test_actual_chart_renders_exactly_the_selected_role_despite_all_roles_in_values'))
                   suite.addTest(fixture.RealHelmRolePlanTests('test_content_identity_survives_repackaging_and_changes_with_file_bytes'))
                   suite.addTest(fixture.RealHelmRolePlanTests('test_expected_plan_accepts_repackaging_and_rejects_changed_content'))
-                  expected = 62
+                  expected = 67
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful() or result.skipped or result.testsRun != expected:
               raise SystemExit(1)

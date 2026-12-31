@@ -86,8 +86,7 @@ test('Saas preset closure includes Payments and Webhooks', async () => {
 
 test('release script keeps migrator worker api ordering', async () => {
   const script = await read('eng/deploy/Invoke-FullNetRelease.ps1');
-  const migrator = script.indexOf('fullnet-migrator');
-  const worker = script.indexOf('fullnet-worker');
-  const api = script.indexOf('fullnet-api');
-  assert.ok(migrator >= 0 && worker > migrator && api > worker);
+  const upgrades = [...script.matchAll(/^[ \t]*Invoke-HelmUpgrade\s+-ReleaseName\s+'([^']+)'/gm)]
+    .map(match => match[1]);
+  assert.deepEqual(upgrades, ['fullnet-migrator', 'fullnet-worker', 'fullnet-api']);
 });

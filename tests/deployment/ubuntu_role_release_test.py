@@ -4,6 +4,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -61,6 +62,17 @@ elif name=='helm':
         state[operation+'_package']=hashlib.sha256(package.read_bytes()).hexdigest()
         state.setdefault(operation+'_records',[]).append({'role':role,'values':state[operation+'_values'],
             'package':state[operation+'_package'],'mysql_value':state.get('mysql_value',0)})
+        if operation=='template':
+            common, overlay=(json.loads(file.read_text()) for file in values)
+            provider={**common.get('database',{}),**overlay.get('database',{})}.get('provider','MySql')
+            images={**common.get('image',{}).get('digests',{}),**overlay.get('image',{}).get('digests',{})}
+            image='fullnet-'+role+('@'+images[role] if role in images else ':test')
+            kind='Job' if role=='migrator' else 'Deployment'
+            print(f'kind: ConfigMap\nmetadata:\n  name: fullnet-config\ndata:\n  Database__Provider: "{provider}"\n---')
+            print(f'kind: {kind}\nspec:\n  template:\n    spec:\n      containers:\n        - name: {role}\n          image: {image}')
+            print('          env:\n            - name: Database__Provider\n              valueFrom:\n                configMapKeyRef:\n                  name: "fullnet-config"\n                  key: Database__Provider')
+            if state.get('duplicate_provider_binding') and role == 'api':
+                print('            - name: Database__Provider\n              value: "SqlServer"')
         if operation=='template' and state.get('mutate_original'):
             pathlib.Path('/etc/fullnet/release/common.json').write_text('changed-after-render')
             for member in ('migrator','worker','api'):
@@ -274,12 +286,24 @@ class ReleaseControlTests(_Base):
 
 
 class RealHelmRolePlanTests(_Base):
-    def test_expected_plan_accepts_repackaging_and_rejects_changed_content(self):
-        self.common.write_text(json.dumps({'image':{'tag':'candidate'}}))
-        templates=self.chart/'templates';templates.mkdir()
-        template=templates/'fixture.yaml'
-        template.write_text('apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fixture\ndata:\n  marker: first\n')
+    def _configure_real_chart(self):
+        self.common.write_text(json.dumps({'image': {'tag': 'fixed-candidate'},
+            'dataProtection': {'existingClaimName': 'fullnet-data-protection-rwx'},
+            'codeGeneration': {'workspace': {'existingClaimName': 'fullnet-codegeneration-rwx'}},
+            'edgeProtection': {'declared': True, 'provider': 'WAF', 'globalRateLimitPerSecond': 100,
+                'globalBurst': 200, 'globalConcurrentConnections': 5000, 'unavailablePolicy': 'fail-closed',
+                'secretName': 'fullnet-edge', 'serviceName': 'fullnet-edge'}}))
         self.configure(real_helm=True)
+
+    def _prepare_repackaging_chart(self):
+        shutil.copytree(REPOSITORY / 'deploy/helm/fullnet', self.chart, dirs_exist_ok=True)
+        self._configure_real_chart()
+        template = self.chart / 'templates' / 'fixture.yaml'
+        template.write_text('apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fixture\ndata:\n  marker: first\n')
+        return template
+
+    def test_expected_plan_accepts_repackaging_and_rejects_changed_content(self):
+        template = self._prepare_repackaging_chart()
         first=self.execute('all','--plan')
         self.assertEqual(first.returncode,0,first.stderr)
         path=self.root/'expected.json';path.write_text(first.stdout);path.chmod(0o600)
@@ -293,10 +317,7 @@ class RealHelmRolePlanTests(_Base):
         self.assertFalse(any(event[0] in ('systemctl','mysql') or event[:2]==['helm','upgrade'] for event in self.state()['events']))
 
     def test_content_identity_survives_repackaging_and_changes_with_file_bytes(self):
-        templates=self.chart/'templates';templates.mkdir()
-        template=templates/'fixture.yaml'
-        template.write_text('apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fixture\ndata:\n  marker: first\n')
-        self.configure(real_helm=True)
+        template = self._prepare_repackaging_chart()
         def receipt():
             result=self.execute('api','--plan')
             self.assertEqual(result.returncode,0,result.stderr)
@@ -328,13 +349,7 @@ class RealHelmRolePlanTests(_Base):
 
     def test_batch_actual_chart_renders_each_role_once_with_one_package(self):
         self.chart = REPOSITORY / 'deploy/helm/fullnet'
-        self.common.write_text(json.dumps({'image': {'tag': 'fixed-candidate'},
-            'dataProtection': {'existingClaimName': 'fullnet-data-protection-rwx'},
-            'codeGeneration': {'workspace': {'existingClaimName': 'fullnet-codegeneration-rwx'}},
-            'edgeProtection': {'declared': True, 'provider': 'WAF', 'globalRateLimitPerSecond': 100,
-                'globalBurst': 200, 'globalConcurrentConnections': 5000, 'unavailablePolicy': 'fail-closed',
-                'secretName': 'fullnet-edge', 'serviceName': 'fullnet-edge'}}))
-        self.configure(real_helm=True)
+        self._configure_real_chart()
         result = self.execute('all', '--plan')
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = json.loads(result.stdout)
