@@ -1,0 +1,58 @@
+# 仅用于 Full.NET TiDB 隔离复测。
+# MySqlConnector 2.6.2 上游提交 775689bb3e1ab55d16171e0795264fa746e364c4
+# Copyright (c) 2016-2026 Bradley Grainger
+# 上游 MIT 许可 https://github.com/mysql-net/MySqlConnector/blob/2.6.2/LICENSE
+diff --git a/src/MySqlConnector/Core/ServerSession.cs b/src/MySqlConnector/Core/ServerSession.cs
+index 5c4ba06..8c38d47 100644
+--- a/src/MySqlConnector/Core/ServerSession.cs
++++ b/src/MySqlConnector/Core/ServerSession.cs
+@@ -46,0 +47,2 @@ internal sealed partial class ServerSession : IServerCapabilities
++	public bool IsTiDb => ServerVersion.OriginalString.IndexOf("-TiDB-", StringComparison.OrdinalIgnoreCase) >= 0;
++	public ulong? TiDbConnectionId { get; private set; }
+@@ -330 +332,3 @@ internal sealed partial class ServerSession : IServerCapabilities
+-			var payload = SupportsQueryAttributes ? s_sleepWithAttributesPayload : s_sleepNoAttributesPayload;
++			var payload = IsTiDb
++				? (SupportsQueryAttributes ? s_tidbSleepWithAttributesPayload : s_tidbSleepNoAttributesPayload)
++				: (SupportsQueryAttributes ? s_sleepWithAttributesPayload : s_sleepNoAttributesPayload);
+@@ -682 +686,2 @@ internal sealed partial class ServerSession : IServerCapabilities
+-			if (ShouldGetRealServerDetails(cs))
++			TiDbConnectionId = null;
++			if (IsTiDb || ShouldGetRealServerDetails(cs))
+@@ -684,0 +690,2 @@ internal sealed partial class ServerSession : IServerCapabilities
++				if (IsTiDb && TiDbConnectionId is null)
++					throw new MySqlException(MySqlErrorCode.UnableToConnectToHost, "Unable to establish the TiDB cancellation connection ID.");
+@@ -2082 +2089,3 @@ internal sealed partial class ServerSession : IServerCapabilities
+-			var connectionId = (length != -1 && Utf8Parser.TryParse(reader.ReadByteString(length), out int id, out _)) ? id : default(int?);
++			var idBytes = length == -1 ? ReadOnlySpan<byte>.Empty : reader.ReadByteString(length);
++			var connectionId = Utf8Parser.TryParse(idBytes, out int id, out _) ? id : default(int?);
++			var tiDbConnectionId = Utf8Parser.TryParse(idBytes, out ulong fullId, out var bytesRead) && bytesRead == idBytes.Length && fullId > 0 ? fullId : default(ulong?);
+@@ -2093 +2102,7 @@ internal sealed partial class ServerSession : IServerCapabilities
+-			if (connectionId is int newConnectionId && serverVersion is not null)
++			if (IsTiDb)
++			{
++				// The handshake carries only four bytes. Keep the complete ID for cancellation.
++				if (serverVersion?.OriginalString.IndexOf("-TiDB-", StringComparison.OrdinalIgnoreCase) >= 0)
++					TiDbConnectionId = tiDbConnectionId;
++			}
++			else if (connectionId is int newConnectionId && serverVersion is not null)
+@@ -2237,0 +2253,2 @@ internal sealed partial class ServerSession : IServerCapabilities
++		if (IsTiDb && m_state == State.CancelingQuery && exception.ErrorCode == MySqlErrorCode.UnknownError && exception.Message == "context canceled")
++			return new MySqlException(MySqlErrorCode.QueryInterrupted, exception.SqlState, exception.Message, exception);
+@@ -2334,0 +2352,2 @@ internal sealed partial class ServerSession : IServerCapabilities
++	private static readonly PayloadData s_tidbSleepNoAttributesPayload = QueryPayload.Create(false, "SET @__MySqlConnector__Sleep = SLEEP(0);"u8);
++	private static readonly PayloadData s_tidbSleepWithAttributesPayload = QueryPayload.Create(true, "SET @__MySqlConnector__Sleep = SLEEP(0);"u8);
+diff --git a/src/MySqlConnector/MySqlConnection.cs b/src/MySqlConnector/MySqlConnection.cs
+index 8080a21..6286b5e 100644
+--- a/src/MySqlConnector/MySqlConnection.cs
++++ b/src/MySqlConnector/MySqlConnection.cs
+@@ -900 +900 @@ public sealed class MySqlConnection : DbConnection, ICloneable
+-		if (m_session is not { } session || State != ConnectionState.Open || !session.TryStartCancel(command))
++		if (m_session is not { } session || State != ConnectionState.Open || (session.IsTiDb && session.TiDbConnectionId is null) || !session.TryStartCancel(command))
+@@ -941,0 +942 @@ public sealed class MySqlConnection : DbConnection, ICloneable
++			var target = session.TiDbConnectionId?.ToString(CultureInfo.InvariantCulture) ?? command.Connection!.ServerThread.ToString(CultureInfo.InvariantCulture);
+@@ -943 +944 @@ public sealed class MySqlConnection : DbConnection, ICloneable
+-			var killQuerySql = string.Create(CultureInfo.InvariantCulture, $"KILL QUERY {command.Connection!.ServerThread}");
++			var killQuerySql = string.Create(CultureInfo.InvariantCulture, $"KILL QUERY {target}");
+@@ -945 +946 @@ public sealed class MySqlConnection : DbConnection, ICloneable
+-			var killQuerySql = FormattableString.Invariant($"KILL QUERY {command.Connection!.ServerThread}");
++			var killQuerySql = FormattableString.Invariant($"KILL QUERY {target}");
