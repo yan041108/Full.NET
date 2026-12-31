@@ -37,7 +37,7 @@ elif name=='mysql':
 elif name=='helm':
     operation=args[0]
     role=args[1].removeprefix('fullnet-') if operation=='template' else args[2].removeprefix('fullnet-') if operation=='upgrade' else None
-    if state.get('real_helm'):
+    if state.get('real_helm') and operation in ('package', 'template'):
         result=subprocess.run([os.environ['FULLNET_TEST_REAL_HELM']]+args,capture_output=True,text=True)
         if operation=='template':
             rendered=pathlib.Path(os.environ['FULLNET_RELEASE_TEST_RENDER'])

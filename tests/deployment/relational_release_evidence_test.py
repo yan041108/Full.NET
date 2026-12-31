@@ -59,9 +59,11 @@ def build_fixture(folder):
 class RelationalReleaseEvidenceTests(_Base):
     def setUp(self):
         super().setUp()
+        self.fixture_chart = self.chart
         self.bundle = self.root / "relational"
         self.bundle.mkdir(mode=0o700)
         actual = os.environ.get("FULLNET_RELATIONAL_RELEASE_FIXTURE")
+        self.original_evidence = bool(actual)
         if actual:
             for source in Path(actual).glob("*.json"):
                 destination = self.bundle / source.name
@@ -71,7 +73,14 @@ class RelationalReleaseEvidenceTests(_Base):
             build_fixture(self.bundle)
         self.original = {file.name: file.read_bytes() for file in self.bundle.glob("*.json")}
 
-    def configure_candidate(self, provider, drift=False):
+    def configure_candidate(self, provider, drift=False, real_helm=None):
+        self.provider = provider
+        if real_helm is None:
+            real_helm = self.original_evidence
+        chart = os.environ.get("FULLNET_RELATIONAL_RELEASE_CHART")
+        self.chart = self.fixture_chart
+        if real_helm:
+            self.chart = Path(chart) if chart else Path(__file__).resolve().parents[2] / "deploy/helm/fullnet"
         candidate = json.loads(self.original["candidate.json"])
         digests = {role: item["manifestDigest"] for role, item in candidate["roles"].items()}
         if drift:
@@ -84,9 +93,22 @@ class RelationalReleaseEvidenceTests(_Base):
                                "globalBurst": 200, "globalConcurrentConnections": 5000, "unavailablePolicy": "fail-closed",
                                "secretName": "fullnet-edge", "serviceName": "fullnet-edge"},
         }))
-        self.configure(events=[])
+        self.configure(events=[], real_helm=real_helm)
 
-    def assert_blocked(self, expected, role="all", argument=True):
+    def record(self, scenario, result, roles=(), reason=None, plan=None):
+        events = self.state()["events"]
+        upgrades = [event[3].removeprefix("fullnet-") for event in events if event[:2] == ["helm", "upgrade"]]
+        backups = sum(event[:3] == ["systemctl", "start", "fullnet-backup.service"] for event in events)
+        self.assertEqual(list(roles), upgrades)
+        self.assertEqual(int("migrator" in roles), backups)
+        if os.environ.get("FULLNET_RELATIONAL_RELEASE_REPORT"):
+            print(json.dumps({"provider": self.provider, "scenario": scenario, "exitCode": result.returncode,
+                              "rejectionCode": reason, "helmUpgradeRoles": upgrades, "backupInvocations": backups,
+                              "realHelmRendering": self.state()["real_helm"],
+                              "releaseReceipt": json.loads(result.stdout) if not reason else None,
+                              "planReceipt": plan}, sort_keys=True), flush=True)
+
+    def assert_blocked(self, scenario, expected, role="all", argument=True):
         options = ("--relational-evidence", str(self.bundle)) if argument else ()
         mode = "--ordinary-upgrade" if role == "all" else "--plan"
         result = self.execute(role, mode, *options)
@@ -94,7 +116,9 @@ class RelationalReleaseEvidenceTests(_Base):
         self.assertFalse(any(event[0] in ("mysql", "systemctl") or event[:2] == ["helm", "upgrade"]
                              for event in self.state()["events"]))
         directory = next(line.rsplit("：", 1)[1] for line in result.stderr.splitlines() if "私有诊断目录：" in line)
-        self.assertEqual(expected, (Path(directory) / "relational-release-evidence.log").read_text().strip())
+        rejection = (Path(directory) / "relational-release-evidence.log").read_text().strip()
+        self.assertEqual(expected, rejection)
+        self.record(scenario, result, reason=rejection)
 
     def test_valid_both_providers_reach_ordered_application_start(self):
         for provider in PROVIDERS:
@@ -112,54 +136,58 @@ class RelationalReleaseEvidenceTests(_Base):
                 self.assertEqual(ROLES, tuple(receipt["completedRoles"]))
                 self.assertIs(receipt["expectedPlanMatched"], True)
                 self.assertEqual(provider, receipt["releaseEvidence"]["provider"])
-                self.assertEqual(len(self.original), len(receipt["releaseEvidence"]["evidence"]["receiptSha256"]))
+                self.assertEqual({name: "sha256:" + hashlib.sha256(data).hexdigest() for name, data in self.original.items()},
+                                 receipt["releaseEvidence"]["evidence"]["receiptSha256"])
                 self.assertFalse(any(event[0] == "mysql" for event in self.state()["events"]))
+                self.record("approved-batch", result, ROLES, plan=json.loads(plan.stdout))
+                self.configure(events=[])
                 single = self.execute("api", *options)
                 self.assertEqual(single.returncode, 0, single.stderr)
                 self.assertEqual(["api"], json.loads(single.stdout)["completedRoles"])
+                self.record("approved-single", single, ("api",))
 
     def test_missing_bundle_and_individual_receipts_block_even_single_role(self):
         for provider in PROVIDERS:
             self.configure_candidate(provider)
-            self.assert_blocked("release_relational_evidence_required", "api", argument=False)
+            self.assert_blocked("missing-bundle", "release_relational_evidence_required", "api", argument=False)
             for name in ("Oracle.verification.json", "PostgreSql.upgrade.json"):
                 file = self.bundle / name
                 file.unlink()
                 self.configure_candidate(provider)
-                self.assert_blocked("release_receipt_missing")
+                self.assert_blocked("missing-" + name, "release_receipt_missing")
                 file.write_bytes(self.original[name])
 
     def test_failed_startup_and_upgrade_each_block_before_mutation(self):
         cases = (("Oracle.verification.json", {"status": "failed"}, "release_startup_failed"),
                  ("PostgreSql.upgrade.json", {"runtimeBoundaryVerified": False}, "release_upgrade_permissions_failed"),
                  ("relational-upgrade-evidence.json", {"status": "failed"}, "release_upgrade_summary_failed"))
-        for name, change, expected in cases:
-            with self.subTest(name=name):
-                self.configure_candidate("PostgreSql")
-                write(self.bundle / name, {**json.loads(self.original[name]), **change})
-                self.assert_blocked(expected)
-                (self.bundle / name).write_bytes(self.original[name])
+        for provider in PROVIDERS:
+            for name, change, expected in cases:
+                with self.subTest(provider=provider, name=name):
+                    self.configure_candidate(provider)
+                    write(self.bundle / name, {**json.loads(self.original[name]), **change})
+                    self.assert_blocked("failed-" + name, expected)
+                    (self.bundle / name).write_bytes(self.original[name])
 
     def test_render_provider_or_image_and_upgrade_digest_drift_block_before_mutation(self):
-        self.configure_candidate("Oracle", drift=True)
-        self.assert_blocked("release_render_candidate_digest_mismatch")
-        self.configure_candidate("Oracle")
+        for provider in PROVIDERS:
+            self.configure_candidate(provider, drift=True)
+            self.assert_blocked("rendered-image-drift", "release_render_candidate_digest_mismatch")
+            self.configure_candidate(provider)
+            name = "relational-upgrade-evidence.json"
+            summary = json.loads(self.original[name])
+            summary["inputs"]["candidate"]["roles"]["api"]["manifestDigest"] = "sha256:" + "f" * 64
+            write(self.bundle / name, summary)
+            self.assert_blocked("receipt-image-drift", "release_upgrade_binding_mismatch")
+            (self.bundle / name).write_bytes(self.original[name])
+        self.configure_candidate("Oracle", real_helm=False)
         self.configure(duplicate_provider_binding=True)
-        self.assert_blocked("release_render_provider_binding_invalid")
-        self.configure_candidate("Oracle")
-        self.configure(duplicate_provider_binding=False)
-        summary = json.loads(self.original["relational-upgrade-evidence.json"])
-        summary["inputs"]["candidate"]["roles"]["api"]["manifestDigest"] = "sha256:" + "f" * 64
-        write(self.bundle / "relational-upgrade-evidence.json", summary)
-        self.assert_blocked("release_upgrade_binding_mismatch")
+        self.assert_blocked("ambiguous-provider-binding", "release_render_provider_binding_invalid")
 
     def test_real_chart_plan_matches_relational_candidate(self):
-        actual_chart = os.environ.get("FULLNET_RELATIONAL_RELEASE_CHART")
-        self.chart = Path(actual_chart) if actual_chart else Path(__file__).resolve().parents[2] / "deploy/helm/fullnet"
         for provider in PROVIDERS:
             with self.subTest(provider=provider):
-                self.configure_candidate(provider)
-                self.configure(real_helm=True)
+                self.configure_candidate(provider, real_helm=True)
                 result = self.execute("all", "--plan", "--relational-evidence", str(self.bundle))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 plan = json.loads(result.stdout)
@@ -167,3 +195,4 @@ class RelationalReleaseEvidenceTests(_Base):
                 self.assertEqual([], plan["completedRoles"])
                 self.assertFalse(any(event[0] in ("mysql", "systemctl") or event[:2] == ["helm", "upgrade"]
                                      for event in self.state()["events"]))
+                self.record("approved-real-chart-plan", result)

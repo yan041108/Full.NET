@@ -1,0 +1,198 @@
+name: relational-release-gate
+run-name: Relational release gate for OCI run ${{ inputs.oci_run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      oci_run_id:
+        description: Successful linux-oci-candidate run ID
+        type: string
+        required: true
+      production_run_id:
+        description: Successful linux-oci-import run ID with both Production startup receipts
+        type: string
+        required: true
+      upgrade_run_id:
+        description: Successful linux-oci-import run ID with both upgrade receipts
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve and verify the three upstream runs
+        id: upstream
+        uses: actions/github-script@v7
+        env:
+          OCI_RUN_ID: ${{ inputs.oci_run_id }}
+          PRODUCTION_RUN_ID: ${{ inputs.production_run_id }}
+          UPGRADE_RUN_ID: ${{ inputs.upgrade_run_id }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const inputs = {candidate: process.env.OCI_RUN_ID, production: process.env.PRODUCTION_RUN_ID,
+                            upgrade: process.env.UPGRADE_RUN_ID};
+            const ids = Object.values(inputs);
+            if (new Set(ids).size !== ids.length || !ids.every(id => /^[1-9][0-9]{0,14}$/.test(id))) {
+              throw new Error('invalid_upstream_run_ids');
+            }
+            const sources = {};
+            for (const [scope, id] of Object.entries(inputs)) {
+              const candidate = scope === 'candidate';
+              const filename = candidate ? 'linux-oci-candidate.yml' : 'linux-oci-import.yml';
+              const parameters = {...context.repo, run_id: Number(id)};
+              const {data: run} = await github.rest.actions.getWorkflowRun(parameters);
+              if (run.path !== `.github/workflows/${filename}` || run.head_branch !== 'main' ||
+                  run.event !== 'workflow_dispatch' || run.status !== 'completed' || run.conclusion !== 'success' ||
+                  run.head_repository?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+                throw new Error(`upstream_run_invalid: ${scope}`);
+              }
+              const {data: list} = await github.rest.actions.listWorkflowRunArtifacts(parameters);
+              const [artifact] = list.artifacts;
+              const validName = candidate ? /^fullnet-linux-oci-[0-9a-f]{40}$/.test(artifact?.name) :
+                artifact?.name === `fullnet-oci-import-${id}`;
+              if (list.total_count !== 1 || !validName || artifact.expired || !/^sha256:[0-9a-f]{64}$/.test(artifact.digest)) {
+                throw new Error(`upstream_artifact_invalid: ${scope}`);
+              }
+              sources[scope] = {runId: id, commit: run.head_sha, artifactId: artifact.id,
+                                artifactName: artifact.name, archiveDigest: artifact.digest};
+              core.setOutput(scope, artifact.name);
+            }
+            const directory = path.join(process.env.RUNNER_TEMP, 'fullnet-release-gate');
+            fs.mkdirSync(directory, {mode: 0o700});
+            fs.writeFileSync(path.join(directory, 'sources.json'), JSON.stringify(sources), {flag: 'wx'});
+            core.exportVariable('FULLNET_RELEASE_GATE', directory);
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.upstream.outputs.candidate }}
+          path: ${{ env.FULLNET_RELEASE_GATE }}/candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.oci_run_id }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.upstream.outputs.production }}
+          path: ${{ env.FULLNET_RELEASE_GATE }}/production
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.production_run_id }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.upstream.outputs.upgrade }}
+          path: ${{ env.FULLNET_RELEASE_GATE }}/upgrade
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.upgrade_run_id }}
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Run the release gate with the original receipts
+        env:
+          OCI_RUN_ID: ${{ inputs.oci_run_id }}
+        run: |
+          set -euo pipefail
+          stage="$FULLNET_RELEASE_GATE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -m 0700 "$stage/evidence"
+          install -m 0600 "$stage/candidate/candidate.json" "$stage/evidence/"
+          install -m 0600 "$stage/production/"{PostgreSql,Oracle}.verification.json "$stage/evidence/"
+          install -m 0600 "$stage/upgrade/"{PostgreSql.upgrade.json,Oracle.upgrade.json,relational-upgrade-evidence.json} "$stage/evidence/"
+          helm_binary="$(command -v helm)"
+          helm version --short
+          docker pull python:3.12-slim-bookworm
+          # 真实 Helm 渲染；备份和升级命令只记录调用，容器无网络且不挂载 Docker 或 Kubernetes 凭据。
+          docker run --rm -i --network none --cpus 1 --memory 256m --pids-limit 128 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
+            --mount "type=bind,source=$helm_binary,target=/tools/helm,readonly" \
+            --mount "type=bind,source=$stage/evidence,target=/evidence,readonly" \
+            -w /workspace/tests/deployment -e FULLNET_RELEASE_TEST_CONTAINER=isolated \
+            -e FULLNET_TEST_REAL_HELM=/tools/helm -e FULLNET_RELATIONAL_RELEASE_FIXTURE=/evidence \
+            -e FULLNET_RELATIONAL_RELEASE_REPORT=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            python:3.12-slim-bookworm python3 -O - > "$stage/scenarios.jsonl" <<'PY'
+          import unittest
+          from relational_release_evidence_test import RelationalReleaseEvidenceTests
+
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(RelationalReleaseEvidenceTests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 5 or result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ['FULLNET_RELEASE_GATE'])
+          def read(name):
+              return json.loads((root / name).read_bytes())
+
+          sources = read('sources.json')
+          candidate = read('evidence/candidate.json')
+          upgrade = read('evidence/relational-upgrade-evidence.json')['inputs']['candidate']
+          source = candidate['sourceCommit']
+          oci_run = os.environ['OCI_RUN_ID']
+          if (candidate['packagingCommit'] != sources['candidate']['commit'] or
+              sources['candidate']['artifactName'] != 'fullnet-linux-oci-' + source or
+              upgrade['verificationCommit'] != sources['upgrade']['commit']):
+              raise SystemExit('candidate_or_upgrade_commit_mismatch')
+          cases = [json.loads(line) for line in (root / 'scenarios.jsonl').read_text().splitlines()]
+          indexed = {(item['provider'], item['scenario']): item for item in cases}
+          providers = ('PostgreSql', 'Oracle')
+          expected = {
+              'approved-batch': None, 'approved-single': None, 'approved-real-chart-plan': None,
+              'missing-bundle': 'release_relational_evidence_required',
+              'missing-Oracle.verification.json': 'release_receipt_missing',
+              'missing-PostgreSql.upgrade.json': 'release_receipt_missing',
+              'failed-Oracle.verification.json': 'release_startup_failed',
+              'failed-PostgreSql.upgrade.json': 'release_upgrade_permissions_failed',
+              'failed-relational-upgrade-evidence.json': 'release_upgrade_summary_failed',
+              'rendered-image-drift': 'release_render_candidate_digest_mismatch',
+              'receipt-image-drift': 'release_upgrade_binding_mismatch',
+          }
+          extra = ('Oracle', 'ambiguous-provider-binding')
+          if len(cases) != len(indexed) or set(indexed) != {(p, case) for p in providers for case in expected} | {extra}:
+              raise SystemExit('release_gate_regression_coverage_incomplete')
+          if indexed[extra]['rejectionCode'] != 'release_render_provider_binding_invalid':
+              raise SystemExit('ambiguous_provider_binding_not_rejected')
+
+          receipts = {file.name: 'sha256:' + hashlib.sha256(file.read_bytes()).hexdigest()
+                      for file in (root / 'evidence').glob('*.json')}
+          for provider in providers:
+              production = read(f'evidence/{provider}.verification.json')
+              if production['verificationCommit'] != sources['production']['commit']:
+                  raise SystemExit('production_commit_mismatch')
+              for scenario, rejection in expected.items():
+                  item = indexed[provider, scenario]
+                  if not item['realHelmRendering'] or item['rejectionCode'] != rejection:
+                      raise SystemExit('unexpected_release_gate_observation')
+                  if rejection:
+                      if item['exitCode'] == 0 or item['helmUpgradeRoles'] or item['backupInvocations']:
+                          raise SystemExit('rejected_release_mutation_detected')
+                  else:
+                      actual = item['releaseReceipt']['releaseEvidence']['evidence']
+                      if item['exitCode'] != 0 or actual != {'sourceCommit': source, 'ociRunId': oci_run, 'receiptSha256': receipts}:
+                          raise SystemExit('approved_release_candidate_mismatch')
+
+          result = {'schemaVersion': 1, 'status': 'passed', 'scope': 'isolated-release-gate',
+                    'verificationCommit': os.environ['GITHUB_SHA'], 'verificationRunId': os.environ['GITHUB_RUN_ID'],
+                    'sources': sources, 'sourceCommit': source, 'receiptSha256': receipts,
+                    'manifestDigests': {name: role['manifestDigest'] for name, role in candidate['roles'].items()},
+                    'deploymentVerified': False, 'cases': cases}
+          (root / 'release-gate-verification.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+          print(f'Relational release gate passed: {len(cases)} scenarios, OCI run {oci_run}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fullnet-relational-release-gate-${{ github.run_id }}
+          path: ${{ env.FULLNET_RELEASE_GATE }}/release-gate-verification.json
+          if-no-files-found: error
+          retention-days: 7
