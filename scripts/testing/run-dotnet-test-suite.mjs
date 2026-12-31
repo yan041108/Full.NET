@@ -127,13 +127,14 @@ export function argumentsForSuite(suiteName, suiteOptions = {}) {
     throw new Error('聚焦测试必须提供正整数最低发现数。');
   }
 
+  const timeout = selection?.timeout ?? (filter ? suite.timeout : suite.fullTimeout ?? suite.timeout);
   const args = [
     suite.assembly,
     '--no-ansi',
     '--progress',
     'off',
     '--timeout',
-    selection?.timeout ?? suite.timeout
+    timeout
   ];
 
   if (filter) {

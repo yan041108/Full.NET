@@ -6,6 +6,7 @@
       "assembly": "tests/Full.NET.UnitTests/bin/Release/net11.0/Full.NET.UnitTests.dll",
       "minimum": 9796,
       "timeout": "10m",
+      "fullTimeout": "15m",
       "selections": {
         "otlp-signal-host": {
           "filter": "FullyQualifiedName~Full.NET.UnitTests.Hosting.ServiceDefaultsMetricsTests.",

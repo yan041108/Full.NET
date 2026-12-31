@@ -229,10 +229,12 @@ test('命名聚焦集使用自己的超时并在缺省时继承套件', () => {
   const suite = matrix.dotnetSuites.unit;
   const inherited = Object.entries(suite.selections).find(([, selection]) => selection.timeout == null)?.[0];
   assert.ok(inherited, '必须保留真实的缺省超时选择边界');
-  for (const options of [{ selection: inherited }, {}]) {
+  for (const options of [{ selection: inherited }, { filter: 'FullyQualifiedName~CodeGeneration', minimumExpectedTests: 1 }]) {
     const args = argumentsForSuite('unit', options);
     assert.equal(args[args.indexOf('--timeout') + 1], suite.timeout);
   }
+  const full = argumentsForSuite('unit');
+  assert.equal(full[full.indexOf('--timeout') + 1], suite.fullTimeout);
 });
 
 test('原始聚焦过滤必须携带正整数最低发现数且不能覆盖命名聚焦集', () => {
