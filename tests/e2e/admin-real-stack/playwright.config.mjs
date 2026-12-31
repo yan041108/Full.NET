@@ -14,6 +14,7 @@ const fixtureSpecs = [
   ['FULLNET_E2E_PUBLIC_DEFINITION', ['workflow-collaboration-public-node.spec.mjs']],
   ['FULLNET_E2E_R5_DIRECTORY', ['workflow-r5.spec.mjs', 'workflow-r5-selections.spec.mjs']],
   ['FULLNET_E2E_COMPARE_DIRECTORY', ['workflow-version-comparison.spec.mjs']],
+  ['FULLNET_PREVIEW_CONTROLS_UI_EVIDENCE', ['document-preview-task-controls.spec.mjs', 'phase-c-64-document-office-preview-tasks.spec.mjs']],
   ['FULLNET_PRINTING_CONFIGURATION_UI_EVIDENCE', ['printing-business-template.spec.mjs', 'printing-template-configuration.spec.mjs']],
   ['FULLNET_QUERY_SCHEMES_UI_EVIDENCE', ['query-schemes.spec.mjs']],
   ['FULLNET_REPORTING_UI_EVIDENCE', ['reporting-publication.spec.mjs', 'reporting-task-cancellation.spec.mjs', 'reporting-template-configuration.spec.mjs',

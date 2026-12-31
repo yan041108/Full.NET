@@ -118,17 +118,46 @@ test('Vue 执行历史页可对可取消执行提交取消（清单 33）', asyn
 
   await view.getByTestId('host-job-executions-filter-definition').click();
   await page.getByRole('option', { name: definition.displayName, exact: true }).click();
+  const executionsPath = '/api/v1/jobs/host-executions';
+  const filtered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === executionsPath &&
+      url.searchParams.get('jobDefinitionId') === definition.id;
+  });
   await view.getByTestId('host-job-executions-search').click();
 
-  const cancelButton = view.getByTestId('host-job-executions-cancel').first();
-  if (await cancelButton.count()) {
-    await cancelButton.click();
-    await expect(page.getByText('已提交取消请求', { exact: false })).toBeVisible({
-      timeout: 10_000
-    });
-  } else {
-    await expect(view.getByText(/不支持|取消中/u).first()).toBeVisible({ timeout: 10_000 });
+  const list = await filtered;
+  expect(list.status()).toBe(200);
+  const listed = (await list.json()).items.find(item => item.id === execution.id);
+  expect(listed).toBeDefined();
+  const row = view.getByRole('row').filter({ hasText: definition.displayName });
+  await expect(row).toBeVisible();
+  const cancelButton = row.getByTestId('host-job-executions-cancel');
+  const settledLabels = { cancelling: '取消中', cancelled: '已取消', succeeded: '成功', failed: '失败' };
+  if (listed.status !== 'pending' && listed.status !== 'running') {
+    expect(settledLabels).toHaveProperty(listed.status);
+    await expect(row.getByText(settledLabels[listed.status], { exact: true })).toBeVisible();
+    await expect(cancelButton).toHaveCount(0);
+    return;
   }
+
+  const cancellation = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === `${executionsPath}/${execution.id}/cancel`);
+  await cancelButton.click();
+  const cancelled = await cancellation;
+  if (cancelled.status() === 409) {
+    expect((await cancelled.json()).code).toBe('jobs.execution_not_cancellable');
+    const terminal = await readExecution(request, token, origin, execution.id);
+    expect(['succeeded', 'failed', 'cancelled']).toContain(terminal.status);
+    return;
+  }
+
+  expect(cancelled.status()).toBe(200);
+  const receipt = await cancelled.json();
+  expect(receipt.id).toBe(execution.id);
+  expect(['cancelled', 'cancelling']).toContain(receipt.status);
+  await expect(page.getByText('已提交取消请求', { exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
 test('无取消权限的 Host 用户调用取消 API 被拒绝', async ({ request }, testInfo) => {

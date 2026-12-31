@@ -263,7 +263,7 @@ test('Host 管理员可退役用户且不能再次启用', async ({ page, reques
 
   await clickUserAction(page, userRow, clientKind, 'users-action-retire', '退役');
   await confirmLayerPrimary(page, clientKind, '退役');
-  await expect(userRow.getByText('已禁用', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(userRow.getByText('已退役', { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const listResponse = await request.get(
     `${apiBaseUrl}/api/v1/identity/users?page=1&pageSize=50&username=${encodeURIComponent(username)}`,

@@ -45,7 +45,7 @@ test('API：Office 预览任务入队与非 Office 拒绝（清单 64）', async
   const task = await createTask.json();
   expect(task.documentItemId).toBe(item.id);
   expect(task.statusKey).toBe('pending');
-  expect(['disabled', 'external_http', 'external_process']).toContain(task.providerKey);
+  expect(task.providerKey).toBe('external_http');
 
   const listResponse = await listHostDocumentPreviewTasksViaApi(request, clientKind, item.id);
   expect(listResponse.ok()).toBeTruthy();

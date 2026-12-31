@@ -273,8 +273,8 @@ jobs:
         if: always() && steps.browser-setup.outcome == 'success'
         run: >-
           dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
-          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests|FullyQualifiedName~PrintingTemplateConfigurationBrowserUiTests|FullyQualifiedName~ReportingPublicationBrowserUiTests|FullyQualifiedName~QuerySchemesBrowserUiTests|FullyQualifiedName~ObjectSearchBrowserUiTests|FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests|FullyQualifiedName~Collaboration_files_real_browser_with_sql_server|FullyQualifiedName~Collaboration_files_live_revoke_browser_with_sql_server|FullyQualifiedName~Collaboration_public_node_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_operations_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_selections_real_browser_with_sql_server|FullyQualifiedName~Workflow_published_versions_real_browser_with_sql_server'
-          --minimum-expected-tests 21 --progress off --no-ansi
+          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests|FullyQualifiedName~PrintingTemplateConfigurationBrowserUiTests|FullyQualifiedName~ReportingPublicationBrowserUiTests|FullyQualifiedName~QuerySchemesBrowserUiTests|FullyQualifiedName~ObjectSearchBrowserUiTests|FullyQualifiedName~DocumentPreviewTaskControlsBrowserUiTests|FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests|FullyQualifiedName~Collaboration_files_real_browser_with_sql_server|FullyQualifiedName~Collaboration_files_live_revoke_browser_with_sql_server|FullyQualifiedName~Collaboration_public_node_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_operations_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_selections_real_browser_with_sql_server|FullyQualifiedName~Workflow_published_versions_real_browser_with_sql_server'
+          --minimum-expected-tests 22 --progress off --no-ansi
 
       - name: Upload real-stack reports
         if: always()

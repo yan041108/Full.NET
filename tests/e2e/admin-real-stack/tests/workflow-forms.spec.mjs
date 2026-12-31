@@ -327,15 +327,22 @@ test('管理员可在工作流待办上传附件并经实例上下文读取', as
 
   const attachmentField = page.getByTestId(`workflow-form-attachment-${fieldKey}`);
   await expect(attachmentField).toBeVisible();
+  const fileName = `evidence-${stamp}.txt`;
+  const upload = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    /^\/api\/v1\/workflow\/todos\/[^/]+\/attachment-uploads$/u.test(new URL(response.url()).pathname));
   await attachmentField.locator('input[type="file"]').setInputFiles({
-    name: `evidence-${stamp}.txt`,
+    name: fileName,
     mimeType: 'text/plain',
     buffer: Buffer.from(`workflow-attachment-${stamp}`)
   });
-  const attachmentLink = attachmentField.locator('.workflow-form__attachment-link');
-  await expect(attachmentLink).toBeVisible({ timeout: 15_000 });
-  const fileId = (await attachmentLink.innerText()).trim();
+  const uploaded = await upload;
+  expect(uploaded.status(), await uploaded.text()).toBe(200);
+  const { fileId, originalFileName } = await uploaded.json();
+  expect(originalFileName).toBe(fileName);
   expect(fileId).toMatch(/^[0-9a-f-]{36}$/iu);
+  const attachmentLink = attachmentField.locator('.workflow-form__attachment-link');
+  await expect(attachmentLink).toHaveText(fileName, { timeout: 15_000 });
 
   const attachmentUrl = `${apiBaseUrl}/api/v1/workflow/instances/${instance.id}/form-attachments/${fileId}/content`;
   // 页面登录会轮换会话；授权断言必须使用页面当前令牌，而非已撤销的准备会话。

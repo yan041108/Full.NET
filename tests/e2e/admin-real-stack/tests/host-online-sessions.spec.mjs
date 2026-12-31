@@ -186,7 +186,7 @@ test('Vue 在线用户页展示会话策略并可全部下线（清单 30）', a
   const origin = adminOrigin(clientKind);
   const victimPassword = 'FullNet!2026Secure';
   const victimUsername = `e2e-revoke-all-ui-${Date.now()}`;
-  await createHostUserViaApi(request, clientKind, {
+  const victim = await createHostUserViaApi(request, clientKind, {
     username: victimUsername,
     displayName: 'E2E 全量下线 UI',
     password: victimPassword
@@ -213,7 +213,15 @@ test('Vue 在线用户页展示会话策略并可全部下线（清单 30）', a
     .first();
   await victimRow.getByRole('button', { name: '全部下线', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  const revoke = page.waitForResponse(response =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === `/api/v1/identity/online-sessions/users/${victim.id}/revoke-all`);
   await page.getByRole('dialog').getByRole('button', { name: '全部下线', exact: true }).click();
+  const revoked = await revoke;
+  expect(revoked.status()).toBe(200);
+  const receipt = await revoked.json();
+  expect(receipt.userId).toBe(victim.id);
+  expect(receipt.revokedSessionCount).toBeGreaterThanOrEqual(1);
 
   const meResponse = await request.get(`${apiBaseUrl}/api/v1/me`, {
     headers: {
