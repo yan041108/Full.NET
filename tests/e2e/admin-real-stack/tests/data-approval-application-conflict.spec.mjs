@@ -7,6 +7,7 @@ import {
 import {
   apiHeaders,
   ensureSerialRuleUpdateApprovalScenario,
+  getTodoActionRevision,
   post
 } from './support/workflow-approval-fixtures.mjs';
 
@@ -104,13 +105,14 @@ async function approveWorkflowRequest(request, clientKind, accessToken, instance
   const todos = await getJson(request, clientKind, accessToken, '/api/v1/workflow/todos/mine');
   const todo = todos.items?.find(item => item.instanceId === instance.id);
   expect(todo, `workflow instance ${instance.id} should have a todo for the host admin`).toBeTruthy();
+  const revisions = await getTodoActionRevision(request, clientKind, accessToken, todo.id);
   return post(
     request,
     clientKind,
     accessToken,
     `/api/v1/workflow/todos/${todo.id}/approve`,
     {
-      expectedRevision: todo.revision,
+      ...revisions,
       fieldPatch: { decision: 'approved' },
       comment,
       idempotencyKey: crypto.randomUUID()

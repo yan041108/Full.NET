@@ -66,7 +66,7 @@ export async function uploadHostDocumentVersionViaApi(
   return response.json();
 }
 
-/** 列出 Host 文档全部版本。 */
+/** 读取 Host 文档版本列表的首个分页。 */
 export async function listHostDocumentVersionsViaApi(request, clientKind, itemId) {
   const accessToken = await loginHostAdminAccessToken(request, clientKind);
   const response = await request.get(`${itemsPath}/${itemId}/versions`, {
@@ -76,7 +76,9 @@ export async function listHostDocumentVersionsViaApi(request, clientKind, itemId
     }
   });
   expect(response.ok()).toBeTruthy();
-  return response.json();
+  const { items } = await response.json();
+  expect(Array.isArray(items)).toBe(true);
+  return items;
 }
 
 /** 删除非当前的历史版本（需 item 乐观锁 Version）。 */

@@ -35,16 +35,16 @@ public sealed class EnterpriseRequestFoundationBrowserUiTests
     private const string ReturnSpec = "enterprise-request-return.spec.mjs";
 
     [TestMethod]
-    public Task Real_browser_application_crud_with_sql_server() => RunAsync(CrudSpec, 2);
+    public Task Real_browser_application_crud() => RunAsync(CrudSpec, 2);
 
     [TestMethod]
-    public Task Real_browser_aggregate_submit_and_xlsx_import_with_sql_server() => RunAsync(FoundationSpec, 3);
+    public Task Real_browser_aggregate_submit_and_xlsx_import() => RunAsync(FoundationSpec, 3);
 
     [TestMethod]
-    public Task Real_browser_report_result_expiry_and_document_delivery_with_sql_server() => RunAsync(FoundationSpec, 1, "真实导入、附件下载、后台报表和同单据打印");
+    public Task Real_browser_report_result_expiry_and_document_delivery() => RunAsync(FoundationSpec, 1, "真实导入、附件下载、后台报表和同单据打印");
 
     [TestMethod]
-    public Task Real_browser_return_round_replays_and_completes_business_with_sql_server() => RunAsync(ReturnSpec, 1);
+    public Task Real_browser_return_round_replays_and_completes_business() => RunAsync(ReturnSpec, 1);
 
     private static async Task RunAsync(string spec, int expectedCount, string? browserFilter = null)
     {
@@ -61,7 +61,16 @@ public sealed class EnterpriseRequestFoundationBrowserUiTests
         });
         var temporary = evidence ?? Directory.CreateTempSubdirectory("fullnet-enterprise-foundation-ui-").FullName; Directory.CreateDirectory(temporary);
         var passed = false; Process? process = null; IHost? worker = null;
-        using var factory = new FullNetApiFactory(DatabaseProvider.SqlServer, await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+        var provider = Environment.GetEnvironmentVariable("FULLNET_E2E_DATABASE_PROVIDER") switch
+        {
+            null or "SqlServer" => DatabaseProvider.SqlServer,
+            "MySql" => DatabaseProvider.MySql,
+            var value => throw new InvalidOperationException($"不支持企业申请浏览器验收提供程序 {value}。")
+        };
+        var connection = provider == DatabaseProvider.MySql
+            ? await SharedDatabaseFixture.CreateMySqlDatabaseAsync()
+            : await SharedDatabaseFixture.CreateSqlServerDatabaseAsync();
+        using var factory = new FullNetApiFactory(provider, connection,
             new Dictionary<string, string?> { ["Identity:AllowedOrigins:0"] = origin, ["Identity:AllowedOrigins:1"] = "http://localhost",
                 ["Tenancy:HostDomains:1"] = "127.0.0.1", ["Identity:RequireSecureCookies"] = "false", ["FullNet:ImportExport:RunSynchronously"] = "false" },
             includeEnterpriseRequest: true);

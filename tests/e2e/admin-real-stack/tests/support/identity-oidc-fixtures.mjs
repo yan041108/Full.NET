@@ -207,6 +207,9 @@ export async function requestAuthorizationCodeViaRequest(request, {
       password,
       __RequestVerificationToken: decodeHtmlAttribute(match[1])
     });
+    if (loginPage.includes('name="consent" value="accept"')) {
+      form.set('consent', 'accept');
+    }
     const authorizePost = await request.post(`${apiBase}/connect/authorize`, {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       data: form.toString(),

@@ -9,7 +9,7 @@ const actorId = process.env.FULLNET_E2E_ENTERPRISE_ACTOR_ID;
 test.beforeEach(async ({ page }) => {
   test.setTimeout(90_000);
   if (!unitId || !actorId) {
-    throw new Error('企业申请是应用样板，请通过 EnterpriseRequestFoundationBrowserUiTests.Real_browser_application_crud_with_sql_server 运行。');
+    throw new Error('企业申请是应用样板，请通过 EnterpriseRequestFoundationBrowserUiTests.Real_browser_application_crud 运行。');
   }
   page.setDefaultTimeout(15_000);
   await loginAsHostAdmin(page);

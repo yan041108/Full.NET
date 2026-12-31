@@ -29,7 +29,8 @@ test('Host 使用恢复的后台操作入口并完成大屏草稿发布预览', 
   await page.locator('.art-search-bar').getByRole('button', { name: '查询', exact: true }).click();
   expect((await searching).ok()).toBe(true);
   await visit('/ocr/id-card-tasks');
-  const chooser = page.waitForEvent('filechooser'); await page.getByTestId('ocr-id-card-upload').getByRole('button', { name: '上传识别', exact: true }).click(); await chooser;
+  const upload = page.getByTestId('ocr-id-card-upload').locator('button').filter({ hasText: /^上传识别$/u });
+  await Promise.all([page.waitForEvent('filechooser'), upload.click()]);
   await visit('/goview/projects'); await page.getByTestId('goview-project-create').click();
   const dialog = page.getByRole('dialog'); const name = `Toolbar dashboard ${Date.now()}`;
   await dialog.getByTestId('goview-project-key-input').fill(`toolbar-${Date.now()}`);

@@ -212,7 +212,10 @@ jobs:
           FULLNET_E2E_DATABASE_PROVIDER: ${{ matrix.provider }}
           FULLNET_E2E_BUILD_ROOT: ${{ runner.temp }}/fullnet-real-stack-build
           FULLNET_E2E_LOG_ROOT: ${{ runner.temp }}/fullnet-real-stack-logs
-        run: pnpm --filter @fullnet/admin-real-stack-e2e exec playwright test enterprise-request.spec.mjs --project vue-admin
+        run: >-
+          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
+          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests'
+          --minimum-expected-tests 4 --progress off --no-ansi
       - name: Upload sample reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -254,6 +257,7 @@ jobs:
         run: dotnet build Full.NET.slnx --configuration Release
 
       - name: Install Playwright Chromium
+        id: browser-setup
         run: pnpm --filter @fullnet/admin-real-stack-e2e exec playwright install --with-deps chromium
 
       - name: Verify HTTPS BFF browser sessions (SqlServer + MySQL)
@@ -264,6 +268,13 @@ jobs:
           FULLNET_E2E_BUILD_ROOT: ${{ runner.temp }}/fullnet-real-stack-build
           FULLNET_E2E_LOG_ROOT: ${{ runner.temp }}/fullnet-real-stack-logs
         run: pnpm test:e2e:real
+
+      - name: Verify browser scenarios with dedicated data and hosts
+        if: always() && steps.browser-setup.outcome == 'success'
+        run: >-
+          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
+          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests|FullyQualifiedName~PrintingTemplateConfigurationBrowserUiTests|FullyQualifiedName~ReportingPublicationBrowserUiTests|FullyQualifiedName~QuerySchemesBrowserUiTests|FullyQualifiedName~ObjectSearchBrowserUiTests|FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests|FullyQualifiedName~Collaboration_files_real_browser_with_sql_server|FullyQualifiedName~Collaboration_files_live_revoke_browser_with_sql_server|FullyQualifiedName~Collaboration_public_node_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_operations_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_selections_real_browser_with_sql_server|FullyQualifiedName~Workflow_published_versions_real_browser_with_sql_server'
+          --minimum-expected-tests 21 --progress off --no-ansi
 
       - name: Upload real-stack reports
         if: always()
@@ -307,6 +318,7 @@ jobs:
         run: dotnet build Full.NET.slnx --configuration Release
 
       - name: Install Playwright Chromium
+        id: browser-setup
         run: pnpm --filter @fullnet/admin-real-stack-e2e exec playwright install --with-deps chromium
 
       - name: Verify real backend admin smoke on MySQL
@@ -314,6 +326,15 @@ jobs:
           FULLNET_E2E_BUILD_ROOT: ${{ runner.temp }}/fullnet-real-stack-build
           FULLNET_E2E_LOG_ROOT: ${{ runner.temp }}/fullnet-real-stack-logs
         run: pnpm test:e2e:real:mysql
+
+      - name: Verify enterprise sample browser flows on MySQL
+        if: always() && steps.browser-setup.outcome == 'success'
+        env:
+          FULLNET_E2E_DATABASE_PROVIDER: MySql
+        run: >-
+          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
+          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests'
+          --minimum-expected-tests 4 --progress off --no-ansi
 
       - name: Upload real-stack MySQL reports
         if: always()

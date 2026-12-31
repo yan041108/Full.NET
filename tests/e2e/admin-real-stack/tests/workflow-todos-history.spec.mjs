@@ -70,7 +70,8 @@ test('已办历史详情展示真实审批快照并保持只读', async ({ page,
     accessToken,
     `/api/v1/workflow/todos/${todo.id}/approve`,
     {
-      expectedRevision: todo.revision,
+      expectedRevision: todo.expectedRevision,
+      expectedFormRevision: todo.expectedFormRevision,
       fieldPatch: { decision: 'approved history snapshot' },
       comment: 'complete a real todo before opening its history detail',
       idempotencyKey: crypto.randomUUID()

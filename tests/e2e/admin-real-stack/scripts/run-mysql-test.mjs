@@ -9,7 +9,7 @@ const playwrightCli = require.resolve('@playwright/test/cli');
 
 process.env.FULLNET_E2E_DATABASE_PROVIDER = 'MySql';
 
-const result = spawnSync(process.execPath, [playwrightCli, 'test'], {
+const result = spawnSync(process.execPath, [playwrightCli, 'test', ...process.argv.slice(2)], {
   cwd: packageRoot,
   env: process.env,
   stdio: 'inherit'

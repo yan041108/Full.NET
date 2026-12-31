@@ -72,7 +72,7 @@ test('只有读取权限的 Host 用户可查看尾部但不能下载', async ({
     headers: { Authorization: `Bearer ${accessToken}`, Origin: origin }
   });
   expect(listResponse.ok()).toBeTruthy();
-  const files = await listResponse.json();
+  const { items: files } = await listResponse.json();
   const logFile = files.find(file => file.fileName === logFileName);
   expect(logFile?.id).toBeTruthy();
 

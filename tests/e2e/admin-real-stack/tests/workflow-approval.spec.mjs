@@ -91,7 +91,8 @@ test('只有待办读取权限时动作按钮不进入 DOM 且直接 API 返回 
     `${apiBaseUrl}/api/v1/workflow/todos/${todo.id}/approve`,
     {
       data: {
-        expectedRevision: 1,
+        expectedRevision: todo.expectedRevision,
+        expectedFormRevision: todo.expectedFormRevision,
         fieldPatch: { decision: 'bypass' },
         comment: 'must be forbidden',
         idempotencyKey: crypto.randomUUID()
@@ -133,7 +134,8 @@ test('并发处理造成 409 后刷新权威待办并关闭过期动作', async 
     currentAccessToken(),
     `/api/v1/workflow/todos/${todo.id}/approve`,
     {
-      expectedRevision: 1,
+      expectedRevision: todo.expectedRevision,
+      expectedFormRevision: todo.expectedFormRevision,
       fieldPatch: { decision: 'authoritative decision' },
       comment: 'completed concurrently',
       idempotencyKey: crypto.randomUUID()

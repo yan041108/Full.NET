@@ -32,10 +32,16 @@ import {
 } from './support/real-stack-auth.mjs';
 
 const username = process.env.FULLNET_E2E_USERNAME ?? 'admin';
-const password = process.env.FULLNET_E2E_PASSWORD ?? 'FullNet!2026Secure';
+const bootstrapPassword = process.env.FULLNET_E2E_PASSWORD ?? 'FullNet!2026Secure';
 const apiBase = resolveApiBase();
 
 test.describe('Identity OIDC browser SSO', () => {
+  let password;
+  test.beforeAll(async ({ request }) => {
+    const credentials = await prepareHostUserCredentialsForOidc(request, 'vue', username, bootstrapPassword);
+    password = credentials.password;
+  });
+
   test('client A 登录后 client B 在同一会话中免密完成授权', async ({ page }) => {
     const clientA = await completeClientAuthorization(page, OIDC_CLIENT_A, {
       username,

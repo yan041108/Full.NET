@@ -82,7 +82,8 @@ test('租户管理员可在 Vue 中发起流程并完成同意、驳回与并发
     accessToken,
     `/api/v1/workflow/todos/${concurrentTodo.id}/approve`,
     {
-      expectedRevision: 1,
+      expectedRevision: concurrentTodo.expectedRevision,
+      expectedFormRevision: concurrentTodo.expectedFormRevision,
       fieldPatch: { decision: 'authoritative decision' },
       comment: 'completed concurrently',
       idempotencyKey: crypto.randomUUID()
@@ -147,7 +148,8 @@ test('租户内只有待办读取权限时直接 API 返回 403', async ({
       `${apiBaseUrl}/api/v1/workflow/todos/${todo.id}/approve`,
       {
         data: {
-          expectedRevision: 1,
+          expectedRevision: todo.expectedRevision,
+          expectedFormRevision: todo.expectedFormRevision,
           fieldPatch: { decision: 'bypass' },
           comment: 'must be forbidden',
           idempotencyKey: crypto.randomUUID()

@@ -214,10 +214,22 @@ export async function getMyTodo(request, clientKind, accessToken, instanceId) {
   expect(response.status(), await response.text()).toBe(200);
   const todo = (await response.json()).items.find(item => item.instanceId === instanceId);
   expect(todo, `实例 ${instanceId} 应产生当前用户待办`).toBeDefined();
-  return todo;
+  return { ...todo, ...await getTodoActionRevision(request, clientKind, accessToken, todo.id) };
+}
+
+export async function getTodoActionRevision(request, clientKind, accessToken, todoId) {
+  const response = await request.get(`${apiBaseUrl}/api/v1/workflow/todos/${todoId}/runtime`, {
+    headers: apiHeaders(clientKind, accessToken)
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const { revision, submissionRevision } = await response.json();
+  expect(revision).toBeGreaterThan(0);
+  expect(submissionRevision).toBeGreaterThan(0);
+  return { expectedRevision: revision, expectedFormRevision: submissionRevision };
 }
 
 export async function assertDangerousPatchesReturn422(request, clientKind, accessToken, todoId) {
+  const revisions = await getTodoActionRevision(request, clientKind, accessToken, todoId);
   const patches = [
     { fieldPatch: { reason: 42 }, comment: 'invalid type' },
     { fieldPatch: { reason: 'changed' }, comment: 'read only' },
@@ -230,7 +242,7 @@ export async function assertDangerousPatchesReturn422(request, clientKind, acces
       `${apiBaseUrl}/api/v1/workflow/todos/${todoId}/approve`,
       {
         data: {
-          expectedRevision: 1,
+          ...revisions,
           fieldPatch: patch.fieldPatch,
           comment: patch.comment,
           idempotencyKey: crypto.randomUUID()

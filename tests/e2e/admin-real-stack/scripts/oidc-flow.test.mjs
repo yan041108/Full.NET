@@ -76,18 +76,20 @@ test('负向 PKCE 探针领取尚未兑换的授权码', async () => {
     authorizeUrl.searchParams.get('code_challenge'));
 });
 
-test('完整授权流在登录后仅兑换一次并保留机密客户端凭据', async () => {
+test('完整授权流提交页面要求的同意并仅兑换一次授权码', async () => {
   const posts = [];
   const request = {
     async get() {
       return { status: () => 200, text: async () =>
-        '<input name="__RequestVerificationToken" value="csrf&amp;token">' };
+        '<input name="__RequestVerificationToken" value="csrf&amp;token">' +
+        '<button type="submit" name="consent" value="accept">Allow</button>' };
     },
     async post(url, options) {
       const form = new URLSearchParams(options.data);
       posts.push({ url, form });
       if (url.endsWith('/connect/authorize')) {
         assert.equal(form.get('__RequestVerificationToken'), 'csrf&token');
+        assert.equal(form.get('consent'), 'accept');
         return { status: () => 302, headers: () => ({
           location: `http://localhost:5173/?code=fresh-code&state=${form.get('state')}`
         }) };
