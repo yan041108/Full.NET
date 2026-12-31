@@ -87,7 +87,41 @@ def rendered_role(path, role):
     return provider, container["image"].strip('"'), body
 
 
-def verify_upgrade(receipt, provider, inputs):
+def verify_adjacent_migrations(receipt, provider, migrations):
+    require(isinstance(migrations, dict) and set(migrations) == {"previousJournalSha256", "candidateJournalSha256", "pending"}
+            and sha(migrations["previousJournalSha256"], "") and sha(migrations["candidateJournalSha256"], ""),
+            "release_upgrade_catalog_invalid")
+    pending = migrations["pending"]
+    oracle = provider == "Oracle"
+    require(isinstance(pending, list) and all(
+        isinstance(item, dict) and set(item) == {"script", "sha256", "steps"}
+        and isinstance(item["script"], str) and re.fullmatch(
+            rf"Full\.NET\.Migrations\.DbUp\.(?:Migrations|BaselineRepairs)\.{provider}\.[A-Za-z0-9_]+\.sql",
+            item["script"])
+        and isinstance(item["sha256"], str) and re.fullmatch(r"[0-9A-F]{64}", item["sha256"])
+        and (type(item["steps"]) is int and item["steps"] > 0 if oracle else item["steps"] is None)
+        for item in pending), "release_upgrade_catalog_invalid")
+    require(len(pending) == len({item["script"] for item in pending}) and
+            (migrations["previousJournalSha256"] != migrations["candidateJournalSha256"]) is bool(pending),
+            "release_upgrade_catalog_invalid")
+    journal = receipt["oldScripts"]
+    require(receipt["resumedScripts"] == len(pending) and receipt["upgradedJournalCount"] == journal + len(pending)
+            and receipt.get("previousJournalSha256") == migrations["previousJournalSha256"]
+            and receipt["upgradedJournalSha256"] == migrations["candidateJournalSha256"], "release_upgrade_recovery_failed")
+    interrupted = receipt.get("interrupted")
+    if not pending:
+        require("interrupted" in receipt and interrupted is None, "release_upgrade_recovery_failed")
+        return
+    first = pending[0]
+    require(isinstance(interrupted, dict) and interrupted.get("script") == first["script"]
+            and type(interrupted.get("exitCode")) is int and interrupted["exitCode"] == 137
+            and type(interrupted.get("journalCount")) is int and interrupted["journalCount"] == journal
+            and interrupted.get("checkpointSha256") == (first["sha256"] if oracle else None)
+            and (type(interrupted.get("recordedSteps")) is int and interrupted["recordedSteps"] == first["steps"]
+                 if oracle else interrupted.get("recordedSteps") is None), "release_upgrade_recovery_failed")
+
+
+def verify_upgrade(receipt, provider, inputs, schema):
     require(receipt.get("status", "success") == "success" and receipt.get("provider") == provider
             and receipt.get("environment") == "Testing" and receipt.get("inputs") == inputs,
             "release_upgrade_scope_invalid")
@@ -95,16 +129,20 @@ def verify_upgrade(receipt, provider, inputs):
     oracle = provider == "Oracle"
     interrupted = receipt.get("interrupted")
     require(type(journal) is int and journal > 0 and type(receipt.get("resumedScripts")) is int
-            and receipt["resumedScripts"] == 1 and type(receipt.get("replayScripts")) is int
+            and type(receipt.get("replayScripts")) is int
             and receipt["replayScripts"] == 0 and type(receipt.get("upgradedJournalCount")) is int
-            and receipt["upgradedJournalCount"] == journal + 1 and sha(receipt.get("upgradedJournalSha256"), "")
-            and isinstance(interrupted, dict) and interrupted.get("script") == "384_DocumentShareCreation.sql"
-            and type(interrupted.get("exitCode")) is int and interrupted["exitCode"] == 137
-            and type(interrupted.get("journalCount")) is int and interrupted["journalCount"] == journal
-            and interrupted.get("targetDdlPersisted") is oracle
-            and type(interrupted.get("committedColumnCount")) is int and interrupted["committedColumnCount"] == int(oracle)
-            and (type(interrupted.get("recordedSteps")) is int and interrupted["recordedSteps"] == 0
-                 if oracle else interrupted.get("recordedSteps") is None), "release_upgrade_recovery_failed")
+            and sha(receipt.get("upgradedJournalSha256"), ""), "release_upgrade_recovery_failed")
+    if schema == 1:
+        require(receipt["resumedScripts"] == 1 and receipt["upgradedJournalCount"] == journal + 1
+                and isinstance(interrupted, dict) and interrupted.get("script") == "384_DocumentShareCreation.sql"
+                and type(interrupted.get("exitCode")) is int and interrupted["exitCode"] == 137
+                and type(interrupted.get("journalCount")) is int and interrupted["journalCount"] == journal
+                and interrupted.get("targetDdlPersisted") is oracle
+                and type(interrupted.get("committedColumnCount")) is int and interrupted["committedColumnCount"] == int(oracle)
+                and (type(interrupted.get("recordedSteps")) is int and interrupted["recordedSteps"] == 0
+                     if oracle else interrupted.get("recordedSteps") is None), "release_upgrade_recovery_failed")
+    else:
+        verify_adjacent_migrations(receipt, provider, inputs["migrationPlan"][provider])
     grants = receipt.get("upgradedRuntimeObjectGrants")
     initial_grants = receipt.get("previousRuntimeObjectGrants")
     require(receipt.get("runtimeBoundaryVerified") is True
@@ -126,6 +164,32 @@ def verify_upgrade(receipt, provider, inputs):
                     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", value["messageId"])
                 and value["messageId"] not in messages, "release_upgrade_rollback_failed")
         messages.add(value["messageId"])
+
+
+def verify_previous_candidate(previous, original, raw_hash, current):
+    require(isinstance(previous, dict) and type(original.get("schemaVersion")) is int and original["schemaVersion"] == 1
+            and original.get("scope") == "linux-jit-oci" and original.get("runtimeIdentifier") == "linux-x64"
+            and original.get("imageBuildVerified") is True
+            and isinstance(previous.get("ociRunId"), str) and re.fullmatch(r"[1-9][0-9]{0,14}", previous["ociRunId"])
+            and previous["ociRunId"] != current["ociRunId"] and previous.get("sourceCommit") != current["sourceCommit"]
+            and previous.get("candidateReceiptSha256") == raw_hash
+            and all(isinstance(previous.get(key), str) and re.fullmatch(r"[0-9a-f]{40}", previous[key])
+                    and previous[key] == original.get(key) for key in ("sourceCommit", "packagingCommit"))
+            and isinstance(previous.get("verificationCommit"), str) and re.fullmatch(r"[0-9a-f]{40}", previous["verificationCommit"]),
+            "release_previous_candidate_binding_mismatch")
+    roles = previous.get("roles")
+    archive_roles = original.get("roles")
+    require(isinstance(roles, dict) and isinstance(archive_roles, dict) and set(roles) == set(archive_roles) == set(ROLES),
+            "release_previous_candidate_binding_mismatch")
+    for role in ROLES:
+        binding, archive = roles[role], archive_roles[role]
+        require(isinstance(binding, dict) and isinstance(archive, dict) and archive.get("status") == "packed"
+                and archive.get("role") == role and sha(binding.get("imageId"), "sha256:")
+                and all(sha(binding.get(key), "sha256:") and binding[key] == archive.get(key)
+                        for key in ("archiveSha256", "manifestDigest"))
+                and isinstance(binding.get("rootfsDiffIds"), list) and binding["rootfsDiffIds"]
+                and all(sha(value, "sha256:") for value in binding["rootfsDiffIds"]),
+                "release_previous_candidate_binding_mismatch")
 
 
 def verify_receipts(directory, root_owned):
@@ -163,7 +227,8 @@ def verify_receipts(directory, root_owned):
                 "release_candidate_digest_mismatch")
 
     summary = read("relational-upgrade-evidence.json")
-    require(type(summary.get("schemaVersion")) is int and summary["schemaVersion"] == 1
+    schema = summary.get("schemaVersion")
+    require(type(schema) is int and schema in (1, 2)
             and summary.get("status") == "consistent" and summary.get("providers") == list(PROVIDERS),
             "release_upgrade_summary_failed")
     inputs = summary.get("inputs")
@@ -173,12 +238,18 @@ def verify_receipts(directory, root_owned):
             and isinstance(upgrade_identity.get("verificationCommit"), str)
             and re.fullmatch(r"[0-9a-f]{40}", upgrade_identity["verificationCommit"]),
             "release_upgrade_binding_mismatch")
-    require(inputs.get("rollbackSourceCommit") == "207b8f68f0722b55a4c33ec1b9b1a5a252bfb3de"
-            and isinstance(inputs.get("old"), dict) and set(inputs["old"]) == set(ROLES)
-            and all(sha(value, "") for value in inputs["old"].values()), "release_rollback_artifact_invalid")
+    if schema == 1:
+        require(inputs.get("rollbackSourceCommit") == "207b8f68f0722b55a4c33ec1b9b1a5a252bfb3de"
+                and isinstance(inputs.get("old"), dict) and set(inputs["old"]) == set(ROLES)
+                and all(sha(value, "") for value in inputs["old"].values()), "release_rollback_artifact_invalid")
+    else:
+        previous = read("previous-candidate.json")
+        verify_previous_candidate(inputs.get("previous"), previous, hashes["previous-candidate.json"], startup_identity)
+        require(isinstance(inputs.get("migrationPlan"), dict) and set(inputs["migrationPlan"]) == set(PROVIDERS),
+                "release_upgrade_catalog_invalid")
     for provider in PROVIDERS:
         name = provider + ".upgrade.json"
-        verify_upgrade(read(name), provider, inputs)
+        verify_upgrade(read(name), provider, inputs, schema)
     require(summary.get("receipts") == {p: hashes[p + ".upgrade.json"].partition(":")[2] for p in PROVIDERS},
             "release_upgrade_receipt_digest_mismatch")
     return startup_identity, hashes

@@ -16,13 +16,14 @@ import uuid
 from oci_candidate_startup import run
 from oci_relational_startup import migration_script_count
 from relational_upgrade_database import DATABASE, UpgradeDatabase
+from relational_upgrade_plan import freeze_plan, journal_digest, plan_evidence
 
 
 RUNTIME = "mcr.microsoft.com/dotnet/aspnet@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf"
 ROLE_NAMES = ("migrator", "worker", "api")
 RUNTIME_MODULES = ("Identity", "Tenancy", "Organization", "Files", "Notifications")
 FIXTURE_NAMES = ("oci_relational_upgrade.py", "relational_upgrade_database.py",
-                 "oci_candidate_startup.py", "oci_relational_startup.py")
+                 "oci_candidate_startup.py", "oci_relational_startup.py", "relational_upgrade_plan.py")
 ADMIN = "upgrade-admin"
 INBOX_EVENT = "fullnet.notifications.inbox.received"
 LABEL = "fullnet.relational-upgrade"
@@ -83,6 +84,8 @@ def candidate_binding(import_receipt, candidate_file):
     imported = json.loads(import_receipt.read_text())
     if (candidate.get("scope") != "linux-jit-oci" or imported.get("scope") != "linux-oci-import"
             or not re.fullmatch(r"[1-9][0-9]{0,14}", imported.get("ociRunId", ""))
+            or not all(re.fullmatch(r"[0-9a-f]{40}", imported.get(key, ""))
+                       for key in ("sourceCommit", "packagingCommit", "verificationCommit"))
             or imported.get("imageImportVerified") is not True or imported.get("runtimeDiscoveryVerified") is not True
             or imported.get("candidateReceiptSha256") != "sha256:" + hashlib.sha256(payload).hexdigest()
             or any(imported.get(key) != candidate.get(key) for key in ("sourceCommit", "packagingCommit"))
@@ -125,11 +128,13 @@ def clean_network(network, controller=None):
 class Upgrade:
     """每个提供程序拥有独立网络、数据库、运行身份和发布回执。"""
 
-    def __init__(self, args, provider, inputs):
+    def __init__(self, args, provider, inputs, plan=None):
         self.args = args
         self.provider = provider
         self.inputs = inputs
         self.candidate = inputs.get("candidate")
+        self.previous = inputs.get("previous")
+        self.plan = plan
         self.network = (ci_network(os.environ["GITHUB_RUN_ID"], provider) if self.candidate
                         else "fullnet-upgrade-" + uuid.uuid4().hex)
         self.resources = []
@@ -153,13 +158,14 @@ class Upgrade:
 
     def start_role(self, role, version, phase, *command):
         mounts = []
-        if version == "old" or not self.candidate:
+        if (version == "old" and not self.previous) or not self.candidate:
             root = ((self.args.daemon_old_root or self.args.old_root) if version == "old"
                     else (self.args.daemon_new_root or self.args.new_root))
             mounts = ["--mount", f"type=bind,source={role_path(root, role)},target=/app,readonly"]
         if self.candidate:
-            # 新版走 OCI 原入口；旧版覆挂固定历史发布件，复用同一角色已验证的运行时层。
-            launch = [self.candidate["roles"][role]["imageId"]]
+            # 相邻候选执行各自的镜像。固定历史场景仍复用当前镜像的运行时层。
+            image = self.previous if version == "old" and self.previous else self.candidate
+            launch = [image["roles"][role]["imageId"]]
         else:
             launch = [self.args.runtime_image, "dotnet", "Full.NET.Host." + role.capitalize() + ".dll"]
         settings = {
@@ -338,8 +344,13 @@ FROM fn_outbox_message
         self.start_database()
         initial = self.migrate("old", "baseline", "--seed", "baseline")
         old_journal = self.db.journal()
-        if (initial < 1 or initial != len(old_journal) or any(self.db.target in entry for entry in old_journal)
-                or self.db.target_shape() != 0 or self.db.target_index_exists()):
+        if initial < 1 or initial != len(old_journal):
+            raise RuntimeError("previous_release_journal_count_mismatch")
+        if self.plan is not None:
+            if sorted(old_journal) != self.plan["previous"]:
+                raise RuntimeError("previous_release_journal_catalog_mismatch")
+        elif (any(self.db.target in entry for entry in old_journal)
+              or self.db.target_shape() != 0 or self.db.target_index_exists()):
             raise RuntimeError("previous_release_has_no_pending_target_migration")
         self.receipt["previousRuntimeObjectGrants"] = self.db.grant_runtime()
         self.db.verify_runtime_boundary()
@@ -347,18 +358,24 @@ FROM fn_outbox_message
         recipient = str(uuid.UUID(self.db.query("owner", f"SELECT {identity} FROM fn_identity_user WHERE Username='{ADMIN}';")))
         seen = set()
         self.phase("old", "before", recipient, seen)
-        partial_journal = self.interrupt()
-        # 固定 OCI 回归只允许 384 未执行，历史构建的本地回归可包含中断点之前的其他增量。
-        expected_partial = (old_journal == partial_journal if self.candidate else set(old_journal) < set(partial_journal))
+        if self.plan is not None:
+            self.receipt["interrupted"] = self.interrupt_at_journal(old_journal) if self.plan["pending"] else None
+            self.receipt["previousJournalSha256"] = journal_digest(old_journal)
+            partial_journal, expected_partial = old_journal, True
+        else:
+            partial_journal = self.interrupt()
+            expected_partial = (old_journal == partial_journal if self.candidate else set(old_journal) < set(partial_journal))
         if not expected_partial or self.inbox() != seen:
             raise RuntimeError("old_migration_or_business_records_changed")
         resumed_count = self.migrate("new", "resume")
         final_journal = self.db.journal()
-        if (not set(partial_journal) < set(final_journal) or resumed_count != len(final_journal) - len(partial_journal)
-                or (self.candidate and resumed_count != 1)
-                or not any(self.db.target in entry for entry in final_journal)
-                or self.db.target_shape() != (len(self.db.columns) or 1)
-                or not self.db.target_index_exists()):
+        if self.plan is not None:
+            complete = sorted(final_journal) == self.plan["candidate"] and resumed_count == len(self.plan["pending"])
+        else:
+            complete = (set(partial_journal) < set(final_journal) and resumed_count == len(final_journal) - len(partial_journal)
+                        and (not self.candidate or resumed_count == 1) and any(self.db.target in entry for entry in final_journal)
+                        and self.db.target_shape() == (len(self.db.columns) or 1) and self.db.target_index_exists())
+        if not complete:
             raise RuntimeError("resumed_journal_mismatch")
         if self.migrate("new", "replay") != 0 or self.db.journal() != final_journal or self.inbox() != seen:
             raise RuntimeError("resumed_replay_or_business_data_changed")
@@ -370,8 +387,27 @@ FROM fn_outbox_message
             raise RuntimeError("application_rollback_modified_schema_journal")
         self.receipt.update(oldScripts=initial, resumedScripts=resumed_count, replayScripts=0,
                             upgradedJournalCount=len(final_journal), runtimeBoundaryVerified=True,
-                            upgradedJournalSha256=hashlib.sha256("\n".join(final_journal).encode()).hexdigest())
+                            upgradedJournalSha256=journal_digest(final_journal))
         return self.receipt
+
+    def interrupt_at_journal(self, journal):
+        target = self.plan["pending"][0]
+        script = target["script"]
+        self.db.arm_journal_interruption(script)
+        process = self.start_role("migrator", "new", "interrupted")
+        await_condition(self.db.paused, "migration_journal_interruption_not_observed", 95)
+        checkpoint = (None if self.db.postgres else f'{target["sha256"]}:{target["steps"]}')
+        if self.db.journal() != journal or self.db.migration_checkpoint() != checkpoint:
+            raise RuntimeError("target_journal_checkpoint_unexpected")
+        run("kill", "--signal", "KILL", process)
+        if run("wait", process) != "137":
+            raise RuntimeError("migration_interruption_exit_mismatch")
+        await_condition(lambda: not self.db.paused(), "interrupted_database_session_did_not_exit", 35)
+        if self.db.journal() != journal or self.db.migration_checkpoint() != checkpoint:
+            raise RuntimeError("migration_state_changed_after_interruption")
+        self.db.disarm_journal_interruption()
+        return {"script": script, "exitCode": 137, "journalCount": len(journal),
+                "recordedSteps": target["steps"], "checkpointSha256": target["sha256"] if checkpoint else None}
 
     def diagnostics(self):
         for name in self.resources:
@@ -393,6 +429,8 @@ def main():
     parser.add_argument("--new-root", type=Path)
     parser.add_argument("--import-receipt", type=Path)
     parser.add_argument("--candidate-receipt", type=Path)
+    parser.add_argument("--previous-import-receipt", type=Path)
+    parser.add_argument("--previous-candidate-receipt", type=Path)
     parser.add_argument("--rollback-source")
     parser.add_argument("--cleanup-ci-run")
     parser.add_argument("--daemon-old-root", type=Path)
@@ -409,16 +447,31 @@ def main():
         for provider in PROVIDERS:
             clean_network(ci_network(args.cleanup_ci_run, provider))
         return 0
-    if not args.output or not args.output.is_dir() or not args.old_root:
-        parser.error("需要旧版发布件和专用回执目录")
-    inputs = {"old": hash_inputs(args.old_root), "fixture": hash_fixture()}
-    if args.import_receipt or args.candidate_receipt or args.rollback_source:
+    if not args.output or not args.output.is_dir():
+        parser.error("需要专用回执目录")
+    plan = None
+    inputs = {"fixture": hash_fixture()}
+    if args.previous_import_receipt or args.previous_candidate_receipt:
+        if (not all((args.previous_import_receipt, args.previous_candidate_receipt, args.import_receipt, args.candidate_receipt))
+                or any((args.old_root, args.daemon_old_root, args.rollback_source, args.provider, args.new_root, args.daemon_new_root))):
+            parser.error("相邻候选回归要求两组 OCI 原始回执和导入回执，分别执行两库")
+        inputs["previous"] = candidate_binding(args.previous_import_receipt, args.previous_candidate_receipt)
+        inputs["candidate"] = candidate_binding(args.import_receipt, args.candidate_receipt)
+        if inputs["previous"]["ociRunId"] == inputs["candidate"]["ociRunId"]:
+            parser.error("相邻候选需要不同的 OCI 作业")
+        plan = freeze_plan(inputs["previous"]["sourceCommit"], inputs["candidate"]["sourceCommit"])
+        inputs["migrationPlan"] = {provider: plan_evidence(entry) for provider, entry in plan.items()}
+    elif not args.old_root:
+        parser.error("需要旧版发布件")
+    else:
+        inputs["old"] = hash_inputs(args.old_root)
+    if plan is None and (args.import_receipt or args.candidate_receipt or args.rollback_source):
         if (not args.import_receipt or not args.candidate_receipt or args.rollback_source != ROLLBACK_SOURCE
                 or args.provider or args.new_root or args.daemon_new_root):
             parser.error("OCI 回归要求固定的 384 前置发布件、正式候选及两库导入回执")
         inputs["candidate"] = candidate_binding(args.import_receipt, args.candidate_receipt)
         inputs["rollbackSourceCommit"] = args.rollback_source
-    else:
+    elif plan is None:
         if not args.new_root:
             parser.error("需要新版发布件或已导入的正式 OCI 候选")
         inputs.update(new=hash_inputs(args.new_root), runtimeImageId=image_id(args.runtime_image))
@@ -427,14 +480,16 @@ def main():
     failed = False
     results = {}
     for provider in args.provider or PROVIDERS:
-        hold = Upgrade(args, provider, inputs)
+        hold = Upgrade(args, provider, inputs, plan[provider] if plan else None)
         receipt = None
         try:
             print(provider + " upgrade regression starting", flush=True)
             receipt = hold.verify()
             current = (candidate_binding(args.import_receipt, args.candidate_receipt) if args.import_receipt
                        else hash_inputs(args.new_root))
-            if (hash_inputs(args.old_root) != inputs["old"] or hash_fixture() != inputs["fixture"]
+            previous = (candidate_binding(args.previous_import_receipt, args.previous_candidate_receipt) if plan
+                        else hash_inputs(args.old_root))
+            if (previous != inputs.get("previous", inputs.get("old")) or hash_fixture() != inputs["fixture"]
                     or current != inputs.get("candidate", inputs.get("new"))):
                 raise RuntimeError("upgrade_role_input_changed")
         except Exception as error:
@@ -454,9 +509,15 @@ def main():
     if not failed and args.import_receipt:
         if set(results) != set(PROVIDERS) or any(item["inputs"] != inputs for item in results.values()):
             raise RuntimeError("combined_upgrade_receipt_binding_mismatch")
-        summary = {"schemaVersion": 1, "status": "consistent", "providers": list(PROVIDERS), "inputs": inputs,
+        summary = {"schemaVersion": 2 if plan else 1, "status": "consistent", "providers": list(PROVIDERS), "inputs": inputs,
                    "receipts": {provider: hashlib.sha256((args.output / (provider + ".upgrade.json")).read_bytes()).hexdigest()
                                 for provider in PROVIDERS}}
+        if plan:
+            raw = args.previous_candidate_receipt.read_bytes()
+            if "sha256:" + hashlib.sha256(raw).hexdigest() != inputs["previous"]["candidateReceiptSha256"]:
+                raise RuntimeError("upgrade_previous_receipt_changed")
+            with (args.output / "previous-candidate.json").open("xb") as evidence:
+                evidence.write(raw)
         with (args.output / "relational-upgrade-evidence.json").open("x", encoding="utf-8") as evidence:
             json.dump(summary, evidence, indent=2, sort_keys=True)
             evidence.write("\n")
