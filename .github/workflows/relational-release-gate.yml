@@ -162,6 +162,9 @@ jobs:
               'rendered-image-drift': 'release_render_candidate_digest_mismatch',
               'receipt-image-drift': 'release_upgrade_binding_mismatch',
           }
+          if (root / 'evidence/previous-candidate.json').is_file():
+              expected['missing-previous-candidate.json'] = 'release_receipt_missing'
+              expected['previous-candidate-drift'] = 'release_previous_candidate_binding_mismatch'
           extra = ('Oracle', 'ambiguous-provider-binding')
           if len(cases) != len(indexed) or set(indexed) != {(p, case) for p in providers for case in expected} | {extra}:
               raise SystemExit('release_gate_regression_coverage_incomplete')
