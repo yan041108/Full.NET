@@ -44,6 +44,16 @@ namespace Full.NET.Data.Dapper;
 /// </remarks>
 public static class ServiceCollectionExtensions
 {
+#if !FULLNET_AOT_COMPILE
+    static ServiceCollectionExtensions()
+    {
+        // 先安装处理器，再移除优先级更高的内置映射，避免并发参数绑定找不到 Guid 映射。
+        SqlMapper.AddTypeHandler(new AssignedGuidTypeHandler());
+        SqlMapper.RemoveTypeMap(typeof(Guid));
+        SqlMapper.AddTypeHandler(new UtcDateTimeOffsetTypeHandler());
+    }
+#endif
+
     /// <summary>
     /// 从宿主配置推断环境并注册 Full.NET Dapper 数据边界。
     /// </summary>
@@ -86,12 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddOptions<FrameworkManifestMigrationOptions>()
             .Bind(configuration.GetSection(FrameworkManifestMigrationOptions.SectionName));
 
-#if !FULLNET_AOT_COMPILE
-        // Dapper 内置 Guid 类型映射优先于 TypeHandler，必须先移除才会经过空值门禁。
-        SqlMapper.RemoveTypeMap(typeof(Guid));
-        SqlMapper.AddTypeHandler(new AssignedGuidTypeHandler());
-        SqlMapper.AddTypeHandler(new UtcDateTimeOffsetTypeHandler());
-#else
+#if FULLNET_AOT_COMPILE
         DapperAotInfrastructureRegistration.Register();
 #endif
         var databaseSection = configuration.GetSection(DatabaseOptions.SectionName);
