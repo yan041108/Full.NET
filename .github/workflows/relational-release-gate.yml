@@ -44,7 +44,8 @@ jobs:
             const inputs = {candidate: process.env.OCI_RUN_ID, production: process.env.PRODUCTION_RUN_ID,
                             upgrade: process.env.UPGRADE_RUN_ID};
             const ids = Object.values(inputs);
-            if (new Set(ids).size !== ids.length || !ids.every(id => /^[1-9][0-9]{0,14}$/.test(id))) {
+            if (inputs.candidate === inputs.production || inputs.candidate === inputs.upgrade ||
+                !ids.every(id => /^[1-9][0-9]{0,14}$/.test(id))) {
               throw new Error('invalid_upstream_run_ids');
             }
             const sources = {};
@@ -105,6 +106,9 @@ jobs:
           install -m 0600 "$stage/candidate/candidate.json" "$stage/evidence/"
           install -m 0600 "$stage/production/"{PostgreSql,Oracle}.verification.json "$stage/evidence/"
           install -m 0600 "$stage/upgrade/"{PostgreSql.upgrade.json,Oracle.upgrade.json,relational-upgrade-evidence.json} "$stage/evidence/"
+          if [[ $(jq -r .schemaVersion "$stage/evidence/relational-upgrade-evidence.json") == 2 ]]; then
+            install -m 0600 "$stage/upgrade/previous-candidate.json" "$stage/evidence/"
+          fi
           helm_binary="$(command -v helm)"
           helm version --short
           docker pull python:3.12-slim-bookworm

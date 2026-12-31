@@ -283,13 +283,16 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 ### PostgreSQL 与 Oracle 正式发布门禁
 
-从所选的正式 OCI 候选和成功的两次导入作业中取出以下原始文件，放入同一个受发布者控制的目录。保留文件的原始字节，回执摘要按文件计算。
+从所选的正式 OCI 候选和成功的导入作业中取出以下原始文件，放入同一个受发布者控制的目录。Production 启动与存量升级可以由同一次导入提供。保留文件的原始字节，回执摘要按文件计算。
 
 | 来源 | 文件 |
 | --- | --- |
 | 正式 OCI 候选 | `candidate.json` |
 | PostgreSQL 和 Oracle Production 启动作业 | `PostgreSql.verification.json`、`Oracle.verification.json` |
 | PostgreSQL 和 Oracle 存量升级作业 | `PostgreSql.upgrade.json`、`Oracle.upgrade.json`、`relational-upgrade-evidence.json` |
+| 上一版正式 OCI 候选（存量升级回执为 `schemaVersion: 2` 时必需） | `previous-candidate.json`，即上一候选的原始 `candidate.json` |
+
+验证上一版到本次候选时，在 `linux-oci-import` 工作流选择 `verify_relational_upgrade=true` 并填写 `previous_oci_run_id`，使用已批准上一版的正式 OCI 打包作业编号。回归分别使用上版 Migrator、API、Worker 创建存量数据，再用本次正式镜像升级。两版已发布的迁移脚本必须保持原内容。存在新增脚本时，在首条新增脚本写入迁移台账前中断，验证恢复只补齐计划中的新增脚本；没有新增脚本时，升级和重跑均执行零条，回执的 `interrupted` 为 `null`。两种情况均验证原业务数据、新版读写和 Worker 消费、原版应用回退及最小权限。未填写上一版作业编号时，导入沿用固定历史版本的中断回归。
 
 Ubuntu 入口使用 `--relational-evidence DIR`，目录及文件须由 root 控制，文件须为普通单链接文件且不可由组或其他用户写入。将 `Verify-RelationalRelease.py`、`Verify-CandidateEvidence.py` 和 `Release-Application.sh` 安装到同一目录。PowerShell 入口使用 `-RelationalEvidenceDirectory DIR`，运行机需要 Python 3。两种入口均在备份与 Helm 更新之前，根据实际渲染的 ConfigMap 引用识别数据库，核对两库的启动、续跑、回退和权限回执，以及本次角色的固定镜像摘要。缺项、检查失败或镜像漂移都会中止发布。
 
@@ -298,7 +301,7 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
   --relational-evidence /var/lib/fullnet/release-plans/relational-evidence
 ```
 
-计划回执的 `releaseEvidence.evidence` 记录通过门禁的应用提交、OCI 作业和六个输入文件的摘要。批准应用时沿用该证据目录和相同的镜像值，可再传入 `--expected-plan` 校验计划输入。
+计划回执的 `releaseEvidence.evidence` 记录通过门禁的应用提交、OCI 作业及各输入文件的摘要。批准应用时沿用该证据目录和相同的镜像值，可再传入 `--expected-plan` 校验计划输入。
 
 Ubuntu 实际执行这两种数据库的迁移发布时，还应指定 `--relational-backup DIR`。入口核对原生归档和实际迁移目标的数据库身份，验证通过后将备份证据写入 `relationalBackup`。[生成备份、安装探针与校验方法](relational-release-backup.md)
 

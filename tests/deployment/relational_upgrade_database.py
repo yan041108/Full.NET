@@ -235,6 +235,52 @@ END;
                      else f"DROP TRIGGER {OWNER}.FULLNET_UPGRADE_PAUSE;")
         self.query("admin", statement)
 
+    def arm_journal_interruption(self, script):
+        # 在目标脚本记账前暂停，避免把中断位置绑死在某个索引或列名上。
+        if not re.fullmatch(r"Full\.NET\.Migrations\.DbUp\.[A-Za-z0-9_.]+\.sql", script):
+            raise RuntimeError("upgrade_interruption_script_invalid")
+        if self.postgres:
+            self.query("admin", f"""
+CREATE FUNCTION public.fullnet_upgrade_journal_pause() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.ScriptName = '{script}' THEN
+        PERFORM pg_sleep(20);
+        RAISE EXCEPTION 'fullnet upgrade fixture interruption';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER fullnet_upgrade_journal_pause BEFORE INSERT ON fullnet.schemaversions
+    FOR EACH ROW EXECUTE FUNCTION public.fullnet_upgrade_journal_pause();
+""")
+        else:
+            self.query("admin", f"""
+CREATE TRIGGER {OWNER}.FULLNET_UPGRADE_JOURNAL_PAUSE
+BEFORE INSERT ON {OWNER}.SchemaVersions FOR EACH ROW
+WHEN (NEW.ScriptName = '{script}')
+BEGIN
+    SYS.DBMS_SESSION.SLEEP(20);
+    RAISE_APPLICATION_ERROR(-20071, 'fullnet upgrade fixture interruption');
+END;
+/
+""")
+            status = self.query("admin", f"SELECT status FROM dba_objects WHERE owner='{OWNER.upper()}' "
+                                "AND object_name='FULLNET_UPGRADE_JOURNAL_PAUSE' AND object_type='TRIGGER';")
+            if status != "VALID":
+                raise RuntimeError("oracle_upgrade_journal_trigger_not_valid")
+
+    def disarm_journal_interruption(self):
+        if self.postgres:
+            self.query("admin", "DROP TRIGGER fullnet_upgrade_journal_pause ON fullnet.schemaversions;\n"
+                       "DROP FUNCTION public.fullnet_upgrade_journal_pause();")
+        else:
+            self.query("admin", f"DROP TRIGGER {OWNER}.FULLNET_UPGRADE_JOURNAL_PAUSE;")
+
+    def migration_checkpoint(self):
+        if self.postgres:
+            return None
+        return self.query("owner", "SELECT ScriptHash || ':' || StepNumber FROM fn_platform_migration_step WHERE Id=1;")
+
     def paused(self):
         statement = (f"SELECT count(*) FROM pg_stat_activity WHERE usename='{OWNER}' AND wait_event='PgSleep';"
                      if self.postgres else f"SELECT count(*) FROM v$session WHERE username='{OWNER.upper()}' "
