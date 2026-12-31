@@ -355,9 +355,11 @@ internal static class IdentityOidcRevokeIdempotencyAssertions
 
     private sealed class CountingRealtimePublisher : IRealtimePublisher
     {
-        public int PublishAttempts { get; private set; }
+        private int _publishAttempts;
 
-        public void Reset() => PublishAttempts = 0;
+        public int PublishAttempts => Volatile.Read(ref _publishAttempts);
+
+        public void Reset() => Interlocked.Exchange(ref _publishAttempts, 0);
 
         public Task PublishSessionRevokedAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken = default) =>
             PublishToUserAsync(userId, new RealtimeMessage(RealtimeMessageCodes.SessionRevoked,
@@ -370,7 +372,8 @@ internal static class IdentityOidcRevokeIdempotencyAssertions
         {
             if (message.Code == RealtimeMessageCodes.SessionRevoked)
             {
-                PublishAttempts++;
+                // 批量撤销并行发布，必须记录每次调用。
+                Interlocked.Increment(ref _publishAttempts);
             }
 
             return Task.CompletedTask;

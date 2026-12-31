@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -356,10 +357,11 @@ internal static class IdentityOidcRevokeNotificationAssertions
 
     private sealed class RecordingRealtimePublisher : IRealtimePublisher
     {
-        public IReadOnlyList<(Guid UserId, RealtimeMessage Message)> SessionRevokedNotifications
-            => _sessionRevokedNotifications;
+        // 批量撤销并行发布，断言读取独立快照。
+        private readonly ConcurrentQueue<(Guid UserId, RealtimeMessage Message)> _sessionRevokedNotifications = new();
 
-        private readonly List<(Guid UserId, RealtimeMessage Message)> _sessionRevokedNotifications = [];
+        public IReadOnlyList<(Guid UserId, RealtimeMessage Message)> SessionRevokedNotifications
+            => _sessionRevokedNotifications.ToArray();
 
         public void Reset() => _sessionRevokedNotifications.Clear();
 
@@ -374,7 +376,7 @@ internal static class IdentityOidcRevokeNotificationAssertions
         {
             if (message.Code == RealtimeMessageCodes.SessionRevoked)
             {
-                _sessionRevokedNotifications.Add((userId, message));
+                _sessionRevokedNotifications.Enqueue((userId, message));
             }
 
             return Task.CompletedTask;
