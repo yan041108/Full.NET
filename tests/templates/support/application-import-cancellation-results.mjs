@@ -6,8 +6,8 @@ import {assertImportProgress,assertReceiptIdentity} from './application-import-r
 
 // 取消只改变终态、版本和完成时间；逐行结果、错误码与来源快照必须原样保留。
 export function assertCancelledResultRetained(before,after) {
- assert(['execution_partial','execution_failed'].includes(before.statusKey));
- assert.equal(after.statusKey,'cancelled');
+ assert.equal(before.statusKey,'execution_partial');
+ assert.equal(after.statusKey,'canceled');
  assert.equal(before.hasErrorReceipt,true);assert(before.executionFailedRowCount>0);
  const revision=value=>{
   assert(typeof value==='string'&&/^[1-9]\d*$/.test(value)||typeof value==='number'&&Number.isSafeInteger(value)&&value>0,'exact task version required');
@@ -79,8 +79,9 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
    for(const row of rows)assert.equal(row[1],'organization.units.not_found');return file;
   };
   const cancel=async(current,before)=>{
-   const result=await send('cancel','/api/v1/import-export/tasks/'+current.id+'/cancel','POST');assertCancelledResultRetained(before,result);
-   assert.deepEqual(await send('cancel-repeated','/api/v1/import-export/tasks/'+current.id+'/cancel','POST'),result);
+   const request={version:before.version};
+   const result=await send('cancel','/api/v1/import-export/tasks/'+current.id+'/cancel','POST',request);assertCancelledResultRetained(before,result);
+   assert.deepEqual(await send('cancel-repeated','/api/v1/import-export/tasks/'+current.id+'/cancel','POST',request),result);
    for(const action of ['execute','resume','retry']){
     const failure=await send('cancelled-'+action,'/api/v1/import-export/tasks/'+current.id+'/'+action,'POST',undefined,422);
     assert.equal(failure.code,'import_export.task.status_invalid');
@@ -93,8 +94,8 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
   const held=await start('receipt',partial.id),uploaded=await waitProbe('receipt',held.pid,partial.id);
   assert.equal(uploaded.next,3);assertReceiptIdentity(uploaded.receiptId,uploaded.receiptId,true);
   const running=await task(partial.id);assertImportProgress(running,{status:'executing',next:2,succeeded:1,failed:1,receipt:false});
-  const conflict=await send('running-cancel-conflict','/api/v1/import-export/tasks/'+partial.id+'/cancel','POST',undefined,409);
-  assert.equal(conflict.code,'import_export.task.status_invalid');assert.deepEqual(await task(partial.id),running);
+  const conflict=await send('running-cancel-conflict','/api/v1/import-export/tasks/'+partial.id+'/cancel','POST',{version:running.version},409);
+  assert.equal(conflict.code,'import_export.task.cancel_conflict');assert.deepEqual(await task(partial.id),running);
   evidence.scenarios.push('in-flight-cancellation-conflict-preserves-running-task');
   const forced=await killWorker(held);assert.equal(forced.pid,held.pid);assert.equal(forced.forced,true);assert.equal(forced.closed,true);evidence.forcedExits.push(forced);
   const recovered=await start('observe',partial.id),completed=await poll(partial.id,'execution_partial');
@@ -113,9 +114,12 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
   const failedWorker=await start('observe',failed.id),failedResult=await poll(failed.id,'execution_failed');
   assertImportProgress(failedResult,{status:'execution_failed',next:3,succeeded:0,failed:3,receipt:true});
   await waitProbe('observe',failedWorker.pid,failed.id);await stopWorker(failedWorker);
-  const failedReceipt=await download(failed,[2,3,4]),cancelledFailed=await cancel(failed,failedResult);
-  assertReceiptDownloadRetained(failedReceipt,await download(failed,[2,3,4]));retained.push({current:failed,result:cancelledFailed,receipt:failedReceipt,lines:[2,3,4]});
-  evidence.scenarios.push('failed-cancellation-preserves-original-error-receipt');
+  const failedReceipt=await download(failed,[2,3,4]);
+  const failedConflict=await send('failed-cancel-conflict','/api/v1/import-export/tasks/'+failed.id+'/cancel','POST',{version:failedResult.version},409);
+  assert.equal(failedConflict.code,'import_export.task.cancel_conflict');
+  assert.deepEqual(await task(failed.id),failedResult);
+  assertReceiptDownloadRetained(failedReceipt,await download(failed,[2,3,4]));retained.push({current:failed,result:failedResult,receipt:failedReceipt,lines:[2,3,4]});
+  evidence.scenarios.push('failed-cancellation-conflict-preserves-original-error-receipt');
 
   const control=await create('control',['','','']),controlWorker=await start('observe',control.id);
   assertImportProgress(await poll(control.id,'execution_succeeded'),{status:'execution_succeeded',next:3,succeeded:3,failed:0,receipt:false});
@@ -125,7 +129,7 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
   const finalRows=await positions();for(const row of ids){const matches=finalRows.filter(item=>item.code===row.code);assert.equal(matches.length,1);assert.equal(matches[0].id,row.id);}
   for(const code of [partial.codes[1],...failed.codes])assert.equal(finalRows.filter(row=>row.code===code).length,0);
   for(const code of control.codes)assert.equal(finalRows.filter(row=>row.code===code).length,1);
-  evidence.scenarios.push('fresh-worker-excludes-cancelled-partial-and-failed');evidence.completed=true;return evidence;
+  evidence.scenarios.push('fresh-worker-excludes-canceled-partial-and-terminal-failed');evidence.completed=true;return evidence;
  } catch(error) {evidence.error=redact(error.message??error);throw new Error(evidence.error);}
  finally {writeFileSync(logPath,redact(JSON.stringify(evidence,null,2)));}
 }

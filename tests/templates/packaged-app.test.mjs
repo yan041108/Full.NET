@@ -603,7 +603,7 @@ test('application template package includes framework sources and root manifest'
       assert.equal(invalidProviderDiagnosis.status, 1);
       assert.match(invalidProviderDiagnosis.stdout, /DIAG_DATABASE_PROVIDER_INVALID error/u);
       assert.doesNotMatch(invalidProviderDiagnosis.stdout + invalidProviderDiagnosis.stderr, /credential-probe/u);
-      const undefinedProviderDiagnosis = runProfileDiagnosis({ Database__Provider: '2' });
+      const undefinedProviderDiagnosis = runProfileDiagnosis({ Database__Provider: '99' });
       assert.equal(undefinedProviderDiagnosis.status, 1);
       assert.match(undefinedProviderDiagnosis.stdout, /DIAG_DATABASE_PROVIDER_INVALID error/u);
       const invalidTimeoutDiagnosis = runProfileDiagnosis({ Database__CommandTimeoutSeconds: '0' });

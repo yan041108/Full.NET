@@ -97,8 +97,10 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
   ensure(switched.context?.tenantId===tenantId && typeof switched.accessToken==='string' && switched.accessToken.trim(),'tenant context mismatch');
   // 切换后不能复用旧 Host scope；不同用户的 Host 会话稍后撤销授权，不使当前 Tenant 会话失效。
   token=switched.accessToken;
-  const catalog=await send('catalog','/api/v1/reporting/published-definitions');
-  const visible=catalog.filter(item=>item.definitionId===definition.id);
+  const reportCatalog='/api/v1/reporting/published-definitions?nameContains=Output%20acceptance&pageSize=100';
+  const catalog=await send('catalog',reportCatalog);
+  ensure(Array.isArray(catalog.items) && catalog.total===catalog.items.length,'catalog page incomplete');
+  const visible=catalog.items.filter(item=>item.definitionId===definition.id);
   ensure(visible.length===1 && visible[0].versionNumber===1,'catalog version mismatch');
   ensure(!/"(?:passwordProtected|password|username|serverHost|connectionString)"/iu.test(JSON.stringify(catalog)),'catalog leaked connection configuration');
   await send('draft-denied','/api/v1/reporting/definitions','GET',undefined,403);
@@ -172,8 +174,9 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
   await send('revoked-download-denied',download,'GET',undefined,403);
   await send('revoked-execute-denied',root+'/execute','POST',{versionNumber:1,parameters:[]},403);
   await send('revoked-export-denied','/api/v1/reporting/export-tasks','POST',{definitionId:definition.id,formatKey:'excel',versionNumber:1,parameters:[]},403);
-  const revokedCatalog=await send('revoked-catalog','/api/v1/reporting/published-definitions');
-  ensure(!revokedCatalog.some(item=>item.definitionId===definition.id),'revoked definition remains in catalog');
+  const revokedCatalog=await send('revoked-catalog',reportCatalog);
+  ensure(Array.isArray(revokedCatalog.items) && revokedCatalog.total===revokedCatalog.items.length,'revoked catalog page incomplete');
+  ensure(!revokedCatalog.items.some(item=>item.definitionId===definition.id),'revoked definition remains in catalog');
   evidence.reporting.revokedAccessDenied=true;
   evidence.reporting.revokerDifferentUser=true;
   if (verifyPrintingBrowser) {

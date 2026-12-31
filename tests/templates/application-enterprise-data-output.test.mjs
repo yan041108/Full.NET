@@ -51,8 +51,14 @@ function fixture({wrongVersion=false, emptyQuery=false, corruptWorkbook=false, p
    return Response.json({accessToken:'TENANT_SECRET',context:{tenantId,identifier:'local',name:'Local tenant'}});
   }
   if (path.endsWith('/tenancy/available')) return Response.json([{id:tenantId,identifier:'local',name:'Local tenant'}]);
-  if (path.endsWith('/published-definitions')) return Response.json(granted ? [{definitionId,versionNumber:1,
-   ...(leakedCatalog ? {serverHost:source.serverHost,passwordProtected:'secret'} : {})}] : []);
+  if (path.endsWith('/published-definitions')) {
+   const query=new URL(url).searchParams;
+   assert.equal(query.get('nameContains'),'Output acceptance');
+   assert.equal(query.get('pageSize'),'100');
+   const items=granted ? [{definitionId,versionNumber:1,
+    ...(leakedCatalog ? {serverHost:source.serverHost,passwordProtected:'secret'} : {})}] : [];
+   return Response.json({items,page:1,pageSize:100,total:items.length});
+  }
   if (path.endsWith('/definitions') && method==='GET') return Response.json({code:'authorization.permission_denied'}, {status:403});
   if (path.endsWith('/execute')) {
    if (input.versionNumber===2 || (!granted && !revokedAllowed)) return Response.json({code:'authorization.permission_denied'}, {status:403});

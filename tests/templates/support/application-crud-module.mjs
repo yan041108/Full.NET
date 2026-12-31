@@ -46,6 +46,7 @@ export function verifyApplicationCrudModule(appRoot, {
   mkdirSync(moduleRoot);
   const references = ['BuildingBlocks/Full.NET.Abstractions/Full.NET.Abstractions.csproj',
     'BuildingBlocks/Full.NET.Data.Abstractions/Full.NET.Data.Abstractions.csproj',
+    'BuildingBlocks/Full.NET.Data.Dapper/Full.NET.Data.Dapper.csproj',
     'BuildingBlocks/Full.NET.Hosting/Full.NET.Hosting.csproj',
     'BuildingBlocks/Full.NET.Modularity/Full.NET.Modularity.csproj',
     'Modules/Full.NET.Modules.Identity.Contracts/Full.NET.Modules.Identity.Contracts.csproj'];
@@ -53,7 +54,6 @@ export function verifyApplicationCrudModule(appRoot, {
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
 ${references.map((path) => `    <ProjectReference Include="../../framework/fullnet/src/${path}" />`).join('\n')}
-    <ProjectReference Condition="'$(FullNetAotAnalysis)' == 'true' or '$(FullNetPublishMode)' == 'NativeAot' or '$(PublishAot)' == 'true'" Include="../../framework/fullnet/src/BuildingBlocks/Full.NET.Data.Dapper/Full.NET.Data.Dapper.csproj" />
   </ItemGroup>
 </Project>
 `);

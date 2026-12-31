@@ -85,8 +85,8 @@ internal static class DocumentTitleConcurrencyAssertions
             var title = NewTitle();
             HostDocumentItemResponse? target = operation == "create" ? null : await ItemAsync(client, token, operation == "update" ? NewTitle() : title, null, ct);
             if (operation is "restore" or "recycle") await DeleteAsync(client, token, target!, ct);
-            // 未分类标题与分类、标签引用共用生产写入门禁。
-            await DocumentTaxonomyConcurrencyAssertions.WaitForTaxonomyWriteAsync(factory,
+            // 文档写入在检查未分类标题前持有分类写入闸门。
+            await DocumentTaxonomyConcurrencyAssertions.WaitForCategoryWriteAsync(factory,
                 () => MutateAsync(client, token, operation, target, title, ct),
                 (holder, transaction) => InsertAsync(holder, title, transaction, ct),
                 HttpStatusCode.Conflict, DocumentErrorCodes.TitleConflict, ct);

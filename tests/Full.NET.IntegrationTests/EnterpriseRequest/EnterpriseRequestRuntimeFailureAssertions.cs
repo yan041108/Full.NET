@@ -116,7 +116,8 @@ internal static partial class EnterpriseRequestAssertions
                 ["Workflow:RecoveryWorker:BatchSize"] = "10", ["Workflow:RecoveryWorker:PollMilliseconds"] = "100",
                 ["Workflow:RecoveryWorker:MaxAttempts"] = "1", ["Workflow:RecoveryWorker:RetryDelaySeconds"] = "1",
                 ["Workflow:RecoveryWorker:RetryBackoffMode"] = "fixed", ["Workflow:RecoveryWorker:RetryMaxDelaySeconds"] = "1",
-            }, "Full.NET.IntegrationTests.EnterpriseRuntimeFailure.Worker", "WorkflowRecoveryHostedProcessor");
+            }, "Full.NET.IntegrationTests.EnterpriseRuntimeFailure.Worker", "WorkflowRecoveryHostedProcessor",
+            applicationModules: [new EnterpriseRequestModule()]);
         await worker.StartAsync(ct);
         try
         {
