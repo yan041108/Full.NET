@@ -16,7 +16,7 @@ import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessag
 import { canChangeDocumentStatus, matchesDocumentStatusChange, type DocumentStatusAction } from '../guards/document-status';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { createDocumentItem, deleteDocumentItem, downloadDocumentContent, listDocumentItems, listDocumentVersions, openDocumentBlob, previewDocumentContent, restoreDocumentItem, rollbackDocumentVersion, deleteDocumentVersion, updateDocumentItem, uploadDocumentVersion, changeDocumentStatus } from '../api/host-document-items';
-import { matchesUploadedVersion, matchesVersionChange, sameDocumentVersion } from '../api/document-version-state';
+import { matchesUploadedVersion, matchesVersionChange, sameDocumentVersion } from '../guards/document-version-state';
 import { createDocumentPreviewTask, getDocumentPreviewCapabilities } from '../api/document-preview-tasks';
 import { listDocumentCategories } from '../api/host-document-categories';
 import { isShareCandidate } from '../utils/documentShareCreation';

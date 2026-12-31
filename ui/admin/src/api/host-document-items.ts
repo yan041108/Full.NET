@@ -26,7 +26,7 @@ import {
 } from '@fullnet/client-contracts';
 import { http } from './http';
 import { openContentBlob } from '../utils/openContentBlob';
-import { matchesUploadedVersion, matchesVersionChange } from './document-version-state';
+import { matchesUploadedVersion, matchesVersionChange } from '../guards/document-version-state';
 import { canChangeDocumentStatus, matchesDocumentStatusChange, type DocumentStatusAction } from '../guards/document-status';
 
 // 同一文件对象的失败重试保留操作身份，重新选择文件会获得新的身份。

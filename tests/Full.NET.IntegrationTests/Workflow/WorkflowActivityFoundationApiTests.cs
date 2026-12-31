@@ -9,6 +9,7 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Modules.Workflow.Contracts;
+using Full.NET.Modules.Workflow.Domain;
 using Full.NET.Modules.Workflow.Execution;
 using Full.NET.Modules.Workflow.Persistence;
 using Full.NET.Modules.Files.Contracts;
@@ -72,7 +73,7 @@ public sealed class WorkflowActivityFoundationApiTests
                 "tenancy.tenants.read", "tenancy.tenants.switch"]);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", identity.AccessToken);
         var catalog = await client.GetFromJsonAsync<JsonElement>("/api/v1/workflow/definitions/node-type-catalog");
-        Assert.AreEqual(16, catalog.GetProperty("catalogVersion").GetInt32());
+        Assert.AreEqual(WorkflowNodeTypeCatalog.Current.CatalogVersion, catalog.GetProperty("catalogVersion").GetInt32());
         var inclusiveCapability = catalog.GetProperty("nodeTypes").EnumerateArray().Single(node => node.GetProperty("nodeTypeKey").GetString() == "gateway.inclusive");
         Assert.AreEqual(8, inclusiveCapability.GetProperty("maximumBranches").GetInt32());
         var form = await PostAsync(client, "/api/v1/workflow/forms", new

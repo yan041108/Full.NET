@@ -1,5 +1,5 @@
 import { HOST_DOCUMENT_STATUSES as status, isGuid, type HostDocumentItemResponse } from '@fullnet/client-contracts';
-import { sameDocumentVersion } from '../api/document-version-state';
+import { sameDocumentVersion } from './document-version-state';
 
 const transitions = {
   publish: [status.Draft, status.Published],
