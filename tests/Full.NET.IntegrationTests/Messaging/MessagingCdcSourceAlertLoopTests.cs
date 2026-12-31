@@ -27,9 +27,13 @@ public sealed class MessagingCdcSourceAlertLoopTests
         await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }]);
         using var connect = pipeline.CreateConnectAdminClient();
         var config = await MessagingCutoverRollbackDebeziumTests.ConnectorAsync(scope.Options, pipeline, useFormal: true);
-        config["transforms.outbox.route.topic.replacement"] = topic;
         config["schema.history.internal.kafka.topic"] += "." + connector;
-        await connect.RegisterConnectorAsync(connector, CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connector, config));
+        var isolated = new Dictionary<string, string>(
+            CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connector, config), StringComparer.Ordinal);
+        // 监控要求专用流路由。隔离前缀确定后，按真实的源表 Topic 绑定诊断事件类型和版本。
+        MessagingMultiProcessRecoveryTests.ConfigureDedicatedStream(
+            isolated, provider, scope.DatabaseName, MessagingOutboxTestSupport.TestEventType, 1, topic, formal: true);
+        await connect.RegisterConnectorAsync(connector, isolated);
         Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(connector, TimeSpan.FromSeconds(120)));
         await WaitAsync(async () => await connect.TryReadConnectorPositionAsync(connector) is not null, "初始真实源坐标");
         var committed = await CdcShadowFixture.InsertCommittedOutboxEventAsync(scope.Options, "health-before-" + Guid.NewGuid().ToString("N"));

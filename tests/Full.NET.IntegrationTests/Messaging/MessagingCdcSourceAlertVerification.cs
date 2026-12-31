@@ -74,7 +74,12 @@ internal static class MessagingCdcSourceAlertVerification
         };
         try
         {
-            await connect.RegisterConnectorAsync(replacement, CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(replacement, replacementConfig));
+            var isolated = new Dictionary<string, string>(
+                CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(replacement, replacementConfig), StringComparer.Ordinal);
+            // 新基线有独立源前缀，过滤器也必须绑定这个前缀，才会被监控认作专用流。
+            MessagingMultiProcessRecoveryTests.ConfigureDedicatedStream(
+                isolated, database.Provider, source, eventType, 1, topic, formal: true);
+            await connect.RegisterConnectorAsync(replacement, isolated);
             Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(replacement, TimeSpan.FromSeconds(120)));
             using var recovered = Worker(replacement);
             await recovered.StartAsync(default);

@@ -328,6 +328,13 @@ public sealed class MessagingCutoverRollbackDebeziumTests
                 isolated["transforms.fullnet_filter.heartbeat.source.topic"] = isolated["topic.prefix"] + "."
                     + isolated["schema.include.list"] + ".FN_MESSAGING_CDC_HEARTBEAT";
             }
+            if (options.Provider is DatabaseProvider.MySql or DatabaseProvider.SqlServer)
+            {
+                // 测试的正式流和影子流都使用生产门禁要求的事件、版本及源 Topic。
+                var formalStream = connector == name;
+                MessagingMultiProcessRecoveryTests.ConfigureDedicatedStream(
+                    isolated, options.Provider, source, EventType, 1, formalStream ? Topic : Shadow, formalStream);
+            }
             await connect.RegisterConnectorAsync(connector, isolated);
             Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(connector, TimeSpan.FromSeconds(120)), "真实 Connector 必须健康，不以环境跳过替代失败。");
             await WaitAsync(async () =>
