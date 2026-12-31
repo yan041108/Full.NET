@@ -25,7 +25,18 @@ await withTestRun({ cwd: repository, buildBudget: { cpu: 2, memoryGiB: native ? 
     const output = Buffer.concat(chunks);
     await writeFile(path.join(root, name + '.log'), output);
     console.log(`${name}: exit ${code}; ${path.join(root, name + '.log')}`);
-    if (code !== 0) throw new Error(name + ' failed');
+    if (code !== 0) {
+      if (name === 'browser' || name === 'native-browser') {
+        const report = await readFile(path.join(root, 'browser.trx'), 'utf8').catch(() => '');
+        const { total, outcomes } = summarizeTrxOutcomes(report);
+        // 只输出结果计数和已知测试文件的位置，避免登录回调与页面内容进入 CI 日志。
+        const locations = [...new Set(report.match(
+          /\b(?:IdentityBrowserUiTests\.cs|NativeApiBrowserSessionTests\.cs):line \d+|\b[\w.-]+\.spec\.[cm]?[jt]s:\d+:\d+/g
+        ) ?? [])];
+        console.error(JSON.stringify({ total, outcomes, locations }));
+      }
+      throw new Error(name + ' failed');
+    }
     return output.toString('utf8');
   }
   await run('dotnet', ['build', 'tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj', '-c', 'Release',

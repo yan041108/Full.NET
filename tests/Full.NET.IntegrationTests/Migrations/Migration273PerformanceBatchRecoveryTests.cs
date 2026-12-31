@@ -43,8 +43,9 @@ public sealed class Migration273PerformanceBatchRecoveryTests
         const string eventType="fullnet.workflow.instance.completed";
         foreach (var id in new[] { Guid.CreateVersion7(),Guid.CreateVersion7() })
             await db.ExecuteAsync("""
-                INSERT INTO fn_webhooks_subscription (Id,TenantId,EventType,TargetUrl,SigningSecretHash,IsActive,CreatedAtUtc,UpdatedAtUtc,Version)
-                VALUES (@Id,@TenantId,@EventType,'https://93.184.216.34/hooks','test-protected',1,@Now,@Now,1)
+                INSERT INTO fn_webhooks_subscription
+                    (Id,TenantId,EventType,TargetUrl,SigningSecretHash,IsActive,CreatedAtUtc,UpdatedAtUtc,Version,SigningKeyId)
+                VALUES (@Id,@TenantId,@EventType,'https://93.184.216.34/hooks','test-protected',1,@Now,@Now,1,@Id)
                 """,new { Id=id,TenantId=tenantId,EventType=eventType,Now=DateTime.UtcNow });
         // 模拟表创建成功而回填未完成，再模拟已有错误派生计数，均不能变成零容量基线。
         Replay("274_WebhookFanoutBudget.sql");

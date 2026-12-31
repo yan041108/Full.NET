@@ -39,4 +39,16 @@
     <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
 
+  <!-- SDK 11.0.100 未为项目引用的卫星程序集标注 resources，需显式交给 ILC。 -->
+  <Target Name="IncludeProjectSatelliteAssembliesForNativeAot"
+          AfterTargets="_ComputeIlcCompileInputs"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <IlcSatelliteAssembly Include="@(ResolvedFileToPublish)"
+                            Condition="'%(ResolvedFileToPublish.AssetType)' != 'resources'
+                              And '%(ResolvedFileToPublish.Extension)' == '.dll'
+                              And $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').EndsWith('.resources'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>
