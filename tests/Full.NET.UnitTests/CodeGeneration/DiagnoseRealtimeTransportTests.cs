@@ -190,6 +190,7 @@ public sealed class DiagnoseRealtimeTransportTests
     private static JsonObject Settings() => new()
     {
         ["Database"] = new JsonObject { ["Provider"] = "SqlServer", ["MySqlGuidStorageMode"] = "Binary16", ["ConnectionString"] = "Server=example.invalid;Password=realtime-probe" },
+        ["Cache"] = new JsonObject { ["RedisConnectionString"] = "cache.example.invalid:6380,ssl=true" },
         ["Realtime"] = new JsonObject { ["Enabled"] = true, ["HubPath"] = "/hubs/notifications", ["TransportMode"] = "Default", ["SkipNegotiation"] = false, ["RequireSessionAffinity"] = true, ["AllowSharedRedisInDevelopment"] = false },
         ["FullNet"] = new JsonObject { ["Modules"] = new JsonObject { ["Preset"] = "minimal" } },
         ["Identity"] = new JsonObject { ["EnableTokenEndpoints"] = false, ["Oidc"] = new JsonObject { ["Enable"] = false } },

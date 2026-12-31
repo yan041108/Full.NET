@@ -2664,11 +2664,13 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     assigneeUserId = other.UserId,
+                    todoId,
+                    expectedTodoRevision = 1,
                     expectedRevision = 2,
                     reason = "paused",
                     idempotencyKey = $"reassign-{Guid.NewGuid():N}",
                 }), cancellationToken);
-        Assert.AreEqual(HttpStatusCode.Conflict, reassignWhilePaused.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Conflict, reassignWhilePaused.StatusCode, await reassignWhilePaused.Content.ReadAsStringAsync(cancellationToken));
 
         using var missingRecoverReason = await client.SendAsync(
             AuthorizedJson(HttpMethod.Post,

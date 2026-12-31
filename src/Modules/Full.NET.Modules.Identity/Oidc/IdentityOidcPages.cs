@@ -20,12 +20,24 @@ internal sealed class IdentityOidcPages(string locale)
             if (normalizer.IsSupported(candidate)) return new(normalizer.Normalize(candidate));
         return new(normalizer.Normalize(current.CurrentLocale));
     }
-    public static void Secure(HttpContext context)
+    public static void Secure(HttpContext context, string? validatedAuthorizationRedirectUri = null)
     {
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers.Pragma = "no-cache";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
-        context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+        var formAction = "'self'";
+        // Chromium 对表单提交后的导航也执行 form-action。授权端点只传入 OpenIddict 已验证的回调地址。
+        if (Uri.TryCreate(validatedAuthorizationRedirectUri, UriKind.Absolute, out var callback)
+            && callback.Scheme is "https" or "http"
+            && callback.HostNameType is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6
+            && callback.UserInfo.Length == 0)
+        {
+            var callbackOrigin = callback.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+            var centerOrigin = context.Request.Scheme + "://" + context.Request.Host.ToUriComponent();
+            if (!string.Equals(callbackOrigin, centerOrigin, StringComparison.OrdinalIgnoreCase))
+                formAction += " " + callbackOrigin;
+        }
+        context.Response.Headers["Content-Security-Policy"] = $"default-src 'none'; form-action {formAction}; frame-ancestors 'none'; base-uri 'none'";
     }
     public string Login(OpenIddictRequest request, AntiforgeryTokenSet token, string? message = null, bool change = false)
     {

@@ -130,7 +130,7 @@ test('Vue 执行历史页可对可取消执行提交取消（清单 33）', asyn
   expect(list.status()).toBe(200);
   const listed = (await list.json()).items.find(item => item.id === execution.id);
   expect(listed).toBeDefined();
-  const row = view.getByRole('row').filter({ hasText: definition.displayName });
+  const row = view.getByRole('row').filter({ has: page.locator(`[data-execution-id="${execution.id}"]`) });
   await expect(row).toBeVisible();
   const cancelButton = row.getByTestId('host-job-executions-cancel');
   const settledLabels = { cancelling: '取消中', cancelled: '已取消', succeeded: '成功', failed: '失败' };

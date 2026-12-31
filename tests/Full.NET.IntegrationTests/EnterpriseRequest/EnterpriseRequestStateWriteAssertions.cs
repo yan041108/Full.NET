@@ -60,11 +60,11 @@ internal static partial class EnterpriseRequestAssertions
                     "enterprise_request.test_insert_line",
                     """
                     INSERT INTO demo_enterprise_request_enterprise_request_line
-                    (Id, TenantId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount,
+                    (Id, TenantId, OrganizationUnitId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount,
                      Version, CreatedAtUtc, CreatedById, IsDeleted)
-                    VALUES (@Id, @TenantId, @RequestId, 1, 'Rollback probe', 1, 1, 1, 1, @CreatedAtUtc, @CreatedById, 0)
+                    VALUES (@Id, @TenantId, @OrganizationUnitId, @RequestId, 1, 'Rollback probe', 1, 1, 1, 1, @CreatedAtUtc, @CreatedById, 0)
                     """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),
-                    new { Id = lineId, RequestId = created.Id, CreatedAtUtc = DateTimeOffset.UtcNow, CreatedById = created.CreatedById });
+                    new { Id = lineId, created.OrganizationUnitId, RequestId = created.Id, CreatedAtUtc = DateTimeOffset.UtcNow, created.CreatedById });
             }
             finally { tenant.Clear(); }
         }

@@ -358,7 +358,7 @@ onMounted(async () => {
       <ElTable :data="executions" stripe border style="width: 100%" @row-click="openDetail">
         <ElTableColumn :label="t('hostJobExecutions.columnStatus')" width="120" align="center">
           <template #default="{ row }">
-            <ElTag :type="statusTagType(row.status)" effect="light">
+            <ElTag :type="statusTagType(row.status)" effect="light" :data-execution-id="row.id">
               {{ statusLabel(row.status) }}
             </ElTag>
           </template>

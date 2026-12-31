@@ -280,11 +280,19 @@ test('Host 管理员可退役用户且不能再次启用', async ({ page, reques
   expect(user).toBeTruthy();
   expect(user.retiredAtUtc).toBeTruthy();
 
-  await clickUserAction(page, userRow, clientKind, 'users-action-enable', '启用');
-  await confirmLayerPrimary(page, clientKind, '启用');
-  await expect(view.locator('[role="alert"]')).toContainText('identity.users.already_retired', {
-    timeout: 15_000
+  await expect(userRow.getByTestId('users-action-enable')).toHaveCount(0);
+  const more = userRow.getByTestId('art-table-action-more');
+  if (await more.isVisible()) {
+    await more.click();
+    await expect(page.locator('.art-table-action-group__overflow-panel:visible').getByTestId('users-action-enable')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
+  const enable = await request.post(`${apiBaseUrl}/api/v1/identity/users/${user.id}/enable`, {
+    headers: { Authorization: `Bearer ${currentAccessToken()}`, Origin: adminOrigin(clientKind) }
   });
+  expect(enable.status(), await enable.text()).toBe(422);
+  expect((await enable.json()).code).toBe('identity.users.already_retired');
+  await expect(userRow.getByText('已退役', { exact: true })).toBeVisible();
 });
 
 test('仅页面读权限调用相邻写 API 返回 authorization.permission_denied', async ({

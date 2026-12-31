@@ -101,6 +101,7 @@ test('Host 管理员可在生成工作台预览列同步并合并到 Schema（�
   expect(nameBefore).toBeTruthy();
   const editedSchema = {
     ...schemaBefore,
+    databaseTableName: catalogTableName,
     columns: [
       {
         ...nameBefore,

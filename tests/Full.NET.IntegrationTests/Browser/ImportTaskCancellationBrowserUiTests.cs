@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
-using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.EnterpriseRequest;
 using Microsoft.AspNetCore.Hosting;
@@ -24,7 +23,8 @@ public sealed class ImportTaskCancellationBrowserUiTests
         listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop(); var origin = $"http://localhost:{port}";
         var evidence = Environment.GetEnvironmentVariable("FULLNET_IMPORT_CANCELLATION_UI_EVIDENCE");
         var temporary = evidence ?? Directory.CreateTempSubdirectory("fullnet-import-cancel-ui-").FullName; Directory.CreateDirectory(temporary);
-        using var factory = new FullNetApiFactory(DatabaseProvider.SqlServer, await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+        var (provider, connection) = await ImportBrowserDatabase.CreateAsync();
+        using var factory = new FullNetApiFactory(provider, connection,
             new Dictionary<string, string?> { ["Identity:AllowedOrigins:0"] = origin, ["Identity:AllowedOrigins:1"] = "http://localhost",
                 ["Identity:RequireSecureCookies"] = "false", ["Tenancy:HostDomains:1"] = "127.0.0.1", ["FullNet:ImportExport:RunSynchronously"] = "false" });
         factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0)); Process? process = null; var passed = false;

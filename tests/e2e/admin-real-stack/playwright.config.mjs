@@ -17,6 +17,8 @@ const fixtureSpecs = [
   ['FULLNET_PREVIEW_CONTROLS_UI_EVIDENCE', ['document-preview-task-controls.spec.mjs', 'phase-c-64-document-office-preview-tasks.spec.mjs']],
   ['FULLNET_PRINTING_CONFIGURATION_UI_EVIDENCE', ['printing-business-template.spec.mjs', 'printing-template-configuration.spec.mjs']],
   ['FULLNET_QUERY_SCHEMES_UI_EVIDENCE', ['query-schemes.spec.mjs']],
+  ['FULLNET_IMPORT_PROFILES_UI_EVIDENCE', ['import-profiles.spec.mjs']],
+  ['FULLNET_IMPORT_CANCELLATION_UI_EVIDENCE', ['import-task-cancellation.spec.mjs']],
   ['FULLNET_REPORTING_UI_EVIDENCE', ['reporting-publication.spec.mjs', 'reporting-task-cancellation.spec.mjs', 'reporting-template-configuration.spec.mjs',
     'reporting-data-source-configuration.spec.mjs', 'reporting-published-execution.spec.mjs']],
 ];

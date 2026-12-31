@@ -465,6 +465,7 @@ onMounted(() => {
         </el-table>
 
         <el-pagination
+          class="art-table-pagination"
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
