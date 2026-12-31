@@ -13,10 +13,13 @@ test('validated application preserves diagnostic scripts and frozen workspace se
   const workspace = mkdtempSync(join(tmpdir(), 'fullnet-packaged-diagnose-'));
   try {
     const { templateRoot } = buildAppTemplate({ output: join(workspace, 'package') });
-    const frozenPath = join(templateRoot, 'framework/fullnet/package.json');
+    const frozenRoot = join(templateRoot, 'framework/fullnet');
+    const frozenPath = join(frozenRoot, 'package.json');
     const frozenBytes = readFileSync(frozenPath);
     const frozen = JSON.parse(frozenBytes);
-    const declared = JSON.parse(readFileSync(new URL('../../templates/fullnet-app/package.json', import.meta.url)));
+    const declared = JSON.parse(readFileSync(join(frozenRoot, 'templates/fullnet-app/package.json')));
+    const projected = { ...frozen, name: declared.name, private: true, scripts: declared.scripts };
+    const applicationName = 'Demo';
     const check = root => {
       const packaged = JSON.parse(readFileSync(join(root, 'package.json')));
       for (const profile of ['development', 'production']) {
@@ -24,20 +27,18 @@ test('validated application preserves diagnostic scripts and frozen workspace se
         assert.equal(typeof packaged.scripts[script], 'string', 'missing application entry: ' + script);
         assert.equal(packaged.scripts[script], declared.scripts[script]);
       }
-      for (const [name, command] of Object.entries(frozen.scripts)) {
-        if (!Object.hasOwn(declared.scripts, name)) assert.equal(packaged.scripts[name], command);
-      }
-      const { scripts: packagedScripts, ...packagedSettings } = packaged;
-      const { scripts: frozenScripts, ...frozenSettings } = frozen;
-      assert.deepEqual(packagedSettings, frozenSettings, 'workspace settings or dependency policy changed');
+      const scripts = Object.fromEntries(Object.entries(declared.scripts)
+        .map(([name, command]) => [name, command.replaceAll('FullNetAppNameToken', applicationName)]));
+      assert.deepEqual(packaged, { ...projected, scripts }, 'application commands or frozen dependency settings changed');
       for (const file of ['pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
-        assert.deepEqual(readFileSync(join(root, file)), readFileSync(join(templateRoot, 'framework/fullnet', file)));
+        assert.deepEqual(readFileSync(join(root, file)), readFileSync(join(frozenRoot, file)));
       }
     };
-    assert.deepEqual(readFileSync(join(templateRoot, 'package.json')), frozenBytes, 'package integrity requires frozen workspace bytes');
+    assert.equal(readFileSync(join(templateRoot, 'package.json'), 'utf8'),
+      JSON.stringify(projected, null, 2) + '\n', 'package integrity requires the frozen application projection');
     const appRoot = join(workspace, 'application');
     const created = spawnSync(process.execPath, [join(templateRoot, '.fullnet-tools/create-app.mjs'),
-      '--output', appRoot, '--name', 'Demo', '--owner-key', 'acme', '--database', 'sqlserver',
+      '--output', appRoot, '--name', applicationName, '--owner-key', 'acme', '--database', 'sqlserver',
       '--preset', 'minimal', '--http-port', '5198'], { encoding: 'utf8', timeout: 150_000, windowsHide: true });
     assert.equal(created.status, 0, created.stderr || created.stdout);
     check(appRoot);

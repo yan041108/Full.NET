@@ -26,7 +26,7 @@ test('报表草稿发生真实版本冲突后重新载入，独立确认发布�
   const failed = page.waitForResponse(response => /\/reporting\/definitions\/[^/]+$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
   await editor.getByTestId('reporting-config-draft-save').click(); expect((await failed).status()).toBe(409);
   await expect(editor.getByTestId('reporting-config-name')).toHaveValue(name + ' Local edit'); await expect(editor.getByTestId('reporting-config-draft-save')).toHaveCount(0);
-  await editor.getByTestId('reporting-config-draft-reload').click(); await page.locator('.el-message-box').getByRole('button', { name: '确定', exact: true }).click();
+  await editor.getByTestId('reporting-config-draft-reload').click(); await page.getByTestId('reporting-management-confirm').click();
   await expect(editor.getByTestId('reporting-config-name')).toHaveValue(name + ' Concurrent'); await editor.getByTestId('reporting-config-name').fill(name + ' Updated');
   const saved = page.waitForResponse(response => /\/reporting\/definitions\/[^/]+$/.test(new URL(response.url()).pathname) && response.request().method() === 'PUT');
   await editor.getByTestId('reporting-config-draft-save').click(); expect((await saved).status()).toBe(200); await expect(editor).not.toBeVisible(); expect(publishes).toBe(0);
@@ -43,6 +43,7 @@ test('报表草稿发生真实版本冲突后重新载入，独立确认发布�
   const published = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/publish') && response.request().method() === 'POST');
   await confirmation.getByTestId('reporting-config-publish-confirm').click(); const publication = await published; expect(publication.status(), await publication.text()).toBe(200);
   expect((await publication.json()).versionNumber).toBe(2); await expect(confirmation).not.toBeVisible(); expect(publishes).toBe(1);
-  await row.getByTestId('reporting-config-history').click();
+  await row.getByTestId('art-table-action-more').click();
+  await page.locator('.art-table-action-group__overflow-panel:visible').getByTestId('reporting-config-history').click();
   const history = page.getByRole('dialog', { name: '发布版本', exact: true }); await expect(history).toContainText('真实页面确认发布'); await expect(history).toContainText('Browser proof');
 });

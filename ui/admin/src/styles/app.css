@@ -39,7 +39,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   --el-button-text-color: #af242c;
   --el-button-hover-bg-color: #af242c;
 }
-:root:not(.dark):not([data-art-theme='dark']) main .el-input__count-inner {
+:root:not(.dark):not([data-art-theme='dark']) main :is(.el-input__count-inner, .el-textarea .el-input__count) {
   color: var(--el-text-color-secondary);
 }
 :root:not(.dark):not([data-art-theme='dark']) main .el-alert--warning.is-light :is(.el-alert__title, .el-alert__description) {

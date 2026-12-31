@@ -2690,6 +2690,16 @@
       "messaging-heavy"
     ],
     "shards": {
+      "enterprise-request-browser": {
+        "filter": "FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests",
+        "minimum": 4,
+        "timeout": "120m"
+      },
+      "dedicated-real-stack-browser": {
+        "filter": "FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests|FullyQualifiedName~PrintingTemplateConfigurationBrowserUiTests|FullyQualifiedName~ReportingPublicationBrowserUiTests|FullyQualifiedName~QuerySchemesBrowserUiTests|FullyQualifiedName~ObjectSearchBrowserUiTests|FullyQualifiedName~DocumentPreviewTaskControlsBrowserUiTests|FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests|FullyQualifiedName~Collaboration_files_real_browser_with_sql_server|FullyQualifiedName~Collaboration_files_live_revoke_browser_with_sql_server|FullyQualifiedName~Collaboration_public_node_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_operations_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_selections_real_browser_with_sql_server|FullyQualifiedName~Workflow_published_versions_real_browser_with_sql_server",
+        "minimum": 22,
+        "timeout": "120m"
+      },
       "smoke": {
         "filter": "FullyQualifiedName~SqlServer_migration_is_idempotent_and_creates_binary_outbox_schema|FullyQualifiedName~MySql_migration_is_idempotent_and_creates_binary_outbox_schema|FullyQualifiedName~Login_and_current_user_follow_secure_http_contract|FullyQualifiedName~Anonymous_current_tenant_endpoint_returns_minimal_standard_http_contract|FullyQualifiedName~SqlServer_provisioning_is_atomic_without_cache_outbox|FullyQualifiedName~MySql_provisioning_is_atomic_without_cache_outbox",
         "minimum": 8,

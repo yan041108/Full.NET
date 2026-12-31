@@ -212,10 +212,7 @@ jobs:
           FULLNET_E2E_DATABASE_PROVIDER: ${{ matrix.provider }}
           FULLNET_E2E_BUILD_ROOT: ${{ runner.temp }}/fullnet-real-stack-build
           FULLNET_E2E_LOG_ROOT: ${{ runner.temp }}/fullnet-real-stack-logs
-        run: >-
-          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
-          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests'
-          --minimum-expected-tests 4 --progress off --no-ansi
+        run: node scripts/testing/run-integration-shard.mjs enterprise-request-browser
       - name: Upload sample reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,10 +268,7 @@ jobs:
 
       - name: Verify browser scenarios with dedicated data and hosts
         if: always() && steps.browser-setup.outcome == 'success'
-        run: >-
-          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
-          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests|FullyQualifiedName~PrintingTemplateConfigurationBrowserUiTests|FullyQualifiedName~ReportingPublicationBrowserUiTests|FullyQualifiedName~QuerySchemesBrowserUiTests|FullyQualifiedName~ObjectSearchBrowserUiTests|FullyQualifiedName~DocumentPreviewTaskControlsBrowserUiTests|FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests|FullyQualifiedName~Collaboration_files_real_browser_with_sql_server|FullyQualifiedName~Collaboration_files_live_revoke_browser_with_sql_server|FullyQualifiedName~Collaboration_public_node_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_operations_real_browser_with_sql_server|FullyQualifiedName~R5_simulation_selections_real_browser_with_sql_server|FullyQualifiedName~Workflow_published_versions_real_browser_with_sql_server'
-          --minimum-expected-tests 22 --progress off --no-ansi
+        run: node scripts/testing/run-integration-shard.mjs dedicated-real-stack-browser
 
       - name: Upload real-stack reports
         if: always()
@@ -331,10 +325,7 @@ jobs:
         if: always() && steps.browser-setup.outcome == 'success'
         env:
           FULLNET_E2E_DATABASE_PROVIDER: MySql
-        run: >-
-          dotnet tests/Full.NET.IntegrationTests/bin/Release/net11.0/Full.NET.IntegrationTests.dll
-          --filter 'FullyQualifiedName~EnterpriseRequestFoundationBrowserUiTests'
-          --minimum-expected-tests 4 --progress off --no-ansi
+        run: node scripts/testing/run-integration-shard.mjs enterprise-request-browser
 
       - name: Upload real-stack MySQL reports
         if: always()
