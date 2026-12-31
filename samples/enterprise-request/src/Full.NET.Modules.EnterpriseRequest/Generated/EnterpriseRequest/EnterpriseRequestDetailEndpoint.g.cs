@@ -247,9 +247,7 @@ public static class EnterpriseRequestDetailGeneratedFeatureExtensions
         this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-#if FULLNET_AOT_COMPILE
         EnterpriseRequestDetailGeneratedMaterializer.Register();
-#endif
         services.TryAddSingleton<IClock, SystemClock>();
         services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
         services.TryAddScoped<EnterpriseRequestDetailQueryService>();

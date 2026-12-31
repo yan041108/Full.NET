@@ -276,13 +276,13 @@ public static class EnterpriseRequestSql
         "enterprise_request.list_enterprise_requests.sql_server",
         QueryCountSqlServer + "\n" + QueryListSqlServer,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement PageMySqlStatement = new(
         "enterprise_request.list_enterprise_requests.my_sql",
         QueryCountMySql + "\n" + QueryListMySql,
         SqlDataScope.TenantRequired,
-        SqlTenantBinding.CurrentTenantId);
+        SqlTenantBinding.CurrentTenantId) { UseStaticRowMaterializers = true };
 
     public static readonly SqlStatement InsertStatement = new(
         "enterprise_request.insert_enterprise_request",

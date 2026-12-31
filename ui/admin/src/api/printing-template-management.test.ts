@@ -16,8 +16,8 @@ it('草稿读取和更新使用生成协议及当前读取版本', async () => {
   expect(JSON.parse(String(call[1]?.body))).toMatchObject({ version: 7, isEnabled: false }); expect(call[2]).toBe(signal);
 });
 it('发布返回不可变版本，选版式读取绑定同一模板和指定发布号', async () => {
-  vi.mocked(http.request).mockResolvedValue(published()); const signal = new AbortController().signal;
-  expect((await publishPrintingTemplate(id, { version: 8, changeNote: 'Reviewed' }, signal)).versionNumber).toBe(2);
+  vi.mocked(http.request).mockResolvedValue({ ...published(), changeNote: 'Reviewed' }); const signal = new AbortController().signal;
+  expect(await publishPrintingTemplate(id, { version: 8, changeNote: 'Reviewed' }, signal)).toMatchObject({ versionNumber: 2, changeNote: 'Reviewed' });
   const call = vi.mocked(http.request).mock.lastCall!; expect(call[0]).toBe(`/api/v1/printing/templates/${id}/publish`); expect(JSON.parse(String(call[1]?.body))).toEqual({ version: 8, changeNote: 'Reviewed' });
   expect((await getPrintingTemplateVersion(id, 2, signal)).layoutHtml).toBe('<h1>Published</h1>'); expect(vi.mocked(http.request).mock.lastCall?.[0]).toBe(`/api/v1/printing/templates/${id}/versions/2`);
 });

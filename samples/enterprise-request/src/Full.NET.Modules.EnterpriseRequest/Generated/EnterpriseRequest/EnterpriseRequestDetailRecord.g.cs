@@ -26,10 +26,8 @@ internal sealed record EnterpriseRequestDetailRecord(
 // 物化器在模块注册时同步安装，禁止首个请求依赖反射推导 Record 构造函数。
 internal static class EnterpriseRequestDetailGeneratedMaterializer
 {
-#if FULLNET_AOT_COMPILE
     internal static void Register() =>
         Full.NET.Data.Dapper.DapperAotMaterializerRegistry.Register<EnterpriseRequestDetailRecord>(Read);
-#endif
 
     internal static EnterpriseRequestDetailRecord Read(System.Data.Common.DbDataReader reader) => new(
         reader.GetGuid(reader.GetOrdinal("Id")),

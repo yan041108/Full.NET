@@ -1075,6 +1075,7 @@ public sealed class DiagnoseCommandTests
     [DataRow("\"\"", false)]
     [DataRow("\"SqlServer\"", true)]
     [DataRow("\"mysql\"", true)]
+    [DataRow("\"Oracle\"", true)]
     [DataRow("0", true)]
     [DataRow("1", true)]
     [DataRow("null", true)]
@@ -1087,8 +1088,9 @@ public sealed class DiagnoseCommandTests
     [DataRow("{}", true)]
     public async Task Provider_diagnosis_agrees_with_runtime_binding_and_validation(string value, bool valid)
     {
+        var connection = value is "3" or "\"Oracle\"" ? "Data Source=example.invalid" : "Server=example.invalid";
         var configuration = "{\"Database\":{\"Provider\":" + value
-            + "},\"ConnectionStrings\":{\"fullnet\":\"Server=example.invalid\"}}";
+            + "},\"ConnectionStrings\":{\"fullnet\":\"" + connection + "\"}}";
         var runtimeConfiguration = new ConfigurationBuilder()
             .AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(configuration))).Build();
         var services = new ServiceCollection();
