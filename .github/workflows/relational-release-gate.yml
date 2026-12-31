@@ -240,8 +240,14 @@ jobs:
           python3 eng/deploy/ubuntu/Relational-ReleaseHandoff.py verify --archive "$archive" \
             --oci-run-id "$EXPECTED_OCI_RUN" --source-commit "$EXPECTED_SOURCE" --sha256 "$EXPECTED_SHA256"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,targetCommitish,assets > "$stage/draft.json"
-          jq -e --arg tag "$RELEASE_TAG" --arg source "$EXPECTED_SOURCE" \
-            '.isDraft and .tagName == $tag and .targetCommitish == $source' "$stage/draft.json" > /dev/null
+          jq -e --arg tag "$RELEASE_TAG" '.isDraft and .tagName == $tag' "$stage/draft.json" > /dev/null
+          # 草稿若已关联标签，GitHub 不使用 targetCommitish。以实际标签解析到的提交为准。
+          ref="refs/tags/$RELEASE_TAG"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' ls-remote --tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" > "$stage/tag.refs"
+          target="$(awk -v ref="$ref" '$2 == ref {direct=$1} $2 == ref "^{}" {peeled=$1} END {print peeled ? peeled : direct}' "$stage/tag.refs")"
+          if [[ -z "$target" ]]; then target="$(jq -r .targetCommitish "$stage/draft.json")"; fi
+          [[ "$target" == "$EXPECTED_SOURCE" ]]
           # 重试只接受字节完全相同的资产，发布草稿中的原证据不会被覆盖。
           if jq -e --arg name "$name" '.assets | any(.name == $name)' "$stage/draft.json" > /dev/null; then
             mkdir -m 0700 "$stage/existing"
