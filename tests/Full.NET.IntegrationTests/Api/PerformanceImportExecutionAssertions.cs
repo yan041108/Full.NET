@@ -306,7 +306,7 @@ internal static class PerformanceImportExecutionAssertions
         IReadOnlyDictionary<string, bool>? capabilities = null) =>
         sp.GetRequiredService<ICommandExecutor>().ExecuteAsync(ImportExportTaskSql.Insert, new ImportExportTaskRecord
         {
-            Id = id, TenantId = binding.TenantId, SchemaKey = StaticImportSchemaKeys.OrganizationTenantPositions,
+            Id = id, TenantId = binding.TenantId!.Value, SchemaKey = StaticImportSchemaKeys.OrganizationTenantPositions,
             SchemaDisplayName = "positions", WorksheetKey = "positions", SourceFileId = source, SourceFileName = "positions.xlsx",
             StatusKey = "queued", TotalRows = count, ValidRowCount = count, PreviewRowsJson = "[]", RequestedByUserId = binding.UserId,
             CreatedAtUtc = sp.GetRequiredService<IClock>().UtcNow, SourceExpiresAtUtc = sp.GetRequiredService<IClock>().UtcNow.AddDays(7), Version = 1,
