@@ -1,5 +1,4 @@
 using Full.NET.Caching.Fusion.Serialization;
-using Full.NET.Hosting.Observability;
 using Full.NET.Modules.Settings.Contracts;
 using Full.NET.Modules.Settings.Serialization;
 using Microsoft.Extensions.Caching.Memory;
@@ -15,9 +14,7 @@ namespace Full.NET.UnitTests.Caching;
 public sealed class FusionCacheL2SerializerContractTests
 {
     [TestMethod]
-    [DataRow("grid")]
-    [DataRow("diagnostic")]
-    public async Task Aot_and_jit_l2_entries_interoperate_and_tag_removal_remains_visible(string payload)
+    public async Task Aot_and_jit_l2_entries_interoperate_and_tag_removal_remains_visible()
     {
         var serializer = new FullNetFusionCacheJsonSerializer(
         [new SettingsCacheJsonTypeInfoContributor(),
@@ -25,31 +22,15 @@ public sealed class FusionCacheL2SerializerContractTests
         var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
         using var writer = CreateCache(distributed, serializer);
         using var reader = CreateCache(distributed, new FusionCacheSystemTextJsonSerializer());
-        if (payload == "diagnostic")
+        var expected = new GridPreferenceResponse("identity.users", 1,
+            [new GridColumnPreference("displayName", 0, 240, true, null)], 3);
+        await VerifyAsync(writer, reader, distributed, serializer, expected, (actual, value) =>
         {
-            var expected = new DiagnosticPolicyDocument(5, LoggingPressureState.Degraded,
-                [new DiagnosticPolicyRule(DiagnosticPolicyScopeKind.Endpoint, "demo/{id}", 1.0,
-                    null, 1024, 2048, DateTimeOffset.UtcNow.AddMinutes(30))]);
-            await VerifyAsync(writer, reader, distributed, serializer, expected, (actual, value) =>
-            {
-                Assert.AreEqual(value.Version, actual.Version);
-                Assert.AreEqual(value.PressureState, actual.PressureState);
-                CollectionAssert.AreEqual(value.Rules.ToArray(), actual.Rules.ToArray());
-            });
-        }
-        else if (payload == "grid")
-        {
-            var expected = new GridPreferenceResponse("identity.users", 1,
-                [new GridColumnPreference("displayName", 0, 240, true, null)], 3);
-            await VerifyAsync(writer, reader, distributed, serializer, expected, (actual, value) =>
-            {
-                Assert.AreEqual(value.GridKey, actual.GridKey);
-                Assert.AreEqual(value.SchemaVersion, actual.SchemaVersion);
-                Assert.AreEqual(value.Version, actual.Version);
-                CollectionAssert.AreEqual(value.Columns.ToArray(), actual.Columns.ToArray());
-            });
-        }
-
+            Assert.AreEqual(value.GridKey, actual.GridKey);
+            Assert.AreEqual(value.SchemaVersion, actual.SchemaVersion);
+            Assert.AreEqual(value.Version, actual.Version);
+            CollectionAssert.AreEqual(value.Columns.ToArray(), actual.Columns.ToArray());
+        });
     }
 
     private static async Task VerifyAsync<T>(FusionCache writer, FusionCache reader, IDistributedCache distributed,

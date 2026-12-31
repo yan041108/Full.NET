@@ -120,7 +120,6 @@ public sealed class WorkflowModule : IFullNetModule
         services.AddScoped<WorkflowRemoteFileService>();
         services.TryAddSingleton<WorkflowCollaborationFileCursors>();
         services.TryAddSingleton<WorkflowCollaborationScanCursor>();
-        services.AddScoped<WorkflowCollaborationAuthorizationFilter>();
         services.AddScoped<WorkflowCollaborationListAuthorization>();
         services.AddScoped<WorkflowRegionEpochCoordinator>();
         services.AddScoped<WorkflowRouteDecisionExecutor>();
@@ -199,7 +198,7 @@ public sealed class WorkflowModule : IFullNetModule
     /// <param name="endpoints">应用端点路由构建器。</param>
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        // 空前缀保留现有HTTP契约；全部资源入口共用实时协作守卫，目录及普通实例按原权限处理。
+        // 路由过滤器从 HTTP 请求作用域取得授权服务，后台宿主无需注册该过滤器。
         endpoints = endpoints.MapGroup("").AddEndpointFilter<WorkflowCollaborationAuthorizationFilter>();
         FormEndpoint.Map(endpoints);
         FormEndpoint.MapVersion(endpoints);

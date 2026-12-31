@@ -28,7 +28,7 @@ public sealed class ServiceDefaultsMetricsTests
     [TestMethod]
     public async Task Native_server_tracing_preserves_parent_and_emits_one_semantic_span()
     {
-        var spans = new ConcurrentQueue<Activity>();
+        var exporter = new ServerActivityExporter();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -36,7 +36,7 @@ public sealed class ServiceDefaultsMetricsTests
         builder.Configuration["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] = null;
         builder.AddFullNetServiceDefaults();
         builder.Services.ConfigureOpenTelemetryTracerProvider(traces => traces
-            .AddProcessor(new SimpleActivityExportProcessor(new ServerActivityExporter(spans))));
+            .AddProcessor(new SimpleActivityExportProcessor(exporter)));
         await using var app = builder.Build();
         app.MapGet("/telemetry-probe", () => Microsoft.AspNetCore.Http.Results.NoContent());
         await app.StartAsync();
@@ -46,8 +46,10 @@ public sealed class ServiceDefaultsMetricsTests
         request.Headers.Add("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
         using var response = await client.SendAsync(request);
         Assert.AreEqual(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        // 客户端收到响应头时，服务端的请求活动可能尚未结束。
+        await exporter.ServerSpanExported.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.IsTrue(app.Services.GetRequiredService<TracerProvider>().ForceFlush(5_000));
-        var span = spans.Single(item => item.Kind == ActivityKind.Server);
+        var span = exporter.Spans.Single();
         Assert.AreEqual("Microsoft.AspNetCore", span.Source.Name);
         Assert.AreEqual("0123456789abcdef0123456789abcdef", span.TraceId.ToString());
         Assert.AreEqual("0123456789abcdef", span.ParentSpanId.ToString());
@@ -56,11 +58,21 @@ public sealed class ServiceDefaultsMetricsTests
         Assert.IsFalse(span.TagObjects.Any(tag => tag.Value?.ToString()?.Contains("private-fixture", StringComparison.Ordinal) == true));
     }
 
-    private sealed class ServerActivityExporter(ConcurrentQueue<Activity> spans) : BaseExporter<Activity>
+    private sealed class ServerActivityExporter : BaseExporter<Activity>
     {
+        public ConcurrentQueue<Activity> Spans { get; } = new();
+        public TaskCompletionSource ServerSpanExported { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public override ExportResult Export(in Batch<Activity> batch)
         {
-            foreach (var activity in batch) spans.Enqueue(activity);
+            foreach (var activity in batch)
+            {
+                if (activity.Kind != ActivityKind.Server)
+                    continue;
+
+                Spans.Enqueue(activity);
+                ServerSpanExported.TrySetResult();
+            }
             return ExportResult.Success;
         }
     }

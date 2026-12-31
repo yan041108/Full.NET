@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Modules.Workflow;
 using Full.NET.Modules.Workflow.Execution;
+using Full.NET.Modules.Workflow.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -68,6 +69,15 @@ public sealed class WorkflowRecoveryWorkerOptionsTests
         });
         var validator = invalid.GetRequiredService<IAsyncStartupValidator>();
         await Assert.ThrowsExactlyAsync<OptionsValidationException>(() => validator.ValidateAsync());
+    }
+
+    [TestMethod]
+    public void AddBackgroundServices_excludes_http_collaboration_filter()
+    {
+        var services = new ServiceCollection();
+        new WorkflowModule().AddBackgroundServices(services, new ConfigurationBuilder().Build());
+
+        Assert.IsFalse(services.Any(descriptor => descriptor.ServiceType == typeof(WorkflowCollaborationAuthorizationFilter)));
     }
 
     private static ServiceProvider CreateProvider(IReadOnlyDictionary<string, string?> values)

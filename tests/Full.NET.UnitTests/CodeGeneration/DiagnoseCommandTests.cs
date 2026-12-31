@@ -1067,7 +1067,9 @@ public sealed class DiagnoseCommandTests
 
     [TestMethod]
     [DataRow("\"credential-probe\"", false)]
-    [DataRow("2", false)]
+    [DataRow("2", true)]
+    [DataRow("3", true)]
+    [DataRow("6", false)]
     [DataRow("-1", false)]
     [DataRow("true", false)]
     [DataRow("\"\"", false)]
