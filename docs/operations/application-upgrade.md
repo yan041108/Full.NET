@@ -212,6 +212,10 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 需要用同一个候选验证 PostgreSQL 和 Oracle 的 Production 配置时，设置 `verify_hosts=true`、`host_environment=Production`、`host_provider=PostgreSqlAndOracle`。工作流只导入一次三角色镜像，依次在隔离的空数据库中核对数据库 TLS、迁移首跑与重跑、API/Worker 就绪及正常退出。两库通过且候选回执、OCI 归档、manifest、镜像 ID 和 RootFS DiffID 一致后，`fullnet-oci-import-<run_id>` 上传 `PostgreSql.verification.json`、`Oracle.verification.json` 和 `candidate-evidence.json`。汇总的 `hostScopes` 必须包含 `Production/PostgreSql` 和 `Production/Oracle`。
 
+需要验证两库存量升级时，在同一工作流设置 `verify_relational_upgrade=true`，以 `oci_run_id` 指定正式候选。工作流只编译固定提交 `207b8f68` 的历史三角色发布件。新版直接使用原候选的镜像 ID，旧版在同一运行时上启动。回归在 Testing 配置下创建独占数据库和分角色账号，在 `384_DocumentShareCreation.sql` 的 DDL 窗口终止 Migrator，核对续跑只新增一条迁移记账、再次重跑执行零个脚本。升级前、升级后和回退期间，旧记录持续可读，三个阶段的站内信均由 Worker 处理。回归同时检查对象授权、拒绝越权操作以及应用回退后迁移记账保持一致。
+
+两库均通过后，导入产物包含 `PostgreSql.upgrade.json`、`Oracle.upgrade.json` 和 `relational-upgrade-evidence.json`。汇总绑定原候选的归档与 manifest 摘要、历史发布件摘要和两库回执 SHA-256。最小权限的验收范围为回执列出的运行模块和站内信与 Outbox 路径。
+
 [首个实际候选导入作业](https://github.com/yan041108/Full.NET/actions/runs/44905410676) 输入 oci_run_id=44904939460，三角色均通过；Artifacts 中 fullnet-oci-import-44905410676 的 verification.json 绑定原候选回执摘要、应用/打包/验收提交、镜像 ID、层 DiffID 和实际运行时读数，保留三天。其 imageImportVerified/runtimeDiscoveryVerified=true，runtimeStartupVerified/databaseMigrationVerified/deploymentVerified/nativeAotVerified/capacityVerified=false。此回执补充原 candidate.json，不改写已上传候选的历史状态；运行时发现不能作为业务启动、迁移或现场发布验收。
 
 需要进一步检查真实 Host 启动时，在同一工作流显式选择 verify_hosts=true。它创建不映射宿主端口的 Docker 内网与一次性 MySQL，使用随机本轮凭据，确认空库、实际备份并恢复到独立校验库后，仅向 Migrator 提供现有 UUID/Naming Contract 维护参数；API/Worker 不继承维护参数。随后运行原镜像入口，检查 live/startup/ready 的 Healthy 响应及正常停止。Host 保持 UID 1654、只读根、资源限额，归档目录使用独立临时挂载；凭据与容器数据随本轮清理，不修改镜像或部署配置。

@@ -36,6 +36,11 @@ on:
         required: true
         default: false
         type: boolean
+      verify_relational_upgrade:
+        description: Regress PostgreSql and Oracle upgrade, interruption, application rollback and runtime database grants
+        required: true
+        default: false
+        type: boolean
       keyring_mode:
         description: Exact independent-process key-ring scenario
         required: true
@@ -55,12 +60,13 @@ jobs:
   verification:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.host_provider == 'PostgreSqlAndOracle' && 35 || 20 }}
+    timeout-minutes: ${{ inputs.verify_relational_upgrade && 55 || inputs.host_provider == 'PostgreSqlAndOracle' && 35 || 20 }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       VERIFY_HOSTS: ${{ inputs.verify_hosts }}
       HOST_ENVIRONMENT: ${{ inputs.host_environment }}
       HOST_PROVIDER: ${{ inputs.host_provider }}
+      VERIFY_RELATIONAL_UPGRADE: ${{ inputs.verify_relational_upgrade }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the upstream OCI run
@@ -105,9 +111,31 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.oci_run_id }}
       - uses: actions/setup-dotnet@v4
-        if: inputs.verify_keyring
+        if: inputs.verify_keyring || inputs.verify_relational_upgrade
         with:
           global-json-file: global.json
+      - name: Publish fixed pre-384 rollback hosts
+        if: inputs.verify_relational_upgrade
+        run: |
+          set -euo pipefail
+          rollback_source="$(PYTHONPATH=tests/deployment python3 -c 'from oci_relational_upgrade import ROLLBACK_SOURCE; print(ROLLBACK_SOURCE)')"
+          echo "RELATIONAL_ROLLBACK_SOURCE=$rollback_source" >> "$GITHUB_ENV"
+          previous="$FULLNET_OCI_IMPORT/rollback-source"
+          mkdir -m 0700 "$previous"
+          git fetch --no-tags --depth=1 origin "$rollback_source"
+          test "$(git rev-parse FETCH_HEAD)" = "$rollback_source"
+          # 只准备历史编译所需输入，正式 OCI 的三个角色由原归档提供。
+          paths=(src contracts localization eng
+            Directory.Build.props Directory.Build.targets Directory.Packages.props global.json LICENSE)
+          git archive "$rollback_source" -- "${paths[@]}" | tar -x -C "$previous"
+          cd "$previous"
+          options=(-c Release -r linux-x64 --self-contained false -p:FullNetPublishMode=Jit
+            -p:PublishAot=false -p:UseAppHost=false -p:UseSharedCompilation=false
+            -p:SourceRevisionId="$rollback_source" -m:1 -nr:false)
+          for role in Migrator Worker Api; do
+            dotnet publish "src/Hosts/Full.NET.Host.$role/Full.NET.Host.$role.csproj" "${options[@]}" \
+              -o "$FULLNET_OCI_IMPORT/rollback/bin/Full.NET.Host.$role/release"
+          done
       - name: Verify candidate evidence safeguards
         run: python3 -O tests/deployment/candidate_evidence_test.py
       - name: Verify SQL Server fixture safeguards
@@ -237,6 +265,8 @@ jobs:
                     'roles': results, 'imageImportVerified': True, 'runtimeDiscoveryVerified': True,
                     'runtimeStartupVerified': False, 'nativeAotVerified': False, 'databaseMigrationVerified': False,
                     'deploymentVerified': False, 'capacityVerified': False}
+          if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true':
+              (root / 'candidate-import.json').write_text(json.dumps(result, sort_keys=True) + '\n')
           host_provider = os.environ['HOST_PROVIDER']
           combined = host_provider == 'PostgreSqlAndOracle'
           host_receipts = {}
@@ -287,6 +317,18 @@ jobs:
           PY
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Run PostgreSQL and Oracle candidate upgrade regression
+        if: inputs.verify_relational_upgrade
+        run: |
+          set -euo pipefail
+          docker pull postgres:17-alpine
+          docker pull gvenzl/oracle-free:23-slim-faststart
+          docker pull redis:8.6
+          args=(--old-root "$FULLNET_OCI_IMPORT/rollback/bin" --rollback-source "$RELATIONAL_ROLLBACK_SOURCE"
+            --candidate-receipt "$FULLNET_OCI_IMPORT/input/candidate.json"
+            --import-receipt "$FULLNET_OCI_IMPORT/candidate-import.json"
+            --output "$FULLNET_OCI_IMPORT/receipts")
+          python3 tests/deployment/oci_relational_upgrade.py "${args[@]}"
       - name: Clean owned engine resources
         id: cleanup
         if: always()
@@ -295,6 +337,9 @@ jobs:
           import importlib.util, json, os, pathlib, subprocess
           stage = os.environ.get('FULLNET_OCI_IMPORT')
           if stage:
+              if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true':
+                  subprocess.run(['python3', 'tests/deployment/oci_relational_upgrade.py',
+                                  '--cleanup-ci-run', os.environ['GITHUB_RUN_ID']], check=True)
               spec = importlib.util.spec_from_file_location('candidate_startup', 'tests/deployment/oci_candidate_startup.py')
               startup = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(startup)
