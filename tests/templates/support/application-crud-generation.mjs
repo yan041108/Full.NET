@@ -19,6 +19,8 @@ export const CRUD_ARTIFACTS = [
   'contracts/openapi/products.generated.openapi.json',
   'reports/products.generation.json',
   'templates/migrations/MySql/CreateProduct.sql.template',
+  'templates/migrations/Oracle/CreateProduct.sql.template',
+  'templates/migrations/PostgreSql/CreateProduct.sql.template',
   'templates/migrations/SqlServer/CreateProduct.sql.template',
   'templates/tests/ProductMigrationIntegrationTests.cs.template',
 ].map(applicationCrudArtifactPath);

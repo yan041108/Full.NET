@@ -1,8 +1,10 @@
+using Full.NET.Abstractions.Messaging;
 using Full.NET.Data.Abstractions;
 using System.Text.Json;
 
 /// <summary>仅编译到验收应用中，装饰正式执行器，在指定任务的检查点边界建立可观测屏障。</summary>
-internal sealed class ImportRecoveryCheckpointProbe(ICommandExecutor inner, string directory, string mode, Guid taskId) : ICommandExecutor
+internal sealed class ImportRecoveryCheckpointProbe(
+    ICommandExecutor inner, ICommandCommitObserver commits, string directory, string mode, Guid taskId) : ICommandExecutor
 {
     /// <summary>所有 SQL 仍交给正式 Dapper 执行器；不读写其它模块表或制造行结果。</summary>
     public async Task<int> ExecuteAsync(SqlStatement statement, object? parameters = null, CancellationToken cancellationToken = default)
@@ -24,10 +26,15 @@ internal sealed class ImportRecoveryCheckpointProbe(ICommandExecutor inner, stri
         var affected = await inner.ExecuteAsync(statement, parameters, cancellationToken);
         if (affected > 0 && mode == "checkpoint" && next == 1)
         {
-            Write(next, receiptId);
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            // 正式执行器返回时 UPDATE 仍在事务内。进程屏障必须等外层事务释放任务行后才通知测试。
+            commits.Observe(() =>
+            {
+                Write(next, receiptId);
+                cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(45));
+            });
         }
-        if (affected > 0 && (mode is "observe" or "retry") && next == 3) Write(next, receiptId);
+        if (affected > 0 && (mode is "observe" or "retry") && next == 3)
+            commits.Observe(() => Write(next, receiptId));
         return affected;
     }
 

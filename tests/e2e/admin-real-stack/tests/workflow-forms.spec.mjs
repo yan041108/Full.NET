@@ -140,7 +140,8 @@ test('管理员可在严格 CSP 下通过 VForm3 完成表单草稿回读、保�
   await expect(runtime.getByRole('textbox', { name: '挂载脚本初值' })).toHaveValue('挂载脚本实际初值');
   const time = runtime.getByRole('combobox', { name: '原样截止时间' });
   await expect(time).toHaveValue('08:30:00');
-  await time.fill('12:45:37'); await time.press('Enter'); await time.blur();
+  await time.click(); await time.press('ControlOrMeta+A'); await time.pressSequentially('12:45:37'); await time.press('Tab');
+  await expect(time).toHaveValue('12:45:37');
   await expect(title).toHaveValue('办理初值'); await title.fill('原版 Renderer 实际提交'); await title.blur();
   const sent = page.waitForRequest(value => value.method() === 'POST' && value.url().includes(`/todos/${instance.activeTodoId}/approve`));
   await todos.getByTestId('workflow-todo-approve').click();

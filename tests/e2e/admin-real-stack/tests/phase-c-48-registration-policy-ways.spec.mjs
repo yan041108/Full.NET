@@ -88,7 +88,7 @@ test('UI：注册策略与注册方式管理页（清单 48，Vue）', async ({ 
   const save = view.getByTestId('registration-policy-save');
   try {
     for (const [mode, label] of [[0, '禁用注册'], [2, '开放注册'], [1, '仅邀请注册']]) {
-      await selector.getByRole('combobox', { name: '注册模式' }).click();
+      await selector.click({ timeout: 10_000 });
       await page.getByRole('option', { name: label, exact: true }).click();
       const responsePromise = page.waitForResponse(response => response.url().includes('/registration-policy') && response.request().method() === 'PUT');
       await save.click();

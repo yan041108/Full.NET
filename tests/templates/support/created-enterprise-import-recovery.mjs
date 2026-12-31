@@ -54,6 +54,7 @@ var probeFactory = probeInner.ImplementationFactory ?? throw new InvalidOperatio
 builder.Services.Remove(probeInner);
 builder.Services.Add(new ServiceDescriptor(typeof(ICommandExecutor), provider => new ImportRecoveryCheckpointProbe(
     (ICommandExecutor)probeFactory(provider),
+    provider.GetRequiredService<ICommandCommitObserver>(),
     Environment.GetEnvironmentVariable("FULLNET_PROBE_DIRECTORY")!,
     Environment.GetEnvironmentVariable("FULLNET_PROBE_MODE")!,
     Guid.Parse(Environment.GetEnvironmentVariable("FULLNET_PROBE_TASK")!)), probeInner.Lifetime));

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildAppTemplate } from '../../../scripts/templates/build-app-template.mjs';
 import { createApp } from '../../../scripts/templates/create-app.mjs';
+import { attachEnterpriseRequestSample } from './application-enterprise-request.mjs';
 import { testRunEnvironment } from '../../../scripts/testing/test-run-context.mjs';
 import { startDatabaseContainer, startRedisContainer, buildSharedEnv, runDotnet } from './created-app-real-stack.mjs';
 import { verifyEnterpriseDataDeliveryHttp } from './application-enterprise-data-delivery.mjs';
@@ -51,6 +52,7 @@ export async function verifyCreatedEnterpriseDataDelivery(provider, { signal } =
   // 临时目录可能含 Windows 8.3 别名；统一成真实路径，避免 Vite 根目录与依赖解析路径不一致。
   const appRoot = join(realpathSync.native(mkdtempSync(join(tmpdir(),'fn-enterprise-'))),'app');
   createApp({packageRoot:templateRoot,output:appRoot,name:'EnterpriseDelivery',ownerKey:'delivery',database:provider,preset:'enterprise',httpPort:await freePort()});
+  attachEnterpriseRequestSample(appRoot, 'EnterpriseDelivery');
   const manifest = JSON.parse(readFileSync(join(appRoot,'framework-manifest.json'),'utf8'));
   assert.equal(manifest.projectedPreset,'enterprise');
   for (const name of ['364_ReportingVersionTenantGrant.sql','365_PrintingTenantGrant.sql']) {

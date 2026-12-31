@@ -389,7 +389,7 @@ onBeforeUnmount(() => viewportQuery?.removeEventListener?.('change', updateViewp
           <el-input v-model="editorForm.tenantId" :readonly="editorMode === 'edit'" data-testid="merchant-editor-tenant" />
         </el-form-item>
         <el-form-item :label="t('paymentMerchantConfigs.fieldChannelKey')" required>
-          <el-select v-model="editorForm.channelKey" :disabled="editorMode === 'edit'">
+          <el-select v-model="editorForm.channelKey" :disabled="editorMode === 'edit'" data-testid="merchant-editor-channel">
             <el-option :label="t('paymentMerchantConfigs.channelWeChatNative')" value="wechat_native" />
             <el-option :label="t('paymentMerchantConfigs.channelAlipayPage')" value="alipay_page" />
           </el-select>
