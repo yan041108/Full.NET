@@ -16,7 +16,7 @@ test('template.json exposes required symbols', () => {
   }
 
   const databaseChoices = template.symbols.database.choices.map((choice) => choice.choice);
-  assert.deepEqual(databaseChoices, ['sqlserver', 'mysql']);
+  assert.deepEqual(databaseChoices, ['sqlserver', 'mysql', 'postgresql', 'oracle']);
 
   const presetChoices = template.symbols.preset.choices.map((choice) => choice.choice);
   assert.deepEqual(presetChoices, ['minimal', 'platform', 'saas', 'enterprise']);

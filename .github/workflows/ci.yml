@@ -569,6 +569,8 @@ jobs:
           --no-restore
 
       - name: Run Integration shard
+        env:
+          FULLNET_TEST_REPOSITORY_ROOT: ${{ github.workspace }}
         run: node scripts/testing/run-integration-shard.mjs ${{ matrix.shard }}
 
       - name: Summarize Integration durations

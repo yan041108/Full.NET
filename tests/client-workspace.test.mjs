@@ -75,17 +75,21 @@ assert.equal(
   'vue-i18n 与 DCloud 公共依赖提升必须统一使用已验证的消息编译器版本'
 );
 assert.deepEqual(packageDefinition.pnpm.overrides, {
-  glob: '14.0.6',
-  'minimatch@>=7 <11.0.10': '11.0.10',
+  glob: '15.0.14',
+  'parse5@>=7 <8.1.1': '8.1.1',
+  '@isaacs/nonrecursive-glob-match@<1.1.11': '1.1.11',
+  'semver@>=6 <6.3.2': '6.3.2',
+  'semver@>=7 <7.8.6': '7.8.6',
+  'minimatch@>=7 <11.0.25': '11.0.25',
   '@intlify/message-compiler': '11.4.22',
   '@dcloudio/uni-cli-shared>@intlify/core-base': '11.4.22',
   '@dcloudio/uni-cli-shared>@intlify/shared': '11.4.22',
   '@intlify/message-resolver@9.1.9': '9.1.11',
   '@intlify/message-resolver@9.1.10': '9.1.11',
   '@jimp/jpeg>jpeg-js': '0.4.4',
-  '@dcloudio/uni-mp-weixin>ws': '8.23.0',
-  'ws@>=7 <7.5.14': '7.5.14',
-  'ws@>=8 <8.23.0': '8.23.0',
+  '@dcloudio/uni-mp-weixin>ws': '8.23.4',
+  'ws@>=7 <7.5.16': '7.5.16',
+  'ws@>=8 <8.23.4': '8.23.4',
   'terser@>=5 <5.51.3': '5.51.3',
   'protobufjs@>=7 <7.6.6': '7.6.6',
   '@dcloudio/uni-cli-shared>adm-zip': '0.6.1',
@@ -96,7 +100,7 @@ assert.deepEqual(packageDefinition.pnpm.overrides, {
   nanoid: '3.3.18',
   undici: '7.30.1',
   'brace-expansion': '2.1.7',
-  '@grpc/grpc-js': '1.14.5',
+  '@grpc/grpc-js': '1.14.6',
   braces: 'workspace:@fullnet/braces@0.1.0',
   vue: '3.5.42',
   'proxy-addr': '2.0.8',
@@ -105,22 +109,22 @@ assert.deepEqual(packageDefinition.pnpm.overrides, {
   '@dcloudio/uni-cli-shared>esbuild': '0.25.12',
   '@dcloudio/vite-plugin-uni>express': '4.22.3',
   'express@4.22.3>body-parser': '1.20.9',
-  'axios@1.20.0>follow-redirects': '1.16.2',
+  'axios@1.22.0>follow-redirects': '1.16.2',
   '@babel/core@7.25.2': '7.29.7',
   postcss: '8.5.23',
-  'postcss-selector-parser': '7.1.6',
+  'postcss-selector-parser': '7.1.8',
   qs: '6.16.1',
   'dockerode>uuid': '11.1.1',
   '@dcloudio/uni-mp-weixin>jimp': '1.6.1',
   'zod@^3': '4.6.7',
-  'vite@8.1.5': '8.1.6',
+  'vite@8.1.5': '8.1.7',
   'vitest@4.1.11': '4.1.12'
 });
 assert.deepEqual(packageDefinition.pnpm.peerDependencyRules, {
   allowedVersions: {
-    '@dcloudio/vite-plugin-uni>vite': '6.4.5',
-    'vitest>vite': '6.4.5 || 8.1.6',
-    '@vitest/mocker>vite': '6.4.5 || 8.1.6'
+    '@dcloudio/vite-plugin-uni>vite': '6.4.6',
+    'vitest>vite': '6.4.6 || 8.1.7',
+    '@vitest/mocker>vite': '6.4.6 || 8.1.7'
   }
 });
 
@@ -134,7 +138,7 @@ assert.equal(uniappDefinition.scripts['build:h5'], 'uni build -p h5');
 assert.equal(uniappDefinition.scripts['build:mp-weixin'], 'uni build -p mp-weixin');
 assert.equal(uniappDefinition.scripts['build:mp-alipay'], 'uni build -p mp-alipay');
 assert.equal(uniappDefinition.dependencies['vue-i18n'], '11.4.22');
-assert.equal(uniappDefinition.devDependencies.vite, '6.4.5');
+assert.equal(uniappDefinition.devDependencies.vite, '6.4.6');
 assert.equal(uniappDefinition.devDependencies.vitest, '4.1.11');
 // 小程序内置 CSS 插件按 sass 名称加载，与 H5 共用同版 Embedded 实现。
 assert.equal(uniappDefinition.devDependencies.sass, 'npm:sass-embedded@1.100.0');

@@ -32,7 +32,7 @@
     "@vueuse/core": "11.3.0",
     "sass-embedded": "1.100.0",
     "typescript": "5.9.3",
-    "vite": "6.4.5",
+    "vite": "6.4.6",
     "vitest": "4.1.11",
     "vue-tsc": "2.2.12",
     "sass": "npm:sass-embedded@1.100.0"

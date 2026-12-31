@@ -11,6 +11,8 @@
     <PackageReference Include="Aspire.Hosting.Redis" />
     <PackageReference Include="Aspire.Hosting.SqlServer" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <!-- 固定 Aspire YAML 传递依赖的安全修复版本，保留 NuGet 审计。 -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Full.NET.Host.Api\Full.NET.Host.Api.csproj" />
