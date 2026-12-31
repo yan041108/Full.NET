@@ -70,4 +70,4 @@ Record any early stop for error rate, P99, recovery time, DB connection/lock/IO,
 | MySql | 2k | closed_loop | | |
 | MySql | 2k | open_loop | | |
 
-Only after the required 2K + Soak scenarios actually pass for both providers may a separate task update the corresponding capacity status. Local evidence is sufficient; an unexecuted profile or a smaller smoke does not establish 2000 in-flight capacity.
+Update capacity status per provider only after its required 2K and Soak scenarios pass. Use separate evidence for SQL Server, MySQL, PostgreSQL, and Oracle. Local evidence is sufficient when it proves 2,000 simultaneous application requests in the required scenarios.

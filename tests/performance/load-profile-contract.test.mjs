@@ -90,8 +90,7 @@ test('profiles keep Capacity-not-verified and never equate VU to in-flight', asy
     assert.deepEqual(profile.executionOrderGate, ['2k', 'soak']);
     assert.ok(profile.closedLoop, `${name} missing closedLoop`);
     assert.ok(profile.openLoop, `${name} missing openLoop`);
-    assert.ok(profile.providers.includes('SqlServer'));
-    assert.ok(profile.providers.includes('MySql'));
+    assert.deepEqual(profile.providers, ['SqlServer', 'MySql', 'PostgreSql', 'Oracle']);
     for (const scenario of scenarios) {
       assert.ok(profile.scenariosRequired.includes(scenario));
     }

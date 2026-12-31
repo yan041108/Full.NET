@@ -36,6 +36,20 @@ test('cross-replica request intervals provide a lower bound without matching exp
   assert.equal(result.capacityStatus, 'Capacity-not-verified');
 });
 
+test('PostgreSQL and Oracle span evidence cannot be supplied by a different provider', async () => {
+  for (const provider of ['PostgreSql', 'Oracle']) {
+    const run = { ...manifest, provider };
+    const first = record('one', 35, 75, 1);
+    const second = record('two', 41, 81, 2);
+    await assert.rejects(checkReadSpans(run, 2, [first, second]), /database.provider/);
+    first.resourceSpans[0].resource.attributes.push(stringTag('database.provider', provider));
+    second.resourceSpans[0].resource.attributes.push(stringTag('database.provider', provider));
+    assert.equal((await checkReadSpans(run, 2, [first, second])).inFlightEvidence, 'TargetProven');
+    second.resourceSpans[0].resource.attributes.at(-1).value.stringValue = 'SqlServer';
+    await assert.rejects(checkReadSpans(run, 2, [first, second]), /database.provider/);
+  }
+});
+
 test('target duration combines exact handoffs, excludes gaps and clips the steady window', async () => {
   const run = {
     ...manifest, endUtc: '2026-12-03T00:00:00.200Z', clockUncertaintyMs: { one: 0, two: 0 },

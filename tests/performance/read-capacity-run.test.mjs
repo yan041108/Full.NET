@@ -25,6 +25,12 @@ function summary() {
   };
 }
 
+test('a calibration marker prevents reuse as formal capacity evidence', () => {
+  const candidate = summary();
+  candidate.generatorPlan.calibrationSeconds = 20;
+  assert.equal(assessGenerator(candidate, execution, spec, profile).result, 'Incomplete');
+});
+
 test('the integrated runner derives the exact steady window from the k6 scenario clock', () => {
   assert.deepEqual(assessGenerator(summary(), execution, spec, profile), {
     result: 'LoadBudgetsMet',

@@ -36,6 +36,20 @@ test('read-heavy queries the raw range vector for the exact steady window and la
   assert.throws(() => readScope({ ...manifest, endUtc: manifest.startUtc }), /end after/);
 });
 
+test('PostgreSQL and Oracle require provider-bound raw application samples', () => {
+  for (const provider of ['PostgreSql', 'Oracle']) {
+    const providerScope = readScope({ ...manifest, provider });
+    const samples = ['api-one', 'api-two'].map(instance => series(instance, [[sampleTime, '1001']], { database_provider: provider }));
+    assert.match(providerScope.query, new RegExp(`database_provider="${provider}"`));
+    assert.equal(checkReadInFlight(providerScope, 2000, matrix(...samples)).inFlightEvidence, 'TargetObserved');
+    assert.equal(checkReadInFlight(providerScope, 2000, matrix(samples[0],
+      series('api-two', [[sampleTime, '1001']]))).inFlightEvidence, 'Incomplete');
+    assert.equal(checkReadInFlight(providerScope, 2000, matrix(samples[0], series('api-two', [[sampleTime, '1001']], {
+      database_provider: provider === 'Oracle' ? 'PostgreSql' : 'Oracle',
+    }))).inFlightEvidence, 'Incomplete');
+  }
+});
+
 test('aligned application samples can show the target while a later outlier is kept separate', () => {
   const report = checkReadInFlight(scope, 2000, matrix(
     series('api-one', [[sampleTime, '1000'], [sampleTime + 1, '1784']]),

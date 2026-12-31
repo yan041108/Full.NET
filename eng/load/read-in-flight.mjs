@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { databaseProviders, requiresDatabaseProviderLabel } from './k6/lib/providers.mjs';
 
 const metricName = 'http_server_active_requests';
 const profiles = ['2k', 'soak'];
@@ -14,7 +15,7 @@ function parseUtc(value) {
 
 export function readScopeConfig(manifest) {
   const { profile, provider, model, apiInstances, urlScheme, job = 'Full.NET.Host.Api', cluster } = manifest;
-  if (!profiles.includes(profile) || !['SqlServer', 'MySql'].includes(provider) ||
+  if (!profiles.includes(profile) || !databaseProviders.includes(provider) ||
       !['closed_loop', 'open_loop'].includes(model) || !['http', 'https'].includes(urlScheme)) {
     throw new Error('Invalid read-heavy profile, provider, model or API URL scheme.');
   }
@@ -27,6 +28,7 @@ export function readScopeConfig(manifest) {
 
   const labels = { job, http_request_method: 'GET', url_scheme: urlScheme };
   if (cluster !== undefined) labels.cluster = cluster;
+  if (requiresDatabaseProviderLabel(provider)) labels.database_provider = provider;
   return { profile, provider, model, apiInstances, labels };
 }
 

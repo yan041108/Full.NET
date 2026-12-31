@@ -5,7 +5,9 @@
   "capacityStatus": "Capacity-not-verified",
   "providers": [
     "SqlServer",
-    "MySql"
+    "MySql",
+    "PostgreSql",
+    "Oracle"
   ],
   "executionOrderGate": [
     "2k",

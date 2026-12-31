@@ -73,6 +73,9 @@ export async function checkReadSpans(manifest, targetInFlight, batches) {
           if (fromSpan >= toSpan) throw new Error('A read span has an empty or reversed interval.');
           if (toSpan <= from || fromSpan >= to) continue;
           if (!scope.apiInstances.includes(instance)) throw new Error('Unexpected API instance in the read span window.');
+          if (scope.labels.database_provider && resource.get('database.provider')?.stringValue !== scope.provider) {
+            throw new Error('Missing or mismatched database.provider on the read span resource.');
+          }
           if (typeof span.traceId !== 'string' || !/^[0-9a-f]{32}$/i.test(span.traceId) || /^0+$/.test(span.traceId) ||
               typeof span.spanId !== 'string' || !/^[0-9a-f]{16}$/i.test(span.spanId) || /^0+$/.test(span.spanId)) {
             throw new Error('Invalid OTLP trace or span ID.');

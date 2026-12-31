@@ -1,7 +1,5 @@
-/**
- * Shared k6 profile loader helpers.
- * VU count is NEVER treated as actual in-flight requests.
- */
+import { databaseProviders } from './providers.mjs';
+
 export function requireEnv(name, fallback = '') {
   const value = __ENV[name] ?? fallback;
   if (!value) {
@@ -20,8 +18,8 @@ export function baseUrl() {
 
 export function databaseProvider() {
   const provider = requireEnv('FULLNET_DB_PROVIDER', 'SqlServer');
-  if (provider !== 'SqlServer' && provider !== 'MySql') {
-    throw new Error('FULLNET_DB_PROVIDER must be SqlServer or MySql');
+  if (!databaseProviders.includes(provider)) {
+    throw new Error(`FULLNET_DB_PROVIDER must be one of ${databaseProviders.join(', ')}`);
   }
   return provider;
 }

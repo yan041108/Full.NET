@@ -8,6 +8,7 @@ const source = readFileSync(new URL('../../eng/load/k6/scenarios/read-heavy.js',
   .replace('export default function', 'function run')
   .replaceAll('export const ', 'const ').replaceAll('export function ', 'function ');
 const profile = readFileSync(new URL('../../eng/load/profiles/2k.json', import.meta.url), 'utf8');
+const soakProfile = readFileSync(new URL('../../eng/load/profiles/soak.json', import.meta.url), 'utf8');
 const identityPayload = { id: 'd402cacb-22c4-465e-8ba0-34e9550ce651', permissions: [] };
 
 function scenario({
@@ -33,7 +34,8 @@ function scenario({
       __ENV: env,
       SharedArray: function (_, create) { return create(); },
       open: (pathname) => {
-        if (pathname.startsWith('../../profiles/')) return profile;
+        if (pathname === '../../profiles/2k.json') return profile;
+        if (pathname === '../../profiles/soak.json') return soakProfile;
         if (accountFiles.has(pathname)) return accountFiles.get(pathname);
         throw new Error(`Fixture file not found: ${pathname}`);
       },
@@ -249,4 +251,19 @@ test('the local account file shares account validation and leaves credentials ou
   assert.throws(() => scenario({
     token: '', overrides: { ...overrides, FULLNET_READ_ACCOUNTS_JSON: JSON.stringify([account]) },
   }), /Supply either/);
+});
+
+test('short calibration preserves the load budget and cannot use target or soak mode', () => {
+  const field = 'FULLNET_READ_CALIBRATION_SECONDS';
+  const sample = scenario({ overrides: { [field]: '20' } });
+  sample.setup();
+  assert.equal(sample.options.scenarios.open_loop.duration, '20s');
+  assert.deepEqual([...sample.options.thresholds.http_req_duration], ['p(50)<200', 'p(95)<500', 'p(99)<1000']);
+  const result = JSON.parse(sample.handleSummary({ metrics: {} }).stdout);
+  assert.equal(result.generatorPlan.calibrationSeconds, 20);
+  assert.equal(result.generatorPlan.requireTarget, false);
+  assert.throws(() => scenario({ overrides: { [field]: '20', FULLNET_READ_REQUIRE_TARGET: '1' } }), /Read calibration/);
+  assert.throws(() => scenario({ overrides: { [field]: '20', FULLNET_LOAD_PROFILE: 'soak' } }), /Read calibration/);
+  assert.throws(() => scenario({ overrides: { [field]: '20', FULLNET_READ_OPEN_RAMP_SECONDS: '5' } }), /Read calibration/);
+  assert.throws(() => scenario({ overrides: { [field]: '121' } }), /Read calibration/);
 });

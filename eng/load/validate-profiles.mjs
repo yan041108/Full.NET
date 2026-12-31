@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { databaseProviders } from './k6/lib/providers.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const profilesDir = path.join(root, 'profiles');
@@ -29,8 +30,9 @@ for (const file of required) {
   if (!profile.closedLoop || !profile.openLoop) {
     errors.push(`${file}: both closed_loop and open_loop models are required`);
   }
-  if (!profile.providers?.includes('SqlServer') || !profile.providers?.includes('MySql')) {
-    errors.push(`${file}: SqlServer and MySql must both be listed for separate certification`);
+  if (!Array.isArray(profile.providers) || profile.providers.length !== databaseProviders.length ||
+      !databaseProviders.every(provider => profile.providers.includes(provider))) {
+    errors.push(`${file}: list every supported database exactly once for separate certification`);
   }
   if (profile.name === '2k' && profile.targetInFlight !== 2000) {
     errors.push('2k.json: targetInFlight must be 2000');
