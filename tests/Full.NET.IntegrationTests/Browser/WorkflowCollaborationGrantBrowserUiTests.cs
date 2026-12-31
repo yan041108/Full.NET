@@ -5,7 +5,6 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
-using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -85,14 +84,11 @@ public sealed class WorkflowCollaborationGrantBrowserUiTests
         var tenants = await owner.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available");
         var tenant = tenants!.Single(value => value.Identifier == "acme");
         owner.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(owner, administrator, tenant.Id));
-        using var invited = await owner.PostAsJsonAsync("/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-        Assert.AreEqual(HttpStatusCode.OK, invited.StatusCode, await invited.Content.ReadAsStringAsync());
-        var invitation = await invited.Content.ReadFromJsonAsync<JsonElement>();
         using var member = SocketClient(factory);
+        member.DefaultRequestHeaders.Add("Origin", "http://localhost");
         member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, name));
         // 管理员切换作用域不等于活动成员；政策绑定的发起人必须真正接受租户邀请。
-        using var accepted = await member.PostAsJsonAsync($"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
-        Assert.AreEqual(HttpStatusCode.OK, accepted.StatusCode, await accepted.Content.ReadAsStringAsync());
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, member, tenant.Id, identity.UserId, email);
         return identity.UserId;
     }
 

@@ -28,6 +28,8 @@ public sealed class AccountChallengeResendRaceTests
         await factory.InitializeAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = timeout.Token;
+        var recoveryUserId = Guid.CreateVersion7();
+        const string recoverySecurityStamp = "trusted-test-stamp";
         foreach (var purpose in Enum.GetValues<IdentityAccountChallengePurpose>())
         {
             var email = $"resend-{Guid.NewGuid():N}@example.test";
@@ -38,14 +40,14 @@ public sealed class AccountChallengeResendRaceTests
             second.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
             var oldService = first.ServiceProvider.GetRequiredService<AccountChallengeService>();
             var service = second.ServiceProvider.GetRequiredService<AccountChallengeService>();
-            var oldRequest = oldService.CreateAndDeliverAsync(purpose, email, token);
+            var oldRequest = oldService.CreateAndDeliverAsync(purpose, email, token, recoveryUserId, recoverySecurityStamp);
             IdentityChallengeDeliveryIntent oldIntent;
             IdentityChallengeDeliveryIntent currentIntent;
             AccountChallengeRecord oldBefore;
             try
             {
                 oldIntent = await delivery.FirstSent.Task.WaitAsync(token);
-                var resent = await service.CreateAndDeliverAsync(purpose, email, token);
+                var resent = await service.CreateAndDeliverAsync(purpose, email, token, recoveryUserId, recoverySecurityStamp);
                 Assert.IsTrue(resent.IsSuccess, resent.Error?.Code);
                 currentIntent = delivery.Latest!;
                 Assert.AreNotEqual(oldIntent.ChallengeId, currentIntent.ChallengeId);
@@ -64,13 +66,17 @@ public sealed class AccountChallengeResendRaceTests
             Assert.AreEqual(1, current.Version);
             Assert.AreEqual(oldBefore.Version, (await ReadAsync(second.ServiceProvider, oldIntent.ChallengeId, token)).Version,
                 "已经作废的旧挑战不能再次递增版本。");
-            Assert.IsFalse((await service.ConsumeAsync(oldIntent.ChallengeId, purpose, email, oldIntent.Credential, token)).IsSuccess);
-            Assert.IsTrue((await service.ConsumeAsync(currentIntent.ChallengeId, purpose, email, currentIntent.Credential, token)).IsSuccess);
-            Assert.IsFalse((await service.ConsumeAsync(currentIntent.ChallengeId, purpose, email, currentIntent.Credential, token)).IsSuccess);
+            Assert.IsFalse((await service.ConsumeAsync(oldIntent.ChallengeId, purpose, email, oldIntent.Credential,
+                token, recoveryUserId, recoverySecurityStamp)).IsSuccess);
+            Assert.IsTrue((await service.ConsumeAsync(currentIntent.ChallengeId, purpose, email, currentIntent.Credential,
+                token, recoveryUserId, recoverySecurityStamp)).IsSuccess);
+            Assert.IsFalse((await service.ConsumeAsync(currentIntent.ChallengeId, purpose, email, currentIntent.Credential,
+                token, recoveryUserId, recoverySecurityStamp)).IsSuccess);
 
             // 没有后续重发时，失败投递仍必须撤销本次挑战。
             delivery.Reset();
-            var standalone = service.CreateAndDeliverAsync(purpose, $"failed-{Guid.NewGuid():N}@example.test", token);
+            var standalone = service.CreateAndDeliverAsync(purpose, $"failed-{Guid.NewGuid():N}@example.test",
+                token, recoveryUserId, recoverySecurityStamp);
             var standaloneIntent = await delivery.FirstSent.Task.WaitAsync(token);
             delivery.ReleaseFailure();
             Assert.IsFalse((await standalone).IsSuccess);

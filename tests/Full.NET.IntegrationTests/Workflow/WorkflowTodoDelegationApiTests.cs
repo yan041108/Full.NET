@@ -156,8 +156,7 @@ public sealed class WorkflowTodoDelegationApiTests
                 await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, name); var client = factory.CreateClientForHost("localhost"); clients.Add(client);
                 client.DefaultRequestHeaders.Add("Origin", "http://localhost"); var token = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, name, FullNetApiFactory.TestPassword);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", token);
-                var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenant.Id, identity.UserId, email);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, token, tenant.Id)); people.Add(identity);
             }
             var form = await FormAsync(owner); var version = await PublishAsync(owner, form, people.Take(2).Select(person => person.UserId).ToArray(), "group", sign: true);

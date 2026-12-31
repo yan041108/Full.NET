@@ -123,7 +123,9 @@ public sealed class QuerySchemesApiTests
             var email = username + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, username);
             var invitation = await SendAsync(administrator, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
             var client = factory.CreateClientForHost("localhost"); var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, username); client.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
-            await SendAsync(client, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+            // 资料邮箱只用于匹配，未绑定用户的邀请还须出示创建时签发的令牌。
+            await SendAsync(client, HttpMethod.Post, "/api/v1/identity/tenant-invitations/accept",
+                new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!), HttpStatusCode.OK);
             client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, hostToken, tenant.Id)); return (client, identity.UserId);
         }
         async Task<HttpStatusCode> CreateAsync(string name)

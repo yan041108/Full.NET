@@ -93,8 +93,7 @@ public sealed class WorkflowFlowAdministratorsApiTests
         await factory.EnsureHostUserProfileEmailAsync(administrator.UserId, email, "Flow administrator");
         using var actor = factory.CreateClientForHost("localhost"); actor.DefaultRequestHeaders.Add("Origin", "http://localhost");
         var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(actor, administrator.Username, FullNetApiFactory.TestPassword); actor.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
-        var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-        await PostAsync(actor, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, actor, tenant.Id, administrator.UserId, email);
         actor.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(actor, hostToken, tenant.Id));
         var form = await FormAsync(owner); var definition = await DefinitionAsync(owner, [Node("start", "start", new { nextNodeKeys = new[] { "claim" }, administratorUserIds = new[] { administrator.UserId } }), Claim(), Node("end", "end", new { })]);
         var version = await PublishAsync(owner, definition.GetProperty("id").GetGuid(), form); var started = await PostAsync(owner, "/api/v1/workflow/instances", Start(version, "tenant-admin"), HttpStatusCode.Created);

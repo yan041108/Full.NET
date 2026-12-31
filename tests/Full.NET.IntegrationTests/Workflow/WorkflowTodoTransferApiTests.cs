@@ -64,7 +64,9 @@ public sealed class WorkflowTodoTransferApiTests
                 var started = await StartAsync("-normal"); var instance = started.GetProperty("id").GetGuid();
                 var original = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@instance AND AssigneeUserId=@actor", new { instance, actor = people[0].UserId });
                 var slot = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_approval_slot WHERE TodoId=@original", new { original });
-                var frozen = await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance });
+                const string snapshotSql = "SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance AND NodeKey='review'";
+                var frozen = await db.QuerySingleAsync<string>(snapshotSql, new { instance });
+                Assert.IsNotNull(frozen);
                 using (var candidates = await clients[0].GetAsync($"/api/v1/workflow/todos/{original:D}/transfer-candidates")) Assert.AreEqual(HttpStatusCode.OK, candidates.StatusCode);
                 using (var definitions = await clients[0].GetAsync("/api/v1/workflow/definitions")) Assert.AreEqual(HttpStatusCode.Forbidden, definitions.StatusCode);
                 await PostAsync(deniedClient, $"/api/v1/workflow/todos/{original:D}/transfer", Transfer(people[2].UserId, "no-permission"), HttpStatusCode.Forbidden);
@@ -109,7 +111,7 @@ public sealed class WorkflowTodoTransferApiTests
                 }
                 Assert.AreEqual("completed", completed.GetProperty("statusKey").GetString());
                 Assert.AreEqual(2, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_approval_slot WHERE InstanceId=@instance AND DecisionKey='approve'", new { instance }));
-                Assert.AreEqual(frozen, await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance }));
+                Assert.AreEqual(frozen, await db.QuerySingleAsync<string>(snapshotSql, new { instance }));
                 var replay = await PostAsync(clients[0], $"/api/v1/workflow/todos/{original:D}/transfer", Transfer(people[2].UserId, "handoff"));
                 Assert.AreEqual(duplicate[0].GetRawText(), replay.GetRawText());
                 await VerifyCompetingKeysAsync(clients, people, db, await StartAsync("-race"));
@@ -156,10 +158,7 @@ public sealed class WorkflowTodoTransferApiTests
                 client.DefaultRequestHeaders.Add("Origin", "http://localhost");
                 var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, username, FullNetApiFactory.TestPassword);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
-                var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations",
-                    new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                var invitationId = invitation.GetProperty("invitation").GetProperty("id").GetGuid();
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitationId:D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenant.Id, identity.UserId, email);
                 var token = await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, hostToken, tenant.Id);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", token);
                 users.Add(identity);

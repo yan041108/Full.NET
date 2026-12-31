@@ -12,6 +12,7 @@ using Full.NET.IntegrationTests.Notifications;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Features.AccountChallenges;
 using Full.NET.Modules.Identity.Features.ManageRegistrationPolicy;
+using Full.NET.Modules.Identity.Persistence;
 using Full.NET.Modules.Notifications.Providers.Smtp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -137,7 +138,17 @@ public sealed class AccountChallengeSmtpPipelineTests
         {
             await using var scope = factory.Services.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
-            return (await scope.ServiceProvider.GetRequiredService<AccountChallengeService>().ConsumeAsync(id, purpose, email, code)).IsSuccess;
+            IdentityUserRecord? recoveryUser = null;
+            if (purpose == IdentityAccountChallengePurpose.PasswordRecovery)
+            {
+                // 使用同一权威账号的安全戳验证 SMTP 提供的恢复凭据。
+                recoveryUser = await scope.ServiceProvider.GetRequiredService<IQueryExecutor>()
+                    .QuerySingleOrDefaultAsync<IdentityUserRecord>(IdentitySql.FindHostUserById,
+                        IdentitySqlParameters.Create(("UserId", recovery.UserId)));
+                Assert.IsNotNull(recoveryUser);
+            }
+            return (await scope.ServiceProvider.GetRequiredService<AccountChallengeService>().ConsumeAsync(id, purpose, email, code,
+                recoveryUserId: recoveryUser?.Id, recoverySecurityStamp: recoveryUser?.SecurityStamp)).IsSuccess;
         }
     }
 

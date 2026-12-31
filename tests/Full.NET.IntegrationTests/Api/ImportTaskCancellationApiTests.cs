@@ -4,7 +4,6 @@ using System.Text.Json;
 using Dapper;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
-using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.ImportExport.Contracts;
 using Full.NET.Modules.ImportExport.ImportTasks;
 using Full.NET.Modules.Organization.Contracts;
@@ -121,9 +120,8 @@ public sealed class ImportTaskCancellationApiTests
         {
             var name = "cancel." + suffix + "." + Guid.CreateVersion7().ToString("N"); var identity = await factory.CreateHostIdentityAsync(name, permissions, password: FullNetApiFactory.TestPassword);
             var email = name + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, name);
-            var invitation = await SendAsync(admin, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
             var member = factory.CreateClientForHost("localhost"); var token = await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, name); member.DefaultRequestHeaders.Authorization = new("Bearer", token);
-            await SendAsync(member, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+            await IntegrationTestTenantContextHelper.InviteMemberAsync(admin, member, tenant.Id, identity.UserId, email);
             member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(member, token, tenant.Id)); return (member, identity.UserId);
         }
         async Task<JsonElement> CreateAsync(string suffix, HttpStatusCode expected = HttpStatusCode.Created)

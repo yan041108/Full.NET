@@ -118,7 +118,9 @@ public sealed class WorkflowExecutionEpochApiTests
             INSERT INTO fn_workflow_execution_epoch (Id,InstanceId,TenantScopeKey,ParentEpochId,CauseStepId,RegionKey,IterationNumber,Depth,StatusKey,Revision,CreatedAtUtc,ClosedAtUtc)
             VALUES (@closedEpoch,@root,@scopeKey,@root,@after,'closed-probe',2,1,'closed',1,@now,@now)
             """, new { closedEpoch, root, scopeKey, after, now = DateTimeOffset.UtcNow });
-        async Task Schedule(Guid selectedEpoch)
+        var closedSource = await SeedEpochEntryStepAsync(db, root, closedEpoch);
+        var activeSource = await SeedEpochEntryStepAsync(db, root, epoch);
+        async Task Schedule(Guid selectedEpoch, Guid sourceStep)
         {
             await using var scope = factory.Services.CreateAsyncScope();
             var writer = scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>();
@@ -131,15 +133,17 @@ public sealed class WorkflowExecutionEpochApiTests
                     var submission = (await query.QuerySingleOrDefaultAsync<WorkflowFormSubmissionRecord>(WorkflowSql.FindFormSubmissionByInstance, WorkflowSqlParameters.Create(("InstanceId", root), ("TenantScopeKey", scopeKey)), token))!;
                     var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(submission.SubmissionJson)!;
                     var sequence = await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence, WorkflowSqlParameters.Create(("InstanceId", root)), token);
-                    await scope.ServiceProvider.GetRequiredService<WorkflowActivityScheduler>().EnqueueAsync(instance, selectedEpoch, "child", values, submission.Revision, sequence, null, null, DateTimeOffset.UtcNow, token);
+                    await scope.ServiceProvider.GetRequiredService<WorkflowActivityScheduler>()
+                        .EnqueueAsync(instance, selectedEpoch, "child", values, submission.Revision, sequence,
+                            null, null, DateTimeOffset.UtcNow, token, sourceStepId: sourceStep);
                     return true;
                 }, default);
             } finally { writer.Clear(); }
         }
-        var closed = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Schedule(closedEpoch));
+        var closed = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Schedule(closedEpoch, closedSource));
         Assert.AreEqual("workflow.execution_epoch.missing", closed.Message);
         Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_activity_work WHERE InstanceId=@root AND ExecutionEpochId=@closedEpoch", new { root, closedEpoch }));
-        await Schedule(epoch);
+        await Schedule(epoch, activeSource);
         await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@root AND ChildInstanceId IS NOT NULL", new { root }) == 2, "新代次错误复用了旧同名调用");
         var call = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_subprocess_call WHERE InstanceId=@root AND ExecutionEpochId=@epoch", new { root, epoch });
         var secondChild = await db.ExecuteScalarAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE CallId=@call", new { call }); Assert.AreNotEqual(firstChild, secondChild);
@@ -155,6 +159,21 @@ public sealed class WorkflowExecutionEpochApiTests
         Assert.AreEqual("completed", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@root", new { root }));
         Assert.AreEqual(3, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_execution_epoch WHERE InstanceId=@root AND StatusKey='closed'", new { root }));
         await VerifyForkScopeAsync(factory, db, client, tenantId, form);
+    }
+
+    private static async Task<Guid> SeedEpochEntryStepAsync(DbConnection db, Guid instance, Guid epoch)
+    {
+        // 注入可信区域入口时同时建立同代次的来源步骤，隔离随后要验证的运行代次门禁。
+        var id = Guid.CreateVersion7();
+        var affected = await db.ExecuteAsync("""
+            INSERT INTO fn_workflow_step (Id,InstanceId,ExecutionEpochId,NodeKey,NodeTypeKey,StatusKey,AssignedUserId,
+                DueAtUtc,AttemptCount,Revision,ExecutionSequence,StartedAtUtc,CompletedAtUtc,ParallelJoinId,ParallelBranchKey)
+            SELECT @id,@instance,@epoch,'epoch.entry','start','completed',NULL,NULL,0,1,
+                COALESCE(MAX(ExecutionSequence),0)+1,@now,@now,NULL,NULL
+            FROM fn_workflow_step WHERE InstanceId=@instance
+            """, new { id, instance, epoch, now = DateTimeOffset.UtcNow });
+        Assert.AreEqual(1, affected);
+        return id;
     }
 
     private static async Task VerifyForkScopeAsync(FullNetApiFactory factory, DbConnection db, HttpClient client, Guid? tenantId, Guid form)
@@ -188,6 +207,7 @@ public sealed class WorkflowExecutionEpochApiTests
         await db.ExecuteAsync("UPDATE fn_workflow_step SET StatusKey='cancelled',CompletedAtUtc=@now,Revision=Revision+1 WHERE InstanceId=@root AND StatusKey='active'",new { root,now=DateTimeOffset.UtcNow });
         await db.ExecuteAsync("INSERT INTO fn_workflow_execution_epoch (Id,InstanceId,TenantScopeKey,ParentEpochId,CauseStepId,RegionKey,IterationNumber,Depth,StatusKey,Revision,CreatedAtUtc,ClosedAtUtc) VALUES (@epoch,@root,@scopeKey,@root,@cause,'fork',1,1,'active',1,@now,NULL)",new { epoch,root,scopeKey,cause,now=DateTimeOffset.UtcNow });
         await db.ExecuteAsync("INSERT INTO fn_workflow_region_frame (ExecutionEpochId,InstanceId,TenantScopeKey,DefinitionVersionId,EntryNodeKey,ExitNodeKey,ParentForkActivationId,ParentBranchKey,CreatedAtUtc) VALUES (@epoch,@root,@scopeKey,@version,'fork','after',NULL,NULL,@now)",new { epoch,root,scopeKey,version,now=DateTimeOffset.UtcNow });
+        var sourceStep = await SeedEpochEntryStepAsync(db, root, epoch);
         await using(var scope=factory.Services.CreateAsyncScope())
         {
             var writer=scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>();
@@ -199,7 +219,9 @@ public sealed class WorkflowExecutionEpochApiTests
                     var instance=(await query.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById,WorkflowSqlParameters.Create(("Id",root),("TenantScopeKey",scopeKey)),token))!;
                     var submission=(await query.QuerySingleOrDefaultAsync<WorkflowFormSubmissionRecord>(WorkflowSql.FindFormSubmissionByInstance,WorkflowSqlParameters.Create(("InstanceId",root),("TenantScopeKey",scopeKey)),token))!;
                     var sequence=await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence,WorkflowSqlParameters.Create(("InstanceId",root)),token);
-                    await scope.ServiceProvider.GetRequiredService<WorkflowActivityScheduler>().EnqueueAsync(instance,epoch,"fork",JsonSerializer.Deserialize<Dictionary<string,JsonElement>>(submission.SubmissionJson)!,submission.Revision,sequence,null,null,DateTimeOffset.UtcNow,token);
+                    await scope.ServiceProvider.GetRequiredService<WorkflowActivityScheduler>()
+                        .EnqueueAsync(instance, epoch, "fork", JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(submission.SubmissionJson)!,
+                            submission.Revision, sequence, null, null, DateTimeOffset.UtcNow, token, sourceStepId: sourceStep);
                     return true;
                 },default);
             } finally { writer.Clear(); }

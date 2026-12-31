@@ -46,8 +46,7 @@ public sealed partial class WorkflowHumanReturnApiTests
         owner.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(owner, token, tenant.Id));
         using var partnerClient = factory.CreateClientForHost("localhost"); partnerClient.DefaultRequestHeaders.Add("Origin", "http://localhost");
         partnerClient.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(partnerClient, partnerName, FullNetApiFactory.TestPassword));
-        var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(partnerEmail, TenantMemberRoles.Member));
-        await PostAsync(partnerClient, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, partnerClient, tenant.Id, partner.UserId, partnerEmail);
         var actor = (await owner.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("id").GetGuid(); var tenantForm = await ParallelFormAsync(owner);
         await ParallelCaseAsync(factory, db, owner, actor, tenantForm, false);
         await ParallelCaseAsync(factory, db, owner, actor, tenantForm, true);

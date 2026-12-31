@@ -152,8 +152,7 @@ public sealed class WorkflowMultiCountersignApiTests
                 var member = await factory.CreateHostIdentityAsync(username, [WorkflowPermissions.TodosRead, WorkflowPermissions.TodosApprove, "tenancy.tenants.switch"], password: FullNetApiFactory.TestPassword);
                 await factory.EnsureHostUserProfileEmailAsync(member.UserId, email, username); var client = factory.CreateClientForHost("localhost"); clients.Add(client); users.Add(member.UserId); client.DefaultRequestHeaders.Add("Origin", "http://localhost");
                 token = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, username, FullNetApiFactory.TestPassword); client.DefaultRequestHeaders.Authorization = new("Bearer", token);
-                var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenant.Id, member.UserId, email);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, token, tenant.Id));
             }
             await BeforeAsync(db, owner, await FormAsync(owner), [owner, clients[0], owner, clients[1]], [ownerId, users[0], ownerId, users[1]], "group", host, foreignRecipient);

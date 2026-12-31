@@ -78,7 +78,9 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
         using var member = factory.CreateClientForHost("localhost"); member.DefaultRequestHeaders.Add("Origin", "http://localhost");
         var memberToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, name); member.DefaultRequestHeaders.Authorization = new("Bearer", memberToken);
-        await PostAsync(member, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+        // 测试账号只设置了资料邮箱，接受未绑定的邀请时需要服务端签发的令牌。
+        await PostAsync(member, "/api/v1/identity/tenant-invitations/accept",
+            new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
         member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(member, memberToken, tenant.Id));
         if (withFiles && !withWorker) await DeniedUploadPermissionAsync(factory);
         await using DbConnection db = provider == DatabaseProvider.SqlServer ? new SqlConnection(connection) : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection));

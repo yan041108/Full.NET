@@ -55,7 +55,9 @@ public sealed class WorkflowTaskActivityApiTests
                 Assert.AreEqual(0, initial.GetProperty("requiredApprovalCount").GetInt32());
                 using (var approve = await clients[0].PostAsJsonAsync($"/api/v1/workflow/todos/{first:D}/approve", Vote(initial, "forbidden-approve", null))) Assert.AreEqual(HttpStatusCode.Forbidden, approve.StatusCode);
                 await PostAsync(clients[1], $"/api/v1/workflow/todos/{first:D}/complete", Vote(initial, "foreign", null), HttpStatusCode.Forbidden);
-                var snapshot = await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance });
+                const string snapshotSql = "SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance AND NodeKey='task'";
+                var snapshot = await db.QuerySingleAsync<string>(snapshotSql, new { instance });
+                Assert.IsNotNull(snapshot);
                 var firstRequest = Vote(initial, "first", "after-first");
                 var duplicate = await Task.WhenAll(PostAsync(clients[0], $"/api/v1/workflow/todos/{first:D}/complete", firstRequest),
                     PostAsync(clients[0], $"/api/v1/workflow/todos/{first:D}/complete", firstRequest));
@@ -103,7 +105,7 @@ public sealed class WorkflowTaskActivityApiTests
                 Assert.AreEqual("completed", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@instance", new { instance }));
                 Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_task_member WHERE InstanceId=@instance AND StatusKey='pending'", new { instance }));
                 Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_approval_slot WHERE InstanceId=@instance", new { instance }));
-                Assert.AreEqual(snapshot, await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance }));
+                Assert.AreEqual(snapshot, await db.QuerySingleAsync<string>(snapshotSql, new { instance }));
                 var history = await RuntimeAsync(clients[0], first);
                 Assert.AreEqual("after-first", history.GetProperty("submission").GetProperty("title").GetString());
                 using (var input = JsonDocument.Parse((await db.ExecuteScalarAsync<string>("SELECT InputJson FROM fn_workflow_todo_view WHERE Id=@first", new { first }))!))
@@ -157,8 +159,7 @@ public sealed class WorkflowTaskActivityApiTests
                 await factory.EnsureHostUserProfileEmailAsync(user.UserId, email, name); members.Add(user);
                 var client = factory.CreateClientForHost("localhost"); clients.Add(client); client.DefaultRequestHeaders.Add("Origin", "http://localhost");
                 var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, name, FullNetApiFactory.TestPassword); client.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
-                var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenant.Id, user.UserId, email);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, hostToken, tenant.Id));
             }
             var form = await CreateFormAsync(owner); var version = await PublishAsync(owner, form,

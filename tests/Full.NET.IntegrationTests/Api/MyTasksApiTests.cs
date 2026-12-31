@@ -5,7 +5,6 @@ using System.Text.Json;
 using Dapper;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Migrations;
-using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.ImportExport.Persistence;
 using Full.NET.Modules.Reporting.Persistence;
 using Full.NET.Modules.Tenancy.Contracts;
@@ -54,9 +53,8 @@ public sealed class MyTasksApiTests
         // Host 模式必须显式拒绝本人租户查询，不回退全局数据。
         foreach (var path in Paths) await SendAsync(host, HttpMethod.Get, path + "/mine", null, HttpStatusCode.Forbidden);
         host.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(host, token, tenant.Id));
-        var invitation = await SendAsync(host, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
         var memberToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, userName); member.DefaultRequestHeaders.Authorization = new("Bearer", memberToken);
-        await SendAsync(member, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(host, member, tenant.Id, user.UserId, email);
         member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(member, memberToken, tenant.Id));
         await using var database = Open(provider, connectionString); await database.OpenAsync();
         await MyTasksQueryEvidence.SeedAsync(database, provider, tenant.Id, otherTenantId, user.UserId);

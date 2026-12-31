@@ -146,7 +146,8 @@ public sealed class ImportProfilesApiTests
         var nextInvitation = await SendAsync(admin, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(owner.Email, TenantMemberRoles.Member), HttpStatusCode.OK);
         client.DefaultRequestHeaders.Authorization = null; var freshOwnerHost = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, owner.Username);
         client.DefaultRequestHeaders.Authorization = new("Bearer", freshOwnerHost);
-        await SendAsync(client, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{nextInvitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+        await SendAsync(client, HttpMethod.Post, "/api/v1/identity/tenant-invitations/accept",
+            new AcceptTenantInvitationRequest(nextInvitation.GetProperty("invitationToken").GetString()!), HttpStatusCode.OK);
         client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, freshOwnerHost, otherTenantId));
         Assert.AreEqual(0, (await SendAsync(client, HttpMethod.Get, Base, null, HttpStatusCode.OK)).GetArrayLength());
         await SendAsync(client, HttpMethod.Get, $"{Base}/{staleId:D}", null, HttpStatusCode.NotFound);
@@ -156,9 +157,8 @@ public sealed class ImportProfilesApiTests
         {
             var username = "profiles." + suffix + "." + Guid.CreateVersion7().ToString("N"); var identity = await factory.CreateHostIdentityAsync(username, permissions, password: FullNetApiFactory.TestPassword);
             var email = username + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(identity.UserId, email, username);
-            var invitation = await SendAsync(admin, HttpMethod.Post, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member), HttpStatusCode.OK);
             var member = factory.CreateClientForHost("localhost"); var host = await IntegrationTestAuthHelper.LoginAsHostUserAsync(member, username); member.DefaultRequestHeaders.Authorization = new("Bearer", host);
-            await SendAsync(member, HttpMethod.Post, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { }, HttpStatusCode.OK);
+            await IntegrationTestTenantContextHelper.InviteMemberAsync(admin, member, tenant.Id, identity.UserId, email);
             member.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(member, host, tenant.Id)); return (member, identity.UserId, username, email);
         }
     }

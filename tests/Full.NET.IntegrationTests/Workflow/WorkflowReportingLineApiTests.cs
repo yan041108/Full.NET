@@ -45,8 +45,7 @@ public sealed class WorkflowReportingLineApiTests
                 users.Add(user); await factory.EnsureHostUserProfileEmailAsync(user.UserId, email, name);
                 var client = factory.CreateClientForHost("localhost"); clients.Add(client); client.DefaultRequestHeaders.Add("Origin", "http://localhost");
                 var hostToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(client, name, FullNetApiFactory.TestPassword); client.DefaultRequestHeaders.Authorization = new("Bearer", hostToken);
-                var invitation = await PostAsync(owner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, client, tenant.Id, user.UserId, email);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, hostToken, tenant.Id));
             }
             string Path(Guid employee) => $"/api/v1/organization/users/{employee:D}/reporting-line";
@@ -84,7 +83,9 @@ public sealed class WorkflowReportingLineApiTests
             var version = await PostAsync(owner, $"/api/v1/workflow/definitions/{definition.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1, formVersionId = formVersion.GetProperty("id").GetGuid() });
             var started = await PostAsync(owner, "/api/v1/workflow/instances", new { definitionVersionId = version.GetProperty("id").GetGuid(), businessType = "reporting", businessId = "claim", initialValues = new { title = "Initial" }, idempotencyKey = "reporting-start" }, HttpStatusCode.Created);
             var instance = started.GetProperty("id").GetGuid(); var pool = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_claim WHERE InstanceId=@instance", new { instance });
-            var snapshot = await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance });
+            const string snapshotSql = "SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance AND NodeKey='claim'";
+            var snapshot = await db.QuerySingleAsync<string>(snapshotSql, new { instance });
+            Assert.IsNotNull(snapshot);
             using (var parsed = JsonDocument.Parse(snapshot!)) Assert.AreEqual(current.Revision, parsed.RootElement.GetProperty("sources")[0].GetProperty("memberships")[0].GetProperty("sourceRevision").GetInt64());
             await Put(actor, users[1].UserId, current.Revision);
             await PostAsync(clients[0], $"/api/v1/workflow/claim-pools/{pool:D}/claim", new { expectedRevision = 1, idempotencyKey = "old-manager" }, HttpStatusCode.Forbidden);
@@ -94,7 +95,7 @@ public sealed class WorkflowReportingLineApiTests
             var todo = claimed.GetProperty("activeTodoId").GetGuid();
             var runtime = await clients[0].GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{todo:D}/runtime");
             await PostAsync(clients[0], $"/api/v1/workflow/todos/{todo:D}/complete", new { expectedRevision = 1, expectedFormRevision = runtime.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { }, idempotencyKey = "reporting-complete" });
-            Assert.AreEqual(snapshot, await db.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instance", new { instance }));
+            Assert.AreEqual(snapshot, await db.QuerySingleAsync<string>(snapshotSql, new { instance }));
             await db.ExecuteAsync("UPDATE fn_identity_user SET IsActive=0 WHERE Id=@id", new { id = users[0].UserId });
             await Put(actor, users[0].UserId, current.Revision + 2, HttpStatusCode.BadRequest);
             await db.ExecuteAsync("UPDATE fn_identity_user SET IsActive=1 WHERE Id=@id", new { id = users[0].UserId });

@@ -56,8 +56,7 @@ public sealed class WorkflowCollaborationGrantApiTests
         using var target=factory.CreateClientForHost("localhost"); target.DefaultRequestHeaders.Add("Origin","http://localhost");
         var targetHostToken=await IntegrationTestAuthHelper.LoginAsHostUserAsync(target,targetName,FullNetApiFactory.TestPassword);
         target.DefaultRequestHeaders.Authorization=new("Bearer",targetHostToken);
-        var invitation=await PostAsync(owner,"/api/v1/identity/tenant-members/invitations",new CreateTenantInvitationRequest(email,TenantMemberRoles.Member));
-        await PostAsync(target,$"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept",new { });
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(owner, target, tenant.Id, targetIdentity.UserId, email);
         target.DefaultRequestHeaders.Authorization=new("Bearer",await IntegrationTestTenantContextHelper.SwitchToTenantAsync(target,targetHostToken,tenant.Id));
         var targetActor=targetIdentity.UserId;
         using var foreign=factory.CreateClientForHost("localhost"); foreign.DefaultRequestHeaders.Add("Origin","http://localhost");
@@ -74,11 +73,10 @@ public sealed class WorkflowCollaborationGrantApiTests
              "tenancy.tenants.switch"],password:FullNetApiFactory.TestPassword);
         var foreignEmail=foreignName+"@example.com";
         await factory.EnsureHostUserProfileEmailAsync(foreignIdentity.UserId,foreignEmail,foreignName);
-        var foreignInvitation=await PostAsync(foreign,"/api/v1/identity/tenant-members/invitations",new CreateTenantInvitationRequest(foreignEmail,TenantMemberRoles.Member));
         using var foreignMember=factory.CreateClientForHost("localhost"); foreignMember.DefaultRequestHeaders.Add("Origin","http://localhost");
         var foreignHostToken=await IntegrationTestAuthHelper.LoginAsHostUserAsync(foreignMember,foreignName,FullNetApiFactory.TestPassword);
         foreignMember.DefaultRequestHeaders.Authorization=new("Bearer",foreignHostToken);
-        await PostAsync(foreignMember,$"/api/v1/me/tenant-invitations/{foreignInvitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept",new { });
+        await IntegrationTestTenantContextHelper.InviteMemberAsync(foreign, foreignMember, foreignId, foreignIdentity.UserId, foreignEmail);
         foreignMember.DefaultRequestHeaders.Authorization=new("Bearer",await IntegrationTestTenantContextHelper.SwitchToTenantAsync(foreignMember,foreignHostToken,foreignId));
         var foreignActor=foreignIdentity.UserId;
         var foreignAsset=await AssetAsync(foreignMember);

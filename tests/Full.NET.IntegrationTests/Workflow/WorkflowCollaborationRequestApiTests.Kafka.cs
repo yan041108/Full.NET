@@ -263,7 +263,8 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                 // Host登录必须使用匿名Host上下文，不能沿用发出租户邀请时的租户Bearer。
                 target.DefaultRequestHeaders.Authorization = null;
                 target.DefaultRequestHeaders.Authorization = new("Bearer", native ? await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName) : member.AccessToken);
-                await PostAsync(target, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await PostAsync(target, "/api/v1/identity/tenant-invitations/accept",
+                    new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
             }
             target.DefaultRequestHeaders.Authorization = null;
             var memberToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName!);

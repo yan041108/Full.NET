@@ -5,7 +5,6 @@ using System.Text.Json;
 using Dapper;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
-using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Workflow.Contracts;
 
 namespace Full.NET.IntegrationTests.Workflow;
@@ -29,8 +28,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
             if (tenant is { } tenantId)
             {
                 var email = name + "@example.com"; await factory.EnsureHostUserProfileEmailAsync(user.UserId, email, name);
-                var invitation = await PostAsync(tenantOwner, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                await PostAsync(client, $"/api/v1/me/tenant-invitations/{invitation.GetProperty("invitation").GetProperty("id").GetGuid():D}/accept", new { });
+                await IntegrationTestTenantContextHelper.InviteMemberAsync(tenantOwner, client, tenantId, user.UserId, email);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(client, access, tenantId));
             }
             return (client, user.UserId);
