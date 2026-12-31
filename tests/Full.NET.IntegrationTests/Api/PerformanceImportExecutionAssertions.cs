@@ -1,22 +1,30 @@
 using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Xml.Linq;
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.IntegrationTests.ImportExport;
 using Full.NET.Modules.Files.Contracts;
+using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.ImportExport.Configuration;
 using Full.NET.Modules.ImportExport.Contracts;
 using Full.NET.Modules.ImportExport.Features.ManageImportTasks;
 using Full.NET.Modules.ImportExport.ImportTasks;
 using Full.NET.Modules.ImportExport.Persistence;
+using Full.NET.Modules.ImportExport.Serialization;
 using Full.NET.Modules.Organization.Contracts;
 using Full.NET.Modules.Reporting.Configuration;
+using Full.NET.Modules.Reporting.Contracts;
 using Full.NET.Modules.Reporting.Features.ManageExportTasks;
 using Full.NET.Modules.Reporting.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Full.NET.IntegrationTests.Api;
 
@@ -31,19 +39,24 @@ internal static class PerformanceImportExecutionAssertions
         var tenantId = await sp.GetRequiredService<IQueryExecutor>().QuerySingleOrDefaultAsync<Guid>(
             Global("tenant", "SELECT Id FROM fn_tenancy_tenant WHERE Identifier='acme'"));
         Assert.AreNotEqual(Guid.Empty, tenantId);
-        await BindAsync(sp, tenantId);
-        await VerifyPlanAsync(factory, tenantId, evidence);
+        using var client = factory.CreateClientForHost("localhost");
+        var token = await ImportExportTaskAssertions.LoginAndEnterAcmeTenantAsync(client, default);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(new JsonWebToken(token).Claims, "test"));
+        Assert.IsTrue(SessionBindingSnapshotReader.TryReadTenant(principal, tenantId, out var binding));
+        await VerifyPlanAsync(factory, binding, evidence);
         // 两种执行器使用相同真实时钟、领取与续租 SQL，分别覆盖各自状态谓词。
         foreach (var reporting in new[] { false, true })
-            await VerifyLeaseAsync(factory, provider, tenantId, reporting, evidence);
+            await VerifyLeaseAsync(factory, provider, client, binding, reporting, evidence);
     }
 
-    private static async Task VerifyPlanAsync(FullNetApiFactory factory, Guid tenantId, Action<string> evidence)
+    private static async Task VerifyPlanAsync(FullNetApiFactory factory, SessionBindingSnapshot binding, Action<string> evidence)
     {
         Guid taskId;
         Guid sourceId;
         string prepared;
-        var actor = Guid.CreateVersion7();
+        var tenantId = binding.TenantId!.Value;
+        var actor = binding.UserId;
         var prefix = "perf-" + Guid.CreateVersion7().ToString("N");
         IReadOnlyDictionary<string, bool> capabilities = new Dictionary<string, bool>
         {
@@ -63,11 +76,11 @@ internal static class PerformanceImportExecutionAssertions
                 content, content.Length);
             Assert.IsTrue(uploaded.IsSuccess, uploaded.Error?.Message);
             sourceId = uploaded.Value!.FileId;
-            await InsertImportAsync(sp, taskId, tenantId, actor, sourceId, 3, capabilities);
+            await InsertImportAsync(sp, taskId, binding, sourceId, 3, capabilities);
             Assert.AreEqual(1, await ImportRunner(sp).ProcessPendingAsync(default));
             await BindAsync(sp, tenantId);
             var stored = await ImportAsync(sp, taskId);
-            Assert.AreEqual(1, stored.NextLineNumber);
+            Assert.AreEqual(1, stored.NextLineNumber, stored.ErrorCode);
             Assert.AreEqual("queued", stored.StatusKey);
             prepared = ImportExportTaskMapper.DeserializeExecutionState(stored.ExecutionRowsJson).PreparedPlanJson!;
             Assert.IsFalse(string.IsNullOrWhiteSpace(prepared), "首批必须提交可恢复计划。");
@@ -106,7 +119,7 @@ internal static class PerformanceImportExecutionAssertions
             SELECT COUNT(*) FROM fn_organization_position WHERE TenantId=@TenantId AND Code LIKE @Prefix
             """), P(("Prefix", prefix + "%"))));
         var context = new StaticImportPreviewContext(actor, capabilities)
-            { TaskId = taskId, SourceFileId = sourceId, PreparedPlanJson = prepared };
+            { TaskId = taskId, SourceFileId = sourceId, PreparedPlanJson = prepared, SessionBinding = binding };
         foreach (var invalid in new[]
         {
             context with { TaskId = Guid.CreateVersion7() },
@@ -126,19 +139,19 @@ internal static class PerformanceImportExecutionAssertions
         evidence("import_plan rows=3 batch=1 recreated_scopes=3 replayed_receipt=1 subsequent_body_reads=0 binding_rejections=3 errors=0");
     }
 
-    private static async Task VerifyLeaseAsync(FullNetApiFactory factory, DatabaseProvider provider, Guid tenantId,
-        bool reporting, Action<string> evidence)
+    private static async Task VerifyLeaseAsync(FullNetApiFactory factory, DatabaseProvider provider, HttpClient client,
+        SessionBindingSnapshot binding, bool reporting, Action<string> evidence)
     {
         await using var worker = factory.Services.CreateAsyncScope();
         await using var observer = factory.Services.CreateAsyncScope();
         await using var contender = factory.Services.CreateAsyncScope();
         var sp = worker.ServiceProvider;
         var watch = observer.ServiceProvider;
+        var tenantId = binding.TenantId!.Value;
         await BindAsync(sp, tenantId);
         await BindAsync(watch, tenantId);
         await BindAsync(contender.ServiceProvider, tenantId);
-        var taskId = Guid.CreateVersion7();
-        var actor = Guid.CreateVersion7();
+        Guid taskId;
         var gate = new WorkGate();
         var files = new ObservedFiles(sp.GetRequiredService<ITenantResourceFileStore>()) { Gate = reporting ? null : gate };
         var table = reporting ? "fn_reporting_export_task" : "fn_import_export_task";
@@ -146,23 +159,27 @@ internal static class PerformanceImportExecutionAssertions
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(100));
         if (reporting)
         {
-            await sp.GetRequiredService<ICommandExecutor>().ExecuteAsync(ReportingExportTaskSql.InsertFor(provider),
-                new ReportingExportTaskRecord { Id = taskId, TenantId = tenantId, DefinitionId = Guid.CreateVersion7(),
-                    VersionNumber = 1, DefinitionKey = "lease-proof", DefinitionName = "lease-proof", FormatKey = "excel",
-                    StatusKey = "queued", RequestedByUserId = actor, CreatedAtUtc = sp.GetRequiredService<IClock>().UtcNow,
-                    ActorPermissionCodesJson = "[]", Version = 1 });
+            var definitionId = await SeedPublishedLeaseDefinitionAsync(factory, binding);
+            using var created = await client.PostAsJsonAsync("/api/v1/reporting/export-tasks",
+                new CreateReportingExportTaskRequest(definitionId, "excel", 1, []), deadline.Token);
+            Assert.AreEqual(HttpStatusCode.Created, created.StatusCode, await created.Content.ReadAsStringAsync(deadline.Token));
+            var task = await created.Content.ReadFromJsonAsync<ReportingExportTaskDetailResponse>(deadline.Token);
+            Assert.IsNotNull(task);
+            Assert.AreEqual("queued", task.StatusKey);
+            taskId = task.Id;
             running = ActivatorUtilities.CreateInstance<ReportingExportTaskRunner>(sp, new SlowWorkbook(gate),
                 new FixedMonitor<ReportingExportOptions>(new() { BatchSize = 1, LeaseSeconds = 30, ExecutionTimeoutSeconds = 90 }))
                 .ProcessPendingAsync(deadline.Token);
         }
         else
         {
+            taskId = Guid.CreateVersion7();
             var bytes = Workbook(Handler(sp), "lease-" + taskId.ToString("N"));
             await using var stream = new MemoryStream(bytes);
-            var source = await sp.GetRequiredService<ITenantResourceFileStore>().UploadAsync("import_export", taskId, actor,
+            var source = await sp.GetRequiredService<ITenantResourceFileStore>().UploadAsync("import_export", taskId, binding.UserId,
                 "lease.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stream, stream.Length);
             Assert.IsTrue(source.IsSuccess, source.Error?.Message);
-            await InsertImportAsync(sp, taskId, tenantId, actor, source.Value!.FileId, 3);
+            await InsertImportAsync(sp, taskId, binding, source.Value!.FileId, 3);
             running = ImportRunner(sp, files, 30).ProcessPendingAsync(deadline.Token);
         }
         try
@@ -227,6 +244,43 @@ internal static class PerformanceImportExecutionAssertions
         }
     }
 
+    private static async Task<Guid> SeedPublishedLeaseDefinitionAsync(FullNetApiFactory factory, SessionBindingSnapshot binding)
+    {
+        // 真实目录与授权先通过校验，慢工作簿只控制领取后的工作时机。
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
+        var commands = services.GetRequiredService<ICommandExecutor>();
+        var now = services.GetRequiredService<IClock>().UtcNow;
+        var group = Guid.CreateVersion7();
+        var source = Guid.CreateVersion7();
+        var definition = Guid.CreateVersion7();
+        const string queryPort = "reporting.database_engine_version";
+        await commands.ExecuteAsync(ReportingGroupSql.Insert, new ReportingGroupRecord
+            { Id = group, Name = "Lease fixture", IsEnabled = true, CreatedAtUtc = now, Version = 1 });
+        await commands.ExecuteAsync(ReportingDataSourceSql.Insert, new ReportingDataSourceRecord
+        {
+            Id = source, Name = "Lease fixture", ProviderKey = ReportingDataSourceProviderKeys.SqlServer,
+            ServerHost = "localhost", Port = 1433, DatabaseName = "master", Username = "fixture",
+            IsEnabled = true, CreatedAtUtc = now, Version = 1,
+        });
+        await commands.ExecuteAsync(ReportingDefinitionSql.InsertDefinition, new ReportingDefinitionRecord
+        {
+            Id = definition, GroupId = group, DataSourceId = source, DefinitionKey = $"lease-{definition:N}",
+            Name = "Lease fixture", QueryPortKey = queryPort, LayoutConfigJson = "{}",
+            LatestPublishedVersionNumber = 1, IsEnabled = true, CreatedAtUtc = now, Version = 1,
+        });
+        await commands.ExecuteAsync(ReportingDefinitionSql.InsertVersion, new ReportingDefinitionVersionRecord
+        {
+            Id = Guid.CreateVersion7(), DefinitionId = definition, VersionNumber = 1, DataSourceId = source,
+            QueryPortKey = queryPort, LayoutConfigJson = "{}", PublishedByUserId = binding.UserId, PublishedAtUtc = now,
+        });
+        await commands.ExecuteAsync(ReportingDefinitionGrantSql.Insert, P(("Id", Guid.CreateVersion7()),
+            ("DefinitionId", definition), ("TargetTenantId", binding.TenantId), ("IsEnabled", true),
+            ("ActorUserId", binding.UserId), ("Now", now)));
+        return definition;
+    }
+
     private static ImportExportTaskRunner ImportRunner(IServiceProvider sp, ITenantResourceFileStore? files = null, int leaseSeconds = 120) =>
         ActivatorUtilities.CreateInstance<ImportExportTaskRunner>(sp, files ?? sp.GetRequiredService<ITenantResourceFileStore>(),
             new FixedMonitor<ImportExportOptions>(new() { BatchSize = 1, LeaseSeconds = leaseSeconds, ExecutionTimeoutSeconds = 90 }));
@@ -248,14 +302,15 @@ internal static class PerformanceImportExecutionAssertions
         return row;
     }
 
-    private static Task<int> InsertImportAsync(IServiceProvider sp, Guid id, Guid tenantId, Guid actor, Guid source, int count,
+    private static Task<int> InsertImportAsync(IServiceProvider sp, Guid id, SessionBindingSnapshot binding, Guid source, int count,
         IReadOnlyDictionary<string, bool>? capabilities = null) =>
         sp.GetRequiredService<ICommandExecutor>().ExecuteAsync(ImportExportTaskSql.Insert, new ImportExportTaskRecord
         {
-                SourceExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(7), Id = id, TenantId = tenantId, SchemaKey = StaticImportSchemaKeys.OrganizationTenantPositions,
+            Id = id, TenantId = binding.TenantId, SchemaKey = StaticImportSchemaKeys.OrganizationTenantPositions,
             SchemaDisplayName = "positions", WorksheetKey = "positions", SourceFileId = source, SourceFileName = "positions.xlsx",
-            StatusKey = "queued", TotalRows = count, ValidRowCount = count, PreviewRowsJson = "[]", RequestedByUserId = actor,
-            CreatedAtUtc = sp.GetRequiredService<IClock>().UtcNow, Version = 1,
+            StatusKey = "queued", TotalRows = count, ValidRowCount = count, PreviewRowsJson = "[]", RequestedByUserId = binding.UserId,
+            CreatedAtUtc = sp.GetRequiredService<IClock>().UtcNow, SourceExpiresAtUtc = sp.GetRequiredService<IClock>().UtcNow.AddDays(7), Version = 1,
+            ActorSessionBindingJson = JsonSerializer.Serialize(binding, ImportExportJsonSerializerContext.Default.SessionBindingSnapshot),
             ExecutionRowsJson = ImportExportTaskMapper.SerializeExecutionState(new ImportExportExecutionStateDocument(capabilities ?? new Dictionary<string, bool>(), [])) });
 
     private static async Task<LeaseRow> ReadLeaseAsync(IServiceProvider sp, string table, Guid id)

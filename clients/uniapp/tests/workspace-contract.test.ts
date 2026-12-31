@@ -58,11 +58,12 @@ describe('uni-app workspace contract', () => {
     expect(packageDefinition.scripts['build:mp-alipay']).toBe('uni build -p mp-alipay');
   });
 
-  it('uses only the official uni Vite plugin for application builds', async () => {
+  it('loads the official uni compiler and applies the i18n alias afterward in application builds', async () => {
     const viteConfig = await readFile(new URL('../vite.config.ts', import.meta.url), 'utf8');
 
     expect(viteConfig).toMatch(/@dcloudio\/vite-plugin-uni/);
-    expect(viteConfig).toMatch(/plugins:\s*mode === 'test' \? \[\] : \[uni\(\)\]/);
+    expect(viteConfig).toMatch(/plugins:\s*mode === 'test' \? \[\] : \[\s*uni\(\),\s*\{/);
+    expect(viteConfig).toMatch(/name: 'fullnet-patched-i18n',\s*enforce: 'post'/);
   });
 
   it('includes routed Vue SFC files in the standard typecheck project', async () => {

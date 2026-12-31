@@ -23,6 +23,12 @@ export function resolveApiBase() {
   return apiBase.replace(/\/$/, '');
 }
 
+/** 回环 HTTP 地址的 URL 筛选会排除 Secure Cookie；直接按中心域读取浏览器 Cookie。 */
+export async function readCenterSessionCookie(context, apiBase = resolveApiBase()) {
+  const { hostname } = new URL(apiBase);
+  return (await context.cookies()).find(cookie => cookie.name === CENTER_COOKIE_NAME && cookie.domain === hostname);
+}
+
 export function resolveRpUrl(client, apiBase = resolveApiBase()) {
   return `${client.origin}/?api=${encodeURIComponent(apiBase)}`;
 }

@@ -116,10 +116,22 @@ export async function verifyApplicationPrintingBrowser(appRoot, apiUrl, reportDi
   assert.equal(execution.status(),200);assert.equal(execution.request().postDataJSON().versionNumber,1);
   await expect(page.locator('.result-card')).toContainText(fixture.reportingExpectedValue);evidence.reportExecution=true;
   signal?.throwIfAborted();stage='tenant-report-export';await page.goto(origin+'/#/reporting/export-tasks');
-  await page.getByTestId('reporting-export-create').click();await choose('[data-testid="reporting-export-definition"]','Output acceptance · v1');
+  await page.getByTestId('reporting-export-create').click();await choose('[data-testid="reporting-export-definition"]','Output acceptance · v2');
   const exported=await runPrintingBrowserResponseAction(page,response=>new URL(response.url()).pathname==='/api/v1/reporting/export-tasks'&&response.request().method()==='POST',()=>page.getByTestId('reporting-export-submit').click());
   assert.equal(exported.status(),201);stage='tenant-report-export-response';const exportTask=await exported.json();
-  stage='tenant-report-export-identity';assert.equal(exportTask.definitionId,fixture.reportingDefinitionId);assert.equal(exportTask.versionNumber,1);assert.equal(exportTask.statusKey,'succeeded');
+  stage='tenant-report-export-identity';assert.equal(exportTask.definitionId,fixture.reportingDefinitionId);assert.equal(exportTask.versionNumber,2);assert.equal(exportTask.statusKey,'queued');
+  const exportPath='/api/v1/reporting/export-tasks/'+exportTask.id;
+  stage='tenant-report-export-completion';
+  let completedExport;
+  await expect.poll(async()=>{
+   signal?.throwIfAborted();
+   const response=await runPrintingBrowserResponseAction(page,item=>new URL(item.url()).pathname===exportPath&&item.request().method()==='GET',
+    ()=>page.getByTestId('reporting-export-detail-refresh').click());
+   assert.equal(response.status(),200);
+   completedExport=await response.json();
+   assert.equal(completedExport.id,exportTask.id);assert.equal(completedExport.versionNumber,2);
+   return completedExport.statusKey;
+  },{timeout:90_000,intervals:[500,1000,2000]}).toBe('succeeded');
   // 稳定任务身份仅用于定位控件，不能下载同名旧任务冒充本次导出。
    const exportDownload=page.locator('[data-testid="reporting-export-detail-download"][data-task-id="'+exportTask.id+'"]');
    stage='tenant-report-export-download-control';await expect(exportDownload).toBeVisible();await expect(exportDownload).toBeEnabled();
@@ -129,7 +141,7 @@ export async function verifyApplicationPrintingBrowser(appRoot, apiUrl, reportDi
     runPrintingBrowserResponseAction(page,response=>new URL(response.url()).pathname==='/api/v1/reporting/export-tasks/'+exportTask.id+'/download',()=>exportDownload.click())
    ]);
    assert.equal(downloadResponse.status(),200);
-  stage='tenant-report-export-filename';assert.equal(reportDownload.suggestedFilename(),exportTask.outputFileName);
+  stage='tenant-report-export-filename';assert.equal(reportDownload.suggestedFilename(),completedExport.outputFileName);
   stage='tenant-report-export-workbook';
   const verified=fixture.verifyWorkbook(readFileSync(await reportDownload.path()),fixture.reportingExpectedValue);assert.equal(verified.dataRows,1);evidence.reportExport=true;
   signal?.throwIfAborted();stage='tenant-report-revoke';await fixture.revokeReporting();await page.goto(origin+'/#/reporting/execute');

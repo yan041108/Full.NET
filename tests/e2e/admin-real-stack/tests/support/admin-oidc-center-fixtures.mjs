@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { adminOrigin, expandMainNavigation, loginHostAdminAccessToken } from './real-stack-auth.mjs';
 import {
-  CENTER_COOKIE_NAME,
   expectMeEndpointRejectsToken,
   expectRefreshTokenRejects,
+  readCenterSessionCookie,
   resolveApiBase
 } from './identity-oidc-fixtures.mjs';
 
@@ -347,9 +347,7 @@ export async function expectProtectedRoutesRedirectToOidcLogin(
 /** 断言 oidc-center 本地 refresh 凭据与中心 Cookie 已清除。 */
 export async function expectOidcCenterLocalCredentialsCleared(page, context) {
   expect(await page.evaluate(() => sessionStorage.getItem('fullnet.admin.oidc.refresh'))).toBeNull();
-  const centerCookie = (await context.cookies(resolveApiBase()))
-    .find(cookie => cookie.name === CENTER_COOKIE_NAME);
-  expect(centerCookie).toBeUndefined();
+  expect(await readCenterSessionCookie(context)).toBeUndefined();
 }
 
 /** 断言已失效 access/refresh token 无法再刷新或访问 /me。 */
