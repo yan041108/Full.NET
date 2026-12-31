@@ -13,9 +13,6 @@ namespace Full.NET.IntegrationTests.Migrations;
 [TestClass]
 public sealed class Migration104NotificationsPlatformExtensionRecoveryTests
 {
-    // 104 之后通知平台持续演进；恢复测试在完整迁移头上校验 fn_notifications_% 表总数。
-    private const int PlatformTableCount = 22;
-
     [TestMethod]
     public async Task SqlServer_recovers_partial_schema_and_enforces_platform_invariants()
     {
@@ -25,7 +22,8 @@ public sealed class Migration104NotificationsPlatformExtensionRecoveryTests
             template => CreateRunner(DatabaseProvider.SqlServer, template));
         await using var connection = new SqlConnection(connectionString);
 
-        Assert.AreEqual(PlatformTableCount, await CountSqlServerPlatformTablesAsync(connection));
+        var originalTableCount = await CountSqlServerPlatformTablesAsync(connection);
+        Assert.IsGreaterThan(0, originalTableCount);
         var seed = await SeedSqlServerAsync(connection);
         Assert.AreEqual(
             1,
@@ -55,7 +53,7 @@ public sealed class Migration104NotificationsPlatformExtensionRecoveryTests
         var recovered = await runner.MigrateAsync();
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(PlatformTableCount, await CountSqlServerPlatformTablesAsync(connection));
+        Assert.AreEqual(originalTableCount, await CountSqlServerPlatformTablesAsync(connection));
         Assert.AreEqual(
             1,
             await connection.ExecuteScalarAsync<int>(
@@ -78,7 +76,8 @@ public sealed class Migration104NotificationsPlatformExtensionRecoveryTests
                 MySqlGuidStorageMode.Binary16,
                 allowUserVariables: false));
 
-        Assert.AreEqual(PlatformTableCount, await CountMySqlPlatformTablesAsync(connection));
+        var originalTableCount = await CountMySqlPlatformTablesAsync(connection);
+        Assert.IsGreaterThan(0, originalTableCount);
         var seed = await SeedMySqlAsync(connection);
         Assert.AreEqual(
             1,
@@ -108,7 +107,7 @@ public sealed class Migration104NotificationsPlatformExtensionRecoveryTests
         var recovered = await runner.MigrateAsync();
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(PlatformTableCount, await CountMySqlPlatformTablesAsync(connection));
+        Assert.AreEqual(originalTableCount, await CountMySqlPlatformTablesAsync(connection));
         Assert.AreEqual(
             1,
             await connection.ExecuteScalarAsync<int>(

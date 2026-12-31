@@ -5,6 +5,62 @@
     {
       "kind": "dynamic_sql",
       "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/127_WorkflowFormSubmissionAttachment.sql",
+      "sha256": "c9f3ad6a290c7b93f47565241b7a5b4dea90525731eb01fbcf39aff12ba76ec1",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/144_NotificationsIntentAttachment.sql",
+      "sha256": "62985c261cd0a4dd8df9353eaa1e74f9b084ce5c0da4708c59bbedd17e2df0e8",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/180_ReportingExportTask.sql",
+      "sha256": "9b7e9e96eb43d940bc493c74dbfc8b65c83cb0acc235f4161bf9b66f445a3336",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/182_PrintingTemplate.sql",
+      "sha256": "52ae164ea55d0a13b7260826c96cc58a9301e5eebea01d5562ff0523e2dc73c1",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/195_GoViewProject.sql",
+      "sha256": "91a650b07b76398ba35f69be0d3586274b66dabf2406deb45b937ad9b92b00f7",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/197_K3CloudFoundation.sql",
+      "sha256": "27b86053d55625e4f3ac3d18278fb9048034039d4d2c036e78b45687489ffa11",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
+      "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/380_WorkflowDefinitionPublicationIdentity.sql",
+      "sha256": "7a13a0dc217f93f5671bf80804c45ededd2ee45e1fcad948babf7f0c69f38085",
+      "reason": "已发布脚本通过固定元数据探测选择预定义 DDL 或无操作，不拼接外部输入。此项仅适用于已审核的脚本摘要。",
+      "removalMilestone": "M1.0"
+    },
+    {
+      "kind": "dynamic_sql",
+      "value": "dynamic_sql",
       "file": "src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/MySql/359_ReportingExportTaskCancellation.sql",
       "reason": "仅按固定状态约束元数据选择固定 SELECT 1 或两条字面 ALTER TABLE，不接受外部标识符；真实迁移库验证约束缺失与重放，避免 API 模板克隆的 CHECK 重命名。MySQL 支持直接可恢复约束替换后移除 PREPARE。",
       "removalMilestone": "M1.0"

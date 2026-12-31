@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,24 @@ import {
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureRoot = path.join(repositoryRoot, 'tests/fixtures/naming');
+
+test('带摘要的历史动态 SQL 审查只对未改变的脚本有效', async () => {
+  const file = path.join(fixtureRoot, 'drop-index.sql');
+  const sql = (await readFile(file, 'utf8')).replaceAll('\r\n', '\n');
+  const debt = { schemaVersion: 1, items: [{
+    kind: 'dynamic_sql',
+    value: 'dynamic_sql',
+    file: 'tests/fixtures/naming/drop-index.sql',
+    sha256: createHash('sha256').update(sql).digest('hex'),
+    reason: '验证固定摘要只适用于原脚本。',
+    removalMilestone: 'M1.0'
+  }] };
+  assert.ok(!(await validateSqlNaming([file], { repositoryRoot, debt }))
+    .some(item => item.ruleId === 'FNSQL002'));
+  debt.items[0].sha256 = createHash('sha256').update(sql + '\n').digest('hex');
+  assert.ok((await validateSqlNaming([file], { repositoryRoot, debt }))
+    .some(item => item.ruleId === 'FNSQL002'));
+});
 
 test('规范 DDL 和显式查询不产生违规', async () => {
   const violations = await validateSqlNaming(

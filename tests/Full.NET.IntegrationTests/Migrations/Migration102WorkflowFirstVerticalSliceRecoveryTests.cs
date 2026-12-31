@@ -13,9 +13,6 @@ namespace Full.NET.IntegrationTests.Migrations;
 [TestClass]
 public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
 {
-    // 102 之后工作流模块持续演进；恢复测试在完整迁移头上校验 fn_workflow_% 表总数。
-    private const int WorkflowTableCount = 20;
-
     [TestMethod]
     public async Task SqlServer_recovers_partial_schema_and_enforces_workflow_invariants()
     {
@@ -25,7 +22,8 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
             template => CreateRunner(DatabaseProvider.SqlServer, template));
         await using var connection = new SqlConnection(connectionString);
 
-        Assert.AreEqual(WorkflowTableCount, await CountSqlServerWorkflowTablesAsync(connection));
+        var originalTableCount = await CountSqlServerWorkflowTablesAsync(connection);
+        Assert.IsGreaterThan(0, originalTableCount);
         var seed = await SeedSqlServerWorkflowAsync(connection);
         Assert.AreEqual(
             seed.FormVersionId,
@@ -61,7 +59,7 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
         var recovered = await runner.MigrateAsync();
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(WorkflowTableCount, await CountSqlServerWorkflowTablesAsync(connection));
+        Assert.AreEqual(originalTableCount, await CountSqlServerWorkflowTablesAsync(connection));
         Assert.AreEqual(
             1,
             await connection.ExecuteScalarAsync<int>(
@@ -84,7 +82,8 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
                 MySqlGuidStorageMode.Binary16,
                 allowUserVariables: false));
 
-        Assert.AreEqual(WorkflowTableCount, await CountMySqlWorkflowTablesAsync(connection));
+        var originalTableCount = await CountMySqlWorkflowTablesAsync(connection);
+        Assert.IsGreaterThan(0, originalTableCount);
         var seed = await SeedMySqlWorkflowAsync(connection);
         Assert.AreEqual(
             seed.FormVersionId,
@@ -120,7 +119,7 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
         var recovered = await runner.MigrateAsync();
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(WorkflowTableCount, await CountMySqlWorkflowTablesAsync(connection));
+        Assert.AreEqual(originalTableCount, await CountMySqlWorkflowTablesAsync(connection));
         Assert.AreEqual(
             1,
             await connection.ExecuteScalarAsync<int>(

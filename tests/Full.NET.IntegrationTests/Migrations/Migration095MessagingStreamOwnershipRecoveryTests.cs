@@ -25,6 +25,8 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
         await runner.MigrateAsync().ConfigureAwait(false);
 
         await using var connection = new SqlConnection(connectionString);
+        const string recoveryType = "fullnet.messaging.stream.ownership.recovery.event";
+        var originalCount = await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_stream_ownership").ConfigureAwait(false);
         var now = DateTimeOffset.UtcNow;
         var eventId = Guid.CreateVersion7();
         await connection.ExecuteAsync(
@@ -48,7 +50,7 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
                 """,
                 new
                 {
-                    MessageType = "fullnet.messaging.stream.ownership.recovery.event",
+                    MessageType = recoveryType,
                     SchemaVersion = 1,
                     TopicCode = "fn-messaging-stream-ownership-recovery",
                     CurrentOwner = 0,
@@ -64,10 +66,13 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
         var recovered = await runner.MigrateAsync().ConfigureAwait(false);
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(2, await connection.ExecuteScalarAsync<int>(
+        Assert.AreEqual(originalCount + 1, await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*) FROM dbo.fn_messaging_stream_ownership
             """).ConfigureAwait(false));
+        Assert.AreEqual(eventId, await connection.ExecuteScalarAsync<Guid>(
+            "SELECT CutoffEventId FROM fn_messaging_stream_ownership WHERE MessageType = @MessageType AND SchemaVersion = 1",
+            new { MessageType = recoveryType }).ConfigureAwait(false));
         var hasSchemaVersionCheck = await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
@@ -92,6 +97,8 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
                 connectionString,
                 MySqlGuidStorageMode.Binary16,
                 allowUserVariables: false));
+        const string recoveryType = "fullnet.messaging.stream.ownership.recovery.event";
+        var originalCount = await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_stream_ownership").ConfigureAwait(false);
         var now = DateTime.UtcNow;
         var eventId = Guid.CreateVersion7();
         await connection.ExecuteAsync(
@@ -112,7 +119,7 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
                 """,
                 new
                 {
-                    MessageType = "fullnet.messaging.stream.ownership.recovery.event",
+                    MessageType = recoveryType,
                     SchemaVersion = 1,
                     TopicCode = "fn-messaging-stream-ownership-recovery",
                     CurrentOwner = 0,
@@ -128,10 +135,13 @@ public sealed class Migration095MessagingStreamOwnershipRecoveryTests
         var recovered = await runner.MigrateAsync().ConfigureAwait(false);
 
         Assert.AreEqual(1, recovered.ExecutedScriptCount);
-        Assert.AreEqual(2, await connection.ExecuteScalarAsync<int>(
+        Assert.AreEqual(originalCount + 1, await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*) FROM fn_messaging_stream_ownership
             """).ConfigureAwait(false));
+        Assert.AreEqual(eventId, await connection.ExecuteScalarAsync<Guid>(
+            "SELECT CutoffEventId FROM fn_messaging_stream_ownership WHERE MessageType = @MessageType AND SchemaVersion = 1",
+            new { MessageType = recoveryType }).ConfigureAwait(false));
         var hasSchemaVersionCheck = await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)

@@ -129,6 +129,8 @@ const STEM_MODULE_OVERRIDES = new Map([
   ['AiAgentRunSessionKind', 'Ai'],
   ['PersonalScheduleCompletion', 'Calendar'],
   ['DocumentRecentSearchIndex', 'Platform'],
+  ['DocumentShareCreation', 'Platform'],
+  ['CoarseActionPermissionSplit', 'Identity'],
   ['ImportProfilesAndInputSnapshots', 'ImportExport'],
   ['ImportTaskCancellation', 'ImportExport'],
 ]);

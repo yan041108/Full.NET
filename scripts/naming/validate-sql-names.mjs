@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildDatabaseObjectName } from './database-object-name.mjs';
@@ -25,9 +26,12 @@ export async function validateSqlNaming(paths, options = {}) {
     const absolutePath = path.resolve(filePath);
     const file = normalizePath(path.relative(repositoryRoot, absolutePath));
     const sql = await readFile(absolutePath, 'utf8');
-    inspectSql(sql, file, profile, debt, violations);
+    const violationsInFile = [];
+    inspectSql(sql, file, profile, debt, violationsInFile);
+    const digest = createHash('sha256').update(sql.replaceAll('\r\n', '\n')).digest('hex');
+    violations.push(...violationsInFile.filter(item => !isExactDebt(item, debt, digest)));
   }
-  return violations.filter(violation => !isExactDebt(violation, debt));
+  return violations;
 }
 
 /** 检查两个 Provider 的 DbUp 迁移文件名是否严格配对。 */
@@ -89,8 +93,9 @@ export async function validateRepositorySqlNaming(repositoryRoot = defaultReposi
 function inspectSql(sql, file, profile, debt, violations) {
   const lines = sql.split(/\r?\n/);
   const recoveryProcedureLines = collectRecoveryProcedureLines(lines);
+  const postgresRepairIndexDrops = collectPostgreSqlRepairIndexDrops(lines, file);
   const cteNames = collectCteNames(lines);
-  const tables = collectTableReferences(lines, cteNames);
+  const tables = collectTableReferences(lines, cteNames, file);
   for (const reference of tables) {
     validateTable(reference, file, profile, debt, violations);
   }
@@ -124,7 +129,8 @@ function inspectSql(sql, file, profile, debt, violations) {
     const containsUnsupportedDdl = /\bCREATE\s+(?:OR\s+ALTER\s+)?(?:VIEW|PROCEDURE|FUNCTION|TRIGGER|SCHEMA|DATABASE)\b|\bDROP\s+(?:TABLE|VIEW|COLUMN|INDEX|CONSTRAINT|PROCEDURE|FUNCTION|TRIGGER|SCHEMA|DATABASE)\b|\bRENAME\s+(?:TABLE|COLUMN)\b|\bALTER\s+TABLE\b.*\bRENAME\b/i
       .test(text);
     const supportedDropConstraint = /^\s*ALTER\s+TABLE\s+(?:[A-Za-z][A-Za-z0-9_]*\.)?[A-Za-z][A-Za-z0-9_]*\s+DROP\s+CONSTRAINT\s+[A-Za-z][A-Za-z0-9_]*\s*;?\s*$/i.test(text);
-    if (!containsDynamicSql && containsUnsupportedDdl && !supportedDropConstraint && !staticIndexDrop(text) && !staticTableRename(text) && !recoveryProcedureLines.has(index)) {
+    if (!containsDynamicSql && containsUnsupportedDdl && !supportedDropConstraint && !staticIndexDrop(text)
+      && !staticTableRename(text) && !recoveryProcedureLines.has(index) && !postgresRepairIndexDrops.has(index)) {
       violations.push(violation(
         'FNSQL003',
         'unsupported_sql',
@@ -158,8 +164,24 @@ function collectRecoveryProcedureLines(lines) {
   return supported;
 }
 
-function collectTableReferences(lines, cteNames) {
+// 冻结基线修复只允许在同一脚本先建立替代索引后移除同名旧索引。
+function collectPostgreSqlRepairIndexDrops(lines, file) {
+  const drops = new Set();
+  if (!file.includes('/BaselineRepairs/PostgreSql/')) return drops;
+  const replacements = new Set();
+  for (const [index, line] of lines.entries()) {
+    const text = stripComment(line);
+    const replacement = /^\s*CREATE\s+UNIQUE\s+INDEX\s+(\w+)_Active\s+ON\s+/iu.exec(text);
+    if (replacement) replacements.add(replacement[1].toLowerCase());
+    const drop = /^\s*DROP\s+INDEX\s+([A-Za-z][A-Za-z0-9_]*)\s*;\s*$/iu.exec(text);
+    if (drop && replacements.delete(drop[1].toLowerCase())) drops.add(index);
+  }
+  return drops;
+}
+
+function collectTableReferences(lines, cteNames, file) {
   const references = [];
+  const oracleMigration = file.includes('/Migrations/Oracle/');
   const ignoredTableValuedFunctions = new Set(['openjson', 'json_table']);
   const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|INSERT\s+INTO|FROM|JOIN)\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/gi;
   const updatePattern = /(?:^|;)\s*UPDATE\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/gi;
@@ -171,6 +193,9 @@ function collectTableReferences(lines, cteNames) {
     if (droppedIndex && !/^\s*ALTER\s+TABLE\b/iu.test(text)) references.push({ name: droppedIndex.table, line: index + 1 });
     for (const match of text.matchAll(pattern)) {
       if (isSystemSchema(match[1]) || cteNames.has(match[2].toLowerCase())) continue;
+      // Oracle 的 DUAL 是系统查询源，应用 DDL 和写操作仍须检查目标表名称。
+      if (oracleMigration && !match[1] && match[2].toLowerCase() === 'dual'
+        && /^(?:FROM|JOIN)\s/iu.test(match[0])) continue;
       if (ignoredTableValuedFunctions.has(match[2].toLowerCase())) continue;
       references.push({ name: match[2], line: index + 1 });
     }
@@ -179,7 +204,7 @@ function collectTableReferences(lines, cteNames) {
       if (ignoredTableValuedFunctions.has(match[2].toLowerCase())) continue;
       references.push({ name: match[2], line: index + 1 });
     }
-    const indexTable = text.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+[A-Za-z][A-Za-z0-9_]*\s+ON\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/i);
+    const indexTable = text.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?[A-Za-z][A-Za-z0-9_]*\s+ON\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/i);
     if (indexTable && !isSystemSchema(indexTable[1])) {
       references.push({ name: indexTable[2], line: index + 1 });
     }
@@ -194,7 +219,7 @@ function staticTableRename(text) {
 
 /** 仅接纳单条、明确表和索引名的两库删索引语法；动态名称、未知 Schema 及复合语句仍拒绝。 */
 function staticIndexDrop(text) {
-  const drop = /^\s*DROP\s+INDEX\s+([A-Za-z][A-Za-z0-9_]*)\s+ON\s+(?:dbo\.)?([A-Za-z][A-Za-z0-9_]*)\s*;\s*$/iu.exec(text);
+  const drop = /^\s*DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?([A-Za-z][A-Za-z0-9_]*)\s+ON\s+(?:dbo\.)?([A-Za-z][A-Za-z0-9_]*)\s*;\s*$/iu.exec(text);
   if (drop) return { index: drop[1], table: drop[2] };
   const alter = /^\s*ALTER\s+TABLE\s+(?:dbo\.)?([A-Za-z][A-Za-z0-9_]*)\s+DROP\s+INDEX\s+([A-Za-z][A-Za-z0-9_]*)\s*;\s*$/iu.exec(text);
   return alter ? { index: alter[2], table: alter[1] } : undefined;
@@ -291,7 +316,7 @@ function inspectCreateTableBlocks(lines, file, profile, debt, violations) {
 }
 
 function inspectDatabaseObjectNames(lines, file, profile, violations) {
-  const pattern = /\b(?:CONSTRAINT|INDEX|KEY)\s+([A-Za-z][A-Za-z0-9_]*)/gi;
+  const pattern = /\b(?:CONSTRAINT|INDEX|KEY)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?([A-Za-z][A-Za-z0-9_]*)/gi;
   lines.forEach((line, index) => {
     for (const match of stripComment(line).matchAll(pattern)) {
       const name = match[1];
@@ -309,10 +334,11 @@ function inspectDatabaseObjectNames(lines, file, profile, violations) {
   });
 }
 
-function isExactDebt(item, debt) {
+function isExactDebt(item, debt, digest) {
   return debt.items.some(candidate => candidate.kind === item.kind
     && candidate.value === item.actual
-    && normalizePath(candidate.file) === item.file);
+    && normalizePath(candidate.file) === item.file
+    && (candidate.sha256 === undefined || candidate.sha256 === digest));
 }
 
 function violation(ruleId, kind, actual, file, line, recommendation) {
