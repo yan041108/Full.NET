@@ -1,4 +1,5 @@
 name: linux-oci-import
+run-name: ${{ inputs.verify_hosts && inputs.host_environment == 'Production' && inputs.host_provider == 'PostgreSqlAndOracle' && inputs.verify_relational_upgrade && inputs.previous_oci_run_id != '' && format('Relational release verification for OCI run {0}', inputs.oci_run_id) || format('Linux OCI import for run {0}', inputs.oci_run_id) }}
 
 on:
   workflow_dispatch:

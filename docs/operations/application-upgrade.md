@@ -303,6 +303,20 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 计划回执的 `releaseEvidence.evidence` 记录通过门禁的应用提交、OCI 作业及各输入文件的摘要。批准应用时沿用该证据目录和相同的镜像值，可再传入 `--expected-plan` 校验计划输入。
 
+#### 正式候选验收与发布交接
+
+用正式 OCI 作业编号启动 `linux-oci-import`，同时选择 `Production`、`PostgreSqlAndOracle`、启动校验和存量升级校验，填写已批准上一版的 OCI 作业编号。导入通过后，`relational-release-gate` 从这次导入自动取两库回执并验收。手动补跑可只填写 `oci_run_id`。若同一候选有多次符合条件的导入，请同时指定两个导入作业编号。
+
+门禁输出 `fullnet-relational-release-<OCI 作业编号>.zip`、`handoff.json` 和发布门禁回执。ZIP 保留本次 OCI、上一版 OCI、两库 Production 启动、两库升级及门禁结果的原始字节。GitHub Actions 归档请求保留 90 天，实际期限受仓库策略约束。发布方可在手动运行门禁时提供 `archive_release_tag`，把通过校验的 ZIP 附到指向本次应用完整提交 SHA 的现有 GitHub 发布草稿。重复运行只接受同名且字节一致的资产。
+
+独立核验时，从已批准的门禁作业读取 OCI 作业编号、应用提交和归档 SHA-256。校验成功后可将 ZIP 解压到发布证据目录，再交给 `--relational-evidence`。
+
+```bash
+python3 eng/deploy/ubuntu/Relational-ReleaseHandoff.py verify \
+  --archive "$HANDOFF_ZIP" --oci-run-id "$OCI_RUN_ID" \
+  --source-commit "$APPLICATION_COMMIT" --sha256 "$APPROVED_ARCHIVE_SHA256"
+```
+
 Ubuntu 实际执行这两种数据库的迁移发布时，还应指定 `--relational-backup DIR`。入口核对原生归档和实际迁移目标的数据库身份，验证通过后将备份证据写入 `relationalBackup`。[生成备份、安装探针与校验方法](relational-release-backup.md)
 
 - `tests/deployment/foundation-preset-release.test.mjs`
