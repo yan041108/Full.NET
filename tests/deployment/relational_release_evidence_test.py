@@ -186,10 +186,13 @@ class RelationalReleaseEvidenceTests(_Base):
                 self.record("approved-single", single, ("api",))
 
     def test_missing_bundle_and_individual_receipts_block_even_single_role(self):
+        files = ["Oracle.verification.json", "PostgreSql.upgrade.json"]
+        if "previous-candidate.json" in self.original:
+            files.append("previous-candidate.json")
         for provider in PROVIDERS:
             self.configure_candidate(provider)
             self.assert_blocked("missing-bundle", "release_relational_evidence_required", "api", argument=False)
-            for name in ("Oracle.verification.json", "PostgreSql.upgrade.json"):
+            for name in files:
                 file = self.bundle / name
                 file.unlink()
                 self.configure_candidate(provider)
@@ -219,6 +222,12 @@ class RelationalReleaseEvidenceTests(_Base):
             write(self.bundle / name, summary)
             self.assert_blocked("receipt-image-drift", "release_upgrade_binding_mismatch")
             (self.bundle / name).write_bytes(self.original[name])
+            previous = "previous-candidate.json"
+            if previous in self.original:
+                write(self.bundle / previous, json.loads(self.original["candidate.json"]))
+                self.configure_candidate(provider)
+                self.assert_blocked("previous-candidate-drift", "release_previous_candidate_binding_mismatch")
+                (self.bundle / previous).write_bytes(self.original[previous])
         self.configure_candidate("Oracle", real_helm=False)
         self.configure(duplicate_provider_binding=True)
         self.assert_blocked("ambiguous-provider-binding", "release_render_provider_binding_invalid")
