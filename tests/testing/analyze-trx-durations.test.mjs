@@ -96,6 +96,16 @@ test('main CI 分片数量精确覆盖全量门槛', () => {
     assert.ok(args.includes('--minimum-expected-tests'));
     assert.ok(args.includes('--report-trx'));
   }
+  const infrastructure = matrix.integration.shards.infrastructure;
+  const infrastructureShards = matrix.integration.mainPartitions
+    .filter(name => matrix.integration.shards[name].filterFrom === 'infrastructure');
+  assert.equal(infrastructureShards.length, 4);
+  assert.equal(infrastructureShards.reduce((sum, name) => sum + shards[name].minimum, 0), infrastructure.minimum);
+  for (const name of infrastructureShards) {
+    const args = argumentsFor(name);
+    assert.equal(args[args.indexOf('--filter') + 1], `(${infrastructure.filter})&(${matrix.integration.shards[name].filter})`);
+    assert.equal(args[args.indexOf('--minimum-expected-tests') + 1], String(shards[name].minimum));
+  }
   const messagingHeavyArgs = argumentsFor('messaging-heavy');
   assert.deepEqual(
     messagingHeavyArgs.slice(

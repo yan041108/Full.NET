@@ -561,7 +561,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: integration-matrix
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.shard == 'messaging-heavy' && 180 || 130 }}
+    timeout-minutes: ${{ matrix.shard == 'infrastructure-core' && 210 || matrix.shard == 'messaging-heavy' && 180 || 130 }}
     strategy:
       fail-fast: false
       matrix:
@@ -570,7 +570,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        if: matrix.shard == 'infrastructure'
+        if: startsWith(matrix.shard, 'infrastructure-')
         with:
           version: 10.26.0
 
@@ -579,7 +579,7 @@ jobs:
           node-version: 24
 
       - name: Prepare desktop and H5 browser fixtures
-        if: matrix.shard == 'infrastructure'
+        if: startsWith(matrix.shard, 'infrastructure-')
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @fullnet/admin-real-stack-e2e exec playwright install --with-deps chromium

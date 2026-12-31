@@ -9,7 +9,15 @@ import { prepareMessagingShardHosts } from './messaging-shard-hosts.mjs';
 
 const matrix = loadTestMatrix();
 const assembly = matrix.integration.assembly;
-export const shards = matrix.integration.shards;
+const configuredShards = matrix.integration.shards;
+export const shards = Object.fromEntries(Object.entries(configuredShards).map(([name, shard]) => {
+  if (!shard.filterFrom) return [name, shard];
+  const base = configuredShards[shard.filterFrom];
+  if (!base?.filter || base.filterFrom || !shard.filter) {
+    throw new Error(`Integration 分片“${name}”必须引用带有独立筛选条件的分片。`);
+  }
+  return [name, { ...shard, filter: `(${base.filter})&(${shard.filter})` }];
+}));
 
 export function argumentsFor(shardName) {
   const shard = shards[shardName];

@@ -2686,7 +2686,10 @@
       "api-sqlserver",
       "api-mysql",
       "migrations",
-      "infrastructure",
+      "infrastructure-workflow",
+      "infrastructure-ai",
+      "infrastructure-identity",
+      "infrastructure-core",
       "messaging-heavy"
     ],
     "shards": {
@@ -2729,6 +2732,30 @@
         "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
         "minimum": 1104,
         "timeout": "60m"
+      },
+      "infrastructure-workflow": {
+        "filterFrom": "infrastructure",
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Workflow.",
+        "minimum": 147,
+        "timeout": "110m"
+      },
+      "infrastructure-ai": {
+        "filterFrom": "infrastructure",
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Ai.",
+        "minimum": 206,
+        "timeout": "110m"
+      },
+      "infrastructure-identity": {
+        "filterFrom": "infrastructure",
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Identity.",
+        "minimum": 90,
+        "timeout": "110m"
+      },
+      "infrastructure-core": {
+        "filterFrom": "infrastructure",
+        "filter": "FullyQualifiedName!~Full.NET.IntegrationTests.Workflow.&FullyQualifiedName!~Full.NET.IntegrationTests.Ai.&FullyQualifiedName!~Full.NET.IntegrationTests.Identity.",
+        "minimum": 661,
+        "timeout": "180m"
       },
       "messaging-heavy": {
         "filter": "FullyQualifiedName~KafkaCapacityRunnerTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests|FullyQualifiedName~KafkaLogDeliveryTests|FullyQualifiedName~KafkaLogRequestLatencyTests|FullyQualifiedName~KafkaCollectorRequestReplayTests|FullyQualifiedName~KafkaLogConsumerDeliveryTests|FullyQualifiedName~KafkaLogConsumerElasticsearchReplayTests|FullyQualifiedName~KafkaLogConsumerElasticsearchTlsTests|FullyQualifiedName~MySqlCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests|FullyQualifiedName~EventDeliveryCutoverTests|FullyQualifiedName~EventDeliveryRollbackTests|FullyQualifiedName~CdcCrashPointTests|FullyQualifiedName~KafkaFailureRecoveryTests|FullyQualifiedName~MessagingBatchOneTests|FullyQualifiedName~KafkaReplayTests|FullyQualifiedName~KafkaSubscriptionTests|FullyQualifiedName~MySqlBinlogShadowTests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaLogRouteComparisonTests|FullyQualifiedName~KafkaLogSecretBoundaryTests|FullyQualifiedName~MessagingDeliveryControlTests|FullyQualifiedName~MessagingShadowCaptureTests|FullyQualifiedName~MessagingDeliveryOverviewTests|FullyQualifiedName~MessagingShadowCaptureDebeziumTests|FullyQualifiedName~MessagingCutoverRollbackDebeziumTests|FullyQualifiedName~MessagingCdcHealthCollectionTests|FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingCdcAlertLoopTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|FullyQualifiedName~KafkaRetentionTimeObservationTests|FullyQualifiedName~KafkaRollbackTopologyTests|TestCategory=WorkflowPhysicalKafka",

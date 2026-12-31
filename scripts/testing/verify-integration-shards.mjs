@@ -3,6 +3,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
+import { loadTestMatrix } from './run-dotnet-test-suite.mjs';
 import { shards } from './run-integration-shard.mjs';
 import { targetsForExecutionGroup, verifyFocusedDiscovery } from './run-affected-integration.mjs';
 
@@ -15,13 +16,7 @@ const assembly = path.join(
   'net11.0',
   'Full.NET.IntegrationTests.dll'
 );
-const partitionNames = [
-  'api-sqlserver',
-  'api-mysql',
-  'migrations',
-  'infrastructure',
-  'messaging-heavy'
-];
+const partitionNames = loadTestMatrix().integration.mainPartitions;
 
 /** 显式选择已验收的隔离程序集，默认路径与既有命令一致。 */
 export function parseAssemblyArguments(args) {
@@ -88,6 +83,11 @@ async function runCli() {
   }
 
   verifyPartitionSets(fullTests, partitions);
+  const infrastructurePartitions = Object.fromEntries(Object.entries(partitions)
+    .filter(([name]) => shards[name].filterFrom === 'infrastructure'));
+  if (Object.keys(infrastructurePartitions).length > 0) {
+    verifyPartitionSets(await discover(shards.infrastructure.filter, selectedAssembly), infrastructurePartitions);
+  }
   // PR 的两个迁移恢复作业必须形成原迁移集合的互斥完整分区，并各自包含正式双库用例。
   const migrationGroups = {};
   for (const group of ['migrations-legacy', 'migrations-current']) {
