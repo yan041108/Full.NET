@@ -97,6 +97,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{firstTodoId:D}/approve", first.AccessToken, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "first" },
                 comment = "first vote",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -114,17 +115,20 @@ internal static class WorkflowRuntimeApiAssertions
             cancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, waitingDetail.StatusCode,
             await waitingDetail.Content.ReadAsStringAsync(cancellationToken));
+        long secondFormRevision;
         using (var detail = JsonDocument.Parse(await waitingDetail.Content.ReadAsStringAsync(cancellationToken)))
         {
             Assert.AreEqual(1, detail.RootElement.GetProperty("approvedCount").GetInt32());
             Assert.AreEqual(0, detail.RootElement.GetProperty("rejectedCount").GetInt32());
             Assert.AreEqual(2, detail.RootElement.GetProperty("pendingCount").GetInt32());
+            secondFormRevision = detail.RootElement.GetProperty("submissionRevision").GetInt64();
         }
 
         var secondIdempotencyKey = $"approve-{Guid.NewGuid():N}";
         var secondBody = new
         {
             expectedRevision = 1,
+            expectedFormRevision = secondFormRevision,
             fieldPatch = new { decision = "second" },
             comment = "second vote",
             idempotencyKey = secondIdempotencyKey,
@@ -472,6 +476,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new Dictionary<string, object?>(),
                     comment = "not mine",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -570,6 +575,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "approved" },
                     comment = "approved",
                     idempotencyKey = approveIdempotencyKey,
@@ -584,6 +590,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "approved" },
                     comment = "approved",
                     idempotencyKey = approveIdempotencyKey,
@@ -646,6 +653,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "rejected" },
                     comment = "rejected",
                     idempotencyKey = $"reject-{Guid.NewGuid():N}",
@@ -806,6 +814,7 @@ internal static class WorkflowRuntimeApiAssertions
             new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "approved" },
                 comment = "approve race",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -815,6 +824,7 @@ internal static class WorkflowRuntimeApiAssertions
             new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "rejected" },
                 comment = "reject race",
                 idempotencyKey = $"reject-{Guid.NewGuid():N}",
@@ -1098,6 +1108,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "approved" },
                     comment = "tenant approved",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1126,6 +1137,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "rejected" },
                     comment = "tenant rejected",
                     idempotencyKey = $"reject-{Guid.NewGuid():N}",
@@ -1152,6 +1164,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "first" },
                     comment = "authoritative",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1162,6 +1175,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "stale" },
                     comment = "stale",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1202,6 +1216,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "bypass" },
                     comment = "must be forbidden",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1389,6 +1404,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { reason = 42 },
                     comment = "invalid type",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1400,6 +1416,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { reason = "changed" },
                     comment = "read only",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1411,6 +1428,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { secret = "exposed" },
                     comment = "hidden patch",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1422,6 +1440,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new Dictionary<string, object?>(),
                     comment = "missing required decision",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1433,6 +1452,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { injected = "forbidden" },
                     comment = "invalid patch",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1786,6 +1806,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{firstTodoId:D}/approve", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "first-approved" },
                 comment = "first stage",
                 idempotencyKey = firstIdempotencyKey,
@@ -1802,6 +1823,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{firstTodoId:D}/approve", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "first-approved" },
                 comment = "first stage",
                 idempotencyKey = firstIdempotencyKey,
@@ -1815,6 +1837,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{secondTodoId:D}/approve", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 2,
                 fieldPatch = new { decision = "final-approved" },
                 comment = "final stage",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -1959,6 +1982,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{firstTodoId:D}/approve", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "finance" },
                 comment = "route to finance",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -2007,6 +2031,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{defaultFirstTodoId:D}/approve", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "manager" },
                 comment = "route to default",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -2046,6 +2071,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{rejectTodoId:D}/reject", token, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "finance" },
                 comment = "reject before route",
                 idempotencyKey = $"reject-{Guid.NewGuid():N}",
@@ -2188,6 +2214,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{todoId:D}/approve", publisherToken, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "approved" },
                 comment = "cc runtime",
                 idempotencyKey = $"approve-{Guid.NewGuid():N}",
@@ -2256,6 +2283,7 @@ internal static class WorkflowRuntimeApiAssertions
             AuthorizedJson(HttpMethod.Post, $"/api/v1/workflow/todos/{rejectedTodoId:D}/reject", publisherToken, new
             {
                 expectedRevision = 1,
+                expectedFormRevision = 1,
                 fieldPatch = new { decision = "rejected" },
                 comment = "cc reject path",
                 idempotencyKey = $"reject-{Guid.NewGuid():N}",
@@ -2623,6 +2651,7 @@ internal static class WorkflowRuntimeApiAssertions
                 new
                 {
                     expectedRevision = 1,
+                    expectedFormRevision = 1,
                     fieldPatch = new { decision = "approved" },
                     comment = "paused",
                     idempotencyKey = $"approve-{Guid.NewGuid():N}",

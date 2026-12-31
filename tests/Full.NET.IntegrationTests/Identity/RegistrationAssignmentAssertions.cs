@@ -47,10 +47,12 @@ internal static class RegistrationAssignmentAssertions
         var way = await queries.QuerySingleOrDefaultAsync<RegistrationWayRecord>(RegistrationWaySql.FindById,
             IdentitySqlParameters.Create(("WayId", wayId)), token);
         var permissions = sp.GetRequiredService<IPermissionSnapshotReader>();
-        var tenantPermissions = await permissions.ReadAsync(accepted.UserId, $"tenant:{accepted.TenantId:N}", accepted.TenantId, token);
+        var tenantPermissions = await permissions.ReadAsync(accepted.UserId, "host", accepted.TenantId, token);
         CollectionAssert.Contains(tenantPermissions.Permissions.ToArray(), "organization.units.read");
         var hostPermissions = await permissions.ReadAsync(accepted.UserId, "host", null, token);
         CollectionAssert.DoesNotContain(hostPermissions.Permissions.ToArray(), "organization.units.read");
+        var otherTenantPermissions = await permissions.ReadAsync(accepted.UserId, "host", Guid.CreateVersion7(), token);
+        CollectionAssert.DoesNotContain(otherTenantPermissions.Permissions.ToArray(), "organization.units.read");
         var messages = await queries.QueryAsync<ActivationEnvelope>(new SqlStatement("integration.registration_assignment.outbox", """
             SELECT Id,TenantId,Payload,OccurredAtUtc FROM fn_outbox_message WHERE TenantId=@TenantId AND MessageType=@MessageType
             """, SqlDataScope.HostOnly), IdentitySqlParameters.Create(("TenantId", accepted.TenantId),

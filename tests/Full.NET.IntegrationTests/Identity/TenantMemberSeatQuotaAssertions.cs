@@ -150,9 +150,10 @@ internal static class TenantMemberSeatQuotaAssertions
             inviteeUsername,
             FullNetApiFactory.TestPassword,
             cancellationToken);
-        using var acceptRequest = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"/api/v1/me/tenant-invitations/{invitation.Invitation.Id:D}/accept");
+        using var acceptRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/identity/tenant-invitations/accept")
+        {
+            Content = JsonContent.Create(new AcceptTenantInvitationRequest(invitation.InvitationToken)),
+        };
         acceptRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", inviteeHostToken);
         using var acceptResponse = await hostClient.SendAsync(acceptRequest, cancellationToken);
         Assert.IsFalse(acceptResponse.IsSuccessStatusCode);

@@ -1542,7 +1542,7 @@ internal static class IdentitySql
         """,
         SqlDataScope.Global);
 
-    // 默认角色由活动成员职责绑定，不能靠显式 UserRole 分配绕过职责保护。
+    // 活动成员可取得本租户普通角色的显式授权，系统角色仍由成员职责决定。
     internal static readonly SqlStatement GetTenantMemberRolePermissions = new(
         "identity.get_tenant_member_role_permissions",
         """
@@ -1552,8 +1552,11 @@ internal static class IdentitySql
           AND roleObject.ScopeKey = @TenantScopeKey AND roleObject.IsActive = 1 AND roleObject.IsSuperAdministrator = 0
         INNER JOIN fn_identity_role_permission AS permission ON permission.RoleId = roleObject.Id
         WHERE member.UserId = @UserId AND member.TenantId = @TenantId AND member.Status = 'Active'
-          AND roleObject.IsSystem = 1 AND roleObject.Code = CASE member.MemberRole
-              WHEN 'Owner' THEN @OwnerCode WHEN 'Admin' THEN @AdminCode WHEN 'Member' THEN @MemberCode END
+          AND ((roleObject.IsSystem = 1 AND roleObject.Code = CASE member.MemberRole
+                  WHEN 'Owner' THEN @OwnerCode WHEN 'Admin' THEN @AdminCode WHEN 'Member' THEN @MemberCode END)
+            OR (roleObject.IsSystem = 0 AND EXISTS
+                (SELECT 1 FROM fn_identity_user_role AS assigned
+                 WHERE assigned.UserId = member.UserId AND assigned.RoleId = roleObject.Id)))
         """,
         SqlDataScope.Global);
 

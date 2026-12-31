@@ -9,7 +9,9 @@ using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.IntegrationTests.Notifications;
+using Full.NET.Modules.Identity.Authorization;
 using Full.NET.Modules.Identity.Contracts;
+using Full.NET.Modules.Identity.Security;
 using Full.NET.Modules.Regions.Features.ManageAdministrativeRegions;
 using Full.NET.Modules.Regions.Persistence;
 using Full.NET.Modules.Workflow.Domain;
@@ -114,8 +116,16 @@ internal static class PerformanceAssertions
             }
             reads.Clear();
             Assert.IsNotNull(await auth.AuthorizeAllAsync(required));
-            Assert.IsEmpty(reads, "同一请求应复用已校验的会话和权限快照。");
+            Assert.AreEqual(2, reads.Count, "同一请求内的业务复核也应重新读取会话和权限。");
             Assert.IsNull(await auth.AuthorizeAllAsync([required[0], "unknown.permission"]));
+            var sessions = scope.ServiceProvider.GetRequiredService<AccessSessionValidator>();
+            var snapshots = scope.ServiceProvider.GetRequiredService<IPermissionSnapshotReader>();
+            Assert.IsTrue(await sessions.IsValidAsync(principal));
+            _ = await snapshots.ReadAsync(identity.UserId, "host", null);
+            reads.Clear();
+            Assert.IsTrue(await sessions.IsValidAsync(principal));
+            _ = await snapshots.ReadAsync(identity.UserId, "host", null);
+            Assert.IsEmpty(reads, "HTTP 入口在同一请求内可复用会话和权限快照。");
             // 同一权限集合在下一边界重新校验会话，不缓存先前成功。
             http.HttpContext = new DefaultHttpContext();
             Assert.IsNull(await auth.AuthorizeAllAsync(required));

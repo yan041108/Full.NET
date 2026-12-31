@@ -105,14 +105,23 @@ internal static class TenantMembershipAssertions
         var pendingInvitations = await listResponse.Content
             .ReadFromJsonAsync<PagedResult<MyTenantInvitationResponse>>(cancellationToken);
         Assert.IsNotNull(pendingInvitations);
-        Assert.IsTrue(pendingInvitations.Total >= 1);
-        Assert.IsTrue(pendingInvitations.Items.Any(item => item.Id == invitation.Invitation.Id));
+        // 邀请签发后才创建账号。相同的资料邮箱不能使未绑定邀请可见，也不能据此按标识接受。
+        Assert.IsNull(invitation.Invitation.TargetUserId);
+        Assert.AreEqual(0L, pendingInvitations.Total);
+        Assert.IsEmpty(pendingInvitations.Items);
 
         using var acceptByIdRequest = new HttpRequestMessage(
             HttpMethod.Post,
             $"/api/v1/me/tenant-invitations/{invitation.Invitation.Id:D}/accept");
         acceptByIdRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", inviteeHostToken);
-        using var acceptResponse = await hostClient.SendAsync(acceptByIdRequest, cancellationToken);
+        using var unproved = await hostClient.SendAsync(acceptByIdRequest, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.UnprocessableEntity, unproved.StatusCode);
+        using var acceptByToken = new HttpRequestMessage(HttpMethod.Post, "/api/v1/identity/tenant-invitations/accept")
+        {
+            Content = JsonContent.Create(new AcceptTenantInvitationRequest(invitation.InvitationToken)),
+        };
+        acceptByToken.Headers.Authorization = new AuthenticationHeaderValue("Bearer", inviteeHostToken);
+        using var acceptResponse = await hostClient.SendAsync(acceptByToken, cancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, acceptResponse.StatusCode);
         var accepted = await acceptResponse.Content.ReadFromJsonAsync<AcceptTenantInvitationResponse>(
             cancellationToken);
@@ -513,12 +522,14 @@ internal static class TenantMembershipAssertions
             inviteeUsername,
             FullNetApiFactory.TestPassword,
             cancellationToken);
-        using var acceptRequest = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"/api/v1/me/tenant-invitations/{invitation.Invitation.Id:D}/accept");
+        // 即使出示正确凭据，撤销也必须阻止加入。
+        using var acceptRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/identity/tenant-invitations/accept")
+        {
+            Content = JsonContent.Create(new AcceptTenantInvitationRequest(invitation.InvitationToken)),
+        };
         acceptRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", inviteeToken);
         using var acceptResponse = await hostClient.SendAsync(acceptRequest, cancellationToken);
-        Assert.IsFalse(acceptResponse.IsSuccessStatusCode);
+        Assert.AreEqual(HttpStatusCode.UnprocessableEntity, acceptResponse.StatusCode);
     }
 
     private static async Task AddTenantMemberAsync(
