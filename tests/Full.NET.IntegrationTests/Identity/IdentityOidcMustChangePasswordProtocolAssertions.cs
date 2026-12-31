@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.Modules.Identity.Contracts;
-using Microsoft.AspNetCore.WebUtilities;
 
 namespace Full.NET.IntegrationTests.Identity;
 
@@ -113,14 +112,11 @@ internal static class IdentityOidcMustChangePasswordProtocolAssertions
             }),
         };
         using var authorizePostResponse = await client.SendAsync(authorizePost, cancellationToken);
-        Assert.AreEqual(HttpStatusCode.Redirect, authorizePostResponse.StatusCode);
-        var location = authorizePostResponse.Headers.Location;
-        Assert.IsNotNull(location);
-        Assert.AreEqual(IdentityOidcRelyingPartyFixture.PublicRedirectUri, location.GetLeftPart(UriPartial.Path));
-        var query = QueryHelpers.ParseQuery(location.Query);
-        Assert.AreEqual("access_denied", query["error"].ToString());
-        Assert.AreEqual(state, query["state"].ToString());
-        Assert.IsFalse(query.ContainsKey("code"), "首次改密前不得签发授权码。");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, authorizePostResponse.StatusCode);
+        Assert.IsNull(authorizePostResponse.Headers.Location, "首次改密前不得重定向到应用或签发授权码。");
+        var changePasswordForm = await authorizePostResponse.Content.ReadAsStringAsync(cancellationToken);
+        Assert.IsTrue(changePasswordForm.Contains("name=\"new_password\"", StringComparison.Ordinal), "应该呈现首次改密表单。");
+        Assert.AreEqual(state, IdentityBrowserTestSupport.Hidden(changePasswordForm)["state"]);
     }
 
     private static async Task CreateHostUserAsync(

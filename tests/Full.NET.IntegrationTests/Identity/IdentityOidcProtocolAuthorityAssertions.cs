@@ -152,6 +152,7 @@ internal static class IdentityOidcProtocolAuthorityAssertions
             });
         await factory.InitializeAsync(cancellationToken);
         using var client = factory.CreateClientForHost("localhost");
+        client.BaseAddress = new Uri("https://localhost");
         var flow = await IdentityOidcRelyingPartyFixture.RunAuthorizationCodeFlowAsync(
             client,
             IdentityOidcRelyingPartyFixture.PublicClientId,
@@ -162,15 +163,17 @@ internal static class IdentityOidcProtocolAuthorityAssertions
             requestOfflineAccess: true,
             cancellationToken: cancellationToken);
         await AssertUserInfoAcceptsTokenAsync(client, flow.AccessToken, cancellationToken);
+        await AssertSilentAuthorizationAsync(client, expectDenial: false, cancellationToken);
 
         faultGate.SimulateOutage = true;
         await AssertUserInfoRejectsTokenAsync(client, flow.AccessToken, cancellationToken);
         await AssertRefreshRejectedAsync(client, flow, cancellationToken);
-        await AssertAuthorizeWithCenterCookieFailsClosedAsync(client, cancellationToken);
+        await AssertSilentAuthorizationAsync(client, expectDenial: true, cancellationToken);
     }
 
-    private static async Task AssertAuthorizeWithCenterCookieFailsClosedAsync(
+    private static async Task AssertSilentAuthorizationAsync(
         HttpClient client,
+        bool expectDenial,
         CancellationToken cancellationToken)
     {
         var state = Guid.NewGuid().ToString("N");
@@ -184,16 +187,24 @@ internal static class IdentityOidcProtocolAuthorityAssertions
             + $"&state={Uri.EscapeDataString(state)}"
             + $"&nonce={Uri.EscapeDataString(nonce)}"
             + $"&code_challenge={Uri.EscapeDataString(challenge)}"
-            + "&code_challenge_method=S256";
+            + "&code_challenge_method=S256&prompt=none";
         using var response = await client.GetAsync(authorizeUrl, cancellationToken);
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
         var location = response.Headers.Location;
         Assert.IsNotNull(location);
         Assert.AreEqual(IdentityOidcRelyingPartyFixture.PublicRedirectUri, location.GetLeftPart(UriPartial.Path));
         var query = QueryHelpers.ParseQuery(location.Query);
-        Assert.AreEqual("access_denied", query["error"].ToString());
         Assert.AreEqual(state, query["state"].ToString());
-        Assert.IsFalse(query.ContainsKey("code"), "会话权威源故障时不得签发授权码。");
+        if (expectDenial)
+        {
+            Assert.AreEqual("login_required", query["error"].ToString());
+            Assert.IsFalse(query.ContainsKey("code"), "会话权威源故障时不得签发授权码。");
+        }
+        else
+        {
+            Assert.IsFalse(query.ContainsKey("error"));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(query["code"].ToString()), "健康会话必须能复用中心 Cookie。");
+        }
     }
 
     private static async Task AssertUserInfoAcceptsTokenAsync(

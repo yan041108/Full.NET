@@ -27,6 +27,7 @@ internal static class TenantLifecycleAssertions
         var token = await factory.CreateHostAccessTokenAsync(
             [
                 "tenancy.host_tenants.read",
+                "tenancy.tenants.create",
                 "tenancy.tenant_lifecycle.suspend",
                 "tenancy.tenant_lifecycle.reactivate",
             ],
@@ -43,6 +44,10 @@ internal static class TenantLifecycleAssertions
         var tenant = page!.Items.FirstOrDefault(item =>
             item.Identifier == "acme" && item.IsActive);
         Assert.IsNotNull(tenant);
+
+        // 暂停已有租户时保留另一活动租户，覆盖正常迁移而不触发最后租户保护。
+        var standby = await TenantEntitlementAssertions.CreateLifecycleProbeTenantAsync(client, token, cancellationToken);
+        Assert.IsTrue(standby.IsActive);
 
         var hostSwitchToken = await factory.CreateHostAccessTokenAsync(
             [

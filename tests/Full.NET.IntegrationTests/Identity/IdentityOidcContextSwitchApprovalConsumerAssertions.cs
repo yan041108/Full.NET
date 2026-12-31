@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Full.NET.Data.Abstractions;
+using Full.NET.IntegrationTests.Ai;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.Modules.Ai.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 
@@ -59,10 +61,10 @@ internal static class IdentityOidcContextSwitchApprovalConsumerAssertions
             tenantToken.AccessToken,
             "OIDC tenant token after context switch",
             cancellationToken);
-        await AssertApprovalReadRequiresHostScopeAsync(
+        await AssertApprovalReadReachesServiceAsync(
             hostClient,
             tenantToken.AccessToken,
-            "OIDC tenant token on host-only approval API",
+            "OIDC tenant token on tenant-scoped approval API",
             cancellationToken);
         await AssertApprovalReadRejectsTokenAsync(
             hostClient,
@@ -100,27 +102,9 @@ internal static class IdentityOidcContextSwitchApprovalConsumerAssertions
             $"/api/v1/ai/agent/approvals/{MissingApprovalId:D}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await client.SendAsync(request, cancellationToken);
-        Assert.AreEqual(
-            HttpStatusCode.NotFound,
-            response.StatusCode,
-            $"Host-scoped approval read must authenticate and return not-found for {scenario}.");
-    }
-
-    private static async Task AssertApprovalReadRequiresHostScopeAsync(
-        HttpClient client,
-        string accessToken,
-        string scenario,
-        CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            $"/api/v1/ai/agent/approvals/{MissingApprovalId:D}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await client.SendAsync(request, cancellationToken);
-        Assert.AreEqual(
-            HttpStatusCode.Forbidden,
-            response.StatusCode,
-            $"Tenant-scoped OIDC token must fail closed on host-only approval API for {scenario}.");
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode,
+            $"The scoped approval lookup must reach the service for {scenario}.");
+        await AiAgentApprovalApiAssertions.AssertProblemAsync(response, HttpStatusCode.NotFound, AiErrorCodes.AgentApprovalNotFound);
     }
 
     private static async Task AssertApprovalReadRejectsTokenAsync(

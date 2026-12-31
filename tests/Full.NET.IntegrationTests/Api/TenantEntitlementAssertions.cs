@@ -167,7 +167,7 @@ internal static class TenantEntitlementAssertions
         using var client = factory.CreateClientForHost("localhost");
         var token = await factory.CreateHostAccessTokenAsync(
             [
-                "tenancy.host_tenants.read",
+                "tenancy.tenants.create",
                 "tenancy.tenant_lifecycle.suspend",
                 "tenancy.tenant_lifecycle.reactivate",
                 "tenancy.tenant_entitlements.manage_enforcement",
@@ -196,22 +196,9 @@ internal static class TenantEntitlementAssertions
         using var phasePutResponse = await client.SendAsync(phasePut, cancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, phasePutResponse.StatusCode);
 
-        using var listRequest = new HttpRequestMessage(
-            HttpMethod.Get,
-            "/api/v1/tenancy/tenants?page=1&pageSize=20");
-        listRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var listResponse = await client.SendAsync(listRequest, cancellationToken);
-        var page = await listResponse.Content.ReadFromJsonAsync<PagedResult<TenantSummary>>(cancellationToken);
-        Assert.IsNotNull(page);
-        var tenant = page!.Items.FirstOrDefault(item =>
-            item.Identifier == "acme" && item.IsActive && item.TenantPackageId is null);
-        if (tenant is null)
-        {
-            tenant = page.Items.FirstOrDefault(item =>
-                item.IsActive && item.TenantPackageId is null);
-        }
-
-        Assert.IsNotNull(tenant);
+        var tenant = await CreateLifecycleProbeTenantAsync(client, token, cancellationToken);
+        Assert.IsTrue(tenant.IsActive);
+        Assert.IsNull(tenant.TenantPackageId);
 
         using var suspendRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -270,7 +257,7 @@ internal static class TenantEntitlementAssertions
         Assert.AreEqual(TenantEntitlementEnforcementPhases.Enforced, enforced!.Phase);
 
         var packageId = await CreateSubscriptionProbePackageAsync(client, token, cancellationToken);
-        var tenant = await CreateSubscriptionProbeTenantAsync(client, token, cancellationToken);
+        var tenant = await CreateLifecycleProbeTenantAsync(client, token, cancellationToken);
         var periodStart = DateTimeOffset.UtcNow;
         var periodEnd = periodStart.AddDays(30);
         using var subscriptionRequest = new HttpRequestMessage(
@@ -340,7 +327,7 @@ internal static class TenantEntitlementAssertions
         return package!.Id;
     }
 
-    private static async Task<TenantSummary> CreateSubscriptionProbeTenantAsync(
+    internal static async Task<TenantSummary> CreateLifecycleProbeTenantAsync(
         HttpClient client,
         string token,
         CancellationToken cancellationToken)
@@ -352,7 +339,7 @@ internal static class TenantEntitlementAssertions
         {
             Content = JsonContent.Create(new ProvisionTenantRequest(
                 identifier,
-                "Reactivate Gate Probe",
+                "Tenant Lifecycle Probe",
                 $"{identifier}.localhost")),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -464,7 +451,7 @@ internal static class TenantEntitlementAssertions
             cancellationToken);
         Assert.AreEqual(TenantEntitlementEnforcementPhases.Enforced, enforced!.Phase);
 
-        var tenant = await CreateSubscriptionProbeTenantAsync(client, token, cancellationToken);
+        var tenant = await CreateLifecycleProbeTenantAsync(client, token, cancellationToken);
         Assert.IsNull(tenant.TenantPackageId);
 
         using var bindingsRequest = new HttpRequestMessage(

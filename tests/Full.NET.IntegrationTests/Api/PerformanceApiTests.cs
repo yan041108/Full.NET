@@ -80,11 +80,10 @@ internal static class PerformanceAssertions
         await using var scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
         var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
-        http.HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new JsonWebToken(identity.AccessToken).Claims, "test")) };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(new JsonWebToken(identity.AccessToken).Claims, "test"));
         try
         {
             var auth = scope.ServiceProvider.GetRequiredService<ICurrentSessionAuthorization>();
-            await auth.AuthorizeAllAsync(required);
             foreach (var batch in new[] { false, true })
             {
                 List<double> samples = [];
@@ -93,17 +92,32 @@ internal static class PerformanceAssertions
                 {
                     reads.Clear();
                     var watch = Stopwatch.StartNew();
-                    if (batch) Assert.IsNotNull(await auth.AuthorizeAllAsync(required));
-                    else foreach (var permission in required) Assert.IsNotNull(await auth.AuthorizeAsync(permission));
+                    if (batch)
+                    {
+                        http.HttpContext = new DefaultHttpContext { User = principal };
+                        Assert.IsNotNull(await auth.AuthorizeAllAsync(required));
+                    }
+                    else
+                    {
+                        // 每项权限模拟独立请求，避免请求内权威快照影响批量对照。
+                        foreach (var permission in required)
+                        {
+                            http.HttpContext = new DefaultHttpContext { User = principal };
+                            Assert.IsNotNull(await auth.AuthorizeAsync(permission));
+                        }
+                    }
                     watch.Stop(); samples.Add(watch.Elapsed.TotalMilliseconds);
                     count = reads.Count;
                     Assert.AreEqual(batch ? 2 : 8, count);
                 }
                 evidence($"authorization batch={batch} permissions=4 samples=5 reads_per_boundary={count} {Timing(samples)} errors=0");
             }
+            reads.Clear();
+            Assert.IsNotNull(await auth.AuthorizeAllAsync(required));
+            Assert.IsEmpty(reads, "同一请求应复用已校验的会话和权限快照。");
             Assert.IsNull(await auth.AuthorizeAllAsync([required[0], "unknown.permission"]));
             // 同一权限集合在下一边界重新校验会话，不缓存先前成功。
-            http.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            http.HttpContext = new DefaultHttpContext();
             Assert.IsNull(await auth.AuthorizeAllAsync(required));
         }
         finally { http.HttpContext = null; }

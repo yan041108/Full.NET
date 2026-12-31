@@ -191,12 +191,20 @@ internal sealed class IdentityOidcAuthorizationService(
     public async Task<bool> IsCenterPrincipalActiveAsync(ClaimsPrincipal principal, CancellationToken token)
     {
         if (!TryReadCenterClaims(principal, out var sessionId, out var userId, out var stamp)) return false;
-        return await RunInHostScopeAsync(async ct =>
+        try
         {
-            var session = await sessionService.FindActiveCenterSessionAsync(sessionId, ct).ConfigureAwait(false);
-            return session is not null && session.UserId == userId && session.SecurityStamp == stamp
-                && await IsUserEligibleForAuthorizationAsync(userId, stamp, ct).ConfigureAwait(false);
-        }, token).ConfigureAwait(false);
+            return await RunInHostScopeAsync(async ct =>
+            {
+                var session = await sessionService.FindActiveCenterSessionAsync(sessionId, ct).ConfigureAwait(false);
+                return session is not null && session.UserId == userId && session.SecurityStamp == stamp
+                    && await IsUserEligibleForAuthorizationAsync(userId, stamp, ct).ConfigureAwait(false);
+            }, token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not ServiceCapacityExceededException && !token.IsCancellationRequested)
+        {
+            // 权威会话不可验证时拒绝复用中心 Cookie，静默授权走 login_required。
+            return false;
+        }
     }
 
     /// <summary>在展示租户前重核中心会话及 Host 切换权限，避免未授权枚举租户。</summary>

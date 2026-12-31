@@ -20,7 +20,7 @@ internal static class DocumentTaxonomyConcurrencyAssertions
     private const string Categories = "/api/v1/document/host/categories";
     private const string Tags = "/api/v1/document/host/tags";
     private const string Items = "/api/v1/document/host/items";
-    private static readonly Guid CategoryGuard = Guid.Parse("01a12ef8-d360-7d89-91f6-7e58ddbfcd73");
+    private static readonly Guid CategoryGuard = Guid.Parse("019a1900-0000-7000-8000-000000000001");
     private static readonly Guid TagGuard = Guid.Parse("01a12ef8-d36c-78d9-b24b-93aa39be0747");
 
     public static async Task VerifyAsync(HttpClient client, string token, DatabaseProvider provider, string cs, CancellationToken ct)
@@ -167,6 +167,11 @@ internal static class DocumentTaxonomyConcurrencyAssertions
         Func<DbConnection, DbTransaction, Task> publish, HttpStatusCode status, string code, CancellationToken ct)
     {
         var mysql = factory.Provider == DatabaseProvider.MySql;
+        var category = scope == CategoryGuard;
+        var guardTable = category ? "fn_document_category_guard" : "fn_document_taxonomy_write_guard";
+        var holdGuard = category
+            ? "UPDATE fn_document_category_guard SET Version = Version WHERE Id = @Id"
+            : "UPDATE fn_document_taxonomy_write_guard SET TenantId = TenantId WHERE Id = @Id";
         await using var holder = Connection(factory.Provider, factory.ConnectionString);
         var observerCs = mysql ? new MySqlConnectionStringBuilder(await SharedDatabaseFixture.GetMySqlRootConnectionStringAsync())
             { Database = new MySqlConnectionStringBuilder(factory.ConnectionString).Database }.ConnectionString : factory.ConnectionString;
@@ -175,8 +180,8 @@ internal static class DocumentTaxonomyConcurrencyAssertions
         await observer.OpenAsync(ct);
         var holderId = await holder.QuerySingleAsync<long>(mysql ? "SELECT CONNECTION_ID()" : "SELECT CAST(@@SPID AS bigint)");
         await using var transaction = await holder.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        await holder.ExecuteAsync(new CommandDefinition("UPDATE fn_document_taxonomy_write_guard SET TenantId = TenantId WHERE Id = @Id",
-            new { Id = scope }, transaction, cancellationToken: ct));
+        Assert.AreEqual(1, await holder.ExecuteAsync(new CommandDefinition(holdGuard,
+            new { Id = scope }, transaction, cancellationToken: ct)));
         var pending = start();
         var committed = false;
         try
@@ -187,24 +192,26 @@ internal static class DocumentTaxonomyConcurrencyAssertions
                 JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID
                 JOIN performance_schema.data_locks l ON l.ENGINE = w.ENGINE AND l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
                 WHERE t.PROCESSLIST_ID = @HolderId AND l.OBJECT_SCHEMA = DATABASE()
-                  AND l.OBJECT_NAME = 'fn_document_taxonomy_write_guard'
+                  AND l.OBJECT_NAME = @GuardTable
                 """ : """
                 SELECT COUNT_BIG(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) s
-                WHERE r.database_id = DB_ID() AND r.blocking_session_id = @HolderId AND s.text LIKE '%fn_document_taxonomy_write_guard%'
+                WHERE r.database_id = DB_ID() AND r.blocking_session_id = @HolderId AND CHARINDEX(@GuardTable, s.text) > 0
                 """;
             var waiting = false;
             var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
-            while (!waiting && DateTimeOffset.UtcNow < deadline)
+            while (!waiting && !pending.IsCompleted && DateTimeOffset.UtcNow < deadline)
             {
-                waiting = await observer.QuerySingleAsync<long>(new CommandDefinition(sql, new { HolderId = holderId }, cancellationToken: ct)) > 0;
+                waiting = await observer.QuerySingleAsync<long>(new CommandDefinition(sql,
+                    new { HolderId = holderId, GuardTable = guardTable }, cancellationToken: ct)) > 0;
                 if (!waiting) await Task.Delay(50, ct);
             }
-            Assert.IsTrue(waiting, "Catalog mutation/reference must wait for the owning scope transaction.");
+            if (!waiting && pending.IsCompletedSuccessfully)
+                Assert.Fail($"Catalog mutation/reference returned {pending.Result.StatusCode} before releasing {guardTable}.");
+            Assert.IsTrue(waiting, $"Catalog mutation/reference must wait on {guardTable}.");
             await publish(holder, transaction);
             await transaction.CommitAsync(ct);
             committed = true;
-            using var response = await pending;
-            await ErrorAsync(response, status, code, ct);
+            await ErrorAsync(await pending, status, code, ct);
         }
         finally
         {

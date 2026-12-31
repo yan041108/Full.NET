@@ -28,6 +28,8 @@ internal static class IdentityOidcCenterLogoutProtocolAssertions
         CancellationToken cancellationToken)
     {
         using var client = factory.CreateClientForHost("localhost");
+        // 中心会话 Cookie 标记为 Secure，授权与注销必须在同一 HTTPS 会话中执行。
+        client.BaseAddress = new Uri("https://localhost");
         var publicFlow = await IdentityOidcRelyingPartyFixture.RunAuthorizationCodeFlowAsync(
             client,
             IdentityOidcRelyingPartyFixture.PublicClientId,
@@ -60,7 +62,8 @@ internal static class IdentityOidcCenterLogoutProtocolAssertions
         using var logoutResponse = await client.SendAsync(
             IdentityOidcSessionTestSupport.CreateSessionWriteRequest(
                 HttpMethod.Post,
-                "/api/v1/identity/oidc/logout"),
+                "/api/v1/identity/oidc/logout",
+                origin: client.BaseAddress.GetLeftPart(UriPartial.Authority)),
             cancellationToken);
         Assert.AreEqual(HttpStatusCode.NoContent, logoutResponse.StatusCode);
 
