@@ -1,0 +1,9 @@
+# 用于同机、低延迟链路的 TiKV 8.5.5 故障复测。三节点使用同一时序。
+[raftstore]
+raft-base-tick-interval = "500ms"
+raft-heartbeat-ticks = 2
+raft-election-timeout-ticks = 10
+raft-min-election-timeout-ticks = 10
+raft-max-election-timeout-ticks = 20
+# Leader 租期必须短于最短选举窗口，保留默认比例的安全余量。
+raft-store-max-leader-lease = "4500ms"
