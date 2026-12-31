@@ -1059,6 +1059,31 @@ internal static class IdentitySql
         """,
         SqlDataScope.Global);
 
+    public static readonly SqlStatement FindCurrentUserAccessSessionById = new(
+        "identity.find_current_user_access_session_by_id",
+        """
+        SELECT session.UserId,
+               session.ExpiresAtUtc,
+               session.ConsumedAtUtc,
+               session.RevokedAtUtc,
+               session.ActiveTenantId,
+               identityUser.TenantId,
+               identityUser.ScopeKey,
+               identityUser.IsActive,
+               identityUser.LockoutEndUtc,
+               identityUser.SecurityStamp,
+               identityUser.Username,
+               identityUser.DisplayName,
+               identityUser.PreferredLocale,
+               identityUser.ProfileVersion,
+               identityUser.MustChangePassword,
+               identityUser.PasswordChangedAtUtc
+        FROM fn_identity_refresh_session AS session
+        INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId
+        WHERE session.Id = @SessionId
+        """,
+        SqlDataScope.Global);
+
     public static readonly SqlStatement FindRefreshSessionById = new(
         "identity.find_refresh_session_by_explicit_session_id",
         """
