@@ -44,11 +44,21 @@ def host(environment="Testing", provider="SqlServer"):
             "live": 200, "startup": 200, "ready": 200, "gracefulStopExitCode": 0} for role in ("api", "worker")}}
     result["hostVerification"].update(databaseImageId=SHA, databaseRepoDigests=["fixture@" + SHA],
                                       initialEmptyDatabaseBackupSha256="b" * 64)
+    if provider in ("PostgreSql", "Oracle"):
+        evidence = result["hostVerification"]
+        del evidence["initialEmptyDatabaseRestoreVerified"], evidence["initialEmptyDatabaseBackupSha256"]
+        evidence.update(initialEmptyDatabaseVerified=True, migrationReplayVerified=True, migrationJournalSha256="b" * 64)
     if environment == "Production":
         result["hostVerification"]["productionEvidence"] = {"mysqlTlsMode": "VerifyFull", "mysqlSecureTransportRequired": True,
             "ephemeralSigningEnabled": False, "mysqlObservedTlsAccepts": 36, "mysqlCaSha256": "b" * 64,
             "dataProtectionCertificateSha256": "b" * 64, "redisImageId": SHA, "redisRepoDigests": ["fixture@" + SHA],
             "sharedCertificateProtectedKeyRingConfigured": True, "cloudProviderCallsVerified": False}
+        if provider in ("PostgreSql", "Oracle"):
+            result["hostVerification"]["tlsServerIdentityVerified"] = True
+            result["hostVerification"]["productionEvidence"].update(
+                databaseCaSha256="b" * 64, initialExecutedScripts=397, replayExecutedScripts=0, databaseIdentityMismatchRejected=True,
+                databasePlaintextRejected=True, databaseTransport="tls" if provider == "PostgreSql" else "tcps",
+                databaseTlsIdentityMode="VerifyFull" if provider == "PostgreSql" else "ServerCertificateDn")
     return result
 
 
@@ -75,6 +85,52 @@ def modules():
 
 
 class CandidateEvidenceTests(unittest.TestCase):
+    def test_accepts_relational_testing_scopes_with_actual_replay_fields(self):
+        receipts = [host(provider=provider) for provider in ("PostgreSql", "Oracle")]
+        result = module.verify(receipts, SOURCE, RUN, ("Testing/PostgreSql", "Testing/Oracle"))
+        self.assertEqual(["Testing/Oracle", "Testing/PostgreSql"], result["hostScopes"])
+
+    def test_relational_testing_scope_cannot_omit_replay_or_claim_production(self):
+        for provider in ("PostgreSql", "Oracle"):
+            for key in ("initialEmptyDatabaseVerified", "migrationReplayVerified", "migrationJournalSha256"):
+                with self.subTest(provider=provider, key=key):
+                    receipt = host(provider=provider)
+                    del receipt["hostVerification"][key]
+                    with self.assertRaisesRegex(module.EvidenceError, "receipt_relational_migration_proof_invalid"):
+                        module.verify([receipt], SOURCE, RUN)
+            receipt = host(provider=provider)
+            receipt["hostVerification"]["productionConfigurationVerified"] = True
+            with self.assertRaisesRegex(module.EvidenceError, "receipt_environment_claim_mismatch"):
+                module.verify([receipt], SOURCE, RUN)
+
+    def test_relational_production_requires_provider_specific_tls_and_first_run_proof(self):
+        providers = ("PostgreSql", "Oracle")
+        result = module.verify([host("Production", provider) for provider in providers], SOURCE, RUN,
+                               ("Production/PostgreSql", "Production/Oracle"))
+        self.assertEqual(["Production/Oracle", "Production/PostgreSql"], result["hostScopes"])
+        for provider in providers:
+            for key, invalid in (("databaseTransport", "tcp"), ("databaseTlsIdentityMode", "Require"),
+                                 ("databaseIdentityMismatchRejected", False), ("databasePlaintextRejected", False),
+                                 ("initialExecutedScripts", 0), ("replayExecutedScripts", 1),
+                                 ("replayExecutedScripts", False), ("databaseCaSha256", None)):
+                with self.subTest(provider=provider, key=key):
+                    receipt = host("Production", provider)
+                    receipt["hostVerification"]["productionEvidence"][key] = invalid
+                    with self.assertRaisesRegex(module.EvidenceError, "receipt_relational_tls_proof_invalid"):
+                        module.verify([receipt], SOURCE, RUN)
+
+    def test_combined_production_gate_rejects_missing_provider_or_image_drift(self):
+        required = ("Production/PostgreSql", "Production/Oracle")
+        postgres, oracle = [host("Production", provider) for provider in ("PostgreSql", "Oracle")]
+        with self.assertRaisesRegex(module.EvidenceError, "required_host_evidence_missing"):
+            module.verify([postgres, postgres], SOURCE, RUN, required)
+        for role in ("migrator", "worker", "api"):
+            with self.subTest(role=role):
+                oracle["roles"][role]["manifestDigest"] = "sha256:" + "f" * 64
+                with self.assertRaisesRegex(module.EvidenceError, "receipt_image_binding_mismatch"):
+                    module.verify([postgres, oracle], SOURCE, RUN, required)
+                oracle["roles"][role]["manifestDigest"] = postgres["roles"][role]["manifestDigest"]
+
     def test_entrypoint_rejects_empty_skipped_and_unsuccessful_results(self):
         class Scenarios(unittest.TestCase):
             def test_pass(self):

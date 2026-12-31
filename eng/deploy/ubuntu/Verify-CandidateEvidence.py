@@ -9,6 +9,12 @@ import stat
 import sys
 
 
+RELATIONAL_PRODUCTION_TLS = {"Production/PostgreSql": ("tls", "VerifyFull"),
+                             "Production/Oracle": ("tcps", "ServerCertificateDn")}
+RELATIONAL_HOSTS = ("Testing/PostgreSql", "Testing/Oracle", *RELATIONAL_PRODUCTION_TLS)
+HOST_SCOPES = ("Testing/MySql", "Testing/SqlServer", "Production/MySql", *RELATIONAL_HOSTS)
+
+
 class EvidenceError(ValueError):
     """仅携带本文件声明的稳定机器码，不包含回执字段值。"""
 
@@ -101,13 +107,18 @@ def verify(receipts, source, oci_run, required_hosts=(), require_modules=False):
         if host is not None:
             require(isinstance(host, dict), "receipt_host_invalid")
             scope = str(host.get("environment")) + "/" + str(host.get("provider"))
-            require(scope in ("Testing/MySql", "Testing/SqlServer", "Production/MySql"), "receipt_host_scope_unsupported")
+            require(scope in HOST_SCOPES, "receipt_host_scope_unsupported")
             require(host.get("runtimeStartupVerified") is True and host.get("databaseMigrationVerified") is True and
-                    host.get("initialEmptyDatabaseRestoreVerified") is True and
                     type(host.get("migrationJournalCount")) is int and host["migrationJournalCount"] > 0,
                     "receipt_host_not_verified")
-            require(image_source(host.get("databaseImageId"), host.get("databaseRepoDigests")) and
-                    sha(host.get("initialEmptyDatabaseBackupSha256"), ""), "receipt_database_proof_invalid")
+            require(image_source(host.get("databaseImageId"), host.get("databaseRepoDigests")), "receipt_database_proof_invalid")
+            if scope in RELATIONAL_HOSTS:
+                # 两库使用独立空库基线和实际 Migrator 重跑核验，不涉及旧库的破坏性升级门禁。
+                require(host.get("initialEmptyDatabaseVerified") is True and host.get("migrationReplayVerified") is True and
+                        sha(host.get("migrationJournalSha256"), ""), "receipt_relational_migration_proof_invalid")
+            else:
+                require(host.get("initialEmptyDatabaseRestoreVerified") is True, "receipt_host_not_verified")
+                require(sha(host.get("initialEmptyDatabaseBackupSha256"), ""), "receipt_database_proof_invalid")
             require(host.get("productionConfigurationVerified") is (host["environment"] == "Production"),
                     "receipt_environment_claim_mismatch")
             checks = host.get("hosts")
@@ -116,16 +127,28 @@ def verify(receipts, source, oci_run, required_hosts=(), require_modules=False):
                 require(isinstance(check, dict) and all(type(check.get(key)) is int and check[key] == 200
                         for key in ("live", "startup", "ready")) and type(check.get("gracefulStopExitCode")) is int and
                         check["gracefulStopExitCode"] == 0, "receipt_host_checks_failed")
-            if scope == "Production/MySql":
+            if host["environment"] == "Production":
                 evidence = host.get("productionEvidence")
-                require(isinstance(evidence, dict) and evidence.get("mysqlTlsMode") == "VerifyFull" and
-                        evidence.get("mysqlSecureTransportRequired") is True and evidence.get("ephemeralSigningEnabled") is False and
-                        type(evidence.get("mysqlObservedTlsAccepts")) is int and evidence["mysqlObservedTlsAccepts"] > 0,
+                require(isinstance(evidence, dict) and evidence.get("ephemeralSigningEnabled") is False,
                         "receipt_production_evidence_invalid")
-                require(sha(evidence.get("mysqlCaSha256"), "") and sha(evidence.get("dataProtectionCertificateSha256"), "") and
+                if scope == "Production/MySql":
+                    require(evidence.get("mysqlTlsMode") == "VerifyFull" and evidence.get("mysqlSecureTransportRequired") is True and
+                            type(evidence.get("mysqlObservedTlsAccepts")) is int and evidence["mysqlObservedTlsAccepts"] > 0,
+                            "receipt_production_evidence_invalid")
+                    require(sha(evidence.get("mysqlCaSha256"), ""), "receipt_production_metadata_invalid")
+                require(sha(evidence.get("dataProtectionCertificateSha256"), "") and
                         image_source(evidence.get("redisImageId"), evidence.get("redisRepoDigests")) and
                         evidence.get("sharedCertificateProtectedKeyRingConfigured") is True and
                         evidence.get("cloudProviderCallsVerified") is False, "receipt_production_metadata_invalid")
+                if scope in RELATIONAL_PRODUCTION_TLS:
+                    transport, mode = RELATIONAL_PRODUCTION_TLS[scope]
+                    require(host.get("tlsServerIdentityVerified") is True and
+                            evidence.get("databaseTransport") == transport and evidence.get("databaseTlsIdentityMode") == mode and
+                            evidence.get("databaseIdentityMismatchRejected") is True and evidence.get("databasePlaintextRejected") is True and
+                            sha(evidence.get("databaseCaSha256"), "") and type(evidence.get("initialExecutedScripts")) is int and
+                            evidence["initialExecutedScripts"] == host["migrationJournalCount"] and
+                            type(evidence.get("replayExecutedScripts")) is int and evidence["replayExecutedScripts"] == 0,
+                            "receipt_relational_tls_proof_invalid")
             hosts.add(scope)
         keyring = receipt.get("keyRingVerification")
         if keyring is not None:
@@ -180,7 +203,7 @@ def main():
     parser.add_argument("--source-commit", required=True)
     parser.add_argument("--oci-run-id", required=True)
     parser.add_argument("--receipt", action="append", type=Path, required=True)
-    parser.add_argument("--require-host", action="append", default=[], choices=("Testing/MySql", "Testing/SqlServer", "Production/MySql"))
+    parser.add_argument("--require-host", action="append", default=[], choices=HOST_SCOPES)
     parser.add_argument("--require-modules", action="store_true")
     args = parser.parse_args()
     try:

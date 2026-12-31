@@ -1,4 +1,4 @@
-"""用已导入的真实候选在隔离内网完成 MySQL 迁移、Host 健康检查和正常停止。"""
+"""用已导入的真实候选在隔离内网完成数据库迁移、Host 健康检查和正常停止。"""
 import hashlib
 import json
 import os
@@ -26,7 +26,8 @@ def names():
     if not run_id.isdigit():
         raise RuntimeError("startup_run_id_invalid")
     prefix = "fullnet-candidate-startup-" + run_id
-    return prefix, {role: prefix + "-" + role for role in ("database", "redis", "migrator", "api", "worker")}
+    return prefix, {role: prefix + "-" + role for role in (
+        "database", "redis", "migrator", "api", "worker", "tls-identity", "tls-plaintext", "wallet")}
 
 
 def clean(root):
@@ -55,11 +56,11 @@ def clean(root):
     print("candidate_startup_cleanup: containers=0 networks=0", flush=True)
 
 
-def probe_hosts(containers, network, start, shared, image):
-    """两种数据库共用健康与停止断言，不以进程存在替代就绪成功。"""
+def probe_hosts(containers, network, start, shared, image, startup_order=("api", "worker")):
+    """按指定角色顺序核对健康与停止，进程存在不足以证明就绪成功。"""
     checks = {}
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for role in ("api", "worker"):
+    for role in startup_order:
         start(role, *shared, image(role))
         deadline = time.monotonic() + 90
         address = json.loads(run("inspect", containers[role]))[0]["NetworkSettings"]["Networks"][network]["IPAddress"]
@@ -99,6 +100,12 @@ def verify(root):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module.verify(root, run, network, containers, probe_hosts)
+    if provider in ("PostgreSql", "Oracle"):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("relational_startup", Path(__file__).with_name("oci_relational_startup.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.verify(root, run, network, containers, probe_hosts, provider)
     if provider != "MySql":
         raise RuntimeError("candidate_host_provider_invalid")
     owned = {"network": None, "containers": []}

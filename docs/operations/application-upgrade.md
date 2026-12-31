@@ -210,6 +210,8 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 需要对现有候选做真实导入验证时，手动运行 linux-oci-import，以 oci_run_id 指定成功的 main/linux-oci-candidate 作业。它核对归档、manifest 和各 blob，使用 Skopeo 导入隔离执行机的本机 Docker，实际比较入口、参数、用户、目录、环境和全部 RootFS DiffID；不重新构建镜像。随后只在禁网、只读且资源受限的容器中运行 dotnet --list-runtimes，使用与回执聚合相同的规则检查 NETCore/ASP.NET Core 11，并拒绝混入其他版本的读数。本轮专属镜像与容器会在独立清理步骤回收并检查零残留，不连接目标集群或启动业务 Host。
 
+需要用同一个候选验证 PostgreSQL 和 Oracle 的 Production 配置时，设置 `verify_hosts=true`、`host_environment=Production`、`host_provider=PostgreSqlAndOracle`。工作流只导入一次三角色镜像，依次在隔离的空数据库中核对数据库 TLS、迁移首跑与重跑、API/Worker 就绪及正常退出。两库通过且候选回执、OCI 归档、manifest、镜像 ID 和 RootFS DiffID 一致后，`fullnet-oci-import-<run_id>` 上传 `PostgreSql.verification.json`、`Oracle.verification.json` 和 `candidate-evidence.json`。汇总的 `hostScopes` 必须包含 `Production/PostgreSql` 和 `Production/Oracle`。
+
 [首个实际候选导入作业](https://github.com/yan041108/Full.NET/actions/runs/44905410676) 输入 oci_run_id=44904939460，三角色均通过；Artifacts 中 fullnet-oci-import-44905410676 的 verification.json 绑定原候选回执摘要、应用/打包/验收提交、镜像 ID、层 DiffID 和实际运行时读数，保留三天。其 imageImportVerified/runtimeDiscoveryVerified=true，runtimeStartupVerified/databaseMigrationVerified/deploymentVerified/nativeAotVerified/capacityVerified=false。此回执补充原 candidate.json，不改写已上传候选的历史状态；运行时发现不能作为业务启动、迁移或现场发布验收。
 
 需要进一步检查真实 Host 启动时，在同一工作流显式选择 verify_hosts=true。它创建不映射宿主端口的 Docker 内网与一次性 MySQL，使用随机本轮凭据，确认空库、实际备份并恢复到独立校验库后，仅向 Migrator 提供现有 UUID/Naming Contract 维护参数；API/Worker 不继承维护参数。随后运行原镜像入口，检查 live/startup/ready 的 Healthy 响应及正常停止。Host 保持 UID 1654、只读根、资源限额，归档目录使用独立临时挂载；凭据与容器数据随本轮清理，不修改镜像或部署配置。

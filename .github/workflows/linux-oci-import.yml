@@ -21,13 +21,16 @@ on:
           - Testing
           - Production
       host_provider:
-        description: Database provider for host verification (SqlServer supports Testing only)
+        description: Database provider or PostgreSqlAndOracle for the combined Production gate
         required: true
         default: MySql
         type: choice
         options:
           - MySql
           - SqlServer
+          - PostgreSql
+          - Oracle
+          - PostgreSqlAndOracle
       verify_keyring:
         description: Verify shared key ring using independent processes in candidate images
         required: true
@@ -52,9 +55,12 @@ jobs:
   verification:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.host_provider == 'PostgreSqlAndOracle' && 35 || 20 }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
+      VERIFY_HOSTS: ${{ inputs.verify_hosts }}
+      HOST_ENVIRONMENT: ${{ inputs.host_environment }}
+      HOST_PROVIDER: ${{ inputs.host_provider }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the upstream OCI run
@@ -82,6 +88,10 @@ jobs:
       - name: Prepare owned staging
         run: |
           set -euo pipefail
+          if [[ "$HOST_PROVIDER" == PostgreSqlAndOracle && ( "$VERIFY_HOSTS" != true || "$HOST_ENVIRONMENT" != Production ) ]]; then
+            echo 'combined_relational_gate_requires_production_host_verification' >&2
+            exit 1
+          fi
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
           stage="$RUNNER_TEMP/fullnet-linux-oci-import"
@@ -103,6 +113,9 @@ jobs:
       - name: Verify SQL Server fixture safeguards
         if: inputs.verify_hosts && inputs.host_provider == 'SqlServer'
         run: python3 -O tests/deployment/oci_sqlserver_affinity_test.py
+      - name: Verify PostgreSQL and Oracle fixture safeguards
+        if: inputs.verify_hosts && (inputs.host_provider == 'PostgreSql' || inputs.host_provider == 'Oracle' || inputs.host_provider == 'PostgreSqlAndOracle')
+        run: python3 -O tests/deployment/oci_relational_startup_test.py
       - name: Install the local OCI importer
         run: |
           sudo apt-get update -qq
@@ -113,9 +126,6 @@ jobs:
           OCI_SOURCE: ${{ steps.upstream.outputs.source }}
           OCI_PACKAGING: ${{ steps.upstream.outputs.packaging }}
           OCI_RUN_ID: ${{ inputs.oci_run_id }}
-          VERIFY_HOSTS: ${{ inputs.verify_hosts }}
-          HOST_ENVIRONMENT: ${{ inputs.host_environment }}
-          HOST_PROVIDER: ${{ inputs.host_provider }}
           VERIFY_KEYRING: ${{ inputs.verify_keyring }}
           KEYRING_MODE: ${{ inputs.keyring_mode }}
         run: |
@@ -206,7 +216,7 @@ jobs:
               require(image['Os'] == 'linux' and image['Architecture'] == 'amd64' and
                       image['Config']['User'] == '1654' and image['Config']['WorkingDir'] == '/app' and
                       image['Config']['Entrypoint'] == configuration['config']['Entrypoint'] and
-                      (image['Config']['Cmd'] or []) == configuration['config']['Cmd'] and
+                      (image['Config'].get('Cmd') or []) == (configuration['config'].get('Cmd') or []) and
                       image['Config']['Env'] == configuration['config']['Env'] and
                       image['RootFS']['Layers'] == configuration['rootfs']['diff_ids'], 'docker_import_mismatch')
               runtimes = run(docker('run', '--rm', '--name', container, '--network', 'none', '--read-only',
@@ -227,21 +237,53 @@ jobs:
                     'roles': results, 'imageImportVerified': True, 'runtimeDiscoveryVerified': True,
                     'runtimeStartupVerified': False, 'nativeAotVerified': False, 'databaseMigrationVerified': False,
                     'deploymentVerified': False, 'capacityVerified': False}
+          host_provider = os.environ['HOST_PROVIDER']
+          combined = host_provider == 'PostgreSqlAndOracle'
+          host_receipts = {}
           if os.environ['VERIFY_HOSTS'] == 'true':
-              import importlib.util
               spec = importlib.util.spec_from_file_location('candidate_startup', 'tests/deployment/oci_candidate_startup.py')
               startup = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(startup)
-              result['hostVerification'] = startup.verify(root)
-              result['runtimeStartupVerified'] = True
-              result['databaseMigrationVerified'] = True
+              providers = ('PostgreSql', 'Oracle') if combined else (host_provider,)
+              # 复用唯一一组已导入镜像，每个 Provider 使用独立暂存目录和全新数据库。
+              for provider in providers:
+                  scope = os.environ['HOST_ENVIRONMENT'] + '/' + provider
+                  require(scope in runtime_evidence.HOST_SCOPES, 'candidate_host_scope_invalid')
+                  case = root / ('host-' + provider)
+                  case.mkdir(mode=0o700)
+                  os.environ['HOST_PROVIDER'] = provider
+                  try:
+                      checks = startup.verify(case)
+                  finally:
+                      startup.clean(case)
+                  host_receipt = {**result, 'hostVerification': checks, 'runtimeStartupVerified': True,
+                                  'databaseMigrationVerified': True}
+                  runtime_evidence.verify([host_receipt], source, os.environ['OCI_RUN_ID'], (scope,))
+                  host_receipts[provider] = host_receipt
+                  print('oci_host_verified: scope=' + scope, flush=True)
+              os.environ['HOST_PROVIDER'] = host_provider
+              if not combined:
+                  result = host_receipts[host_provider]
           if os.environ['VERIFY_KEYRING'] == 'true':
-              import importlib.util
               spec = importlib.util.spec_from_file_location('keyring_process', 'tests/deployment/oci_keyring_process.py')
               keyring = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(keyring)
               result['keyRingVerification'] = keyring.verify(root)
-          (root / 'verification.json').write_text(json.dumps(result, sort_keys=True, indent=2) + '\n')
+          output = root / 'receipts'
+          output.mkdir(mode=0o700)
+          if combined:
+              # 缺少任何一库或应用、归档、镜像、根文件系统身份不一致都会阻止上传。
+              summary = runtime_evidence.verify(list(host_receipts.values()), source, os.environ['OCI_RUN_ID'],
+                                                ('Production/PostgreSql', 'Production/Oracle'))
+              reports = {provider + '.verification.json': entry for provider, entry in host_receipts.items()}
+              reports['candidate-evidence.json'] = summary
+              if 'keyRingVerification' in result:
+                  reports['verification.json'] = result
+              print('oci_production_binding_verified: ' + ', '.join(summary['hostScopes']), flush=True)
+          else:
+              reports = {'verification.json': result}
+          for name, report in reports.items():
+              (output / name).write_text(json.dumps(report, sort_keys=True, indent=2) + '\n')
           PY
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
@@ -256,7 +298,8 @@ jobs:
               spec = importlib.util.spec_from_file_location('candidate_startup', 'tests/deployment/oci_candidate_startup.py')
               startup = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(startup)
-              startup.clean(pathlib.Path(stage))
+              for provider in ('Oracle', 'PostgreSql', 'SqlServer', 'MySql'):
+                  startup.clean(pathlib.Path(stage) / ('host-' + provider))
               path = pathlib.Path(stage) / 'owned.json'
               if path.exists():
                   socket = 'unix:///var/run/docker.sock'
@@ -280,7 +323,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: fullnet-oci-import-${{ github.run_id }}
-          path: ${{ env.FULLNET_OCI_IMPORT }}/verification.json
+          path: ${{ env.FULLNET_OCI_IMPORT }}/receipts/
           if-no-files-found: error
           retention-days: 3
       - name: Clean owned staging

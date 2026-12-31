@@ -5,7 +5,7 @@ import os
 import subprocess
 
 
-def prepare(root, database, redis, password):
+def prepare(root, database, redis, password, provider="MySql"):
     private = root / "production-private"
     private.mkdir(mode=0o700)
     database_pki, host_pki = private / "database", private / "host"
@@ -72,8 +72,9 @@ def prepare(root, database, redis, password):
                           "--group-add", str(os.getgid()), "--mount",
                           "type=bind,source=" + str(configuration) + ",target=/app/appsettings.Production.json,readonly"],
         "redisArguments": ["--mount", "type=bind,source=" + str(redis_configuration) + ",target=/candidate-redis.conf,readonly"],
-        "evidence": {"mysqlTlsMode": "VerifyFull", "mysqlSecureTransportRequired": True,
-                     "mysqlCaSha256": hashlib.sha256(ca.read_bytes()).hexdigest(),
+        "evidence": {**({"mysqlTlsMode": "VerifyFull", "mysqlSecureTransportRequired": True,
+                          "mysqlCaSha256": hashlib.sha256(ca.read_bytes()).hexdigest()}
+                         if provider == "MySql" else {"databaseCaSha256": hashlib.sha256(ca.read_bytes()).hexdigest()}),
                      "dataProtectionCertificateSha256": hashlib.sha256(protection.read_bytes()).hexdigest(),
                      "ephemeralSigningEnabled": False, "sharedCertificateProtectedKeyRingConfigured": True,
                      "cloudProviderCallsVerified": False},
