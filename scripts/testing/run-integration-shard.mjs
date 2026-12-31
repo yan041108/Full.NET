@@ -53,16 +53,16 @@ function reportTrxOutcomes(shardName) {
   const xml = readFileSync(trxFile, 'utf8');
   const report = summarizeTrxOutcomes(xml);
   process.stdout.write(`\n${renderSummary(report)}\n`);
-  if (shardName === 'messaging-heavy' && report.outcomes.Inconclusive > 0) {
+  if (shardName.startsWith('messaging-') && report.outcomes.Inconclusive > 0) {
     process.stdout.write(
-      '注意：messaging-heavy 含 Inconclusive 项；SQL Server CDC 在 Testcontainers 上为已知环境债务，'
+      '注意：' + shardName + ' 含 Inconclusive 项；SQL Server CDC 在 Testcontainers 上为已知环境债务，'
       + '不得当作双库验收 Pass。见 docs/verification/sqlserver-cdc-ci-debt.md\n'
     );
   }
 }
 
 async function run(shardName) {
-  const hosts = ['messaging-heavy', 'full'].includes(shardName) ? await prepareMessagingShardHosts(process.cwd()) : null;
+  const hosts = shardName === 'full' || shardName.startsWith('messaging-') ? await prepareMessagingShardHosts(process.cwd()) : null;
   const child = spawn('dotnet', argumentsFor(shardName), {
     cwd: process.cwd(),
     stdio: 'inherit',

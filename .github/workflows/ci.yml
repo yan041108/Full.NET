@@ -561,7 +561,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: integration-matrix
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.shard == 'infrastructure-core' && 210 || matrix.shard == 'messaging-heavy' && 180 || 130 }}
+    timeout-minutes: ${{ matrix.shard == 'infrastructure-core' && 210 || startsWith(matrix.shard, 'messaging-') && 180 || 130 }}
     strategy:
       fail-fast: false
       matrix:
@@ -602,7 +602,7 @@ jobs:
           --no-restore
 
       - name: Build and verify the Kafka stream filter
-        if: matrix.shard == 'messaging-heavy'
+        if: startsWith(matrix.shard, 'messaging-')
         shell: bash
         run: |
           docker pull quay.io/debezium/connect:3.4.3.Final

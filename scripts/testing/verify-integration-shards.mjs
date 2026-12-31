@@ -83,10 +83,12 @@ async function runCli() {
   }
 
   verifyPartitionSets(fullTests, partitions);
-  const infrastructurePartitions = Object.fromEntries(Object.entries(partitions)
-    .filter(([name]) => shards[name].filterFrom === 'infrastructure'));
-  if (Object.keys(infrastructurePartitions).length > 0) {
-    verifyPartitionSets(await discover(shards.infrastructure.filter, selectedAssembly), infrastructurePartitions);
+  for (const source of ['infrastructure', 'messaging-heavy']) {
+    const derived = Object.fromEntries(Object.entries(partitions)
+      .filter(([name]) => shards[name].filterFrom === source));
+    if (Object.keys(derived).length > 0) {
+      verifyPartitionSets(await discover(shards[source].filter, selectedAssembly), derived);
+    }
   }
   // PR 的两个迁移恢复作业必须形成原迁移集合的互斥完整分区，并各自包含正式双库用例。
   const migrationGroups = {};

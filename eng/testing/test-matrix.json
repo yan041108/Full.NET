@@ -2691,7 +2691,8 @@
       "infrastructure-ai",
       "infrastructure-identity",
       "infrastructure-core",
-      "messaging-heavy"
+      "messaging-core",
+      "messaging-recovery"
     ],
     "shards": {
       "enterprise-request-browser": {
@@ -2762,6 +2763,19 @@
         "filter": "FullyQualifiedName~KafkaCapacityRunnerTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests|FullyQualifiedName~KafkaLogDeliveryTests|FullyQualifiedName~KafkaLogRequestLatencyTests|FullyQualifiedName~KafkaCollectorRequestReplayTests|FullyQualifiedName~KafkaLogConsumerDeliveryTests|FullyQualifiedName~KafkaLogConsumerElasticsearchReplayTests|FullyQualifiedName~KafkaLogConsumerElasticsearchTlsTests|FullyQualifiedName~MySqlCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests|FullyQualifiedName~EventDeliveryCutoverTests|FullyQualifiedName~EventDeliveryRollbackTests|FullyQualifiedName~CdcCrashPointTests|FullyQualifiedName~KafkaFailureRecoveryTests|FullyQualifiedName~MessagingBatchOneTests|FullyQualifiedName~KafkaReplayTests|FullyQualifiedName~KafkaSubscriptionTests|FullyQualifiedName~MySqlBinlogShadowTests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaLogRouteComparisonTests|FullyQualifiedName~KafkaLogSecretBoundaryTests|FullyQualifiedName~MessagingDeliveryControlTests|FullyQualifiedName~MessagingShadowCaptureTests|FullyQualifiedName~MessagingDeliveryOverviewTests|FullyQualifiedName~MessagingShadowCaptureDebeziumTests|FullyQualifiedName~MessagingCutoverRollbackDebeziumTests|FullyQualifiedName~MessagingCdcHealthCollectionTests|FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingCdcAlertLoopTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|FullyQualifiedName~KafkaRetentionTimeObservationTests|FullyQualifiedName~KafkaRollbackTopologyTests|TestCategory=WorkflowPhysicalKafka",
         "minimum": 130,
         "minimumPassedOnTestcontainers": 105,
+        "timeout": "200m"
+      },
+      "messaging-core": {
+        "filterFrom": "messaging-heavy",
+        "filter": "FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&TestCategory!=WorkflowPhysicalKafka",
+        "minimum": 116,
+        "minimumPassedOnTestcontainers": 91,
+        "timeout": "150m"
+      },
+      "messaging-recovery": {
+        "filterFrom": "messaging-heavy",
+        "filter": "FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|TestCategory=WorkflowPhysicalKafka",
+        "minimum": 14,
         "timeout": "150m"
       },
       "logging-request-kafka": {

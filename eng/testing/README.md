@@ -64,7 +64,7 @@
 - `pnpm test:observability-alerts`：实际 promtool 校验规则、采集配置和 Fluent Bit/独立消费者的告警触发及恢复用例；不代替 kube-state-metrics 标签接线或通知送达验证。
 
 - `pnpm test:integration:durations`：分析 TRX，找 Top 慢测。
-- `pnpm test:integration:messaging-heavy`：Kafka/CDC/Capacity Docker 重测（51 项，与 infrastructure 分离）。
+- `pnpm test:integration:messaging-heavy` 运行完整 Kafka、CDC 与容量 Docker 用例。`main` CI 将同一集合分给 `messaging-core` 和 `messaging-recovery`，两组分别准备 Kafka 流过滤插件。
 - 新增 Integration 前先读 [`rules/development-quality.md`](../../rules/development-quality.md) §11.2。
 
 ## 推荐内循环
