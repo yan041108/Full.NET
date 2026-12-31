@@ -75,13 +75,7 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         using var client = source.CreateClientForHost("localhost");
         await AuthenticateAsync(client);
         var payload = "联合恢复验证"u8.ToArray();
-        using var upload = new MultipartFormDataContent();
-        var content = new ByteArrayContent(payload);
-        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
-        upload.Add(content, "file", "recovery.txt");
-        using var uploadResponse = await client.PostAsync("/api/v1/files/host-files", upload, token);
-        Assert.AreEqual(HttpStatusCode.Created, uploadResponse.StatusCode, await uploadResponse.Content.ReadAsStringAsync(token));
-        var file = (await uploadResponse.Content.ReadFromJsonAsync<HostFileResponse>(token))!;
+        var file = await UploadRecoveryFileAsync(payload, "recovery.txt");
         Assert.AreEqual(Convert.ToHexStringLower(SHA256.HashData(payload)), file.ContentHash);
         var tenant = (await client.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available", token))!
             .Single(item => item.Identifier == "acme").Id;
@@ -139,12 +133,7 @@ public sealed class PaymentRefundBackupRecoveryApiTests
                 using var originalObject = await storage.GetObjectAsync(sourceStore.BucketName, objectKey, token);
                 await using var archived = File.Create(media.ObjectArchive);
                 await originalObject.ResponseStream.CopyToAsync(archived, token);
-                using var lateUpload = new MultipartFormDataContent();
-                lateUpload.Add(new ByteArrayContent("备份点之后"u8.ToArray()), "file", "after-snapshot.txt");
-                using var lateResponse = await client.PostAsync("/api/v1/files/host-files", lateUpload, token);
-                Assert.AreEqual(HttpStatusCode.Created, lateResponse.StatusCode);
-                lateFile = await lateResponse.Content.ReadFromJsonAsync<HostFileResponse>(token);
-                Assert.IsNotNull(lateFile);
+                lateFile = await UploadRecoveryFileAsync("备份点之后"u8.ToArray(), "after-snapshot.txt");
             }
             channel.Settled = true;
             await ReconcileAsync(client, HttpStatusCode.OK);
@@ -263,6 +252,19 @@ public sealed class PaymentRefundBackupRecoveryApiTests
 
         async Task AuthenticateAsync(HttpClient caller) => caller.DefaultRequestHeaders.Authorization = new("Bearer",
             await IntegrationTestAuthHelper.LoginAsHostUserAsync(caller, "admin", cancellationToken: token));
+
+        async Task<HostFileResponse> UploadRecoveryFileAsync(byte[] bytes, string name)
+        {
+            using var form = new MultipartFormDataContent();
+            var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+            form.Add(content, "file", name);
+            using var response = await client.PostAsync("/api/v1/files/host-files", form, token);
+            Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync(token));
+            var uploaded = await response.Content.ReadFromJsonAsync<HostFileResponse>(token);
+            Assert.IsNotNull(uploaded);
+            return uploaded;
+        }
 
         async Task ReconcileAsync(HttpClient caller, HttpStatusCode expected)
         {
