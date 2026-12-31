@@ -3,6 +3,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Full.NET.Modules.Files.Storage;
 
 namespace Full.NET.IntegrationTests.NativeAot;
 
@@ -107,6 +108,41 @@ internal sealed class MinioTestEnvironment : IAsyncDisposable
         catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return false;
+        }
+    }
+
+    internal Dictionary<string, string?> CreateInProcessHostSettings()
+    {
+        var settings = new Dictionary<string, string?>(CreateNativeHostSettings());
+        settings.Remove("Files:S3:AccessKeyId");
+        settings.Remove("Files:S3:SecretAccessKey");
+        return settings;
+    }
+
+    /// <summary>串行进程内验收沿运行时的环境变量入口注入隔离凭据。</summary>
+    internal IDisposable UseProcessCredentials() => new ProcessCredentials(this);
+
+    private sealed class ProcessCredentials : IDisposable
+    {
+        private readonly Dictionary<string, string?> _original = new();
+
+        internal ProcessCredentials(MinioTestEnvironment store)
+        {
+            Set(S3FileStorageOptions.AccessKeyEnvironmentVariable, store.AccessKeyId);
+            Set(S3FileStorageOptions.SecretKeyEnvironmentVariable, store.SecretAccessKey);
+            Set(S3FileStorageOptions.SessionTokenEnvironmentVariable, null);
+        }
+
+        public void Dispose()
+        {
+            foreach (var (name, value) in _original)
+                Environment.SetEnvironmentVariable(name, value);
+        }
+
+        private void Set(string name, string? value)
+        {
+            _original.Add(name, Environment.GetEnvironmentVariable(name));
+            Environment.SetEnvironmentVariable(name, value);
         }
     }
 

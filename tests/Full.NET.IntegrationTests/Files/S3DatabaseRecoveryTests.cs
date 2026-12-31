@@ -10,7 +10,6 @@ using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.Data;
 using Full.NET.IntegrationTests.NativeAot;
 using Full.NET.Modules.Files.Contracts;
-using Full.NET.Modules.Files.Storage;
 
 namespace Full.NET.IntegrationTests.Files;
 
@@ -33,10 +32,10 @@ public sealed class S3DatabaseRecoveryTests
         await using var restoredStore = await MinioTestEnvironment.StartAsync();
         Assert.AreNotEqual(originalStore.ServiceUri, restoredStore.ServiceUri);
         Assert.AreNotEqual(originalStore.BucketName, restoredStore.BucketName);
-        using var credentials = new MinioProcessCredentials(originalStore);
+        using var credentials = originalStore.UseProcessCredentials();
         using var storageSnapshot = new RecoverySnapshot();
 
-        using var original = new FullNetApiFactory(provider, database.ConnectionString, StorageSettings(originalStore));
+        using var original = new FullNetApiFactory(provider, database.ConnectionString, originalStore.CreateInProcessHostSettings());
         await original.InitializeAsync(ct, useSchemaTemplate: false);
         using var originalClient = original.CreateClientForHost("localhost");
         await AuthenticateAsync(originalClient, ct);
@@ -67,7 +66,7 @@ public sealed class S3DatabaseRecoveryTests
         var local = Path.Combine(storageSnapshot.LocalRoot, originalKey.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(local)!);
         await File.WriteAllTextAsync(local, "independent local object", ct);
-        var restoredSettings = StorageSettings(restoredStore);
+        var restoredSettings = restoredStore.CreateInProcessHostSettings();
         restoredSettings["Files:Storage:DefaultProviderKey"] = "local";
         restoredSettings["Files:Local:RootPath"] = storageSnapshot.LocalRoot;
         using var restored = new FullNetApiFactory(provider, restoredConnection, restoredSettings);
@@ -126,39 +125,6 @@ public sealed class S3DatabaseRecoveryTests
 
     private static string HostObjectKey(HostFileResponse file) => string.Create(CultureInfo.InvariantCulture,
         $"host/{file.CreatedAtUtc:yyyy}/{file.CreatedAtUtc:MM}/{file.Id:N}");
-
-    private static Dictionary<string, string?> StorageSettings(MinioTestEnvironment store)
-    {
-        var settings = new Dictionary<string, string?>(store.CreateNativeHostSettings());
-        settings.Remove("Files:S3:AccessKeyId");
-        settings.Remove("Files:S3:SecretAccessKey");
-        return settings;
-    }
-
-    private sealed class MinioProcessCredentials : IDisposable
-    {
-        private readonly Dictionary<string, string?> _original = new();
-
-        internal MinioProcessCredentials(MinioTestEnvironment store)
-        {
-            // 测试类串行执行。在测试进程内注入隔离容器的凭据，沿生产相同的解析入口读取。
-            Set(S3FileStorageOptions.AccessKeyEnvironmentVariable, store.AccessKeyId);
-            Set(S3FileStorageOptions.SecretKeyEnvironmentVariable, store.SecretAccessKey);
-            Set(S3FileStorageOptions.SessionTokenEnvironmentVariable, null);
-        }
-
-        public void Dispose()
-        {
-            foreach (var (name, value) in _original)
-                Environment.SetEnvironmentVariable(name, value);
-        }
-
-        private void Set(string name, string? value)
-        {
-            _original.Add(name, Environment.GetEnvironmentVariable(name));
-            Environment.SetEnvironmentVariable(name, value);
-        }
-    }
 
     private sealed class RecoverySnapshot : IDisposable
     {

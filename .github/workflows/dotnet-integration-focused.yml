@@ -106,8 +106,8 @@ jobs:
               filter='FullyQualifiedName=Full.NET.IntegrationTests.Observability.HostLoggingMetricsPipelineTests.Host_queue_metrics_reach_prometheus_and_priority_drop_alert_fires_then_resolves'
               minimum=1 ;;
             relational-joint-recovery)
-              filter='FullyQualifiedName=Full.NET.IntegrationTests.Api.PaymentRefundBackupRecoveryApiTests.Relational_restore_recovers_object_key_and_refund_receipt'
-              minimum=2
+              filter='FullyQualifiedName=Full.NET.IntegrationTests.Api.PaymentRefundBackupRecoveryApiTests.Relational_restore_recovers_object_key_and_refund_receipt|FullyQualifiedName=Full.NET.IntegrationTests.Files.S3DatabaseRecoveryTests.Restored_metadata_reads_its_original_provider_from_an_independent_bucket'
+              minimum=4
               export FULLNET_RELATIONAL_RECOVERY_OUTPUT="$RUNNER_TEMP/relational-joint-recovery"
               mkdir -m 0700 "$FULLNET_RELATIONAL_RECOVERY_OUTPUT"
               ;;
@@ -130,7 +130,7 @@ jobs:
           assert.equal(count('total'), count('succeeded'));
           assert.ok(count('succeeded') >= Number(process.env.MINIMUM));
           if (process.env.SCENARIO === 'relational-joint-recovery') {
-            assert.equal(count('succeeded'), 2);
+            assert.equal(count('succeeded'), 4);
             for (const provider of ['PostgreSql', 'Oracle']) {
               const evidence = JSON.parse(fs.readFileSync(`${process.env.FULLNET_RELATIONAL_RECOVERY_OUTPUT}/${provider}.recovery.json`, 'utf8'));
               assert.equal(evidence.databaseProvider, provider);

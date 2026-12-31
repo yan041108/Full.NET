@@ -68,6 +68,7 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         using var media = new ApplicationRecoveryMedia();
         await using var sourceStore = fixture is not null ? await MinioTestEnvironment.StartAsync() : null;
         await using var recoveryStore = fixture is not null ? await MinioTestEnvironment.StartAsync() : null;
+        using var objectCredentials = sourceStore?.UseProcessCredentials();
         var channel = new ControlledRefundChannel();
         using var source = BuildApi(sourceConnection, WithObjectStore(media.SourceSettings, sourceStore));
         await source.InitializeAsync(token, useSchemaTemplate: false);
@@ -285,7 +286,7 @@ public sealed class PaymentRefundBackupRecoveryApiTests
         static Dictionary<string, string?> WithObjectStore(Dictionary<string, string?> settings, MinioTestEnvironment? store)
         {
             if (store is not null)
-                foreach (var (name, value) in store.CreateNativeHostSettings()) settings[name] = value;
+                foreach (var (name, value) in store.CreateInProcessHostSettings()) settings[name] = value;
             return settings;
         }
     }
