@@ -6,8 +6,9 @@ namespace Full.NET.Modules.Workflow.Contracts;
 /// <param name="BusinessId">原启动绑定的业务标识。</param>
 /// <param name="InitialValuesJson">原启动表单快照。</param>
 /// <param name="IdempotencyKey">原启动幂等键。</param>
+/// <param name="BusinessTitle">原启动请求明确提供的业务标题，可为空。</param>
 public sealed record WorkflowBusinessStartProofRequest(Guid InstanceId, string BusinessType, string BusinessId,
-    string InitialValuesJson, string IdempotencyKey);
+    string InitialValuesJson, string IdempotencyKey, string? BusinessTitle);
 
 /// <summary>由 Workflow 所有者核对启动回执后的实例摘要，不包含私有表或运行节点。</summary>
 /// <param name="InstanceId">已核对的流程实例。</param>

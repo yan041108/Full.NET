@@ -44,7 +44,7 @@ internal sealed class EnterpriseRequestApprovalRepairService(
         if (row.Status != EnterpriseRequestStatusKeys.Submitted || row.Version != request.ExpectedVersion ||
             (binding is not null && (binding.RequestVersion != row.Version || binding.FinalStatus is not null))) return Conflict();
         var proof = await directory.FindAsync(new(request.WorkflowInstanceId, EnterpriseRequestWorkflowConstants.BusinessType,
-            id.ToString("D"), "{}", $"submit:{id:D}:{row.Version - 1}"), cancellationToken).ConfigureAwait(false);
+            id.ToString("D"), "{}", $"submit:{id:D}:{row.Version - 1}", row.Title), cancellationToken).ConfigureAwait(false);
         if (proof is null || proof.InstanceId != request.WorkflowInstanceId || proof.TenantId != tenantId ||
             proof.BusinessType != EnterpriseRequestWorkflowConstants.BusinessType || proof.BusinessId != id.ToString("D") ||
             proof.DefinitionVersionId == Guid.Empty || proof.BusinessTitle != row.Title || proof.StartedById == Guid.Empty ||

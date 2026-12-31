@@ -1,9 +1,9 @@
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Workflow.Contracts;
+using Full.NET.Modules.Workflow.Domain;
+using Full.NET.Modules.Workflow.Features.ManageInstances;
 using Full.NET.Modules.Workflow.Persistence;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace Full.NET.Modules.Workflow.Features.CrossModulePorts;
@@ -19,14 +19,15 @@ internal sealed class WorkflowBusinessStartProofDirectoryAdapter(IQueryExecutor 
             request.InstanceId == Guid.Empty || string.IsNullOrWhiteSpace(request.BusinessType) || request.BusinessType.Length > 100 ||
             string.IsNullOrWhiteSpace(request.BusinessId) || request.BusinessId.Length > 200 ||
             string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 128 ||
-            string.IsNullOrWhiteSpace(request.InitialValuesJson) || request.InitialValuesJson.Length > 16384)
+            string.IsNullOrWhiteSpace(request.InitialValuesJson) || request.InitialValuesJson.Length > 16384 ||
+            !WorkflowBusinessTitleRules.IsValidTitle(request.BusinessTitle))
             return null;
-        string initialValues;
+        JsonElement initialValues;
         try
         {
             using var document = JsonDocument.Parse(request.InitialValuesJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
-            initialValues = document.RootElement.GetRawText();
+            initialValues = document.RootElement.Clone();
         }
         catch (JsonException) { return null; }
         var scope = WorkflowManagementScope.Resolve(tenant);
@@ -39,9 +40,10 @@ internal sealed class WorkflowBusinessStartProofDirectoryAdapter(IQueryExecutor 
             return null;
         var receipt = await queries.QuerySingleOrDefaultAsync<WorkflowActionReceiptRecord>(WorkflowSql.FindActionReceipt,
             WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("IdempotencyKey", request.IdempotencyKey.Trim())), cancellationToken).ConfigureAwait(false);
-        // 哈希形状与实际启动路径一致；版本幂等键存在但参数不同仍不能成为业务恢复证据。
-        var original = $"{instance.DefinitionVersionId:D}\n{request.BusinessType.Trim()}\n{request.BusinessId.Trim()}\n{initialValues}";
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(original)));
+        // 跨模块启动仅允许审批流程，恢复复用其原始请求摘要规则。
+        var hash = WorkflowInstanceManagementService.HashStartRequest(new StartWorkflowInstanceRequest(
+            instance.DefinitionVersionId, request.BusinessType, request.BusinessId, initialValues,
+            request.IdempotencyKey, request.BusinessTitle), requireApproval: true);
         if (receipt is null || receipt.ActionKey != "start" || receipt.ActorUserId != instance.StartedById ||
             receipt.IdempotencyKey != request.IdempotencyKey.Trim() || receipt.RequestHash != hash)
             return null;

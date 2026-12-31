@@ -160,8 +160,10 @@ internal static class PerformanceAssertions
             await commands.ExecuteAsync(WorkflowSql.InsertInstance, P(("Id", id), ("TenantId", null), ("ScopeKey", "host"),
                 ("TenantScopeKey", "host"), ("DefinitionVersionId", version), ("FormVersionId", formVersion), ("BusinessType", "performance"),
                 ("BusinessId", id.ToString("N")), ("BusinessTitle", null), ("StartedById", actor), ("StartedAtUtc", now)));
+            Assert.AreEqual(1, await commands.ExecuteAsync(WorkflowExecutionEpochSql.InsertRoot,
+                P(("InstanceId", id), ("TenantScopeKey", "host"), ("Now", now))));
             await commands.ExecuteAsync(new SqlStatement("test.performance.expire", "UPDATE fn_workflow_instance SET LeaseExpiresAtUtc=@Old WHERE Id=@Id", SqlDataScope.Global), P(("Old", now.AddHours(-1)), ("Id", id)));
-            await commands.ExecuteAsync(WorkflowSql.InsertStep, P(("Id", step), ("InstanceId", id), ("NodeKey", "approval"),
+            await commands.ExecuteAsync(WorkflowSql.InsertStep, P(("Id", step), ("InstanceId", id), ("ExecutionEpochId", id), ("NodeKey", "approval"),
                 ("AssignedUserId", actor), ("ExecutionSequence", 1), ("StartedAtUtc", now)));
         }
         var options = Microsoft.Extensions.Options.Options.Create(new WorkflowRecoveryWorkerOptions { BatchSize = 7 });

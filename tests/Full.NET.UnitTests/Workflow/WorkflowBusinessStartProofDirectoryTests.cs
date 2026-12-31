@@ -2,10 +2,10 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Modules.Workflow.Features.CrossModulePorts;
+using Full.NET.Modules.Workflow.Features.ManageInstances;
 using Full.NET.Modules.Workflow.Persistence;
 using NSubstitute;
-using System.Security.Cryptography;
-using System.Text;
+using System.Text.Json;
 
 namespace Full.NET.UnitTests.Workflow;
 
@@ -28,6 +28,8 @@ public sealed class WorkflowBusinessStartProofDirectoryTests
     [DataRow("business")]
     [DataRow("actor")]
     [DataRow("hash")]
+    [DataRow("title")]
+    [DataRow("operation")]
     [DataRow("action")]
     [DataRow("receipt")]
     public async Task Invalid_scope_or_original_receipt_never_returns_binding(string kind)
@@ -38,9 +40,11 @@ public sealed class WorkflowBusinessStartProofDirectoryTests
         if (kind == "business") f.Instance = f.Instance with { BusinessId = Guid.NewGuid().ToString("D") };
         if (kind == "actor") f.Receipt = f.Receipt! with { ActorUserId = Guid.NewGuid() };
         if (kind == "hash") f.Receipt = f.Receipt! with { RequestHash = "bad" };
+        if (kind == "operation") f.Receipt = f.Receipt! with { RequestHash = f.StartRequestHash(requireApproval: false) };
         if (kind == "action") f.Receipt = f.Receipt! with { ActionKey = "cancel" };
         if (kind == "receipt") f.Receipt = null;
-        Assert.IsNull(await f.Read());
+        var request = kind == "title" ? f.Request with { BusinessTitle = "Other title" } : f.Request;
+        Assert.IsNull(await f.Read(request));
         if (kind == "host") Assert.AreEqual(0, f.Queries.ReceivedCalls().Count());
     }
     private sealed class Fixture
@@ -54,15 +58,23 @@ public sealed class WorkflowBusinessStartProofDirectoryTests
         internal Fixture()
         {
             Tenant.IsAvailable.Returns(true); Tenant.Id.Returns(TenantId);
-            Request = new(Guid.NewGuid(), "demo.enterprise_request", Guid.NewGuid().ToString("D"), "{}", "submit:record:1");
+            Request = new(Guid.NewGuid(), "demo.enterprise_request", Guid.NewGuid().ToString("D"), "{}", "submit:record:1", "Title");
             Instance = new(Request.InstanceId, TenantId, "tenant", $"tenant:{TenantId:N}", Guid.NewGuid(), Guid.NewGuid(),
                 Request.BusinessType, Request.BusinessId, "Title", "cancelled", 2, Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-1), null,
                 Guid.NewGuid(), DateTimeOffset.UtcNow, "cancel", null, null);
-            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{Instance.DefinitionVersionId:D}\n{Request.BusinessType}\n{Request.BusinessId}\n{{}}")));
-            Receipt = new("start", Instance.StartedById, 1, Request.IdempotencyKey, hash, null);
+            Receipt = new("start", Instance.StartedById, 1, Request.IdempotencyKey, StartRequestHash(requireApproval: true), null);
             Queries.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(_ => Instance);
             Queries.QuerySingleOrDefaultAsync<WorkflowActionReceiptRecord>(WorkflowSql.FindActionReceipt, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(_ => Receipt);
         }
-        internal Task<WorkflowBusinessInstanceSnapshot?> Read() => new WorkflowBusinessStartProofDirectoryAdapter(Queries, Tenant).FindAsync(Request);
+        internal string StartRequestHash(bool requireApproval)
+        {
+            using var document = JsonDocument.Parse(Request.InitialValuesJson);
+            return WorkflowInstanceManagementService.HashStartRequest(new StartWorkflowInstanceRequest(
+                Instance.DefinitionVersionId, Request.BusinessType, Request.BusinessId, document.RootElement,
+                Request.IdempotencyKey, Request.BusinessTitle), requireApproval);
+        }
+
+        internal Task<WorkflowBusinessInstanceSnapshot?> Read(WorkflowBusinessStartProofRequest? request = null) =>
+            new WorkflowBusinessStartProofDirectoryAdapter(Queries, Tenant).FindAsync(request ?? Request);
     }
 }

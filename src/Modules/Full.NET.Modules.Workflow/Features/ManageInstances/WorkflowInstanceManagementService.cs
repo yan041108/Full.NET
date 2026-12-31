@@ -1089,7 +1089,7 @@ internal sealed partial class WorkflowInstanceManagementService(
             : Result<WorkflowInstanceResponse>.Success(response);
     }
 
-    private static string HashStartRequest(StartWorkflowInstanceRequest request, bool requireApproval)
+    internal static string HashStartRequest(StartWorkflowInstanceRequest request, bool requireApproval)
     {
         var value = $"{request.DefinitionVersionId:D}\n{request.BusinessType.Trim()}\n{request.BusinessId.Trim()}\n{request.InitialValues.GetRawText()}\n{request.BusinessTitle?.Trim()}\n{requireApproval}";
         if (request.AssigneeSelections is { Count: > 0 } selections)
