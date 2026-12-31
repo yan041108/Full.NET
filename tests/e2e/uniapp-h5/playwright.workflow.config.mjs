@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './tests-real', workers: 1, retries: 0, fullyParallel: false,
   reporter: [['line'], ['json', { outputFile: process.env.FULLNET_E2E_L3_JSON_REPORT }]],
   outputDir: path.join(directory, 'browser'),
-  use: { baseURL: origin, channel: 'msedge', trace: 'retain-on-failure' },
+  use: { baseURL: origin, channel: process.env.GITHUB_ACTIONS ? undefined : 'msedge', trace: 'retain-on-failure' },
   webServer: {
     command: `pnpm --dir ../../.. --filter @fullnet/uniapp exec uni -p h5 --host localhost --port ${new URL(origin).port} --strictPort`,
     url: origin, reuseExistingServer: false, stderr: 'pipe',

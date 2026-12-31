@@ -568,9 +568,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        if: matrix.shard == 'infrastructure'
+        with:
+          version: 10.26.0
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: Prepare desktop and H5 browser fixtures
+        if: matrix.shard == 'infrastructure'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @fullnet/admin-real-stack-e2e exec playwright install --with-deps chromium
 
       - name: Prepare official database test images
         run: node scripts/testing/prepare-ci-test-images.mjs
