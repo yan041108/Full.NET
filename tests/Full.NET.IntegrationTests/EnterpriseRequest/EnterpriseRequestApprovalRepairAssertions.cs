@@ -22,8 +22,8 @@ internal static partial class EnterpriseRequestAssertions
         EnterpriseRequestResponse original, DbConnection connection, IServiceProvider services, CancellationToken ct)
     {
         using var create = new HttpRequestMessage(HttpMethod.Post, BasePath) {
-            Content = JsonContent.Create(new { requestNumber = $"FIX-{Guid.NewGuid():N}"[..16], title = "Legacy recovery probe",
-                status = "Draft", totalAmount = 1m, applicantUserId = original.ApplicantUserId }) };
+            Content = JsonContent.Create(new CreateEnterpriseRequestRequest($"FIX-{Guid.NewGuid():N}"[..16],
+                "Legacy recovery probe", EnterpriseRequestStatusKeys.Draft, 1m, original.ApplicantUserId)) };
         create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         create.Headers.Add("X-FullNet-Organization-Unit-Id", original.OrganizationUnitId.ToString("D"));
         using var created = await client.SendAsync(create, ct);

@@ -21,13 +21,11 @@ internal static partial class EnterpriseRequestAssertions
         var admin = await LoginAndEnterAcmeTenantAsync(client, cancellationToken);
         var unit = await CreateOrganizationUnitAsync(client, admin, cancellationToken);
         await EnterpriseRequestWorkflowBootstrap.PublishDemoApprovalDefinitionInTenantAsync(client, admin, cancellationToken);
+        var applicantUserId = await GetCurrentUserIdAsync(client, admin, cancellationToken);
         using var create = new HttpRequestMessage(HttpMethod.Post, BasePath)
         {
-            Content = JsonContent.Create(new
-            {
-                requestNumber = $"SEC-{Guid.NewGuid():N}"[..16], title = "Submit authorization probe",
-                status = EnterpriseRequestStatusKeys.Draft, totalAmount = 1m, applicantUserId = Guid.NewGuid()
-            })
+            Content = JsonContent.Create(new CreateEnterpriseRequestRequest($"SEC-{Guid.NewGuid():N}"[..16],
+                "Submit authorization probe", EnterpriseRequestStatusKeys.Draft, 1m, applicantUserId))
         };
         create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         create.Headers.Add(OrganizationRequestHeaders.OrganizationUnitId, unit.ToString("D"));

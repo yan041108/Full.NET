@@ -85,12 +85,13 @@ internal static class ProjectReviewRemediationAssertions
             Parameters(("Id", taskId), ("OutputFileId", Guid.NewGuid()), ("Version", recovered.Version), ("ExpiredBefore", now.AddHours(-1)), ("Now", now), ("CompletedAtUtc", now)), default));
 
         var merchantId = Guid.NewGuid(); var orderId = Guid.NewGuid(); var refundId = Guid.NewGuid();
-        await commands.ExecuteAsync(PaymentMerchantConfigSql.Insert, Parameters(("Id", merchantId), ("TenantId", null),
+        var paymentTenantId = Guid.CreateVersion7();
+        await commands.ExecuteAsync(PaymentMerchantConfigSql.Insert, Parameters(("Id", merchantId), ("TenantId", paymentTenantId),
             ("Name", "test"), ("ChannelKey", PaymentChannelKeys.WeChatNative), ("AppId", "app"), ("MerchantId", "merchant"),
             ("CertificateSerialNo", "test-serial"), ("NotifyUrl", "https://example.com/notify"), ("ReturnUrl", null),
             ("ApiV3KeyProtected", "test-protected"), ("PrivateKeyProtected", "test-protected"), ("IsDefault", false), ("IsEnabled", true),
             ("CreatedAtUtc", now), ("UpdatedAtUtc", now), ("Version", 1)), default);
-        await commands.ExecuteAsync(PaymentOrderSql.Insert, Parameters(("Id", orderId), ("TenantId", Guid.NewGuid()),
+        await commands.ExecuteAsync(PaymentOrderSql.Insert, Parameters(("Id", orderId), ("TenantId", paymentTenantId),
             ("MerchantConfigId", merchantId), ("ChannelKey", PaymentChannelKeys.WeChatNative), ("OutTradeNo", orderId.ToString("N")),
             ("TradeStateKey", PaymentTradeStateKeys.Refunding), ("AmountMinor", 500L), ("Currency", "CNY"),
             ("Subject", "test"), ("Description", null), ("CodeUrl", null), ("ProviderTransactionId", "wx-pay"), ("FailMessage", null),

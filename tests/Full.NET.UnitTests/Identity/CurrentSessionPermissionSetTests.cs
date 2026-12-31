@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Authorization;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
@@ -159,10 +160,11 @@ public sealed class CurrentSessionPermissionSetTests
                     new(FullNetIdentityClaimTypes.SecurityStamp, "stamp"), new(FullNetIdentityClaimTypes.ActorScope, "host"),
                     new(FullNetIdentityClaimTypes.Scope, "host"), new("exp", now.AddMinutes(5).ToUnixTimeSeconds().ToString()) }, "test")) } };
             var tenant = Tenant; tenant.SetHost();
-            var oidc = new IdentityOidcAccessSessionValidator(Queries, clock, tenant, Options.Create(new IdentityOidcOptions()), Options.Create(new IdentityOptions()));
-            Authorization = new CurrentSessionAuthorization(http, new AccessSessionValidator(Queries, clock, oidc, Options.Create(new IdentityOidcOptions())),
-                Permissions, tenant, Tenants, new IdentityTenantResourceAccess(Queries, tenant),
-                clock, Options.Create(new IdentityOidcOptions()));
+            var memo = new HttpRequestAuthorityMemo(http);
+            var oidc = new IdentityOidcAccessSessionValidator(Queries, clock, tenant, Options.Create(new IdentityOidcOptions()), Options.Create(new IdentityOptions()), memo);
+            Authorization = new CurrentSessionAuthorization(http, new AccessSessionValidator(Queries, clock, oidc, Options.Create(new IdentityOidcOptions()), memo),
+                Permissions, tenant, Tenants, new IdentityTenantResourceAccess(Queries, tenant, memo),
+                clock, Options.Create(new IdentityOidcOptions()), memo);
         }
     }
 }

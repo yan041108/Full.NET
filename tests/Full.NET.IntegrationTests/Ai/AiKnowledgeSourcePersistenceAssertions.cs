@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
@@ -140,7 +139,7 @@ internal static class AiKnowledgeSourcePersistenceAssertions
         try
         {
             await storage.DeleteAsync(storageKey, CancellationToken.None);
-            await ExpectDeniedAsync(HttpStatusCode.InternalServerError, CommonErrorCodes.Unexpected);
+            await ExpectDeniedAsync(HttpStatusCode.NotFound, AiKnowledgeErrorCodes.SourceUnavailable);
         }
         finally
         {

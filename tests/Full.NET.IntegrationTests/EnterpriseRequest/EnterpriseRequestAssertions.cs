@@ -35,15 +35,9 @@ internal static partial class EnterpriseRequestAssertions
         var token = await LoginAndEnterAcmeTenantAsync(client, cancellationToken);
         var organizationUnitId = await CreateOrganizationUnitAsync(client, token, cancellationToken);
 
-        var applicantUserId = Guid.NewGuid();
-        var createBody = new
-        {
-            requestNumber = $"REQ-{Guid.NewGuid():N}".Substring(0, 16),
-            title = "Integration probe",
-            status = EnterpriseRequestStatusKeys.Draft,
-            totalAmount = 100.50m,
-            applicantUserId,
-        };
+        var applicantUserId = await GetCurrentUserIdAsync(client, token, cancellationToken);
+        var createBody = new CreateEnterpriseRequestRequest($"REQ-{Guid.NewGuid():N}"[..16],
+            "Integration probe", EnterpriseRequestStatusKeys.Draft, 100.50m, applicantUserId);
 
         using var createRequest = new HttpRequestMessage(HttpMethod.Post, BasePath)
         {
@@ -87,14 +81,9 @@ internal static partial class EnterpriseRequestAssertions
             cancellationToken);
         var organizationUnitId = await CreateOrganizationUnitAsync(client, token, cancellationToken);
 
-        var createBody = new
-        {
-            requestNumber = $"REQ-{Guid.NewGuid():N}".Substring(0, 16),
-            title = "Submit integration probe",
-            status = EnterpriseRequestStatusKeys.Draft,
-            totalAmount = 42m,
-            applicantUserId = Guid.NewGuid(),
-        };
+        var applicantUserId = await GetCurrentUserIdAsync(client, token, cancellationToken);
+        var createBody = new CreateEnterpriseRequestRequest($"REQ-{Guid.NewGuid():N}"[..16],
+            "Submit integration probe", EnterpriseRequestStatusKeys.Draft, 42m, applicantUserId);
 
         using var createRequest = new HttpRequestMessage(HttpMethod.Post, BasePath)
         {

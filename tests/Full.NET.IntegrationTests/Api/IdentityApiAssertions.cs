@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Security;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -207,11 +209,15 @@ internal static class IdentityApiAssertions
         var navigation = await navigationResponse.Content
             .ReadFromJsonAsync<NavigationNodeResponse[]>(cancellationToken);
         Assert.IsNotNull(navigation);
+        var oidcCenterEnabled = factory.Services.GetRequiredService<IConfiguration>()
+            .GetValue<bool>($"{IdentityOidcOptions.SectionName}:Enable");
+        string[] oidcNavigationIds = ["oidc-clients", "oidc-authorizations", "oidc-signing-keys"];
         var expectedRootNavigation = factory.Services
             .GetServices<IAuthorizationCatalogContributor>()
             .SelectMany(contributor => contributor.Navigation)
             .Where(item =>
                 item.ParentId is null
+                && (oidcCenterEnabled || !oidcNavigationIds.Contains(item.Id, StringComparer.Ordinal))
                 && expectedHostPermissions.Contains(
                     item.RequiredPermission,
                     StringComparer.Ordinal))
@@ -224,6 +230,11 @@ internal static class IdentityApiAssertions
                 group => group.Key,
                 group => group.First(),
                 StringComparer.Ordinal);
+        if (!oidcCenterEnabled)
+        {
+            Assert.IsFalse(oidcNavigationIds.Any(navigationById.ContainsKey));
+        }
+
         foreach (var expectedNavigation in expectedRootNavigation)
         {
             Assert.IsTrue(

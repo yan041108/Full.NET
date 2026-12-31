@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
+using Full.NET.Hosting.Security;
 using Full.NET.Modules.Identity.Authorization;
 using Full.NET.Modules.Identity.Configuration;
 using Full.NET.Modules.Identity.Contracts;
@@ -19,7 +20,8 @@ internal sealed class CurrentSessionAuthorization(
     IActiveTenantContextResolver tenants,
     IdentityTenantResourceAccess access,
     IClock clock,
-    IOptions<IdentityOidcOptions> oidcOptions) : ICurrentSessionAuthorization
+    IOptions<IdentityOidcOptions> oidcOptions,
+    HttpRequestAuthorityMemo? requestMemo = null) : ICurrentSessionAuthorization
 {
     private readonly IdentityOidcOptions _oidcOptions = oidcOptions.Value;
 
@@ -28,12 +30,21 @@ internal sealed class CurrentSessionAuthorization(
         AuthorizeAllAsync([permissionCode], cancellationToken);
 
     /// <inheritdoc />
-    public async Task<AuthorizedSessionActor?> AuthorizeAllAsync(IReadOnlyCollection<string> permissionCodes, CancellationToken cancellationToken = default)
+    public Task<AuthorizedSessionActor?> AuthorizeAllAsync(IReadOnlyCollection<string> permissionCodes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(permissionCodes);
         // 在第一个等待前冻结集合，避免调用方在校验期间删除必需权限。
         var required = permissionCodes.ToArray();
-        if (required.Length == 0 || required.Any(string.IsNullOrWhiteSpace)) return null;
+        if (required.Length == 0 || required.Any(string.IsNullOrWhiteSpace))
+            return Task.FromResult<AuthorizedSessionActor?>(null);
+        // 业务读取、派发和输出之间可能发生撤权，不能沿用 HTTP 入口的权限快照。
+        return requestMemo is null
+            ? AuthorizeCoreAsync(required, cancellationToken)
+            : requestMemo.ReadFreshAsync(() => AuthorizeCoreAsync(required, cancellationToken));
+    }
+
+    private async Task<AuthorizedSessionActor?> AuthorizeCoreAsync(string[] required, CancellationToken cancellationToken)
+    {
         var principal = http.HttpContext?.User;
         if (principal?.Identity?.IsAuthenticated != true
             || principal.HasClaim(claim => claim.Type == FullNetIdentityClaimTypes.ApiKeyId)

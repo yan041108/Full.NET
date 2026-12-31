@@ -21,11 +21,10 @@ internal static partial class EnterpriseRequestAssertions
         Guid organizationUnitId, DbConnection connection, IServiceProvider workerServices, CancellationToken ct)
     {
         var oldMessages = (await connection.QueryAsync<Guid>("SELECT Id FROM fn_outbox_message")).ToHashSet();
-        using var create = AuthorizedRuntimeRequest(HttpMethod.Post, BasePath, token, new
-        {
-            requestNumber = $"REC-{Guid.NewGuid():N}"[..16], title = "暂停恢复后继续审批",
-            status = EnterpriseRequestStatusKeys.Draft, totalAmount = 84m, applicantUserId = Guid.NewGuid(),
-        });
+        var applicantUserId = await GetCurrentUserIdAsync(client, token, ct);
+        using var create = AuthorizedRuntimeRequest(HttpMethod.Post, BasePath, token,
+            new CreateEnterpriseRequestRequest($"REC-{Guid.NewGuid():N}"[..16], "暂停恢复后继续审批",
+                EnterpriseRequestStatusKeys.Draft, 84m, applicantUserId));
         create.Headers.Add(OrganizationRequestHeaders.OrganizationUnitId, organizationUnitId.ToString("D"));
         using var createdResponse = await client.SendAsync(create, ct);
         Assert.AreEqual(HttpStatusCode.Created, createdResponse.StatusCode, await createdResponse.Content.ReadAsStringAsync(ct));

@@ -29,11 +29,10 @@ internal static partial class EnterpriseRequestAssertions
         var token = await LoginAndEnterAcmeTenantAsync(client, ct);
         await EnterpriseRequestWorkflowBootstrap.PublishDemoApprovalDefinitionInTenantAsync(client, token, ct);
         var organizationUnitId = await CreateOrganizationUnitAsync(client, token, ct);
-        using var create = AuthorizedRuntimeRequest(HttpMethod.Post, BasePath, token, new
-        {
-            requestNumber = $"FAIL-{Guid.NewGuid():N}"[..16], title = "运行中故障验收",
-            status = EnterpriseRequestStatusKeys.Draft, totalAmount = 42m, applicantUserId = Guid.NewGuid(),
-        });
+        var applicantUserId = await GetCurrentUserIdAsync(client, token, ct);
+        using var create = AuthorizedRuntimeRequest(HttpMethod.Post, BasePath, token,
+            new CreateEnterpriseRequestRequest($"FAIL-{Guid.NewGuid():N}"[..16], "运行中故障验收",
+                EnterpriseRequestStatusKeys.Draft, 42m, applicantUserId));
         create.Headers.Add(OrganizationRequestHeaders.OrganizationUnitId, organizationUnitId.ToString("D"));
         using var createdResponse = await client.SendAsync(create, ct);
         Assert.AreEqual(HttpStatusCode.Created, createdResponse.StatusCode, await createdResponse.Content.ReadAsStringAsync(ct));

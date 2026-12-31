@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
@@ -26,12 +27,15 @@ internal static partial class EnterpriseRequestAssertions
         using var client = factory.CreateClientForHost("localhost");
         var token = await LoginAndEnterAcmeTenantAsync(client, default);
         var unit = await CreateOrganizationUnitAsync(client, token, default);
-        var body = new CreateEnterpriseRequestRequest($"STATE-{Guid.NewGuid():N}"[..16], "State boundary", "Draft", 1m, Guid.NewGuid());
-        foreach (var status in new[] { "Submitted", "Approved", "Rejected", "Cancelled", "draft", "" })
+        var actor = await GetCurrentUserIdAsync(client, token, default);
+        var body = new CreateEnterpriseRequestRequest($"STATE-{Guid.NewGuid():N}"[..16], "State boundary", "Draft", 1m, actor);
+        foreach (var status in new[] { "Submitted", "Approved", "Rejected", "Cancelled", "draft" })
         {
             using var denied = await Send(HttpMethod.Post, BasePath, body with { Status = status });
             await AssertDenied(denied, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
         }
+        using (var invalid = await Send(HttpMethod.Post, BasePath, body with { Status = "" }))
+            await AssertDenied(invalid, ValidationErrorCodes.Failed, HttpStatusCode.BadRequest);
         using var createdResponse = await Send(HttpMethod.Post, BasePath, body);
         Assert.AreEqual(HttpStatusCode.Created, createdResponse.StatusCode, await createdResponse.Content.ReadAsStringAsync());
         var created = await createdResponse.Content.ReadFromJsonAsync<EnterpriseRequestResponse>();
@@ -122,10 +126,11 @@ internal static partial class EnterpriseRequestAssertions
         }
     }
 
-    private static async Task AssertDenied(HttpResponseMessage response, string expectedCode)
+    private static async Task AssertDenied(HttpResponseMessage response, string expectedCode,
+        HttpStatusCode expectedStatus = HttpStatusCode.Conflict)
     {
         var text = await response.Content.ReadAsStringAsync();
-        Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode, text);
+        Assert.AreEqual(expectedStatus, response.StatusCode, text);
         using var json = JsonDocument.Parse(text);
         Assert.AreEqual(expectedCode, json.RootElement.GetProperty("code").GetString());
     }
