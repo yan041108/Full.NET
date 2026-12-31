@@ -13,6 +13,7 @@ const all = ['enterprise_requests.read', 'enterprise_request_lines.read', 'attac
 const wrappers: VueWrapper[] = [];
 function render(permissions = all) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
+  session.state = 'authenticated';
   session.currentUser = { id: 'user', tenantId: 'tenant', sessionId: 'session', permissions } as NonNullable<typeof session.currentUser>;
   const wrapper = mount(Delivery, { props: { requestId: 'request', modelValue: false,
     'onUpdate:modelValue': value => { void wrapper.setProps({ modelValue: value }); } }, global: { plugins: [pinia],

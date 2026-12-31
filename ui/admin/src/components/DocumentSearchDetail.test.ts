@@ -8,6 +8,7 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() })); vi.mock('../api/host-docum
 const id = '019bc2b1-2a40-7cc3-8992-a80de51bf330', wrappers: VueWrapper[] = [];
 async function render(target = id) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
+  session.state = 'authenticated';
   session.currentUser = { id, tenantId: null, sessionId: id, permissions: ['document.host_documents.read'] } as NonNullable<typeof session.currentUser>;
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/documents', name: 'host-document-items', component: { template: '<div />' } }] });
   await router.push({ name: 'host-document-items', query: { documentId: target } }); await router.isReady();

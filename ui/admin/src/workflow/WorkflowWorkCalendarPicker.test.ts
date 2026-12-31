@@ -10,6 +10,7 @@ const id = '019a23f0-0000-7000-8000-000000000001'; const versionId = '019a23f0-0
 const version = { id: versionId, calendarId: id, versionNumber: 1, contentHash: 'a'.repeat(64), timeZoneKey: 'UTC', publishedAtUtc: '2026-10-26T00:00:00Z' };
 function setup() {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id, username: 'tester', displayName: 'Tester', tenantId: id, actorScope: 'tenant', scope: 'tenant', isSuperAdministrator: false,
     passwordChangeRequired: false, permissions: ['workflow.calendars.read'], sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { pinia, session };

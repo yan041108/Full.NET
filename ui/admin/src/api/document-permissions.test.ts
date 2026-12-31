@@ -53,11 +53,11 @@ describe('document-permissions api', () => {
     expect(requestMock).toHaveBeenCalledWith(
       '/api/v1/document/host/permissions',
       expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify(req)
+        method: 'POST'
       }),
       undefined
     );
+    expect(JSON.parse(requestMock.mock.calls[0]![1]!.body as string)).toEqual(req);
   });
 
   it('rejects an unversioned full replacement before sending it', async () => {
@@ -67,8 +67,9 @@ describe('document-permissions api', () => {
   });
 
   it('reads an empty snapshot with its revision', async () => {
-    requestMock.mockResolvedValueOnce({ documentId, version: 7, permissions: [] });
-    await expect(getDocumentPermissionSnapshot(documentId)).resolves.toEqual({ documentId, version: 7, permissions: [] });
+    const snapshot = { documentId, version: 7, visibilityMode: 'restricted', permissions: [] };
+    requestMock.mockResolvedValueOnce(snapshot);
+    await expect(getDocumentPermissionSnapshot(documentId)).resolves.toEqual(snapshot);
     expect(requestMock).toHaveBeenCalledWith(`/api/v1/document/host/permissions/snapshot/${documentId}`, { method: 'GET' }, undefined);
   });
 
@@ -78,7 +79,7 @@ describe('document-permissions api', () => {
     { documentId, version: 0, permissions: [] },
     { documentId, version: Number.MAX_SAFE_INTEGER, permissions: [] }
   ])('rejects mismatched or unusable snapshots', async snapshot => {
-    requestMock.mockResolvedValueOnce(snapshot);
+    requestMock.mockResolvedValueOnce({ visibilityMode: 'restricted', ...snapshot });
     await expect(getDocumentPermissionSnapshot(documentId)).rejects.toThrow();
   });
 });

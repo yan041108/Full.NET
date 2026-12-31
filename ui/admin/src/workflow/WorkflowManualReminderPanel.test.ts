@@ -11,6 +11,7 @@ const target = { stepId: id, nodeKey: 'review', nodeTypeKey: 'human.task', stepR
 function setup(permissions = ['workflow.instances.remind']) {
   const pinia = createPinia(); setActivePinia(pinia);
   const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id, username: 'starter', displayName: 'Starter', tenantId: null, actorScope: 'host', scope: 'host',
     isSuperAdministrator: false, passwordChangeRequired: false, permissions, sessionId: id, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { wrapper: mount(WorkflowManualReminderPanel, { props: { instanceId: id, revision: 1, statusKey: 'active' }, global: { plugins: [pinia] } }), session };

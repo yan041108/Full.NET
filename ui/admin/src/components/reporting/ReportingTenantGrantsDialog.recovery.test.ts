@@ -134,11 +134,13 @@ describe('报表授权结果与恢复', () => {
     expect(grants).toHaveBeenLastCalledWith(definition.id, 2, 2, 20, expect.any(AbortSignal)); expect(state(wrapper).tenants).toEqual([]);
   });
   it('旧版本目录迟到不能替换较新目录与授权选择', async () => {
-    const { wrapper } = create(); await flushPromises(); const rows = await versions.mock.results[0]!.value;
+    const { wrapper } = create(); await flushPromises();
+    const initialPage: Awaited<ReturnType<typeof listReportingDefinitionVersions>> = await versions.mock.results[0]!.value;
     const old = deferred<Awaited<ReturnType<typeof listReportingDefinitionVersions>>>(); versions.mockReturnValueOnce(old.promise);
     const oldRead = state(wrapper).loadVersions(); const oldSignal = versions.mock.calls[1]![1]!;
-    versions.mockResolvedValueOnce(rows.filter((row: { versionNumber: number }) => row.versionNumber === 1)); await state(wrapper).loadVersions();
-    expect(oldSignal.aborted).toBe(true); old.resolve(rows); await oldRead; expect(state(wrapper).selectedVersion).toBe(1);
+    const items = initialPage.items.filter(row => row.versionNumber === 1);
+    versions.mockResolvedValueOnce({ ...initialPage, items, total: items.length }); await state(wrapper).loadVersions();
+    expect(oldSignal.aborted).toBe(true); old.resolve(initialPage); await oldRead; expect(state(wrapper).selectedVersion).toBe(1);
   });
   it('false 写响应属于未知结果，不能报告成功或立即重发', async () => {
     const { wrapper } = create(); await flushPromises(); setGrant.mockResolvedValueOnce(false);

@@ -46,6 +46,7 @@ export async function listPrintingTemplates(
     || value.page !== query.page || value.pageSize !== query.pageSize || !Number.isSafeInteger(value.total) || Number(value.total) < 0
     || value.items.length > query.pageSize || new Set(value.items.map(row => row.id.toLowerCase())).size !== value.items.length
     || value.items.some(row => !isGuid(row.id) || row.id === '00000000-0000-0000-0000-000000000000'
+      || !row.templateKey.trim() || !row.formSchemaKey.trim()
       || !Number.isSafeInteger(row.version) || row.version < 1 || !Number.isSafeInteger(row.latestPublishedVersionNumber)
       || row.latestPublishedVersionNumber < 0 || Object.hasOwn(row, 'layoutHtml'))) {
     throw new Error('client.invalid_printing_template_list');
@@ -88,7 +89,8 @@ export async function publishPrintingTemplate(
   if (!isGuid(templateId) || templateId === '00000000-0000-0000-0000-000000000000' || !Number.isSafeInteger(payload.version) || payload.version < 1)
     throw new Error('client.invalid_printing_template_publish_request');
   const value = await printingPublishTemplate(http, { templateId, body: { ...payload, changeNote: payload.changeNote ?? null } }, signal);
-  if (value.templateId.toLowerCase() !== templateId.toLowerCase()) throw new Error('client.invalid_printing_template_version');
+  if (!validHostPrintingVersion(value) || value.templateId.toLowerCase() !== templateId.toLowerCase()
+    || value.changeNote !== (payload.changeNote?.trim() || null)) throw new Error('client.invalid_printing_template_version');
   return value;
 }
 
@@ -102,7 +104,9 @@ export async function previewPrintingTemplate(
     || payload.versionNumber != null && (!Number.isSafeInteger(payload.versionNumber) || payload.versionNumber < 1)
     || payload.recordId != null && (!isGuid(payload.recordId) || payload.recordId === '00000000-0000-0000-0000-000000000000')) throw new Error('client.invalid_printing_template_preview_request');
   const value = await printingPreviewTemplate(http, { templateId, body: { ...payload, versionNumber: payload.versionNumber ?? null } }, signal);
-  if (!isPrintingTemplatePreview(value)) {
+  if (!isPrintingTemplatePreview(value) || value.templateId.toLowerCase() !== templateId.toLowerCase()
+    || value.versionNumber < 1 || (payload.versionNumber != null && value.versionNumber !== payload.versionNumber)
+    || Object.values(value.boundFields).some(field => field !== null && typeof field !== 'string')) {
     throw new Error('client.invalid_printing_template_preview');
   }
   return value;

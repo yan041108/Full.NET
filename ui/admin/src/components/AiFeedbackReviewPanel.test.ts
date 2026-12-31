@@ -90,6 +90,7 @@ it('独立导出权限撤销会中止读取并阻止晚到下载', async () => {
   let resolve!: (value: typeof stats) => void; vi.mocked(api.exportAnswerFeedbackLabels).mockReturnValue(new Promise(r => { resolve = r; }));
   const create = vi.fn(); vi.stubGlobal('URL', class extends URL { static createObjectURL = create; static revokeObjectURL = vi.fn(); });
   const pinia = createPinia(); setActivePinia(pinia);
+  useSessionStore().state = 'authenticated';
   useSessionStore().currentUser = { permissions: ['ai.chat.sessions.read', 'ai.knowledge_answer_feedback.review_read', 'ai.knowledge_answer_feedback.review', 'ai.knowledge_answer_feedback.export'] } as NonNullable<ReturnType<typeof useSessionStore>['currentUser']>;
   const w = mount(Panel, { global: { plugins: [pinia], stubs: { teleport: true, transition: false } } }); wrappers.push(w);
   await open(w); await w.get('[data-testid="feedback-labels-download"]').trigger('click');

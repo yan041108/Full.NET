@@ -11,6 +11,7 @@ const value = { employeeUserId: employee, managerUserId: manager, revision: 3, u
 const Dialog = defineComponent({ props: ['open', 'showConfirm'], emits: ['confirm'], template: '<section v-if="open"><slot/><button v-if="showConfirm" data-testid="save" @click="$emit(\'confirm\')">Save</button></section>' });
 function setup(permissions = ['organization.reporting_lines.read', 'organization.reporting_lines.update']) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id: employee, username: 'actor', displayName: 'Actor', tenantId: manager, actorScope: 'tenant', scope: 'tenant', isSuperAdministrator: false, passwordChangeRequired: false,
     permissions, sessionId: employee, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { wrapper: mount(OrgReportingLineDialog, { props: { employeeUserId: employee, employeeName: 'Employee' }, global: { plugins: [pinia], stubs: { ArtFormDialog: Dialog } } }), session };

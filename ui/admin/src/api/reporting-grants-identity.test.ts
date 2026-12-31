@@ -5,7 +5,7 @@ import { outputId } from '../test/data-output-fixtures';
 
 vi.mock('./http', () => ({ http: { request: vi.fn() }, request: vi.fn() }));
 const other = '019bc2b1-2a40-7cc3-8992-a80de51bf298';
-const version = { id: other, definitionId: outputId, versionNumber: 1, dataSourceId: outputId, queryPortKey: 'fixture', parameterSchema: [], layoutConfigJson: '{}', changeNote: null, publishedByUserId: outputId, publishedAtUtc: '2026-10-16T00:00:00Z' };
+const version = { id: other, definitionId: outputId, versionNumber: 1, dataSourceId: outputId, queryPortKey: 'fixture', changeNote: null, publishedByUserId: outputId, publishedAtUtc: '2026-10-16T00:00:00Z' };
 beforeEach(() => vi.resetAllMocks());
 describe('报表授权版本与分页归属', () => {
   it.each([
@@ -20,9 +20,9 @@ describe('报表授权版本与分页归属', () => {
     await expect(listReportingDefinitionVersions(outputId)).rejects.toThrow(rows.some(row => !Number.isInteger(row.versionNumber) || row.versionNumber < 1)
       ? /^client.invalid_reporting_definition_version_list$/u : /^client.invalid_reporting_definition_version$/u);
   });
-  it('允许大小写等价定义与非连续已发布版本', async () => {
-    vi.mocked(request).mockResolvedValue(((items) => ({ items, page: 1, pageSize: 20, total: items.length }))([version, { ...version, id: outputId, definitionId: outputId.toUpperCase(), versionNumber: 3 }]));
-    await expect(listReportingDefinitionVersions(outputId)).resolves.toMatchObject({ items: [version, expect.objectContaining({ versionNumber: 3 })], total: 2 });
+  it('允许大小写等价定义与倒序连续的已发布版本', async () => {
+    vi.mocked(request).mockResolvedValue(((items) => ({ items, page: 1, pageSize: 20, total: items.length }))([{ ...version, id: outputId, definitionId: outputId.toUpperCase(), versionNumber: 2 }, version]));
+    await expect(listReportingDefinitionVersions(outputId)).resolves.toMatchObject({ items: [expect.objectContaining({ versionNumber: 2 }), version], total: 2 });
   });
   it.each([
     { items: [outputId], page: 2, pageSize: 20, total: 1 },

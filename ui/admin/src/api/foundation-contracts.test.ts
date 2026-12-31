@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { request } from './http';
+import { http, request } from './http';
 import { listTenantMembers, createTenantInvitation } from './tenant-members';
 import { listTenantSubscriptions } from './tenant-subscriptions';
 import { getEntitlementEnforcementPhase } from './tenancy-entitlements';
 import { registerAccount, confirmRecoverPassword } from './public-auth';
 
-vi.mock('./http', () => ({ request: vi.fn(), apiBaseUrl: '' }));
+vi.mock('./http', () => ({ request: vi.fn(), http: { request: vi.fn() }, apiBaseUrl: '' }));
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 describe('基础模块成功响应契约', () => {
@@ -23,8 +23,9 @@ describe('基础模块成功响应契约', () => {
       .rejects.toThrow('client.invalid_tenant_invitation_result');
   });
   it('拒绝订阅列表中畸形的行', async () => {
-    vi.mocked(request).mockResolvedValue([{}]);
-    await expect(listTenantSubscriptions('tenant')).rejects.toThrow('client.invalid_tenant_subscription_list');
+    vi.mocked(http.request).mockResolvedValue({ items: [{}], page: 1, pageSize: 20, total: 1 });
+    await expect(listTenantSubscriptions('019bc2b1-2a40-7cc3-8992-a80de51bf299'))
+      .rejects.toThrow('client.invalid_paged_result_of_tenant_subscription_response');
   });
   it('匿名注册也必须校验成功响应', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })));

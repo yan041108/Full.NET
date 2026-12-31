@@ -135,7 +135,7 @@ describe('Vue 管理端壳层', () => {
     )).toBe(true);
     expect(wrapper.text()).toContain('工作台');
     expect(wrapper.text()).toContain('租户上下文');
-    expect(wrapper.text()).toContain('系统管理员');
+    expect(wrapper.get('.art-user-menu__trigger').attributes('aria-label')).toBe('系统管理员');
     expect(wrapper.text()).not.toContain('身份权限');
   });
 

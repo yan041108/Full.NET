@@ -25,6 +25,7 @@ describe('真实 App 回调生命周期', () => {
   afterEach(() => { configureAuthentication(); vi.unstubAllGlobals(); });
   it.each(['legacy', 'oidc-center'] as const)('%s：认证状态转换不重挂回调且只消费一次', async mode => {
     auth.mode = mode; let refreshes = 0;
+    if (mode === 'legacy') vi.spyOn(document, 'cookie', 'get').mockReturnValue('fullnet-csrf=callback-csrf');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.endsWith('/auth/refresh')) { refreshes++; if (refreshes > 1) return new Promise<Response>(() => {}); return json(token); }
       if (url.endsWith('/browser/session')) return json({ csrfToken: 'a'.repeat(64) });

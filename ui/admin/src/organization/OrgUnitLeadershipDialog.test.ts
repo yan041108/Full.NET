@@ -11,6 +11,7 @@ const state = { unitId: unit, unitVersion: 3, isUnitActive: true, leaderUserId: 
 const Dialog = defineComponent({ props: ['open', 'showConfirm'], emits: ['confirm'], template: '<section v-if="open"><slot/><button v-if="showConfirm" data-testid="save" @click="$emit(\'confirm\')">Save</button></section>' });
 function setup(permissions = ['organization.unit_leadership.read', 'organization.unit_leadership.update']) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore();
+  session.state = 'authenticated';
   session.currentUser = { id: actor, username: 'actor', displayName: 'Actor', tenantId: unit, actorScope: 'tenant', scope: 'tenant', isSuperAdministrator: false,
     passwordChangeRequired: false, permissions, sessionId: actor, preferredLocale: 'zh-CN', profileVersion: 1 };
   return { wrapper: mount(OrgUnitLeadershipDialog, { props: { unitId: unit, unitName: 'Unit' }, global: { plugins: [pinia], stubs: { ArtFormDialog: Dialog } } }), session };

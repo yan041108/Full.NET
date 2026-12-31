@@ -25,7 +25,7 @@ const item = {
   documentType: 1,
   sizeKb: 0,
   thumbnail: null,
-  status: 4,
+  status: 1,
   accessCount: 0,
   sort: 0,
   lastAccessTime: null,

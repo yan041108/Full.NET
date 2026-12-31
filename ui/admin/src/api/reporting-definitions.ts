@@ -118,12 +118,20 @@ export async function listReportingDefinitions(
   signal?: AbortSignal
 ): Promise<PagedResult<ReportingDefinitionSummary>> {
   const input = { ...query };
+  const page = input.page ?? 1;
+  const pageSize = input.pageSize ?? 20;
+  const groupId = input.groupId?.trim();
   const value = await request<unknown>(
     `/api/v1/reporting/definitions${buildDefinitionListQuery(input)}`,
     { method: 'GET' },
     signal
   );
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isReportingDefinitionSummary) || !isInteger(value.page) || !isInteger(value.pageSize) || typeof value.total !== 'number') {
+  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isReportingDefinitionSummary)
+    || value.page !== page || value.pageSize !== pageSize || !Number.isSafeInteger(value.total) || Number(value.total) < value.items.length
+    || value.items.length > pageSize || new Set(value.items.map(row => row.id.toLowerCase())).size !== value.items.length
+    || value.items.some(row => !reportingId(row.id) || !reportingId(row.groupId) || !reportingId(row.dataSourceId)
+      || !Number.isSafeInteger(row.version) || row.version < 1 || !Number.isSafeInteger(row.latestPublishedVersionNumber)
+      || row.latestPublishedVersionNumber < 0 || (groupId && !sameReportingId(row.groupId, groupId)))) {
     throw new Error('client.invalid_reporting_definition_list');
   }
   return value as unknown as PagedResult<ReportingDefinitionSummary>;

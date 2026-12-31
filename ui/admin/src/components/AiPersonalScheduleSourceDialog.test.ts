@@ -11,6 +11,7 @@ const value = () => ({ classification: 'restricted', sources: [{ kind: 'calendar
 const wrappers: VueWrapper[] = [];
 function render(permissions = ['calendar.personal_schedules.read', 'calendar.personal_schedules.assistant_read'], expectedHash?: string) {
   const pinia = createPinia(); setActivePinia(pinia); const session = useSessionStore(pinia);
+  session.state = 'authenticated';
   session.currentUser = { permissions } as NonNullable<typeof session.currentUser>; session.switching = false;
   const wrapper = mount(Dialog, { props: { scheduleId: id, expectedVersion: 1, expectedHash }, global: { plugins: [pinia], stubs: {
     ElDialog: { template: '<section><slot/><slot name="footer"/></section>' },

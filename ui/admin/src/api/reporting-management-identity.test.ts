@@ -4,6 +4,8 @@ import * as api from './reporting-definitions';
 import { reportingDefinition as definition, reportingGroup as group, reportingPort as port, reportingVersion as version } from '../test/reporting-definition-fixtures';
 import { deferred } from '../test/data-output-fixtures';
 vi.mock('./http', () => ({ http: {}, request: vi.fn() }));
+const { parameterSchema: _parameters, layoutConfigJson: _layout, ...summary } = definition;
+const page = (items: unknown[]) => ({ items, page: 1, pageSize: 20, total: items.length });
 const other = '019bc2b1-2a40-7cc3-8992-a80de51bf294';
 const body = () => ({ groupId: definition.groupId, dataSourceId: definition.dataSourceId, name: definition.name,
   description: definition.description, queryPortKey: definition.queryPortKey, parameterSchema: definition.parameterSchema.map(p => ({ ...p })), layoutConfigJson: '{}', isEnabled: true, version: 1 });
@@ -12,13 +14,13 @@ describe('报表管理响应归属与冻结', () => {
   it.each([{ rows: [group, group] }, { rows: [{ ...group, version: 0 }] }, { rows: [{ ...group, id: '00000000-0000-0000-0000-000000000000' }] }])('拒绝重复、空身份或无效分组修订 %j', async ({ rows }) => {
     vi.mocked(request).mockResolvedValue(rows); await expect(api.listReportingGroups()).rejects.toThrow();
   });
-  it.each([{ rows: [definition, definition] }, { rows: [{ ...definition, version: 0 }] }, { rows: [{ ...definition, latestPublishedVersionNumber: -1 }] }])('拒绝无效定义目录 %j', async ({ rows }) => {
-    vi.mocked(request).mockResolvedValue(rows); await expect(api.listReportingDefinitions()).rejects.toThrow();
+  it.each([{ rows: [summary, summary] }, { rows: [{ ...summary, version: 0 }] }, { rows: [{ ...summary, latestPublishedVersionNumber: -1 }] }])('拒绝无效定义目录 %j', async ({ rows }) => {
+    vi.mocked(request).mockResolvedValue(page(rows)); await expect(api.listReportingDefinitions()).rejects.toThrow();
   });
   it('定义查询冻结分组过滤，不因调用方改写而接纳其他分组', async () => {
     const pending = deferred<unknown>(); vi.mocked(request).mockReturnValueOnce(pending.promise); const query = { groupId: definition.groupId };
-    const action = api.listReportingDefinitions(query); query.groupId = other; pending.resolve([definition]); await expect(action).resolves.toEqual([definition]);
-    vi.mocked(request).mockResolvedValue([definition]); await expect(api.listReportingDefinitions({ groupId: other })).rejects.toThrow();
+    const action = api.listReportingDefinitions(query); query.groupId = other; pending.resolve(page([summary])); await expect(action).resolves.toEqual(page([summary]));
+    vi.mocked(request).mockResolvedValue(page([summary])); await expect(api.listReportingDefinitions({ groupId: other })).rejects.toThrow();
   });
   it.each([{ id: other }, { version: 1 }, { groupId: other }, { dataSourceId: other }, { parameterSchema: [] }, { layoutConfigJson: '{"changed":true}' }])('更新拒绝错身份、旧修订及配置错配 %j', async change => {
     vi.mocked(request).mockResolvedValue({ ...definition, version: 2, ...change }); await expect(api.updateReportingDefinition(definition.id, body())).rejects.toThrow();
@@ -47,7 +49,7 @@ describe('报表管理响应归属与冻结', () => {
     await expect(api.listReportingDefinitionVersions(definition.id)).rejects.toThrow(); await expect(api.listReportingDefinitionVersions(definition.id)).rejects.toThrow();
   });
   it('接受完整健康目录，避免畸形数据场景仅命中基础列表形状守卫', async () => {
-    vi.mocked(request).mockResolvedValueOnce([group]).mockResolvedValueOnce([definition]).mockResolvedValueOnce([port]);
-    await expect(api.listReportingGroups()).resolves.toEqual([group]); await expect(api.listReportingDefinitions()).resolves.toEqual([definition]); await expect(api.listReportingQueryPorts()).resolves.toEqual([port]);
+    vi.mocked(request).mockResolvedValueOnce([group]).mockResolvedValueOnce(page([summary])).mockResolvedValueOnce([port]);
+    await expect(api.listReportingGroups()).resolves.toEqual([group]); await expect(api.listReportingDefinitions()).resolves.toEqual(page([summary])); await expect(api.listReportingQueryPorts()).resolves.toEqual([port]);
   });
 });

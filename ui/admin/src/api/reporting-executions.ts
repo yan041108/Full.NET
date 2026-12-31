@@ -29,7 +29,9 @@ export async function executeReportingDefinition(
   const payload = { ...body, parameters: body.parameters.map(parameter => ({ ...parameter })) };
   const value = await reportingExecuteDefinition(http, { definitionId, page, pageSize, body: { ...payload, versionNumber: payload.versionNumber ?? null } }, signal);
   if (value.definitionId.toLowerCase() !== definitionId.toLowerCase() || value.rows.length > pageSize || value.page !== page || value.pageSize !== pageSize
-    || (payload.versionNumber != null && value.versionNumber !== payload.versionNumber)
+    || value.versionNumber < 1 || (payload.versionNumber != null && value.versionNumber !== payload.versionNumber)
+    || (value.totalRows !== null && value.totalRows < 0)
+    || new Set(value.columns.map(column => column.columnKey)).size !== value.columns.length
     || value.rows.some(row => Object.values(row.values).some(cell => cell !== null && typeof cell !== 'string'))) {
     throw new Error('client.invalid_reporting_execution_page');
   }
