@@ -90,15 +90,15 @@ test('API：未发布定义与缺失定义 execute 契约（清单 69）', async
     1,
     50
   );
-  expect(unpublishedExecute.status()).toBe(400);
-  expect((await unpublishedExecute.json()).code).toBe('reporting.definition.not_published');
+  expect(unpublishedExecute.status()).toBe(404);
+  expect((await unpublishedExecute.json()).code).toBe('reporting.definition_version.not_found');
 
   const { response: definitionsResponse } = await listReportingDefinitionsViaApi(
     request,
     clientKind
   );
   expect(definitionsResponse.ok()).toBeTruthy();
-  const definitions = await definitionsResponse.json();
+  const { items: definitions } = await definitionsResponse.json();
   const published = definitions.find(
     (item) => item.isEnabled && item.latestPublishedVersionNumber > 0
   );

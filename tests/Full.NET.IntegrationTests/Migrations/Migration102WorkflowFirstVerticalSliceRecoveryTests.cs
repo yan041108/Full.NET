@@ -172,12 +172,17 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
                  NULL, @BusinessType, @BusinessId, 'active', 1,
                  @ActorUserId, @Now);
 
+            INSERT INTO dbo.fn_workflow_execution_epoch
+                (Id, InstanceId, TenantScopeKey, RegionKey, IterationNumber, Depth, StatusKey, Revision, CreatedAtUtc)
+            VALUES
+                (@InstanceId, @InstanceId, 'host', 'root', 0, 0, 'active', 1, @Now);
+
             INSERT INTO dbo.fn_workflow_step
                 (Id, InstanceId, NodeKey, NodeTypeKey, StatusKey, AssignedUserId,
-                 DueAtUtc, AttemptCount, Revision, StartedAtUtc, CompletedAtUtc)
+                 DueAtUtc, AttemptCount, Revision, StartedAtUtc, CompletedAtUtc, ExecutionEpochId)
             VALUES
                 (@StepId, @InstanceId, 'approve', 'approval', 'active', @ActorUserId,
-                 NULL, 0, 1, @Now, NULL);
+                 NULL, 0, 1, @Now, NULL, @InstanceId);
 
             INSERT INTO dbo.fn_workflow_todo
                 (Id, InstanceId, StepId, AssigneeUserId, StatusKey, Revision,
@@ -233,12 +238,17 @@ public sealed class Migration102WorkflowFirstVerticalSliceRecoveryTests
                  NULL, @BusinessType, @BusinessId, 'active', 1,
                  @ActorUserId, @Now);
 
+            INSERT INTO fn_workflow_execution_epoch
+                (Id, InstanceId, TenantScopeKey, RegionKey, IterationNumber, Depth, StatusKey, Revision, CreatedAtUtc)
+            VALUES
+                (@InstanceId, @InstanceId, 'host', 'root', 0, 0, 'active', 1, @Now);
+
             INSERT INTO fn_workflow_step
                 (Id, InstanceId, NodeKey, NodeTypeKey, StatusKey, AssignedUserId,
-                 DueAtUtc, AttemptCount, Revision, StartedAtUtc, CompletedAtUtc)
+                 DueAtUtc, AttemptCount, Revision, StartedAtUtc, CompletedAtUtc, ExecutionEpochId)
             VALUES
                 (@StepId, @InstanceId, 'approve', 'approval', 'active', @ActorUserId,
-                 NULL, 0, 1, @Now, NULL);
+                 NULL, 0, 1, @Now, NULL, @InstanceId);
 
             INSERT INTO fn_workflow_todo
                 (Id, InstanceId, StepId, AssigneeUserId, StatusKey, Revision,

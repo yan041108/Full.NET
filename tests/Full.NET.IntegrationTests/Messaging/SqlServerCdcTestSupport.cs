@@ -55,7 +55,7 @@ internal static class SqlServerCdcTestSupport
 
         try
         {
-            await connection.ExecuteAsync("EXEC sys.sp_cdc_enable_db;");
+            await EnableDatabaseAsync(connection);
             await connection.ExecuteAsync(
                 """
                 IF NOT EXISTS (
@@ -80,6 +80,28 @@ internal static class SqlServerCdcTestSupport
                 exception.Message,
                 AgentUnavailable: false,
                 usedExternal);
+        }
+    }
+
+    internal static async Task EnableDatabaseAsync(SqlConnection connection)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await connection.ExecuteAsync("""
+                    IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_cdc_enabled = 0)
+                        EXEC sys.sp_cdc_enable_db;
+                    """);
+                return;
+            }
+            catch (SqlException error) when (attempt < 3 &&
+                error.Errors.Cast<SqlError>().Any(item => item.Number == 1205
+                    || item.Message.Contains("1205:", StringComparison.Ordinal)))
+            {
+                // CDC 元数据存储过程可能把死锁包在自己的错误中，重试仅限已回滚的短事务。
+                await Task.Delay(TimeSpan.FromMilliseconds(attempt * 200));
+            }
         }
     }
 

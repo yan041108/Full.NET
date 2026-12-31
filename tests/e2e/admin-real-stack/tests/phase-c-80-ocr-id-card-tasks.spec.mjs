@@ -47,7 +47,8 @@ test('API：PaddleOCR Provider 与身份证任务受控创建（清单 80）', a
   const { response: createInvalidFile } = await createOcrIdCardTaskViaApi(request, clientKind, {
     sourceFileId: randomUUID()
   });
-  expect(createInvalidFile.status()).toBe(422);
+  expect(createInvalidFile.status()).toBe(400);
+  expect((await createInvalidFile.json()).code).toBe('ocr.source_file.invalid');
 
   const missingTaskId = randomUUID();
   const { response: taskMissing } = await getOcrIdCardTaskViaApi(

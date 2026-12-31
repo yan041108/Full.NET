@@ -133,7 +133,7 @@ internal static class Endpoint
         {
             var result = await service.DeleteAsync(connectionId, cancellationToken)
                 .ConfigureAwait(false);
-            return mapper.Map(result, httpContext);
+            return result.IsSuccess ? Results.NoContent() : mapper.Map(result, httpContext);
         })
         .WithName("identityDeleteLdapConnection")
         .Produces(StatusCodes.Status204NoContent)

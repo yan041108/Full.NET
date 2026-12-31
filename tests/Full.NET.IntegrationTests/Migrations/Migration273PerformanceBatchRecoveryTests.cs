@@ -76,9 +76,12 @@ public sealed class Migration273PerformanceBatchRecoveryTests
             scope.ServiceProvider.GetRequiredService<ICommandExecutor>(),Options.Create(new DatabaseOptions { Provider=provider }));
         var assignmentId=Guid.CreateVersion7(); var userId=Guid.CreateVersion7(); var unitId=Guid.CreateVersion7();
         var latest=new IdentityOrganizationUserUnitChangedIntegrationEvent(tenantId,assignmentId,userId,unitId,false,2,DateTimeOffset.UtcNow);
-        await handler.HandleAsync(serializer.Serialize(latest),default);
-        await handler.HandleAsync(serializer.Serialize(latest with { IsActive=true,Version=1 }),default);
-        await handler.HandleAsync(serializer.Serialize(latest with { TenantId=otherTenant,IsActive=true,Version=1 }),default);
+        var context = new Full.NET.Abstractions.Messaging.IntegrationEventContext(Guid.CreateVersion7(),
+            handler.EventType, handler.SchemaVersion, tenantId, null, latest.ChangedAtUtc);
+        await handler.HandleAsync(context, serializer.Serialize(latest), default);
+        await handler.HandleAsync(context, serializer.Serialize(latest with { IsActive = true, Version = 1 }), default);
+        await handler.HandleAsync(context with { TenantId = otherTenant },
+            serializer.Serialize(latest with { TenantId = otherTenant, IsActive = true, Version = 1 }), default);
         Replay("275_IdentityOrganizationUserUnitProjection.sql");
         Assert.AreEqual(2,await db.QuerySingleAsync<long>("SELECT SourceVersion FROM fn_identity_organization_user_unit_projection WHERE TenantId=@TenantId AND AssignmentId=@AssignmentId",new { TenantId=tenantId,AssignmentId=assignmentId }));
         Assert.AreEqual(0,await db.QuerySingleAsync<int>("SELECT IsActive FROM fn_identity_organization_user_unit_projection WHERE TenantId=@TenantId AND AssignmentId=@AssignmentId",new { TenantId=tenantId,AssignmentId=assignmentId }));

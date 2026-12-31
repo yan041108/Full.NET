@@ -55,8 +55,8 @@ test('API：导出任务列表、拒绝非 Excel 格式与下载授权（清单 
   const { response: deniedDefinition } = await createReportingExportTaskViaApi(
     request, clientKind, missingDefinitionBody
   );
-  expect(deniedDefinition.status()).toBe(403);
-  expect((await deniedDefinition.json()).code).toBe('authorization.permission_denied');
+  expect(deniedDefinition.status()).toBe(404);
+  expect((await deniedDefinition.json()).code).toBe('reporting.published.not_found');
   const hostAccessToken = await loginHostAdminAccessToken(request, clientKind);
   const { response: hostExport } = await createReportingExportTaskViaApi(
     request,

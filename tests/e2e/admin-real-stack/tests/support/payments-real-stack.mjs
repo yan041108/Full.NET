@@ -1,8 +1,7 @@
 import { expect } from '@playwright/test';
 import {
   adminOrigin,
-  loginHostAdminAccessToken,
-  loginTenantAdminAccessToken
+  loginHostAdminAccessToken
 } from './real-stack-auth.mjs';
 
 const apiBaseUrl = process.env.FULLNET_E2E_API_URL ?? 'http://localhost:5149';
@@ -70,9 +69,9 @@ export async function createPaymentMerchantConfigViaApi(
   return { response, accessToken: token };
 }
 
-/** 租户上下文分页列出支付订单。 */
+/** Host 分页列出支付订单。 */
 export async function listPaymentOrdersViaApi(request, clientKind, accessToken = null) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.get(`${ordersPath}?page=1&pageSize=20`, {
     headers: authHeaders(clientKind, token)
   });
@@ -81,7 +80,7 @@ export async function listPaymentOrdersViaApi(request, clientKind, accessToken =
 
 /** 读取支付订单详情。 */
 export async function getPaymentOrderViaApi(request, clientKind, orderId, accessToken = null) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.get(`${ordersPath}/${orderId}`, {
     headers: authHeaders(clientKind, token)
   });
@@ -90,7 +89,7 @@ export async function getPaymentOrderViaApi(request, clientKind, orderId, access
 
 /** 创建支付订单（微信 Native 首切片；不触发真实扣款）。 */
 export async function createPaymentOrderViaApi(request, clientKind, body, accessToken = null) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.post(ordersPath, {
     headers: authHeaders(clientKind, token),
     data: body
@@ -121,7 +120,7 @@ export async function reconcilePaymentOrderViaApi(
   orderId,
   accessToken = null
 ) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.post(`${ordersPath}/${orderId}/reconcile`, {
     headers: authHeaders(clientKind, token)
   });
@@ -136,7 +135,7 @@ export async function createPaymentRefundViaApi(
   body,
   accessToken = null
 ) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.post(`${ordersPath}/${orderId}/refunds`, {
     headers: authHeaders(clientKind, token),
     data: body
@@ -146,7 +145,7 @@ export async function createPaymentRefundViaApi(
 
 /** 分页列出退款记录。 */
 export async function listPaymentRefundsViaApi(request, clientKind, accessToken = null) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.get(`${refundsPath}?page=1&pageSize=20`, {
     headers: authHeaders(clientKind, token)
   });
@@ -155,7 +154,7 @@ export async function listPaymentRefundsViaApi(request, clientKind, accessToken 
 
 /** 读取退款详情。 */
 export async function getPaymentRefundViaApi(request, clientKind, refundId, accessToken = null) {
-  const token = accessToken ?? (await loginTenantAdminAccessToken(request, clientKind));
+  const token = accessToken ?? (await loginHostAdminAccessToken(request, clientKind));
   const response = await request.get(`${refundsPath}/${refundId}`, {
     headers: authHeaders(clientKind, token)
   });

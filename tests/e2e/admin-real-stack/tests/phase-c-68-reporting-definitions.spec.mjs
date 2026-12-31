@@ -58,7 +58,7 @@ test('API：Query Port 目录、分组与拒绝任意 SQL 端口（清单 68）'
     clientKind
   );
   expect(definitionsResponse.ok()).toBeTruthy();
-  expect(Array.isArray(await definitionsResponse.json())).toBeTruthy();
+  expect(Array.isArray((await definitionsResponse.json()).items)).toBe(true);
 
   const { response: portDetail } = await getReportingQueryPortViaApi(
     request,

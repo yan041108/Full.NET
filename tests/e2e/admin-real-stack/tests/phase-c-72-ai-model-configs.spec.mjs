@@ -56,7 +56,8 @@ test('API：模型配置脱敏、拒绝虚假供应商与租户配额（清单 7
     isDefault: false,
     isEnabled: true
   });
-  expect(invalidCreate.status()).toBe(422);
+  expect(invalidCreate.status()).toBe(400);
+  expect((await invalidCreate.json()).code).toBe('ai.model_config.invalid');
 
   const { response: testMissing } = await testAiModelConfigViaApi(request, clientKind, randomUUID());
   expect(testMissing.status()).toBe(404);

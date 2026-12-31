@@ -65,7 +65,8 @@ test('API：连接脱敏、ValidateUser 测试入口与固定单据同步契约�
     businessKey,
     payloadJson: '{}'
   });
-  expect(unsupportedType.status()).toBe(422);
+  expect(unsupportedType.status()).toBe(400);
+  expect((await unsupportedType.json()).code).toBe('k3cloud.document_type.unsupported');
 
   const { response: invalidPayload } = await createK3CloudDocumentSyncViaApi(request, clientKind, {
     connectionConfigId: connection.id,
@@ -73,7 +74,8 @@ test('API：连接脱敏、ValidateUser 测试入口与固定单据同步契约�
     businessKey: `${businessKey}-bad`,
     payloadJson: '{not-json'
   });
-  expect(invalidPayload.status()).toBe(422);
+  expect(invalidPayload.status()).toBe(400);
+  expect((await invalidPayload.json()).code).toBe('k3cloud.document_sync.payload_invalid');
 
   const { response: disabledConnection } = await createK3CloudDocumentSyncViaApi(request, clientKind, {
     connectionConfigId: connection.id,
@@ -81,7 +83,8 @@ test('API：连接脱敏、ValidateUser 测试入口与固定单据同步契约�
     businessKey,
     payloadJson: '{"Model":{}}'
   });
-  expect(disabledConnection.status()).toBe(422);
+  expect(disabledConnection.status()).toBe(400);
+  expect((await disabledConnection.json()).code).toBe('k3cloud.connection.invalid');
 
   const { response: syncMissing } = await getK3CloudDocumentSyncViaApi(
     request,

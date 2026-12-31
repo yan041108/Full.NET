@@ -47,13 +47,15 @@ test('API：会话列表、缺失会话与取消/流式端点契约（清单 73�
     missingId,
     { content: 'hello' }
   );
-  expect([404, 422]).toContain(streamMissing.status());
+  expect(streamMissing.status()).toBe(404);
+  expect((await streamMissing.json()).code).toBe('ai.chat_session.not_found');
 
   const { response: createInvalid } = await createAiChatSessionViaApi(request, clientKind, {
     modelConfigId: randomUUID(),
     title: null
   });
-  expect([404, 422]).toContain(createInvalid.status());
+  expect(createInvalid.status()).toBe(400);
+  expect((await createInvalid.json()).code).toBe('ai.model_config.unavailable');
 });
 
 test('UI：AI 对话页入口（清单 73）', async ({ page }, testInfo) => {

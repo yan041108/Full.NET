@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 
@@ -86,7 +87,19 @@ internal sealed partial class MessagingTestProcess : IAsyncDisposable
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             while (!timeout.IsCancellationRequested)
             {
-                if (process.HasExited) throw new InvalidOperationException($"{role} 提前退出 {process.ExitCode}，日志 {host.LogPath}");
+                if (process.HasExited)
+                {
+                    await Task.WhenAll(host._stdout, host._stderr);
+                    using var log = new StreamReader(new FileStream(host.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                    var startupErrors = new HashSet<string>(StringComparer.Ordinal);
+                    while (log.ReadLine() is { } line)
+                    {
+                        foreach (Match match in StartupException().Matches(line))
+                            startupErrors.Add(match.Groups[1].Value);
+                    }
+                    throw new InvalidOperationException(
+                        $"{role} 提前退出 {process.ExitCode}，日志 {host.LogPath}，异常类型 {string.Join(", ", startupErrors)}");
+                }
                 try
                 {
                     using var response = await client.GetAsync(new Uri(address, "health/live"), timeout.Token);
@@ -100,6 +113,11 @@ internal sealed partial class MessagingTestProcess : IAsyncDisposable
         }
         catch { await host.DisposeAsync(); throw; }
     }
+
+    // 公开诊断只保留 CLR 异常类型；连接串与请求内容继续留在各场景的隔离日志里。
+    [GeneratedRegex("""(?:^Unhandled exception\.\s+|^\s*--->\s+|"ExceptionType":"|^)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*Exception)(?=[:"])""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex StartupException();
 
     internal HttpClient Client()
     {

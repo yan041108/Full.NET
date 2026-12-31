@@ -41,9 +41,13 @@ test('Host 管理员可加载并恢复限时诊断策略', async ({ page, reques
         scopeKind: 'Endpoint',
         scopeValue: `e2e/${clientKind}`,
         successSampleRateOverride: 1,
+        maxRequestPayloadBytesOverride: 0,
+        maxResponsePayloadBytesOverride: 0,
+        expiresAtUtc
+      }, {
+        scopeKind: 'Category',
+        scopeValue: 'http.operation',
         bestEffortCapacityOverride: 50,
-        maxRequestPayloadBytesOverride: 1024,
-        maxResponsePayloadBytesOverride: 2048,
         expiresAtUtc
       }],
       configEntryVersion: current.configEntryVersion

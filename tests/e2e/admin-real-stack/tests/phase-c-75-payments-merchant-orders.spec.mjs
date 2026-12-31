@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   clickMainNavLink,
-  enterDevelopmentTenant,
   loginAsHostAdmin
 } from './support/real-stack-auth.mjs';
 import {
@@ -58,7 +57,8 @@ test('API：商户配置脱敏、渠道白名单与订单查询（清单 75）',
       isEnabled: false
     }
   );
-  expect(invalidMerchant.status()).toBe(422);
+  expect(invalidMerchant.status()).toBe(400);
+  expect((await invalidMerchant.json()).code).toBe('payments.merchant_config.invalid');
 
   const { response: ordersResponse } = await listPaymentOrdersViaApi(request, clientKind);
   expect(ordersResponse.ok()).toBeTruthy();
@@ -71,12 +71,14 @@ test('API：商户配置脱敏、渠道白名单与订单查询（清单 75）',
     tenantId: randomUUID(),
     merchantConfigId: null,
     channelKey: paymentWeChatNativeChannelKey,
-    amountMinor: 100,
+    amountMinor: '100',
+    idempotencyKey: randomUUID(),
     currency: 'CNY',
     subject: 'e2e-test',
     description: null
   });
-  expect([404, 422]).toContain(createOrderInvalid.status());
+  expect(createOrderInvalid.status()).toBe(400);
+  expect((await createOrderInvalid.json()).code).toBe('payments.tenant.not_found');
 });
 
 test('UI：支付商户配置与支付订单页（清单 75）', async ({ page }, testInfo) => {
@@ -91,7 +93,6 @@ test('UI：支付商户配置与支付订单页（清单 75）', async ({ page }
   });
   await expect(page.getByTestId('payment-merchant-config-create')).toBeVisible();
 
-  await enterDevelopmentTenant(page);
   await clickMainNavLink(page, /支付订单/);
   await expect(page.getByRole('heading', { name: '支付订单', exact: true })).toBeVisible({
     timeout: 20_000

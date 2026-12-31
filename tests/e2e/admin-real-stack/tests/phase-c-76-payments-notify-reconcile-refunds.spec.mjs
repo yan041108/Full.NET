@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   clickMainNavLink,
-  enterDevelopmentTenant,
   loginAsHostAdmin
 } from './support/real-stack-auth.mjs';
 import {
@@ -56,7 +55,7 @@ test('API：微信 notify 头校验、对账/退款契约（清单 76）', async
     request,
     clientKind,
     missingOrderId,
-    { amountMinor: 1, reason: 'e2e-76' }
+    { amountMinor: '1', reason: 'e2e-76' }
   );
   expect(createRefundMissing.status()).toBe(404);
 });
@@ -67,8 +66,6 @@ test('UI：支付订单操作区与支付退款列表页（清单 76）', async 
   test.setTimeout(120_000);
 
   await loginAsHostAdmin(page);
-  await enterDevelopmentTenant(page);
-
   await clickMainNavLink(page, /支付订单/);
   await expect(page.getByRole('heading', { name: '支付订单', exact: true })).toBeVisible({
     timeout: 20_000

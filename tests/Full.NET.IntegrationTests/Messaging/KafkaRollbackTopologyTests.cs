@@ -17,6 +17,7 @@ public sealed class KafkaRollbackTopologyTests
     {
         await using var broker = new KafkaBuilder("apache/kafka:4.1.2").WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256m -Xmx512m")
             .WithEnvironment("KAFKA_LOG_CLEANUP_POLICY", "compact")
+            .WithEnvironment("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
             .WithEnvironment("KAFKA_AUTHORIZER_CLASS_NAME", "org.apache.kafka.metadata.authorizer.StandardAuthorizer")
             .WithEnvironment("KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND", "true")
             .WithCreateParameterModifier(p =>
@@ -41,7 +42,8 @@ public sealed class KafkaRollbackTopologyTests
         using var producer = new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = options.BootstrapServers, MessageTimeoutMs = 10000 }).Build();
         await producer.ProduceAsync(topic, new Message<string, string> { Key = "unconfirmed", Value = "must-not-be-forgotten" });
         var group = "rollback-topology-group-" + Guid.NewGuid().ToString("N");
-        using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig { BootstrapServers = options.BootstrapServers, GroupId = group, EnableAutoCommit = false }).Build();
+        var consumerConfig = new ConsumerConfig { BootstrapServers = options.BootstrapServers, GroupId = group, EnableAutoCommit = false };
+        using var consumer = new ConsumerBuilder<string, string>(consumerConfig).Build();
         var partition = new TopicPartition(topic, 0);
         consumer.Assign(partition); consumer.Commit([new TopicPartitionOffset(partition, 0)]);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -78,6 +80,7 @@ public sealed class KafkaRollbackTopologyTests
         Assert.AreEqual(1L, truncated[0].Partitions.Single().Low);
         Assert.IsFalse(KafkaDeliveryTopology.Matches(frozen, truncated), "即使消费组已跳到当前 high，也不能掩盖自切流以来的保留窗口裁剪。");
         Assert.IsFalse(await observer.IsDrainedAsync(options, frozen[0], group, deadline.Token));
+        consumer.Close();
         await admin.DeleteTopicsAsync([topic]);
         while (true)
         {
@@ -90,12 +93,27 @@ public sealed class KafkaRollbackTopologyTests
             catch (CreateTopicsException ex) when (ex.Results.All(item => item.Error.Code == ErrorCode.TopicAlreadyExists))
             { await Task.Delay(100, deadline.Token); }
         }
-        var recreated = await observer.ObserveTopicBindingsAsync(options, [topic], deadline.Token);
-        Assert.IsNotNull(recreated); Assert.AreEqual(0L, recreated[0].Partitions.Single().High);
-        Assert.AreNotEqual(frozen[0].TopicId, recreated[0].TopicId);
+        var recreated = await WaitForRecreatedTopicAsync(frozen[0].TopicId);
+        Assert.AreEqual(0L, recreated[0].Partitions.Single().High);
+        using (var offsetReader = new ConsumerBuilder<string, string>(consumerConfig).Build())
+        {
+            while (offsetReader.Committed([partition], TimeSpan.FromSeconds(2)).Single().Offset != Offset.Unset)
+                await Task.Delay(100, deadline.Token);
+        }
         Assert.IsFalse(KafkaDeliveryTopology.Matches(frozen, recreated));
         Assert.IsFalse(await observer.IsDrainedAsync(options, frozen[0], group, deadline.Token), "新空 Topic 不能替代旧 Topic 的业务确认。");
-        consumer.Close();
+
+        async Task<Full.NET.Messaging.Abstractions.CdcKafkaTopicBinding[]> WaitForRecreatedTopicAsync(string previousId)
+        {
+            while (true)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                var bindings = await observer.ObserveTopicBindingsAsync(options, [topic], deadline.Token);
+                // 管理请求成功后，Broker 仍需将新 Topic 的元数据和分区位置传播到查询端。
+                if (bindings is { Length: 1 } && bindings[0].TopicId != previousId) return bindings;
+                await Task.Delay(100, deadline.Token);
+            }
+        }
 
         async Task WaitForConfigPermissionAsync(bool allowed)
         {

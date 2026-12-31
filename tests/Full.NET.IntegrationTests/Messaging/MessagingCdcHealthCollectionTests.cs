@@ -37,7 +37,7 @@ public sealed class MessagingCdcHealthCollectionTests
         await using var connection = new SqlConnection(settings.ConnectionString);
         await connection.OpenAsync();
         await connection.ExecuteAsync("CREATE TABLE dbo.fn_messaging_stream_ownership (RollbackState int NOT NULL); CREATE TABLE dbo.fn_messaging_outbox_event (Id uniqueidentifier NOT NULL PRIMARY KEY)");
-        await connection.ExecuteAsync("EXEC sys.sp_cdc_enable_db");
+        await SqlServerCdcTestSupport.EnableDatabaseAsync(connection);
         await connection.ExecuteAsync("EXEC sys.sp_cdc_enable_table @source_schema=N'dbo', @source_name=N'fn_messaging_outbox_event', @role_name=NULL, @capture_instance=N'fullnet_fn_messaging_outbox_event', @supports_net_changes=0");
         var options = new DatabaseOptions { Provider = DatabaseProvider.SqlServer, ConnectionString = settings.ConnectionString };
         await using var services = Services(options);
