@@ -1662,7 +1662,10 @@ public sealed class DiagnoseIdentitySigningTests
         StringAssert.Contains(text, finding);
         if (absentFinding is not null) Assert.IsFalse(text.Contains(absentFinding, StringComparison.Ordinal));
         if (secret is not null) Assert.IsFalse(text.Contains(secret, StringComparison.Ordinal));
-        Assert.AreEqual(finding.EndsWith(" error", StringComparison.Ordinal) ? 1 : 0, result);
+        // 失败输出只记录固定诊断码，保留定位线索且不会泄漏配置值。
+        var errorCodes = System.Text.RegularExpressions.Regex.Matches(text, @"\b(?:DIAG_[A-Z_0-9]+|code_generation\.[a-z0-9_.]+)(?= error\b)")
+            .Select(match => match.Value).Distinct(StringComparer.Ordinal);
+        Assert.AreEqual(finding.EndsWith(" error", StringComparison.Ordinal) ? 1 : 0, result, string.Join(", ", errorCodes));
         Assert.IsFalse(text.Contains("signing-probe", StringComparison.Ordinal));
         foreach (var bytes in new[] { 31, 32, 33 })
             Assert.IsFalse(text.Contains(SyntheticEncryptionKey(bytes), StringComparison.Ordinal));
@@ -1679,7 +1682,7 @@ public sealed class DiagnoseIdentitySigningTests
         public Workspace(string identity)
         {
             Directory.CreateDirectory(Root);
-            Configuration = """{"Database":{"Provider":"SqlServer","MySqlGuidStorageMode":"Binary16","ConnectionString":"Server=example.invalid;Password=connection-probe"},"FullNet":{"Modules":{"Preset":"minimal"}},"Identity":""" + identity + "}";
+            Configuration = """{"Database":{"Provider":"SqlServer","MySqlGuidStorageMode":"Binary16","ConnectionString":"Server=example.invalid;Password=connection-probe"},"Cache":{"RedisConnectionString":"cache.example.invalid:6380,ssl=true"},"FullNet":{"Modules":{"Preset":"minimal"}},"Identity":""" + identity + "}";
             File.WriteAllText(Path.Combine(Root, "appsettings.json"), Configuration);
             File.WriteAllText(Path.Combine(Root, "global.json"), """{"sdk":{"version":"11.0.100","rollForward":"latestFeature","allowPrerelease":true}}""");
         }

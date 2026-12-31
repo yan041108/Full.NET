@@ -328,6 +328,12 @@ public sealed class AuthorizationCatalogTests
             ["enable"] = "tenancy.tenants.enable",
             ["read-directory"] = "tenancy.tenants.read_directory",
             ["assign-package"] = "tenancy.tenants.assign_package",
+            ["initialize-identity"] = TenantIdentityBootstrapPermissions.Initialize,
+            ["subscription-create"] = "tenancy.tenant_subscriptions.create",
+            ["subscription-cancel"] = "tenancy.tenant_subscriptions.cancel",
+            ["subscription-purchase"] = "tenancy.tenant_subscriptions.purchase",
+            ["subscription-checkout"] = "tenancy.tenant_subscriptions.checkout",
+            ["subscription-fulfillment-retry"] = "tenancy.tenant_subscriptions.fulfillment_retry",
         };
 
         var tenantActions = catalog.Actions

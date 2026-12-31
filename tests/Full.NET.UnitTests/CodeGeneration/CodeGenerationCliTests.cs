@@ -302,17 +302,14 @@ public sealed class CodeGenerationCliTests
         StringAssert.Contains(
             applyOutput.ToString(),
             "Create generated/acme/catalog/product/backend/ProductContracts.g.cs");
-        Assert.AreEqual(
-            14,
-            previewOutput
-                .ToString()
-                .Split(
-                    Environment.NewLine,
-                    StringSplitOptions.RemoveEmptyEntries)
-                .Count(line =>
-                    line.StartsWith(
-                        "Unchanged ",
-                        StringComparison.Ordinal)));
+        static string[] OutputPaths(string text, string action) =>
+            text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => line.StartsWith(action, StringComparison.Ordinal))
+                .Select(line => line[action.Length..])
+                .ToArray();
+        CollectionAssert.AreEquivalent(
+            OutputPaths(applyOutput.ToString(), "Create "),
+            OutputPaths(previewOutput.ToString(), "Unchanged "));
         Assert.IsTrue(File.Exists(Path.Combine(
             fixture.WorkspacePath,
             "generated/acme/catalog/product/backend",

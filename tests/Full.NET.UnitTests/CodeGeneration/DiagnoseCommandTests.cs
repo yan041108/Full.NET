@@ -2189,7 +2189,7 @@ public sealed class DiagnoseCommandTests
         public DiagnoseWorkspace(string configuration = "{}")
         {
             Directory.CreateDirectory(Root);
-            File.WriteAllText(Settings, configuration, new UTF8Encoding(false));
+            File.WriteAllText(Settings, DiagnoseProductionTestConfiguration.WithCache(configuration), new UTF8Encoding(false));
             // 正常配置场景固定当前应用基线，避免机器额外安装未来 SDK 后改变测试前提。
             File.WriteAllText(Path.Combine(Root, "global.json"),
                 """{"sdk":{"version":"11.0.100","rollForward":"latestFeature","allowPrerelease":true}}""",
