@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.IO.Compression;
 using System.Xml.Linq;
-using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
@@ -173,7 +172,7 @@ internal static partial class ImportExportWorkerAssertions
         try
         {
             var denied = await WaitForTaskAsync(api, task, ImportExportTaskStatusKeys.ExecutionFailed);
-            Assert.AreEqual(CommonErrorCodes.PermissionDenied, denied.ErrorCode);
+            Assert.AreEqual(ImportTaskAuthorityErrorCodes.Denied, denied.ErrorCode);
             Assert.AreEqual(0, denied.ProcessedRowCount); Assert.AreEqual(0, denied.SucceededRowCount);
             Assert.AreEqual(0, denied.NextLineNumber);
             var freshToken = await ImportExportTaskAssertions.LoginAndEnterAcmeTenantAsync(client, default);

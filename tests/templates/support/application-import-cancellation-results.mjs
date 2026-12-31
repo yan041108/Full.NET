@@ -104,8 +104,8 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
    const matches=originalRows.filter(row=>row.code===code);assert.equal(matches.length,1);return {code,id:matches[0].id};
   });
   assert.equal(originalRows.filter(row=>row.code===partial.codes[1]).length,0);
-  const partialReceipt=await download(partial,[2]),cancelledPartial=await cancel(partial,completed);
-  assertReceiptDownloadRetained(partialReceipt,await download(partial,[2]));retained.push({current:partial,result:cancelledPartial,receipt:partialReceipt,lines:[2]});
+  const partialReceipt=await download(partial,[3]),cancelledPartial=await cancel(partial,completed);
+  assertReceiptDownloadRetained(partialReceipt,await download(partial,[3]));retained.push({current:partial,result:cancelledPartial,receipt:partialReceipt,lines:[3]});
   evidence.scenarios.push('partial-cancellation-preserves-receipt-and-committed-row-ids');
 
   const failed=await create('failed',[failedUnit.code,failedUnit.code,failedUnit.code]);
@@ -113,8 +113,8 @@ export async function verifyApplicationImportCancellationResults(baseUrl,{
   const failedWorker=await start('observe',failed.id),failedResult=await poll(failed.id,'execution_failed');
   assertImportProgress(failedResult,{status:'execution_failed',next:3,succeeded:0,failed:3,receipt:true});
   await waitProbe('observe',failedWorker.pid,failed.id);await stopWorker(failedWorker);
-  const failedReceipt=await download(failed,[1,2,3]),cancelledFailed=await cancel(failed,failedResult);
-  assertReceiptDownloadRetained(failedReceipt,await download(failed,[1,2,3]));retained.push({current:failed,result:cancelledFailed,receipt:failedReceipt,lines:[1,2,3]});
+  const failedReceipt=await download(failed,[2,3,4]),cancelledFailed=await cancel(failed,failedResult);
+  assertReceiptDownloadRetained(failedReceipt,await download(failed,[2,3,4]));retained.push({current:failed,result:cancelledFailed,receipt:failedReceipt,lines:[2,3,4]});
   evidence.scenarios.push('failed-cancellation-preserves-original-error-receipt');
 
   const control=await create('control',['','','']),controlWorker=await start('observe',control.id);

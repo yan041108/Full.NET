@@ -50,7 +50,7 @@ export async function verifyApplicationImportSessionRevocation(baseUrl,{fillWork
    const queued=await send('queue','/api/v1/import-export/tasks/'+preview.id+'/execute','POST');assertImportProgress(queued,{status:'queued',next:0,succeeded:0,failed:0,receipt:false});return{id:preview.id,codes};
   };
   const assertRows=async(current,count,firstId)=>{const list=await positions();for(let index=0;index<3;index++){const rows=list.items.filter(item=>item.code===current.codes[index]);assert.equal(rows.length,index<count?1:0,'business rows must match committed checkpoint');if(index===0&&firstId)assert.equal(rows[0].id,firstId);}return list.items.find(item=>item.code===current.codes[0])?.id;};
-  const denied=async(id,next,succeeded)=>{const failed=await poll(id,'execution_failed');assertImportProgress(failed,{status:'execution_failed',next,succeeded,failed:0,receipt:false});assert.equal(failed.errorCode,'authorization.permission_denied');return failed;};
+  const denied=async(id,next,succeeded)=>{const failed=await poll(id,'execution_failed');assertImportProgress(failed,{status:'execution_failed',next,succeeded,failed:0,receipt:false});assert.equal(failed.errorCode,'import_export.task.authority_denied');return failed;};
   const queued=await create('queued');await logout();await send('old-token-rejected','/api/v1/me','GET',undefined,401);await login(tenant.id);
   const first=await workers('observe',queued.id);await denied(queued.id,0,0);await assertRows(queued,0);await stopWorker(first);evidence.scenarios.push('queued-session-revocation-no-business-write');
   // 显式重试必须绑定新会话；旧会话撤销不能被后台自动重领绕过。

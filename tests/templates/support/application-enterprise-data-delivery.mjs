@@ -42,8 +42,8 @@ export async function verifyEnterpriseDataDeliveryHttp(baseUrl, { hostAccessToke
   const positionCode = 'delivery-position-' + randomUUID().replaceAll('-','');
   const requestNumber = 'DELIVERY-' + randomUUID().replaceAll('-','');
   const definitions = [
-   { schema: 'organization.tenant_positions', worksheet: 'positions', values: [positionCode,'Enterprise Worker position','10',unitCode,levelCode], line: 1 },
-   { schema: 'demo.enterprise_requests', worksheet: 'requests', values: [requestNumber,'Enterprise Worker request','123.45',me.id,unit.id], line: 2 },
+   { schema: 'organization.tenant_positions', worksheet: 'positions', values: [positionCode,'Enterprise Worker position','10',unitCode,levelCode] },
+   { schema: 'demo.enterprise_requests', worksheet: 'requests', values: [requestNumber,'Enterprise Worker request','123.45',me.id,unit.id] },
   ];
   for (const definition of definitions) {
    const template = await send('template-' + definition.schema, `/api/v1/import-export/schemas/${definition.schema}/worksheets/${definition.worksheet}/template`, 'GET', undefined, 200, tenantToken, true);
@@ -54,7 +54,8 @@ export async function verifyEnterpriseDataDeliveryHttp(baseUrl, { hostAccessToke
    const task = await send('preview-' + definition.schema, '/api/v1/import-export/tasks', 'POST', form, 201);
    assertId(task.id); assert.equal(task.tenantId,tenantId, 'task tenant mismatch'); assert.equal(task.schemaKey,definition.schema);
    assert.equal(task.statusKey,'preview_succeeded'); assert.equal(task.totalRows,1); assert.equal(task.validRowCount,1); assert.equal(task.invalidRowCount,0);
-   assert.equal(task.previewRows?.length,1); assert.equal(task.previewRows[0].lineNumber,definition.line); assert.equal(task.previewRows[0].isValid,true);
+   // 回执和预览使用原始工作簿行号，第一行为表头。
+   assert.equal(task.previewRows?.length,1); assert.equal(task.previewRows[0].lineNumber,2); assert.equal(task.previewRows[0].isValid,true);
    const queued = await send('queue-' + definition.schema, `/api/v1/import-export/tasks/${task.id}/execute`, 'POST');
    assert.equal(queued.statusKey,'queued', 'API must queue without a running Worker');
    evidence.tasks.push({ id:task.id, schema:definition.schema, queued:true, completed:false });

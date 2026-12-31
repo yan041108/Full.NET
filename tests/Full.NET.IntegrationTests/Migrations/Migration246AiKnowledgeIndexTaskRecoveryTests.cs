@@ -38,9 +38,7 @@ public sealed class Migration246AiKnowledgeIndexTaskRecoveryTests
     {
         // 本用例验证强类型 UTC 快照，需与生产执行器一样注册 Guid/UTC Handler，不能用裸 Dapper 的本地时区转换。
         _ = new ServiceCollection().AddFullNetDapper(new ConfigurationBuilder().Build(), Environments.Development);
-        var connectionString = await DatabaseAsync(sqlServer);
-        Replay(sqlServer, connectionString);
-        ReplayGenerationCompatibility(sqlServer, connectionString);
+        var connectionString = await CurrentDatabaseAsync(sqlServer);
         await using var first = Connection(sqlServer, connectionString);
         await using var second = Connection(sqlServer, connectionString);
         await first.OpenAsync(); await second.OpenAsync();
@@ -112,7 +110,7 @@ public sealed class Migration246AiKnowledgeIndexTaskRecoveryTests
         Replay(sqlServer, connectionString);
         await using var connection = Connection(sqlServer, connectionString);
         var p = await SeedAsync(connection);
-        Assert.AreEqual(1, await connection.ExecuteAsync(Sql("Enqueue", false), p));
+        Assert.AreEqual(1, await connection.ExecuteAsync(InsertHistoricalTask, p));
         await connection.ExecuteAsync("DROP INDEX IX_fn_ai_knowledge_index_task_StateTime ON " + (sqlServer ? "dbo." : "") + "fn_ai_knowledge_index_task");
         if (sqlServer)
             await connection.ExecuteAsync("EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'fn_ai_knowledge_index_task', @level2type=N'COLUMN', @level2name=N'LeaseToken'");
@@ -125,16 +123,14 @@ public sealed class Migration246AiKnowledgeIndexTaskRecoveryTests
         Assert.AreEqual("当前执行者租约令牌", comment);
         Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_ai_knowledge_index_task WHERE Id=@TaskId AND AttemptCount=0 AND StateKey='queued'", p));
         var duplicateRejected = false;
-        try { await connection.ExecuteAsync(Sql("Enqueue", false), Copy(p, "TaskId", Guid.CreateVersion7())); }
+        try { await connection.ExecuteAsync(InsertHistoricalTask, Copy(p, "TaskId", Guid.CreateVersion7())); }
         catch (DbException) { duplicateRejected = true; }
         Assert.IsTrue(duplicateRejected);
     }
 
     private static async Task LeasesAsync(bool sqlServer)
     {
-        var connectionString = await DatabaseAsync(sqlServer);
-        Replay(sqlServer, connectionString);
-        ReplayGenerationCompatibility(sqlServer, connectionString);
+        var connectionString = await CurrentDatabaseAsync(sqlServer);
         await using var first = Connection(sqlServer, connectionString);
         await using var second = Connection(sqlServer, connectionString);
         await first.OpenAsync();
@@ -277,20 +273,26 @@ public sealed class Migration246AiKnowledgeIndexTaskRecoveryTests
 
     private static string Sql(string operation, bool tenant) => ((SqlStatement)typeof(AiModule).Assembly
         .GetType("Full.NET.Modules.Ai.Persistence.AiKnowledgeIndexTaskSql", true)!
-        .GetField(operation + (tenant ? "Tenant" : "Host"), BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).AutomaticSql()
-        // 246 的历史结构没有解析策略列；冻结其默认语义，277 的策略资格由独立迁移回归覆盖。
-        .Replace(" AND policy_import.ParsingPolicyKey=version.ParsingPolicyKey AND RIGHT(policy_import.ParsingPolicyKey,1)<>' ' AND RIGHT(version.ParsingPolicyKey,1)<>' '", "", StringComparison.Ordinal)
-        .Replace("version.ParsingPolicyKey,", "'default' AS ParsingPolicyKey,", StringComparison.Ordinal);
+        .GetField(operation + (tenant ? "Tenant" : "Host"), BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).AutomaticSql();
     internal static Task<string> DatabaseAsync(bool sqlServer) => sqlServer ? SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : SharedDatabaseFixture.CreateMySqlDatabaseAsync();
     internal static DbConnection Connection(bool sqlServer, string connectionString) => sqlServer ? new SqlConnection(connectionString) : ReviewFixMigrationRecoverySupport.MySqlConnection(connectionString);
 
-    // 当前租约 SQL 识别多代次；恢复测试仍冻结 246 上界，执行行为场景显式追加兼容列。
-    internal static void ReplayGenerationCompatibility(bool sqlServer, string connectionString)
+    // 恢复用例在对应的历史架构下造数据，再验证迁移重放保留原有记录。
+    internal const string InsertHistoricalTask = """
+        INSERT INTO fn_ai_knowledge_index_task
+            (Id, DocumentId, VersionId, DocumentVersion, KnowledgeBaseVersion, ModelConfigId,
+             ModelConfigVersion, StateKey, AttemptCount, CreatedAtUtc, UpdatedAtUtc)
+        VALUES (@TaskId, @DocumentId, @VersionId, @DocumentVersion, @KnowledgeBaseVersion, @ModelConfigId,
+                1, 'queued', 0, @Now, @Now)
+        """;
+
+    // 租约和权限行为使用当前生产 SQL，需要正式迁移提供的全部依赖。
+    internal static async Task<string> CurrentDatabaseAsync(bool sqlServer)
     {
-        var builder = sqlServer ? DeployChanges.To.SqlDatabase(connectionString) : DeployChanges.To.MySqlDatabase(MySqlConnectionStringPolicy.Create(connectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: true));
-        var result = builder.WithScriptsEmbeddedInAssembly(typeof(DbUpMigrationRunner).Assembly, name => name.Contains(sqlServer ? ".Migrations.SqlServer." : ".Migrations.MySql.", StringComparison.Ordinal) && name.EndsWith("260_AiKnowledgeIndexRebuild.sql", StringComparison.Ordinal))
-            .JournalTo(new NullJournal()).WithExecutionTimeout(TimeSpan.FromSeconds(300)).Build().PerformUpgrade();
-        Assert.IsTrue(result.Successful, result.Error?.ToString()); Assert.HasCount(1, result.Scripts);
+        var connectionString = await DatabaseAsync(sqlServer);
+        var provider = sqlServer ? DatabaseProvider.SqlServer : DatabaseProvider.MySql;
+        await ReviewFixMigrationRecoverySupport.CreateRunner(provider, connectionString).MigrateAsync();
+        return connectionString;
     }
 
     private static void Replay(bool sqlServer, string connectionString)

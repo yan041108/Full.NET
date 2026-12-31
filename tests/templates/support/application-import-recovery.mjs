@@ -40,7 +40,7 @@ export async function verifyApplicationImportRecovery(baseUrl,{hostAccessToken,f
  const verifyDownload=async code=>{
   const file=await send('receipt','/api/v1/import-export/tasks/'+taskId+'/error-receipt','GET',undefined,200,true);
   assert(file.disposition?.includes('recovery-errors.xlsx'),'friendly receipt filename');
-  const rows=await inspectReceipt(file.bytes);assert.equal(rows.length,1);assert.equal(rows[0][0],'2');assert.equal(rows[0][1],code);
+  const rows=await inspectReceipt(file.bytes);assert.equal(rows.length,1);assert.equal(rows[0][0],'3');assert.equal(rows[0][1],code);
   return rows;
  };
  try{
@@ -62,7 +62,7 @@ export async function verifyApplicationImportRecovery(baseUrl,{hostAccessToken,f
   const form=new FormData();form.set('schemaKey','organization.tenant_positions');form.set('worksheetKey','positions');form.set('file',new Blob([workbook]),'recovery.xlsx');
   const preview=await send('preview','/api/v1/import-export/tasks','POST',form,201);taskId=preview.id;
   assert.equal(preview.tenantId,tenant.id);assert.equal(preview.validRowCount,3);assert.equal(preview.invalidRowCount,0);
-  assert.deepEqual(preview.previewRows.map(x=>x.lineNumber),[1,2,3]);
+  assert.deepEqual(preview.previewRows.map(x=>x.lineNumber),[2,3,4]);
   const queued=await send('queue','/api/v1/import-export/tasks/'+taskId+'/execute','POST');assert.equal(queued.statusKey,'queued');
   await send('disable','/api/v1/organization/units/'+units[1].id+'/disable','POST');
 

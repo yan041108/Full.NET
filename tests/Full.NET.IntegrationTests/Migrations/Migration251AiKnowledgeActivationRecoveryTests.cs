@@ -20,16 +20,7 @@ public sealed class Migration251AiKnowledgeActivationRecoveryTests
 
     private static async Task LateWritesAsync(bool sqlServer)
     {
-        var connectionString = await Migration246AiKnowledgeIndexTaskRecoveryTests.DatabaseAsync(sqlServer);
-        Migration249AiKnowledgeIndexVectorRecoveryTests.Replay(sqlServer, connectionString);
-        Migration250AiKnowledgeTextManifestRecoveryTests.Replay(sqlServer, connectionString);
-        Replay(sqlServer, connectionString);
-        Migration246AiKnowledgeIndexTaskRecoveryTests.ReplayGenerationCompatibility(sqlServer, connectionString);
-        var builder = sqlServer ? DeployChanges.To.SqlDatabase(connectionString) : DeployChanges.To.MySqlDatabase(MySqlConnectionStringPolicy.Create(connectionString, MySqlGuidStorageMode.Binary16, allowUserVariables: true));
-        var migration = builder.WithScriptsEmbeddedInAssembly(typeof(DbUpMigrationRunner).Assembly,
-            name => name.Contains(sqlServer ? ".Migrations.SqlServer." : ".Migrations.MySql.", StringComparison.Ordinal) && name.EndsWith("211_AiOperationBudget.sql", StringComparison.Ordinal))
-            .JournalTo(new NullJournal()).Build().PerformUpgrade();
-        Assert.IsTrue(migration.Successful, migration.Error?.ToString());
+        var connectionString = await Migration246AiKnowledgeIndexTaskRecoveryTests.CurrentDatabaseAsync(sqlServer);
         await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(sqlServer, connectionString);
         await db.OpenAsync();
         if (sqlServer) await db.ExecuteAsync("ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
@@ -82,7 +73,7 @@ public sealed class Migration251AiKnowledgeActivationRecoveryTests
         Migration250AiKnowledgeTextManifestRecoveryTests.Replay(sqlServer, connectionString);
         await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(sqlServer, connectionString);
         var p = await Migration246AiKnowledgeIndexTaskRecoveryTests.SeedAsync(db);
-        Assert.AreEqual(1, await db.ExecuteAsync(AiKnowledgeIndexTaskSql.EnqueueHost.AutomaticSql(), p));
+        Assert.AreEqual(1, await db.ExecuteAsync(Migration246AiKnowledgeIndexTaskRecoveryTests.InsertHistoricalTask, p));
         Replay(sqlServer, connectionString); Replay(sqlServer, connectionString);
         Assert.AreEqual("queued", await db.QuerySingleAsync<string>("SELECT StateKey FROM fn_ai_knowledge_index_task WHERE Id=@TaskId", p));
         Assert.AreEqual(0L, await db.QuerySingleAsync<long>("SELECT COUNT(*) FROM fn_ai_knowledge_active_generation"));

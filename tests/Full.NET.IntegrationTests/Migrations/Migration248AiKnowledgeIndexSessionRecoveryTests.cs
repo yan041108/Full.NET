@@ -20,9 +20,7 @@ public sealed class Migration248AiKnowledgeIndexSessionRecoveryTests
 
     private static async Task FencesAsync(bool sqlServer)
     {
-        var connectionString = await Migration246AiKnowledgeIndexTaskRecoveryTests.DatabaseAsync(sqlServer);
-        Replay(sqlServer, connectionString);
-        Migration246AiKnowledgeIndexTaskRecoveryTests.ReplayGenerationCompatibility(sqlServer, connectionString);
+        var connectionString = await Migration246AiKnowledgeIndexTaskRecoveryTests.CurrentDatabaseAsync(sqlServer);
         await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(sqlServer, connectionString);
         foreach (var tenant in new[] { false, true })
         foreach (var mutation in new[]
@@ -73,7 +71,7 @@ public sealed class Migration248AiKnowledgeIndexSessionRecoveryTests
         Replay(sqlServer, connectionString);
         await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(sqlServer, connectionString);
         var p = await Migration246AiKnowledgeIndexTaskRecoveryTests.SeedAsync(db);
-        Assert.AreEqual(1, await db.ExecuteAsync(AiKnowledgeIndexTaskSql.EnqueueHost.AutomaticSql(), p));
+        Assert.AreEqual(1, await db.ExecuteAsync(Migration246AiKnowledgeIndexTaskRecoveryTests.InsertHistoricalTask, p));
         p["SessionRecordId"] = Guid.CreateVersion7(); p["SessionId"] = Guid.CreateVersion7();
         await db.ExecuteAsync("INSERT INTO fn_ai_knowledge_index_session (Id,IndexTaskId,ActorUserId,TenantId,SessionId,SessionKind,SecurityStamp,ActorScope,EffectiveScope,CreatedAtUtc) VALUES (@SessionRecordId,@TaskId,@OwnerUserId,NULL,@SessionId,'refresh','stamp','host','host',@Now)", p);
         // InnoDB 使用唯一索引支撑外键；缺失唯一约束场景仍须保留本地外键支撑索引。

@@ -7,7 +7,6 @@ using DbUp.Helpers;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.Migrations.DbUp;
-using Full.NET.Modules.Ai.Persistence;
 
 namespace Full.NET.IntegrationTests.Migrations;
 
@@ -150,7 +149,7 @@ public sealed class Migration253AiKnowledgePdfVectorRecoveryTests
     private static async Task<Dictionary<string, object?>> SeedAsync(DbConnection db)
     {
         var p = await Migration246AiKnowledgeIndexTaskRecoveryTests.SeedAsync(db);
-        Assert.AreEqual(1, await db.ExecuteAsync(AiKnowledgeIndexTaskSql.EnqueueHost.AutomaticSql(), p));
+        Assert.AreEqual(1, await db.ExecuteAsync(Migration246AiKnowledgeIndexTaskRecoveryTests.InsertHistoricalTask, p));
         p["OperationId"] = Guid.CreateVersion7(); p["Hash"] = new string('A', 64);
         await db.ExecuteAsync("INSERT INTO fn_ai_knowledge_index_batch (Id,IndexTaskId,BatchOrdinal,RequestHash,InputCount,CreatedAtUtc) VALUES (@OperationId,@TaskId,0,@Hash,1,@Now)", p);
         p["Dimensions"] = 1536; p["FormatKey"] = "knowledge-vector-batch-v1"; p["DistanceKey"] = "cosine";

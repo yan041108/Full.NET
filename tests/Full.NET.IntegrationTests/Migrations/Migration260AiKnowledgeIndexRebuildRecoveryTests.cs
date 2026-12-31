@@ -62,7 +62,11 @@ public sealed class Migration260AiKnowledgeIndexRebuildRecoveryTests
             INSERT INTO fn_ai_knowledge_index_task (Id,DocumentId,VersionId,DocumentVersion,KnowledgeBaseVersion,ModelConfigId,
                 ModelConfigVersion,StateKey,AttemptCount,CreatedAtUtc,UpdatedAtUtc,Generation,RebuildRequestId,RebuildPreviousTaskId)
             VALUES (@Next,@DocumentId,@VersionId,1,1,@ModelConfigId,1,'queued',0,@Now,@Now,1,@Key,@TaskId)
-            """, new { Next = next, Key = key, DocumentId = p["DocumentId"], VersionId = p["VersionId"], ModelConfigId = p["ModelConfigId"], Now = p["Now"], TaskId = p["TaskId"] }));
+            """, new
+        {
+            Next = next, Key = key, DocumentId = (Guid)p["DocumentId"]!, VersionId = (Guid)p["VersionId"]!,
+            ModelConfigId = (Guid)p["ModelConfigId"]!, Now = (DateTime)p["Now"]!, TaskId = (Guid)p["TaskId"]!,
+        }));
         Replay(["260_AiKnowledgeIndexRebuild.sql"]); Assert.AreEqual(before, await OldTask());
         Assert.AreEqual(key, await db.QuerySingleAsync<Guid>("SELECT RebuildRequestId FROM fn_ai_knowledge_index_task WHERE Id=@Id", new { Id = next }));
 

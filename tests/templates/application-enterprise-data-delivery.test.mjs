@@ -30,7 +30,7 @@ async function fixture({ wrongStatus = false, wrongTenant = false } = {}) {
    assert.equal(started, false, 'tasks must preview before Worker starts');
    const schemaKey = options.body.get('schemaKey');
    const id = `01980000-0000-7000-8000-${String(tasks.length + 10).padStart(12,'0')}`;
-   body = { id, schemaKey, tenantId: ids.tenant, statusKey: 'preview_succeeded', totalRows: 1, validRowCount: 1, invalidRowCount: 0, previewRows: [{lineNumber: schemaKey.startsWith('demo.') ? 2 : 1, isValid:true}] };
+   body = { id, schemaKey, tenantId: ids.tenant, statusKey: 'preview_succeeded', totalRows: 1, validRowCount: 1, invalidRowCount: 0, previewRows: [{lineNumber: 2, isValid:true}] };
    tasks.push(body); status = wrongStatus ? 200 : 201;
   } else if (path.endsWith('/execute')) {
    assert.equal(started, false, 'execution must queue while Worker is stopped');
@@ -39,7 +39,7 @@ async function fixture({ wrongStatus = false, wrongTenant = false } = {}) {
    assert.equal(started, true);
    const task = tasks.find(t => path.endsWith(t.id));
    body = { ...task, statusKey: 'execution_succeeded', succeededRowCount: 1, nextLineNumber: 1,
-    processedRowCount: 1, executionFailedRowCount: 0, executionRows: [{ lineNumber: task.schemaKey.startsWith('demo.') ? 2 : 1,
+    processedRowCount: 1, executionFailedRowCount: 0, executionRows: [{ lineNumber: 2,
     succeeded: true, entityId: task.id }] };
   } else if (path.endsWith('/organization/positions')) body = {items:[{id:tasks[0].id,code:fills[0][0]}]};
   else if (path.includes('/organization/positions/')) {

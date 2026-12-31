@@ -6,7 +6,6 @@ using DbUp.Helpers;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.MySql;
 using Full.NET.Migrations.DbUp;
-using Full.NET.Modules.Ai.Persistence;
 
 namespace Full.NET.IntegrationTests.Migrations;
 
@@ -77,7 +76,7 @@ public sealed class Migration252AiKnowledgePdfManifestRecoveryTests
         async Task<Dictionary<string, object?>> Seed()
         {
             var p = await Migration246AiKnowledgeIndexTaskRecoveryTests.SeedAsync(db);
-            Assert.AreEqual(1, await db.ExecuteAsync(AiKnowledgeIndexTaskSql.EnqueueHost.AutomaticSql(), p)); return p;
+            Assert.AreEqual(1, await db.ExecuteAsync(Migration246AiKnowledgeIndexTaskRecoveryTests.InsertHistoricalTask, p)); return p;
         }
     }
 
