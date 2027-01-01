@@ -43,10 +43,15 @@ test('HTTPS 登录、恢复、租户切换、密钥详情和注销保持令牌�
   const callback = new URL(rp.url()); expect(callback.searchParams.get('state')).toBe(state);
   expect((await context.cookies(redirect)).some(cookie => cookie.name === '__Host-fullnet-browser')).toBe(false);
   expect(callback.searchParams.has('error')).toBe(false);
-  const exchange = await context.request.post('/connect/token', { form: { grant_type: 'authorization_code',
-    client_id: 'browser-second-rp', client_secret: 'browser-second-rp-fixture-secret', redirect_uri: redirect,
-    code: callback.searchParams.get('code'), code_verifier: verifier } });
-  expect(exchange.status()).toBe(200);
+  const code = callback.searchParams.get('code');
+  expect(Boolean(code), '第二个 RP 必须收到授权码').toBe(true);
+  // 机密客户端通过独立 Node HTTPS 请求换码，使用夹具信任链且不携带浏览器 Cookie。
+  const exchange = await fetch(new URL('/connect/token', origin), {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
+    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'browser-second-rp',
+      client_secret: 'browser-second-rp-fixture-secret', redirect_uri: redirect, code, code_verifier: verifier })
+  });
+  expect(exchange.status, '第二个 RP 授权码交换状态').toBe(200);
   const tokens = await exchange.json();
   const [header, payload, signature] = tokens.id_token.split('.');
   const claims = JSON.parse(Buffer.from(payload, 'base64url')); const metadata = JSON.parse(Buffer.from(header, 'base64url'));
