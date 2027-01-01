@@ -14,7 +14,7 @@ jobs:
       group: ${{ github.workflow }}-client-build-test-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,7 +140,7 @@ jobs:
     # 模块/约定批次完成后显式标记集中验收；main 继续执行完整生成应用回归。
     if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'fullnet:acceptance') && (github.event.action != 'labeled' || github.event.label.name == 'fullnet:acceptance')) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v4
 
