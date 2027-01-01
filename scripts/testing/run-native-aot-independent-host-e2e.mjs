@@ -12,9 +12,16 @@ const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.reduce((all, value, index) => index % 2 ? all : [...all, [value, args[index + 1]]], []));
+const gatesByHost = new Map([
+  ['api', 'nativeApiProductReferralIntegration'],
+  ['worker', 'nativeWorkerReferralIntegration'],
+  ['migrator', 'migratorNativeAotIntegration'],
+  ['log-consumer', 'logConsumerNativeAotIntegration'],
+]);
+const gateName = gatesByHost.get(flags['--host']);
 if (args.length % 2 || Object.keys(flags).some(key => !['--host','--assembly','--artifact','--manifest','--source-input','--results'].includes(key))
-    || !['migrator','log-consumer'].includes(flags['--host']) || ['--assembly','--artifact','--manifest','--source-input','--results'].some(key => !flags[key]))
-  throw Error('用法：--host migrator|log-consumer --assembly <已构建控制器DLL> --artifact <ELF> --manifest <发布manifest.json> --source-input <同次source-input.json> --results <仓库外任务目录>');
+    || !gateName || ['--assembly','--artifact','--manifest','--source-input','--results'].some(key => !flags[key]))
+  throw Error('用法：--host api|worker|migrator|log-consumer --assembly <已构建控制器DLL> --artifact <ELF> --manifest <发布manifest.json> --source-input <同次source-input.json> --results <仓库外任务目录>');
 if (process.platform !== 'linux') throw Error('独立角色运行验收要求 Linux；Windows 请使用已预算的 Linux 容器或 WSL，不以发现/跳过冒充 Native。');
 const host = flags['--host'], contract = nativeAotPublishContract(host), results = path.resolve(flags['--results']);
 const relative = path.relative(repository, results);
@@ -24,15 +31,20 @@ const source = JSON.parse(readFileSync(flags['--source-input'], 'utf8'));
 const elf = readFileSync(flags['--artifact']);
 if (manifest.host !== host || manifest.runtimeIdentifier !== 'linux-x64' || path.basename(flags['--artifact']) !== contract.executableName
     || !manifest.managedInputsVerified || !manifest.nativeInputsUnchanged || !manifest.managedArtifactsUnchanged || !manifest.headUnchanged || !manifest.toolingInputsUnchanged
-    || manifest.sha256 !== hash(elf) || manifest.bytes !== elf.length || elf.subarray(0,4).toString('hex') !== '7f454c46'
+    || manifest.sha256 !== hash(elf) || manifest.bytes !== elf.length || elf.length < contract.minimumExecutableBytes
+    || elf.subarray(0,4).toString('hex') !== '7f454c46'
     || manifest.sourceSha256 !== hash(JSON.stringify(source))) throw Error('独立 Native 角色身份或发布输入证明不完整。');
 const matrix = JSON.parse(readFileSync(path.join(repository, 'eng/testing/test-matrix.json'), 'utf8'));
-const gate = matrix[host === 'migrator' ? 'migratorNativeAotIntegration' : 'logConsumerNativeAotIntegration'];
+const gate = matrix[gateName];
 mkdirSync(results, { recursive: true });
+const artifact = path.resolve(flags['--artifact']);
 const environment = { ...process.env,
-  ['FULLNET_NATIVE_' + host.replaceAll('-', '_').toUpperCase() + '_PATH']: path.resolve(flags['--artifact']),
+  ['FULLNET_NATIVE_' + host.replaceAll('-', '_').toUpperCase() + '_PATH']: artifact,
   ['FULLNET_NATIVE_' + host.replaceAll('-', '_').toUpperCase() + '_SHA256']: manifest.sha256,
   FULLNET_NATIVE_ROLE_EVIDENCE_DIR: path.join(results, 'native-processes') };
+// API 和 Worker 夹具以发布目录定位宿主及其相邻内容文件。
+if (host === 'api') environment.FULLNET_NATIVE_AOT_PUBLISH_DIR = path.dirname(artifact);
+if (host === 'worker') environment.FULLNET_WORKER_NATIVE_AOT_PUBLISH_DIR = path.dirname(artifact);
 delete environment.DOTNET_STARTUP_HOOKS;
 for (const provider of ['SqlServer', 'MySql'])
   environment['FULLNET_NATIVE_MIGRATOR_EXPECTED_SCRIPTS_' + provider.toUpperCase()] = String(source.filter(x => x.file.includes('/Migrations/' + provider + '/') && x.file.endsWith('.sql')).length);
@@ -57,7 +69,9 @@ const run = extra => spawnSync('dotnet', [flags['--assembly'], ...extra], { cwd:
 const discovery = run(['--list-tests','json','--no-ansi','--filter',gate.filter]);
 if (discovery.status !== 0) throw Error(discovery.stderr || discovery.stdout || '原生角色发现失败。');
 const discovered = JSON.parse(discovery.stdout).tests ?? [], expected = discovered.map(x=>x.uid);
-if (discovered.length !== gate.minimum || new Set(expected).size !== expected.length) throw Error('独立角色精确发现集合与机器门槛不符。');
+const testTypes = new Set(discovered.map(test => test.type?.typeName));
+if (discovered.length !== gate.minimum || new Set(expected).size !== expected.length
+    || gate.requiredTestTypes?.some(type => !testTypes.has(type))) throw Error('独立角色精确发现集合与机器门槛不符。');
 const report = `${host}-${randomUUID()}.trx`;
 writeFileSync(path.join(results,'input.json'), JSON.stringify({host,manifestSha256:hash(readFileSync(flags['--manifest'])),expectedUids:expected,before,filter:gate.filter,report},null,2));
 const result = run(['--no-ansi','--progress','off','--timeout',gate.timeout,'--filter',gate.filter,'--minimum-expected-tests',String(gate.minimum),

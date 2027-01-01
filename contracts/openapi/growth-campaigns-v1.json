@@ -1,0 +1,91 @@
+{
+  "id": "growth-campaigns-v1",
+  "version": 1,
+  "description": "每日任务活动规则版本。时间按 UTC，积分和历史计数以十进制字符串传输。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/campaigns",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListCampaigns",
+          "permission": "growth.campaigns.read",
+          "successStatus": 200,
+          "responseSchema": "CampaignPage"
+        },
+        {
+          "method": "POST",
+          "operationId": "growthCreateCampaign",
+          "permission": "growth.campaigns.create",
+          "successStatus": 200,
+          "requestSchema": "CampaignDraft",
+          "responseSchema": "CampaignItem"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/campaigns/{id}/budget",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetCampaignBudget",
+          "permission": "growth.campaigns.read",
+          "successStatus": 200,
+          "responseSchema": "CampaignBudget"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/campaigns/{id}/simulations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthSimulateCampaign",
+          "permission": "growth.campaigns.simulate",
+          "successStatus": 200,
+          "requestSchema": "CampaignCommand",
+          "responseSchema": "CampaignItem"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/campaigns/{id}/reviews",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthReviewCampaign",
+          "permission": "growth.campaigns.review",
+          "successStatus": 200,
+          "requestSchema": "CampaignReview",
+          "responseSchema": "CampaignItem"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/campaigns/{id}/stops",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthStopCampaign",
+          "permission": "growth.campaigns.stop",
+          "successStatus": 200,
+          "requestSchema": "CampaignCommand",
+          "responseSchema": "CampaignItem"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/campaigns/{id}/archives",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthArchiveCampaign",
+          "permission": "growth.campaigns.archive",
+          "successStatus": 200,
+          "requestSchema": "CampaignCommand",
+          "responseSchema": "CampaignItem"
+        }
+      ]
+    }
+  ]
+}

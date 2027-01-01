@@ -99,6 +99,10 @@ function openTodo(todoId: string): void {
 
 function openInbox(): void {
   void uni.navigateTo({ url: '/pages/notifications/inbox' });
+function openWallet(): void {
+  void uni.navigateTo({ url: '/pages/points/wallet' });
+}
+
 }
 </script>
 
@@ -109,6 +113,7 @@ function openInbox(): void {
       <view class="header-actions">
         <button
           v-if="identitySession.can('notifications.inbox.read')"
+        <button v-if="identitySession.can('points.wallets.read')" class="link" @click="openWallet">{{ t('points.title') }}</button>
           class="link"
           data-testid="workflow-open-inbox"
           @click="openInbox"

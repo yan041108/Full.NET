@@ -37,6 +37,9 @@ using Full.NET.Modules.K3Cloud;
 using Full.NET.Modules.Ocr;
 using Full.NET.Modules.ObservabilityAdmin;
 using Full.NET.Modules.Workflow;
+using Full.NET.Modules.Points;
+using Full.NET.Modules.Growth;
+using Full.NET.Modules.Mall;
 using Full.NET.Modules.Mqtt;
 using Full.NET.Modules.Webhooks;
 using Full.NET.Modules.Cryptography;
@@ -127,6 +130,12 @@ public static class FullNetModuleCatalog
         var hostModules = ResolveHostModules(configuration, applications);
         var applicationNames = applications.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
 
+        // 区块声明编译依赖，运行时仍须同时启用双方，迁移宿主不参与联合注册。
+        #region FullNetModules Growth Points
+        if (profile != FullNetHostProfile.Migrator && hostModules.Any(module => module is GrowthModule)
+            && hostModules.Any(module => module is PointsModule))
+            PointsModule.AddGrowthRouting(services, profile == FullNetHostProfile.Worker);
+        #endregion
         switch (profile)
         {
             case FullNetHostProfile.Api:
@@ -256,6 +265,9 @@ public static class FullNetModuleCatalog
         new ObservabilityAdminModule(),
         new WorkflowModule(),
         new DataApprovalModule(),
+        new PointsModule(),
+        new GrowthModule(),
+        new MallModule(),
         new MqttModule(),
         new WebhooksModule(),
         new CryptographyModule(),

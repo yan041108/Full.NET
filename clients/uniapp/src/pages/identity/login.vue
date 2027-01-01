@@ -6,6 +6,7 @@ import {
   identitySession,
   isBusinessRuntimeAvailable,
   restoreIdentitySession
+  loginEntryReporter,
 } from '../../features/identity/application-session';
 import { readWorkflowResourceTarget, workflowResourceUrl, type WorkflowResourceTarget } from '../../features/workflow/workflow-resource-links';
 
@@ -17,7 +18,12 @@ const failed = ref(false);
 const loginAvailable = isBusinessRuntimeAvailable;
 let returnTarget: WorkflowResourceTarget | undefined;
 onLoad(query => { returnTarget = readWorkflowResourceTarget(query); });
-function authenticatedUrl(): string { return returnTarget ? workflowResourceUrl(returnTarget) : '/pages/workflow/todos'; }
+function authenticatedUrl(): string {
+  if (returnTarget) return workflowResourceUrl(returnTarget);
+  if (identitySession.can('points.wallets.read') && !identitySession.can('workflow.todos.read')
+    && !identitySession.can('workflow.claim_pools.read')) return '/pages/points/wallet';
+  return '/pages/workflow/todos';
+}
 
 onShow(() => {
   if (!loginAvailable) {
@@ -65,6 +71,7 @@ async function submit(): Promise<void> {
         <uni-easyinput v-model="password" type="password" :placeholder="t('identity.login.password')" :disabled="submitting" />
       <button
         class="primary"
+    loginEntryReporter.passwordAccepted();
         data-testid="login-submit"
         :disabled="submitting || !username.trim() || !password"
         @click="submit"

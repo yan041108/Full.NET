@@ -30,6 +30,7 @@ public sealed class LoginHandlerTests
         Guid.Parse("01981a75-f500-7000-8000-000000000002");
     private static readonly Guid FamilyId =
         Guid.Parse("01981a75-f500-7000-8000-000000000003");
+    private static readonly Guid LoginId = Guid.CreateVersion7();
     private static readonly Guid AuditId =
         Guid.Parse("01981a75-f500-7000-8000-000000000004");
 
@@ -101,6 +102,7 @@ public sealed class LoginHandlerTests
                 session != null
                 && session.Id == SessionId
                 && session.FamilyId == FamilyId
+                && session.InteractiveLoginId == LoginId
                 && session.ActiveTenantId == null
                 && session.TokenHash == TokenHash.Compute("refresh-token")),
             Arg.Any<CancellationToken>());
@@ -117,7 +119,7 @@ public sealed class LoginHandlerTests
             fixture.CommandExecutor,
             fixture.PasswordHasher,
             new FixedClock(),
-            new QueueIdGenerator(SessionId, FamilyId, AuditId),
+            new QueueIdGenerator(SessionId, FamilyId, LoginId, AuditId),
             fixture.PermissionSnapshotReader,
             fixture.AccessTokenIssuer,
             new QueueTokenGenerator("refresh-token", "csrf-token"),
@@ -155,7 +157,7 @@ public sealed class LoginHandlerTests
             fixture.CommandExecutor,
             fixture.PasswordHasher,
             new FixedClock(),
-            new QueueIdGenerator(SessionId, FamilyId, AuditId),
+            new QueueIdGenerator(SessionId, FamilyId, LoginId, AuditId),
             fixture.PermissionSnapshotReader,
             fixture.AccessTokenIssuer,
             new QueueTokenGenerator("refresh-token", "csrf-token"),
@@ -219,7 +221,7 @@ public sealed class LoginHandlerTests
                 CommandExecutor,
                 passwordHasher ?? _passwordHasher,
                 new FixedClock(),
-                new QueueIdGenerator(SessionId, FamilyId, AuditId),
+                new QueueIdGenerator(SessionId, FamilyId, LoginId, AuditId),
                 PermissionSnapshotReader,
                 AccessTokenIssuer,
                 new QueueTokenGenerator("refresh-token", "csrf-token"),

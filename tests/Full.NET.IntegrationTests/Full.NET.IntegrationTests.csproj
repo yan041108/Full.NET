@@ -89,6 +89,9 @@
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Messaging\Full.NET.Modules.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.SerialNumbers\Full.NET.Modules.SerialNumbers.csproj" />
     <!-- WebApplicationFactory 需要把 Composition 的官方模块闭包显式写入测试 deps.json。 -->
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Points\Full.NET.Modules.Points.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Growth\Full.NET.Modules.Growth.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Mall\Full.NET.Modules.Mall.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Workflow\Full.NET.Modules.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>

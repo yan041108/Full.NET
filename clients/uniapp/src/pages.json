@@ -28,6 +28,12 @@
   ],
   "subPackages": [
     {
+      "root": "pages/points",
+      "pages": [
+        { "path": "wallet", "style": { "navigationBarTitleText": "%points.title%" } }
+      ]
+    },
+    {
       "root": "pages/workflow",
       "pages": [
         {

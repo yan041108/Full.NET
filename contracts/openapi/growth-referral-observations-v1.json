@@ -1,0 +1,31 @@
+{
+  "id": "growth-referral-observations-v1",
+  "version": 1,
+  "description": "当前租户产品内的推广观察、封存结果及结算回执。回执记录双方实际发放及释放，处理完成前为 null。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/referral-observations/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyReferralObservation",
+          "permission": "growth.referrals.read_self",
+          "successStatus": 200,
+          "responseSchema": "ReferralObservationDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referral-observations/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetReferralObservation",
+          "permission": "growth.referral_observations.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralObservationDetail"
+        }
+      ]
+    }
+  ]
+}

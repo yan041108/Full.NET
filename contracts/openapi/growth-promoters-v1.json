@@ -1,0 +1,52 @@
+{
+  "id": "growth-promoters-v1",
+  "version": 1,
+  "description": "当前产品推广资格及独立处置。由可信会话定位租户、产品和身份。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/promoter-applications",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyPromoter",
+          "permission": "growth.promoters.read_self",
+          "successStatus": 200,
+          "responseSchema": "MyPromoter"
+        },
+        {
+          "method": "POST",
+          "operationId": "growthApplyPromoter",
+          "permission": "growth.promoters.apply",
+          "successStatus": 200,
+          "requestSchema": "ApplyPromoter",
+          "responseSchema": "PromoterItem"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/promoter-applications",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListPromoters",
+          "permission": "growth.promoters.read",
+          "successStatus": 200,
+          "responseSchema": "PromoterItem[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/promoter-applications/{id}/decisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthDecidePromoter",
+          "permission": "growth.promoters.review",
+          "successStatus": 200,
+          "requestSchema": "DecidePromoter",
+          "responseSchema": "PromoterItem"
+        }
+      ]
+    }
+  ]
+}

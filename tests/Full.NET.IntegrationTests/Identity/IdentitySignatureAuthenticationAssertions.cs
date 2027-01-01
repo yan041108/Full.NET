@@ -7,6 +7,7 @@ using Full.NET.IntegrationTests.Api;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Security;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Full.NET.IntegrationTests.Identity;
@@ -566,7 +567,55 @@ internal static class IdentitySignatureAuthenticationAssertions
             cancellationToken);
     }
 
-    private static async Task<HttpResponseMessage> SendSignedAsync(
+    internal static async Task VerifyProductReferralIntakeAsync(FullNetApiFactory factory, HttpClient host)
+    {
+        const string permission = "tenancy.product_referral_feeds.append";
+        const string productCode = "signed-fixture";
+        const string route = "/api/v1/tenancy/products/" + productCode + "/referral-fact-batches";
+        var operatorIdentity = await factory.CreateHostIdentityAsync($"referral-producer-{Guid.NewGuid():N}",
+            [IdentityApiKeyManagementPermissions.Create, permission]);
+        using var create = CreateBearerJsonRequest(HttpMethod.Post, "/api/v1/identity/api-keys", operatorIdentity.AccessToken,
+            new CreateHostApiKeyRequest(operatorIdentity.UserId, "Referral feed fixture", [permission], null));
+        using var created = await host.SendAsync(create);
+        Assert.AreEqual(HttpStatusCode.Created, created.StatusCode);
+        var key = await created.Content.ReadFromJsonAsync<CreateHostApiKeyResponse>();
+        Assert.IsNotNull(key);
+
+        using var tenantClient = factory.CreateClientForHost("acme.localhost");
+        var tenant = await IntegrationTestTenantContextHelper.GetCurrentTenantAsync(tenantClient);
+        var config = factory.Services.GetRequiredService<IConfiguration>();
+        var product = config.GetSection("FullNet:Tenancy:Products:0");
+        product["TenantId"] = tenant.Id.ToString();
+        product["Host"] = "acme.localhost";
+        product["ClientId"] = "fullnet-admin";
+        product["Code"] = productCode;
+        product["Version"] = "1";
+        product["Enabled"] = "true";
+        var producer = config.GetSection("FullNet:Tenancy:ReferralProducers:0");
+        producer["TenantId"] = tenant.Id.ToString();
+        producer["ProductCode"] = productCode;
+        producer["AdmissionVersion"] = "1";
+        producer["ApiKeyId"] = key.Key.Id.ToString();
+
+        var batch = new { admissionVersion = 1, sequenceNo = 1, events = Array.Empty<object>() };
+        using var bearer = CreateBearerJsonRequest(HttpMethod.Post, route, operatorIdentity.AccessToken, batch);
+        using var wrongCredential = await host.SendAsync(bearer);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, wrongCredential.StatusCode);
+        var body = JsonSerializer.SerializeToUtf8Bytes(batch);
+        using var wrongProduct = await SendSignedAsync(host, HttpMethod.Post, route.Replace(productCode, "other-product",
+            StringComparison.Ordinal), key.Secret, key.Key.KeyPrefix, body);
+        Assert.AreEqual(HttpStatusCode.Forbidden, wrongProduct.StatusCode);
+        using var accepted = await SendSignedAsync(host, HttpMethod.Post, route, key.Secret, key.Key.KeyPrefix, body);
+        Assert.AreEqual(HttpStatusCode.OK, accepted.StatusCode, await accepted.Content.ReadAsStringAsync());
+        var receipt = await accepted.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual(1, receipt.GetProperty("sequenceNo").GetInt64());
+        using var replay = await SendSignedAsync(host, HttpMethod.Post, route, key.Secret, key.Key.KeyPrefix, body);
+        Assert.AreEqual(HttpStatusCode.OK, replay.StatusCode);
+        Assert.AreEqual(receipt.GetProperty("completeThroughUtc").GetDateTimeOffset(),
+            (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("completeThroughUtc").GetDateTimeOffset());
+    }
+
+    internal static async Task<HttpResponseMessage> SendSignedAsync(
         HttpClient client,
         HttpMethod method,
         string path,

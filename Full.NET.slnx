@@ -90,6 +90,10 @@
     <Project Path="src/Modules/Full.NET.Modules.Notifications/Full.NET.Modules.Notifications.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.ObservabilityAdmin/Full.NET.Modules.ObservabilityAdmin.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Ocr/Full.NET.Modules.Ocr.csproj" />
+    <Project Path="src/Modules/Full.NET.Modules.Points/Full.NET.Modules.Points.csproj" />
+    <Project Path="src/Modules/Full.NET.Modules.Growth/Full.NET.Modules.Growth.csproj" />
+    <Project Path="src/Modules/Full.NET.Modules.Mall/Full.NET.Modules.Mall.csproj" />
+    <Project Path="src/Modules/Full.NET.Modules.Points.Contracts/Full.NET.Modules.Points.Contracts.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Organization.Contracts/Full.NET.Modules.Organization.Contracts.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Organization/Full.NET.Modules.Organization.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Payments.Contracts/Full.NET.Modules.Payments.Contracts.csproj" />

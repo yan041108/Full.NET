@@ -153,7 +153,7 @@ internal sealed class Handler(
             null,
             null,
             clock.UtcNow,
-            1);
+            1) { InteractiveLoginId = idGenerator.NewId() };
         await EnsureSingleRowAsync(
             IdentitySql.InsertRefreshSession,
             session,

@@ -326,6 +326,11 @@ export const ADMIN_NAVIGATION_CATALOG: readonly AdminNavigationCatalogEntry[] = 
     path: '/code-generation/previews'
   },
   {
+    componentKey: 'points-programs',
+    routeName: 'points-programs',
+    path: '/points/programs'
+  },
+  {
     componentKey: 'serial-number-rules',
     routeName: 'serial-number-rules',
     path: '/serial-numbers/rules'

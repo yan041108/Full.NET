@@ -43,6 +43,9 @@ public static class FullNetModuleSelection
         "GoView",
         "K3Cloud",
         "Ocr",
+        "Points",
+        "Growth",
+        "Mall",
     ];
 
     // 模板裁剪可启用的实现后，仍保留完整官方契约来源，允许未安装的可选生产者。

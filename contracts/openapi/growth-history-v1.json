@@ -1,0 +1,72 @@
+{
+  "id": "growth-history-v1",
+  "version": 1,
+  "description": "当前租户、产品下本人的奖励记录。按活动日与计划倒序，每页最多 20 条，首次激活最多一条。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/history/checkins",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyCheckinHistory",
+          "permission": "growth.checkins.read",
+          "kind": "Checkin",
+          "successStatus": 200,
+          "responseSchema": "MyRewardPage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/history/logins",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyLoginHistory",
+          "permission": "growth.tasks.read",
+          "kind": "Login",
+          "successStatus": 200,
+          "responseSchema": "MyRewardPage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/history/workflows",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyWorkflowHistory",
+          "permission": "growth.tasks.read",
+          "kind": "Workflow",
+          "successStatus": 200,
+          "responseSchema": "MyRewardPage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/history/learning",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyLearningHistory",
+          "permission": "growth.tasks.read",
+          "kind": "Learning",
+          "successStatus": 200,
+          "responseSchema": "MyRewardPage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/history/activation",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyActivationHistory",
+          "permission": "growth.activation.read",
+          "kind": "Activation",
+          "successStatus": 200,
+          "responseSchema": "MyRewardPage"
+        }
+      ]
+    }
+  ]
+}

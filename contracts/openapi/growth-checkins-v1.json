@@ -1,0 +1,27 @@
+{
+  "id": "growth-checkins-v1",
+  "version": 1,
+  "description": "个人签到日历和主动签到。日期按活动时区计算，积分按十进制字符串传输。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/checkins",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyCheckins",
+          "permission": "growth.checkins.read",
+          "successStatus": 200,
+          "responseSchema": "CheckinCalendar"
+        },
+        {
+          "method": "POST",
+          "operationId": "growthCreateCheckin",
+          "permission": "growth.checkins.create",
+          "successStatus": 200,
+          "requestSchema": "CheckinInput",
+          "responseSchema": "CheckinItem"
+        }
+      ]
+    }
+  ]
+}

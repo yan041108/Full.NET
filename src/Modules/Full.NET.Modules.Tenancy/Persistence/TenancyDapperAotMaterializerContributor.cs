@@ -10,6 +10,7 @@ using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
 using Full.NET.Modules.Tenancy.Seeding;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Features.SubscriptionBilling;
+using Full.NET.Modules.Tenancy.Contracts;
 
 namespace Full.NET.Modules.Tenancy.Persistence;
 
@@ -31,6 +32,13 @@ internal sealed class TenancyDapperAotMaterializerContributor : IDapperAotMateri
     public void RegisterMaterializers(DapperAotMaterializerRegistrar registrar)
     {
         RegisterMigrationMaterializers(registrar);
+        registrar.Register<ProductReferralCheckpoint>(r => new(AotDataReaderExtensions.ReadInt32(r, 0),
+            AotDataReaderExtensions.ReadDateTimeOffset(r, 1)));
+        registrar.Register<ProductReferralStream>(r => new(AotDataReaderExtensions.ReadInt64(r, 0),
+            AotDataReaderExtensions.ReadDateTimeOffset(r, 1)));
+        registrar.Register<ProductReferralBatchRow>(r => new(r.GetString(0), AotDataReaderExtensions.ReadDateTimeOffset(r, 1)));
+        registrar.Register<ProductReferralEventRow>(r => new(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3),
+            AotDataReaderExtensions.ReadDateTimeOffset(r, 4), AotDataReaderExtensions.ReadDateTimeOffset(r, 5)));
         registrar.Register<Features.ManageTenantQuota.TenantQuotaUsageRow>(r => new(r.GetGuid(0), AotDataReaderExtensions.ReadBoolean(r, 1),
             AotDataReaderExtensions.ReadNullableGuid(r, 2), AotDataReaderExtensions.ReadNullableString(r, 3), AotDataReaderExtensions.ReadNullableString(r, 4),
             r.IsDBNull(5) ? null : r.GetInt64(5), r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7)));

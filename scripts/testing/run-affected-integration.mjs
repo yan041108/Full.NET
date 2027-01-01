@@ -64,6 +64,9 @@ const focusedModules = new Set([
   'Files',
   'ImportExport',
   'Jobs',
+  'Growth',
+  'Mall',
+  'Points',
   'Notifications',
   'ObservabilityAdmin',
   'Organization',
@@ -118,6 +121,9 @@ const immediateTargetNames = new Set([
   'Data',
   'Identity',
   'Outbox',
+  'Growth',
+  'Mall',
+  'Points',
   'logging-kafka',
   'logging-request-kafka',
   'logging-route-comparison',
@@ -223,6 +229,19 @@ function addTarget(targets, target) {
 function addModuleTarget(targets, moduleName) {
   if (moduleName === 'EnterpriseRequest') {
     addTarget(targets, filterTarget(moduleName, testMatrix.integration.shards['enterprise-sample'].filter));
+  if (moduleName === 'Mall') {
+    addTarget(targets, filterTarget('Mall', 'FullyQualifiedName~Full.NET.IntegrationTests.Mall.'));
+    return;
+  }
+  if (moduleName === 'Growth' || moduleName === 'Points') {
+    // 组合的宿主权限与 OpenAPI 用例在 PointsApiTests，跨模块投递由 Growth 数据夹具覆盖。
+    const filter = moduleName === 'Growth'
+      ? 'FullyQualifiedName~Full.NET.IntegrationTests.Growth.|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests'
+      : 'FullyQualifiedName~Full.NET.IntegrationTests.Points.|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests'
+        + '|FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests';
+    addTarget(targets, filterTarget(moduleName, filter));
+    return;
+  }
     return;
   }
   if (moduleName === 'DataApproval') {

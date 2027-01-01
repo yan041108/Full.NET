@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.Printing.Contracts\Full.NET.Modules.Printing.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.Ai\Full.NET.Modules.Ai.csproj" />
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.Ai.Contracts\Full.NET.Modules.Ai.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Full.NET.Modules.Points\Full.NET.Modules.Points.csproj" />
+    <ProjectReference Include="..\..\Modules\Full.NET.Modules.Growth\Full.NET.Modules.Growth.csproj" />
+    <ProjectReference Include="..\..\Modules\Full.NET.Modules.Mall\Full.NET.Modules.Mall.csproj" />
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.Payments\Full.NET.Modules.Payments.csproj" />
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.Payments.Contracts\Full.NET.Modules.Payments.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Full.NET.Modules.GoView\Full.NET.Modules.GoView.csproj" />

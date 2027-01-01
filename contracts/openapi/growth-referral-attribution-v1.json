@@ -1,0 +1,57 @@
+{
+  "id": "growth-referral-attribution-v1",
+  "version": 1,
+  "description": "推广链接访问记录、本人确认和唯一归属，返回对应的双边预算状态及绑定编号。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/referral-sources",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthCaptureReferralSource",
+          "anonymous": true,
+          "successStatus": 200,
+          "requestSchema": "PreviewReferralLink",
+          "responseSchema": "ReferralSourceReceipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/referrals",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyReferral",
+          "permission": "growth.referrals.read_self",
+          "successStatus": 200,
+          "responseSchema": "MyReferralAttribution"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/referral-sources/confirmations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthConfirmMyReferralSource",
+          "permission": "growth.referrals.confirm",
+          "successStatus": 200,
+          "requestSchema": "ConfirmReferralSource",
+          "responseSchema": "ReferralSourceConfirmation"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/referral-bindings",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthBindMyReferral",
+          "permission": "growth.referrals.confirm",
+          "successStatus": 200,
+          "responseSchema": "MyReferralAttribution"
+        }
+      ]
+    }
+  ]
+}

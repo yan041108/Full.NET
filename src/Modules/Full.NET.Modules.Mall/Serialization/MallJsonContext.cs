@@ -1,0 +1,47 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Full.NET.Modules.Mall.Features;
+using Full.NET.Modules.Mall.Persistence;
+
+namespace Full.NET.Modules.Mall.Serialization;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(Offer[]))]
+[JsonSerializable(typeof(Inventory[]))]
+[JsonSerializable(typeof(Publication))]
+[JsonSerializable(typeof(Inventory))]
+[JsonSerializable(typeof(Revision))]
+[JsonSerializable(typeof(QuoteRequest))]
+[JsonSerializable(typeof(Quote))]
+[JsonSerializable(typeof(Checkout))]
+[JsonSerializable(typeof(Order))]
+[JsonSerializable(typeof(Order[]))]
+[JsonSerializable(typeof(Reading))]
+[JsonSerializable(typeof(OrderInspection))]
+[JsonSerializable(typeof(RetryOrder))]
+[JsonSerializable(typeof(RetryReceipt))]
+[JsonSerializable(typeof(AppealInput))]
+[JsonSerializable(typeof(AppealDecision))]
+[JsonSerializable(typeof(Appeal))]
+[JsonSerializable(typeof(Appeal[]))]
+[JsonSerializable(typeof(WarehouseInput))]
+[JsonSerializable(typeof(WarehouseRow))]
+[JsonSerializable(typeof(WarehouseRow[]))]
+[JsonSerializable(typeof(PhysicalPublication))]
+[JsonSerializable(typeof(PhysicalOffer))]
+[JsonSerializable(typeof(PhysicalOffer[]))]
+[JsonSerializable(typeof(PhysicalQuoteInput))]
+[JsonSerializable(typeof(PhysicalQuote))]
+[JsonSerializable(typeof(DeliveryAddress))]
+[JsonSerializable(typeof(PhysicalCheckout))]
+[JsonSerializable(typeof(PhysicalOrder))]
+[JsonSerializable(typeof(PhysicalOrder[]))]
+[JsonSerializable(typeof(WarehouseShipment))]
+[JsonSerializable(typeof(PhysicalShipment))]
+[JsonSerializable(typeof(PhysicalShipment[]))]
+[JsonSerializable(typeof(PhysicalSaleInput))]
+[JsonSerializable(typeof(PhysicalSaleDecision))]
+[JsonSerializable(typeof(PhysicalSale))]
+[JsonSerializable(typeof(PhysicalSale[]))]
+[JsonSerializable(typeof(PhysicalStockAudit))]
+internal sealed partial class MallJsonContext : JsonSerializerContext;

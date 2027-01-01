@@ -62,6 +62,7 @@ public sealed class WorkflowModule : IFullNetModule
         services.TryAddSingleton(WorkflowConnectorCatalog.FromConfiguration(configuration));
         RegisterConnectorTransport(services);
         Persistence.WorkflowLogTimelineSources.Register(services);
+        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IAuthorizationCatalogContributor,
             WorkflowAuthorizationContributor>());
@@ -233,6 +234,7 @@ public sealed class WorkflowModule : IFullNetModule
                 new global::Full.NET.Data.Dapper.DapperAotMaterializerRegistrar());
 #endif
         RegisterWorkerRuntimeClosure(services);
+        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         services.TryAddSingleton<IClock, SystemClock>();
         services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
         // BindConfiguration 使用配置绑定源生成器，避免 Worker Native AOT 在启动时反射扫描选项类型。

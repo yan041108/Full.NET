@@ -1,3 +1,7 @@
+export * from './points.js';
+export * from './growth.js';
+export * from './promoters.js';
+export * from './mall.js';
 export type { PagedResult } from './paged-result.js';
 export {
   areEquivalentPreV1ErrorCodes,
@@ -1799,3 +1803,4 @@ export * from './webhook-subscriptions.js';
 
 export { isReportingPublishedVersion, isReportingPublishedVersionList, isReportingTenantVersionGrantPage } from './reporting-definitions.js';
 export type { ReportingPublishedVersion, ReportingTenantVersionGrantPage } from './reporting-definitions.js';
+export * from './mall-physical.js';

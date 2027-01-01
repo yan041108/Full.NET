@@ -1,0 +1,52 @@
+{
+  "id": "growth-referral-links-v1",
+  "version": 1,
+  "description": "本人推广链接签发、轮换、撤销与匿名有效性预览。预览只返回渠道编号。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/referral-links",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyReferralLinks",
+          "permission": "growth.referral_links.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralLinkPage"
+        },
+        {
+          "method": "POST",
+          "operationId": "growthIssueMyReferralLink",
+          "permission": "growth.referral_links.write",
+          "successStatus": 200,
+          "requestSchema": "IssueReferralLink",
+          "responseSchema": "ReferralLink"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/referral-links/{id}/revocations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthRevokeMyReferralLink",
+          "permission": "growth.referral_links.write",
+          "successStatus": 200,
+          "responseSchema": "ReferralLink"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referral-links/previews",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthPreviewReferralLink",
+          "anonymous": true,
+          "successStatus": 200,
+          "requestSchema": "PreviewReferralLink",
+          "responseSchema": "ReferralLinkPreview"
+        }
+      ]
+    }
+  ]
+}

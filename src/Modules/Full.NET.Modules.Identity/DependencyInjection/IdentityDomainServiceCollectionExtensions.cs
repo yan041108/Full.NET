@@ -152,6 +152,8 @@ internal static class IdentityDomainServiceCollectionExtensions
         services.TryAddScoped<
             ITenantMemberSelectionDirectory,
             HostUsers.TenantMemberSelectionDirectory>();
+        services.TryAddScoped<IInteractiveLoginEvidence, InteractiveLoginEvidence>();
+        services.TryAddScoped<IProductParticipantDirectory, HostUsers.ProductParticipantDirectory>();
         services.TryAddScoped<ITenantMemberBatchSelectionDirectory, HostUsers.TenantMemberSelectionDirectory>();
         services.TryAddScoped<ITenantActiveMemberCountPort, HostUsers.TenantActiveMemberCountPort>();
         services.TryAddScoped<HostUsers.HostTenantUserSelectionDirectory>();
@@ -253,6 +255,7 @@ internal static class IdentityDomainServiceCollectionExtensions
         services.TryAddScoped<ITenantUserSelectionDirectory, HostUsers.TenantUserSelectionDirectory>();
         // Workflow 后台推进按当前活动成员复核，不把旧租户角色视作成员关系。
         services.TryAddScoped<ITenantMemberSelectionDirectory, HostUsers.TenantMemberSelectionDirectory>();
+        services.TryAddScoped<IProductParticipantDirectory, HostUsers.ProductParticipantDirectory>();
         services.TryAddScoped<ITenantMemberBatchSelectionDirectory>(provider => provider.GetRequiredService<ITenantMemberSelectionDirectory>());
         return services;
     }

@@ -1,0 +1,228 @@
+{
+  "id": "mall-redemptions-v1",
+  "version": 1,
+  "description": "个人数字读物兑换。数量固定为一，价格为十进制字符串，分页从第一页起。",
+  "paths": [
+    {
+      "path": "/api/v1/mall/catalog",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallCatalog",
+          "permission": "mall.catalog.read",
+          "successStatus": 200,
+          "responseSchema": "Offer[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/inventory",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallInventory",
+          "permission": "mall.inventory.read",
+          "successStatus": 200,
+          "responseSchema": "Inventory[]"
+        },
+        {
+          "method": "POST",
+          "operationId": "mallPublish",
+          "permission": "mall.inventory.publish",
+          "successStatus": 200,
+          "requestSchema": "Publication",
+          "responseSchema": "Inventory"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/inventory/{id}/revisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallRevise",
+          "permission": "mall.inventory.revise",
+          "successStatus": 200,
+          "requestSchema": "Revision",
+          "responseSchema": "Inventory"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/quotes",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallQuote",
+          "permission": "mall.quotes.create",
+          "additionalPermissions": ["points.wallets.read"],
+          "successStatus": 200,
+          "requestSchema": "QuoteRequest",
+          "responseSchema": "Quote"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPlace",
+          "permission": "mall.orders.create",
+          "successStatus": 200,
+          "requestSchema": "Checkout",
+          "responseSchema": "Order"
+        },
+        {
+          "method": "GET",
+          "operationId": "mallOrders",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "Order[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders/{id}/cancellations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallCancel",
+          "permission": "mall.orders.cancel",
+          "additionalPermissions": ["mall.orders.read"],
+          "successStatus": 200,
+          "responseSchema": "Order"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders/{id}/openings",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallOpen",
+          "permission": "mall.readings.open",
+          "additionalPermissions": ["mall.orders.read", "mall.readings.read"],
+          "successStatus": 200,
+          "responseSchema": "Order"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders/{id}/refunds",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallRefund",
+          "permission": "mall.orders.refund",
+          "additionalPermissions": ["mall.orders.read"],
+          "successStatus": 200,
+          "responseSchema": "Order"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders/{id}/appeal",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallSubmitAppeal",
+          "permission": "mall.appeals.create",
+          "additionalPermissions": [
+            "mall.orders.read"
+          ],
+          "successStatus": 200,
+          "requestSchema": "AppealInput",
+          "responseSchema": "Appeal"
+        },
+        {
+          "method": "GET",
+          "operationId": "mallGetAppeal",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "Appeal"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/appeals",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallListAppeals",
+          "permission": "mall.appeals.read",
+          "successStatus": 200,
+          "responseSchema": "Appeal[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/appeals/{id}/decisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallReviewAppeal",
+          "permission": "mall.after_sales.approve",
+          "additionalPermissions": [
+            "mall.appeals.read"
+          ],
+          "successStatus": 200,
+          "requestSchema": "AppealDecision",
+          "responseSchema": "Appeal"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/operations/orders",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallUnsettled",
+          "permission": "mall.orders.inspect",
+          "successStatus": 200,
+          "responseSchema": "Order[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/operations/orders/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallInspectOrder",
+          "permission": "mall.orders.inspect",
+          "successStatus": 200,
+          "responseSchema": "OrderInspection"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/operations/orders/{id}/retries",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallRetryOrder",
+          "permission": "mall.orders.recover",
+          "additionalPermissions": [
+            "mall.orders.inspect"
+          ],
+          "requestSchema": "RetryOrder",
+          "successStatus": 200,
+          "responseSchema": "RetryReceipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/orders/{id}/reading",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallRead",
+          "permission": "mall.readings.read",
+          "successStatus": 200,
+          "responseSchema": "Reading"
+        }
+      ]
+    }
+  ]
+}

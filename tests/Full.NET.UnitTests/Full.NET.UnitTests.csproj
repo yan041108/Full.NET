@@ -81,6 +81,9 @@
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Payments.Contracts\Full.NET.Modules.Payments.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.GoView\Full.NET.Modules.GoView.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.K3Cloud\Full.NET.Modules.K3Cloud.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Points\Full.NET.Modules.Points.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Growth\Full.NET.Modules.Growth.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Mall\Full.NET.Modules.Mall.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Ocr\Full.NET.Modules.Ocr.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Organization\Full.NET.Modules.Organization.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Platform\Full.NET.Modules.Platform.csproj" />

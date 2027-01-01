@@ -606,6 +606,11 @@ export function createAppRouter(
         component: () => import('../views/CodeGenerationPreviewsView.vue')
       },
       {
+        name: 'points-programs',
+        path: '/points/programs',
+        component: () => import('../views/PointsProgramsView.vue')
+      },
+      {
         name: 'serial-number-rules',
         path: '/serial-numbers/rules',
         component: () => import('../views/SerialNumberRulesView.vue')

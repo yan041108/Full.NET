@@ -1,0 +1,220 @@
+{
+  "id": "points-programs-v1",
+  "version": 1,
+  "description": "租户积分计划、预算复核、调整及本人钱包。积分与流水序号使用十进制字符串。",
+  "paths": [
+    {
+      "path": "/api/v1/points/programs",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsListPrograms",
+          "permission": "points.programs.read",
+          "successStatus": 200,
+          "responseSchema": "ProgramSummary[]"
+        },
+        {
+          "method": "POST",
+          "operationId": "pointsCreateProgram",
+          "permission": "points.programs.create",
+          "successStatus": 200,
+          "requestSchema": "OpenProgram",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/activations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsActivateProgram",
+          "permission": "points.budgets.approve",
+          "successStatus": 200,
+          "requestSchema": "ProgramDecision",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/switches",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsSwitchProgram",
+          "settlementConflict": { "status": 409, "code": "points.growth.unsettled" },
+          "permission": "points.programs.clear",
+          "additionalPermission": "points.budgets.approve",
+          "successStatus": 200,
+          "requestSchema": "ProgramSwitch",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/pauses",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsPauseProgram",
+          "permission": "points.programs.pause",
+          "successStatus": 200,
+          "requestSchema": "ProgramDecision",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/clearings",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsClearProgram",
+          "settlementConflict": { "status": 409, "code": "points.growth.unsettled" },
+          "permission": "points.programs.clear",
+          "successStatus": 200,
+          "requestSchema": "ProgramDecision",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/archives",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsArchiveProgram",
+          "settlementConflict": { "status": 409, "code": "points.growth.unsettled" },
+          "permission": "points.programs.archive",
+          "successStatus": 200,
+          "requestSchema": "ProgramDecision",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/requests",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsListRequests",
+          "permission": "points.requests.read",
+          "successStatus": 200,
+          "responseSchema": "ReviewItem[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/grants",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsCreateGrant",
+          "permission": "points.grants.create",
+          "successStatus": 200,
+          "requestSchema": "SubmitGrant",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/adjustments",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsCreateAdjustment",
+          "permission": "points.adjustments.create",
+          "successStatus": 200,
+          "requestSchema": "SubmitAdjustment",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/grants/{id}/reviews",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsReviewGrant",
+          "permission": "points.grants.approve",
+          "successStatus": 200,
+          "requestSchema": "ReviewRequest",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/adjustments/{id}/reviews",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsReviewAdjustment",
+          "permission": "points.adjustments.approve",
+          "successStatus": 200,
+          "requestSchema": "ReviewRequest",
+          "responseSchema": "Receipt"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/programs/{program}/accounts/{user}/reconciliations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "pointsCreateReconciliation",
+          "permission": "points.accounts.reconcile",
+          "successStatus": 200,
+          "responseSchema": "CheckResult"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/me/history",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsListMyHistory",
+          "permission": "points.wallets.read",
+          "successStatus": 200,
+          "responseSchema": "HistoricalWallet[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/me/accounts",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsGetMyAccount",
+          "permission": "points.wallets.read",
+          "successStatus": 200,
+          "responseSchema": "Wallet"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/me/entries",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsListMyEntries",
+          "permission": "points.wallets.read",
+          "successStatus": 200,
+          "responseSchema": "WalletEntry[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/points/me/batches",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsListMyBatches",
+          "permission": "points.wallets.read",
+          "successStatus": 200,
+          "responseSchema": "WalletBatch[]"
+        }
+      ]
+    }
+  ]
+}

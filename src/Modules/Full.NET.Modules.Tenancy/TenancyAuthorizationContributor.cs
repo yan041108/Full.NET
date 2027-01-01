@@ -13,6 +13,7 @@ internal sealed class TenancyAuthorizationContributor
 
     public IReadOnlyCollection<PermissionDefinition> Permissions { get; } =
     [
+        new(Features.ProductReferralFeed.AppendPermission, "签名推送产品里程碑与风控事实", AuthorizationScope.Host | AuthorizationScope.Tenant),
         new PermissionDefinition(
             TenancyTenantManagementPermissions.Read,
             "读取可用租户",

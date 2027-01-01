@@ -1,0 +1,19 @@
+{
+  "id": "growth-activation-v1",
+  "version": 1,
+  "description": "个人产品首次激活奖励状态。客户端只读，不暴露参与者或原件标识。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/activation",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyActivation",
+          "permission": "growth.activation.read",
+          "successStatus": 200,
+          "responseSchema": "ActivationStatus"
+        }
+      ]
+    }
+  ]
+}

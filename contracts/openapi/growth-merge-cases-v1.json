@@ -1,0 +1,44 @@
+{
+  "id": "growth-merge-cases-v1",
+  "version": 1,
+  "description": "当前租户和产品的首次激活归并冲突工单。复核另需读取权限，操作不更改余额。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/merge-cases",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMergeCases",
+          "permission": "growth.merge_cases.read",
+          "successStatus": 200,
+          "responseSchema": "MergeCasePage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/merge-cases/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMergeCase",
+          "permission": "growth.merge_cases.read",
+          "successStatus": 200,
+          "responseSchema": "MergeCaseDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/merge-cases/{id}/reviews",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthReviewMergeCase",
+          "permission": "growth.merge_cases.review",
+          "successStatus": 200,
+          "requestSchema": "MergeCaseCommand",
+          "responseSchema": "MergeCaseRow"
+        }
+      ]
+    }
+  ]
+}

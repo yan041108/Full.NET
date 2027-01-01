@@ -683,6 +683,8 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Type<
             ICommandHandler<LoginCommand, LoginSessionResult>,
             LoginHandler>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Type<IInteractiveLoginEvidence, IdentityFeatures.Login.InteractiveLoginEvidence>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Type<IProductParticipantDirectory, ProductParticipantDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityCookieWriter>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<
             ICommandHandler<

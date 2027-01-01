@@ -1,0 +1,44 @@
+{
+  "id": "growth-tasks-v1",
+  "version": 1,
+  "description": "个人每日任务和登录确认。来源、发生时间和奖励由服务端核实。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/tasks",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListMyTasks",
+          "permission": "growth.tasks.read",
+          "successStatus": 200,
+          "responseSchema": "TaskCalendar"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/tasks/login",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthConfirmMyLogin",
+          "permission": "growth.tasks.confirm_login",
+          "successStatus": 200,
+          "requestSchema": "LoginConfirmation",
+          "responseSchema": "TaskResult"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/tasks/login-entry",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthRecordMyProductEntry",
+          "permission": "growth.tasks.enter_product",
+          "successStatus": 200,
+          "responseSchema": "LoginEntryResult"
+        }
+      ]
+    }
+  ]
+}

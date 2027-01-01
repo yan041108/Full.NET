@@ -32,4 +32,8 @@ internal sealed record RefreshSession(
     Guid? ReplacedById,
     Guid? ActiveTenantId,
     DateTimeOffset CreatedAtUtc,
-    int Version);
+    int Version)
+{
+    /// <summary>仅原始交互登录创建此凭证，换发会话时不复制。</summary>
+    public Guid? InteractiveLoginId { get; init; }
+}

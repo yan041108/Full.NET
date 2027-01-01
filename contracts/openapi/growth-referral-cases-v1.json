@@ -1,0 +1,90 @@
+{
+  "id": "growth-referral-cases-v1",
+  "version": 1,
+  "description": "推广原单灰名单登记、独立裁决及本人申诉，按可信产品和绑定查询。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/referrals/{id}/review",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetReferralReview",
+          "permission": "growth.referral_reviews.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralReviewDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referrals/{id}/review-requests",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthFlagReferralReview",
+          "permission": "growth.referral_reviews.flag",
+          "successStatus": 200,
+          "requestSchema": "ReferralCaseNote",
+          "responseSchema": "ReferralReviewDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referrals/{id}/review-decisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthDecideReferralReview",
+          "permission": "growth.referral_reviews.decide",
+          "successStatus": 200,
+          "requestSchema": "ReferralCaseDecision",
+          "responseSchema": "ReferralReviewDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/me/referrals/{id}/appeal",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyReferralAppeal",
+          "permission": "growth.referrals.read_self",
+          "successStatus": 200,
+          "responseSchema": "ReferralAppealDetail"
+        },
+        {
+          "method": "POST",
+          "operationId": "growthSubmitReferralAppeal",
+          "permission": "growth.referral_appeals.create",
+          "successStatus": 200,
+          "requestSchema": "ReferralCaseNote",
+          "responseSchema": "ReferralAppealDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referrals/{id}/appeal",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetReferralAppeal",
+          "permission": "growth.referral_appeals.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralAppealDetail"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referral-appeals/{id}/decisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthDecideReferralAppeal",
+          "permission": "growth.referral_appeals.decide",
+          "successStatus": 200,
+          "requestSchema": "ReferralCaseDecision",
+          "responseSchema": "ReferralAppealDetail"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "growth-referral-budgets-v1",
+  "version": 1,
+  "description": "同一租户和产品内按绑定编号查验双边推广预占。Settled 表示积分已发放，Released 表示预占已释放。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/referral-budget-commitments/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetReferralBudget",
+          "permission": "growth.referral_budgets.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralBudgetDetail"
+        }
+      ]
+    }
+  ]
+}

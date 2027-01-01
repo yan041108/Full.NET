@@ -1,0 +1,292 @@
+{
+  "id": "mall-physical-v1",
+  "version": 1,
+  "description": "一个仓库的单规格多件兑换。原单保留成交版本、积分总额和件序号。收件明文仅由原仓库授权入口按需返回。",
+  "paths": [
+    {
+      "path": "/api/v1/mall/physical/warehouses",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalWarehouses",
+          "permission": "mall.warehouses.manage",
+          "successStatus": 200,
+          "responseSchema": "WarehouseRow[]"
+        },
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalWarehouseCreate",
+          "permission": "mall.warehouses.manage",
+          "successStatus": 200,
+          "responseSchema": "WarehouseRow",
+          "requestSchema": "WarehouseInput"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/my-warehouses",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalMyWarehouses",
+          "permission": "mall.shipments.create",
+          "successStatus": 200,
+          "responseSchema": "WarehouseRow[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/inventory",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalInventory",
+          "permission": "mall.inventory.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOffer[]"
+        },
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalPublish",
+          "permission": "mall.physical_skus.publish",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOffer",
+          "requestSchema": "PhysicalPublication"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/review-warehouses",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalReviewWarehouses",
+          "permission": "mall.physical_after_sales.approve",
+          "successStatus": 200,
+          "responseSchema": "WarehouseRow[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{warehouseId}/inventory/{skuId}/reconciliation",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalReconcile",
+          "permission": "mall.physical_inventory.reconcile",
+          "successStatus": 200,
+          "responseSchema": "PhysicalStockAudit"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{id}/review-orders",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalWarehouseReviewOrders",
+          "permission": "mall.physical_after_sales.approve",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/inventory/{id}/revisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalRevise",
+          "permission": "mall.physical_skus.revise",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOffer",
+          "requestSchema": "Revision"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/catalog",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalCatalog",
+          "permission": "mall.physical_catalog.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOffer[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/quotes",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalQuote",
+          "permission": "mall.quotes.create",
+          "successStatus": 200,
+          "responseSchema": "PhysicalQuote",
+          "requestSchema": "PhysicalQuoteInput",
+          "additionalPermissions": [
+            "points.wallets.read"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalPlace",
+          "permission": "mall.orders.create",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder",
+          "requestSchema": "PhysicalCheckout"
+        },
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalOrders",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalOrder",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders/{id}/cancellations",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalCancel",
+          "permission": "mall.orders.cancel",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder",
+          "additionalPermissions": [
+            "mall.orders.read"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{id}/orders",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalWarehouseOrders",
+          "permission": "mall.shipments.create",
+          "successStatus": 200,
+          "responseSchema": "PhysicalOrder[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{warehouseId}/orders/{orderId}/address-accesses",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalRevealAddress",
+          "permission": "mall.addresses.reveal",
+          "successStatus": 200,
+          "responseSchema": "DeliveryAddress"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{warehouseId}/orders/{orderId}/shipments",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalShip",
+          "permission": "mall.shipments.create",
+          "successStatus": 200,
+          "responseSchema": "PhysicalShipment",
+          "requestSchema": "WarehouseShipment"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders/{id}/shipments",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalShipments",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalShipment[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders/{id}/shipments/{shipmentId}/receipts",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalSign",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalShipment"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/orders/{id}/after-sales",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalRequestSale",
+          "permission": "mall.physical_after_sales.create",
+          "successStatus": 200,
+          "responseSchema": "PhysicalSale",
+          "requestSchema": "PhysicalSaleInput",
+          "additionalPermissions": [
+            "mall.orders.read"
+          ]
+        },
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalSales",
+          "permission": "mall.orders.read",
+          "successStatus": 200,
+          "responseSchema": "PhysicalSale[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{warehouseId}/orders/{orderId}/after-sales",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "mallPhysicalWarehouseSales",
+          "permission": "mall.physical_after_sales.approve",
+          "successStatus": 200,
+          "responseSchema": "PhysicalSale[]"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/mall/physical/warehouses/{warehouseId}/after-sales/{saleId}/decisions",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "mallPhysicalDecideSale",
+          "permission": "mall.physical_after_sales.approve",
+          "successStatus": 200,
+          "responseSchema": "PhysicalSale",
+          "requestSchema": "PhysicalSaleDecision"
+        }
+      ]
+    }
+  ]
+}

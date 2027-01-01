@@ -1931,11 +1931,11 @@ internal static class IdentitySql
         INSERT INTO fn_identity_refresh_session
             (Id, UserId, FamilyId, ClientId, TokenHash, ExpiresAtUtc,
              ConsumedAtUtc, RevokedAtUtc, ReplacedById, ActiveTenantId,
-             CreatedAtUtc, Version)
+             CreatedAtUtc, Version, InteractiveLoginId)
         VALUES
             (@Id, @UserId, @FamilyId, @ClientId, @TokenHash, @ExpiresAtUtc,
              @ConsumedAtUtc, @RevokedAtUtc, @ReplacedById, @ActiveTenantId,
-             @CreatedAtUtc, @Version)
+             @CreatedAtUtc, @Version, @InteractiveLoginId)
         """,
         SqlDataScope.HostOnly);
 

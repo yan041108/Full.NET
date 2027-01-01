@@ -24,6 +24,7 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
     public void RegisterMaterializers(DapperAotMaterializerRegistrar registrar)
     {
         RegisterMigrationMaterializers(registrar);
+        registrar.Register<InteractiveLogin>(reader => new(reader.GetGuid(0), AotDataReaderExtensions.ReadDateTimeOffset(reader, 1)));
         registrar.Register<Features.ManageTenantOwnership.TenantOwnerTransferRow>(reader => new(
             reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), AotDataReaderExtensions.ReadNullableGuid(reader, 3),
             AotDataReaderExtensions.ReadNullableGuid(reader, 4), reader.IsDBNull(5) ? null : AotDataReaderExtensions.ReadInt32(reader, 5),
@@ -1232,6 +1233,7 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
     private static DynamicParameters BindOidcApplicationSessionContextUpdate(
         Features.ChangeSessionContext.OidcApplicationSessionContextUpdate update)
     {
+        parameters.Add("InteractiveLoginId", session.InteractiveLoginId);
         var parameters = new DynamicParameters();
         parameters.Add("ApplicationSessionId", update.ApplicationSessionId);
         parameters.Add("UserId", update.UserId);

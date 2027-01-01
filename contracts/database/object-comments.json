@@ -1911,7 +1911,8 @@
         "RevokedAtUtc": "撤销时间(UTC)",
         "TokenHash": "令牌哈希",
         "UserId": "用户标识",
-        "Version": "乐观并发版本号"
+        "Version": "乐观并发版本号",
+        "InteractiveLoginId": "原始交互登录凭证标识"
       }
     },
     "fn_identity_registration_invitation": {
@@ -5858,6 +5859,931 @@
         "CompletedVersion": "完成提交后的订阅修订",
         "CompletedByUserId": "实际完成操作者",
         "CompletedBySessionId": "完成提交时交互会话"
+      }
+    },
+    "fn_growth_experience": {
+      "comment": "按租户产品保存与可消费积分独立的个人成长值",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "UserId": "产品内本人标识",
+        "Experience": "已累计成长值",
+        "Version": "签到与复核事务写入版本"
+      }
+    },
+    "fn_growth_contribution": {
+      "comment": "产品运营独立复核的贡献原件与积分回执",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "UserId": "产品内本人标识",
+        "ProgramId": "登记时固定的积分计划",
+        "SourceId": "在产品内去重的贡献原件标识",
+        "Kind": "纠错、建议或授权课程的类型码",
+        "AuthorId": "登记原件的操作人",
+        "ReviewerId": "独立复核操作人",
+        "AdmissionVersion": "登记时的产品准入版本",
+        "ActivityDate": "登记时的 UTC 日期键",
+        "Amount": "按照贡献类型冻结的积分金额",
+        "Status": "独立审核或积分回执状态",
+        "GrantId": "来自积分模块的原单回执标识",
+        "CreatedAtUtc": "登记原件时的 UTC 时刻",
+        "ReviewedAtUtc": "独立复核时的 UTC 时刻"
+      }
+    },
+    "fn_points_hold_units": {
+      "comment": "实物整单扣分时固定的等价件数",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "Quantity": "成交总额等分的固定件数"
+      }
+    },
+    "fn_points_item_refund": {
+      "comment": "原消费逐件退款的排他凭证",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "HoldId": "原积分冻结单标识",
+        "UnitNo": "自一开始的成交件序号",
+        "EvidenceId": "商城已确认的独立售后原件",
+        "CreatedAtUtc": "完成退款时间（UTC）"
+      }
+    },
+    "fn_points_refund_part": {
+      "comment": "逐件退款占用原扣分批次的份额",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "RefundId": "积分逐件退款回执标识",
+        "HoldId": "原冻结单标识",
+        "BatchId": "最初扣分的积分批次标识",
+        "Amount": "本件占用原扣分批次的积分份额"
+      }
+    },
+    "fn_mall_warehouse": {
+      "comment": "实物仓库及其配送和经办范围",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "Code": "租户产品内的仓库编码",
+        "RegionCode": "允许配送的稳定地区编码",
+        "OperatorId": "可访问该仓收件信息的有效成员"
+      }
+    },
+    "fn_mall_physical_sku": {
+      "comment": "实物规格及原仓库存",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "RequestId": "规格上架请求的幂等标识",
+        "WarehouseId": "实物规格所属仓库",
+        "Title": "商品显示标题",
+        "Price": "当前单件兑换积分",
+        "Capacity": "可供应件数上限",
+        "Reserved": "待发或待结算的预占件数",
+        "Sold": "已出库件数",
+        "Damaged": "损坏隔离不可兑换件数",
+        "MaxQuantity": "单个账号同款订单限购件数",
+        "IsListed": "是否允许新下单",
+        "Version": "报价版本"
+      }
+    },
+    "fn_mall_physical_order": {
+      "comment": "多件实物订单的成交快照与扣分依据",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "UserId": "订单本人",
+        "RequestId": "客户端原订单请求标识",
+        "SkuId": "已确认的实物规格",
+        "WarehouseId": "原仓库标识",
+        "ProgramId": "原积分计划",
+        "AdmissionVersion": "订单受理时的产品准入版本",
+        "Version": "原报价版本",
+        "Quantity": "原成交件数",
+        "UnitPrice": "原成交单件积分",
+        "EvidenceId": "确认扣分的本地履约承诺凭证",
+        "Status": "订单的预占、扣分或关闭状态",
+        "SlotId": "限购占位，关闭且无需履约后使用原订单标识",
+        "CreatedAtUtc": "下单时间（UTC）",
+        "FulfillmentVersion": "串行登记出库及签收的订单版本"
+      }
+    },
+    "fn_mall_physical_unit": {
+      "comment": "按原订单件序号定位的履约明细",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "原实物订单标识",
+        "UnitNo": "从一开始的固定成交件序号",
+        "Status": "待发或已关闭等单件履约状态",
+        "ShipmentId": "实际出库包裹标识"
+      }
+    },
+    "fn_mall_address": {
+      "comment": "绑定原订单的加密收件快照",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "Ciphertext": "持久密钥环保护的收件密文",
+        "RetainUntilUtc": "收件信息的正常使用和最早清理时间（UTC）"
+      }
+    },
+    "fn_mall_address_access": {
+      "comment": "收件地址读取审计，仅保留标识",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "被访问的原订单",
+        "WarehouseId": "原订单仓库",
+        "OperatorId": "获准读取地址的经办人",
+        "CreatedAtUtc": "地址访问时间（UTC）"
+      }
+    },
+    "fn_mall_shipment": {
+      "comment": "对应实际出库凭证与收件确认的实物包裹",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "原实物订单标识",
+        "RequestId": "出库请求幂等标识",
+        "Carrier": "仓库核实的物流承运人编码",
+        "TrackingNumber": "仓库核实的运单标识",
+        "CreatedById": "核实出库的经办标识",
+        "Status": "已出库或已签收",
+        "ShippedAtUtc": "登记出库时间（UTC）",
+        "SignedAtUtc": "本人确认签收时间（UTC）",
+        "SignedById": "确认收货的订单本人"
+      }
+    },
+    "fn_mall_after_sale": {
+      "comment": "实物逐件拦截或退货验收及退分原件",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "实物订单标识",
+        "RequestId": "本人售后请求幂等标识",
+        "UnitNo": "原成交件序号",
+        "ApplicantId": "订单本人",
+        "Kind": "取消未发件或已出库退货",
+        "Status": "待核实、驳回、已核准或已退分",
+        "SlotId": "用于阻止同件并行售后的排他占位",
+        "CreatedAtUtc": "售后申请时间（UTC）",
+        "Disposition": "拦截成功、可售、损坏或拒绝",
+        "ReceiptRef": "经办核对的仓库、承运或质检凭证标识",
+        "OperatorId": "原仓库独立核查经办人",
+        "ReviewedAtUtc": "核查时间（UTC）"
+      }
+    },
+    "fn_growth_merge_case": {
+      "comment": "首次激活归并冲突核查工单",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "AnchorId": "原件集合中按应用顺序最小的奖励标识",
+        "ClaimCount": "建单时的原件数量",
+        "Status": "待核查、保留原账、待账务核查或已被新单替代",
+        "CreatedAtUtc": "建单时间（UTC）",
+        "ReviewerId": "独立核查人员标识",
+        "ReviewedAtUtc": "人工核查时间（UTC）"
+      }
+    },
+    "fn_growth_case_item": {
+      "comment": "归并核查工单的原件清单",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "CaseId": "归并核查工单标识",
+        "RewardId": "首次激活奖励原件标识"
+      }
+    },
+    "fn_growth_identity": {
+      "comment": "首次激活奖励的账号与参与者资格归并记录",
+      "columns": {
+        "Id": "应用生成的资格记录标识",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "UserId": "经核实的账号标识",
+        "ParticipantId": "该账号原有的参与者标识",
+        "SurvivorId": "归并后保留的参与者标识，未归并时为空",
+        "CreatedAtUtc": "资格记录建立时间（UTC）",
+        "MergedAtUtc": "首次确认归并时间（UTC）"
+      }
+    },
+    "fn_growth_gate": {
+      "comment": "增长原件写入与积分计划清算的版本边界",
+      "columns": {
+        "Id": "积分计划标识，也是清算边界主键",
+        "TenantId": "计划所属租户标识",
+        "ProductCode": "受信产品编码",
+        "ClosedVersion": "已停止新增原件的最高计划版本"
+      }
+    },
+    "fn_growth_entry": {
+      "comment": "交互登录进入产品的持久凭证",
+      "columns": {
+        "Id": "产品进入凭证主键",
+        "TenantId": "登录奖励租户标识",
+        "ProductCode": "受信产品编码",
+        "ProgramId": "进入时的积分计划",
+        "UserId": "交互认证用户",
+        "SourceId": "原始密码登录标识",
+        "AdmissionVersion": "产品准入版本",
+        "RuleVersion": "进入时核实的活动版本",
+        "ActivityDate": "登录所属活动日",
+        "OccurredAtUtc": "交互认证完成时刻（UTC）",
+        "CreatedAtUtc": "进入产品的确认时刻（UTC）"
+      }
+    },
+    "fn_growth_recovery": {
+      "comment": "增长奖励核查处置记录",
+      "columns": {
+        "Id": "核查操作主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "受理积分计划",
+        "RewardId": "增长奖励原件标识",
+        "TaskCode": "原件任务类型",
+        "AttemptNo": "同一奖励递增的处置序号",
+        "ActionCode": "重投原件或同步回执",
+        "PreviousStatus": "处置前的增长状态",
+        "NextStatus": "处置后的增长状态",
+        "GrantId": "同步的积分申请凭证",
+        "OperatorId": "核查操作人",
+        "CreatedAtUtc": "处置时间（UTC）"
+      }
+    },
+    "fn_growth_daily_slot": {
+      "comment": "每日任务互斥组名额与原始凭证",
+      "columns": {
+        "Id": "互斥名额标识",
+        "TenantId": "活动所属租户标识",
+        "ProductCode": "受信产品编码",
+        "UserId": "参与账号标识",
+        "ActivityDate": "固定时区的活动日",
+        "Kind": "取得名额的任务类型",
+        "SourceId": "取得名额的业务凭证",
+        "RuleVersion": "取得名额的活动版本"
+      }
+    },
+    "fn_growth_campaign": {
+      "comment": "每日任务活动规则与复核记录",
+      "columns": {
+        "Id": "活动版本主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "积分计划标识",
+        "RequestId": "创建请求幂等键",
+        "SlotId": "发布前为自身标识发布后为前一已发布版本或租户标识",
+        "VersionNo": "产品范围内递增的活动版本",
+        "AdmissionVersion": "受理时准入版本",
+        "SourceVersion": "部署来源版本",
+        "TimeZoneId": "固定活动时区",
+        "LoginClient": "允许的交互登录客户端",
+        "WorkflowVersionId": "已授权工作流定义版本",
+        "BusinessType": "已授权业务类型",
+        "StartsAtUtc": "计划生效时刻（UTC）",
+        "EndsAtUtc": "计划结束时刻（UTC）",
+        "LoginAmount": "每日登录奖励积分",
+        "WorkflowAmount": "每日工作流奖励积分",
+        "Status": "规则生命周期状态",
+        "CreatedById": "草稿发起人",
+        "CreatedAtUtc": "草稿创建时刻（UTC）",
+        "SampleLogins": "试算样本的登录次数",
+        "SampleWorkflows": "试算样本的工作流次数",
+        "LearningCourseId": "活动授权的学习课程标识",
+        "SampleLearning": "试算样本的学习次数",
+        "BudgetLimit": "独立复核的活动积分上限",
+        "RegionCode": "活动授权的产品地域编码",
+        "StackingMode": "每日任务互斥组规则",
+        "SimulatedAtUtc": "作者试算时刻（UTC）",
+        "ReviewedById": "独立复核人",
+        "ReviewedAtUtc": "复核时刻（UTC）",
+        "StoppedById": "暂停操作人",
+        "StoppedAtUtc": "停止接收新事实时刻（UTC）",
+        "ArchivedById": "归档操作人",
+        "ArchivedAtUtc": "归档时刻（UTC）"
+      }
+    },
+    "fn_growth_activation": {
+      "comment": "产品首次激活奖励凭证",
+      "columns": {
+        "Id": "应用生成的首次奖励主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "受理时积分计划标识",
+        "UserId": "任务受益人标识",
+        "ParticipantId": "产品稳定参与者标识",
+        "SourceId": "产品首次激活事实标识",
+        "AdmissionVersion": "受理时产品授权版本",
+        "RuleVersion": "发生时的任务规则版本",
+        "TimeZoneId": "固定活动时区",
+        "ActivityDate": "活动日年月日八位整数",
+        "Amount": "任务核定积分",
+        "Status": "奖励申请处理状态",
+        "GrantId": "积分申请凭证标识",
+        "OccurredAtUtc": "原始事实发生时间（UTC）",
+        "CreatedAtUtc": "受理时间（UTC）"
+      }
+    },
+    "fn_growth_task": {
+      "comment": "每日任务事实与奖励申请凭证",
+      "columns": {
+        "Id": "应用生成的任务主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "受理时积分计划标识",
+        "UserId": "任务受益人标识",
+        "Kind": "每日任务类型",
+        "SourceId": "交互登录或工作流实例标识",
+        "AdmissionVersion": "受理时产品授权版本",
+        "RuleVersion": "发生时的任务规则版本",
+        "TimeZoneId": "固定活动时区",
+        "ActivityDate": "活动日年月日八位整数",
+        "Amount": "任务核定积分",
+        "Status": "奖励申请处理状态",
+        "GrantId": "积分申请凭证标识",
+        "OccurredAtUtc": "原始事实发生时间（UTC）",
+        "CreatedAtUtc": "受理时间（UTC）"
+      }
+    },
+    "fn_growth_checkin": {
+      "comment": "用户签到与奖励申请凭证",
+      "columns": {
+        "Id": "应用生成的签到主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "受理时积分计划标识",
+        "UserId": "签到用户标识",
+        "RequestId": "客户端提交幂等键",
+        "AdmissionVersion": "受理时产品授权版本",
+        "TimeZoneId": "固定活动时区",
+        "ActivityDate": "活动日年月日八位整数",
+        "StreakDay": "本周期连续签到天数",
+        "Amount": "签到及里程碑合计积分",
+        "Status": "奖励申请处理状态",
+        "GrantId": "积分申请凭证标识",
+        "CreatedAtUtc": "签到时刻（UTC）"
+      }
+    },
+    "fn_points_program": {
+      "comment": "计划及审批预算",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "SlotId": "生效或暂停时使用租户标识，其余使用计划标识",
+        "RequestId": "业务操作幂等键",
+        "CreatedById": "经办人账号",
+        "ApprovedById": "独立复核人账号",
+        "BudgetLimit": "审批预算上限（分）",
+        "Reserved": "待复核预占积分",
+        "Issued": "已核销预算积分",
+        "ValidDays": "核准后的有效天数",
+        "Status": "当前处理状态",
+        "AdmissionVersion": "受理时的产品授权版本",
+        "Version": "乐观并发版本",
+        "CreatedAtUtc": "受理时间（UTC）"
+      }
+    },
+    "fn_points_hold": {
+      "comment": "按商城订单唯一的积分冻结与结算状态",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分所属计划标识",
+        "UserId": "个人钱包所属账号",
+        "OrderId": "原商城订单标识",
+        "Amount": "订单冻结积分总额",
+        "Status": "冻结受理与最终处置状态",
+        "CreatedAtUtc": "受理时间（UTC）"
+      }
+    },
+    "fn_points_allocation": {
+      "comment": "冻结时按原奖励批次确定的积分分摊",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "HoldId": "原冻结标识",
+        "BatchId": "原奖励批次标识",
+        "Amount": "该批次被占用的积分"
+      }
+    },
+    "fn_points_proof": {
+      "comment": "积分结算与售后使用的唯一业务凭证",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "HoldId": "原冻结标识",
+        "EvidenceId": "履约结论或独立售后单标识",
+        "Kind": "确认、释放或退分",
+        "CreatedAtUtc": "处置时间（UTC）"
+      }
+    },
+    "fn_mall_sku": {
+      "comment": "数字读物商品与库存计数",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "RequestId": "上架幂等键",
+        "CreatedById": "上架人员标识",
+        "Category": "商品类目",
+        "Title": "读物标题",
+        "BodyText": "不可变的付费纯文本正文",
+        "Price": "单份所需积分",
+        "Capacity": "累计可供应份数",
+        "Reserved": "已预占份数",
+        "Sold": "已核销份数",
+        "IsListed": "是否允许新增兑换",
+        "Version": "报价版本",
+        "CreatedAtUtc": "上架时间（UTC）"
+      }
+    },
+    "fn_growth_referral_commitment": {
+      "comment": "Growth 推广预算预占原件",
+      "columns": {
+        "Id": "原推广绑定标识，也是预占去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "原积分计划标识",
+        "CampaignId": "推广活动不可变版本标识",
+        "InviterId": "推广人账号标识",
+        "RecipientId": "新人账号标识",
+        "InviterParticipantId": "推广人产品参与者标识",
+        "AdmissionVersion": "绑定时的准入版本",
+        "ActivityDay": "绑定所在的 UTC 活动日",
+        "HoldUntilUtc": "预占终止时间（UTC）",
+        "InviterPoints": "单次推广人预占积分",
+        "RecipientPoints": "单次新人活动预占积分",
+        "InviterBudget": "活动推广人预算上限",
+        "RecipientBudget": "活动新人预算上限"
+      }
+    },
+    "fn_growth_referral_observation": {
+      "comment": "推广观察期不可变核验结果",
+      "columns": {
+        "Id": "原推广绑定标识，也是核验去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "Qualified": "必需里程碑是否齐备",
+        "MilestoneFlags": "去重后的核验里程碑位图",
+        "ActiveDays": "观察窗口内不同 UTC 活跃日数",
+        "InviterPoints": "推广人候选积分",
+        "RecipientPoints": "新人活动候选积分",
+        "EvidenceJson": "入选产品原件标识、种类、发生及收件时间快照",
+        "VerifiedAtUtc": "观察期核验封存时间（UTC）"
+      }
+    },
+    "fn_points_referral_settlement": {
+      "comment": "推广预占双边结算原始回执",
+      "columns": {
+        "Id": "原推广绑定标识，也是结算去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "Qualified": "核验是否满足活动奖励条件",
+        "InviterIssued": "推广人实际发放积分",
+        "RecipientIssued": "新人实际发放活动积分",
+        "InviterGrantId": "推广人发放单标识",
+        "RecipientGrantId": "新人活动发放单标识",
+        "VerifiedAtUtc": "原观察核验封存时间（UTC）",
+        "SettledAtUtc": "积分结算完成时间（UTC）"
+      }
+    },
+    "fn_growth_referral_dispatch": {
+      "comment": "推广观察期结算投递记录",
+      "columns": {
+        "Id": "原推广绑定标识，也是投递去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "RequestedAtUtc": "结算事件进入 Outbox 的时间（UTC）"
+      }
+    },
+    "fn_points_referral_appeal_fund": {
+      "comment": "推广申诉独立补差预算专户",
+      "columns": {
+        "Id": "专户主键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "原积分计划标识",
+        "CampaignId": "原推广活动版本标识",
+        "BudgetLimit": "补差专户总额度",
+        "Issued": "从专户累计发放积分",
+        "UpdatedById": "最近一次提高额度的经办账号",
+        "UpdatedAtUtc": "额度更新时间（UTC）"
+      }
+    },
+    "fn_points_referral_appeal": {
+      "comment": "推广申诉补差账务回执",
+      "columns": {
+        "Id": "Growth 原申诉标识，也是发放去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "BindingId": "原推广绑定标识",
+        "ProgramId": "原积分计划标识",
+        "CampaignId": "原推广活动版本标识",
+        "InviterEntitled": "裁决后推广人累计应得积分",
+        "RecipientEntitled": "裁决后新人累计应得活动积分",
+        "InviterPoints": "推广人补差额",
+        "RecipientPoints": "新人活动补差额",
+        "Status": "补差待补足或已完成状态",
+        "DecidedAtUtc": "独立申诉裁决时间（UTC）",
+        "PaidAtUtc": "补差核销时间（UTC）",
+        "RetryAfterUtc": "失败的补差工单下次可扫描时间（UTC）"
+      }
+    },
+    "fn_growth_referral_review": {
+      "comment": "推广结算灰名单复核记录",
+      "columns": {
+        "Id": "原推广绑定标识，也是结算与灰名单竞争键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "Status": "灰名单复核或自动结算状态",
+        "FlaggedById": "登记灰名单的经办账号",
+        "Reason": "内部风控登记原因",
+        "FlaggedAtUtc": "灰名单登记时间（UTC）",
+        "ReviewerId": "独立风控审核人账号",
+        "Note": "风控裁决依据",
+        "ReviewedAtUtc": "风控裁决时间（UTC）"
+      }
+    },
+    "fn_growth_referral_appeal": {
+      "comment": "推广绑定的申诉与补差裁决",
+      "columns": {
+        "Id": "申诉主键，也是补差原单标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "BindingId": "原推广绑定标识",
+        "UserId": "发起申诉的原受益账号",
+        "Reason": "申请人说明",
+        "CreatedAtUtc": "申诉受理时间（UTC）",
+        "Status": "申诉审批状态",
+        "ReviewerId": "独立申诉审核人账号",
+        "Note": "向申请人披露的裁决依据",
+        "ReviewedAtUtc": "申诉裁决时间（UTC）",
+        "InviterEntitled": "裁决后推广人累计应得积分",
+        "RecipientEntitled": "裁决后新人累计应得活动积分",
+        "EvidenceJson": "裁决采用的可信补差证据及完整性水位"
+      }
+    },
+    "fn_tenancy_referral_feed": {
+      "comment": "产品推广事实的连续收件水位",
+      "columns": {
+        "Id": "记录标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "AdmissionVersion": "原产品准入版本",
+        "SequenceNo": "最后提交的连续批次序号",
+        "CompleteThroughUtc": "全部已提交批次覆盖的接收时间（UTC）"
+      }
+    },
+    "fn_tenancy_referral_batch": {
+      "comment": "签名生产者的推广事实批次收件回执",
+      "columns": {
+        "Id": "记录标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "AdmissionVersion": "原产品准入版本",
+        "SequenceNo": "连续批次序号",
+        "ProducerKeyId": "经验证的生产者凭据标识",
+        "PayloadHash": "规范化事实批次正文摘要",
+        "ReceivedAtUtc": "平台提交批次的接收时间（UTC）"
+      }
+    },
+    "fn_tenancy_referral_event": {
+      "comment": "真实产品的推广里程碑与风控事实",
+      "columns": {
+        "Id": "记录标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "AdmissionVersion": "原产品准入版本",
+        "SourceId": "产品侧不可变事实标识",
+        "UserId": "原受益账号标识",
+        "ParticipantId": "该账号在产品中参与者标识",
+        "Kind": "里程碑或仅触发复核的风控码",
+        "OccurredAtUtc": "产品权威事实发生时间（UTC）",
+        "ReceivedAtUtc": "平台可信收件时间（UTC）"
+      }
+    },
+    "fn_growth_referral_progress": {
+      "comment": "可信产品推广核验的水位和累计投递进度",
+      "columns": {
+        "Id": "原推广绑定标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ThroughUtc": "已核对的可信收件水位（UTC）",
+        "InviterTarget": "推广人已投递累计候选积分",
+        "RecipientTarget": "新人已投递累计候选积分"
+      }
+    },
+    "fn_growth_referral_installment": {
+      "comment": "原推广绑定的分次核验不可变原件",
+      "columns": {
+        "Id": "记录标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "BindingId": "原推广绑定标识",
+        "InviterTarget": "推广人累计候选积分",
+        "RecipientTarget": "新人累计候选积分",
+        "ThroughUtc": "可信产品事实收件水位（UTC）",
+        "VerifiedAtUtc": "本次分段核验时间（UTC）",
+        "EvidenceJson": "本批核验采用的稳定原件与水位"
+      }
+    },
+    "fn_points_referral_installment": {
+      "comment": "推广原预占的分次核销回执",
+      "columns": {
+        "Id": "原分段核验标识，也是核销去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "原积分计划标识",
+        "BindingId": "原推广绑定标识",
+        "InviterTarget": "推广人原核验累计候选积分",
+        "RecipientTarget": "新人原核验累计候选积分",
+        "InviterPaid": "本次推广人实际补发毛额",
+        "RecipientPaid": "本次新人实际补发毛额",
+        "InviterGrantId": "推广人发放单标识",
+        "RecipientGrantId": "新人发放单标识",
+        "VerifiedAtUtc": "原分段核验时间（UTC）",
+        "PaidAtUtc": "本次核销完成时间（UTC）"
+      }
+    },
+    "fn_points_referral_commitment": {
+      "comment": "Points 推广双边预算预占结果",
+      "columns": {
+        "Id": "原推广绑定标识，也是预占去重键",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ProgramId": "原积分计划标识",
+        "CampaignId": "推广活动不可变版本标识",
+        "InviterId": "推广人账号标识",
+        "RecipientId": "新人账号标识",
+        "InviterParticipantId": "推广人产品参与者标识",
+        "AdmissionVersion": "绑定时的准入版本",
+        "ActivityDay": "绑定所在的 UTC 活动日",
+        "HoldUntilUtc": "预占终止时间（UTC）",
+        "InviterPoints": "单次推广人预占积分",
+        "RecipientPoints": "单次新人活动预占积分",
+        "InviterBudget": "活动推广人预算上限",
+        "RecipientBudget": "活动新人预算上限",
+        "Status": "预算受理或释放状态",
+        "ReleasedAtUtc": "实际释放时间（UTC）"
+      }
+    },
+    "fn_growth_referral_source": {
+      "comment": "匿名访问来源凭证与本人确认",
+      "columns": {
+        "Id": "内部来源标识",
+        "TenantId": "所属租户",
+        "ProductCode": "可信产品编码",
+        "LinkId": "访问时的链接版本标识",
+        "ReferenceHash": "一次性来源引用摘要",
+        "SequenceKey": "相同接收时刻的稳定排序键",
+        "ReceivedAtUtc": "服务端登记时间",
+        "ExpiresAtUtc": "来源凭证失效时间",
+        "ReceiverId": "确认来源的本人账号",
+        "ParticipantId": "已验证受邀参与者",
+        "ConfirmedAtUtc": "本人确认时间"
+      }
+    },
+    "fn_growth_referral": {
+      "comment": "参与者唯一的推广归属",
+      "columns": {
+        "Id": "归属处理记录标识",
+        "TenantId": "所属租户",
+        "ProductCode": "可信产品编码",
+        "UserId": "首次注册账号",
+        "ParticipantId": "产品内稳定参与者标识",
+        "RegistrationId": "独立产品首次注册原件",
+        "RegisteredAtUtc": "首次注册成功时间的归属快照",
+        "Version": "确认与绑定共用的串行版本",
+        "SourceId": "选中的已确认来源",
+        "LinkId": "绑定时验证的推广链接版本",
+        "InviterId": "直接推广人账号",
+        "InviterParticipantId": "直接推广人参与者标识",
+        "ChannelNo": "原始推广渠道编号",
+        "BoundAtUtc": "确定归属时间"
+      }
+    },
+    "fn_growth_referral_link": {
+      "comment": "推广链接及渠道版本",
+      "columns": {
+        "Id": "链接版本标识",
+        "TenantId": "所属租户",
+        "ProductCode": "可信产品编码",
+        "ApplicationId": "已审核的推广资格申请",
+        "UserId": "原推广人账号",
+        "ChannelNo": "产品内的展示渠道槽位",
+        "Version": "渠道内的链接版本号",
+        "ApprovalVersion": "生成时的资格状态版本",
+        "RequestId": "创建或轮换命令键",
+        "CodeHash": "推广码校验摘要",
+        "ProtectedCode": "仅本人授权显示的受保护推广码",
+        "CreatedAtUtc": "生成时间（UTC）",
+        "ExpiresAtUtc": "到期时间（UTC）",
+        "RevokedAtUtc": "撤销时间（UTC）"
+      }
+    },
+    "fn_growth_promoter_application": {
+      "comment": "产品推广资格申请及当前状态",
+      "columns": {
+        "Id": "申请标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "UserId": "当前申请人账号",
+        "ParticipantId": "核实的产品参与者标识",
+        "RequestId": "本人申请重试键",
+        "ApplicationNo": "参与者申请序号",
+        "TermsVersion": "确认的条款版本",
+        "AdmissionVersion": "提交时产品准入版本",
+        "Status": "申请当前状态",
+        "Version": "状态版本",
+        "CreatedAtUtc": "本人确认条款及提交时间"
+      }
+    },
+    "fn_growth_promoter_action": {
+      "comment": "推广资格独立复核和处置记录",
+      "columns": {
+        "Id": "处置记录标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品编码",
+        "ApplicationId": "原申请标识",
+        "Version": "处置后的状态版本",
+        "ActorId": "执行处置的运营账号",
+        "Status": "处置结果",
+        "Note": "向本人展示的处置依据",
+        "CreatedAtUtc": "处置时间"
+      }
+    },
+    "fn_points_recovery": {
+      "comment": "积分分摊追偿与抵扣返还流水",
+      "columns": {
+        "Id": "关联流水标识",
+        "TenantId": "所属租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分计划标识",
+        "UserId": "钱包所属会员标识",
+        "BatchId": "被冲正的奖励批次标识",
+        "HoldId": "原消费冻结单标识",
+        "ReversalId": "独立复核通过的冲正申请标识",
+        "OffsetBatchId": "抵扣或返还对应的后续奖励批次标识",
+        "ProofId": "核销或返还对应的退分凭证标识",
+        "DebtDelta": "待追偿变动分值",
+        "OffsetDelta": "已抵扣未返还变动分值"
+      }
+    },
+    "fn_mall_recovery": {
+      "comment": "数字商城原单重投处置记录",
+      "columns": {
+        "Id": "重投记录标识",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "原兑换订单标识",
+        "AttemptNo": "原单重投序号",
+        "ActorId": "实际操作人员标识",
+        "OrderStatus": "处置时的商城状态",
+        "PointsStatus": "处置前核对的积分状态",
+        "Reason": "重投核查依据",
+        "CreatedAtUtc": "重投受理时间（UTC）"
+      }
+    },
+    "fn_mall_appeal": {
+      "comment": "已打开数字读物售后申请与独立裁决",
+      "columns": {
+        "Id": "申诉及批准退分凭证标识",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "原兑换订单标识",
+        "UserId": "申诉人账号",
+        "Reason": "本人申诉说明",
+        "CreatedAtUtc": "申请时间（UTC）",
+        "ReviewerId": "实际裁决人员标识",
+        "Outcome": "裁决结论",
+        "ReviewNote": "向本人展示的裁决依据",
+        "ReviewedAtUtc": "裁决时间（UTC）"
+      }
+    },
+    "fn_mall_reading": {
+      "comment": "数字读物使用与未读撤销凭证",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "OrderId": "原兑换订单标识",
+        "UserId": "兑换人账号",
+        "Decision": "首次打开或未读撤销的互斥结论",
+        "CreatedAtUtc": "阅读或撤销时间（UTC）"
+      }
+    },
+    "fn_mall_redemption": {
+      "comment": "单件数字订单及阅读权益交付凭证",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "订单原积分计划标识",
+        "UserId": "兑换人账号",
+        "RequestId": "客户端建单幂等键",
+        "SkuId": "数字读物规格标识",
+        "SlotId": "限购占位，拒绝后改用原订单标识",
+        "Version": "下单时的报价版本",
+        "AdmissionVersion": "产品准入版本",
+        "Price": "下单确认积分",
+        "Status": "订单及阅读权限状态",
+        "EvidenceId": "本地阅读权益唯一交付凭证",
+        "CreatedAtUtc": "预占时间（UTC）"
+      }
+    },
+    "fn_points_account": {
+      "comment": "个人积分钱包与对账状态",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分所属计划标识",
+        "UserId": "个人钱包所属账号",
+        "Available": "账面可用积分，消费前另扣未扫描到期额",
+        "Pending": "待复核积分",
+        "Frozen": "未结订单冻结积分",
+        "SequenceNo": "钱包内连续流水序号",
+        "IsBlocked": "账实差异冻结标志",
+        "Version": "乐观并发版本"
+      }
+    },
+    "fn_points_grant_request": {
+      "comment": "积分发放与更正的不可变申请及复核结论",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分所属计划标识",
+        "UserId": "个人钱包所属账号",
+        "RequestId": "业务操作幂等键",
+        "OperationKind": "发放或更正操作类型",
+        "OriginalId": "纠正时关联原奖励",
+        "Amount": "申请积分值",
+        "Reason": "业务凭证说明",
+        "ActivityDate": "日常任务原件的活动日",
+        "CampaignId": "每日任务所属活动版本标识",
+        "CampaignLimit": "受理时的活动积分上限",
+        "CreatedById": "经办人账号",
+        "ApprovedById": "独立复核人账号",
+        "Status": "当前处理状态",
+        "AdmissionVersion": "受理时的产品授权版本",
+        "CreatedAtUtc": "受理时间（UTC）",
+        "DecisionAtUtc": "审核时间（UTC）"
+      }
+    },
+    "fn_points_batch": {
+      "comment": "逐笔奖励到期与冲正分摊",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分所属计划标识",
+        "UserId": "个人钱包所属账号",
+        "GrantId": "关联奖励申请",
+        "Remaining": "批次未过期且未撤销的账面余量",
+        "ExpiresAtUtc": "批次不可再使用的起始时间（UTC）"
+      }
+    },
+    "fn_points_ledger": {
+      "comment": "按钱包序号重放的追加式积分流水",
+      "columns": {
+        "Id": "应用生成的逻辑主键",
+        "TenantId": "运营租户标识",
+        "ProductCode": "可信产品稳定编码",
+        "ProgramId": "积分所属计划标识",
+        "UserId": "个人钱包所属账号",
+        "AccountId": "关联原钱包",
+        "SequenceNo": "钱包内连续流水序号",
+        "ActionId": "对应业务操作标识",
+        "ActorId": "经办或复核人，系统到期为空",
+        "EntryKind": "账本记账原因",
+        "AvailableDelta": "可用积分变动量",
+        "PendingDelta": "待生效积分变动量",
+        "FrozenDelta": "冻结积分变动量",
+        "ExpiredAmount": "本次处置计入过期的积分",
+        "CreatedAtUtc": "受理时间（UTC）"
       }
     }
   }

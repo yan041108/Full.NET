@@ -1,0 +1,10 @@
+{
+  "tag": "GrowthIncentives",
+  "operations": [
+    { "method": "GET", "path": "/api/v1/growth/me/progress", "operationId": "growthGetMyProgress", "permissions": ["growth.progress.read_self"], "response": "GrowthProgress" },
+    { "method": "POST", "path": "/api/v1/growth/me/checkins/makeups", "operationId": "growthMakeUpCheckin", "permissions": ["growth.checkins.read", "growth.checkins.makeup"], "request": "CheckinInput", "response": "CheckinItem" },
+    { "method": "GET", "path": "/api/v1/growth/contributions", "operationId": "growthListContributions", "permissions": ["growth.contributions.read"], "response": "ContributionItem[]" },
+    { "method": "POST", "path": "/api/v1/growth/contributions", "operationId": "growthSubmitContribution", "permissions": ["growth.contributions.create"], "request": "ContributionInput", "response": "ContributionItem" },
+    { "method": "POST", "path": "/api/v1/growth/contributions/{id}/decisions", "operationId": "growthDecideContribution", "permissions": ["growth.contributions.review"], "request": "ContributionDecision", "response": "ContributionItem" }
+  ]
+}

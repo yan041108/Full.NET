@@ -1,0 +1,45 @@
+{
+  "id": "growth-rewards-v1",
+  "version": 1,
+  "description": "按原计划核查奖励和处置历史。清算与归档计划只读。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/rewards",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthListRewards",
+          "permission": "growth.rewards.read",
+          "successStatus": 200,
+          "responseSchema": "RewardPage"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/rewards/{id}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthInspectReward",
+          "permission": "growth.rewards.read",
+          "successStatus": 200,
+          "responseSchema": "RewardInspection",
+          "history": { "cursor": "beforeAttempt", "next": "nextBefore", "pageSize": 20, "order": "AttemptNo DESC" }
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/rewards/{id}/recoveries",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "growthRecoverReward",
+          "permission": "growth.rewards.recover",
+          "successStatus": 200,
+          "requestSchema": "RecoveryCommand",
+          "responseSchema": "RecoveryResult"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "growth-referral-channels-v1",
+  "version": 1,
+  "description": "按最近 7 或 30 个 UTC 日查询推广渠道的来源、唯一归属和预算申请。响应仅包含聚合。",
+  "paths": [
+    {
+      "path": "/api/v1/growth/me/referral-channels",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetMyReferralChannels",
+          "permission": "growth.referral_links.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralChannelSummary"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/growth/referral-channels",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "growthGetProductReferralChannels",
+          "permission": "growth.referral_channels.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralChannelSummary"
+        }
+      ]
+    }
+  ]
+}

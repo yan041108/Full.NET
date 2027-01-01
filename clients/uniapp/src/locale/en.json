@@ -1,5 +1,6 @@
 {
   "app.name": "Full.NET",
+  "points.title": "My points",
   "identity.login.title": "Sign in",
   "workflow.todos.title": "My tasks",
   "workflow.todo.title": "Task details",

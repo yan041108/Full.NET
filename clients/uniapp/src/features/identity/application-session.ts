@@ -1,3 +1,4 @@
+import { createLoginEntryReporter } from '../growth/login-entry';
 import type { ConfigurableHttpClient } from '../../api/http';
 import type { IdentitySessionController } from './identity-session-types';
 
@@ -45,6 +46,8 @@ export const identitySession: IdentitySessionController =
   mpWeixinIdentitySession
   // #endif
   ;
+
+export const loginEntryReporter = createLoginEntryReporter(identitySession, httpClient);
 
 export async function restoreIdentitySession(): Promise<boolean> {
   // #ifdef H5

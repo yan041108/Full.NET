@@ -1,0 +1,27 @@
+{
+  "id": "points-referral-appeal-funds-v1",
+  "version": 1,
+  "description": "查询或提高原活动独立补差专户额度，返回到账金额与待补足数量。",
+  "paths": [
+    {
+      "path": "/api/v1/points/programs/{programId}/referral-appeal-funds/{campaignId}",
+      "operations": [
+        {
+          "method": "GET",
+          "operationId": "pointsGetReferralAppealFund",
+          "permission": "points.referral_appeal_funds.read",
+          "successStatus": 200,
+          "responseSchema": "ReferralAppealFundDetail"
+        },
+        {
+          "method": "PUT",
+          "operationId": "pointsIncreaseReferralAppealFund",
+          "permission": "points.referral_appeal_funds.increase",
+          "successStatus": 200,
+          "requestSchema": "ReferralAppealFundInput",
+          "responseSchema": "ReferralAppealFundDetail"
+        }
+      ]
+    }
+  ]
+}

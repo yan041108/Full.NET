@@ -316,6 +316,10 @@ const messageKeys = new Map<string, Pick<LocalNavigationDefinition, 'titleKey' |
     titleKey: 'navigation.codeGenerationPreviews.title',
     captionKey: 'navigation.codeGenerationPreviews.caption'
   }],
+  ['points-programs', {
+    titleKey: 'navigation.points.title',
+    captionKey: 'navigation.points.caption'
+  }],
   ['serial-number-rules', {
     titleKey: 'navigation.serialNumberRules.title',
     captionKey: 'navigation.serialNumberRules.caption'

@@ -129,9 +129,10 @@ public sealed class TenancyModule : IFullNetModule
             IHostDashboardTenantMetricsReader,
             HostDashboard.HostDashboardTenantMetricsReader>());
         services.ConfigureHttpJsonOptions(options =>
-            options.SerializerOptions.TypeInfoResolverChain.Insert(
-                0,
-                TenancyJsonSerializerContext.Default));
+        {
+            options.SerializerOptions.TypeInfoResolverChain.Insert(0, TenancyJsonSerializerContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(0, Features.ProductReferralFeedJson.Default);
+        });
 #if FULLNET_AOT_COMPILE
         new Persistence.TenancyDapperAotMaterializerContributor()
             .RegisterMaterializers(new DapperAotMaterializerRegistrar());
@@ -196,6 +197,7 @@ public sealed class TenancyModule : IFullNetModule
     {
         var group = endpoints.MapGroup("/api/v1/tenancy").WithTags("Tenancy");
         Features.GetCurrentTenant.Endpoint.Map(group);
+        Features.ProductReferralFeedEndpoint.Map(endpoints);
         Features.GetAvailableTenants.Endpoint.Map(group);
         Features.ChangeTenantContext.Endpoint.Map(group);
         Features.TenantBranding.Endpoint.Map(group);
@@ -220,6 +222,14 @@ public sealed class TenancyModule : IFullNetModule
 
     private static void AddBackgroundServicesCore(IServiceCollection services, IConfiguration configuration, bool workerHost)
     {
+        services.TryAddScoped<IProductAdmission, Features.ProductAdmissionDirectory>();
+        services.TryAddScoped<IProductRegionDirectory, Features.ProductRegionDirectory>();
+        services.TryAddScoped<IProductLearningSource, Features.ProductLearningSource>();
+        services.TryAddScoped<IProductActivationSource, Features.ProductActivationSource>();
+        services.TryAddScoped<IProductRegistrationSource, Features.ProductRegistrationSource>();
+        services.TryAddScoped<IProductReferralMilestoneSource, Features.ProductReferralMilestoneSource>();
+        services.TryAddScoped<Features.ProductReferralFeed>();
+        services.TryAddScoped<IProductReferralFeed>(provider => provider.GetRequiredService<Features.ProductReferralFeed>());
 #if FULLNET_AOT_COMPILE
         new Persistence.TenancyDapperAotMaterializerContributor()
             .RegisterMaterializers(

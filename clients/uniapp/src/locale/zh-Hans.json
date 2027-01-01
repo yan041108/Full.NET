@@ -1,5 +1,6 @@
 {
   "app.name": "Full.NET",
+  "points.title": "我的积分",
   "identity.login.title": "登录",
   "workflow.todos.title": "我的待办",
   "workflow.todo.title": "待办详情",

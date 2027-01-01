@@ -1,0 +1,21 @@
+{
+  "id": "tenancy-product-referral-feed-v1",
+  "version": 1,
+  "description": "经现有签名认证和产品生产者绑定验真，提交连续推广事实批次并取得平台接收水位。空批次可推进水位。",
+  "paths": [
+    {
+      "path": "/api/v1/tenancy/products/{productCode}/referral-fact-batches",
+      "operations": [
+        {
+          "method": "POST",
+          "operationId": "tenancyAppendProductReferralFactBatch",
+          "permission": "tenancy.product_referral_feeds.append",
+          "authentication": "Signature",
+          "successStatus": 200,
+          "requestSchema": "ProductReferralBatch",
+          "responseSchema": "ProductReferralAccepted"
+        }
+      ]
+    }
+  ]
+}
