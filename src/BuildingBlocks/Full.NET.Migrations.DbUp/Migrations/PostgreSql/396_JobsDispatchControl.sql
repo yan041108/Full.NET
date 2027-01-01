@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS fn_jobs_control (
     Version int NOT NULL,
     UpdatedByUserId uuid NULL,
     UpdatedAtUtc timestamptz(6) NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_jobs_control PRIMARY KEY (Id),
     UNIQUE (ControlKey)
 );
 COMMENT ON TABLE fn_jobs_control IS 'Host 调度控制';
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS fn_jobs_trigger_receipt (
     RequestId uuid NOT NULL,
     JobSequence varchar(380) NOT NULL,
     CreatedAtUtc timestamptz(6) NOT NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_jobs_trigger_receipt PRIMARY KEY (Id),
     UNIQUE (ActorId, RequestId)
 );
 COMMENT ON TABLE fn_jobs_trigger_receipt IS 'Host 手动派发请求回执';

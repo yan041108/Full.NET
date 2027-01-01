@@ -93,6 +93,7 @@ export async function validateRepositorySqlNaming(repositoryRoot = defaultReposi
 function inspectSql(sql, file, profile, debt, violations) {
   const lines = sql.split(/\r?\n/);
   const recoveryProcedureLines = collectRecoveryProcedureLines(lines);
+  const lockingProcedureLines = collectLockingProcedureLines(lines, file);
   const postgresRepairIndexDrops = collectPostgreSqlRepairIndexDrops(lines, file);
   const cteNames = collectCteNames(lines);
   const tables = collectTableReferences(lines, cteNames, file);
@@ -128,9 +129,10 @@ function inspectSql(sql, file, profile, debt, violations) {
     }
     const containsUnsupportedDdl = /\bCREATE\s+(?:OR\s+ALTER\s+)?(?:VIEW|PROCEDURE|FUNCTION|TRIGGER|SCHEMA|DATABASE)\b|\bDROP\s+(?:TABLE|VIEW|COLUMN|INDEX|CONSTRAINT|PROCEDURE|FUNCTION|TRIGGER|SCHEMA|DATABASE)\b|\bRENAME\s+(?:TABLE|COLUMN)\b|\bALTER\s+TABLE\b.*\bRENAME\b/i
       .test(text);
-    const supportedDropConstraint = /^\s*ALTER\s+TABLE\s+(?:[A-Za-z][A-Za-z0-9_]*\.)?[A-Za-z][A-Za-z0-9_]*\s+DROP\s+CONSTRAINT\s+[A-Za-z][A-Za-z0-9_]*\s*;?\s*$/i.test(text);
+    const supportedDropConstraint = /^\s*ALTER\s+TABLE\s+(?:[A-Za-z][A-Za-z0-9_]*\.)?[A-Za-z][A-Za-z0-9_]*\s+DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?[A-Za-z][A-Za-z0-9_]*\s*;?\s*$/i.test(text);
     if (!containsDynamicSql && containsUnsupportedDdl && !supportedDropConstraint && !staticIndexDrop(text)
-      && !staticTableRename(text) && !recoveryProcedureLines.has(index) && !postgresRepairIndexDrops.has(index)) {
+      && !staticTableRename(text) && !staticImmutableTrigger(text, file) && !lockingProcedureLines.has(index)
+      && !recoveryProcedureLines.has(index) && !postgresRepairIndexDrops.has(index)) {
       violations.push(violation(
         'FNSQL003',
         'unsupported_sql',
@@ -141,6 +143,35 @@ function inspectSql(sql, file, profile, debt, violations) {
       ));
     }
   });
+}
+
+function isMySqlCompatibleFile(file) {
+  return /(?:^|\/)(?:Migrations\/(?:MySql|OceanBase|TiDb)\/|Baselines\/(?:MySql|OceanBase|TiDb)\.sql$)/i.test(file);
+}
+
+// 只接受固定表上的不可变触发器，目标表仍参与普通命名校验。
+function staticImmutableTrigger(text, file) {
+  if (!isMySqlCompatibleFile(file)) return null;
+  return /^\s*CREATE\s+TRIGGER\s+TR_fn_[a-z0-9_]+_Immutable\s+BEFORE\s+UPDATE\s+ON\s+([A-Za-z][A-Za-z0-9_]*)\s+FOR\s+EACH\s+ROW\s+SIGNAL\s+SQLSTATE\s+'45000'\s+SET\s+MESSAGE_TEXT\s*=\s*'(?:[^']|'')*'\s*;\s*$/i.exec(text);
+}
+
+// 有参 Worker 取锁过程只能包含一条静态 SELECT FOR UPDATE，过程体仍接受逐行命名检查。
+function collectLockingProcedureLines(lines, file) {
+  const supported = new Set();
+  if (!isMySqlCompatibleFile(file)) return supported;
+  const text = lines.map(stripComment);
+  const parameter = 'IN\\s+p_[A-Za-z][A-Za-z0-9_]*\\s+(?:INT|(?:BINARY|VARCHAR)\\([1-9]\\d*\\))';
+  const declaration = new RegExp(`^\\s*CREATE\\s+PROCEDURE\\s+fn_[a-z][a-z0-9_]*\\(\\s*${parameter}(?:\\s*,\\s*${parameter})*\\s*\\)\\s*$`, 'i');
+  text.forEach((line, start) => {
+    if (!declaration.test(line) || !/^\s*SQL\s+SECURITY\s+DEFINER\s*$/i.test(text[start + 1] ?? '')
+      || !/^\s*SELECT\b/i.test(text[start + 2] ?? '')) return;
+    const end = text.findIndex((candidate, index) => index > start + 1 && candidate.includes(';'));
+    if (end < 0 || !/\bFOR\s+UPDATE\s*;\s*$/i.test(text[end])) return;
+    const query = text.slice(start + 2, end + 1).join(' ');
+    if (!/\bFROM\s+fn_[a-z][a-z0-9_]*\b/i.test(query) || /\b(?:CALL|CREATE|DROP|ALTER|INSERT|DELETE|INTO)\b/i.test(query)) return;
+    supported.add(start);
+  });
+  return supported;
 }
 
 /** 只识别无参、创建后调用并清理的静态恢复过程；过程体继续逐行接受全部 SQL 规则。 */
@@ -181,7 +212,7 @@ function collectPostgreSqlRepairIndexDrops(lines, file) {
 
 function collectTableReferences(lines, cteNames, file) {
   const references = [];
-  const oracleMigration = file.includes('/Migrations/Oracle/');
+  const supportsDual = file.includes('/Migrations/Oracle/') || isMySqlCompatibleFile(file);
   const ignoredTableValuedFunctions = new Set(['openjson', 'json_table']);
   const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|INSERT\s+INTO|FROM|JOIN)\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/gi;
   const updatePattern = /(?:^|;)\s*UPDATE\s+(?:([A-Za-z][A-Za-z0-9_]*)\.)?([A-Za-z][A-Za-z0-9_]*)/gi;
@@ -189,12 +220,14 @@ function collectTableReferences(lines, cteNames, file) {
     const text = stripComment(line);
     const renamed = staticTableRename(text);
     if (renamed) for (const name of renamed.slice(1)) references.push({ name, line: index + 1 });
+    const trigger = staticImmutableTrigger(text, file);
+    if (trigger) references.push({ name: trigger[1], line: index + 1 });
     const droppedIndex = staticIndexDrop(text);
     if (droppedIndex && !/^\s*ALTER\s+TABLE\b/iu.test(text)) references.push({ name: droppedIndex.table, line: index + 1 });
     for (const match of text.matchAll(pattern)) {
       if (isSystemSchema(match[1]) || cteNames.has(match[2].toLowerCase())) continue;
-      // Oracle 的 DUAL 是系统查询源，应用 DDL 和写操作仍须检查目标表名称。
-      if (oracleMigration && !match[1] && match[2].toLowerCase() === 'dual'
+      // DUAL 只在支持它的提供程序中作为系统查询源，写操作仍须检查目标表名称。
+      if (supportsDual && !match[1] && match[2].toLowerCase() === 'dual'
         && /^(?:FROM|JOIN)\s/iu.test(match[0])) continue;
       if (ignoredTableValuedFunctions.has(match[2].toLowerCase())) continue;
       references.push({ name: match[2], line: index + 1 });

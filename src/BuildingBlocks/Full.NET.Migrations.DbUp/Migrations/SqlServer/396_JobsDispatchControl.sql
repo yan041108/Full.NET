@@ -8,7 +8,7 @@ CREATE TABLE fn_jobs_control (
     Version int NOT NULL,
     UpdatedByUserId uniqueidentifier NULL,
     UpdatedAtUtc datetimeoffset(6) NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_jobs_control PRIMARY KEY CLUSTERED (Id),
     UNIQUE (ControlKey)
 );
 END;
@@ -36,7 +36,7 @@ CREATE TABLE fn_jobs_trigger_receipt (
     RequestId uniqueidentifier NOT NULL,
     JobSequence varchar(380) NOT NULL,
     CreatedAtUtc datetimeoffset(6) NOT NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_jobs_trigger_receipt PRIMARY KEY CLUSTERED (Id),
     UNIQUE (ActorId, RequestId)
 );
 END;

@@ -13,7 +13,7 @@ CREATE TABLE fn_tenancy_package_receipt (
     Version int NOT NULL,
     AssignedTenantCount bigint NOT NULL,
     CreatedAtUtc datetimeoffset(6) NOT NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_tenancy_package_receipt PRIMARY KEY CLUSTERED (Id),
     UNIQUE (ActorId, RequestId)
 );
 END;

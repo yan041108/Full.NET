@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS fn_tenancy_package_receipt (
     Version integer NOT NULL,
     AssignedTenantCount bigint NOT NULL,
     CreatedAtUtc timestamptz(6) NOT NULL,
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_tenancy_package_receipt PRIMARY KEY (Id),
     UNIQUE (ActorId, RequestId)
 );
 COMMENT ON TABLE fn_tenancy_package_receipt IS 'Host 租户套餐写入回执';

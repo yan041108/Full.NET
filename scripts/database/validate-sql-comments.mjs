@@ -41,7 +41,7 @@ function normalizePath(relativePath) {
 }
 
 function inspectSql(sql, file, provider, catalog, violations) {
-  for (const match of sql.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:dbo\.)?([a-z0-9_]+)\s*\(([\s\S]*?)\n\s*\)\s*(?:COMMENT\s*=\s*'[^']*'\s*)?(?:ENGINE|;)/gi)) {
+  for (const match of sql.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:dbo\.)?`?([a-z0-9_]+)`?\s*\(([\s\S]*?)\n\s*\)([^;\r\n]*);/gi)) {
     const tableName = match[1];
     const body = match[2];
     const tableCatalog = catalog.tables[tableName];
@@ -58,8 +58,8 @@ function inspectSql(sql, file, provider, catalog, violations) {
       continue;
     }
     if (provider === 'mysql') {
-      const tableSection = sql.slice(match.index, match.index + match[0].length);
-      if (!/\bCOMMENT\s*=\s*'/i.test(tableSection)) {
+      const tableOptions = match[3];
+      if (!/\bCOMMENT\s*=\s*'/i.test(tableOptions)) {
         violations.push(violation(
           'FNDBC002',
           'table',

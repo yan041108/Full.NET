@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
+import { loadNamingProfile } from '../../scripts/naming/load-naming-profile.mjs';
 import {
   validateMigrationPairs,
   validateRepositorySqlNaming,
@@ -123,6 +124,28 @@ test('MySQL 表选项结束建表块且不把存储过程变量识别为列', as
 
   assert.equal(violations.some(item => item.ruleId === 'FNDB002'), false);
   assert.equal(violations.some(item => item.ruleId === 'FNSQL003'), true);
+});
+
+test('OceanBase 取锁过程和不可变触发器仍检查查询与目标表', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'fullnet-naming-oceanbase-'));
+  const file = path.join(root, 'Migrations', 'OceanBase', 'ddl.sql');
+  const options = { repositoryRoot: root, profile: await loadNamingProfile(repositoryRoot), debt: { schemaVersion: 1, items: [] } };
+  const sql = `CREATE PROCEDURE fn_jobs_lock_control(IN p_Id BINARY(16))
+SQL SECURITY DEFINER
+SELECT Id FROM fn_jobs_control WHERE Id = p_Id FOR UPDATE;
+CREATE TRIGGER TR_fn_jobs_control_Immutable BEFORE UPDATE ON fn_jobs_control FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Locked.';
+`;
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, sql);
+    assert.deepEqual(await validateSqlNaming([file], options), []);
+    await writeFile(file, sql.replace('SELECT Id', 'SELECT *').replace('ON fn_jobs_control', 'ON BadTarget'));
+    const violations = await validateSqlNaming([file], options);
+    assert.ok(violations.some(item => item.ruleId === 'FNSQL001'));
+    assert.ok(violations.some(item => item.ruleId === 'FNDB001' && item.actual === 'BadTarget'));
+    await writeFile(file, sql.replace('FOR UPDATE;', ';'));
+    assert.ok((await validateSqlNaming([file], options)).some(item => item.ruleId === 'FNSQL003'));
+  } finally { await rm(root, { recursive: true }); }
 });
 
 test('SQL Server 和 MySQL 迁移必须按文件名成对出现', async () => {

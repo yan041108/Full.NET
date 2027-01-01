@@ -3109,7 +3109,10 @@
         "TenantId": "租户标识；NULL 表示 Host 级",
         "UpdatedAtUtc": "更新时间(UTC)",
         "UpdatedByUserId": "更新人用户标识",
-        "Version": "乐观并发版本号"
+        "Version": "乐观并发版本号",
+        "ExecutionTimeoutSeconds": "每次执行超时秒数（1–86400），空值不加任务级时限",
+        "RetryCount": "失败后最多重试次数（0–9），空值沿用 Worker 策略",
+        "RetryDelaySeconds": "首次重试基础间隔秒数（1–86400），空值沿用 Worker 策略"
       }
     },
     "fn_jobs_execution": {
@@ -3130,7 +3133,11 @@
         "StartedAtUtc": "开始时间(UTC)",
         "Status": "状态",
         "TenantId": "租户标识；NULL 表示 Host 级",
-        "TriggerKind": "触发类型"
+        "TriggerKind": "触发类型",
+        "AttemptLogJson": "已落账的尝试时间、结果和脱敏错误码",
+        "ChainJson": "单次串行任务链的步骤、执行标识和定义版本快照，独立执行为空",
+        "RestartExecutionId": "从该中止点手动重跑的新执行标识",
+        "RunOptionsJson": "派发时冻结的首步参数和重试覆盖"
       }
     },
     "fn_jobs_schedule": {
@@ -3157,7 +3164,14 @@
         "TriggerKind": "触发类型",
         "UpdatedAtUtc": "更新时间(UTC)",
         "UpdatedByUserId": "更新人用户标识",
-        "Version": "乐观并发版本号"
+        "Version": "乐观并发版本号",
+        "Description": "调度计划说明，最多 500 个字符",
+        "FailureLimit": "连续失败暂停阈值，空值不限制",
+        "FailureStreak": "按整轮终态累计的连续失败次数",
+        "SchedulePolicyJson": "计划执行策略，空值继承任务定义",
+        "StartupGeneration": "已消费的集群启动代次，空值不参与启动调度",
+        "SuccessorIdsJson": "定时串行任务链的后继定义标识数组，按执行顺序保存，独立计划为空",
+        "TotalFailureLimit": "累计失败暂停阈值，空值不限制"
       }
     },
     "fn_jobs_worker_instance": {
@@ -6811,6 +6825,27 @@
         "CompletedVersion": "完成提交后的订阅修订",
         "CompletedByUserId": "实际完成操作者",
         "CompletedBySessionId": "完成提交时交互会话"
+      }
+    },
+    "fn_jobs_control": {
+      "comment": "Host 调度控制",
+      "columns": {
+        "ControlKey": "单例控制键",
+        "DispatchMode": "运行、暂停派发或紧急停调",
+        "Id": "逻辑主键",
+        "UpdatedAtUtc": "最近变更时间（UTC）",
+        "UpdatedByUserId": "最近操作人",
+        "Version": "并发版本"
+      }
+    },
+    "fn_jobs_trigger_receipt": {
+      "comment": "Host 手动派发请求回执",
+      "columns": {
+        "ActorId": "发起用户",
+        "CreatedAtUtc": "创建时间（UTC）",
+        "Id": "首步执行标识",
+        "JobSequence": "按顺序存放的定义标识",
+        "RequestId": "客户端请求标识"
       }
     }
   }

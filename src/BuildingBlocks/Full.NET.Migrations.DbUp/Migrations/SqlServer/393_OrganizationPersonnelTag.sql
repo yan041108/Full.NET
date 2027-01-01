@@ -6,7 +6,7 @@ BEGIN
         TenantId uniqueidentifier NOT NULL,
         AssignmentId uniqueidentifier NOT NULL,
         TagName nvarchar(32) COLLATE Latin1_General_100_BIN2 NOT NULL,
-        CONSTRAINT PK_fn_organization_position_tag PRIMARY KEY (Id),
+        CONSTRAINT PK_fn_organization_position_tag PRIMARY KEY CLUSTERED (Id),
         CONSTRAINT UX_fn_organization_position_tag_TenantId_TagName_AssignmentId UNIQUE (TenantId, TagName, AssignmentId)
     );
     CREATE INDEX IX_fn_organization_position_tag_TenantId_AssignmentId ON dbo.fn_organization_position_tag (TenantId, AssignmentId);

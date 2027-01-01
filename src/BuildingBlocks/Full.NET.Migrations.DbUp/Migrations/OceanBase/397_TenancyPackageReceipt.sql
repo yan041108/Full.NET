@@ -11,6 +11,6 @@ CREATE TABLE `fn_tenancy_package_receipt` (
     Version int NOT NULL COMMENT '提交后的套餐版本',
     AssignedTenantCount bigint NOT NULL COMMENT '提交时已分配租户数',
     CreatedAtUtc datetime(6) NOT NULL COMMENT '回执创建时间（UTC）',
-    PRIMARY KEY (Id),
+    CONSTRAINT PK_fn_tenancy_package_receipt PRIMARY KEY (Id),
     UNIQUE (ActorId, RequestId)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Host 租户套餐写入回执';
