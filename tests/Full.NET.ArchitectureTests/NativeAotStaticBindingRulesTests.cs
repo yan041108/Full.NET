@@ -1637,7 +1637,8 @@ public sealed class NativeAotStaticBindingRulesTests
         const string definitionProjection =
             "Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled, "
             + "AllowConcurrentExecutions, CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version, "
-            + "RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds";
+            + "RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions";
+        StringAssert.Contains(contributorSource, "MaxConcurrentExecutions = reader.IsDBNull(18) ? null : reader.GetInt32(18)");
         foreach (var statement in new[]
                  {
                      "ListDefinitionsSqlServer",
@@ -1694,7 +1695,9 @@ public sealed class NativeAotStaticBindingRulesTests
             + "s.CreatedAtUtc, s.CreatedByUserId, s.UpdatedAtUtc, s.UpdatedByUserId, "
             + "s.Version, ";
         const string schedulePolicy = "s.SuccessorIdsJson, s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration";
-        const string scheduleProjection = scheduleCore + "d.AllowConcurrentExecutions, " + schedulePolicy;
+        const string scheduleProjection = scheduleCore + "d.AllowConcurrentExecutions, " + schedulePolicy
+            + ", d.MaxConcurrentExecutions";
+        StringAssert.Contains(contributorSource, "record.MaxConcurrentExecutions = reader.IsDBNull(27) ? null : reader.GetInt32(27)");
         const string detailProjection = scheduleCore
             + "d.JobKey AS JobDefinitionJobKey, d.DisplayName AS JobDefinitionDisplayName, "
             + schedulePolicy + ", s.Description";
@@ -1711,8 +1714,16 @@ public sealed class NativeAotStaticBindingRulesTests
             ExtractSelectProjection(jobSql, "FindScheduleById"),
             "按 Id 查找计划必须与到期领取共用 JobScheduleRecord 序数，含 AllowConcurrentExecutions。");
         Assert.AreEqual(
+            "TOP (@BatchSize) " + scheduleProjection,
+            ExtractSelectProjection(jobSql, "SelectDueSchedulesSqlServer"),
+            "SQL Server 到期计划投影必须与 FindScheduleById 一致。");
+        var dueScheduleMySql = ExtractRawStringConst(jobSql, "DueScheduleQueryMySql");
+        var dueScheduleColumns = Regex.Match(dueScheduleMySql, @"SELECT\s+(.*?)\s+FROM\s+", RegexOptions.Singleline);
+        Assert.IsTrue(dueScheduleColumns.Success);
+        StringAssert.Contains(jobSql, "DueScheduleQueryMySql + \"\\nORDER BY s.NextExecutionAtUtc, s.Id LIMIT @BatchSize FOR UPDATE SKIP LOCKED\"");
+        Assert.AreEqual(
             scheduleProjection,
-            ExtractSelectProjection(jobSql, "SelectDueSchedulesMySql"),
+            Regex.Replace(dueScheduleColumns.Groups[1].Value, @"\s+", " "),
             "MySQL 到期计划投影必须与 FindScheduleById 一致。");
         Assert.AreEqual(
             "InstanceId, HostProfile, StartedAtUtc, LastHeartbeatAtUtc, WorkerVersion",
