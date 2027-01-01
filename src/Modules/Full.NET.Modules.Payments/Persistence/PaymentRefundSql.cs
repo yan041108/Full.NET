@@ -47,6 +47,40 @@ internal static class PaymentRefundSql
         """,
         SqlDataScope.HostOnly);
 
+    public static readonly SqlStatement FindByRequest = new("payments.find_refund_by_request", $"""
+        SELECT {SelectColumns} FROM fn_payment_refund AS refunds
+        WHERE refunds.OutRefundNo = @OutRefundNo
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement SuccessfulTotal = new("payments.successful_refund_total", """
+        SELECT COALESCE(SUM(AmountMinor), 0) FROM fn_payment_refund
+        WHERE OrderId = @OrderId AND RefundStateKey = 'succeeded'
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FirstSucceeded = new("payments.first_successful_refund", $"""
+        SELECT {SelectColumns} FROM fn_payment_refund refunds
+        WHERE refunds.Id = (
+            SELECT ranked.Id FROM (
+                SELECT Id, ROW_NUMBER() OVER (ORDER BY CompletedAtUtc, CreatedAtUtc, Id) AS SuccessNo
+                FROM fn_payment_refund
+                WHERE OrderId = @OrderId AND TenantId = @TenantId AND MerchantConfigId = @MerchantConfigId
+                  AND Currency = @Currency AND RefundStateKey = 'succeeded' AND CompletedAtUtc IS NOT NULL
+            ) ranked WHERE ranked.SuccessNo = 1
+        )
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement Totals = new("payments.refund_totals", """
+        SELECT o.Id, o.AmountMinor, o.Currency, o.Version,
+            COALESCE(SUM(CASE WHEN r.RefundStateKey = 'succeeded' THEN r.AmountMinor ELSE 0 END), 0) AS SucceededMinor,
+            COALESCE(SUM(CASE WHEN r.RefundStateKey IN ('created', 'provider_unknown', 'processing')
+                OR (r.RefundStateKey = 'failed' AND r.ProviderRefundId IS NOT NULL AND r.ProviderRefundId <> '')
+                THEN r.AmountMinor ELSE 0 END), 0) AS InFlightMinor
+        FROM fn_payment_order o
+        LEFT JOIN fn_payment_refund r ON r.OrderId = o.Id
+        WHERE o.Id = @OrderId
+        GROUP BY o.Id, o.AmountMinor, o.Currency, o.Version
+        """, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement UpdateProviderResult = new(
         "payments.update_refund_provider_result",
         """
@@ -67,7 +101,7 @@ internal static class PaymentRefundSql
         "payments.claim_refund_invocation",
         """
         UPDATE fn_payment_refund
-        SET UpdatedAtUtc = @UpdatedAtUtc,
+        SET RefundStateKey = 'created', UpdatedAtUtc = @UpdatedAtUtc,
             Version = Version + 1
         WHERE Id = @RefundId
           AND Version = @Version

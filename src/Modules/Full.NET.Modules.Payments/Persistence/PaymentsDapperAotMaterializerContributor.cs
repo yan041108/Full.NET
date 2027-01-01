@@ -41,6 +41,12 @@ internal sealed class PaymentsDapperAotMaterializerContributor : IDapperAotMater
             IsEnabled=AotDataReaderExtensions.ReadBoolean(r,12), CreatedAtUtc=AotDataReaderExtensions.ReadDateTimeOffset(r,13),
             UpdatedAtUtc=AotDataReaderExtensions.ReadNullableDateTimeOffset(r,14), Version=AotDataReaderExtensions.ReadInt32(r,15)
         });
+        registrar.Register<PaymentRefundTotalsRecord>(r => new()
+        {
+            Id = r.GetGuid(0), AmountMinor = AotDataReaderExtensions.ReadInt64(r, 1), Currency = r.GetString(2),
+            Version = AotDataReaderExtensions.ReadInt32(r, 3), SucceededMinor = AotDataReaderExtensions.ReadInt64(r, 4),
+            InFlightMinor = AotDataReaderExtensions.ReadInt64(r, 5)
+        });
         registrar.Register<PaymentRefundRecord>(r => new()
         {
             Id=r.GetGuid(0), TenantId=r.GetGuid(1), OrderId=r.GetGuid(2), MerchantConfigId=r.GetGuid(3), OutTradeNo=r.GetString(4),

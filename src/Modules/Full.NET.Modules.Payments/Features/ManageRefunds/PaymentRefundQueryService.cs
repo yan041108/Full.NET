@@ -12,6 +12,16 @@ internal sealed class PaymentRefundQueryService(
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>按标识读取退款详情。</summary>
+    internal async Task<Result<PaymentRefundTotals>> GetTotalsAsync(Guid orderId, CancellationToken token)
+    {
+        var totals = await queryExecutor.QuerySingleOrDefaultAsync<PaymentRefundTotalsRecord>(PaymentRefundSql.Totals,
+            PaymentSqlParameters.Create(("OrderId", orderId)), token).ConfigureAwait(false);
+        return totals is null
+            ? Result<PaymentRefundTotals>.Failure(new(PaymentErrorCodes.OrderNotFound, "The payment order was not found.", ErrorType.NotFound))
+            : Result<PaymentRefundTotals>.Success(new(totals.Id, totals.AmountMinor, totals.Currency, totals.Version,
+                totals.SucceededMinor, totals.InFlightMinor));
+    }
+
     /// <param name="refundId">退款标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>详情或稳定业务错误。</returns>

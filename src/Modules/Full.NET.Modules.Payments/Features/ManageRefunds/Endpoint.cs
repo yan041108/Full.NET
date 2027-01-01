@@ -45,6 +45,13 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(PaymentRefundPermissions.Read));
 
+        group.MapGet("/orders/{orderId:guid}/totals", async (Guid orderId, PaymentRefundQueryService queries,
+            IApiResultMapper mapper, HttpContext http, CancellationToken token) =>
+            mapper.Map(await queries.GetTotalsAsync(orderId, token).ConfigureAwait(false), http))
+            .WithName("paymentsGetRefundTotals").Produces<PaymentRefundTotals>()
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404)
+            .RequireAuthorization(FullNetPermissionPolicies.For(PaymentRefundPermissions.Read));
+
         group.MapGet("/{refundId:guid}", async (
             Guid refundId,
             PaymentRefundQueryService queries,

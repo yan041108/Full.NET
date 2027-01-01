@@ -19,6 +19,7 @@ namespace Full.NET.Modules.Payments.Serialization;
 [JsonSerializable(typeof(PagedResult<PaymentOrderListItem>))]
 [JsonSerializable(typeof(PaymentRefundListItem))]
 [JsonSerializable(typeof(PaymentRefundResponse))]
+[JsonSerializable(typeof(PaymentRefundTotals))]
 [JsonSerializable(typeof(CreatePaymentRefundRequest))]
 [JsonSerializable(typeof(PagedResult<PaymentRefundListItem>))]
 [JsonSerializable(typeof(WeChatPayNotifyAckResponse))]

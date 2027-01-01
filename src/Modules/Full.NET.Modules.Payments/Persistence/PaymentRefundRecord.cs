@@ -51,3 +51,13 @@ internal sealed class PaymentRefundRecord
     /// <summary>乐观并发版本。</summary>
     public int Version { get; init; }
 }
+
+internal sealed class PaymentRefundTotalsRecord
+{
+    public Guid Id { get; init; }
+    public long AmountMinor { get; init; }
+    public string Currency { get; init; } = string.Empty;
+    public int Version { get; init; }
+    public long SucceededMinor { get; init; }
+    public long InFlightMinor { get; init; }
+}

@@ -39,13 +39,26 @@ internal sealed class PaymentRefundManagementService(
         CreatePaymentRefundRequest request,
         CancellationToken cancellationToken = default)
     {
-        var prepared = await transaction.ExecuteResultAsync(
-                token => PersistRefundIntentAsync(orderId, request, token),
-                cancellationToken)
-            .ConfigureAwait(false);
+        if (request.RequestId == Guid.Empty || (request.RequestId.HasValue && request.AmountMinor is not > 0))
+            return Result<PaymentRefundResponse>.Failure(ValidationFailure("A keyed refund requires an explicit positive amount.").Error!);
+        var replay = await ReplayAsync(orderId, request, cancellationToken).ConfigureAwait(false);
+        if (replay is not null)
+            return replay;
+        Result<PreparedPaymentRefund> prepared;
+        try
+        {
+            prepared = await transaction.ExecuteResultAsync(token => PersistRefundIntentAsync(orderId, request, token),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (DataCommandException exception) when (exception.Kind == DataCommandFailureKind.UniqueConstraint && request.RequestId.HasValue)
+        {
+            return await ReplayAsync(orderId, request, cancellationToken).ConfigureAwait(false)
+                ?? Result<PaymentRefundResponse>.Failure(RequestConflict());
+        }
         if (!prepared.IsSuccess)
         {
-            return Result<PaymentRefundResponse>.Failure(prepared.Error!);
+            return await ReplayAsync(orderId, request, cancellationToken).ConfigureAwait(false)
+                ?? Result<PaymentRefundResponse>.Failure(prepared.Error!);
         }
 
         var intent = prepared.Value!;
@@ -111,6 +124,25 @@ internal sealed class PaymentRefundManagementService(
         return await queries.GetByIdAsync(intent.RefundId, cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task<Result<PaymentRefundResponse>?> ReplayAsync(Guid orderId, CreatePaymentRefundRequest request,
+        CancellationToken token)
+    {
+        if (request.RequestId is not Guid key)
+            return null;
+        var original = await queryExecutor.QuerySingleOrDefaultAsync<PaymentRefundRecord>(PaymentRefundSql.FindByRequest,
+            PaymentSqlParameters.Create(("OutRefundNo", key.ToString("N"))), token).ConfigureAwait(false);
+        if (original is null)
+            return null;
+        if (original.OrderId != orderId || original.AmountMinor != request.AmountMinor
+            || !string.Equals(original.Reason, request.Reason?.Trim(), StringComparison.Ordinal))
+            return Result<PaymentRefundResponse>.Failure(RequestConflict());
+        return original.RefundStateKey is PaymentRefundStateKeys.Created or PaymentRefundStateKeys.ProviderUnknown
+            ? null : Result<PaymentRefundResponse>.Success(PaymentRefundMapper.MapDetail(original));
+    }
+
+    private static Error RequestConflict() => new(PaymentErrorCodes.RefundRequestConflict,
+        "The refund request does not match the original refund intent.", ErrorType.Conflict);
+
     /// <summary>在短事务中插入退款意图并领取订单，或恢复崩溃留下的可重试意图。</summary>
     /// <param name="orderId">订单标识。</param>
     /// <param name="request">退款请求。</param>
@@ -163,7 +195,7 @@ internal sealed class PaymentRefundManagementService(
                 .ConfigureAwait(false);
         }
 
-        if (order.TradeStateKey != PaymentTradeStateKeys.Succeeded)
+        if (order.TradeStateKey is not (PaymentTradeStateKeys.Succeeded or PaymentTradeStateKeys.Refunded))
         {
             return Result<PreparedPaymentRefund>.Failure(new Error(
                 PaymentErrorCodes.OrderStateInvalid,
@@ -171,15 +203,30 @@ internal sealed class PaymentRefundManagementService(
                 ErrorType.Validation));
         }
 
-        var refundAmount = request.AmountMinor ?? order.AmountMinor;
-        if (refundAmount <= 0 || refundAmount > order.AmountMinor)
+        var successful = await queryExecutor.QuerySingleOrDefaultAsync<long>(PaymentRefundSql.SuccessfulTotal,
+            PaymentSqlParameters.Create(("OrderId", order.Id)), cancellationToken).ConfigureAwait(false);
+        if (successful < 0 || successful > order.AmountMinor || (order.TradeStateKey == PaymentTradeStateKeys.Refunded && successful == 0))
+            return Result<PreparedPaymentRefund>.Failure(RequestConflict());
+        if (successful > 0 && !request.RequestId.HasValue)
+            return ValidationFailure("A follow-up refund requires an explicit request ID and amount.");
+        var remaining = order.AmountMinor - successful;
+        var refundAmount = request.AmountMinor ?? remaining;
+        if (refundAmount <= 0 || refundAmount > remaining)
         {
-            return ValidationFailure("Refund amount must be positive and not exceed the order amount.");
+            return ValidationFailure("Refund amount must be positive and not exceed the remaining paid amount.");
         }
 
         var now = clock.UtcNow;
         var refundId = idGenerator.NewId();
-        var outRefundNo = BuildOutRefundNo(refundId, now);
+        var outRefundNo = BuildOutRefundNo(request.RequestId ?? refundId, now);
+        // 在同一个订单版本上先领取额度，再写原意图。两步在同一个短事务提交。
+        var claimed = await commandExecutor.ExecuteAsync(PaymentOrderSql.ClaimTradeState,
+            PaymentSqlParameters.Create(("OrderId", order.Id), ("TradeStateKey", PaymentTradeStateKeys.Refunding),
+                ("FailMessage", null), ("UpdatedAtUtc", now), ("Version", order.Version),
+                ("ExpectedTradeStateKey", order.TradeStateKey)), cancellationToken).ConfigureAwait(false);
+        if (claimed != 1)
+            return Result<PreparedPaymentRefund>.Failure(new(PaymentErrorCodes.RefundInProgress,
+                "Another refund request already claimed this order.", ErrorType.Conflict));
         await commandExecutor.ExecuteAsync(
                 PaymentRefundSql.Insert,
                 PaymentSqlParameters.Create(
@@ -202,25 +249,6 @@ internal sealed class PaymentRefundManagementService(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        var claimed = await commandExecutor.ExecuteAsync(
-                PaymentOrderSql.ClaimTradeState,
-                PaymentSqlParameters.Create(
-                    ("OrderId", order.Id),
-                    ("TradeStateKey", PaymentTradeStateKeys.Refunding),
-                    ("FailMessage", null),
-                    ("UpdatedAtUtc", now),
-                    ("Version", order.Version),
-                    ("ExpectedTradeStateKey", PaymentTradeStateKeys.Succeeded)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (claimed == 0)
-        {
-            return Result<PreparedPaymentRefund>.Failure(new Error(
-                PaymentErrorCodes.RefundInProgress,
-                "Another refund request already claimed this order.",
-                ErrorType.Conflict));
-        }
-
         return Result<PreparedPaymentRefund>.Success(new PreparedPaymentRefund(
             refundId,
             order.Id,
@@ -236,7 +264,7 @@ internal sealed class PaymentRefundManagementService(
             order.ProviderTransactionId,
             order.PaidAtUtc,
             order.TenantId,
-            order.IdempotencyKey));
+            order.IdempotencyKey, successful));
     }
 
     /// <summary>恢复退款中订单上尚未完成的意图；租约未过期时拒绝并发调用。</summary>
@@ -268,6 +296,7 @@ internal sealed class PaymentRefundManagementService(
 
         // 订单处于退款中不代表本次参数已获确认；在领取和渠道调用之前核对单一原意图。
         if (unsettled.Count != 1 || refund.AmountMinor != (request.AmountMinor ?? order.AmountMinor)
+            || (request.RequestId is Guid key && refund.OutRefundNo != key.ToString("N"))
             || !string.Equals(refund.Reason, request.Reason.Trim(), StringComparison.Ordinal)
             || !PaymentRefundGuard.MatchesOriginalOrder(order, refund))
         {
@@ -285,6 +314,11 @@ internal sealed class PaymentRefundManagementService(
         }
 
         var now = clock.UtcNow;
+        var successful = await queryExecutor.QuerySingleOrDefaultAsync<long>(PaymentRefundSql.SuccessfulTotal,
+            PaymentSqlParameters.Create(("OrderId", order.Id)), cancellationToken).ConfigureAwait(false);
+        if (successful < 0 || successful > order.AmountMinor || refund.AmountMinor > order.AmountMinor - successful
+            || successful > 0 && !request.RequestId.HasValue)
+            return Result<PreparedPaymentRefund>.Failure(RequestConflict());
         var claimed = await commandExecutor.ExecuteAsync(
                 PaymentRefundSql.ClaimInvocation,
                 PaymentSqlParameters.Create(
@@ -316,7 +350,7 @@ internal sealed class PaymentRefundManagementService(
             order.ProviderTransactionId,
             order.PaidAtUtc,
             order.TenantId,
-            order.IdempotencyKey));
+            order.IdempotencyKey, successful));
     }
 
     /// <summary>用独立短事务回写退款结果，并在明确失败时把订单从退款中释放回成功。</summary>
@@ -358,11 +392,9 @@ internal sealed class PaymentRefundManagementService(
                     return false;
                 }
 
-                var orderState = refundStateKey == PaymentRefundStateKeys.Succeeded
-                    ? PaymentTradeStateKeys.Refunded
-                    : keepOrderRefunding
-                        ? PaymentTradeStateKeys.Refunding
-                        : PaymentTradeStateKeys.Succeeded;
+                var orderState = refundStateKey == PaymentRefundStateKeys.Succeeded ? PaymentTradeStateKeys.Refunded
+                    : keepOrderRefunding ? PaymentTradeStateKeys.Refunding
+                    : intent.PreviouslyRefundedMinor > 0 ? PaymentTradeStateKeys.Refunded : PaymentTradeStateKeys.Succeeded;
                 var orderUpdated = await commandExecutor.ExecuteAsync(
                         PaymentOrderSql.ClaimTradeState,
                         PaymentSqlParameters.Create(
@@ -396,12 +428,8 @@ internal sealed class PaymentRefundManagementService(
             _ => PaymentRefundStateKeys.Processing,
         };
 
-    /// <summary>完整保留退款唯一标识，使同一时刻的不同退款不会共用渠道编号。</summary>
-    /// <param name="refundId">已生成且持久化关联的退款唯一标识。</param>
-    /// <param name="createdAtUtc">退款创建时间；不再参与截断编号，保留调用兼容性。</param>
-    /// <returns>固定 32 位的可重放退款编号。</returns>
-    private static string BuildOutRefundNo(Guid refundId, DateTimeOffset createdAtUtc) =>
-        refundId.ToString("N");
+    /// <summary>使用固定格式保留整个退款业务标识。日期变化不会影响同键重试。</summary>
+    private static string BuildOutRefundNo(Guid refundId, DateTimeOffset createdAtUtc) => refundId.ToString("N");
 
     /// <summary>构造退款校验失败结果。</summary>
     /// <param name="message">校验消息。</param>
@@ -435,6 +463,9 @@ internal sealed class PaymentRefundManagementService(
     /// <param name="Reason">退款原因。</param>
     /// <param name="ProviderTransactionId">渠道交易标识。</param>
     /// <param name="PaidAtUtc">原支付成功时间。</param>
+    /// <param name="PaymentTenantId">原支付所属租户。</param>
+    /// <param name="CreationKey">原支付下单业务键。</param>
+    /// <param name="PreviouslyRefundedMinor">领取本次意图前已成功退回的最小货币单位金额。</param>
     private sealed record PreparedPaymentRefund(
         Guid RefundId,
         Guid OrderId,
@@ -450,5 +481,6 @@ internal sealed class PaymentRefundManagementService(
         string? ProviderTransactionId,
         DateTimeOffset? PaidAtUtc,
         Guid PaymentTenantId,
-        Guid? CreationKey);
+        Guid? CreationKey,
+        long PreviouslyRefundedMinor);
 }

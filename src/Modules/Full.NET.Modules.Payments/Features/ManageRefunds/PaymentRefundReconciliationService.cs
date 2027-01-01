@@ -46,8 +46,6 @@ internal sealed class PaymentRefundReconciliationService(IQueryExecutor queries,
         };
         if (state is null) return Failure("Refund provider returned an unknown status.");
         // 异常退款仍可能需要商户平台处理，不能释放订单后再创建一笔新的退款。
-        var orderState = state == PaymentRefundStateKeys.Succeeded ? PaymentTradeStateKeys.Refunded
-            : state == PaymentRefundStateKeys.Closed ? PaymentTradeStateKeys.Succeeded : PaymentTradeStateKeys.Refunding;
         return await transaction.ExecuteResultAsync(async token =>
         {
             var now = clock.UtcNow;
@@ -57,6 +55,13 @@ internal sealed class PaymentRefundReconciliationService(IQueryExecutor queries,
                     ("UpdatedAtUtc", now), ("CompletedAtUtc", state is PaymentRefundStateKeys.Succeeded or PaymentRefundStateKeys.Closed ? now : null),
                     ("Version", refund.Version)), token).ConfigureAwait(false);
             if (updated != 1) return Failure("Refund changed during reconciliation.");
+            var successful = await queries.QuerySingleOrDefaultAsync<long>(PaymentRefundSql.SuccessfulTotal,
+                PaymentSqlParameters.Create(("OrderId", order.Id)), token).ConfigureAwait(false);
+            if (successful < 0 || successful > order.AmountMinor)
+                return Failure("The successful refund total exceeds the original paid amount.");
+            var orderState = state is PaymentRefundStateKeys.Succeeded or PaymentRefundStateKeys.Closed
+                ? successful > 0 ? PaymentTradeStateKeys.Refunded : PaymentTradeStateKeys.Succeeded
+                : PaymentTradeStateKeys.Refunding;
             updated = await commands.ExecuteAsync(PaymentOrderSql.ClaimTradeState,
                 PaymentSqlParameters.Create(("OrderId", order.Id), ("TradeStateKey", orderState), ("FailMessage", null),
                     ("UpdatedAtUtc", now), ("Version", order.Version), ("ExpectedTradeStateKey", PaymentTradeStateKeys.Refunding)), token).ConfigureAwait(false);

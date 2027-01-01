@@ -45,7 +45,8 @@ internal sealed class SubscriptionFulfillmentProcessor(IQueryExecutor queries, I
                 if (refund is null || refund.Id != work.LastRefundId || refund.OrderId != funds.Id || refund.TenantId != funds.TenantId
                     || refund.MerchantConfigId != funds.MerchantConfigId || refund.AmountMinor != work.RefundAmountMinor
                     || refund.Currency != funds.Currency || refund.RefundStateKey != PaymentRefundStateKeys.Succeeded
-                    || string.IsNullOrWhiteSpace(refund.ProviderRefundId) || funds.TradeStateKey != PaymentTradeStateKeys.Refunded)
+                    || string.IsNullOrWhiteSpace(refund.ProviderRefundId)
+                    || funds.TradeStateKey is not (PaymentTradeStateKeys.Refunded or PaymentTradeStateKeys.Refunding))
                 {
                     await SaveAsync(work, lease, "Review", "payments.subscription_refund_mismatch", ct).ConfigureAwait(false);
                     return Failure("payments.subscription_refund_mismatch");

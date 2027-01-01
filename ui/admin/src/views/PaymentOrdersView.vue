@@ -29,7 +29,7 @@ import PaymentOrderCreateDialog from '../components/PaymentOrderCreateDialog.vue
 import PaymentOrderCreationLookupDialog from '../components/PaymentOrderCreationLookupDialog.vue';
 import PaymentOrderReconcileDialog from '../components/PaymentOrderReconcileDialog.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
-import { listPaymentOrders, createPaymentRefund } from '../api/payment-orders';
+import { listPaymentOrders, createPaymentRefund, getPaymentRefundTotals } from '../api/payment-orders';
 import { formatPaymentAmount, parsePaymentAmount } from '../utils/payment-amount';
 import { useSessionStore } from '../auth/session';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
@@ -55,11 +55,15 @@ const refundForm = reactive({
   amountYuan: '',
   reason: ''
 });
-type RefundAttempt = { readonly order: Readonly<PaymentOrderListItem>; readonly body: Readonly<{ amountMinor: string | null; reason: string }>;
+type RefundAttempt = { readonly order: Readonly<PaymentOrderListItem>;
+  readonly body: Readonly<{ amountMinor: string | null; reason: string; requestId?: string }>;
   readonly amountYuan: string; readonly submittedAtUtc: string; readonly state: 'pending' | 'unconfirmed' | 'accepted' };
 const refundAttempts = reactive(new Map<string, RefundAttempt>());
 const refundAttempt = computed(() => refundAttempts.get(refundOrderId.value));
 const refundSaving = ref(false);
+const refundRemaining = ref<string>();
+const followupRefund = computed(() => items.value.find(row => row.id === refundOrderId.value)?.tradeStateKey === 'refunded');
+const followupBlocked = computed(() => followupRefund.value && (!refundRemaining.value || refundRemaining.value === '0'));
 const orderIdInput = ref(''); const orderDetailId = ref(''); const orderDetailOpen = ref(false);
 const validPaymentId = (value: unknown): value is string => isGuid(value) && value !== '00000000-0000-0000-0000-000000000000';
 const canRefund = computed(() => session.state === 'authenticated' && session.currentUser?.tenantId === null
@@ -88,6 +92,7 @@ const refundScope = useAuthorizedViewScope(session, () => {
   Object.assign(filters, { tenantId: '', state: 'all', outTradeNo: '', fromUtc: '', toUtc: '' }); appliedFilters = { ...filters }; invalidFilters = false;
   orderIdInput.value = ''; orderDetailId.value = ''; orderDetailOpen.value = false;
   refundOpen.value = false; refundOrderId.value = ''; refundSaving.value = false; refundAttempts.clear();
+  refundRemaining.value = undefined;
   Object.assign(refundForm, { amountYuan: '', reason: '' });
 }, () => { void load(); });
 const lastCodeUrl = ref('');
@@ -191,12 +196,29 @@ function reconcileOrder(orderId: string): void {
   reconcileTarget.value = Object.freeze({ ...original }); reconcileOpen.value = true;
 }
 
-function openRefund(orderId: string): void {
-  if (changing.value || refundSaving.value || !canRefund.value || items.value.find(row => row.id === orderId)?.channelKey !== 'wechat_native') return;
+async function openRefund(orderId: string): Promise<void> {
+  const order = items.value.find(row => row.id === orderId);
+  if (changing.value || refundSaving.value || !canRefund.value || order?.channelKey !== 'wechat_native') return;
   refundOrderId.value = orderId;
+  refundRemaining.value = undefined;
   const previous = refundAttempts.get(orderId);
   Object.assign(refundForm, { amountYuan: previous?.amountYuan ?? '', reason: previous?.body.reason ?? '' });
   refundOpen.value = true;
+  if (order.tradeStateKey !== 'refunded') return;
+  const operation = refundScope.begin('payments.refunds.read');
+  if (!operation) return;
+  try {
+    const totals = await getPaymentRefundTotals(orderId, operation.signal);
+    if (!operation.current() || !refundOpen.value || refundOrderId.value !== orderId
+      || totals.currency !== order.currency || totals.orderAmountMinor !== order.amountMinor) return;
+    refundRemaining.value = totals.inFlightMinor === '0'
+      ? (BigInt(totals.orderAmountMinor) - BigInt(totals.succeededMinor)).toString() : '0';
+    if (refundAttempts.get(orderId)?.state === 'accepted' && refundRemaining.value !== '0') {
+      refundAttempts.delete(orderId);
+      Object.assign(refundForm, { amountYuan: '', reason: '' });
+    }
+  } catch { /* 额度未确认时保留原记录，禁止继续提交。 */ }
+  finally { operation.finish(); }
 }
 function readOrder(input = orderIdInput.value) {
   if (!canRead.value) return;
@@ -212,7 +234,7 @@ function readRefundRecords(orderId: string): void {
 }
 
 async function submitRefund(): Promise<void> {
-  if (changing.value || refundSaving.value || refundAttempt.value || !canRefund.value) return;
+  if (changing.value || refundSaving.value || refundAttempt.value || followupBlocked.value || !canRefund.value) return;
   const order = items.value.find(row => row.id === refundOrderId.value);
   if (!order || order.channelKey !== 'wechat_native' || !validPaymentId(order.id) || !validPaymentId(order.tenantId)
     || !validPaymentId(order.merchantConfigId) || !order.outTradeNo || !order.currency) return;
@@ -222,16 +244,19 @@ async function submitRefund(): Promise<void> {
     return;
   }
   const amountYuan = refundForm.amountYuan.trim();
-  const amountMinor = amountYuan ? parsePaymentAmount(amountYuan) : null;
-  const expectedAmount = amountMinor ?? order.amountMinor;
+  const limit = followupRefund.value ? refundRemaining.value! : order.amountMinor;
+  const amountMinor = amountYuan ? parsePaymentAmount(amountYuan) : followupRefund.value ? limit : null;
+  const expectedAmount = amountMinor ?? limit;
   if (amountMinor === undefined || !isNonnegativeInt64String(expectedAmount) || expectedAmount === '0'
-    || !isNonnegativeInt64String(order.amountMinor) || BigInt(expectedAmount) > BigInt(order.amountMinor)) {
+    || !isNonnegativeInt64String(limit) || BigInt(expectedAmount) > BigInt(limit)) {
     ElMessage.warning(t('paymentOrders.amountValidationFailed'));
     return;
   }
   const operation = refundScope.begin('payments.refunds.create'); if (!operation) return;
   // 一旦发出资金请求就冻结原正文；网络错误不能作为改参或再次提交的依据。
-  const attempt: RefundAttempt = Object.freeze({ order: Object.freeze({ ...order }), body: Object.freeze({ amountMinor, reason }),
+  const requestId = followupRefund.value ? crypto.randomUUID() : undefined;
+  const attempt: RefundAttempt = Object.freeze({ order: Object.freeze({ ...order }),
+    body: Object.freeze({ amountMinor, reason, ...(requestId ? { requestId } : {}) }),
     amountYuan, submittedAtUtc: new Date().toISOString(), state: 'pending' });
   Object.assign(refundForm, { amountYuan, reason });
   refundAttempts.set(order.id, attempt); refundSaving.value = true;
@@ -243,6 +268,7 @@ async function submitRefund(): Promise<void> {
       || !sameId(receipt.orderId, order.id) || !sameId(receipt.tenantId, order.tenantId)
       || !sameId(receipt.merchantConfigId, order.merchantConfigId) || receipt.outTradeNo !== order.outTradeNo
       || receipt.amountMinor !== expectedAmount || receipt.currency !== order.currency || receipt.reason !== reason
+      || (requestId && receipt.outRefundNo !== requestId.replaceAll('-', ''))
       || !receipt.outRefundNo?.trim() || !['created', 'provider_unknown', 'processing', 'succeeded', 'failed', 'closed'].includes(receipt.refundStateKey))
       throw new Error('client.payment_refund_mismatch');
     refundAttempts.set(order.id, Object.freeze({ ...attempt, state: 'accepted' }));
@@ -377,7 +403,7 @@ async function submitRefund(): Promise<void> {
       v-model:open="refundOpen"
       :title="t('paymentOrders.refundTitle')"
       :saving="refundSaving"
-      :confirm-disabled="changing || refundSaving || !!refundAttempt || !canRefund"
+      :confirm-disabled="changing || refundSaving || !!refundAttempt || followupBlocked || !canRefund"
       :confirm-label="t('common.confirm')"
       :cancel-label="t('paymentRefunds.close')"
       confirm-test-id="payment-order-refund-confirm"
@@ -392,6 +418,7 @@ async function submitRefund(): Promise<void> {
         <dt>{{ t('paymentOrders.refundAttemptTime') }}</dt><dd>{{ refundAttempt.submittedAtUtc }}</dd>
       </dl>
       <el-form label-position="top">
+        <p v-if="refundRemaining != null">{{ t('paymentOrders.refundRemaining') }} · {{ formatPaymentAmount(refundRemaining) }} {{ items.find(row => row.id === refundOrderId)?.currency }}</p>
         <el-form-item :label="t('paymentOrders.refundReason')" required>
           <el-input v-model="refundForm.reason" type="textarea" :rows="3" maxlength="128" :readonly="!!refundAttempt" data-testid="payment-order-refund-reason" />
         </el-form-item>

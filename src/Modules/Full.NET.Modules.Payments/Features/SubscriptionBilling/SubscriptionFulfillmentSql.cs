@@ -29,7 +29,7 @@ internal static class SubscriptionFulfillmentSql
         UPDATE fn_payment_subscription_fulfillment SET Phase='ReadyRefund',PaymentOrderId=@OrderId,
           ProviderTransactionId=@ProviderTransactionId,PaidAtUtc=@PaidAtUtc,LastRefundId=@RefundId,RefundAmountMinor=@RefundAmountMinor,
           ErrorCode=NULL,DueAtUtc=@Now,Attempt=0,UpdatedAtUtc=@Now,Version=Version+1
-        WHERE Id=@Id AND Phase NOT IN ('ReadyRefund','Refunded')
+        WHERE Id=@Id AND LastRefundId IS NULL AND Phase NOT IN ('ReadyRefund','Refunded')
         """, SqlDataScope.HostOnly);
     internal static readonly SqlStatement Acquire = new("payments.subscription_fulfillment.acquire", """
         UPDATE fn_payment_subscription_fulfillment SET LeaseId=@LeaseId,LeaseUntilUtc=@Until,Attempt=Attempt+1,Version=Version+1

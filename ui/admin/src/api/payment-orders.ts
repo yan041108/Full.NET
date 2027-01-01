@@ -2,6 +2,7 @@ import {
   isPaymentOrder,
   isPaymentOrderPage,
   isPaymentRefund,
+  isPaymentRefundTotals,
   paymentsGetOrderCreationRequest,
   type CreatePaymentOrderRequest,
   type CreatePaymentRefundRequest,
@@ -110,5 +111,12 @@ export async function createPaymentRefund(
   if (!isPaymentRefund(value)) {
     throw new Error('client.invalid_payment_refund');
   }
+  return value;
+}
+
+export async function getPaymentRefundTotals(orderId: string, signal: AbortSignal) {
+  const value = await request<unknown>(`/api/v1/payments/refunds/orders/${encodeURIComponent(orderId)}/totals`, { method: 'GET' }, signal);
+  if (!isPaymentRefundTotals(value) || value.orderId.toLowerCase() !== orderId.toLowerCase())
+    throw new Error('client.invalid_payment_refund_totals');
   return value;
 }

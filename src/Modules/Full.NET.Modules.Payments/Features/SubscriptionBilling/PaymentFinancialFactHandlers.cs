@@ -1,6 +1,7 @@
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Modules.Payments.Contracts;
 using Full.NET.Modules.Payments.Persistence;
 
 namespace Full.NET.Modules.Payments.Features.SubscriptionBilling;
@@ -33,12 +34,26 @@ internal sealed class PaymentRefundFactHandler(IIntegrationEventSerializer seria
     {
         var fact = serializer.Deserialize<PaymentRefundSucceededFact>(payload);
         var work = await PaymentFinancialFactBinding.FindAsync(queries, fact.Payment, cancellationToken).ConfigureAwait(false);
-        if (work is null) return;
+        if (work is null || work.LastRefundId.HasValue) return;
         if (fact.RefundId == Guid.Empty || fact.RefundAmountMinor <= 0 || fact.RefundAmountMinor > work.AmountMinor)
             throw new InvalidOperationException("Refund facts do not match the subscription payment.");
+        var payment = fact.Payment;
+        bool Matches(PaymentRefundRecord? row) => row is { RefundStateKey: PaymentRefundStateKeys.Succeeded }
+            && row.OrderId == payment.OrderId && row.TenantId == payment.TenantId && row.MerchantConfigId == payment.MerchantConfigId
+            && row.Currency == payment.Currency && row.AmountMinor > 0 && row.AmountMinor <= payment.AmountMinor;
+        var source = await queries.QuerySingleOrDefaultAsync<PaymentRefundRecord>(PaymentRefundSql.FindById,
+            PaymentSqlParameters.Create(("RefundId", fact.RefundId)), cancellationToken).ConfigureAwait(false);
+        if (!Matches(source) || source!.AmountMinor != fact.RefundAmountMinor)
+            throw new InvalidOperationException("Refund facts do not match the original successful refund.");
+        // 退款消息可能逆序到达，订阅的撤销凭证始终取已提交的首笔成功退款。
+        var first = await queries.QuerySingleOrDefaultAsync<PaymentRefundRecord>(PaymentRefundSql.FirstSucceeded,
+            PaymentSqlParameters.Create(("OrderId", payment.OrderId), ("TenantId", payment.TenantId),
+                ("MerchantConfigId", payment.MerchantConfigId), ("Currency", payment.Currency)), cancellationToken).ConfigureAwait(false);
+        if (!Matches(first))
+            throw new InvalidOperationException("The first successful refund is missing.");
         var p = PaymentFinancialFactBinding.Parameters(fact.Payment, clock.UtcNow);
-        p.Add("RefundId", fact.RefundId);
-        p.Add("RefundAmountMinor", fact.RefundAmountMinor);
+        p.Add("RefundId", first!.Id);
+        p.Add("RefundAmountMinor", first.AmountMinor);
         await commands.ExecuteAsync(SubscriptionFulfillmentSql.Refunded, p, cancellationToken).ConfigureAwait(false);
     }
 }

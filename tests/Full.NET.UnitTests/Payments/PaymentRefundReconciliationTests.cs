@@ -67,6 +67,8 @@ public sealed class PaymentRefundReconciliationTests
             Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>()).Returns(new[] { refund });
         queries.QuerySingleOrDefaultAsync<PaymentMerchantConfigRecord>(PaymentMerchantConfigSql.FindById,
             Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>()).Returns(merchant);
+        queries.QuerySingleOrDefaultAsync<long>(PaymentRefundSql.SuccessfulTotal,
+            Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>()).Returns(remote == "SUCCESS" ? 500L : 0L);
         var commands = Substitute.For<ICommandExecutor>();
         commands.ExecuteAsync(Arg.Any<SqlStatement>(), Arg.Any<IReadOnlyDictionary<string, object?>>(),
             Arg.Any<CancellationToken>()).Returns(1);

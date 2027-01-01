@@ -85,7 +85,17 @@ public sealed record PaymentRefundResponse(
 /// <param name="Reason">退款原因。</param>
 public sealed record CreatePaymentRefundRequest(
     [property: JsonConverter(typeof(NullableStringInt64JsonConverter))] long? AmountMinor,
-    string Reason);
+    string Reason,
+    Guid? RequestId = null);
+
+/// <summary>同一支付订单的资金版本、成功退款累计及仍占用额度的在途退款。</summary>
+public sealed record PaymentRefundTotals(
+    Guid OrderId,
+    [property: JsonConverter(typeof(StringInt64JsonConverter))] long OrderAmountMinor,
+    string Currency,
+    int Version,
+    [property: JsonConverter(typeof(StringInt64JsonConverter))] long SucceededMinor,
+    [property: JsonConverter(typeof(StringInt64JsonConverter))] long InFlightMinor);
 
 /// <remarks>
 /// Code 与 Message 取值遵循微信支付协议，调用方须按微信文档解析；不使用业务 HTTP 金额格式。

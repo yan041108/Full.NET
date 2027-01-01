@@ -200,6 +200,23 @@ export interface PaymentRefundPage {
 export interface CreatePaymentRefundRequest {
   amountMinor?: string | null;
   reason: string;
+  requestId?: string;
+}
+
+export interface PaymentRefundTotals {
+  orderId: string;
+  orderAmountMinor: string;
+  currency: string;
+  version: number;
+  succeededMinor: string;
+  inFlightMinor: string;
+}
+
+export function isPaymentRefundTotals(value: unknown): value is PaymentRefundTotals {
+  return isRecord(value) && isGuid(value.orderId) && typeof value.currency === 'string'
+    && typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version > 0
+    && isPaymentMinorUnits(value.orderAmountMinor) && isPaymentMinorUnits(value.succeededMinor) && isPaymentMinorUnits(value.inFlightMinor)
+    && BigInt(value.succeededMinor) + BigInt(value.inFlightMinor) <= BigInt(value.orderAmountMinor);
 }
 
 export interface PaymentRefundListQuery {

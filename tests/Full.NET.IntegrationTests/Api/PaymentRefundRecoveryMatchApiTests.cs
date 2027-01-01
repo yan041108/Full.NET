@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Payments.Connectivity;
 using Full.NET.Modules.Payments.Contracts;
+using Full.NET.Modules.Payments.Features.SubscriptionBilling;
 using Full.NET.Modules.Payments.Persistence;
 using Full.NET.Modules.Tenancy.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +19,86 @@ namespace Full.NET.IntegrationTests.Api;
 [TestClass]
 public sealed class PaymentRefundRecoveryMatchApiTests
 {
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Multiple_refunds_reserve_remaining_amount_and_replay_original_receipts(DatabaseProvider provider)
+    {
+        var connection = provider == DatabaseProvider.SqlServer ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
+            : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+        var channel = new RefundChannel { Unknown = false, AllowMultiple = true };
+        await using var factory = new FullNetApiFactory(provider, connection, configureTestServices: services =>
+            services.Replace(ServiceDescriptor.Singleton<IWeChatNativePayClient>(channel)));
+        await factory.InitializeAsync();
+        using var host = factory.CreateClientForHost("localhost");
+        host.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestAuthHelper.LoginAsHostUserAsync(host, "admin"));
+        var tenant = (await host.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available"))!
+            .Single(item => item.Identifier == "acme").Id;
+        await using var scope = factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>().SetHost();
+        var commands = scope.ServiceProvider.GetRequiredService<ICommandExecutor>();
+        var now = DateTimeOffset.UtcNow;
+        var merchant = Guid.CreateVersion7();
+        var order = Guid.CreateVersion7();
+        var workId = Guid.CreateVersion7();
+        await commands.ExecuteAsync(PaymentMerchantConfigSql.Insert, P(("Id", merchant), ("TenantId", tenant), ("Name", "partial"),
+            ("ChannelKey", "wechat_native"), ("AppId", "test"), ("MerchantId", "test"), ("CertificateSerialNo", "test"),
+            ("NotifyUrl", "https://example.com/notify"), ("ReturnUrl", null), ("ApiV3KeyProtected", "test-only"),
+            ("PrivateKeyProtected", "test-only"), ("IsDefault", false), ("IsEnabled", true), ("CreatedAtUtc", now),
+            ("UpdatedAtUtc", now), ("Version", 1)));
+        await commands.ExecuteAsync(PaymentOrderSql.Insert, P(("Id", order), ("TenantId", tenant), ("MerchantConfigId", merchant),
+            ("ChannelKey", "wechat_native"), ("OutTradeNo", order.ToString("N")), ("TradeStateKey", "succeeded"), ("AmountMinor", 100L),
+            ("Currency", "CNY"), ("Subject", "partial"), ("Description", null), ("CodeUrl", null), ("ProviderTransactionId", "paid"),
+            ("FailMessage", null), ("CreatedAtUtc", now), ("UpdatedAtUtc", now), ("PaidAtUtc", now), ("Version", 1),
+            ("IdempotencyKey", workId), ("RequestHash", new string('A', 64))));
+        await commands.ExecuteAsync(SubscriptionFulfillmentSql.Insert, P(("Id", workId), ("SubscriptionId", Guid.CreateVersion7()),
+            ("TenantId", tenant), ("BeneficiaryTenantId", tenant), ("MerchantConfigId", merchant), ("AmountMinor", 100L),
+            ("Currency", "CNY"), ("EffectiveFromUtc", now), ("EffectiveToUtc", now.AddDays(30)), ("Now", now)));
+        var path = $"/api/v1/payments/orders/{order:D}/refunds";
+        var totals = $"/api/v1/payments/refunds/orders/{order:D}/totals";
+        var first = new CreatePaymentRefundRequest(30L, "partial", Guid.CreateVersion7());
+        using var paid = await host.PostAsJsonAsync(path, first);
+        Assert.AreEqual(HttpStatusCode.Created, paid.StatusCode);
+        var before = await host.GetFromJsonAsync<PaymentRefundTotals>(totals);
+        Assert.IsNotNull(before);
+        Assert.AreEqual(30L, before.SucceededMinor);
+        var second = new CreatePaymentRefundRequest(70L, "remaining", Guid.CreateVersion7());
+        var attempts = await Task.WhenAll(host.PostAsJsonAsync(path, second),
+            host.PostAsJsonAsync(path, second with { AmountMinor = 80, RequestId = Guid.CreateVersion7() }));
+        using var allowed = attempts[0];
+        using var rejected = attempts[1];
+        Assert.AreEqual(HttpStatusCode.Created, allowed.StatusCode);
+        Assert.IsTrue(rejected.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict);
+        using var replay = await host.PostAsJsonAsync(path, second);
+        Assert.AreEqual(HttpStatusCode.Created, replay.StatusCode);
+        Assert.AreEqual((await allowed.Content.ReadFromJsonAsync<PaymentRefundResponse>())!.Id,
+            (await replay.Content.ReadFromJsonAsync<PaymentRefundResponse>())!.Id);
+        using var changed = await host.PostAsJsonAsync(path, second with { AmountMinor = 69 });
+        Assert.AreEqual(HttpStatusCode.Conflict, changed.StatusCode);
+        var after = await host.GetFromJsonAsync<PaymentRefundTotals>(totals);
+        Assert.IsNotNull(after);
+        Assert.AreEqual(100L, after.SucceededMinor);
+        Assert.AreEqual(0L, after.InFlightMinor);
+        Assert.IsGreaterThan(before.Version, after.Version);
+        Assert.AreEqual(2, channel.OutRefundNos.Count);
+
+        var sp = scope.ServiceProvider;
+        var serializer = sp.GetRequiredService<IIntegrationEventSerializer>();
+        var queue = sp.GetRequiredService<IOutboxStore>();
+        var refunds = (await queue.AcquireAsync(25, TimeSpan.FromMinutes(1), default))
+            .Where(row => row.MessageType == PaymentRefundSucceededFact.EventType)
+            .OrderByDescending(row => serializer.Deserialize<PaymentRefundSucceededFact>(row.Payload).RefundAmountMinor).ToArray();
+        Assert.AreEqual(2, refunds.Length);
+        var consumer = ActivatorUtilities.CreateInstance<PaymentRefundFactHandler>(sp);
+        foreach (var message in refunds) await consumer.HandleAsync(message.Payload, default);
+        var work = await sp.GetRequiredService<IQueryExecutor>().QuerySingleOrDefaultAsync<SubscriptionFulfillmentRecord>(
+            SubscriptionFulfillmentSql.Find, P(("Id", workId)));
+        Assert.IsNotNull(work);
+        Assert.AreEqual("ReadyRefund", work.Phase);
+        Assert.AreEqual(30L, work.RefundAmountMinor);
+        Assert.AreEqual((await paid.Content.ReadFromJsonAsync<PaymentRefundResponse>())!.Id, work.LastRefundId);
+    }
+
     [TestMethod] [DataRow(DatabaseProvider.SqlServer)] [DataRow(DatabaseProvider.MySql)]
     public async Task Unknown_refund_recovery_rejects_changed_intent_and_preserves_original_provider_identity(DatabaseProvider provider)
     {
@@ -108,15 +190,26 @@ public sealed class PaymentRefundRecoveryMatchApiTests
     private sealed class RefundChannel : IWeChatNativePayClient
     {
         internal bool Unknown = true;
+        internal bool AllowMultiple;
         internal List<string> OutRefundNos { get; } = [];
         public Task<WeChatNativePayResult> CreateNativeOrderAsync(PaymentMerchantConfigRecord merchantConfig, string outTradeNo, long amountMinor, string currency, string description, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<WeChatTransactionQueryResult> QueryTransactionByOutTradeNoAsync(PaymentMerchantConfigRecord merchantConfig, string outTradeNo, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<WeChatRefundQueryResult> QueryDomesticRefundAsync(PaymentMerchantConfigRecord merchantConfig, string outRefundNo, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<WeChatRefundResult> CreateDomesticRefundAsync(PaymentMerchantConfigRecord merchantConfig, string outTradeNo, string outRefundNo, long amountMinor, long totalMinor, string currency, string reason, CancellationToken cancellationToken = default)
         {
-            Assert.AreEqual(29L, amountMinor); Assert.AreEqual(100L, totalMinor); Assert.AreEqual("CNY", currency); Assert.AreEqual("original", reason);
+            Assert.AreEqual(100L, totalMinor);
+            Assert.AreEqual("CNY", currency);
+            if (AllowMultiple)
+                Assert.IsTrue(amountMinor is 30 or 70);
+            else
+            {
+                Assert.AreEqual(29L, amountMinor);
+                Assert.AreEqual("original", reason);
+            }
             OutRefundNos.Add(outRefundNo); if (Unknown) throw new HttpRequestException("provider response unknown");
-            return Task.FromResult(WeChatRefundResult.Success("original-provider-refund", "PROCESSING"));
+            return Task.FromResult(AllowMultiple
+                ? WeChatRefundResult.Success("provider-" + outRefundNo, "SUCCESS")
+                : WeChatRefundResult.Success("original-provider-refund", "PROCESSING"));
         }
     }
 }

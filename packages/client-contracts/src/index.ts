@@ -745,6 +745,7 @@ export {
 export type {
   CreatePaymentMerchantConfigRequest,
   CreatePaymentOrderRequest,
+  isPaymentRefundTotals,
   CreatePaymentRefundRequest,
   PaymentMerchantConfig,
   PaymentMerchantConfigListItem,
@@ -764,6 +765,7 @@ export type {
 export {
   isGoViewProject,
   isGoViewProjectPreview
+  PaymentRefundTotals,
 } from './goview-projects.js';
 
 export type {
