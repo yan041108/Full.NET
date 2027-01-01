@@ -69,7 +69,7 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResul
         var originalActor = await actorAuthorization.AuthorizeAsync(actor, required, token).ConfigureAwait(false);
         if (originalActor is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         var scope = WorkflowManagementScope.Resolve(tenant);
-        var pool = await FindPoolAsync(poolId, scope, token).ConfigureAwait(false);
+        var pool = await WorkflowTodoPreflightRead.ExecuteAsync(() => FindPoolAsync(poolId, scope, token), token).ConfigureAwait(false);
         if (pool is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.TodoNotActive, ErrorType.NotFound);
         var instance = await FindInstanceAsync(pool.InstanceId, scope, token).ConfigureAwait(false);
         if (instance?.FormVersionId is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.VersionNotPublished, ErrorType.NotFound);

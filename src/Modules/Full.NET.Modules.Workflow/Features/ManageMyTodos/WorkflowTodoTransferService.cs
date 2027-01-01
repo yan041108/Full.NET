@@ -48,7 +48,7 @@ internal sealed class WorkflowTodoTransferService(IQueryExecutor query, ICommand
         var originalActor = await actorAuthorization.AuthorizeAsync(actor, required, token).ConfigureAwait(false);
         if (originalActor is null) return Fail(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         var scope = WorkflowManagementScope.Resolve(tenant);
-        var todo = await FindTodoAsync(todoId, scope, token).ConfigureAwait(false);
+        var todo = await WorkflowTodoPreflightRead.ExecuteAsync(() => FindTodoAsync(todoId, scope, token), token).ConfigureAwait(false);
         if (todo is null) return Fail(WorkflowErrorCodes.TodoNotActive, ErrorType.NotFound);
         if (todo.AssigneeUserId != actor) return Fail(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         var instance = await FindInstanceAsync(todo.InstanceId, scope, token).ConfigureAwait(false);

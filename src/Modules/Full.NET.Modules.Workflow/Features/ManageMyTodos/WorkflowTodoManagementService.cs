@@ -104,8 +104,10 @@ internal sealed partial class WorkflowTodoManagementService(
             string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 128 || request.Comment is { Length: > 512 })
             return Result<WorkflowActionPreparation>.Success(WorkflowActionPreparation.Empty);
         var scope = WorkflowManagementScope.Resolve(currentTenant);
-        var todo = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoRuntimeRecord>(WorkflowSql.FindTodoById,
-            WorkflowSqlParameters.Create(("Id", todoId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        var parameters = WorkflowSqlParameters.Create(("Id", todoId), ("TenantScopeKey", scope.TenantScopeKey));
+        var todo = await WorkflowTodoPreflightRead.ExecuteAsync(
+            () => queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoRuntimeRecord>(WorkflowSql.FindTodoById, parameters, token),
+            token).ConfigureAwait(false);
         var empty = WorkflowActionPreparation.Empty with { InstanceId = todo?.AssigneeUserId == actorUserId ? todo.InstanceId : null };
         if (todo is null || todo.AssigneeUserId != actorUserId || todo.StatusKey != "active" || todo.Revision != request.ExpectedRevision)
             return Result<WorkflowActionPreparation>.Success(empty);

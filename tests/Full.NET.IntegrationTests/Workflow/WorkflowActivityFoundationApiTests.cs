@@ -268,16 +268,16 @@ public sealed class WorkflowActivityFoundationApiTests
         var started = await PostAsync(client, "/api/v1/workflow/instances", new { definitionVersionId = version,
             businessType = "activity.organization", businessId = "frozen", initialValues = new { }, idempotencyKey = "org-start" }, HttpStatusCode.Created);
         var instanceId = started.GetProperty("id").GetGuid();
-        await VerifyAssigneeSnapshotAsync(connection, instanceId, actor);
-        var frozen = await connection.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId });
-        using var snapshot = JsonDocument.Parse(frozen!);
+        var frozen = await VerifyAssigneeSnapshotAsync(connection, instanceId, actor);
+        using var snapshot = JsonDocument.Parse(frozen);
         Assert.AreEqual(3, snapshot.RootElement.GetProperty("sources").GetArrayLength());
         Assert.AreEqual(2, snapshot.RootElement.GetProperty("sources")[2].GetProperty("memberships").GetArrayLength());
         await PostAsync(client, $"/api/v1/organization/positions/{positionId:D}/disable", new { });
         var todo = started.GetProperty("activeTodoId").GetGuid();
         using var detail = await client.GetAsync($"/api/v1/workflow/todos/{todo:D}/runtime");
         Assert.AreEqual(HttpStatusCode.OK, detail.StatusCode);
-        Assert.AreEqual(frozen, await connection.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId }));
+        Assert.AreEqual(frozen, await connection.QuerySingleAsync<string>(
+            "SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeKey='review'", new { instanceId }));
         using var later = await client.PostAsJsonAsync("/api/v1/workflow/instances", new { definitionVersionId = version,
             businessType = "activity.organization", businessId = "inactive", initialValues = new { }, idempotencyKey = "org-inactive" });
         Assert.AreEqual(HttpStatusCode.BadRequest, later.StatusCode);
@@ -324,7 +324,7 @@ public sealed class WorkflowActivityFoundationApiTests
             : "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='fn_workflow_step' AND CONSTRAINT_NAME='CK_fn_workflow_step_AssigneeSnapshot'"));
     }
 
-    private static async Task VerifyAssigneeSnapshotAsync(DbConnection connection, Guid instanceId, Guid expectedUser)
+    private static async Task<string> VerifyAssigneeSnapshotAsync(DbConnection connection, Guid instanceId, Guid expectedUser)
     {
         var json = await connection.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotJson FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeKey='review'", new { instanceId });
         var hash = await connection.ExecuteScalarAsync<string>("SELECT AssigneeSnapshotHash FROM fn_workflow_step WHERE InstanceId=@instanceId AND NodeKey='review'", new { instanceId });
@@ -335,6 +335,7 @@ public sealed class WorkflowActivityFoundationApiTests
         CollectionAssert.AreEqual(new[] { expectedUser }, members);
         var slots = (await connection.QueryAsync<Guid>("SELECT AssigneeUserId FROM fn_workflow_approval_slot WHERE InstanceId=@instanceId", new { instanceId })).ToArray();
         CollectionAssert.AreEquivalent(members, slots);
+        return json;
     }
 
     private static async Task VerifyCountersignsAsync(FullNetApiFactory factory, HttpClient originClient,
