@@ -7,9 +7,8 @@ umask 077
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fullnet-report-tls.XXXXXXXX")"
 pg=
 oracle=
-java=
 cleanup() {
-  for owned in "$pg" "$oracle" "$java"; do
+  for owned in "$pg" "$oracle"; do
     if [[ -n "$owned" ]]; then docker rm -fv "$owned" >/dev/null 2>&1 || true; fi
   done
   rm -rf -- "$work"
@@ -18,8 +17,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 pg_image='postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325'
-oracle_image='gvenzl/oracle-free:23-slim-faststart@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268'
-java_image='eclipse-temurin:17-jre-jammy@sha256:5a08413e590b6e5a47435cd77447bd965c76317a627dcc9b8239a43db5bde096'
+# 使用包含 Oracle PKI 工具及其 Java 库的完整镜像生成监听器 Wallet。
+oracle_image='gvenzl/oracle-free:23-full-faststart@sha256:5eaaedfdb089866ca49047e98f963d0664cbcc787f009bc422b013858ba6c41e'
 password="Fn$(openssl rand -hex 12)"
 admin_password="Fn$(openssl rand -hex 12)"
 wallet_password="Fn3!$(openssl rand -hex 12)"
@@ -46,15 +45,13 @@ pg="$(docker create --memory 768m --cpus 1 -p 127.0.0.1::5432 \
     -e "POSTGRES_PASSWORD=$admin_password" "$pg_image" \
     -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key)"
 # Alpine 镜像里的 postgres 用户是 70:70。私钥的模式和所有者由 tar 直接传给容器。
-tar -C "$work" --owner=70 --group=70 -cf - server.key server.crt | docker cp - "$pg:/tmp"
+tar -C "$work" --owner=70 --group=70 --mode=0600 -cf - server.key server.crt | docker cp - "$pg:/tmp"
 docker start "$pg" >/dev/null
 oracle="$(docker create --memory 3g --cpus 2 -p 127.0.0.1::2484 \
     -e "ORACLE_PASSWORD=$admin_password" "$oracle_image")"
 docker start "$oracle" >/dev/null
-java="$(docker create "$java_image")"
-docker cp "$java:/opt/java/openjdk" - | docker cp - "$oracle:/tmp"
 docker exec "$oracle" mkdir -m 700 /tmp/report-wallet
-tar -C "$work" --owner=54321 --group=54321 -cf - server.p12 | docker cp - "$oracle:/tmp/report-wallet"
+tar -C "$work" --owner=54321 --group=54321 --mode=0600 -cf - server.p12 | docker cp - "$oracle:/tmp/report-wallet"
 
 wait_for() {
   local seconds="$1"
@@ -77,7 +74,6 @@ SQL
 
 docker exec -i -e "REPORT_WALLET_PASSWORD=$wallet_password" -e "REPORT_READER_PASSWORD=$password" \
   "$oracle" bash -se <<'ORACLE'
-export JAVA_HOME=/tmp/openjdk
 orapki wallet create -wallet /tmp/report-wallet -pwd "$REPORT_WALLET_PASSWORD" >/dev/null
 orapki wallet import_pkcs12 -wallet /tmp/report-wallet -pwd "$REPORT_WALLET_PASSWORD" \
   -pkcs12file /tmp/report-wallet/server.p12 -pkcs12pwd "$REPORT_WALLET_PASSWORD" >/dev/null
@@ -113,6 +109,8 @@ exit
 SQL
 ORACLE
 
+oracle_registered() { docker exec "$oracle" lsnrctl services 2>/dev/null | grep -Fi 'Service "freepdb1" has' >/dev/null; }
+wait_for 60 oracle_registered || { echo "Reporting Oracle PDB did not register with its listener." >&2; exit 1; }
 pg_port="$(docker port "$pg" 5432/tcp)"
 oracle_port="$(docker port "$oracle" 2484/tcp)"
 verify_oracle_listener() {
