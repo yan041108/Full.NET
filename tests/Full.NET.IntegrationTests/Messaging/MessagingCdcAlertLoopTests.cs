@@ -35,8 +35,9 @@ public sealed class MessagingCdcAlertLoopTests
         sqlSettings.InitialCatalog = "fullnet_alert_health";
         await using var sqlConnection = new SqlConnection(sqlSettings.ConnectionString); await sqlConnection.OpenAsync();
         await using var mysqlConnection = new MySqlConnection(mysql.GetConnectionString()); await mysqlConnection.OpenAsync();
-        await sqlConnection.ExecuteAsync("CREATE TABLE dbo.fn_messaging_stream_ownership (RollbackState int NOT NULL); CREATE TABLE dbo.fn_messaging_outbox_event (Id uniqueidentifier NOT NULL PRIMARY KEY); EXEC sys.sp_cdc_enable_db");
-        await sqlConnection.ExecuteAsync("EXEC sys.sp_cdc_enable_table @source_schema=N'dbo', @source_name=N'fn_messaging_outbox_event', @role_name=NULL, @capture_instance=N'fullnet_fn_messaging_outbox_event', @supports_net_changes=0");
+        await sqlConnection.ExecuteAsync("CREATE TABLE dbo.fn_messaging_stream_ownership (RollbackState int NOT NULL); CREATE TABLE dbo.fn_messaging_outbox_event (Id uniqueidentifier NOT NULL PRIMARY KEY)");
+        await SqlServerCdcTestSupport.EnableDatabaseAsync(sqlConnection);
+        await SqlServerCdcTestSupport.EnableOutboxTableAsync(sqlConnection);
         await mysqlConnection.ExecuteAsync("CREATE TABLE fn_messaging_stream_ownership (RollbackState int NOT NULL)");
         await using var sqlServices = MessagingCdcHealthCollectionTests.Services(new() { Provider = DatabaseProvider.SqlServer, ConnectionString = sqlSettings.ConnectionString });
         await using var mysqlServices = MessagingCdcHealthCollectionTests.Services(new() { Provider = DatabaseProvider.MySql, ConnectionString = mysql.GetConnectionString(), MySqlGuidStorageMode = MySqlGuidStorageMode.Binary16 });

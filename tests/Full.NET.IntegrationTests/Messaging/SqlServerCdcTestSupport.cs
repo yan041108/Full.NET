@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Dapper;
 using Microsoft.Data.SqlClient;
 
@@ -56,21 +57,7 @@ internal static class SqlServerCdcTestSupport
         try
         {
             await EnableDatabaseAsync(connection);
-            await connection.ExecuteAsync(
-                """
-                IF NOT EXISTS (
-                    SELECT 1
-                    FROM cdc.change_tables
-                    WHERE capture_instance = N'fullnet_fn_messaging_outbox_event')
-                BEGIN
-                    EXEC sys.sp_cdc_enable_table
-                        @source_schema = N'dbo',
-                        @source_name = N'fn_messaging_outbox_event',
-                        @role_name = NULL,
-                        @capture_instance = N'fullnet_fn_messaging_outbox_event',
-                        @supports_net_changes = 0;
-                END
-                """);
+            await EnableOutboxTableAsync(connection);
             return new CdcEnablementResult(true, null, false, usedExternal);
         }
         catch (Exception exception)
@@ -80,6 +67,40 @@ internal static class SqlServerCdcTestSupport
                 exception.Message,
                 AgentUnavailable: false,
                 usedExternal);
+        }
+    }
+
+    internal static async Task EnableOutboxTableAsync(SqlConnection connection)
+    {
+        const string enableSql = """
+            IF NOT EXISTS (
+                SELECT 1
+                FROM cdc.change_tables
+                WHERE capture_instance = N'fullnet_fn_messaging_outbox_event')
+            BEGIN
+                EXEC sys.sp_cdc_enable_table
+                    @source_schema = N'dbo',
+                    @source_name = N'fn_messaging_outbox_event',
+                    @role_name = NULL,
+                    @capture_instance = N'fullnet_fn_messaging_outbox_event',
+                    @supports_net_changes = 0;
+            END
+            """;
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                await connection.ExecuteAsync(enableSql);
+                return;
+            }
+            catch (SqlException error) when (elapsed.Elapsed < TimeSpan.FromSeconds(60) &&
+                error.Errors.Cast<SqlError>().Any(item => item.Number == 14258
+                    || item.Message.Contains("14258:", StringComparison.Ordinal)))
+            {
+                // 数据库已能连接时 Agent 仍可能在启动，创建捕获作业要等 Agent 就绪。
+                await Task.Delay(TimeSpan.FromSeconds(1));
+            }
         }
     }
 
