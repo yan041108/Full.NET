@@ -48,7 +48,7 @@ export function verifyApplicationCrudRuntime(appRoot, {
   assert.equal(runtimeChecks.split('await app.DisposeAsync();').length - 1, 1, 'runtime authorization checks require one disposal anchor');
   const checks = runtimeChecks
     .replace('await app.DisposeAsync();', authorizationChecks + '\n' + authorizationExecutionChecks + '\nawait app.DisposeAsync();');
-  writeFileSync(join(probeRoot, 'Program.cs'), 'using Demo.Modules.Catalog.Generated;\nusing Full.NET.Modules.Identity.Contracts;\nusing Microsoft.AspNetCore.Authorization;\nusing Microsoft.AspNetCore.Routing;\nusing Microsoft.Extensions.Options;\nusing System.Security.Claims;\nusing System.Text.Json;\n'
+  writeFileSync(join(probeRoot, 'Program.cs'), 'using Demo.Modules.Catalog.Generated;\nusing Full.NET.Abstractions.Tenancy;\nusing Full.NET.Modules.Identity.Contracts;\nusing Microsoft.AspNetCore.Authorization;\nusing Microsoft.AspNetCore.Routing;\nusing Microsoft.Extensions.Options;\nusing System.Security.Claims;\nusing System.Text.Json;\n'
     + source.replace(builderAnchor, builderAnchor + '\n' + setup).replace(runAnchor, checks));
   mkdirSync(reportDirectory, { recursive: true });
   const execute = (stage, args, timeout) => {

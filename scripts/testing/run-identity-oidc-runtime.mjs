@@ -29,11 +29,18 @@ await withTestRun({ cwd: repository, buildBudget: { cpu: 2, memoryGiB: native ? 
       if (name === 'browser' || name === 'native-browser') {
         const report = await readFile(path.join(root, 'browser.trx'), 'utf8').catch(() => '');
         const { total, outcomes } = summarizeTrxOutcomes(report);
-        // 只输出结果计数和已知测试文件的位置，避免登录回调与页面内容进入 CI 日志。
+        // 只输出结果计数、已知位置和固定错误类别，避免登录回调与页面内容进入 CI 日志。
         const locations = [...new Set(report.match(
           /\b(?:IdentityBrowserUiTests\.cs|NativeApiBrowserSessionTests\.cs):line \d+|\b[\w.-]+\.spec\.[cm]?[jt]s:\d+:\d+/g
         ) ?? [])];
-        console.error(JSON.stringify({ total, outcomes, locations }));
+        const failures = [
+          ['scenario-timeout', /\bTest timeout of \d+ms exceeded\b/],
+          ['request-timeout', /\b(?:Timeout \d+ms exceeded|ETIMEDOUT|ERR_TIMED_OUT)\b/],
+          ['connection-reset', /\b(?:ECONNRESET|ERR_CONNECTION_RESET)\b/],
+          ['connection-refused', /\b(?:ECONNREFUSED|ERR_CONNECTION_REFUSED)\b/],
+          ['certificate-validation', /\b(?:ERR_TLS_CERT_ALTNAME_INVALID|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|ERR_CERT_AUTHORITY_INVALID)\b/],
+        ].filter(([, pattern]) => pattern.test(report)).map(([kind]) => kind);
+        console.error(JSON.stringify({ total, outcomes, locations, failures }));
       }
       throw new Error(name + ' failed');
     }
