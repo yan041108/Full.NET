@@ -46,6 +46,12 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
     public Task Native_worker_resumes_parallel_subprocess_after_crash_during_writeback(DatabaseProvider provider) =>
         VerifyAsync(provider, WorkerInterruption.DuringWriteback);
 
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public Task Native_worker_resumes_parallel_subprocess_after_crash_after_writeback(DatabaseProvider provider) =>
+        VerifyAsync(provider, WorkerInterruption.AfterWriteback);
+
     private async Task VerifyAsync(DatabaseProvider provider, WorkerInterruption interruption = WorkerInterruption.None)
     {
         var restartWorker = interruption != WorkerInterruption.None;
@@ -175,11 +181,12 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
             await worker.StopGracefullyAsync(TimeSpan.FromSeconds(30), token);
         }
 
-        long? revisionBeforeWriteback = null;
-        if (interruption == WorkerInterruption.DuringWriteback)
+        long? revisionBeforeWriteback = interruption is WorkerInterruption.DuringWriteback or WorkerInterruption.AfterWriteback
+            ? await ReadFormRevisionAsync(db, root, token)
+            : null;
+        Guid? interruptedEndWorkId = null;
+        if (interruption == WorkerInterruption.DuringWriteback && revisionBeforeWriteback is long originalRevision)
         {
-            var originalRevision = await ReadFormRevisionAsync(db, root, token);
-            revisionBeforeWriteback = originalRevision;
             await InterruptWritebackAsync(provider, connection, root, originalRevision,
                 () => ApproveAsync(active[0].TodoId, 5), worker, token);
             Assert.AreEqual("active", await ReadParentStatusAsync());
@@ -187,6 +194,30 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
             Assert.AreEqual(originalRevision, await ReadFormRevisionAsync(db, root, token), "中断的回填必须回滚表单版本。");
             Assert.IsTrue(JsonElement.DeepEquals(parentBefore, await ReadParentValuesAsync()), "中断的回填必须回滚父表单。");
             Assert.AreEqual(0, await CountWritebackAuditsAsync(db, root, token), "回滚不得留下成功回填审计。");
+        }
+        else if (interruption == WorkerInterruption.AfterWriteback && revisionBeforeWriteback is long originalRevisionAfterCrash)
+        {
+            var appliedRevision = originalRevisionAfterCrash + 1;
+            await InterruptAfterWritebackAsync(provider, connection, root, appliedRevision,
+                () => ApproveAsync(active[0].TodoId, 5), AssertCommittedBeforeEndAsync, worker, token);
+            await AssertCommittedBeforeEndAsync();
+            var unfinished = await ReadEndWorkAsync(db, root, token);
+            Assert.IsTrue(unfinished.StatusKey is "pending" or "leased",
+                $"强制终止后必须保留原结束节点续办，实际状态 {unfinished.StatusKey}。");
+            Assert.AreEqual(appliedRevision, unfinished.InputFormRevision);
+            interruptedEndWorkId = unfinished.Id;
+
+            async Task AssertCommittedBeforeEndAsync()
+            {
+                // 独立的常规读取连接验证回填已提交，并且结束节点还没有执行。
+                Assert.AreEqual("active", await ReadParentStatusAsync());
+                Assert.AreEqual(2, await ReadSucceededCountAsync());
+                Assert.AreEqual(appliedRevision, await ReadFormRevisionAsync(db, root, token));
+                AssertFinalValues(await ReadParentValuesAsync());
+                Assert.AreEqual(1, await CountWritebackAuditsAsync(db, root, token));
+                Assert.AreEqual(0, await CountEndStepsAsync(db, root, token));
+                Assert.AreEqual(0, await CountEndTransitionsAsync(db, root, token));
+            }
         }
         else
         {
@@ -209,10 +240,7 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
 
         // 轮询只读取父流程状态。等回填事务提交后，再读取表单以免持续 JOIN 干扰并发写入。
         await WaitForAsync(ReadParentStatusAsync, status => status == "completed", "Worker 应归约结果并完成父流程");
-        var result = await ReadParentValuesAsync();
-        Assert.AreEqual(12, result.GetProperty("total").GetInt32());
-        Assert.IsTrue(result.GetProperty("accepted").GetBoolean());
-        CollectionAssert.AreEqual(users, result.GetProperty("actors").EnumerateArray().Select(value => value.GetGuid()).ToArray());
+        AssertFinalValues(await ReadParentValuesAsync());
         Assert.AreEqual(2, await ReadSucceededCountAsync());
         var completed = await SendAsync(HttpMethod.Get, $"/api/v1/workflow/instances/{root:D}", HttpStatusCode.OK);
         Assert.AreEqual("completed", completed.GetProperty("statusKey").GetString());
@@ -222,7 +250,18 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
         {
             Assert.AreEqual(originalFormRevision + 1, await ReadFormRevisionAsync(db, root, token), "恢复只能提交一次表单回填。");
             Assert.AreEqual(1, await CountWritebackAuditsAsync(db, root, token), "恢复只能留下一个成功回填审计。");
+        }
+        if (interruption == WorkerInterruption.DuringWriteback)
+        {
             TestContext.WriteLine($"{provider} 原生 Worker 在已写入未提交的回填事务中被终止，回滚后只提交一次回填。");
+        }
+        if (interruptedEndWorkId is Guid workId)
+        {
+            var finished = await ReadEndWorkAsync(db, root, token);
+            Assert.AreEqual(workId, finished.Id, "重启必须续办原结束节点工作项。");
+            Assert.AreEqual("completed", finished.StatusKey);
+            Assert.AreEqual(1, await CountEndTransitionsAsync(db, root, token), "结束节点只能写入一条执行轨迹。");
+            TestContext.WriteLine($"{provider} 原生 Worker 在回填提交后、结束节点执行前被终止，重启后沿用原工作项且只执行一次结束节点。");
         }
 
         if (restartWorker)
@@ -243,10 +282,7 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
                 businessIds = links.Select(link => link.ItemId.ToString("D")).ToArray(),
             }, cancellationToken: token))).ToArray();
             CollectionAssert.AreEquivalent(childIds, actualChildren, "恢复不得为现有调用项建立新的子实例。");
-            var endSteps = await db.QuerySingleAsync<int>(new CommandDefinition("""
-                SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId = @root AND NodeKey = 'end'
-                """, new { root }, cancellationToken: token));
-            Assert.AreEqual(1, endSteps, "恢复后父流程只能执行一次结束节点。");
+            Assert.AreEqual(1, await CountEndStepsAsync(db, root, token), "恢复后父流程只能执行一次结束节点。");
             TestContext.WriteLine($"{provider} 原生 Worker 以 {interruption} 模式中断后重启，父流程 {root:D} 回填 12，沿用原先创建的两个子流程实例。");
         }
         else
@@ -259,9 +295,25 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
         recoveredWorker?.AssertNoFatalMarkersInLogs();
         api.AssertNoFatalMarkersInLogs();
 
-        Task<NativeWorkerProcessHost> StartWorkerAsync() => NativeWorkerProcessHost.StartAsync(workerArtifact!, provider, connection,
-            NativeAotTestTimeouts.ProcessStartup, token,
-            additionalSettings: new Dictionary<string, string?> { ["Workflow:RecoveryWorker:PollMilliseconds"] = "250" });
+        void AssertFinalValues(JsonElement result)
+        {
+            Assert.AreEqual(12, result.GetProperty("total").GetInt32());
+            Assert.IsTrue(result.GetProperty("accepted").GetBoolean());
+            CollectionAssert.AreEqual(users, result.GetProperty("actors").EnumerateArray().Select(value => value.GetGuid()).ToArray());
+        }
+
+        Task<NativeWorkerProcessHost> StartWorkerAsync()
+        {
+            var settings = new Dictionary<string, string?> { ["Workflow:RecoveryWorker:PollMilliseconds"] = "250" };
+            if (interruption == WorkerInterruption.AfterWriteback)
+            {
+                // 连接断开时数据库可能已提交领取语句，缩短测试租约以验证自然重领。
+                settings["Workflow:RecoveryWorker:LeaseSeconds"] = "30";
+                settings["Workflow:RecoveryWorker:RenewWhenRemainingSeconds"] = "10";
+            }
+            return NativeWorkerProcessHost.StartAsync(workerArtifact!, provider, connection,
+                NativeAotTestTimeouts.ProcessStartup, token, additionalSettings: settings);
+        }
 
         async Task<Guid> PublishFormAsync(object[] fields)
         {
@@ -381,5 +433,6 @@ public sealed partial class NativeWorkflowMultiInstanceE2ETests
         GracefulStop,
         Crash,
         DuringWriteback,
+        AfterWriteback,
     }
 }
