@@ -102,8 +102,8 @@ export async function verifyApplicationCrudOpenApi(baseUrl, { expectedPath, logP
     assert.match(evidence.contentType ?? '', /^application\/json(?:;|$)/iu);
     let actual;
     try { actual = JSON.parse(await response.text()); } catch { throw new Error('invalid served OpenAPI JSON'); }
-    assert.match(actual.openapi ?? '', /^3\.(?:0|1)\./u, 'unsupported OpenAPI version');
     evidence.documentVersion = actual.openapi;
+    assert.match(actual.openapi ?? '', /^3\.[012]\.\d+$/u, 'unsupported OpenAPI version');
     const expectedOperations = operations(expected);
     const actualOperations = operations(actual);
     assert.equal(expectedOperations.size, 5, 'generated contract must contain five product operations');

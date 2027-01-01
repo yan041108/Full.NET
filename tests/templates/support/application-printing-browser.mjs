@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createWriteStream, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { watchPrintingBrowserCancellation, runPrintingBrowserResponseAction } from './application-printing-browser-lifecycle.mjs';
+import { PrintingBrowserAcceptanceError, watchPrintingBrowserCancellation, runPrintingBrowserResponseAction } from './application-printing-browser-lifecycle.mjs';
 import { verifyEnterpriseRequestCrudBrowser } from './application-enterprise-crud-browser.mjs';
 import { runPnpm } from './pnpm-process.mjs';
 import { stopLoggedProcess } from '../../e2e/admin-real-stack/scripts/stop-logged-process.mjs';
@@ -22,7 +22,8 @@ export async function verifyApplicationPrintingBrowser(appRoot, apiUrl, reportDi
   signal?.throwIfAborted();
   const result=runPnpm(args,{cwd:appRoot,encoding:'utf8',timeout:300_000});
   writeFileSync(join(reportDirectory,'printing-'+stage+'.log'),(result.stdout??'')+(result.stderr??''));
-  assert.equal(result.status,0,'generated printing '+stage+' failed');signal?.throwIfAborted();
+  if(result.status!==0) throw new PrintingBrowserAcceptanceError(stage,'command-failed');
+  signal?.throwIfAborted();
  };
  execute('install',['install','--frozen-lockfile']);
  execute('contracts',['--filter','@fullnet/client-contracts','build']);
@@ -182,7 +183,8 @@ export async function verifyApplicationPrintingBrowser(appRoot, apiUrl, reportDi
   signal?.throwIfAborted();evidence.revokedDenied=true;evidence.completed=true;return evidence;
  } catch(error) {
   evidence.failureKind=error?.message?.includes('strict mode violation')?'strict-locator':error?.name==='TimeoutError'?'timeout':'execution-error';
-  failed=true;evidence.error=stage+': generated printing browser acceptance failed';throw new Error(evidence.error);
+  const failure=new PrintingBrowserAcceptanceError(stage,evidence.failureKind);
+  failed=true;evidence.error=failure.message;throw failure;
  } finally {
   const errors=[];
   try {await cancellation?.dispose();} catch(error) {errors.push(error);}

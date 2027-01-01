@@ -13,3 +13,8 @@ export async function runPrintingBrowserResponseAction(page, predicate, action) 
  const [response]=await Promise.all([page.waitForResponse(predicate),Promise.resolve().then(action)]);
  return response;
 }
+export class PrintingBrowserAcceptanceError extends Error {
+  constructor(stage, failureKind) {
+    super(`printing-browser/${stage}: ${failureKind}`);
+  }
+}

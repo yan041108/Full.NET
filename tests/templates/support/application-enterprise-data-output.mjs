@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { PrintingBrowserAcceptanceError } from './application-printing-browser-lifecycle.mjs';
 
 class AcceptanceError extends Error {}
 const ensure = (condition, message) => { if (!condition) throw new AcceptanceError(message); };
@@ -212,7 +213,8 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
   evidence.completed=true;return evidence;
  } catch(error) {
   // 网络、JSON 和验证器异常可能带任意响应值；只传播本工具拥有的固定诊断。
-  evidence.error=error instanceof AcceptanceError?error.message:stage+': acceptance failed';
+  evidence.error=error instanceof AcceptanceError || error instanceof PrintingBrowserAcceptanceError
+   ? error.message : stage+': acceptance failed';
   throw new Error(evidence.error);
  } finally {writeFileSync(logPath,JSON.stringify(evidence,null,2));}
 }

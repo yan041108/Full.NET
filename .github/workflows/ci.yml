@@ -178,6 +178,14 @@ jobs:
           path: .tmp/template-real-stack/**
           if-no-files-found: warn
 
+      - name: Upload generated enterprise browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fullnet-created-enterprise-browser-evidence
+          path: ${{ runner.temp }}/fullnet-enterprise-delivery/*/run-*/printing-browser.json
+          if-no-files-found: ignore
+
   foundation-sample-e2e:
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'fullnet:acceptance') && (github.event.action != 'labeled' || github.event.label.name == 'fullnet:acceptance')
     runs-on: ubuntu-latest

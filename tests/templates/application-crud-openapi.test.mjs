@@ -44,6 +44,7 @@ async function fixture(action) {
 test('served application OpenAPI matches generated operations and field boundaries', async () => fixture(async (expectedPath, logPath) => {
   const original = readFileSync(expectedPath);
   const runtime = document();
+  runtime.openapi = '3.2.0';
   runtime.paths[base + '/'] = runtime.paths[base]; delete runtime.paths[base];
   runtime.components.schemas.RuntimeProduct = runtime.components.schemas.Product;
   runtime.components.schemas.Product = ref('RuntimeProduct');
@@ -58,6 +59,7 @@ test('served application OpenAPI matches generated operations and field boundari
   assert.deepEqual(readFileSync(expectedPath), original);
   const evidence = JSON.parse(readFileSync(logPath, 'utf8'));
   assert.equal(evidence.completed, true);
+  assert.equal(evidence.documentVersion, '3.2.0');
   assert.equal(evidence.comparisons.length, 5);
 }));
 test('optional query parameters accept nullable scalar schemas and different order', async () => fixture(async (expectedPath, logPath) => {
