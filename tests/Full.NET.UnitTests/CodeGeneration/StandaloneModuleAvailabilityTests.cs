@@ -177,7 +177,9 @@ public sealed class StandaloneModuleAvailabilityTests
 
         public Workspace(string additional = "{}")
         {
-            Configuration = "{\"Database\":{\"Provider\":\"MySql\",\"MySqlGuidStorageMode\":\"Binary16\",\"ConnectionString\":\"Server=example.invalid;Password=credential-probe\"},\"Identity\":{\"EnableTokenEndpoints\":false},\"FullNet:Modules:Preset\":\"Minimal\"," + (additional == "{}" ? "\"Probe\":1}" : additional[1..]);
+            Configuration = "{\"Database\":{\"Provider\":\"MySql\",\"MySqlGuidStorageMode\":\"Binary16\",\"ConnectionString\":\"Server=example.invalid;Password=credential-probe\"},"
+                + "\"Cache\":{\"RedisConnectionString\":\"cache.example.invalid:6379\"},\"Identity\":{\"EnableTokenEndpoints\":false},\"FullNet:Modules:Preset\":\"Minimal\","
+                + (additional == "{}" ? "\"Probe\":1}" : additional[1..]);
             Write("fullnet-app.json", "{\"preset\":\"minimal\",\"databaseProvider\":\"mysql\"}");
             Write("framework-manifest.json", JsonSerializer.Serialize(new { presetModules = new Dictionary<string, IReadOnlyList<string>>
             {

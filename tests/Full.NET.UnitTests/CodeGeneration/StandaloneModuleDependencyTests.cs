@@ -246,6 +246,7 @@ public sealed class StandaloneModuleDependencyTests
         {
             var config = JsonSerializer.Serialize(new Dictionary<string, object> {
                 ["Database"] = new { Provider = "MySql", MySqlGuidStorageMode = "Binary16", ConnectionString = "Server=example.invalid;Password=credential-probe" },
+                ["Cache"] = new { RedisConnectionString = "cache.example.invalid:6379" },
                 ["Identity"] = new { EnableTokenEndpoints = false }, ["FullNet:Modules:Preset"] = "Minimal", ["FullNet:Modules:Enabled"] = selected.ToArray(),
             });
             Write("appsettings.json", config);
