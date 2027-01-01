@@ -3648,6 +3648,18 @@
       ]
     },
     {
+      "statementName": "identity.find_current_user_access_session_by_id",
+      "declaration": "Full.NET.Modules.Identity.Persistence.IdentitySql.FindCurrentUserAccessSessionById",
+      "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentitySql.cs",
+      "category": "verified_identity",
+      "reason": "当前用户端点按已签名会话标识一并读取资料，只有同一请求内账号、会话、安全戳和作用域均通过校验才使用资料。",
+      "requiredSqlFragments": [
+        "FROM fn_identity_refresh_session AS session",
+        "INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId",
+        "session.Id = @SessionId"
+      ]
+    },
+    {
       "statementName": "identity.find_profile_by_verified_identity",
       "declaration": "Full.NET.Modules.Identity.Persistence.IdentitySql.FindProfileByIdentity",
       "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentitySql.cs",

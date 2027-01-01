@@ -271,14 +271,17 @@ internal static class PerformanceAssertions
         // 按当前测试数据库与完整 SQL 匹配；找不到计划必须失败，不能用空结果冒充已采集。
         var plan = provider == DatabaseProvider.SqlServer
             ? await connection.QueryFirstOrDefaultAsync<string>("""
-                SELECT TOP (1) CONVERT(nvarchar(max), compiled.query_plan)
+                DECLARE @PlanHandle varbinary(64);
+                SELECT TOP (1) @PlanHandle = stats.plan_handle
                 FROM sys.dm_exec_query_stats AS stats
                 CROSS APPLY sys.dm_exec_sql_text(stats.sql_handle) AS text
-                CROSS APPLY sys.dm_exec_query_plan(stats.plan_handle) AS compiled
-                WHERE compiled.dbid = DB_ID()
-                  AND CHARINDEX(@SqlText, text.text) > 0
-                  AND compiled.query_plan IS NOT NULL
-                ORDER BY stats.last_execution_time DESC
+                WHERE CHARINDEX(@SqlText, text.text) > 0
+                  AND EXISTS (SELECT 1 FROM sys.dm_exec_plan_attributes(stats.plan_handle) AS attributes
+                              WHERE attributes.attribute = 'dbid' AND CONVERT(int, attributes.value) = DB_ID())
+                ORDER BY stats.last_execution_time DESC;
+
+                -- 只为已匹配的语句读取 XML，避免枚举整个实例的编译计划。
+                SELECT CONVERT(nvarchar(max), query_plan) FROM sys.dm_exec_query_plan(@PlanHandle);
                 """, new { SqlText = statement.Text })
             : await connection.QueryFirstAsync<string>("EXPLAIN FORMAT=JSON " + statement.Text, new DynamicParameters(parameters));
         Assert.IsFalse(string.IsNullOrWhiteSpace(plan), $"未采集到 {statement.Name} 的编译计划。");

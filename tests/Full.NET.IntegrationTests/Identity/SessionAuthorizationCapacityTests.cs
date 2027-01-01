@@ -48,7 +48,15 @@ public sealed class SessionAuthorizationCapacityTests
 
         foreach (var token in new[] { ordinary.AccessToken, oidc.AccessToken })
         {
+            var before = (fault.SessionWithProfile, fault.SessionOnly, fault.ProfileOnly);
             using (var initial = await ReadMeAsync(client, token)) Assert.AreEqual(HttpStatusCode.OK, initial.StatusCode);
+            if (token == ordinary.AccessToken)
+            {
+                Assert.AreEqual(before.SessionWithProfile + 1, fault.SessionWithProfile,
+                    "普通 /me 应通过权威会话读取同时取得资料。");
+                Assert.AreEqual(before.SessionOnly, fault.SessionOnly, "授权不应再次读取同一会话。");
+                Assert.AreEqual(before.ProfileOnly, fault.ProfileOnly, "已有请求内投影不应再次跨库往返。");
+            }
             foreach (var kind in new[] { ServiceCapacityFailureKind.Rejected, ServiceCapacityFailureKind.Timeout })
             {
                 // 故障只进入权威会话读，不伪造 JWT 校验结果或替换整个认证 Handler。
@@ -106,6 +114,9 @@ public sealed class SessionAuthorizationCapacityTests
     private sealed class SessionReadFault
     {
         internal Exception? Failure;
+        internal int SessionWithProfile;
+        internal int SessionOnly;
+        internal int ProfileOnly;
         internal int OrdinaryCapacityReads;
         internal int OidcCapacityReads;
     }
@@ -116,13 +127,17 @@ public sealed class SessionAuthorizationCapacityTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // 普通 JWT 热路径读取的是访问会话校验语句，不能再拦截已不用于该路径的 refresh 明细语句。
-            if (statement.Name == IdentitySql.FindAccessSessionValidationById.Name
-                || statement.Name == IdentityOidcSessionSql.FindApplicationSessionValidationById.Name)
+            // 普通 /me 在一次会话读取中投影资料，其他受保护端点仅取会话；两种入口必须保留相同故障语义。
+            var projected = statement.Name == IdentitySql.FindCurrentUserAccessSessionById.Name;
+            var sessionOnly = statement.Name == IdentitySql.FindAccessSessionValidationById.Name;
+            if (projected) Interlocked.Increment(ref fault.SessionWithProfile);
+            if (sessionOnly) Interlocked.Increment(ref fault.SessionOnly);
+            if (statement.Name == IdentitySql.FindProfileByIdentity.Name) Interlocked.Increment(ref fault.ProfileOnly);
+            if (projected || sessionOnly || statement.Name == IdentityOidcSessionSql.FindApplicationSessionValidationById.Name)
             {
                 if (fault.Failure is ServiceCapacityExceededException)
                 {
-                    if (statement.Name == IdentitySql.FindAccessSessionValidationById.Name) Interlocked.Increment(ref fault.OrdinaryCapacityReads);
+                    if (projected || sessionOnly) Interlocked.Increment(ref fault.OrdinaryCapacityReads);
                     else Interlocked.Increment(ref fault.OidcCapacityReads);
                 }
                 if (fault.Failure is { } failure) return Task.FromException<T?>(failure);
