@@ -85,15 +85,16 @@ public sealed class DatabaseBatchCliIntegrationTests
             var previewActions = output.ToString().Split(
                 Environment.NewLine,
                 StringSplitOptions.RemoveEmptyEntries);
-            Assert.HasCount(28, previewActions);
+            const int artifactCount = 32;
+            Assert.HasCount(artifactCount, previewActions);
             Assert.IsTrue(previewActions.All(line =>
                 line.StartsWith("Create ", StringComparison.Ordinal)));
             CollectionAssert.Contains(
                 previewActions,
-                "Create backend/ProductContracts.g.cs");
+                "Create generated/acme/catalog/product/backend/ProductContracts.g.cs");
             CollectionAssert.Contains(
                 previewActions,
-                "Create backend/OrderContracts.g.cs");
+                "Create generated/acme/sales/order/backend/OrderContracts.g.cs");
             Assert.AreEqual(string.Empty, error.ToString());
             Assert.AreEqual(
                 0,
@@ -123,7 +124,7 @@ public sealed class DatabaseBatchCliIntegrationTests
             var applyActions = applyOutput.ToString().Split(
                 Environment.NewLine,
                 StringSplitOptions.RemoveEmptyEntries);
-            Assert.HasCount(28, applyActions);
+            Assert.HasCount(artifactCount, applyActions);
             Assert.IsTrue(applyActions.All(line =>
                 line.StartsWith("Create ", StringComparison.Ordinal)));
             Assert.AreEqual(string.Empty, applyError.ToString());
@@ -134,9 +135,9 @@ public sealed class DatabaseBatchCliIntegrationTests
                         '/',
                         Path.DirectorySeparatorChar)),
                 new UTF8Encoding(false, true)));
-            Assert.HasCount(28, manifest.Artifacts);
+            Assert.HasCount(artifactCount, manifest.Artifacts);
             Assert.AreEqual(
-                29,
+                artifactCount + 1,
                 Directory.GetFiles(
                     workspacePath,
                     "*",
@@ -161,7 +162,7 @@ public sealed class DatabaseBatchCliIntegrationTests
 
             Assert.AreEqual(0, repeatExitCode, repeatError.ToString());
             Assert.AreEqual(
-                28,
+                artifactCount,
                 repeatOutput.ToString().Split(
                     Environment.NewLine,
                     StringSplitOptions.RemoveEmptyEntries).Count(line =>

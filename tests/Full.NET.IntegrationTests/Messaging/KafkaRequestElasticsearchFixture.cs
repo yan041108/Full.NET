@@ -112,8 +112,8 @@ internal sealed class KafkaRequestElasticsearchFixture : IAsyncDisposable
             .WithEnvironment("ELASTIC_PASSWORD", password)
             .WithEnvironment("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
             .WithCreateParameterModifier(parameters => SharedDatabaseFixture.ApplyMessagingContainerResources(parameters, "elasticsearch", cpuCount))
-            .WithPortBinding(9200, assignRandomHostPort: true)
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(9200));
+            // 使用下方的受信 HTTPS 探针验证就绪，避免依赖镜像内的 TCP 探针工具。
+            .WithPortBinding(9200, assignRandomHostPort: true);
         if (SharedDatabaseFixture.BoundedContainers) builder = builder.WithImagePullPolicy(PullPolicy.Never);
         var container = builder.Build();
         HttpClient? read = null;
@@ -134,18 +134,30 @@ internal sealed class KafkaRequestElasticsearchFixture : IAsyncDisposable
             read = NewTrustedClient();
             read.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("elastic:" + password)));
             using var readiness = CancellationTokenSource.CreateLinkedTokenSource(token);
-            readiness.CancelAfter(TimeSpan.FromSeconds(90));
-            while (true)
+            readiness.CancelAfter(TimeSpan.FromMinutes(3));
+            try
             {
-                readiness.Token.ThrowIfCancellationRequested();
-                try
+                while (true)
                 {
-                    using var health = await read.GetAsync(uri, readiness.Token);
-                    if (health.StatusCode == HttpStatusCode.OK) break;
+                    readiness.Token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var health = await read.GetAsync(uri, readiness.Token);
+                        if (health.StatusCode == HttpStatusCode.OK) break;
+                    }
+                    catch (HttpRequestException) { }
+                    catch (TaskCanceledException) when (!readiness.IsCancellationRequested) { }
+                    await Task.Delay(500, readiness.Token);
                 }
-                catch (HttpRequestException) { }
-                catch (TaskCanceledException) when (!readiness.IsCancellationRequested) { }
-                await Task.Delay(250, readiness.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                using var logsDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var (stdout, stderr) = await container.GetLogsAsync(ct: logsDeadline.Token);
+                var startupErrors = (stdout + '\n' + stderr).Split('\n')
+                    .Where(line => line.Contains("\"log.level\":\"ERROR\"", StringComparison.Ordinal) || line.StartsWith("ERROR:", StringComparison.Ordinal))
+                    .TakeLast(4);
+                throw new TimeoutException("Elasticsearch 未在期限内返回通过证书与身份验证的 HTTPS 响应。\n" + string.Join('\n', startupErrors));
             }
             var keyRequest = JsonSerializer.Serialize(new
             {

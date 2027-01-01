@@ -44,7 +44,10 @@ public sealed class NotificationAlertPipelineTests
         var values = await File.ReadAllTextAsync(Path.Combine(root, "deploy/observability/otel-collector-values.yaml"), ct);
         var block = Regex.Match(values, @"^config:\r?\n([\s\S]*?)(?=^[^ \r\n#]|\z)", RegexOptions.Multiline);
         Assert.IsTrue(block.Success);
+        // Helm 用 null 删除默认管道。直接运行的 Collector 配置也必须省略该管道。
         var collectorConfig = Regex.Replace(block.Groups[1].Value, "^  ", "", RegexOptions.Multiline)
+            .ReplaceLineEndings("\n")
+            .Replace("\n    logs: null\n", "\n", StringComparison.Ordinal)
             .Replace("http://prometheus.observability.svc:9090/api/v1/write", "http://127.0.0.1:9090/api/v1/write", StringComparison.Ordinal);
         var rules = await File.ReadAllBytesAsync(Path.Combine(root, "deploy/observability/prometheus-rules.yaml"), ct);
         await using var prometheus = Budget(new ContainerBuilder(PrometheusImage))

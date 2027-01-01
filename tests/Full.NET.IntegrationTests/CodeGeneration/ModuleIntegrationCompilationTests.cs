@@ -814,6 +814,7 @@ public sealed class ModuleIntegrationCompilationTests
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
             <ProjectReference Include="{{Project("src/BuildingBlocks/Full.NET.Abstractions/Full.NET.Abstractions.csproj")}}" />
             <ProjectReference Include="{{Project("src/BuildingBlocks/Full.NET.Data.Abstractions/Full.NET.Data.Abstractions.csproj")}}" />
+            <ProjectReference Include="{{Project("src/BuildingBlocks/Full.NET.Data.Dapper/Full.NET.Data.Dapper.csproj")}}" />
             <ProjectReference Include="{{Project("src/BuildingBlocks/Full.NET.Hosting/Full.NET.Hosting.csproj")}}" />
             <ProjectReference Include="{{Project("src/BuildingBlocks/Full.NET.Modularity/Full.NET.Modularity.csproj")}}" />
             <ProjectReference Include="{{Project("src/Modules/Full.NET.Modules.Identity.Contracts/Full.NET.Modules.Identity.Contracts.csproj")}}" />{{organizationReference}}

@@ -116,7 +116,7 @@ public sealed class LayeringRegressionApiTests
             var rejected = await adapter.ExecuteResultAsync(async nested =>
             {
                 var affected = await commands.ExecuteAsync(IdentitySql.ResetUserPasswordByIdentity,
-                    new { UserId = identity.UserId, ScopeKey = "host", PasswordHash = "uncommitted", SecurityStamp = "uncommitted",
+                    new { UserId = identity.UserId, ScopeKey = "host", Version = before.Version, PasswordHash = "uncommitted", SecurityStamp = "uncommitted",
                         PasswordChangedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow }, nested);
                 Assert.AreEqual(1, affected);
                 return Result<bool>.Failure(new Error("integration.rejected", "Rejected", ErrorType.Conflict));

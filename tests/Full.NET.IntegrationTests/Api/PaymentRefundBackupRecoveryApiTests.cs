@@ -51,7 +51,8 @@ public sealed class PaymentRefundBackupRecoveryApiTests
 
     private static async Task VerifyRecoveryAsync(DatabaseProvider provider)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        // Oracle Data Pump 需重建完整 schema 的对象和索引，单独预留恢复时间。
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(provider == DatabaseProvider.Oracle ? 12 : 6));
         var token = deadline.Token;
         await using var fixture = provider switch
         {

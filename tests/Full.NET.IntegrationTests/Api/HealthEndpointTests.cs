@@ -93,7 +93,10 @@ public sealed class HealthEndpointTests
         using var startup = await client.GetAsync("/health/startup");
         using var live = await client.GetAsync("/health/live");
 
-        Assert.AreEqual(HttpStatusCode.OK, ready.StatusCode);
+        var connected = await factory.Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(registration => registration.Name == "database-connectivity");
+        Assert.AreEqual(HealthStatus.Healthy, connected.Status);
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, startup.StatusCode);
         Assert.AreEqual(HttpStatusCode.OK, live.StatusCode);
     }

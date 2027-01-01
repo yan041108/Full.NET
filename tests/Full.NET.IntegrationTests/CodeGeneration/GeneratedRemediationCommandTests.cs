@@ -34,7 +34,12 @@ public sealed class GeneratedRemediationCommandTests
             "samples/enterprise-request/src/Full.NET.Modules.EnterpriseRequest/Migrations", provider.ToString(), "001_EnterpriseRequest.sql"));
         await runtime.Connection.ExecuteAsync(script);
         await runtime.Connection.ExecuteAsync(script);
-        Assert.AreEqual(1, await runtime.Connection.QuerySingleAsync<int>("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'demo_enterprise_request_enterprise_request_line' AND COLUMN_NAME = 'OrganizationUnitId' AND IS_NULLABLE = 'NO'"));
+        var schema = provider == DatabaseProvider.MySql ? "DATABASE()" : "SCHEMA_NAME()";
+        Assert.AreEqual(1, await runtime.Connection.QuerySingleAsync<int>($"""
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = {schema} AND TABLE_NAME = 'demo_enterprise_request_enterprise_request_line'
+                AND COLUMN_NAME = 'OrganizationUnitId' AND IS_NULLABLE = 'NO'
+            """));
     }
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
