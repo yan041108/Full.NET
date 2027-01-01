@@ -219,6 +219,26 @@ API、Worker 使用现有应用 Chart 的 runtime.configMapName 引用发布命�
 `receiver.probeOnly`，只转发渲染时存在的指定告警，其他规则仍由 discard 接收。JOB 告警按
 `alertname`、`namespace` 和 `job` 分组，通知包含触发和恢复。发版前按[运维说明](../../docs/operations/jobs-worker-observability.md#失败通知)核对应用采集和获准接收端。
 
+如果需要随平台渲染集群内的 JOB 回执接收器，设置 `jobsReceiver.enabled=true` 并提供固定摘要的
+Node.js 镜像、独立既有 PVC 和两个既有 Secret。服务端 Secret 包含 `tls.crt`、`tls.key`、`token`，
+Alertmanager 的客户端 Secret 包含 `ca.pem` 和相同的 `token`。证书必须覆盖当前命名空间的
+`jobs-alert-receiver.<namespace>.svc`。以下参数可保存到本地 values 文件：
+
+```yaml
+jobsReceiver:
+  enabled: true
+  image: "REGISTRY/NODE_IMAGE@sha256:DIGEST"
+  claim: "jobs-receipts-pvc"
+  serverSecretName: "jobs-receiver-server"
+  clientSecretName: "jobs-receiver-client"
+```
+
+将该文件传给 `Render-Observability.sh` 的 `-f`，脚本会注入现有接收器源码。此选项与
+`receiver.enabled=true` 互斥，自动生成仅匹配 JOB 失败的 HTTPS 路由。接收器采用 ClusterIP，
+仅允许同一命名空间的 Alertmanager 访问 TCP 8443，使用单副本和独立回执 PVC。Secret 和 PVC
+由运维预先创建。其他策略按 Kubernetes 许可并集生效，合并清单时需核对已有策略。
+[Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
 ```bash
 # 仅对获准的测试接收器；生成配置不会发送消息。
 bash eng/deploy/Render-Observability.sh --set cluster=reference-primary \

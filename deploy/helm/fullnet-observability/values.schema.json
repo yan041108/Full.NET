@@ -34,6 +34,18 @@
         }
       }
     },
+    "jobsReceiver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": { "type": "string", "pattern": "^$|^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$" },
+        "claim": { "type": "string", "maxLength": 63, "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+        "serverSecretName": { "type": "string", "maxLength": 63, "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+        "clientSecretName": { "type": "string", "maxLength": 63, "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+        "source": { "type": "string" }
+      }
+    },
     "receiver": {
       "type": "object",
       "additionalProperties": false,

@@ -5,4 +5,5 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 exec helm template fullnet-observability "$root/deploy/helm/fullnet-observability" \
   --namespace observability "$@" \
   --set-file "rulesSource=$root/deploy/observability/prometheus-rules.yaml" \
-  --set-file "collectorSource=$root/deploy/observability/otel-collector-values.yaml"
+  --set-file "collectorSource=$root/deploy/observability/otel-collector-values.yaml" \
+  --set-file "jobsReceiver.source=$root/deploy/observability/jobs-failure-receiver.mjs"

@@ -22,3 +22,11 @@ receiver:
   probeOnly: true
   # 显式列表优先于 probeOnly，只匹配列出的告警名称。
   alertNames: []
+# 启用内部接收器时复用独立 PVC 和已签发的 TLS/Bearer Secret。
+jobsReceiver:
+  enabled: false
+  image: ""
+  claim: ""
+  serverSecretName: ""
+  clientSecretName: ""
+  source: ""

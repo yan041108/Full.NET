@@ -32,19 +32,28 @@
 {{- $route := dict "receiver" "discard" "group_by" (list "alertname" "cluster" "job" "instance") "group_wait" "1s" "group_interval" "5s" "repeat_interval" "1h" -}}
 {{- $amVolumes := list (dict "name" "configuration" "configMap" (dict "name" "fullnet-metrics-config")) (dict "name" "data" "persistentVolumeClaim" (dict "claimName" .Values.alertmanagerClaim)) -}}
 {{- $amMounts := list (dict "name" "configuration" "mountPath" "/etc/fullnet" "readOnly" true) (dict "name" "data" "mountPath" "/alertmanager") -}}
-{{- if .Values.receiver.enabled -}}
-{{- $url := urlParse .Values.receiver.url -}}
-{{- if or (ne $url.scheme "https") (empty $url.host) (not (empty $url.userinfo)) (not (empty $url.query)) (not (empty $url.fragment)) (empty .Values.receiver.caSecretName) -}}{{- fail "receiver requires HTTPS, CA Secret and no embedded credentials/query/fragment" -}}{{- end -}}
+{{- $receiver := .Values.receiver -}}
+{{- $jobsResources := list -}}
+{{- if .Values.jobsReceiver.enabled -}}
+{{- $jobs := .Values.jobsReceiver -}}
+{{- if $receiver.enabled -}}{{- fail "jobsReceiver and receiver cannot both be enabled" -}}{{- end -}}
+{{- if or (eq $jobs.claim .Values.prometheusClaim) (eq $jobs.claim .Values.alertmanagerClaim) -}}{{- fail "jobsReceiver requires its own distinct claim" -}}{{- end -}}
+{{- $jobsResources = include "fullnet.monitor.jobsReceiver" (dict "namespace" $ns "config" $jobs) | fromJsonArray -}}
+{{- $receiver = dict "enabled" true "url" (printf "https://jobs-alert-receiver.%s.svc:8443/alerts" $ns) "caSecretName" $jobs.clientSecretName "authorizationSecretName" $jobs.clientSecretName "alertNames" (list "FullNetJobsExecutionFailed") -}}
+{{- end -}}
+{{- if $receiver.enabled -}}
+{{- $url := urlParse $receiver.url -}}
+{{- if or (ne $url.scheme "https") (empty $url.host) (not (empty $url.userinfo)) (not (empty $url.query)) (not (empty $url.fragment)) (empty $receiver.caSecretName) -}}{{- fail "receiver requires HTTPS, CA Secret and no embedded credentials/query/fragment" -}}{{- end -}}
 {{- $http := dict "follow_redirects" false "tls_config" (dict "ca_file" "/etc/alert-ca/ca.pem") -}}
-{{- $amVolumes = append $amVolumes (dict "name" "receiver-ca" "secret" (dict "secretName" .Values.receiver.caSecretName "items" (list (dict "key" "ca.pem" "path" "ca.pem")))) -}}
+{{- $amVolumes = append $amVolumes (dict "name" "receiver-ca" "secret" (dict "secretName" $receiver.caSecretName "items" (list (dict "key" "ca.pem" "path" "ca.pem")))) -}}
 {{- $amMounts = append $amMounts (dict "name" "receiver-ca" "mountPath" "/etc/alert-ca" "readOnly" true) -}}
-{{- if .Values.receiver.authorizationSecretName -}}
+{{- if $receiver.authorizationSecretName -}}
 {{- $_ := set $http "authorization" (dict "type" "Bearer" "credentials_file" "/etc/alert-auth/token") -}}
-{{- $amVolumes = append $amVolumes (dict "name" "receiver-auth" "secret" (dict "secretName" .Values.receiver.authorizationSecretName "items" (list (dict "key" "token" "path" "token")))) -}}
+{{- $amVolumes = append $amVolumes (dict "name" "receiver-auth" "secret" (dict "secretName" $receiver.authorizationSecretName "items" (list (dict "key" "token" "path" "token")))) -}}
 {{- $amMounts = append $amMounts (dict "name" "receiver-auth" "mountPath" "/etc/alert-auth" "readOnly" true) -}}
 {{- end -}}
-{{- $receivers = append $receivers (dict "name" "verified-webhook" "webhook_configs" (list (dict "url" .Values.receiver.url "send_resolved" true "http_config" $http))) -}}
-{{- if .Values.receiver.alertNames -}}
+{{- $receivers = append $receivers (dict "name" "verified-webhook" "webhook_configs" (list (dict "url" $receiver.url "send_resolved" true "http_config" $http))) -}}
+{{- if $receiver.alertNames -}}
 {{/* 显式选择只路由已加载的告警，其余仍由根 discard 接收。 */}}
 {{- $availableAlerts := dict -}}
 {{- range $group := $groups -}}
@@ -53,7 +62,7 @@
   {{- end -}}
 {{- end -}}
 {{- $routes := list -}}
-{{- range $name := .Values.receiver.alertNames -}}
+{{- range $name := $receiver.alertNames -}}
   {{- if not (hasKey $availableAlerts $name) -}}{{- fail (printf "receiver alert %s is missing from the loaded rules" $name) -}}{{- end -}}
   {{- $child := dict "receiver" "verified-webhook" "matchers" (list (printf "alertname=%q" $name)) -}}
   {{- if eq $name "FullNetJobsExecutionFailed" -}}
@@ -62,7 +71,7 @@
   {{- $routes = append $routes $child -}}
 {{- end -}}
 {{- $_ := set $route "routes" $routes -}}
-{{- else if .Values.receiver.probeOnly -}}
+{{- else if $receiver.probeOnly -}}
 {{- $_ := set $route "routes" (list (dict "receiver" "verified-webhook" "matchers" (list "alertname=\"FullNetTelemetryPipelineProbe\""))) -}}
 {{- else -}}{{- $_ := set $route "receiver" "verified-webhook" -}}{{- end -}}
 {{- end -}}
@@ -108,4 +117,4 @@
 {{- $ingress := list (dict "from" (list $platformSource)) (dict "from" (list $applicationSource) "ports" (list (dict "protocol" "TCP" "port" 4317) (dict "protocol" "TCP" "port" 4318))) -}}
 {{- $policySpec := dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/part-of" "fullnet-observability")) "policyTypes" (list "Ingress") "ingress" $ingress -}}
 {{- $items = append $items (dict "apiVersion" "networking.k8s.io/v1" "kind" "NetworkPolicy" "metadata" (dict "name" "fullnet-metrics-ingress" "namespace" $ns) "spec" $policySpec) -}}
-{{- toJson (dict "apiVersion" "v1" "kind" "List" "items" $items) -}}
+{{- toJson (dict "apiVersion" "v1" "kind" "List" "items" (concat $items $jobsResources)) -}}

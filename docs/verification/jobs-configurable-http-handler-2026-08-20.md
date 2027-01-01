@@ -88,6 +88,14 @@ Prometheus 读到两个 API 与两个 Worker 的失败计数，共四条零值�
 网关 HTTPS 存活及就绪检查通过。镜像、部署回退信息与查询结果归档在服务端
 `jobs-telemetry-20261231T124539Z` 目录。
 
+### 声明式部署与接管验证
+
+开启 `jobsReceiver.enabled` 后，监控渲染包生成接收器、ClusterIP、专用 NetworkPolicy 和
+源码 ConfigMap，并为 Alertmanager 配置仅匹配 JOB 失败的 HTTPS 路由。Helm 4.3.1 的定向
+渲染用例 **8/8 通过**，渲染配置通过现网 Alertmanager 的 `amtool check-config`。现网对四个
+接收器资源执行 Kubernetes 服务端 dry-run，确认接管时保留单容器及回执文件所有者 UID。
+这次验证仅渲染清单并执行 dry-run，发布测试集群继续使用上一轮已验收的配置。
+
 ## 2026-12-30 HTTP 任务租约恢复
 
 `JobsHttpLeaseRecoveryTests` 用 SQL Server 和 MySQL 的真实领取、租约及落账路径执行

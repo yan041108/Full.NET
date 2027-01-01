@@ -1,4 +1,5 @@
 """平台指标渲染边界；真实运行方法复用这里生成的原始配置。"""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,11 @@ HELM = os.environ.get('FULLNET_TEST_REAL_HELM', 'helm')
 CHART = ROOT / 'deploy/helm/fullnet-observability'
 PROMETHEUS = 'prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e'
 ALERTMANAGER = 'quay.io/prometheus/alertmanager:v0.34.0@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d'
+JOBS_SOURCE = ROOT / 'deploy/observability/jobs-failure-receiver.mjs'
+JOBS_RECEIVER = ('--set', 'jobsReceiver.enabled=true,jobsReceiver.claim=jobs-data,'
+    'jobsReceiver.clientSecretName=jobs-client,jobsReceiver.serverSecretName=jobs-server',
+    '--set-string', 'jobsReceiver.image=node:24.20.0-alpine@sha256:' + 'a' * 64,
+    '--set-file', 'jobsReceiver.source=' + str(JOBS_SOURCE))
 
 
 def render(*arguments, configured=True):
@@ -156,10 +162,80 @@ class MetricsPlatformTests(unittest.TestCase):
                    '--set-string', 'receiver.url=https://receiver/alerts')
         unknown = render(*options, '--set', 'receiver.alertNames={UnreviewedAlert}')
         self.assertNotEqual(unknown.returncode, 0)
-        self.assertIn('receiver.alertNames', unknown.stderr)
+        self.assertIn('receiver.alertNames', unknown.stderr.replace('/receiver/', 'receiver.'))
         unloaded = render(*options, '--set', 'receiver.alertNames={FullNetTelemetryPipelineProbe}')
         self.assertNotEqual(unloaded.returncode, 0)
         self.assertIn('receiver alert FullNetTelemetryPipelineProbe is missing from the loaded rules', unloaded.stderr)
+
+    def test_managed_jobs_receiver_routes_only_failures_and_projects_existing_resources(self):
+        value = bundle(*JOBS_RECEIVER, '--namespace', 'monitoring-test')
+        config = configuration(value)['alertmanager.json']
+        self.assertEqual(config['route']['receiver'], 'discard')
+        self.assertEqual([route['matchers'] for route in config['route']['routes']],
+                         [['alertname="FullNetJobsExecutionFailed"']])
+        webhook = config['receivers'][1]['webhook_configs'][0]
+        self.assertEqual(webhook['url'], 'https://jobs-alert-receiver.monitoring-test.svc:8443/alerts')
+        self.assertTrue(webhook['send_resolved'])
+        self.assertFalse(webhook['http_config']['follow_redirects'])
+        self.assertEqual(webhook['http_config']['authorization']['type'], 'Bearer')
+        deployment = deployments(value)['jobs-alert-receiver']['spec']
+        pod = deployment['template']['spec']
+        alertmanager = deployments(value)['alertmanager']['spec']['template']['spec']
+        client_secrets = [volume['secret'] for volume in alertmanager['volumes'] if 'secret' in volume]
+        self.assertEqual(client_secrets, [
+            {'secretName': 'jobs-client', 'items': [{'key': key, 'path': key}]} for key in ('ca.pem', 'token')])
+        self.assertEqual(next(volume['persistentVolumeClaim'] for volume in pod['volumes']
+                              if 'persistentVolumeClaim' in volume), {'claimName': 'jobs-data'})
+        server_secret = next(volume['secret'] for volume in pod['volumes'] if 'secret' in volume)
+        self.assertEqual(server_secret['secretName'], 'jobs-server')
+        self.assertEqual({item['key'] for item in server_secret['items']}, {'tls.crt', 'tls.key', 'token'})
+        self.assertFalse(any(item['kind'] in ('Secret', 'PersistentVolumeClaim') for item in value['items']))
+
+        receiver = [item for item in value['items'] if item['metadata']['name'] == 'jobs-alert-receiver']
+        resources = {item['kind']: item for item in receiver}
+        self.assertEqual(set(resources), {'ConfigMap', 'Deployment', 'Service', 'NetworkPolicy'})
+        self.assertEqual({item['metadata']['namespace'] for item in receiver}, {'monitoring-test'})
+        source = resources['ConfigMap']['data']['receiver.mjs']
+        self.assertEqual(source, JOBS_SOURCE.read_bytes().decode())
+        self.assertEqual(deployment['template']['metadata']['annotations']['fullnet.io/config-sha256'],
+                         hashlib.sha256(source.encode()).hexdigest())
+        policy = resources['NetworkPolicy']['spec']
+        self.assertEqual(policy['policyTypes'], ['Ingress', 'Egress'])
+        self.assertEqual(policy['egress'], [])
+        self.assertEqual(policy['ingress'], [{'from': [
+            {'podSelector': deployments(value)['alertmanager']['spec']['selector']}],
+            'ports': [{'protocol': 'TCP', 'port': 8443}]}])
+        self.assertEqual(deployment['selector'], policy['podSelector'])
+        self.assertEqual(deployment['strategy']['type'], 'Recreate')
+        self.assertEqual(deployment['replicas'], 1)
+        self.assertEqual(resources['Service']['spec']['type'], 'ClusterIP')
+        self.assertEqual(resources['Service']['spec']['selector'], deployment['selector']['matchLabels'])
+        self.assertNotIn('app.kubernetes.io/part-of', deployment['template']['metadata']['labels'])
+        self.assertFalse(pod['automountServiceAccountToken'])
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        self.assertEqual(pod['securityContext']['runAsUser'], 65534)
+        self.assertEqual([value['name'] for value in pod['containers']], ['receiver'])
+        container = pod['containers'][0]
+        self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
+        self.assertEqual(container['readinessProbe']['tcpSocket'], {'port': 'https'})
+
+    def test_managed_jobs_receiver_rejects_unsafe_or_missing_inputs(self):
+        for option, message in (
+                ('receiver.enabled=true', 'cannot both be enabled'),
+                ('jobsReceiver.claim=prometheus-data', 'requires its own distinct claim'),
+                ('jobsReceiver.claim=alertmanager-data', 'requires its own distinct claim'),
+                ('jobsReceiver.clientSecretName=jobs-server', 'requires separate server and client Secrets'),
+                ('jobsReceiver.image=node:latest', 'jobsReceiver.image'),
+                ('jobsReceiver.serverSecretName=', 'jobsReceiver.serverSecretName is required'),
+                ('jobsReceiver.clientSecretName=', 'jobsReceiver.clientSecretName is required'),
+                ('jobsReceiver.claim=', 'jobsReceiver.claim is required')):
+            with self.subTest(option=option):
+                result = render(*JOBS_RECEIVER, '--set-string' if option.startswith('jobsReceiver.') else '--set', option)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr.replace('/jobsReceiver/', 'jobsReceiver.'))
+        missing_source = render(*JOBS_RECEIVER[:-2])
+        self.assertNotEqual(missing_source.returncode, 0)
+        self.assertIn('jobsReceiver.source is required', missing_source.stderr)
 
     def test_probe_is_explicit_and_has_its_own_threshold(self):
         config = configuration(bundle('--set', 'probeAlert=true'))['rules.json']
