@@ -111,16 +111,15 @@ public sealed class JobsModule : IFullNetModule
         services.AddHostedService<JobExecutionHostedProcessor>();
         services.AddHostedService<JobsControlPlaneHostedProcessor>();
         services.TryAddSingleton<JobWorkerHeartbeatService>();
-        services
-            .AddOpenTelemetry()
-            .WithMetrics(metrics =>
-                metrics.AddMeter(JobsTelemetry.MeterName));
     }
 
     private static void RegisterExecutionCore(
         IServiceCollection services,
         IConfiguration configuration)
     {
+        // API 也会执行手动触发的任务，两种宿主都应采集结果。
+        services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter(JobsTelemetry.MeterName));
+        services.AddHostedService<JobsTelemetryInitializer>();
         services.AddOptions<JobsWorkerOptions>();
         services.AddOptions<JobsHttpOptions>()
             .Bind(configuration.GetSection(JobsHttpOptions.SectionName))

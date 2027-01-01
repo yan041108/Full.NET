@@ -374,6 +374,15 @@ groups:
           summary: Database admission queue rejected requests
           description: Compare permits, queued requests and delivery backlog for this instance and check whether pressure is shared by other replicas.
 
+      - alert: FullNetJobsExecutionFailed
+        expr: sum by (namespace, job) (increase(fullnet_jobs_execution_transitions_total{outcome="failed"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Job executions reached a failed state
+          description: Filter Jobs execution history by failure and check the schedule and task definitions before retrying.
+
       - alert: FullNetOutboxJobsBacklogAge
         expr: max(fullnet_outbox_backlog_oldest_age_seconds) > 300 or max(fullnet_jobs_backlog_oldest_age_seconds) > 300
         for: 10m

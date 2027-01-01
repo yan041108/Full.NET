@@ -1,0 +1,30 @@
+rule_files:
+  - ../../deploy/observability/prometheus-rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'fullnet_jobs_execution_transitions_total{namespace="ops",job="worker",instance="worker-1",outcome="failed"}'
+        values: '4 4 5 5 5 5 5 5 5'
+      - series: 'fullnet_jobs_execution_transitions_total{namespace="ops",job="worker",instance="worker-2",outcome="failed"}'
+        values: '0 0 2 2 2 2 2 2 2'
+      - series: 'fullnet_jobs_execution_transitions_total{namespace="dev",job="worker",instance="worker-1",outcome="failed"}'
+        values: '8 8 0 0 0 0 0 0 0'
+      - series: 'fullnet_jobs_execution_transitions_total{namespace="ops",job="worker",outcome="retry_scheduled"}'
+        values: '0+1x8'
+      - series: 'fullnet_jobs_execution_transitions_total{namespace="ops",job="worker",outcome="succeeded"}'
+        values: '0+5x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: FullNetJobsExecutionFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: FullNetJobsExecutionFailed
+        exp_alerts:
+          - exp_labels: {namespace: ops, job: worker, severity: warning}
+            exp_annotations:
+              summary: Job executions reached a failed state
+              description: Filter Jobs execution history by failure and check the schedule and task definitions before retrying.
+      - eval_time: 8m
+        alertname: FullNetJobsExecutionFailed
+        exp_alerts: []

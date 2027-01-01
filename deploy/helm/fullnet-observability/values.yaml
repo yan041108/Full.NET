@@ -20,3 +20,5 @@ receiver:
   caSecretName: ""
   authorizationSecretName: ""
   probeOnly: true
+  # 显式列表优先于 probeOnly，只匹配列出的告警名称。
+  alertNames: []

@@ -44,7 +44,25 @@
 {{- $amMounts = append $amMounts (dict "name" "receiver-auth" "mountPath" "/etc/alert-auth" "readOnly" true) -}}
 {{- end -}}
 {{- $receivers = append $receivers (dict "name" "verified-webhook" "webhook_configs" (list (dict "url" .Values.receiver.url "send_resolved" true "http_config" $http))) -}}
-{{- if .Values.receiver.probeOnly -}}
+{{- if .Values.receiver.alertNames -}}
+{{/* 显式选择只路由已加载的告警，其余仍由根 discard 接收。 */}}
+{{- $availableAlerts := dict -}}
+{{- range $group := $groups -}}
+  {{- range $rule := $group.rules -}}
+    {{- if $rule.alert -}}{{- $_ := set $availableAlerts $rule.alert true -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $routes := list -}}
+{{- range $name := .Values.receiver.alertNames -}}
+  {{- if not (hasKey $availableAlerts $name) -}}{{- fail (printf "receiver alert %s is missing from the loaded rules" $name) -}}{{- end -}}
+  {{- $child := dict "receiver" "verified-webhook" "matchers" (list (printf "alertname=%q" $name)) -}}
+  {{- if eq $name "FullNetJobsExecutionFailed" -}}
+    {{- $_ := merge $child (dict "group_by" (list "alertname" "namespace" "job") "group_wait" "15s" "group_interval" "5m" "repeat_interval" "4h") -}}
+  {{- end -}}
+  {{- $routes = append $routes $child -}}
+{{- end -}}
+{{- $_ := set $route "routes" $routes -}}
+{{- else if .Values.receiver.probeOnly -}}
 {{- $_ := set $route "routes" (list (dict "receiver" "verified-webhook" "matchers" (list "alertname=\"FullNetTelemetryPipelineProbe\""))) -}}
 {{- else -}}{{- $_ := set $route "receiver" "verified-webhook" -}}{{- end -}}
 {{- end -}}

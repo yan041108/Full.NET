@@ -1,7 +1,8 @@
 # Jobs Worker 可观测性
 
-Jobs Worker 通过 OpenTelemetry 暴露 `Full.NET.Jobs` Meter。指标只描述已经成功写入数据库的
-状态转换；租约所有权丢失导致终态更新影响 0 行时不会记录，避免把未提交状态误报为结果。
+API 与 Worker 都通过 OpenTelemetry 采集 `Full.NET.Jobs` Meter。两种宿主在启动时写入失败计数
+的零值，API 手动执行与 Worker 自动派发的失败都能被采集。Worker 另行采样队列积压。状态转换
+指标只记录已提交的结果。若因租约失效而未更新记录，就没有终态计数。
 
 ## 指标
 
@@ -26,7 +27,36 @@ Jobs Worker 通过 OpenTelemetry 暴露 `Full.NET.Jobs` Meter。指标只描述�
 需要定位单条执行时，应使用受权限保护的 Host 执行查询，通过 `status`、`errorMessage`、
 `attemptCount` 和 `nextAttemptAtUtc` 关联排查。
 
+## 失败通知
+
+Webhook 走 Prometheus 的 `FullNetJobsExecutionFailed` 聚合告警，不逐条发送执行详情。参考 [Alertmanager 示例](../../deploy/observability/examples/jobs-failure-alertmanager.yaml)，仅合并子路由和接收器，保留现有默认路由。将 HTTPS 地址作为 Secret 文件挂载到示例指定的路径，启用前验证触发与恢复两种通知。
+
+使用本仓库的 `fullnet-observability` 渲染包时，可在启用接收器后显式设置
+`receiver.alertNames: [FullNetJobsExecutionFailed]`。渲染器检查规则已加载，只将匹配告警分组投递到
+既有 HTTPS 接收器，默认接收仍为 discard。CA 和可选认证令牌使用既有 Secret 投影。
+发布后应先确认 API 与 Worker 已接入 OTLP，并在 Prometheus 中读到 `outcome="failed"` 的
+Jobs 计数序列，再验证获准接收端的触发与恢复回执。
+
+发布测试集群使用内部 `jobs-alert-receiver` Service 和独立 PVC。Alertmanager 的 `jobs-webhook`
+子路由只匹配 `FullNetJobsExecutionFailed`，CA 与 Bearer 令牌通过 `jobs-alert-receiver-client`
+Secret 只读挂载。没有外部通知目标。运维可从接收器读取 `/var/lib/jobs-alerts/receipts.ndjson`，
+按 `fingerprint` 核对 `firing` 和 `resolved`，上一份轮换记录为 `receipts.ndjson.1`。重新渲染
+监控平台时，将现有 Service 地址及 `jobs-alert-receiver-client` 作为 `receiver` 的 URL、CA 和
+认证 Secret 输入，并核对新配置的触发与恢复回执。该接收器支持现网的 `jobs-webhook` 和渲染包
+生成的 `verified-webhook`，两种名称均要求合法的 JOB 失败告警和 Bearer 令牌。
+
+测试集群接收器使用节点本地 PVC，目前由一台虚拟机承载。接收器源码见
+[`jobs-failure-receiver.mjs`](../../deploy/observability/jobs-failure-receiver.mjs)，集群资源备份在
+服务端 `jobs-alert-receiver-20261231T120356Z/resources.json`。当前 HTTPS 服务端证书到期时间为
+2027-06-29 12:03:57 UTC。轮换时先更新客户端 Secret，使 Alertmanager 同时信任新旧 CA，再更新
+服务端 Secret 并重启接收器。轮换后核对两种告警回执，再移除旧 CA。
+Prometheus 与 Alertmanager 规则和路由更新按各自管理接口热加载。 [Prometheus 配置](https://prometheus.io/docs/prometheus/latest/configuration/configuration/) · [Alertmanager 管理接口](https://prometheus.io/docs/alerting/latest/management_api/)
+
 ## 告警建议
+
+[Prometheus 规则](../../deploy/observability/prometheus-rules.yaml)中的 `FullNetJobsExecutionFailed` 按 `namespace` 和采集任务 `job` 汇总 API 和 Worker。最近 5 分钟内失败计数有增量，且条件持续 1 分钟，触发 warning。只有重试排期或取消时不会触发。
+
+部署时确认采集到 `fullnet_jobs_execution_transitions_total{outcome="failed"}`，加载规则并在 Alertmanager 中配置接收人。API 和 Worker 启动时都会写入零增量以建立基线。首次采样前的失败或采集中断期间的失败可能漏报，逐条核查请以执行历史为准。
 
 - `fullnet.jobs.retry.exhausted` 在观察窗口内增长时告警，并通过执行查询确认具体终态记录。
 - 按部署基线观察 `failed / (succeeded + failed)` 的变化率；没有稳定业务基线前不要固化跨环境

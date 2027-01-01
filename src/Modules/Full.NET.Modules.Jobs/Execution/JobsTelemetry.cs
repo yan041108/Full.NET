@@ -41,6 +41,10 @@ internal static class JobsTelemetry
             "fullnet.jobs.retry.oldest_due_age",
             unit: "s");
 
+    /// <summary>让采集端在首个失败发生前看到零值，便于计算首次失败增量。</summary>
+    public static void InitializeFailureCounter() =>
+        Record(() => ExecutionTransitions.Add(0, new KeyValuePair<string, object?>("outcome", "failed")));
+
     public static void RecordSucceeded() =>
         Record(() => RecordTransition("succeeded"));
 

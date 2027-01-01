@@ -149,6 +149,7 @@ Application meters use dotted names; Prometheus/OTLP typically replace `.` with 
 | --- | --- | --- |
 | `fullnet.outbox.backlog.oldest_age` | `fullnet_outbox_backlog_oldest_age_seconds` | Align alerts/dashboards to this name (not the legacy `fullnet_outbox_oldest_message_age_seconds`) |
 | `fullnet.jobs.backlog.oldest_age` | `fullnet_jobs_backlog_oldest_age_seconds` | Same alignment |
+| `fullnet.jobs.execution.transitions` | `fullnet_jobs_execution_transitions_total` | Counter with low-cardinality `outcome` label. Route `FullNetJobsExecutionFailed` using the [Jobs webhook example](examples/jobs-failure-alertmanager.yaml). Merge only its child route and named webhook receiver, keep the existing default route and mount the HTTPS endpoint from a Secret. |
 | `fullnet.outbox.legacy.empty_poll.backoff` | `fullnet_outbox_legacy_empty_poll_backoff_seconds` | Legacy empty-poll backoff |
 | `fullnet.outbox.commit_to_capture` | `fullnet_outbox_commit_to_capture_seconds` | Shadow path or platform fill; tag `database_provider` only |
 | `fullnet.messaging.kafka.observed_topics.lag` | `fullnet_messaging_kafka_observed_topics_lag` | Messages behind high watermark for observed topics only; excludes unobserved subscriptions and retry topics |
@@ -213,6 +214,10 @@ API、Worker 使用现有应用 Chart 的 runtime.configMapName 引用发布命�
 已有全局出口时仍使用 SDK 全信号注册及其标准覆盖规则，不重复添加分信号导出器；该模式与分信号注册不可混用。禁止把指标专用后端设置为全局目的地。只有追踪后端时可单独配置 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT 及协议。应用入口的现有 Egress 策略、TLS/CA 与实际可见性须在现场启用前核对；本轮不改现网配置，也不由回环 HTTP 接收测试推导生产采集完成。配置语义依据 [OpenTelemetry .NET 1.17 OTLP 配置](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.17.0/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md)。
 
 通知默认 discard，不外发。只有显式 receiver.enabled=true 才渲染 webhook，要求 HTTPS、无 URL 凭据/query/fragment，使用 receiver.caSecretName 的 ca.pem；可选 receiver.authorizationSecretName 的 token 仅以 Bearer credentials_file 引用。清单不包含 Secret 数据，也不创建 Secret。默认 receiver.probeOnly=true 只转发合成探针，其他规则继续 discard；正式启用获准路由时另行审查 receiver.probeOnly=false、CA/凭据投影与真实触发/恢复送达。证书轮换后重新验证或滚动，不假定 TLS 客户端热加载。
+
+配置 `receiver.alertNames: [FullNetJobsExecutionFailed]` 可显式选择 JOB 失败告警。显式列表优先于
+`receiver.probeOnly`，只转发渲染时存在的指定告警，其他规则仍由 discard 接收。JOB 告警按
+`alertname`、`namespace` 和 `job` 分组，通知包含触发和恢复。发版前按[运维说明](../../docs/operations/jobs-worker-observability.md#失败通知)核对应用采集和获准接收端。
 
 ```bash
 # 仅对获准的测试接收器；生成配置不会发送消息。

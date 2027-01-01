@@ -137,6 +137,30 @@ class MetricsPlatformTests(unittest.TestCase):
         self.assertEqual(http['authorization']['credentials_file'], '/etc/alert-auth/token')
         self.assertFalse(any(item['kind'] == 'Secret' for item in value['items']))
 
+    def test_receiver_can_route_only_jobs_failures_and_preserves_tls_and_resolved_delivery(self):
+        value = bundle('--set', 'receiver.enabled=true,receiver.caSecretName=receiver-ca,receiver.probeOnly=false',
+                       '--set', 'receiver.alertNames={FullNetJobsExecutionFailed}',
+                       '--set-string', 'receiver.url=https://receiver/alerts')
+        config = configuration(value)['alertmanager.json']
+        self.assertEqual(config['route']['receiver'], 'discard')
+        self.assertEqual(config['route']['routes'], [{
+            'receiver': 'verified-webhook', 'matchers': ['alertname="FullNetJobsExecutionFailed"'],
+            'group_by': ['alertname', 'namespace', 'job'], 'group_wait': '15s',
+            'group_interval': '5m', 'repeat_interval': '4h'}])
+        self.assertEqual(config['receivers'][1]['webhook_configs'], [{
+            'url': 'https://receiver/alerts', 'send_resolved': True,
+            'http_config': {'follow_redirects': False, 'tls_config': {'ca_file': '/etc/alert-ca/ca.pem'}}}])
+
+    def test_receiver_rejects_unknown_and_unloaded_explicit_alert_names(self):
+        options = ('--set', 'receiver.enabled=true,receiver.caSecretName=receiver-ca',
+                   '--set-string', 'receiver.url=https://receiver/alerts')
+        unknown = render(*options, '--set', 'receiver.alertNames={UnreviewedAlert}')
+        self.assertNotEqual(unknown.returncode, 0)
+        self.assertIn('receiver.alertNames', unknown.stderr)
+        unloaded = render(*options, '--set', 'receiver.alertNames={FullNetTelemetryPipelineProbe}')
+        self.assertNotEqual(unloaded.returncode, 0)
+        self.assertIn('receiver alert FullNetTelemetryPipelineProbe is missing from the loaded rules', unloaded.stderr)
+
     def test_probe_is_explicit_and_has_its_own_threshold(self):
         config = configuration(bundle('--set', 'probeAlert=true'))['rules.json']
         probe = [rule for group in config['groups'] for rule in group['rules'] if rule.get('alert') == 'FullNetTelemetryPipelineProbe']

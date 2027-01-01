@@ -42,7 +42,12 @@
         "url": { "type": "string" },
         "caSecretName": { "type": "string", "maxLength": 63 },
         "authorizationSecretName": { "type": "string", "maxLength": 63 },
-        "probeOnly": { "type": "boolean" }
+        "probeOnly": { "type": "boolean" },
+        "alertNames": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["FullNetJobsExecutionFailed", "FullNetTelemetryPipelineProbe"] }
+        }
       }
     }
   }
