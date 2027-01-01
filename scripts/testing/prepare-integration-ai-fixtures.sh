@@ -57,4 +57,21 @@ if [[ "$1" == 'jit-ai' ]]; then
     ' "$fixture_root/structured/correction-parent-child.docx"
   printf 'FULLNET_K02_PARSER_IMAGE=%s\nFULLNET_K02_STRUCTURED_FIXTURES=%s/structured\nFULLNET_K02_NODE_EXECUTABLE=%s\n' \
     "$parser_id" "$fixture_root" "$(node -p 'process.execPath')" >> "$environment_file"
+
+  fixture_image="fullnet-document-fixture-generator:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+  docker build --platform linux/amd64 --build-arg "PARSER_IMAGE=$parser" --tag "$fixture_image" - <<'DOCKERFILE'
+ARG PARSER_IMAGE
+FROM ${PARSER_IMAGE}
+USER root
+RUN apt-get -o Acquire::Retries=3 update && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends openjdk-21-jdk-headless libreoffice-writer && rm -rf /var/lib/apt/lists/*
+DOCKERFILE
+  mkdir "$fixture_root/document-formats"
+  docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" --memory 2g --cpus 2 --pids-limit 128 \
+    --tmpfs /tmp:rw,noexec,nosuid,size=256m,mode=1777 \
+    --mount "type=bind,source=$PWD/tests/ai-parsing,target=/source,readonly" \
+    --mount "type=bind,source=$fixture_root/document-formats,target=/fixtures" \
+    "$fixture_image" bash /source/generate-ci-fixtures.sh /source /fixtures
+  node tests/ai-parsing/run-native.mjs "$parser_id" "$fixture_root/document-formats" "$fixture_root/document-parser-results"
+  printf 'FULLNET_DOCUMENT_ACCEPTANCE_MANIFEST=%s/document-parser-results/manifest.json\n' "$fixture_root" >> "$environment_file"
 fi

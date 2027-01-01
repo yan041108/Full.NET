@@ -89,7 +89,8 @@ test('UI：商户与订单页展示支付宝网页支付渠道（清单 77）', 
   await page.getByRole('option', { name: '支付宝网页支付' }).click();
   await expect(merchantEditor.getByLabel('同步跳转地址', { exact: true })).toBeVisible();
   await expect(merchantEditor.getByLabel('API v3 密钥', { exact: true })).toHaveCount(0);
-  await merchantEditor.getByRole('button', { name: '取消', exact: true }).click();
+  await merchantEditor.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(merchantEditor).toBeHidden();
 
   await clickMainNavLink(page, /支付订单/);
   await page.getByTestId('payment-order-create').click();
