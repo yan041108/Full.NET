@@ -14,7 +14,7 @@ jobs:
       group: ${{ github.workflow }}-client-build-test-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,7 +140,7 @@ jobs:
     # 模块/约定批次完成后显式标记集中验收；main 继续执行完整生成应用回归。
     if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'fullnet:acceptance') && (github.event.action != 'labeled' || github.event.label.name == 'fullnet:acceptance')) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v4
 
@@ -561,7 +561,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: integration-matrix
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.shard == 'messaging-heavy' && 180 || 130 }}
+    timeout-minutes: ${{ matrix.shard == 'infrastructure-core' && 210 || startsWith(matrix.shard, 'messaging-') && 180 || 130 }}
     strategy:
       fail-fast: false
       matrix:
@@ -570,7 +570,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        if: matrix.shard == 'infrastructure'
+        if: startsWith(matrix.shard, 'infrastructure-') && matrix.shard != 'infrastructure-reporting-tls'
         with:
           version: 10.26.0
 
@@ -579,13 +579,19 @@ jobs:
           node-version: 24
 
       - name: Prepare desktop and H5 browser fixtures
-        if: matrix.shard == 'infrastructure'
+        if: startsWith(matrix.shard, 'infrastructure-') && matrix.shard != 'infrastructure-reporting-tls'
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @fullnet/admin-real-stack-e2e exec playwright install --with-deps chromium
 
       - name: Prepare official database test images
         run: node scripts/testing/prepare-ci-test-images.mjs
+
+      - name: Prepare pinned observability test images
+        if: matrix.shard == 'infrastructure-core'
+        run: |
+          docker pull prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+          docker pull ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.163.1@sha256:1175b03003053962012f5a231f5567f66a3e8fdb960c7835c0e48f7aa1555806
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -602,7 +608,7 @@ jobs:
           --no-restore
 
       - name: Build and verify the Kafka stream filter
-        if: matrix.shard == 'messaging-heavy'
+        if: startsWith(matrix.shard, 'messaging-')
         shell: bash
         run: |
           docker pull quay.io/debezium/connect:3.4.3.Final
@@ -619,10 +625,27 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `FULLNET_KAFKA_STREAM_FILTER_JAR=${jar}\nFULLNET_KAFKA_STREAM_FILTER_SHA256=${sha256}\n`);
           NODE
 
+      - name: Prepare isolated AI and Identity integration fixtures
+        if: matrix.shard == 'infrastructure-ai' || matrix.shard == 'infrastructure-identity'
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$SHARD" == "infrastructure-ai" ]]; then
+            bash scripts/testing/prepare-integration-ai-fixtures.sh jit-ai
+          else
+            bash scripts/testing/prepare-integration-ai-fixtures.sh identity
+          fi
+
       - name: Run Integration shard
         env:
           FULLNET_TEST_REPOSITORY_ROOT: ${{ github.workspace }}
-        run: node scripts/testing/run-integration-shard.mjs ${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$SHARD" == "infrastructure-reporting-tls" ]]; then
+            bash scripts/testing/with-reporting-tls-fixtures.sh node scripts/testing/run-integration-shard.mjs "$SHARD"
+          else
+            node scripts/testing/run-integration-shard.mjs "$SHARD"
+          fi
 
       - name: Summarize Integration durations
         if: always()

@@ -55,9 +55,9 @@ function reportTrxOutcomes(shardName, cwd) {
   const xml = readFileSync(trxFile, 'utf8');
   const report = summarizeTrxOutcomes(xml);
   process.stdout.write(`\n${renderSummary(report)}\n`);
-  if (shardName === 'messaging-heavy' && report.outcomes.Inconclusive > 0) {
+  if (shardName.startsWith('messaging-') && report.outcomes.Inconclusive > 0) {
     process.stdout.write(
-      '注意：messaging-heavy 含 Inconclusive 项；SQL Server CDC 在 Testcontainers 上为已知环境债务，'
+      '注意：' + shardName + ' 含 Inconclusive 项；SQL Server CDC 在 Testcontainers 上为已知环境债务，'
       + '不得当作双库验收 Pass。见 docs/verification/sqlserver-cdc-ci-debt.md\n'
     );
   }
@@ -82,7 +82,7 @@ export async function runFocusedIntegration([assemblyPath, ...testArgs], { cwd =
 async function runIntegration(args, { cwd = process.cwd(), lockRoot, onWait, spawnDotnet = spawn, shardName }) {
   return withTestRun({ cwd, heavy: true, lockRoot, onWait }, async () => {
     const env = testRunEnvironment();
-    const hosts = ['messaging-heavy', 'full'].includes(shardName) ? await prepareMessagingShardHosts(cwd, env) : null;
+    const hosts = (shardName === 'full' || shardName?.startsWith('messaging-')) ? await prepareMessagingShardHosts(cwd, env) : null;
     const child = spawnDotnet('dotnet', args, { cwd, stdio: 'inherit', shell: false, env: hosts?.env ?? env });
     const [code, signal] = await once(child, 'close').catch(error => {
       throw new Error(`无法启动 dotnet：${error.message}`, { cause: error });

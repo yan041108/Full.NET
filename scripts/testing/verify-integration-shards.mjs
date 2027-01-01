@@ -16,7 +16,8 @@ const assembly = path.join(
   'net11.0',
   'Full.NET.IntegrationTests.dll'
 );
-const partitionNames = loadTestMatrix().integration.mainPartitions;
+const matrix = loadTestMatrix();
+const partitionNames = matrix.integration.mainPartitions;
 
 /** 显式选择已验收的隔离程序集，默认路径与既有命令一致。 */
 export function parseAssemblyArguments(args) {
@@ -83,6 +84,12 @@ async function runCli() {
   }
 
   verifyPartitionSets(fullTests, partitions);
+  const nativeGate = matrix.nativeAiAuthorityIntegration;
+  const nativeAi = await discover(nativeGate.filter, selectedAssembly);
+  const fullIds = new Set(fullTests.map(test => test.uid));
+  if (nativeAi.length !== nativeGate.minimum || nativeAi.some(test => fullIds.has(test.uid))) {
+    throw new Error(`Native AI 分片发现 ${nativeAi.length} 项，配置 ${nativeGate.minimum} 项，且必须与主 CI 互斥。`);
+  }
   for (const source of ['infrastructure', 'messaging-heavy']) {
     const derived = Object.fromEntries(Object.entries(partitions)
       .filter(([name]) => shards[name].filterFrom === source));

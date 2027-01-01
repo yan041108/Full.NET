@@ -91,10 +91,33 @@ test('测试矩阵集中定义三个快速套件和完整 Integration 分片', (
       `migrationSelections 必须登记 ${number}`
     );
   }
-  for (const selection of Object.values(
-    matrix.integration.migrationSelections
-  )) {
+  // 业务迁移可合并命名空间、精确方法和辅助契约用例。逐项匹配真实声明，至少一个方法须同时覆盖双库。
+  const fixtures = [];
+  for (const area of ['Growth', 'Points', 'Mall']) {
+    const directory = new URL('../Full.NET.IntegrationTests/' + area + '/', import.meta.url);
+    for (const file of readdirSync(directory).filter(name => name.endsWith('Tests.cs'))) {
+      const source = readFileSync(new URL(file, directory), 'utf8');
+      const type = source.match(/namespace\s+([\w.]+);[\s\S]*?class\s+(\w+Tests)\b/);
+      if (!type) continue;
+      for (const [, attributes, method] of source.matchAll(/((?:\[[^\]]+\]\s*)+)public\s+(?:async\s+)?Task(?:<[^>]+>)?\s+(\w+)\s*\(/g)) {
+        if (attributes.includes('[TestMethod]')) fixtures.push({ name: [type[1], type[2], method].join('.'), attributes });
+      }
+    }
+  }
+  for (const selection of Object.values(matrix.integration.migrationSelections)) {
     if (selection.filter.includes('MySql') && selection.filter.includes('SqlServer')) continue;
+    if (/^FullyQualifiedName[~=]Full\.NET\.IntegrationTests\.(Growth|Points|Mall)\./.test(selection.filter)) {
+      const matches = selection.filter.split('|').flatMap(term => {
+        const target = /^FullyQualifiedName([~=])([\w.]+)$/.exec(term);
+        assert.ok(target, term);
+        const found = fixtures.filter(({ name }) => target[1] === '=' ? name === target[2] : name.includes(target[2]));
+        assert.ok(found.length, term);
+        return found;
+      });
+      assert.ok(matches.some(({ attributes }) => ['SqlServer', 'MySql'].every(provider =>
+        attributes.includes('[DataRow(DatabaseProvider.' + provider + ')]'))), selection.filter);
+      continue;
+    }
     // DataRow 共用同一完整方法名，不能要求提供程序名出现在过滤器；必须核对实际测试属性。
     const target = /^FullyQualifiedName~(\w+)(?:\.(\w+))?$/.exec(selection.filter);
     assert.ok(target, `无法验证双库过滤器 ${selection.filter}`);
@@ -106,7 +129,17 @@ test('测试矩阵集中定义三个快速套件和完整 Integration 分片', (
     const methods = [...source.matchAll(/((?:\[[^\]]+\]\s*)+)public\s+(?:async\s+)?Task(?:<[^>]+>)?\s+(\w+)\s*\(/g)]
       .filter(match => match[1].includes('[TestMethod]') && (!target[2] || match[2] === target[2]));
     assert.ok(methods.length > 0, `未找到测试方法 ${selection.filter}`);
-    assert.ok(selection.minimum >= methods.length * 2);
+    // 部分恢复夹具把主双库写成独立方法，额外提供程序才使用 DataRow。
+    const separate = methods.filter(method => !method[1].includes('[DataRow('));
+    if (separate.length) {
+      const bodies = separate.map(method => source.slice(method.index, source.indexOf(';', method.index) + 1));
+      for (const provider of ['SqlServer', 'MySql'])
+        assert.ok(bodies.some(body => body.includes('DatabaseProvider.' + provider)), selection.filter);
+      const count = methods.reduce((sum, method) => sum + Math.max(1, method[1].match(/\[DataRow\(/g)?.length ?? 0), 0);
+      assert.ok(selection.minimum >= count, selection.filter);
+      continue;
+    }
+    assert.ok(selection.minimum >= methods.length * 2, selection.filter);
     for (const method of methods) {
       if (method[1].includes('[DataRow(true)]') && method[1].includes('[DataRow(false)]')) {
         // 布尔用例必须实际分支创建双库，不能把任意 true/false 当成双提供程序证据。
@@ -116,8 +149,8 @@ test('测试矩阵集中定义三个快速套件和完整 Integration 分片', (
         assert.match(body, new RegExp(`\\b${parameter}\\s*\\?\\s*await\\s+SharedDatabaseFixture\\.CreateSqlServerDatabaseAsync\\(\\)\\s*:\\s*await\\s+SharedDatabaseFixture\\.CreateMySqlDatabaseAsync\\(\\)`));
         continue;
       }
-      assert.match(method[1], /\[DataRow\(DatabaseProvider\.SqlServer\)\]/);
-      assert.match(method[1], /\[DataRow\(DatabaseProvider\.MySql\)\]/);
+      assert.match(method[1], /\[DataRow\(DatabaseProvider\.SqlServer(?:,|\))/);
+      assert.match(method[1], /\[DataRow\(DatabaseProvider\.MySql(?:,|\))/);
     }
   }
   for (const migrationNumber of ['114', '115', '116', '117', '118']) {
@@ -229,10 +262,12 @@ test('命名聚焦集使用自己的超时并在缺省时继承套件', () => {
   const suite = matrix.dotnetSuites.unit;
   const inherited = Object.entries(suite.selections).find(([, selection]) => selection.timeout == null)?.[0];
   assert.ok(inherited, '必须保留真实的缺省超时选择边界');
-  for (const options of [{ selection: inherited }, {}]) {
+  for (const options of [{ selection: inherited }, { filter: 'FullyQualifiedName~CodeGeneration', minimumExpectedTests: 1 }]) {
     const args = argumentsForSuite('unit', options);
     assert.equal(args[args.indexOf('--timeout') + 1], suite.timeout);
   }
+  const full = argumentsForSuite('unit');
+  assert.equal(full[full.indexOf('--timeout') + 1], suite.fullTimeout);
 });
 
 test('原始聚焦过滤必须携带正整数最低发现数且不能覆盖命名聚焦集', () => {
