@@ -75,7 +75,8 @@ test('VForm 3 原版全部字段与内置扩展：设计、属性、预览及源
   await expect(dialog.locator('.el-upload')).toHaveCount(2);
   await expect(dialog.locator('.el-cascader')).toHaveCount(1);
   await expect(dialog.locator('.el-alert').getByText(alertSchema.options.title, { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await dialog.locator('.el-dialog__headerbtn').click();
+  await expect(dialog).toBeHidden();
   await frame.getByRole('button', { name: '导出代码', exact: true }).click();
   await expect(frame.locator('.el-dialog').filter({ hasText: '导出代码' }).locator('.ace_editor').first()).toBeVisible();
   await frame.locator('.el-dialog').filter({ hasText: '导出代码' }).getByRole('button', { name: '关闭', exact: true }).click();
@@ -165,7 +166,9 @@ test('VForm 3 布局、导入导出与拖拽：表格、标签页、卡片和栅
     expect((await rpc(page, 'getFormJson')).widgetList).toEqual(template.widgetList);
     await frame.getByRole('button', { name: '预览', exact: true }).click();
     await expect(frame.locator('.el-dialog .render-form')).toBeVisible();
-    await frame.locator('.el-dialog').filter({ has: frame.locator('.render-form') }).getByRole('button', { name: '关闭', exact: true }).click();
+    const preview = frame.locator('.el-dialog').filter({ has: frame.locator('.render-form') });
+    await preview.locator('.el-dialog__headerbtn').click();
+    await expect(preview).toBeHidden();
   }
   const imported = { widgetList: [{ id: 'imported', type: 'input', formItemFlag: true, options: { name: 'imported', label: '导入保留', placeholder: '原样占位' } }], formConfig: { ...getDefaultFormConfig(), labelWidth: 177 }, extraRoot: { untouched: true } };
   await frame.getByRole('button', { name: '导入JSON', exact: true }).click();
@@ -238,10 +241,12 @@ test('VForm 3 容器交互：跨列拖动、复制删除及表格合并回显', 
   await frame.locator('.grid-cell').first().locator('.drag-handler').dragTo(frame.locator('.grid-cell').nth(1));
   await expect.poll(async () => (await rpc(page, 'getFormJson')).widgetList[0].cols[1].widgetList.map(item => item.id)).toEqual(['moving']);
   expect((await rpc(page, 'getFormJson')).widgetList[0].cols[0].widgetList).toEqual([]);
-  await frame.locator('.grid-container').click({ position: { x: 2, y: 2 } });
-  await frame.locator('[title="复制组件"]').click();
+  // 容器中嵌套列和字段，显式将选择事件发给栅格，再点栅格自己的操作栏。
+  const gridWidget = frame.locator('.container-wrapper').filter({ has: frame.locator('.grid-container') });
+  await gridWidget.locator('.grid-container').dispatchEvent('click');
+  await gridWidget.locator(':scope > .container-action [title="复制组件"]').click();
   await expect.poll(async () => (await rpc(page, 'getFormJson')).widgetList.length).toBe(2);
-  await frame.locator('.container-action [title="移除组件"]').click();
+  await frame.locator('.container-wrapper:has(> .grid-container.selected) > .container-action [title="移除组件"]').click();
   await expect.poll(async () => (await rpc(page, 'getFormJson')).widgetList.length).toBe(1);
   const table = make('table', 'table'); table.rows = [{ cols: [make('table-cell', 'cell1'), make('table-cell', 'cell2')] }];
   await rpc(page, 'setFormJson', { widgetList: [table], formConfig: getDefaultFormConfig() });
