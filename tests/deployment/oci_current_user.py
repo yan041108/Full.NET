@@ -187,7 +187,7 @@ class CurrentUserVerification(Upgrade):
                 raise RuntimeError("current_user_profile_changed_" + key)
         return receipts
 
-    def start_api(self, mode, metrics, native_api):
+    def start_api(self, mode, metrics, native_api, *, capacity_address=None):
         settings = {
             "DOTNET_ENVIRONMENT": "Testing", "ASPNETCORE_ENVIRONMENT": "Testing", "ASPNETCORE_URLS": "http://+:8080",
             "Database__Provider": self.provider,
@@ -205,17 +205,34 @@ class CurrentUserVerification(Upgrade):
         if metrics is not None:
             settings.update(OTEL_METRIC_EXPORT_INTERVAL="1000", OTEL_EXPORTER_OTLP_METRICS_PROTOCOL="http/protobuf",
                             OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=f"http://{metrics}:8428/opentelemetry/v1/metrics")
+        if capacity_address:
+            settings.update(
+                Tenancy__HostDomains__1=capacity_address,
+                Identity__AccessTokenMinutes="60", RateLimiting__GlobalApiPermitLimitPerMinute="2000000",
+                RateLimiting__MaxConcurrentInFlightRequests="2600", ApiServerLimits__MaxConcurrentConnections="4600",
+                DatabaseCapacity__Enabled="true", DatabaseCapacity__HostRole="Api",
+                DatabaseCapacity__PermitLimit="88", DatabaseCapacity__QueueLimit="256",
+                DatabaseCapacity__ExpectedMaxPoolSize="96", DatabaseCapacity__HealthReserve="2",
+                DatabaseCapacity__AuthorizationReadReserve="4", DatabaseCapacity__ApiMaxReplicas="1",
+                DatabaseCapacity__ApiMaxPoolSize="96", DatabaseCapacity__WorkerMaxReplicas="1",
+                DatabaseCapacity__WorkerMaxPoolSize="16", DatabaseCapacity__MigrationReserve="4",
+                DatabaseCapacity__TotalBudget="116", OTEL_RESOURCE_ATTRIBUTES=f"database.provider={self.provider}",
+            )
+            settings["Database__ConnectionString"] += ";Maximum Pool Size=96" if self.db.postgres else ";Max Pool Size=96"
         image = self.candidate["roles"]["api"]["imageId"]
         environment = [flag for key, value in settings.items() for flag in ("-e", f"{key}={value}")]
         entrypoint = []
         if mode == "native":
             entrypoint = ["--mount", f"type=bind,source={native_api},target=/native-api,readonly",
                           "--entrypoint", "/native-api"]
+        network_address = ["--ip", capacity_address] if capacity_address else []
+        api_cpu_limit = min(8, int(run("info", "--format", "{{.NCPU}}"))) if capacity_address else 2
         return self.start(mode + "-api", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=128m",
                           "--tmpfs", "/tmp/codegen:rw,nosuid,nodev,uid=1654,gid=1654,mode=0700,size=16m",
-                          "--memory", "2g", "--cpus", "2", "--pids-limit", "192", "--cap-drop", "ALL",
+                          "--memory", "3g" if capacity_address else "2g", "--cpus", str(api_cpu_limit),
+                          "--pids-limit", "192", "--cap-drop", "ALL",
                           "--security-opt", "no-new-privileges", "--user", "1654", "--workdir", "/app",
-                          *entrypoint, *environment, image)
+                          *network_address, *entrypoint, *environment, image)
 
     def verify_api(self, mode, metrics, native_api, native_receipt, prepared):
         api = self.start_api(mode, metrics, native_api)

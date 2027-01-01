@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""对已通过会话回归的正式 OCI 候选运行 2K 读门禁。"""
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+from oci_current_user import CurrentUserVerification, SessionContract
+from oci_relational_upgrade import ADMIN, LABEL, candidate_binding, image_id, run
+
+
+ROOT = Path(__file__).resolve().parents[2]
+LOAD = ROOT / "eng" / "load"
+SUBNET = "172.31.97.0/24"
+API_ADDRESS = "172.31.97.50"
+PROVIDERS = ("PostgreSql", "Oracle")
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def iso(milliseconds):
+    return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).isoformat()
+
+
+def verify_prerequisites(candidate, output):
+    for provider in PROVIDERS:
+        receipt = json.loads((output / (provider + ".current-user.json")).read_bytes())
+        if receipt["provider"] != provider or receipt["candidate"] != candidate:
+            raise RuntimeError("current_user_capacity_candidate_mismatch")
+        for mode in ("oci", "native"):
+            evidence = receipt["sessions"][mode]
+            if (evidence["tenantRead"] != 200 or evidence["foreignTenantHost"] != 403
+                    or evidence["logout"] != 204 or evidence["revokedSession"] != 401
+                    or evidence["projectedReadCount"] != 12 or evidence["apiStopExitCode"] != 0):
+                raise RuntimeError("current_user_capacity_prerequisite_failed")
+
+
+def warmup(output, env, k6):
+    result_path = output / "warmup.json"
+    command = [str(k6), "run", "--quiet", "--no-color", str(LOAD / "k6/scenarios/read-heavy.js")]
+    warm = dict(env, FULLNET_LOAD_MODEL="closed_loop", FULLNET_READ_CLOSED_VUS="32",
+                FULLNET_READ_REQUIRE_TARGET="0", FULLNET_READ_CALIBRATION_SECONDS="120",
+                FULLNET_READ_SUMMARY_FILE=str(result_path))
+    result = subprocess.run(command, env=warm, timeout=240, check=False)
+    if result.returncode not in (0, 99) or not result_path.is_file():
+        raise RuntimeError("current_user_capacity_warmup_incomplete")
+    return result.returncode
+
+
+def measure(output, manifest, metrics, env, model):
+    name = "formal-" + model
+    mode = model + "_loop"
+    manifest_path = output / (name + "-manifest.json")
+    scope = dict(manifest, model=mode)
+    save(manifest_path, scope)
+    plan = ({"FULLNET_READ_CLOSED_VUS": "2150"} if model == "closed" else {
+        "FULLNET_READ_OPEN_RATE": "4600", "FULLNET_READ_OPEN_PREALLOCATED_VUS": "2150",
+        "FULLNET_READ_OPEN_MAX_VUS": "2300",
+    })
+    run_env = dict(env, **plan)
+    result = subprocess.run(["node", str(LOAD / "run-read-capacity.mjs"), str(manifest_path), metrics],
+                            env=run_env, capture_output=True, text=True, timeout=800, check=False)
+    report = json.loads(result.stdout)
+    save(output / (name + "-report.json"), report)
+    if result.returncode not in (0, 1) or report["result"] == "Incomplete":
+        raise RuntimeError(f"current_user_capacity_incomplete_{mode}")
+    summary = report["k6"]["summary"]
+    if not report.get("application"):
+        start = summary["scenarioStartedAtMs"]
+        end = start + 600_000
+        if end <= report["k6"]["finishedAtMs"]:
+            save(manifest_path, dict(scope, startUtc=iso(start), endUtc=iso(end)))
+            observation = subprocess.run(["node", str(LOAD / "read-in-flight.mjs"), str(manifest_path), metrics],
+                                         capture_output=True, text=True, timeout=45, check=False)
+            report["application"] = json.loads(observation.stdout)
+            save(output / (name + "-report.json"), report)
+    print(f'current_user_2k: {manifest["provider"]} {mode} {report["result"]}', flush=True)
+    return report["result"]
+
+
+def execute(scenario, output, stage, k6):
+    run("network", "create", "--internal", "--subnet", SUBNET,
+        "--label", LABEL + "=" + scenario.network, scenario.network)
+    scenario.start_database()
+    scenario.migrate("new", "baseline", "--seed", "baseline")
+    scenario.db.grant_runtime()
+    relabel = stage / "relabel.yml"
+    relabel.write_text("- source_labels: [service_name]\n  target_label: job\n"
+                       "- source_labels: [service_instance_id]\n  target_label: instance\n")
+    metrics = scenario.start(
+        "metrics", "--memory", "512m", "--cpus", "1", "--mount",
+        f"type=bind,source={relabel},target=/relabel.yml,readonly", image_id("victoriametrics/victoria-metrics:v1.159.0"),
+        "-search.latencyOffset=0s", "-retentionPeriod=1d", "-storageDataPath=/victoria-metrics-data",
+        "-opentelemetry.usePrometheusNaming", "-relabelConfig=/relabel.yml",
+        "-opentelemetry.promoteResourceAttributes=service.name,service.instance.id,database.provider",
+    )
+    api = scenario.start_api("oci", metrics, None, capacity_address=API_ADDRESS)
+    host = scenario.healthy(api)
+    api_image = json.loads(run("inspect", api))[0]["Image"]
+    if api_image != scenario.candidate["roles"]["api"]["imageId"]:
+        raise RuntimeError("current_user_capacity_api_image_mismatch")
+    contract = SessionContract(host)
+    token, _ = contract.login(ADMIN, scenario.boot_password)
+    contract.me(token)
+    events = (json.loads(line) for line in run("logs", api).splitlines() if line.startswith("{"))
+    instance = next(item["Instance"] for item in events if item.get("@mt", "").startswith("LoggingResource"))
+    manifest = {"baseUrl": f"http://{host}:8080", "provider": scenario.provider,
+                "profile": "2k", "apiInstances": [instance], "urlScheme": "http"}
+    environment = dict(os.environ, FULLNET_K6_EXE=str(k6), FULLNET_READ_BEARER_TOKEN=token,
+                       FULLNET_DB_PROVIDER=scenario.provider, FULLNET_LOAD_PROFILE="2k",
+                       FULLNET_BASE_URL=manifest["baseUrl"])
+    docker_cpus = int(run("info", "--format", "{{.NCPU}}"))
+    fixture = dict(manifest, candidate=scenario.candidate, hostedLogicalCpuCount=os.cpu_count(),
+                   dockerMemoryBytes=int(run("info", "--format", "{{.MemTotal}}")),
+                   apiCpuLimit=min(8, docker_cpus), databaseCpuLimit=2,
+                   initialContainers=run("stats", "--no-stream", "--format", "{{json .}}",
+                                         api, scenario.network + "-db").splitlines())
+    save(output / "scope.json", fixture)
+    if warmup(output, environment, k6) != 0:
+        save(output / "gate.json", {"result": "WarmupBudgetFailed", "capacityStatus": "Capacity-not-verified"})
+        return
+    endpoint = "http://" + scenario.address(metrics) + ":8428"
+    closed = measure(output, manifest, endpoint, environment, "closed")
+    opened = None
+    if closed == "SampledTargetAndLoadBudgetsMet":
+        opened = measure(output, manifest, endpoint, environment, "open")
+    fixture["finalContainers"] = run("stats", "--no-stream", "--format", "{{json .}}",
+                                     api, scenario.network + "-db").splitlines()
+    save(output / "scope.json", fixture)
+    save(output / "gate.json", {"closed": closed, "open": opened, "capacityStatus": "Capacity-not-verified"})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--import-receipt", required=True, type=Path)
+    parser.add_argument("--candidate", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--k6", required=True, type=Path)
+    parser.add_argument("--provider", required=True, choices=PROVIDERS)
+    args = parser.parse_args()
+    candidate = candidate_binding(args.import_receipt, args.candidate)
+    verify_prerequisites(candidate, args.output)
+    output = args.output / ("2k-" + args.provider)
+    output.mkdir()
+    scenario = CurrentUserVerification(SimpleNamespace(controller=None), args.provider, {"candidate": candidate})
+    with TemporaryDirectory(dir=args.output.parent) as directory:
+        try:
+            execute(scenario, output, Path(directory), args.k6.resolve(strict=True))
+        finally:
+            scenario.close()
+
+
+if __name__ == "__main__":
+    main()
