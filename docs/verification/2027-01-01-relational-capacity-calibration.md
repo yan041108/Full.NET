@@ -73,3 +73,23 @@ Oracle 44 许可首次在 2,200 次／秒录得 17.46% 错误率；88 许可首�
 每秒 3,200 个请求时，两库原版的数据库准入队列均达到 256。合并版的队列采样峰值分别为 0 和 77，同档应用在途采样峰值分别为 33 和 171。每秒 4,500 个请求时，PostgreSQL 合并版超过错误率及调度丢弃门槛，Oracle 合并版超过调度丢弃门槛。失败档的延迟包含失败响应。
 
 本轮证据覆盖单副本、单宿主账号和 15 秒开环窗口。合并查询源代码仍待正式候选和租户账号回归验证，Native AOT 构建、正式 2K 和四小时 Soak 均待单独验收。两库保持 `Capacity-not-verified`。原始数据和汇总保留于系统临时目录 `fullnet-relational-current-user-query-ab`，汇总文件为 `query-ab-report.json`。
+
+## 合并查询进入正式 OCI 候选
+
+合并查询的正式应用源码为 `3f936657b0a31f94ad0143066aa916fa35ae908a`。Linux x64 的 API、Worker 和 Migrator 由成功的 JIT 工作流发布，正式 OCI 工作流消费同一批产物。下载后核对 GitHub 发布包 SHA-256 与三个角色的原始归档摘要。[JIT 发布](https://github.com/yan041108/Full.NET/actions/runs/53056258485) · [OCI 打包](https://github.com/yan041108/Full.NET/actions/runs/53057775638)
+
+| 角色 | OCI manifest 摘要 |
+| --- | --- |
+| API | `sha256:87e299d97ca336da506cb0b6272a1f71add7fcc4442d460e666b2d81efdce99c` |
+| Worker | `sha256:6254a02d583d30dc42de43434303acccac210da8e339d947f4329f7beeda1d0a` |
+| Migrator | `sha256:69bbcee6da65e722e81b46b0d0740ff349366752d9541b8d47fd0b8c07f81d01` |
+
+同源码的 SQL Server 和 MySQL 会话恢复定向回归均通过，覆盖原会话失效和独立账号会话继续可用。该回归使用现有密码恢复场景。[定向回归](https://github.com/yan041108/Full.NET/actions/runs/53057261720)
+
+正式 OCI 在本机两库完成 Baseline 迁移并通过宿主账号登录和资料读取。首轮租户夹具准备在 `tenancy.insert` 被原运行账号的最小授权阻止。后续验收由独立初始化进程准备租户和账号，再使用原运行账号核对资料、作用域与撤销。
+
+Oracle 选装的 Linux amd64 Native AOT 发布使用同一成功 JIT 源码，发布告警检查通过。实际下载的 ELF 为 201,832,760 字节，SHA-256 为 `4d57e7fa6631b1565b3a437c175b758976bc8bf1fb44a354f12355fa58b4d625`。[选装发布](https://github.com/yan041108/Full.NET/actions/runs/53058330572)
+
+PostgreSQL、Oracle 各自的 OCI 和 Native AOT 四组运行均通过。每组真实租户账号成功获取资料和 14 项权限，其他租户域名返回 HTTP 403。改密和切换作用域后，旧令牌均返回 401。退出返回 204，随后的原令牌请求立即返回 401，独立宿主账号保持可用。OTLP 观测先等预检计数入库，再发出 12 次租户读取。每组录得 12 条合并查询、零条旧查询。原生运行校验了 PID 1 的 ELF 摘要，两种宿主均以退出码 0 正常停止。[两库运行回归与回执](https://github.com/yan041108/Full.NET/actions/runs/53062785465)
+
+两库正式 2K 读门禁使用同一 OCI 候选，在各自的 Ubuntu runner 内先验证会话，再按正式 profile 测量。执行环境的 CPU 和内存随结果保存。容量结论按负载预算和应用侧并发证据判定。[PostgreSQL 2K](https://github.com/yan041108/Full.NET/actions/runs/53064858059) · [Oracle 2K](https://github.com/yan041108/Full.NET/actions/runs/53064879349)
