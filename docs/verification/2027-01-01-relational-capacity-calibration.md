@@ -93,3 +93,11 @@ Oracle 选装的 Linux amd64 Native AOT 发布使用同一成功 JIT 源码，�
 PostgreSQL、Oracle 各自的 OCI 和 Native AOT 四组运行均通过。每组真实租户账号成功获取资料和 14 项权限，其他租户域名返回 HTTP 403。改密和切换作用域后，旧令牌均返回 401。退出返回 204，随后的原令牌请求立即返回 401，独立宿主账号保持可用。OTLP 观测先等预检计数入库，再发出 12 次租户读取。每组录得 12 条合并查询、零条旧查询。原生运行校验了 PID 1 的 ELF 摘要，两种宿主均以退出码 0 正常停止。[两库运行回归与回执](https://github.com/yan041108/Full.NET/actions/runs/53062785465)
 
 两库正式 2K 读门禁使用同一 OCI 候选，在各自的 Ubuntu runner 内先验证会话，再按正式 profile 测量。执行环境的 CPU 和内存随结果保存。容量结论按负载预算和应用侧并发证据判定。[PostgreSQL 2K](https://github.com/yan041108/Full.NET/actions/runs/53064858059) · [Oracle 2K](https://github.com/yan041108/Full.NET/actions/runs/53064879349)
+
+首轮两库完成预热，正式稳态未留下发生器回执。改为直接启动 k6 后，在 4 逻辑核的独立 Ubuntu runner 上，两库均以 2,150 VU 完成 10 分钟闭环稳态。PostgreSQL 的业务错误率为 25.21%，p99 为 1,020.11 ms。Oracle 的业务错误率为 93.34%，p99 为 1,282.24 ms。两库均超过 1% 错误率及 1,000 ms p99 门槛。该轮应用在途采集缺失，原因是 VictoriaMetrics 同时启用了全量和指定 OTLP 资源属性提升，造成采集器退出。[PostgreSQL 负载回执](https://github.com/yan041108/Full.NET/actions/runs/53068498213) · [Oracle 负载回执](https://github.com/yan041108/Full.NET/actions/runs/53068517349)
+
+只启用指定的 OTLP 属性提升，并在压测前验证当前 API 实例的在途序列。PostgreSQL 随后完成 10 分钟稳态，2,150 VU 共产生 1,221,437 个请求。业务和 HTTP 错误率均为 15.50%，p50／p95／p99 为 1,062.39／1,353.68／1,519.21 ms。594 个应用采样中峰值为 355，未达到 2,000 个实际同时在途请求。闭环门禁失败后结束升压。[PostgreSQL 在途补测](https://github.com/yan041108/Full.NET/actions/runs/53071181059)
+
+Oracle 在相同门槛下完成 10 分钟稳态，2,150 VU 共产生 2,812,879 个请求。业务和 HTTP 错误率为 92.98%，p50／p95／p99 为 387.67／898.27／1,168.37 ms。600 个应用采样中峰值为 357。两库最终窗口分别在 4 逻辑核的独立 Ubuntu runner 运行，每库使用单 API 副本，API、数据库与发生器共享该 runner。[Oracle 在途补测](https://github.com/yan041108/Full.NET/actions/runs/53071193867)
+
+两库的正式闭环读取门禁均为 `LoadBudgetFailed`，应用侧均为 `TargetNotObserved`。开环与四小时 Soak 因闭环门禁失败未启动。两库保持 `Capacity-not-verified`。GitHub Actions 作业成功表示采样、判定和回执上传成功，容量结论由回执的 `gate.json` 给出。原始 k6 和在途样本随上述补测作业归档。
