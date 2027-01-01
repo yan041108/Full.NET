@@ -34,6 +34,8 @@ for (const width of [1440, 390]) {
     await page.route('**/api/v1/tenancy/available', route => json(route, []));
     let previews = 0;
     const pageData = (url, items) => ({ page: 1, pageSize: Number(url.searchParams.get('pageSize')), total: items.length, items });
+    const messages = [{ id: id(5), title: '已授权的消息', content: '仅在收件箱展示正文',
+      createdAtUtc, createdByUserId: id(1), readAtUtc: null, status: 'unread' }];
     await page.route('**/api/v1/notifications/**', route => {
       const url = new URL(route.request().url());
       if (route.request().method() === 'POST') {
@@ -41,14 +43,13 @@ for (const width of [1440, 390]) {
         return json(route, { unreadCount: 0 });
       }
       if (url.pathname === base + '/unread-count') return json(route, { unreadCount: 1 });
+      if (url.pathname === base + '/cursor') return json(route, { items: messages, hasMore: false, nextCursor: null });
       if (url.pathname === base) {
-        if (url.searchParams.get('pageSize') === '5') {
-          previews++;
-          expect(url.searchParams.get('status')).toBe('unread');
-          if (previews === 1) return route.fulfill({ status: 503, json: { status: 503, code: 'unavailable' } });
-        }
-        return json(route, pageData(url, [{ id: id(5), title: '已授权的消息', content: '仅在收件箱展示正文',
-          createdAtUtc, createdByUserId: id(1), readAtUtc: null, status: 'unread' }]));
+        expect(url.searchParams.get('pageSize')).toBe('5');
+        expect(url.searchParams.get('status')).toBe('unread');
+        previews++;
+        if (previews === 1) return route.fulfill({ status: 503, json: { status: 503, code: 'unavailable' } });
+        return json(route, pageData(url, messages));
       }
       if (url.pathname.endsWith('/my-host-announcements')) {
         expect(tenantId).toBeNull();

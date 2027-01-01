@@ -2264,9 +2264,8 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
         createdByUserId: senderUserId
       }]
       : [],
-    page: 1,
-    pageSize: 20,
-    total: state.hasItem ? 1 : 0
+    hasMore: false,
+    nextCursor: null
   });
 
   await page.route('**/api/v1/notifications/**', async route => {
@@ -2280,7 +2279,8 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
       return;
     }
 
-    if (route.request().method() === 'GET' && url.includes('/my-inbox-messages?page=1')) {
+    if (route.request().method() === 'GET'
+      && new URL(url).pathname === '/api/v1/notifications/my-inbox-messages/cursor') {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
