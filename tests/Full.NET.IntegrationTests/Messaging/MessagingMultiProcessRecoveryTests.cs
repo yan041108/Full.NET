@@ -171,7 +171,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             // 影子采集期间仍可能发生再平衡。申请证明前检查本轮两个 Worker 的实际订阅分配和 Connector 状态。
             await WaitAsync(async () =>
             {
-                var group = (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single();
+                var group = await TryReadWorkerGroupAsync(broker);
+                if (group is null) return false;
                 var assigned = group.Members.SelectMany(member => member.Assignment.TopicPartitions).ToArray();
                 return group.State == ConsumerGroupState.Stable && group.Members.Count == 2
                     && requiredAssignments.SetEquals(assigned) && assigned.Distinct().Count() == assigned.Length
@@ -396,7 +397,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         // Inbox 和业务已经提交但正式 Offset 尚未送 Broker，终止提交者，另一进程至少一次接管。
         Step(database, "crash Worker between Inbox commit and Broker OffsetCommit");
         await workerB.CrashAsync();
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 1, "故障点前唯一处理者");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 1, "故障点前唯一处理者");
         await WaitAsync(async () => await GroupOffsetAsync() == await BrokerEndAsync(), "故障点前原有消息位点已提交");
         var commit = wire.ArmOffsetCommit(Group);
         var pendingUnit = await FullNetApiFactoryOrganization.CreateUnitAsync(business, tenant.AccessToken, "process-crash-" + Guid.NewGuid().ToString("N"), "worker-crash", default);
@@ -405,10 +406,10 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         Assert.IsTrue(await ProjectionAsync(pendingUnit));
         await using var workerTakeover = await WorkerAsync("b-takeover");
         await workerA.CrashAsync(); commit.Drop = true; commit.Release.TrySetResult();
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 1, "Worker 崩溃后的重平衡");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 1, "Worker 崩溃后的重平衡");
         await WaitAsync(async () => (await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_inbox_message WHERE ConsumerName=@Group AND Status='processed'", new { Group })) >= 3, "Inbox 业务对账");
         await using var workerRestart = await WorkerAsync("a-restart");
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 2, "Worker 重启并重新入组");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 2, "Worker 重启并重新入组");
 
         Step(database, "replay process exits after Inbox commit before checkpoint confirmation");
         await workerTakeover.CrashAsync(); await workerRestart.CrashAsync();
@@ -449,11 +450,11 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_inbox_message WHERE ConsumerName=@Group AND MessageId=@MessageId AND Status='processed'", new { Group, MessageId = messageId }));
         await using var workerAfterReplayA = await WorkerAsync("after-replay-a");
         await using var workerAfterReplayB = await WorkerAsync("after-replay-b");
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 2, "恢复正式 Worker 双实例");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 2, "恢复正式 Worker 双实例");
 
         Step(database, "DLQ projection commits then process exits before OffsetCommit");
         await workerAfterReplayB.CrashAsync();
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 1, "DLQ 故障前唯一 Worker");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 1, "DLQ 故障前唯一 Worker");
         // 故障触发器只属于本用例独享库；真实业务事件仍由 HTTP/CDC 和正式重试链产生。
         await connection.ExecuteAsync(database.Provider == DatabaseProvider.SqlServer
             ? "CREATE TRIGGER dbo.fn_messaging_test_projection_failure ON dbo.fn_identity_organization_unit_projection AFTER INSERT, UPDATE AS THROW 51001, 'Isolated test projection failure', 1"
@@ -481,7 +482,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         }, "另一 Worker 重读并提交 DLQ 位点");
         Assert.AreEqual(1, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_dead_letter WHERE Id=@Id", new { Id = dlqId }));
         Assert.AreEqual(recoveredAt, await connection.ExecuteScalarAsync<object>("SELECT ReplayedAtUtc FROM fn_messaging_dead_letter WHERE Id=@Id", new { Id = dlqId }), "重复投影不能覆盖已恢复状态。");
-        await WaitAsync(async () => (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single().Members.Count == 2, "DLQ 接管后双 Worker 稳定");
+        await WaitAsync(async () => (await TryReadWorkerGroupAsync(broker))?.Members.Count == 2, "DLQ 接管后双 Worker 稳定");
 
         Step(database, "final rollback commit with lost HTTP response");
         await using var finalApi = await MessagingTestProcess.StartAsync("Api", "final-response-loss", database, settings);
@@ -667,6 +668,29 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         try { using var response = await request; Assert.Fail("崩溃或响应丢失请求不应返回完成响应：" + response.StatusCode); }
         catch (HttpRequestException) { }
     }
+    private static async Task<ConsumerGroupDescription?> TryReadWorkerGroupAsync(IAdminClient broker)
+    {
+        try
+        {
+            var report = await broker.DescribeConsumerGroupsAsync([Group], new() { RequestTimeout = TimeSpan.FromSeconds(5) });
+            return report.ConsumerGroupDescriptions.Single();
+        }
+        catch (DescribeConsumerGroupsException exception) when (
+            IsTransientGroupReadError(exception.Results.ConsumerGroupDescriptions.Single().Error.Code))
+        {
+            // 协调器暂时超时或迁移时继续轮询，直到观察到真实成员；沿用调用方的三分钟期限。
+            return null;
+        }
+        catch (KafkaException exception) when (IsTransientGroupReadError(exception.Error.Code))
+        {
+            return null;
+        }
+    }
+
+    private static bool IsTransientGroupReadError(ErrorCode code) => code is ErrorCode.Local_TimedOut
+        or ErrorCode.Local_Transport or ErrorCode.RequestTimedOut or ErrorCode.NetworkException
+        or ErrorCode.GroupLoadInProgress or ErrorCode.GroupCoordinatorNotAvailable or ErrorCode.NotCoordinatorForGroup;
+
     private static async Task WaitAsync(Func<Task<bool>> predicate, string condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
