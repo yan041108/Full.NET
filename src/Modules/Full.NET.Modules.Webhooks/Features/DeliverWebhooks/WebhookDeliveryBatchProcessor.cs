@@ -76,7 +76,8 @@ internal sealed class WebhookDeliveryBatchProcessor(
             {
                 var affected = await commandExecutor.ExecuteAsync(WebhookDeliverySql.Claim,
                     WebhookSqlParameters.Create(("DeliveryId", row.Id), ("Version", row.Version),
-                        ("Now", now), ("ExpiredBefore", now.AddSeconds(-LeaseSeconds))), token).ConfigureAwait(false);
+                        ("Now", now), ("ExpiredBefore", now.AddSeconds(-LeaseSeconds)),
+                        ("PendingStatus", WebhookDeliveryStatuses.Pending)), token).ConfigureAwait(false);
                 if (affected == 1)
                 {
                     var attemptId = idGenerator.NewId();

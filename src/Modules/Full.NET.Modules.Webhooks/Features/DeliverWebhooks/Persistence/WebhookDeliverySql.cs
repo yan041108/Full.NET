@@ -126,7 +126,7 @@ internal static class WebhookDeliverySql
         UPDATE fn_webhooks_delivery
         SET Status = 'processing', UpdatedAtUtc = @Now, Version = Version + 1
         WHERE Id = @DeliveryId AND Version = @Version
-          AND (Status = 'pending' OR (Status = 'processing' AND UpdatedAtUtc <= @ExpiredBefore))
+          AND (Status = @PendingStatus OR (Status = 'processing' AND UpdatedAtUtc <= @ExpiredBefore))
         """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement RenewLease = new(
