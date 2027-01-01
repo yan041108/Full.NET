@@ -140,6 +140,21 @@ jobs:
       - name: Run Native AOT external-process E2E
         run: pnpm test:aot:native:e2e
 
+      - name: Prepare isolated Native AI protocol and recovery fixtures
+        run: bash scripts/testing/prepare-integration-ai-fixtures.sh native-ai
+
+      - name: Run Native AI protocol and Worker recovery E2E
+        run: |
+          node --input-type=module <<'NODE'
+          import { runNativeSuite } from './scripts/testing/native-suite-runner.mjs';
+          await runNativeSuite({
+            suite: 'nativeAiAuthorityIntegration',
+            results: 'native-aot/linux-x64/test-results',
+            trx: 'Full.NET.IntegrationTests-native-ai-authority.trx',
+            label: 'Native AI protocol and Worker recovery',
+          });
+          NODE
+
       - name: Run Native AOT Settings Jobs E2E
         run: pnpm test:aot:native:settings-jobs:e2e
 

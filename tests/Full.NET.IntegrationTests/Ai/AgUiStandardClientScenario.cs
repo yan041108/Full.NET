@@ -11,7 +11,10 @@ using Full.NET.Modules.Ai.Contracts;
 using Full.NET.Modules.Calendar.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Full.NET.IntegrationTests.Ai;
 
@@ -25,8 +28,7 @@ internal static class AgUiStandardClientScenario
             await VerifyAsync(provider, native, externalBridge, ownedRoot: null);
             return;
         }
-        if (!native) throw new InvalidOperationException("必须指定全新A04标准客户端桥接目录。");
-        var temporary = Directory.CreateTempSubdirectory("fullnet-native-agui-");
+        var temporary = Directory.CreateTempSubdirectory("fullnet-agui-");
         try
         {
             await VerifyAsync(provider, native, Path.Combine(temporary.FullName, "bridge"), temporary.FullName);
@@ -64,12 +66,16 @@ internal static class AgUiStandardClientScenario
         }
         using var factory = new FullNetApiFactory(provider, connection, settings);
         // .NET 10正式测试宿主支持Kestrel，避免把TestServer内存Handler当标准客户端网络证据。
-        if (!native) factory.UseKestrel(options => options.ListenAnyIP(64215));
+        if (!native)
+            factory.UseKestrel(options => options.Listen(ownedRoot is null ? IPAddress.Any : IPAddress.Loopback,
+                ownedRoot is null ? 64215 : 0));
         await factory.InitializeAsync();
         var externalListen = ownedRoot is null ? new Uri("http://0.0.0.0:64215/") : null;
         await using var api = native ? await NativeApiProcessHost.StartAsync(NativeApiArtifactLocator.RequireArtifact(), provider,
             connection, settings, NativeAotTestTimeouts.ProcessStartup, listenAddress: externalListen) : null;
-        var origin = api?.BaseAddress ?? new Uri("http://127.0.0.1:64215/");
+        var origin = api?.BaseAddress ?? (ownedRoot is null
+            ? new Uri("http://127.0.0.1:64215/")
+            : new Uri(factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()));
         await using var peer = ownedRoot is null ? null : StandardClientProcess.Start(root, origin, provider);
         using var adminClient = Client();
         using var ownerClient = Client();

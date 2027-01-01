@@ -61,8 +61,13 @@ public sealed class WorkflowClaimActivityApiTests
                 clients[1].PostAsJsonAsync($"/api/v1/workflow/claim-pools/{pool:D}/claim", requests[1]));
             try
             {
-                Assert.AreEqual(1, attempts.Count(response => response.StatusCode == HttpStatusCode.OK));
-                Assert.AreEqual(1, attempts.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+                if (attempts.Count(response => response.StatusCode == HttpStatusCode.OK) != 1 ||
+                    attempts.Count(response => response.StatusCode == HttpStatusCode.Conflict) != 1)
+                {
+                    var outcomes = await Task.WhenAll(attempts.Select(async response =>
+                        $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}"));
+                    Assert.Fail("竞争领取必须返回一个 200 和一个 409。实际响应：" + string.Join(" | ", outcomes));
+                }
                 var winner = attempts[0].IsSuccessStatusCode ? 0 : 1; var other = 1 - winner;
                 var first = await attempts[winner].Content.ReadFromJsonAsync<JsonElement>();
                 var todo = first.GetProperty("activeTodoId").GetGuid();

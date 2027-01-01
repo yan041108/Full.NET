@@ -31,6 +31,12 @@ internal sealed class AccessSessionValidator(
             ? profile
             : null;
 
+    /// <summary>在敏感写入边界重新读取权威会话，避免同一请求的快照掩盖撤销或到期。</summary>
+    internal Task<bool> IsValidFreshAsync(ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        requestMemo is null
+            ? IsValidAsync(principal, cancellationToken)
+            : requestMemo.ReadFreshAsync(() => IsValidAsync(principal, cancellationToken));
+
     public async Task<bool> IsValidAsync(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken = default,

@@ -110,7 +110,8 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             Assert.IsFalse(string.IsNullOrWhiteSpace(fixtures), "先运行限定的 K02 来源生成器。");
             sourceBytes = await File.ReadAllBytesAsync(Path.Combine(fixtures!, fileName));
             settings["FullNet:Ai:KnowledgeDocuments:Enabled"] = "true";
-            settings["FullNet:Ai:KnowledgeDocuments:NodeExecutablePath"] = "/usr/local/bin/node";
+            settings["FullNet:Ai:KnowledgeDocuments:NodeExecutablePath"] =
+                Environment.GetEnvironmentVariable("FULLNET_K02_NODE_EXECUTABLE") ?? "/usr/local/bin/node";
             settings["FullNet:Ai:KnowledgeDocuments:CliScriptPath"] = Path.Combine(
                 FullNetApiFactory.FindRepositoryRoot(), "scripts", "ai", "document-sandbox-cli.mjs");
             settings["FullNet:Ai:KnowledgeDocuments:ImageId"] = image;

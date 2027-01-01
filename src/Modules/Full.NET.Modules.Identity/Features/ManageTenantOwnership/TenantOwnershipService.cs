@@ -142,7 +142,7 @@ internal sealed class TenantOwnershipService(IQueryExecutor queries, ICommandExe
             ? TenantOwnershipSql.OwnersSqlServer : TenantOwnershipSql.OwnersMySql, cancellationToken: token);
     private async Task<bool> SessionStillValidAsync(ClaimsPrincipal principal, CancellationToken token) =>
         long.TryParse(principal.FindFirstValue("exp"), out var expires) && expires > clock.UtcNow.ToUnixTimeSeconds()
-        && await accessSessions.IsValidAsync(principal, token).ConfigureAwait(false)
+        && await accessSessions.IsValidFreshAsync(principal, token).ConfigureAwait(false)
         && expires > clock.UtcNow.ToUnixTimeSeconds();
     private Task<TenantOwnerTransferRow?> FindReceiptAsync(Guid operationId, CancellationToken token) =>
         queries.QuerySingleOrDefaultAsync<TenantOwnerTransferRow>(TenantOwnershipSql.FindReceipt,

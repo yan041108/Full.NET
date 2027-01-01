@@ -619,6 +619,17 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `FULLNET_KAFKA_STREAM_FILTER_JAR=${jar}\nFULLNET_KAFKA_STREAM_FILTER_SHA256=${sha256}\n`);
           NODE
 
+      - name: Prepare isolated AI and Identity integration fixtures
+        if: matrix.shard == 'infrastructure-ai' || matrix.shard == 'infrastructure-identity'
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$SHARD" == "infrastructure-ai" ]]; then
+            bash scripts/testing/prepare-integration-ai-fixtures.sh jit-ai
+          else
+            bash scripts/testing/prepare-integration-ai-fixtures.sh identity
+          fi
+
       - name: Run Integration shard
         env:
           FULLNET_TEST_REPOSITORY_ROOT: ${{ github.workspace }}
