@@ -20,7 +20,7 @@ public sealed class McpRealOriginAdmissionTests
     {
         var connection = provider == DatabaseProvider.SqlServer
             ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
-        var settings = AiAgentRuntimeTestSettings.ForIntegrationTests();
+        var settings = McpOidcInteropFixture.CreateSettings();
         settings["Tenancy:HostDomains:1"] = "127.0.0.1";
         var stamp = Guid.CreateVersion7().ToString("N");
         settings["Files:Local:RootPath"] = Path.Combine(Path.GetTempPath(), "fullnet-a04-origin-files", stamp);
@@ -36,9 +36,14 @@ public sealed class McpRealOriginAdmissionTests
         await factory.InitializeAsync();
         await using var api = native ? await NativeApiProcessHost.StartAsync(NativeApiArtifactLocator.RequireArtifact(), provider,
             connection, settings, NativeAotTestTimeouts.ProcessStartup, listenAddress: new Uri("http://0.0.0.0:64215/")) : null;
-        using var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:64215"), Timeout = TimeSpan.FromSeconds(20) };
+        using var client = native ? api!.CreateClient("localhost:64215")
+            : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri("http://127.0.0.1:64215"),
+                Timeout = NativeAotTestTimeouts.HttpClient,
+            };
         client.DefaultRequestHeaders.Host = "localhost:64215";
-        var token = await NativeApiE2EAssertions.LoginAsync(client, "A04 MCP Origin Kestrel");
+        var token = await McpOidcInteropFixture.IssueAsync(client, "admin");
         var initial = await Post(null);
         Assert.AreEqual(HttpStatusCode.OK, initial, "无 Origin 的标准非浏览器客户端应保持可用。");
         var allowed = await Post("http://localhost");

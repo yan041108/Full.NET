@@ -40,6 +40,11 @@ internal static class McpOidcInteropFixture
     internal static async Task<string> IssueAsync(FullNetApiFactory factory, string username)
     {
         using var browser = factory.CreateClientForHost("localhost");
+        return await IssueAsync(browser, username);
+    }
+
+    internal static async Task<string> IssueAsync(HttpClient browser, string username)
+    {
         var issued = await IdentityOidcRelyingPartyFixture.RunAuthorizationCodeFlowAsync(browser,
             IdentityOidcRelyingPartyFixture.PublicClientId, IdentityOidcRelyingPartyFixture.PublicRedirectUri,
             null, username, FullNetApiFactory.TestPassword, requestOfflineAccess: false,
