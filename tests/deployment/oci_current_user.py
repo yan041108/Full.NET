@@ -67,22 +67,26 @@ class SessionContract:
                                 payload={"identifier": code, "name": "Current user proof", "domain": domain})
         return tenant["id"], domain
 
-    def prove(self, admin, admin_password, sql_snapshot, suffix):
+    def prepare(self, admin, admin_password, suffix):
         tenant, domain = self.tenant(admin, suffix + "-first")
         _, foreign_domain = self.tenant(admin, suffix + "-second")
         username = "tenant-me-" + suffix
         label = "租户当前用户验证"
         initial = "Init!9" + secrets.token_urlsafe(20)
-        changed = "Final!9" + secrets.token_urlsafe(20)
         account, _ = self.request("POST", "/api/v1/identity/users", 201, token=admin,
                                  payload={"username": username, "displayName": label, "password": initial})
         owners, _ = self.request("POST", f"/api/v1/tenancy/tenants/{tenant}/initialize-identity", 200, token=admin,
                                  payload={"owner": {"username": username}, "currentPassword": admin_password})
         if not any(person["userId"] == account["id"] and person["status"].lower() == "active" for person in owners):
             raise RuntimeError("The tenant owner fixture was not activated")
+        return tenant, domain, foreign_domain, username, label, initial, account["id"]
+
+    def prove(self, admin, prepared, sql_snapshot):
+        tenant, domain, foreign_domain, username, label, initial, account_id = prepared
+        changed = "Final!9" + secrets.token_urlsafe(20)
         first, cookies = self.login(username, initial)
         pending = self.me(first)
-        if pending["id"] != account["id"] or pending["passwordChangeRequired"] is not True:
+        if pending["id"] != account_id or pending["passwordChangeRequired"] is not True:
             raise RuntimeError("Current-user projection did not expose the initial password-change requirement")
         changed_credentials, changed_cookies = self.request(
             "POST", "/api/v1/me/password", 200, token=first, cookies=cookies,
@@ -96,7 +100,7 @@ class SessionContract:
         tenant_token = result["accessToken"]
         expected_scope = "tenant:" + uuid.UUID(tenant).hex
         established = self.me(tenant_token, host=domain)
-        if (established["id"] != account["id"] or established["tenantId"] != tenant
+        if (established["id"] != account_id or established["tenantId"] != tenant
                 or established["scope"] != expected_scope or established["username"] != username
                 or established["displayName"] != label or established["actorScope"] != "host"
                 or established["isSuperAdministrator"] is not False or not established["permissions"]
@@ -124,7 +128,7 @@ class SessionContract:
         if host_profile["tenantId"] is not None or host_profile["actorScope"] != "host":
             raise RuntimeError("Tenant logout invalidated the independent host control")
         return {
-            "tenantId": tenant, "tenantUserId": account["id"], "sourceActorScope": "host", "effectiveScope": expected_scope,
+            "tenantId": tenant, "tenantUserId": account_id, "sourceActorScope": "host", "effectiveScope": expected_scope,
             "profileVersion": established["profileVersion"], "preferredLocale": established["preferredLocale"],
             "permissionCount": len(established["permissions"]),
             "permissionsSha256": hashlib.sha256("\n".join(sorted(established["permissions"])).encode()).hexdigest(),
@@ -146,6 +150,15 @@ class CurrentUserVerification(Upgrade):
         self.start_database()
         self.migrate("new", "baseline", "--seed", "baseline")
         self.db.grant_runtime()
+        # 夹具准备需要开通租户和账号。准备进程退出后，两个验收进程均使用原运行账号授权。
+        setup_api = self.start_api("setup", metrics=None, native_api=None)
+        setup = SessionContract(self.healthy(setup_api))
+        admin, _ = setup.login(ADMIN, self.boot_password)
+        prepared = {mode: setup.prepare(admin, self.boot_password, mode) for mode in ("oci", "native")}
+        run("stop", "--time", "20", setup_api, timeout=28)
+        if run("wait", setup_api, timeout=12) != "0":
+            raise RuntimeError("current_user_fixture_setup_graceful_stop_failed")
+        run("rm", "-v", setup_api)
         receipts = {}
         for mode in ("oci", "native"):
             metrics = self.start(
@@ -154,7 +167,7 @@ class CurrentUserVerification(Upgrade):
                 "-search.latencyOffset=0s", "-retentionPeriod=1d", "-storageDataPath=/victoria-metrics-data",
                 "-opentelemetry.usePrometheusNaming",
             )
-            receipt = self.verify_api(mode, metrics, native_api, native_receipt)
+            receipt = self.verify_api(mode, metrics, native_api, native_receipt, prepared[mode])
             receipts[mode] = receipt
             run("rm", "-f", "-v", metrics)
             print(f"current_user_session_verified: {self.provider}/{mode}", flush=True)
@@ -163,10 +176,11 @@ class CurrentUserVerification(Upgrade):
                 raise RuntimeError("current_user_profile_changed_" + key)
         return receipts
 
-    def verify_api(self, mode, metrics, native_api, native_receipt):
+    def start_api(self, mode, metrics, native_api):
         settings = {
             "DOTNET_ENVIRONMENT": "Testing", "ASPNETCORE_ENVIRONMENT": "Testing", "ASPNETCORE_URLS": "http://+:8080",
-            "Database__Provider": self.provider, "Database__ConnectionString": self.db.connection("api"),
+            "Database__Provider": self.provider,
+            "Database__ConnectionString": self.db.connection("owner" if mode == "setup" else "api"),
             "Identity__AllowedOrigins__0": "http://localhost", "Tenancy__HostDomains__0": "localhost",
             "Identity__AllowDevelopmentEphemeralSigningKey": "true", "Identity__RequireSecureCookies": "false",
             "Realtime__Enabled": "false", "Files__Local__RootPath": "/tmp/files",
@@ -175,22 +189,26 @@ class CurrentUserVerification(Upgrade):
             "Notifications__Worker__Enabled": "false", "Files__UploadReconciliation__Enabled": "false",
             "Files__ActiveReferenceClaimReconciliation__Enabled": "false",
             "Files__TenantResourceReconciliation__Enabled": "false",
-            "OTEL_METRIC_EXPORT_INTERVAL": "1000",
-            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": f"http://{metrics}:8428/opentelemetry/v1/metrics",
-            "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/protobuf",
             **{f"FullNet__Modules__Enabled__{index}": module for index, module in enumerate(RUNTIME_MODULES)},
         }
+        if metrics is not None:
+            settings.update(OTEL_METRIC_EXPORT_INTERVAL="1000", OTEL_EXPORTER_OTLP_METRICS_PROTOCOL="http/protobuf",
+                            OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=f"http://{metrics}:8428/opentelemetry/v1/metrics")
         image = self.candidate["roles"]["api"]["imageId"]
         environment = [flag for key, value in settings.items() for flag in ("-e", f"{key}={value}")]
         entrypoint = []
         if mode == "native":
             entrypoint = ["--mount", f"type=bind,source={native_api},target=/native-api,readonly",
                           "--entrypoint", "/native-api"]
-        api = self.start(mode + "-api", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=128m",
-                         "--tmpfs", "/tmp/codegen:rw,nosuid,nodev,uid=1654,gid=1654,mode=0700,size=16m",
-                         "--memory", "2g", "--cpus", "2", "--pids-limit", "192", "--cap-drop", "ALL",
-                         "--security-opt", "no-new-privileges", "--user", "1654", "--workdir", "/app",
-                         *entrypoint, *environment, image)
+        return self.start(mode + "-api", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=128m",
+                          "--tmpfs", "/tmp/codegen:rw,nosuid,nodev,uid=1654,gid=1654,mode=0700,size=16m",
+                          "--memory", "2g", "--cpus", "2", "--pids-limit", "192", "--cap-drop", "ALL",
+                          "--security-opt", "no-new-privileges", "--user", "1654", "--workdir", "/app",
+                          *entrypoint, *environment, image)
+
+    def verify_api(self, mode, metrics, native_api, native_receipt, prepared):
+        api = self.start_api(mode, metrics, native_api)
+        image = self.candidate["roles"]["api"]["imageId"]
         host = self.healthy(api)
         running = json.loads(run("inspect", api))[0]
         expected_executable = "/native-api" if mode == "native" else "dotnet"
@@ -209,7 +227,7 @@ class CurrentUserVerification(Upgrade):
             return {name: sum(round(float(row["value"][1])) for row in rows
                               if row["metric"]["statement_name"] == name) for name in STATEMENTS}
 
-        proof = contract.prove(token, self.boot_password, sql_snapshot, suffix=mode)
+        proof = contract.prove(token, prepared, sql_snapshot)
         run("stop", "--time", "20", api, timeout=28)
         proof["apiStopExitCode"] = int(run("wait", api, timeout=12))
         if proof["apiStopExitCode"] != 0:
