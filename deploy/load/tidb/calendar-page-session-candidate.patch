@@ -1,0 +1,200 @@
+diff --git a/contracts/architecture/global-sql-statements.json b/contracts/architecture/global-sql-statements.json
+index 37314f8..0588082 100644
+--- a/contracts/architecture/global-sql-statements.json
++++ b/contracts/architecture/global-sql-statements.json
+@@ -3171,6 +3171,20 @@
+         "fn_calendar_personal_schedule"
+       ]
+     },
++    {
++      "statementName": "calendar.list_personal_schedules.tidb",
++      "declaration": "Full.NET.Modules.Calendar.Persistence.PersonalScheduleSql.ListPageTiDb",
++      "file": "src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs",
++      "category": "explicit_tenant_anchor",
++      "reason": "TiDB 的列表和计数共用借池及同一组所有者和作用域参数，Host 行要求 TenantId 为空。",
++      "requiredSqlFragments": [
++        "fn_calendar_personal_schedule",
++        "OwnerUserId = @OwnerUserId",
++        "@ScopeTenantId IS NULL",
++        "SELECT COUNT(*)",
++        "ORDER BY StartAtUtc ASC, Id"
++      ]
++    },
+     {
+       "statementName": "calendar.set_personal_schedule_status",
+       "declaration": "Full.NET.Modules.Calendar.Persistence.PersonalScheduleSql.SetStatusForOwner",
+diff --git a/src/BuildingBlocks/Full.NET.Data.Dapper/DbConnectionFactory.cs b/src/BuildingBlocks/Full.NET.Data.Dapper/DbConnectionFactory.cs
+index 15c415e..4f060c9 100644
+--- a/src/BuildingBlocks/Full.NET.Data.Dapper/DbConnectionFactory.cs
++++ b/src/BuildingBlocks/Full.NET.Data.Dapper/DbConnectionFactory.cs
+@@ -1,4 +1,6 @@
+ using System.Data.Common;
++using System.Data;
++using System.Diagnostics;
+ using Full.NET.Data.Abstractions;
+ using Full.NET.Data.MySql;
+ using Microsoft.Data.SqlClient;
+@@ -75,10 +77,36 @@ internal sealed class DbConnectionFactory : IDbConnectionFactory
+             ? configureSession + ", SESSION tidb_txn_mode = 'pessimistic'"
+             : configureSession;
+         await command.ExecuteNonQueryAsync(token);
+-        if (!await DistributedScript.IsReadyAsync(command, _requiredScripts.Value, token, verifyUuidContract: true))
++        if (!await VerifyContractAsync(command, _requiredScripts.Value, token).ConfigureAwait(false))
+             throw new InvalidOperationException("分布式主库契约或迁移状态不满足执行要求。");
+     }
+ 
++    private async Task<bool> VerifyContractAsync(MySqlCommand command, DistributedScript[] requiredScripts, CancellationToken token)
++    {
++        var startedAt = Stopwatch.GetTimestamp();
++        try
++        {
++            return await DistributedScript.IsReadyAsync(command, requiredScripts, token, verifyUuidContract: true)
++                .ConfigureAwait(false);
++        }
++        catch (MySqlException exception) when (_provider == DatabaseProvider.TiDb &&
++            exception.ErrorCode == MySqlErrorCode.CommandTimeoutExpired &&
++            command.Connection?.State == ConnectionState.Open && !token.IsCancellationRequested)
++        {
++            // 只重新读取原会话的权威契约，迁移校验返回不匹配时直接拒绝连接。
++            // 使用已配置的命令预算，且最多增加三秒。业务语句和事务尚未开始。
++            var budget = TimeSpan.FromSeconds(Math.Min(_options.CommandTimeoutSeconds, command.CommandTimeout + 3));
++            var remaining = budget - Stopwatch.GetElapsedTime(startedAt);
++            if (remaining <= TimeSpan.Zero) throw;
++
++            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
++            deadline.CancelAfter(remaining);
++            command.CommandTimeout = (int)Math.Ceiling(remaining.TotalSeconds);
++            return await DistributedScript.IsReadyAsync(command, requiredScripts, deadline.Token, verifyUuidContract: true)
++                .ConfigureAwait(false);
++        }
++    }
++
+     private DbConnection CreateMySqlConnection()
+     {
+         var connection = new MySqlConnection(_connectionString);
+diff --git a/src/Modules/Full.NET.Modules.Calendar/Features/ManageMyPersonalSchedules/PersonalScheduleQueryService.cs b/src/Modules/Full.NET.Modules.Calendar/Features/ManageMyPersonalSchedules/PersonalScheduleQueryService.cs
+index 067fc95..c032cfb 100644
+--- a/src/Modules/Full.NET.Modules.Calendar/Features/ManageMyPersonalSchedules/PersonalScheduleQueryService.cs
++++ b/src/Modules/Full.NET.Modules.Calendar/Features/ManageMyPersonalSchedules/PersonalScheduleQueryService.cs
+@@ -10,6 +10,7 @@ namespace Full.NET.Modules.Calendar.Features.ManageMyPersonalSchedules;
+ /// <summary>当前用户个人日程分页查询；作用域只来自受信会话。</summary>
+ internal sealed class PersonalScheduleQueryService(
+     IQueryExecutor queryExecutor,
++    IMultiResultQueryExecutor multiResultQueryExecutor,
+     ICurrentTenant currentTenant,
+     IOptions<DatabaseOptions> databaseOptions)
+ {
+@@ -55,6 +56,20 @@ internal sealed class PersonalScheduleQueryService(
+             ("FromUtc", rangeFrom),
+             ("ToUtc", rangeTo));
+ 
++        if (databaseOptions.Value.Provider == DatabaseProvider.TiDb)
++        {
++            var result = await multiResultQueryExecutor.QueryMultipleAsync(
++                PersonalScheduleSql.ListPageTiDb,
++                parameters,
++                async (results, _) =>
++                {
++                    var pageTotal = await results.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
++                    var pageRows = await results.ReadAsync<PersonalScheduleRecord>().ConfigureAwait(false);
++                    return (Rows: pageRows, Total: pageTotal);
++                }, cancellationToken).ConfigureAwait(false);
++            return MapPage(result.Rows, page, pageSize, result.Total);
++        }
++
+         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
+                 PersonalScheduleSql.CountForOwner,
+                 parameters,
+@@ -66,14 +81,17 @@ internal sealed class PersonalScheduleQueryService(
+                 cancellationToken)
+             .ConfigureAwait(false);
+ 
+-        return Result<PagedResult<PersonalScheduleResponse>>.Success(
+-            new PagedResult<PersonalScheduleResponse>(
+-                rows.Select(PersonalScheduleManagementService.Map).ToArray(),
+-                page,
+-                pageSize,
+-                total));
++        return MapPage(rows, page, pageSize, total);
+     }
+ 
++    private static Result<PagedResult<PersonalScheduleResponse>> MapPage(
++        IReadOnlyList<PersonalScheduleRecord> rows, int page, int pageSize, long total) =>
++        Result<PagedResult<PersonalScheduleResponse>>.Success(new PagedResult<PersonalScheduleResponse>(
++            rows.Select(PersonalScheduleManagementService.Map).ToArray(),
++            page,
++            pageSize,
++            total));
++
+     /// <summary>
+     /// 读取当前用户作用域内的单条个人日程详情。
+     /// </summary>
+@@ -105,7 +123,7 @@ internal sealed class PersonalScheduleQueryService(
+         {
+             DatabaseProvider.SqlServer => PersonalScheduleSql.ListSqlServer,
+             DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+-                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => PersonalScheduleSql.ListMySql,
++                or DatabaseProvider.OceanBase => PersonalScheduleSql.ListMySql,
+             _ => throw new InvalidOperationException(
+                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
+         };
+diff --git a/src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs b/src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs
+index 34633d3..93eccf2 100644
+--- a/src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs
++++ b/src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs
+@@ -31,6 +31,22 @@ internal static class PersonalScheduleSql
+           AND (@ToUtc IS NULL OR EndAtUtc > @FromUtc)
+         """;
+ 
++    private const string CountForOwnerText =
++        $"""
++        SELECT COUNT(*)
++        FROM fn_calendar_personal_schedule
++        WHERE {ListWhereClause}
++        """;
++
++    private const string ListMySqlText =
++        $"""
++        SELECT {SelectColumns}
++        FROM fn_calendar_personal_schedule
++        WHERE {ListWhereClause}
++        ORDER BY StartAtUtc ASC, Id
++        LIMIT @PageSize OFFSET @Offset
++        """;
++
+     public static readonly SqlStatement InsertHost =
+         new(
+             "calendar.insert_personal_schedule.host",
+@@ -73,23 +89,20 @@ internal static class PersonalScheduleSql
+     public static readonly SqlStatement ListMySql =
+         new(
+             "calendar.list_personal_schedules.mysql",
+-            $"""
+-            SELECT {SelectColumns}
+-            FROM fn_calendar_personal_schedule
+-            WHERE {ListWhereClause}
+-            ORDER BY StartAtUtc ASC, Id
+-            LIMIT @PageSize OFFSET @Offset
+-            """,
++            ListMySqlText,
+             SqlDataScope.Global);
+ 
+     public static readonly SqlStatement CountForOwner =
+         new(
+             "calendar.count_personal_schedules",
+-            $"""
+-            SELECT COUNT(*)
+-            FROM fn_calendar_personal_schedule
+-            WHERE {ListWhereClause}
+-            """,
++            CountForOwnerText,
++            SqlDataScope.Global);
++
++    // TiDB 的连接借出要校验会话契约。两个结果集共用一次借池，并保留空页的总数和原索引访问路径。
++    public static readonly SqlStatement ListPageTiDb =
++        new(
++            "calendar.list_personal_schedules.tidb",
++            $"{CountForOwnerText};\n{ListMySqlText}",
+             SqlDataScope.Global);
+ 
+     public static readonly SqlStatement FindForOwnerById =

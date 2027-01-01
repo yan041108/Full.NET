@@ -56,3 +56,9 @@ Calendar Release 构建、Release 负载夹具构建和 Calendar Native AOT 分�
 ## 生产准入
 
 维持 4 Worker 的隔离演练配置，每 Worker 并发 1、批大小 16、池上限 8、预留 2 个许可、租约 30 秒、续租 10 秒。候选低于上一轮健康 P99，但仍高于正式 2K profile 的 1 秒门槛，且切主期间 HTTP 失败和锁等待未达到签核条件。下一轮准入证据需要在相近选举时长下重复验证同一方案，并确认会话重读对普通准入许可的占用可控。真实代理、独立节点、业务 Handler 幂等以及四小时 Soak 属于正式准入范围。[ADR-0017](../architecture/adr/ADR-0017-tidb-oceanbase-main-databases.md) · [2K profile](../../eng/load/profiles/2k.json)
+
+## 候选源码
+
+复测用源码补丁包含会话契约重读、日程分页合并及对应的 Global SQL 登记。应用前须具备 TiDB/OceanBase 提供程序标识、会话校验和迁移清单实现。补丁已在改动前的源码上正向应用并逐文件核对，也通过了对当前实现的反向应用检查。[候选源码补丁](../../deploy/load/tidb/calendar-page-session-candidate.patch)
+
+在具备前置实现的隔离验证工作区，可从仓库根目录运行 `git apply --check deploy/load/tidb/calendar-page-session-candidate.patch` 核对适用性。

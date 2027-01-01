@@ -7,3 +7,5 @@ packages/admin-form-designer/vendor/vform3/upstream/** -text whitespace=-blank-a
 packages/admin-form-designer/runtime-public/templates/** -text whitespace=-blank-at-eol
 # 驱动实验补丁按上游源码行尾应用，在 Windows 检出时也使用 LF。
 deploy/load/tidb/mysqlconnector-2.6.2-tidb-cancellation.patch text eol=lf
+# 源码对照补丁保留统一差异格式中的空白上下文行。
+deploy/load/tidb/calendar-page-session-candidate.patch text eol=lf whitespace=-blank-at-eol
