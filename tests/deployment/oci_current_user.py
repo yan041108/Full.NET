@@ -20,6 +20,7 @@ class SessionContract:
     def __init__(self, address):
         self.address = f"http://{address}:8080"
         self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.profile_requests = 0
 
     def request(self, method, path, status, *, token=None, payload=None, cookies=None, host="localhost"):
         headers = {"Host": host, "Origin": "http://localhost"}
@@ -58,7 +59,20 @@ class SessionContract:
         return credentials["accessToken"], cookies
 
     def me(self, token, status=200, host="localhost"):
-        return self.request("GET", "/api/v1/me", status, token=token, host=host)[0]
+        profile, _ = self.request("GET", "/api/v1/me", status, token=token, host=host)
+        self.profile_requests += 1
+        return profile
+
+    def wait_for_profile_metrics(self, sql_snapshot):
+        # OTLP 导出与指标入库异步，先确认此前的探测都已进入计数，再打开测量窗口。
+        deadline = time.monotonic() + 30
+        while True:
+            snapshot = sql_snapshot()
+            if snapshot.get(STATEMENTS[0], 0) >= self.profile_requests:
+                return snapshot
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Profile SQL telemetry did not reach {self.profile_requests} issued requests: {snapshot}")
+            time.sleep(1)
 
     def tenant(self, admin, suffix):
         code = f"me-proof-{suffix}"
@@ -109,17 +123,14 @@ class SessionContract:
             raise RuntimeError("Current-user response did not match the verified tenant membership and profile")
         self.me(tenant_token, 403, host=foreign_domain)
         self.me(updated, 401)
-        time.sleep(3)
-        before = sql_snapshot()
+        before = self.wait_for_profile_metrics(sql_snapshot)
+        if before.get(STATEMENTS[0], 0) != self.profile_requests:
+            raise RuntimeError(f"Expected one projected SQL for each completed preflight request: {before}")
         for _ in range(12):
             if self.me(tenant_token, host=domain) != established:
                 raise RuntimeError("The resolved profile changed during repeated reads")
-        for _ in range(20):
-            time.sleep(1)
-            current = sql_snapshot()
-            deltas = [current.get(name, 0) - before.get(name, 0) for name in STATEMENTS]
-            if deltas[0] >= 12:
-                break
+        current = self.wait_for_profile_metrics(sql_snapshot)
+        deltas = [current.get(name, 0) - before.get(name, 0) for name in STATEMENTS]
         if deltas != [12, 0, 0]:
             raise RuntimeError(f"Expected exactly one projected SQL per tenant read: {deltas}")
         self.request("POST", "/api/v1/auth/logout", 204, cookies=cookies)
