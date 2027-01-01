@@ -10,9 +10,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 from types import SimpleNamespace
+import urllib.parse
 
 from oci_current_user import CurrentUserVerification, SessionContract
-from oci_relational_upgrade import ADMIN, LABEL, candidate_binding, image_id, run
+from oci_relational_upgrade import ADMIN, LABEL, await_condition, candidate_binding, image_id, run
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +54,29 @@ def warmup(output, env, k6):
     if result.returncode not in (0, 99) or not result_path.is_file():
         raise RuntimeError("current_user_capacity_warmup_incomplete")
     return result.returncode
+
+
+def verify_telemetry(scenario, metrics, instance):
+    if run("inspect", "--format", "{{.State.Running}}", metrics) != "true":
+        raise RuntimeError("current_user_metrics_not_running: " + run("logs", metrics)[-1200:])
+    address = scenario.address(metrics)
+    if not address:
+        raise RuntimeError("current_user_metrics_address_missing")
+    endpoint = f"http://{address}:8428"
+    metric = ('http_server_active_requests{job="Full.NET.Host.Api",http_request_method="GET",url_scheme="http",'
+              f'instance="{instance}",database_provider="{scenario.provider}"' + "}")
+    query = endpoint + "/api/v1/query?" + urllib.parse.urlencode({"query": metric})
+
+    def ready():
+        try:
+            with scenario.client.open(query, timeout=5) as response:
+                result = json.load(response)
+            return result["status"] == "success" and bool(result["data"]["result"])
+        except (OSError, ValueError, KeyError):
+            return False
+
+    await_condition(ready, "current_user_metrics_no_scoped_in_flight_series", 30)
+    return endpoint
 
 
 def measure(output, manifest, metrics, env, model):
@@ -136,6 +160,7 @@ def execute(scenario, output, stage, k6):
         f"type=bind,source={relabel},target=/relabel.yml,readonly", image_id("victoriametrics/victoria-metrics:v1.159.0"),
         "-search.latencyOffset=0s", "-retentionPeriod=1d", "-storageDataPath=/victoria-metrics-data",
         "-opentelemetry.usePrometheusNaming", "-relabelConfig=/relabel.yml",
+        "-opentelemetry.promoteAllResourceAttributes=false",
         "-opentelemetry.promoteResourceAttributes=service.name,service.instance.id,database.provider",
     )
     api = scenario.start_api("oci", metrics, None, capacity_address=API_ADDRESS)
@@ -148,6 +173,7 @@ def execute(scenario, output, stage, k6):
     contract.me(token)
     events = (json.loads(line) for line in run("logs", api).splitlines() if line.startswith("{"))
     instance = next(item["Instance"] for item in events if item.get("@mt", "").startswith("LoggingResource"))
+    endpoint = verify_telemetry(scenario, metrics, instance)
     manifest = {"baseUrl": f"http://{host}:8080", "provider": scenario.provider,
                 "profile": "2k", "apiInstances": [instance], "urlScheme": "http"}
     environment = dict(os.environ, FULLNET_K6_EXE=str(k6), FULLNET_READ_BEARER_TOKEN=token,
@@ -163,7 +189,6 @@ def execute(scenario, output, stage, k6):
     if warmup(output, environment, k6) != 0:
         save(output / "gate.json", {"result": "WarmupBudgetFailed", "capacityStatus": "Capacity-not-verified"})
         return
-    endpoint = "http://" + scenario.address(metrics) + ":8428"
     closed = measure(output, manifest, endpoint, environment, "closed")
     opened = None
     if closed == "SampledTargetAndLoadBudgetsMet":
