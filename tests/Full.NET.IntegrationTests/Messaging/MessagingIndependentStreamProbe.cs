@@ -13,6 +13,13 @@ internal sealed class MessagingIndependentStreamProbe : IAsyncDisposable
 {
     private const string ProbeType = "fullnet.messaging.isolation.probe";
     private const string OtherType = "fullnet.messaging.isolation.other";
+    private const string CopyEvent = """
+        INSERT INTO fn_messaging_outbox_event (Id, MessageType, SchemaVersion, ContentType, TenantId, PartitionKey,
+            CorrelationId, CausationId, TraceParent, Producer, Payload, OccurredAtUtc)
+        SELECT @id, @type, @version, ContentType, TenantId, PartitionKey,
+            CorrelationId, CausationId, TraceParent, Producer, Payload, OccurredAtUtc
+        FROM fn_messaging_outbox_event WHERE Id=@source
+        """;
     private readonly DbConnection _connection;
     private readonly KafkaConnectAdminClient _connect;
     private readonly KafkaMessagingOptions _kafka;
@@ -50,14 +57,15 @@ internal sealed class MessagingIndependentStreamProbe : IAsyncDisposable
         {
             await connect.RegisterConnectorAsync(connector, isolated);
             Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(connector, TimeSpan.FromSeconds(120)), "第二个专属 Connector 必须真实运行。");
-            // 过滤器可能丢弃全部历史事件；先写入并确认匹配事件，才能要求 Connector 提交实际来源位点。
-            await probe.VerifyAsync("bootstrap");
+            // RUNNING 早于 no_data 快照结束。给空闲源库写入少量会被过滤的记录，先验证来源位点和目标 Topic。
             var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
             while (await connect.TryReadConnectorPositionAsync(connector) is null)
             {
                 Assert.IsTrue(DateTimeOffset.UtcNow < deadline, "第二个 Connector 必须提交真实初始来源位点。");
-                await Task.Delay(250);
+                await connection.ExecuteAsync(CopyEvent, new { id = Guid.CreateVersion7(), type = OtherType, version = 1, source });
+                await Task.Delay(TimeSpan.FromSeconds(3));
             }
+            await probe.VerifyAsync("bootstrap");
             return probe;
         }
         catch
@@ -77,20 +85,14 @@ internal sealed class MessagingIndependentStreamProbe : IAsyncDisposable
         }).Build();
         var partition = new TopicPartition(_topic, new Partition(0));
         var start = consumer.QueryWatermarkOffsets(partition, TimeSpan.FromSeconds(10)).High;
+        if (stage == "bootstrap") Assert.AreEqual(0L, start.Value, "初始化记录不能进入独立探针 Topic。");
         consumer.Assign(new TopicPartitionOffset(partition, start));
         var otherType = Guid.CreateVersion7(); var otherVersion = Guid.CreateVersion7(); var marker = Guid.CreateVersion7();
         await using var transaction = await _connection.BeginTransactionAsync();
-        const string copy = """
-            INSERT INTO fn_messaging_outbox_event (Id, MessageType, SchemaVersion, ContentType, TenantId, PartitionKey,
-                CorrelationId, CausationId, TraceParent, Producer, Payload, OccurredAtUtc)
-            SELECT @id, @type, @version, ContentType, TenantId, PartitionKey,
-                CorrelationId, CausationId, TraceParent, Producer, Payload, OccurredAtUtc
-            FROM fn_messaging_outbox_event WHERE Id=@source
-            """;
         foreach (var (id, type, version) in new[] { (otherType, OtherType, 1), (otherVersion, ProbeType, 2), (marker, ProbeType, 1) })
         {
             // SQL Server 触发器的 NOCOUNT 会让 ExecuteNonQuery 返回 -1；以同事务内真实行数为准。
-            await _connection.ExecuteAsync(copy, new { id, type, version, source = _source }, transaction);
+            await _connection.ExecuteAsync(CopyEvent, new { id, type, version, source = _source }, transaction);
             Assert.AreEqual(1, await _connection.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM fn_messaging_outbox_event WHERE Id=@id", new { id }, transaction));
         }

@@ -52,7 +52,7 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         if (parent.StatusKey == "active" && !call.CancellationRequested && !await WorkflowCollaborationRuntimeGate.AllowsAsync(parent.Id,
                 new(parent.TenantId, parent.ScopeKey, parent.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return false;
         var context = await LoadAsync(parent, call, token).ConfigureAwait(false);
-        if (context is null) return await FaultAsync(call, "workflow.subprocess.binding_invalid", token).ConfigureAwait(false);
+        if (context is null) return await FaultAsync(call, "workflow.subprocess.binding_invalid", token, confirmBinding: true).ConfigureAwait(false);
         if (await ProcessTimeoutAsync(context, token).ConfigureAwait(false) is { } timed) return timed;
         if (context.Policy.ExecutionSet is not null) return await ProcessMultiAsync(context, token).ConfigureAwait(false);
         var item = context.Item!;
@@ -269,13 +269,15 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         return result.IsSuccess && result.Value;
     }
 
-    private async Task<bool> FaultAsync(WorkflowSubprocessCallRecord candidate, string code, CancellationToken token)
+    private async Task<bool> FaultAsync(WorkflowSubprocessCallRecord candidate, string code, CancellationToken token, bool confirmBinding = false)
     {
         var result = await transaction.ExecuteResultAsync(async inner => {
             var state = await LockAsync(candidate, inner).ConfigureAwait(false); if (state is null) return Invalid();
             var (root, call) = state.Value;
             if (call.StatusKey is "applied" or "cancelled") return Result<bool>.Success(false);
             if (await TimeoutOwnsClosingAsync(call, inner).ConfigureAwait(false)) return Result<bool>.Success(false);
+            // 无锁读取可能横跨集合与子项的提交。持有同一父根锁重读后才能确认绑定异常。
+            if (confirmBinding && await LoadAsync(root, call, inner).ConfigureAwait(false) is not null) return Result<bool>.Success(false);
             if (call.StatusKey == "faulted" && call.ErrorCode == code && root.StatusKey != "active") return Result<bool>.Success(false);
             if (!await SetStatusAsync(call, "faulted", call.CancellationRequested, code, inner).ConfigureAwait(false) ||
                 root.StatusKey == "active" && !await SuspendAsync(root, inner).ConfigureAwait(false)) return Invalid();

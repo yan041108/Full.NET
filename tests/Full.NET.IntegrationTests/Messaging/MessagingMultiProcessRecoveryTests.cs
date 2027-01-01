@@ -160,14 +160,6 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         Step(database, "two real Worker members and genuine Legacy shadow capture");
         var requiredAssignments = new[] { Topic }.Concat(kafka.RetryStages.Select(stage => KafkaTopicNames.GetRetryTopic(Topic, stage)))
             .Select(topic => new TopicPartition(topic, 0)).ToHashSet();
-        // 成员数先于 rebalance 完成可见；必须等正式和重试的完整分配稳定，才能申请真实切流证明。
-        await WaitAsync(async () =>
-        {
-            var group = (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single();
-            var assigned = group.Members.SelectMany(member => member.Assignment.TopicPartitions).ToArray();
-            return group.State == ConsumerGroupState.Stable && group.Members.Count == 2
-                && requiredAssignments.SetEquals(assigned) && assigned.Distinct().Count() == assigned.Length;
-        }, "两个真实 Worker 的正式/重试分配稳定");
         await PostAsync<ShadowCaptureResponse>(clientB, "/api/v1/messaging/delivery/shadow-captures/",
             new StartShadowCaptureRequest(Guid.CreateVersion7(), null, EventType, 1, 1, 300, "process recovery shadow"));
         await CreateAsync("legacy");
@@ -176,6 +168,16 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         Assert.IsNotNull(await CdcDebeziumE2ESupport.TryConsumeShadowEventAsync(pipeline, Shadow, sampleId, TimeSpan.FromSeconds(120)));
         try
         {
+            // 影子采集期间仍可能发生再平衡。申请证明前检查本轮两个 Worker 的实际订阅分配和 Connector 状态。
+            await WaitAsync(async () =>
+            {
+                var group = (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single();
+                var assigned = group.Members.SelectMany(member => member.Assignment.TopicPartitions).ToArray();
+                return group.State == ConsumerGroupState.Stable && group.Members.Count == 2
+                    && requiredAssignments.SetEquals(assigned) && assigned.Distinct().Count() == assigned.Length
+                    && await realConnect.WaitForConnectorHealthyAsync(name, TimeSpan.FromSeconds(1))
+                    && await realConnect.WaitForConnectorHealthyAsync(shadowName, TimeSpan.FromSeconds(1));
+            }, "两个真实 Worker 的正式/重试分配与 Connector 稳定");
             await PostAsync<CutoverEvidenceResponse>(clientB, "/api/v1/messaging/delivery/cutover-evidence", new VerifyCutoverRequest(EventType, 1, "actual process members"));
         }
         catch
