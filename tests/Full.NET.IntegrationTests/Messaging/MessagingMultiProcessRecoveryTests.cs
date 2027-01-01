@@ -623,6 +623,17 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             ? await connection.QuerySingleAsync<int>("SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type='APPLICATION' AND request_owner_type='SESSION' AND resource_database_id=DB_ID() AND resource_description LIKE '%messaging.delivery_control%'")
             : await connection.QuerySingleAsync<int>("SELECT IS_USED_LOCK('messaging.delivery_control')");
         Assert.IsGreaterThan(0, id);
+    private static async Task AssertDeliveryStatusAsync(HttpClient client, bool enabled, EventDeliveryOwner owner, string eventType = EventType)
+    {
+        var status = await client.GetFromJsonAsync<DeliveryStatusResponse>("/api/v1/messaging/delivery-status");
+        Assert.IsNotNull(status);
+        Assert.AreEqual(enabled, status.CutoverEnabled);
+        Assert.IsTrue(status.ControlAdapterConfigured);
+        var stream = status.Streams.Single(item => item.EventType == eventType && item.SchemaVersion == 1);
+        Assert.AreEqual(owner, stream.DeliveryOwner);
+        Assert.AreEqual(!enabled, stream.BlockingReasons.Contains("cutover_disabled"));
+    }
+
         // 会话 ID 来自独享数据库的持锁查询；只杀该锁连接，API 与其余数据库连接保持运行。
         await connection.ExecuteAsync("KILL " + id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

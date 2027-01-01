@@ -166,7 +166,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                 Configs = topic == ttlTopic ? new Dictionary<string, string> { ["cleanup.policy"] = "delete", ["retention.ms"] = "-1",
                     ["retention.bytes"] = "-1", ["segment.ms"] = "1000", ["segment.jitter.ms"] = "0", ["message.timestamp.type"] = "LogAppendTime" } : [] }]);
         Assert.IsTrue(await connect.WaitUntilReadyAsync(TimeSpan.FromSeconds(90)));
-        Guid tenantId = default, memberId = default; string? memberName = null; Asset? sourceAsset = null;
+        Guid tenantId = default, memberId = default; string? memberName = null; Guid sourceVersion = default;
         // 单流试点策略保持由服务器配置控制：每次重启真实API/Worker后采集一条流，再持久切流。
         for (var phase = 0; phase <= streams.Length; phase++)
         {
@@ -247,49 +247,14 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                     .Concat(retries.Select(stage => KafkaTopicNames.GetRetryTopic(topic, stage)))).Distinct();
                 try { await broker.CreateTopicsAsync(topics.Select(topic => new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 })); }
                 catch (CreateTopicsException e) when (e.Results.All(r => r.Error.Code is ErrorCode.TopicAlreadyExists or ErrorCode.NoError)) { }
-                tenantId = (await source.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available"))!.Single(t => t.Identifier == "acme").Id;
-                memberName = "kafka.workflow." + Guid.NewGuid().ToString("N");
-                var memberPermissions = new[] { WorkflowPermissions.FormsCreate, WorkflowPermissions.FormsPublish,
-                    WorkflowPermissions.DefinitionsCreate, WorkflowPermissions.DefinitionsPublish, WorkflowPermissions.TodosRead,
-                    WorkflowPermissions.TodosApprove, WorkflowPermissions.CollaborationGrantsAccept, "tenancy.tenants.switch" };
-                if (combinations) memberPermissions = WorkflowPermissions.All.Concat(["tenancy.tenants.switch"]).ToArray();
-                var member = await factory.CreateHostIdentityAsync(memberName, memberPermissions, password: FullNetApiFactory.TestPassword);
-                memberId = member.UserId;
-                var email = memberName + "@example.com";
-                await factory.EnsureHostUserProfileEmailAsync(memberId, email, memberName);
-                var ownerToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, "admin");
-                target.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(target, ownerToken, tenantId));
-                var invitation = await PostAsync(target, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
-                // Host登录必须使用匿名Host上下文，不能沿用发出租户邀请时的租户Bearer。
-                target.DefaultRequestHeaders.Authorization = null;
-                target.DefaultRequestHeaders.Authorization = new("Bearer", native ? await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName) : member.AccessToken);
-                await PostAsync(target, "/api/v1/identity/tenant-invitations/accept",
-                    new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
+                (tenantId, memberId, memberName) = await InviteKafkaMemberAsync(factory, source, target, native, combinations);
             }
             target.DefaultRequestHeaders.Authorization = null;
             var memberToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName!);
             target.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(target, memberToken, tenantId));
             if (phase == 0)
             {
-                var targetAsset = await AssetAsync(target, approval: true); sourceAsset = await AssetAsync(source);
-                var proposal = await PostAsync(source, "/api/v1/workflow/collaboration-grants", new { targetTenantId = tenantId, targetScopeKey = "tenant", idempotencyKey = prefix,
-                    offer = new { schemaVersion = 1, sourceDefinitionId = sourceAsset.Definition, sourceFormVersionId = sourceAsset.Form, targetWorkflowKey = targetAsset.Key,
-                        inputFieldKeys = new[] { "title" }, outputFieldKeys = new[] { "answer" }, maximumTargetActivations = 64,
-                        expiresAtUtc = DateTimeOffset.UtcNow.AddHours(soakSeconds > 0 ? 3 : 1) } });
-                var grant = proposal.GetProperty("id").GetGuid();
-                var accepted = await PostAsync(target, $"/api/v1/workflow/collaboration-grants/{grant:D}/accept", new { expectedRevision = 1, idempotencyKey = prefix,
-                    acceptance = new { schemaVersion = 1, targetDefinitionVersionId = targetAsset.Version, starterUserId = memberId, maximumActivities = 32, allowedUserIds = new[] { memberId },
-                        inputFields = new { title = "title" }, outputFields = new { title = "answer" } } });
-                // 首次发布也会占用草稿修订号，后续编辑必须使用当前API返回的修订。
-                var sourceDefinition = await source.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/definitions/{sourceAsset.Definition:D}");
-                using var saved = await source.PutAsJsonAsync($"/api/v1/workflow/definitions/{sourceAsset.Definition:D}/draft", new { expectedRevision = sourceDefinition.GetProperty("draftRevision").GetInt64(),
-                    draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes = new object[] {
-                        new { nodeKey = "start", nodeTypeKey = "start", nodeSchemaVersion = 1, config = new { nextNodeKeys = new[] { "collaborate" } } },
-                        new { nodeKey = "collaborate", nodeTypeKey = "process.collaboration", nodeSchemaVersion = 1, config = new { nextNodeKeys = new[] { "end" }, collaborationPolicy = new { schemaVersion = 1, grantId = grant, grantRevision = 2, policyHash = accepted.GetProperty("policyHash").GetString() } } },
-                        new { nodeKey = "end", nodeTypeKey = "end", nodeSchemaVersion = 1, config = new { } } } } });
-                Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
-                var savedDefinition = await saved.Content.ReadFromJsonAsync<JsonElement>();
-                sourceAsset = sourceAsset with { Version = (await PostAsync(source, $"/api/v1/workflow/definitions/{sourceAsset.Definition:D}/publish", new { expectedRevision = savedDefinition.GetProperty("draftRevision").GetInt64(), formVersionId = sourceAsset.Form })).GetProperty("id").GetGuid() };
+                sourceVersion = await PublishKafkaWorkflowAsync(source, target, tenantId, memberId, prefix, soakSeconds > 0);
                 if (provider == DatabaseProvider.SqlServer)
                 {
                     var cdc = await SqlServerCdcTestSupport.TryEnableCdcAsync(connection); Assert.IsTrue(cdc.Succeeded, cdc.FailureReason);
@@ -723,7 +688,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
             async Task PrepareFencedCompletionAsync()
             {
                 var key = Guid.NewGuid().ToString("N");
-                var started = await PostAsync(source, "/api/v1/workflow/instances", new { definitionVersionId = sourceAsset!.Version,
+                var started = await PostAsync(source, "/api/v1/workflow/instances", new { definitionVersionId = sourceVersion,
                     businessType = "kafka.workflow", businessId = key, idempotencyKey = key,
                     initialValues = new { title = "shared", secret = "source-private" } }, HttpStatusCode.Created);
                 fencedSource = started.GetProperty("id").GetGuid();
@@ -787,8 +752,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
             async Task RunAsync(bool cancel, bool pauseBroker = false, HttpClient? startClient = null)
             {
                 var key = Guid.NewGuid().ToString("N");
-                Task<JsonElement> StartAsync() => PostAsync(startClient ?? source, "/api/v1/workflow/instances", new { definitionVersionId = sourceAsset!.Version, businessType = "kafka.workflow", businessId = key, idempotencyKey = key,
-                    initialValues = new { title = "shared", secret = "source-private" } }, HttpStatusCode.Created);
+                Task<JsonElement> StartAsync() => StartKafkaWorkflowAsync(startClient ?? source, sourceVersion, key);
                 JsonElement started = default;
                 if (pauseBroker) await pipeline.InterruptBrokerAsync(TimeSpan.FromSeconds(4), observeWhilePaused: async _ =>
                 {
@@ -800,36 +764,7 @@ public sealed partial class WorkflowCollaborationRequestApiTests
                     Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_collaboration_origin AS o INNER JOIN fn_workflow_collaboration_call AS c ON c.Id=o.CallId WHERE c.InstanceId=@id", new { id }), "Broker暂停时不得创建目标");
                 });
                 else started = await StartAsync();
-                var instance = started.GetProperty("id").GetGuid();
-                await WaitKafkaAsync(async () =>
-                {
-                    var status = await db.ExecuteScalarAsync<string?>("SELECT StatusKey FROM fn_workflow_collaboration_call WHERE InstanceId=@instance", new { instance });
-                    Assert.AreNotEqual("denied", status, "协作请求已被拒绝，不能继续等待接纳。");
-                    return status == "accepted";
-                }, "Kafka请求和创建确认");
-                var call = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_collaboration_call WHERE InstanceId=@instance", new { instance });
-                var targetId = await db.ExecuteScalarAsync<Guid>("SELECT TargetInstanceId FROM fn_workflow_collaboration_admission WHERE Id=@call", new { call });
-                if (cancel)
-                {
-                    var current = await source.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/instances/{instance:D}");
-                    // 操作回执按实例共享键空间；取消必须使用独立于启动的幂等键。
-                    await PostAsync(source, $"/api/v1/workflow/instances/{instance:D}/cancel", new { expectedRevision = current.GetProperty("revision").GetInt64(), reason = "Kafka cancel", idempotencyKey = key + "-cancel" });
-                }
-                else
-                {
-                    var todoId = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@targetId AND StatusKey='active'", new { targetId });
-                    var todo = await target.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{todoId:D}");
-                    await PostAsync(target, $"/api/v1/workflow/todos/{todoId:D}/approve", new { expectedRevision = todo.GetProperty("revision").GetInt64(), expectedFormRevision = todo.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { title = "Kafka result" }, comment = "Kafka", idempotencyKey = key });
-                }
-                var state = cancel ? "cancelled" : "completed";
-                await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_collaboration_call WHERE Id=@call", new { call }) == state, "Kafka终态收件");
-                // 结果收件先提交耐久续办；必须由生产恢复循环走到真实实例终态。
-                await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@instance", new { instance }) == state, "源实例耐久续办终态");
-                await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@targetId", new { targetId }) == state, "目标实例终态");
-                Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_collaboration_origin WHERE CallId=@call", new { call }));
-                var values = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@instance", new { instance }))!);
-                Assert.AreEqual("source-private", values.GetProperty("secret").GetString());
-                if (!cancel) Assert.AreEqual("Kafka result", values.GetProperty("answer").GetString());
+                await FinishKafkaWorkflowAsync(db, source, target, started, key, cancel);
             }
             }
             finally { if (apiHost is not null) await StopNativeAsync(apiHost, Path.Combine(data!, $"api-{phase}.log")); }
@@ -994,6 +929,104 @@ public sealed partial class WorkflowCollaborationRequestApiTests
             await gate.ExecuteAsync(provider == DatabaseProvider.SqlServer
                 ? "EXEC sys.sp_releaseapplock @Resource=@resource, @LockOwner='Session'" : "DO RELEASE_LOCK(@resource)", new { resource });
         }
+    }
+
+    /// <summary>向独立租户邀请真实审批人，外部 Host 必须使用自己的签名密钥登录。</summary>
+    internal static async Task<(Guid TenantId, Guid MemberId, string MemberName)> InviteKafkaMemberAsync(
+        FullNetApiFactory factory, HttpClient source, HttpClient target, bool externalHost, bool combinations)
+    {
+        var tenantId = (await source.GetFromJsonAsync<TenantContextSummary[]>("/api/v1/tenancy/available"))!.Single(t => t.Identifier == "acme").Id;
+        var memberName = "kafka.workflow." + Guid.NewGuid().ToString("N");
+        var memberPermissions = new[] { WorkflowPermissions.FormsCreate, WorkflowPermissions.FormsPublish,
+            WorkflowPermissions.DefinitionsCreate, WorkflowPermissions.DefinitionsPublish, WorkflowPermissions.TodosRead,
+            WorkflowPermissions.TodosApprove, WorkflowPermissions.CollaborationGrantsAccept, "tenancy.tenants.switch" };
+        if (combinations) memberPermissions = WorkflowPermissions.All.Concat(["tenancy.tenants.switch"]).ToArray();
+        var member = await factory.CreateHostIdentityAsync(memberName, memberPermissions, password: FullNetApiFactory.TestPassword);
+        var memberId = member.UserId;
+        var email = memberName + "@example.com";
+        await factory.EnsureHostUserProfileEmailAsync(memberId, email, memberName);
+        var ownerToken = await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, "admin");
+        target.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(target, ownerToken, tenantId));
+        var invitation = await PostAsync(target, "/api/v1/identity/tenant-members/invitations", new CreateTenantInvitationRequest(email, TenantMemberRoles.Member));
+        // Host登录必须使用匿名Host上下文，不能沿用发出租户邀请时的租户Bearer。
+        target.DefaultRequestHeaders.Authorization = null;
+        target.DefaultRequestHeaders.Authorization = new("Bearer", externalHost ? await IntegrationTestAuthHelper.LoginAsHostUserAsync(target, memberName) : member.AccessToken);
+        // 资料邮箱不代表账号已绑定邀请，按服务端签发的令牌接受。
+        await PostAsync(target, "/api/v1/identity/tenant-invitations/accept",
+            new AcceptTenantInvitationRequest(invitation.GetProperty("invitationToken").GetString()!));
+        return (tenantId, memberId, memberName);
+    }
+
+    /// <summary>跨租户授权及源目标流程均通过真实 API 发布。</summary>
+    internal static async Task<Guid> PublishKafkaWorkflowAsync(HttpClient source, HttpClient target,
+        Guid tenantId, Guid memberId, string prefix, bool soak)
+    {
+        var targetAsset = await AssetAsync(target, approval: true); var sourceAsset = await AssetAsync(source);
+        var proposal = await PostAsync(source, "/api/v1/workflow/collaboration-grants", new { targetTenantId = tenantId, targetScopeKey = "tenant", idempotencyKey = prefix,
+            offer = new { schemaVersion = 1, sourceDefinitionId = sourceAsset.Definition, sourceFormVersionId = sourceAsset.Form, targetWorkflowKey = targetAsset.Key,
+                inputFieldKeys = new[] { "title" }, outputFieldKeys = new[] { "answer" }, maximumTargetActivations = 64,
+                expiresAtUtc = DateTimeOffset.UtcNow.AddHours(soak ? 3 : 1) } });
+        var grant = proposal.GetProperty("id").GetGuid();
+        var accepted = await PostAsync(target, $"/api/v1/workflow/collaboration-grants/{grant:D}/accept", new { expectedRevision = 1, idempotencyKey = prefix,
+            acceptance = new { schemaVersion = 1, targetDefinitionVersionId = targetAsset.Version, starterUserId = memberId, maximumActivities = 32, allowedUserIds = new[] { memberId },
+                inputFields = new { title = "title" }, outputFields = new { title = "answer" } } });
+        // 首次发布也会占用草稿修订号，后续编辑必须使用当前API返回的修订。
+        var sourceDefinition = await source.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/definitions/{sourceAsset.Definition:D}");
+        using var saved = await source.PutAsJsonAsync($"/api/v1/workflow/definitions/{sourceAsset.Definition:D}/draft", new { expectedRevision = sourceDefinition.GetProperty("draftRevision").GetInt64(),
+            draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes = new object[] {
+                new { nodeKey = "start", nodeTypeKey = "start", nodeSchemaVersion = 1, config = new { nextNodeKeys = new[] { "collaborate" } } },
+                new { nodeKey = "collaborate", nodeTypeKey = "process.collaboration", nodeSchemaVersion = 1, config = new { nextNodeKeys = new[] { "end" }, collaborationPolicy = new { schemaVersion = 1, grantId = grant, grantRevision = 2, policyHash = accepted.GetProperty("policyHash").GetString() } } },
+                new { nodeKey = "end", nodeTypeKey = "end", nodeSchemaVersion = 1, config = new { } } } } });
+        Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+        var savedDefinition = await saved.Content.ReadFromJsonAsync<JsonElement>();
+        return (await PostAsync(source, $"/api/v1/workflow/definitions/{sourceAsset.Definition:D}/publish", new { expectedRevision = savedDefinition.GetProperty("draftRevision").GetInt64(), formVersionId = sourceAsset.Form })).GetProperty("id").GetGuid();
+    }
+
+    internal static Task<JsonElement> StartKafkaWorkflowAsync(HttpClient source, Guid version, string key) =>
+        PostAsync(source, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "kafka.workflow", businessId = key, idempotencyKey = key,
+                    initialValues = new { title = "shared", secret = "source-private" } }, HttpStatusCode.Created);
+
+    /// <summary>核验两侧终态、唯一目标、回写字段和源私有值。</summary>
+    internal static async Task FinishKafkaWorkflowAsync(DbConnection db, HttpClient source, HttpClient target,
+        JsonElement started, string key, bool cancel, Func<Func<Task>, Task>? deliverResult = null)
+    {
+        var instance = started.GetProperty("id").GetGuid();
+        await WaitKafkaAsync(async () =>
+        {
+            var status = await db.ExecuteScalarAsync<string?>("SELECT StatusKey FROM fn_workflow_collaboration_call WHERE InstanceId=@instance", new { instance });
+            Assert.AreNotEqual("denied", status, "协作请求已被拒绝，不能继续等待接纳。");
+            return status == "accepted";
+        }, "Kafka请求和创建确认");
+        var call = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_collaboration_call WHERE InstanceId=@instance", new { instance });
+        var targetId = await db.ExecuteScalarAsync<Guid>("SELECT TargetInstanceId FROM fn_workflow_collaboration_admission WHERE Id=@call", new { call });
+        if (deliverResult is null) await ActAsync();
+        else await deliverResult(ActAsync);
+
+        async Task ActAsync()
+        {
+            if (cancel)
+            {
+                var current = await source.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/instances/{instance:D}");
+                // 操作回执按实例共享键空间；取消必须使用独立于启动的幂等键。
+                await PostAsync(source, $"/api/v1/workflow/instances/{instance:D}/cancel", new { expectedRevision = current.GetProperty("revision").GetInt64(), reason = "Kafka cancel", idempotencyKey = key + "-cancel" });
+            }
+            else
+            {
+                var todoId = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@targetId AND StatusKey='active'", new { targetId });
+                var todo = await target.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{todoId:D}");
+                await PostAsync(target, $"/api/v1/workflow/todos/{todoId:D}/approve", new { expectedRevision = todo.GetProperty("revision").GetInt64(), expectedFormRevision = todo.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { title = "Kafka result" }, comment = "Kafka", idempotencyKey = key });
+            }
+        }
+
+        var state = cancel ? "cancelled" : "completed";
+        await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_collaboration_call WHERE Id=@call", new { call }) == state, "Kafka终态收件");
+        // 结果收件先提交耐久续办；必须由生产恢复循环走到真实实例终态。
+        await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@instance", new { instance }) == state, "源实例耐久续办终态");
+        await WaitKafkaAsync(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@targetId", new { targetId }) == state, "目标实例终态");
+        Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_collaboration_origin WHERE CallId=@call", new { call }));
+        var values = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@instance", new { instance }))!);
+        Assert.AreEqual("source-private", values.GetProperty("secret").GetString());
+        if (!cancel) Assert.AreEqual("Kafka result", values.GetProperty("answer").GetString());
     }
 
     private static async Task WaitKafkaAsync(Func<Task<bool>> predicate, string condition)

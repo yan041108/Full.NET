@@ -56,6 +56,9 @@ spec:
                 name: {{ .Values.runtime.secretName | quote }}
 {{- end }}
           env:
+            # Worker 的投递模式与 API 切流许可独立，不能从共享配置继承切流开关。
+            - name: Messaging__DeliveryCutover__Enabled
+              value: "false"
 {{- include "fullnet.loggingModeEnv" . | nindent 12 }}
 {{- include "fullnet.loggingKafkaEnv" . | nindent 12 }}
 {{- include "fullnet.loggingLocalFileEnv" . | nindent 12 }}

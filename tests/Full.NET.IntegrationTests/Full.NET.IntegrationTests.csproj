@@ -8,6 +8,9 @@
     <ProjectReference Include="../Tools/Full.NET.CacheBackplaneProbe/Full.NET.CacheBackplaneProbe.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../Shared/Testing/ApprovalProgressReadPolling.cs" Link="Testing/ApprovalProgressReadPolling.cs" />
     <Compile Include="../Shared/Testing/NativeMigratorProcess.cs" Link="Testing/NativeMigratorProcess.cs" />
+    <!-- 本地 kind 场景需要独占 Docker 资源，只在显式指定时编译。 -->
+    <Compile Include="../Shared/Testing/MessagingKindWorkflow.cs" Link="Messaging/MessagingKindWorkflow.cs" Condition="'$(FullNetMessagingKind)' == 'true'" />
+    <Compile Include="../Shared/Testing/MessagingKindCutover.cs" Link="Messaging/MessagingKindCutover.cs" Condition="'$(FullNetMessagingKind)' == 'true'" />
     <Compile Include="../Shared/CodeGeneration/GeneratedMigrationRecoveryFixture.cs" Link="CodeGeneration/GeneratedMigrationRecoveryFixture.cs" />
     <Compile Include="../Shared/CodeGeneration/CodeGenerationRemediationSchemas.cs" Link="CodeGeneration/CodeGenerationRemediationSchemas.cs" />
     <Compile Include="../Shared/CodeGeneration/Remediation/*.g.cs" Link="CodeGeneration/Remediation/%(Filename)%(Extension)" />

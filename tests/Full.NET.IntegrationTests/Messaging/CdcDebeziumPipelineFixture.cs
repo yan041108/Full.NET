@@ -20,15 +20,15 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
     private const string KafkaAlias = "kafka";
     private const ushort KafkaInternalPort = 9092;
     private const ushort KafkaExternalPort = 9094;
-    private const ushort KafkaContainerClientPort = 9095;
+    private const ushort KafkaProxyUpstreamPort = 9095;
 
     private readonly INetwork _network;
-    private readonly IContainer _kafka;
+    private readonly IReadOnlyDictionary<string, IContainer> _brokers;
     private readonly IContainer _connect;
 
     private CdcDebeziumPipelineEnvironment(
         INetwork network,
-        IContainer kafka,
+        IReadOnlyDictionary<string, IContainer> brokers,
         IContainer connect,
         string bootstrapServers,
         Uri connectBaseUri,
@@ -36,7 +36,7 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
         string internalKafkaBootstrapServers)
     {
         _network = network;
-        _kafka = kafka;
+        _brokers = brokers;
         _connect = connect;
         BootstrapServers = bootstrapServers;
         ConnectBaseUri = connectBaseUri;
@@ -56,14 +56,23 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
 
     /// <summary>本测试环境独占的实际 Broker 映射端口，仅供回环故障代理转发。</summary>
     internal ushort KafkaMappedPort { get; private init; }
+    // 本地 kind 只把本夹具创建的容器接入隔离网络，不按端口或镜像搜索其他任务的资源。
+    internal IReadOnlyDictionary<string, string> KafkaContainers => _brokers.ToDictionary(broker => broker.Key, broker => broker.Value.Id);
+    internal string ConnectContainerId => _connect.Id;
     internal string ContainerClientBootstrapServers { get; private init; } = "";
-    internal IReadOnlyList<string> OwnedContainerIds => [_kafka.Id, _connect.Id];
+    internal IReadOnlyList<string> OwnedContainerIds => [.. _brokers.Values.Select(broker => broker.Id), _connect.Id];
 
     /// <summary>创建独立CDC链路；紧凑档只用于小样本功能验收，不能作为容量证据。</summary>
     /// <param name="compactResources">将每个组件限制为1GiB、最大堆512MiB，为堆外及插件扫描保留余量；默认使用标准档。</param>
+    /// <param name="isolateHostObserver">宿主进程断网时，观察端仍通过独立监听器读取同一 Broker 的真实水位与消费组。</param>
     public static async Task<CdcDebeziumPipelineEnvironment> StartAsync(ushort? advertisedHostPort = null, bool dockerReachableProxy = false, bool automaticTtl = false,
-        bool compactResources = false, ushort? connectProxyPort = null, Action<ushort>? onKafkaStarted = null)
+        bool compactResources = false, ushort? connectProxyPort = null, Action<ushort>? onKafkaStarted = null, bool isolateHostObserver = false,
+        bool replicatedBrokers = false)
     {
+        if (replicatedBrokers && (advertisedHostPort is not null || dockerReachableProxy || isolateHostObserver || connectProxyPort is not null || onKafkaStarted is not null))
+            throw new ArgumentException("三 Broker 夹具使用独立的直连监听器。");
+        if (isolateHostObserver && (dockerReachableProxy || advertisedHostPort is null or 0))
+            throw new ArgumentException("宿主观察端隔离需要有效的本机回环故障代理端口。");
         if (connectProxyPort is not null && (!dockerReachableProxy || advertisedHostPort != connectProxyPort || onKafkaStarted is null))
             throw new ArgumentException("Connect 故障代理必须使用该代理的容器可达监听地址。");
         var filterJar = Environment.GetEnvironmentVariable("FULLNET_KAFKA_STREAM_FILTER_JAR");
@@ -87,48 +96,77 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
         var network = networkBuilder.Build();
         await network.CreateAsync().ConfigureAwait(false);
         var kafkaExternalHostPort = AllocateAvailableHostPort();
-        var containerHostPort = dockerReachableProxy ? AllocateAvailableHostPort() : kafkaExternalHostPort;
-        // Windows 观察端保留回环；容器走独立 Listener 和同一真实 Broker，避免依赖 Windows 的网关别名解析。
-        var observerPort = dockerReachableProxy ? kafkaExternalHostPort : advertisedHostPort ?? kafkaExternalHostPort;
-        var containerListener = dockerReachableProxy ? $",NATIVE://0.0.0.0:{KafkaContainerClientPort}" : "";
-        var containerAdvertised = dockerReachableProxy ? $",NATIVE://host.docker.internal:{advertisedHostPort ?? containerHostPort}" : "";
+        // Broker 元数据也必须指向各自的监听器，仅改 bootstrap 地址会让观察端重连到故障代理。
+        var separateListener = dockerReachableProxy || isolateHostObserver;
+        var proxyUpstreamPort = separateListener ? AllocateAvailableHostPort() : kafkaExternalHostPort;
+        var observerPort = separateListener ? kafkaExternalHostPort : advertisedHostPort ?? kafkaExternalHostPort;
+        var listenerName = dockerReachableProxy ? "NATIVE" : "JIT";
+        var proxyHost = dockerReachableProxy ? "host.docker.internal" : "127.0.0.1";
+        var proxyListener = separateListener ? $",{listenerName}://0.0.0.0:{KafkaProxyUpstreamPort}" : "";
+        var proxyAdvertised = separateListener ? $",{listenerName}://{proxyHost}:{advertisedHostPort ?? proxyUpstreamPort}" : "";
+        string[] aliases = replicatedBrokers ? [KafkaAlias, "kafka2", "kafka3"] : [KafkaAlias];
+        var ports = new List<ushort> { kafkaExternalHostPort };
+        while (ports.Count < aliases.Length)
+        {
+            var port = AllocateAvailableHostPort();
+            if (!ports.Contains(port)) ports.Add(port);
+        }
+        var bootstrap = string.Join(',', aliases.Select(alias => $"{alias}:{KafkaInternalPort}"));
+        var quorum = string.Join(',', aliases.Select((alias, index) => $"{index + 1}@{alias}:9093"));
+        var replication = replicatedBrokers ? "3" : "1";
+        var minimumIsr = replicatedBrokers ? "2" : "1";
 
-        var kafkaBuilder = new ContainerBuilder(KafkaImage)
-            .WithCreateParameterModifier(parameters =>
-            {
-                SharedDatabaseFixture.ApplyMessagingContainerResources(parameters, "kafka");
-                if (compactResources) { parameters.HostConfig!.Memory = 1L << 30; parameters.HostConfig.MemorySwap = parameters.HostConfig.Memory; }
-            })
-            .WithLabel("fullnet.cdc.resource-profile", compactResources ? "functional-compact" : "standard")
-            .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256M -Xmx512M")
-            .WithNetwork(network)
-            .WithNetworkAliases(KafkaAlias)
-            .WithPortBinding(kafkaExternalHostPort, KafkaExternalPort)
-            .WithEnvironment("KAFKA_NODE_ID", "1")
-            .WithEnvironment("KAFKA_PROCESS_ROLES", "broker,controller")
-            .WithEnvironment(
-                "KAFKA_LISTENERS",
-                $"PLAINTEXT://0.0.0.0:{KafkaInternalPort},EXTERNAL://0.0.0.0:{KafkaExternalPort},CONTROLLER://0.0.0.0:9093{containerListener}")
-            .WithEnvironment(
-                "KAFKA_ADVERTISED_LISTENERS",
-                $"PLAINTEXT://{KafkaAlias}:{KafkaInternalPort},EXTERNAL://127.0.0.1:{observerPort}{containerAdvertised}")
-            .WithEnvironment("KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER")
-            .WithEnvironment(
-                "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP",
-                "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT" + (dockerReachableProxy ? ",NATIVE:PLAINTEXT" : ""))
-            .WithEnvironment("KAFKA_CONTROLLER_QUORUM_VOTERS", $"1@{KafkaAlias}:9093")
-            .WithEnvironment("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1")
-            .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1")
-            .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1")
-            .WithEnvironment("KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS", "0")
-            .WithEnvironment("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "true")
-            .WithEnvironment("CLUSTER_ID", "fullnet-cdc-e2e-kafka-cluster")
-            .WithWaitStrategy(Wait.ForUnixContainer()
-                .UntilMessageIsLogged("Kafka Server started"));
-        if (dockerReachableProxy) kafkaBuilder = kafkaBuilder.WithPortBinding(containerHostPort, KafkaContainerClientPort);
-        // 仅独立 TTL 验收加速真实后台清理，普通场景保留镜像默认周期。
-        if (automaticTtl) kafkaBuilder = kafkaBuilder.WithEnvironment("KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS", "1000");
-        var kafka = kafkaBuilder.Build();
+        IContainer BuildBroker(string alias, int index)
+        {
+            var external = replicatedBrokers ? ports[index] : observerPort;
+            var kafkaBuilder = new ContainerBuilder(KafkaImage)
+                .WithCreateParameterModifier(parameters =>
+                {
+                    SharedDatabaseFixture.ApplyMessagingContainerResources(parameters, "kafka");
+                    if (compactResources)
+                    {
+                        parameters.HostConfig!.Memory = (replicatedBrokers ? 1536L : 1024L) << 20;
+                        parameters.HostConfig.MemorySwap = parameters.HostConfig.Memory;
+                    }
+                })
+                .WithLabel("fullnet.cdc.resource-profile", compactResources ? "functional-compact" : "standard")
+                .WithEnvironment("KAFKA_HEAP_OPTS", "-Xms256M -Xmx512M")
+                .WithNetwork(network)
+                .WithNetworkAliases(alias)
+                .WithPortBinding(ports[index], KafkaExternalPort)
+                .WithEnvironment("KAFKA_NODE_ID", (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .WithEnvironment("KAFKA_PROCESS_ROLES", "broker,controller")
+                .WithEnvironment(
+                    "KAFKA_LISTENERS",
+                    $"PLAINTEXT://0.0.0.0:{KafkaInternalPort},EXTERNAL://0.0.0.0:{KafkaExternalPort},CONTROLLER://0.0.0.0:9093{proxyListener}")
+                .WithEnvironment(
+                    "KAFKA_ADVERTISED_LISTENERS",
+                    $"PLAINTEXT://{alias}:{KafkaInternalPort},EXTERNAL://127.0.0.1:{external}{proxyAdvertised}")
+                .WithEnvironment("KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER")
+                .WithEnvironment(
+                    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP",
+                    "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT" + (separateListener ? $",{listenerName}:PLAINTEXT" : ""))
+                .WithEnvironment("KAFKA_CONTROLLER_QUORUM_VOTERS", quorum)
+                .WithEnvironment("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", replication)
+                .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", replication)
+                .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", minimumIsr)
+                .WithEnvironment("KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS", "0")
+                .WithEnvironment("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "true")
+                .WithEnvironment("CLUSTER_ID", "fullnet-cdc-e2e-kafka-cluster")
+                .WithWaitStrategy(Wait.ForUnixContainer()
+                    .UntilMessageIsLogged("Kafka Server started"));
+            if (separateListener) kafkaBuilder = kafkaBuilder.WithPortBinding(proxyUpstreamPort, KafkaProxyUpstreamPort);
+            if (replicatedBrokers)
+                kafkaBuilder = kafkaBuilder.WithEnvironment("KAFKA_DEFAULT_REPLICATION_FACTOR", replication)
+                    .WithEnvironment("KAFKA_MIN_INSYNC_REPLICAS", minimumIsr)
+                    .WithEnvironment("KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE", "false")
+                    .WithEnvironment("KAFKA_REPLICA_LAG_TIME_MAX_MS", "5000");
+            // 仅独立 TTL 验收加速真实后台清理，普通场景保留镜像默认周期。
+            if (automaticTtl) kafkaBuilder = kafkaBuilder.WithEnvironment("KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS", "1000");
+            return kafkaBuilder.Build();
+        }
+        var brokers = aliases.Select((name, index) => (name, broker: BuildBroker(name, index)))
+            .ToDictionary(item => item.name, item => item.broker, StringComparer.Ordinal);
 
         var javaCryptoPolicy = ResolveJavaCryptoPolicyPath();
         var connectBuilder = new ContainerBuilder(DebeziumImage)
@@ -146,14 +184,14 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
             .WithBindMount(
                 javaCryptoPolicy,
                 "/etc/crypto-policies/back-ends/java.config")
-            .WithEnvironment("BOOTSTRAP_SERVERS", connectProxyPort is null ? $"{KafkaAlias}:{KafkaInternalPort}" : $"host.docker.internal:{connectProxyPort}")
+            .WithEnvironment("BOOTSTRAP_SERVERS", connectProxyPort is null ? bootstrap : $"host.docker.internal:{connectProxyPort}")
             .WithEnvironment("GROUP_ID", "fullnet-debezium-connect-test")
             .WithEnvironment("CONFIG_STORAGE_TOPIC", "fullnet.dev.shadow.internal.connect-config")
             .WithEnvironment("OFFSET_STORAGE_TOPIC", "fullnet.dev.shadow.internal.connect-offsets")
             .WithEnvironment("STATUS_STORAGE_TOPIC", "fullnet.dev.shadow.internal.connect-status")
-            .WithEnvironment("CONFIG_STORAGE_REPLICATION_FACTOR", "1")
-            .WithEnvironment("OFFSET_STORAGE_REPLICATION_FACTOR", "1")
-            .WithEnvironment("STATUS_STORAGE_REPLICATION_FACTOR", "1")
+            .WithEnvironment("CONFIG_STORAGE_REPLICATION_FACTOR", replication)
+            .WithEnvironment("OFFSET_STORAGE_REPLICATION_FACTOR", replication)
+            .WithEnvironment("STATUS_STORAGE_REPLICATION_FACTOR", replication)
             .WithEnvironment("KEY_CONVERTER", "org.apache.kafka.connect.json.JsonConverter")
             .WithEnvironment("VALUE_CONVERTER", "org.apache.kafka.connect.json.JsonConverter")
             .WithEnvironment("KEY_CONVERTER_SCHEMAS_ENABLE", "false")
@@ -168,42 +206,45 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
 
         try
         {
-            await kafka.StartAsync().ConfigureAwait(false);
-            onKafkaStarted?.Invoke(containerHostPort);
+            await Task.WhenAll(brokers.Values.Select(broker => broker.StartAsync())).ConfigureAwait(false);
+            onKafkaStarted?.Invoke(proxyUpstreamPort);
             await connect.StartAsync().ConfigureAwait(false);
         }
         catch
         {
             await connect.DisposeAsync().ConfigureAwait(false);
-            await kafka.DisposeAsync().ConfigureAwait(false);
+            foreach (var broker in brokers.Values) await broker.DisposeAsync().ConfigureAwait(false);
             await network.DeleteAsync().ConfigureAwait(false);
             throw;
         }
 
         return new CdcDebeziumPipelineEnvironment(
             network,
-            kafka,
+            brokers,
             connect,
-            bootstrapServers: $"127.0.0.1:{observerPort}",
+            bootstrapServers: replicatedBrokers ? string.Join(',', ports.Select(port => $"127.0.0.1:{port}")) : $"127.0.0.1:{observerPort}",
             connectBaseUri: new Uri($"http://127.0.0.1:{connect.GetMappedPublicPort(8083)}/"),
             hostGateway: "host.docker.internal",
-            internalKafkaBootstrapServers: $"{KafkaAlias}:{KafkaInternalPort}")
+            internalKafkaBootstrapServers: bootstrap)
         {
-            KafkaMappedPort = containerHostPort,
-            ContainerClientBootstrapServers = $"host.docker.internal:{advertisedHostPort ?? containerHostPort}",
+            KafkaMappedPort = proxyUpstreamPort,
+            ContainerClientBootstrapServers = $"host.docker.internal:{advertisedHostPort ?? proxyUpstreamPort}",
         };
     }
 
     public KafkaConnectAdminClient CreateConnectAdminClient() =>
         new(ConnectBaseUri);
 
+    internal string ObserverBootstrapServersExcluding(string alias) =>
+        string.Join(',', _brokers.Where(broker => broker.Key != alias)
+            .Select(broker => $"127.0.0.1:{broker.Value.GetMappedPublicPort(KafkaExternalPort)}"));
+
     public async Task InterruptBrokerAsync(TimeSpan? duration = null, CancellationToken cancellationToken = default,
         Func<CancellationToken, Task>? observeWhilePaused = null)
     {
         var pause = duration ?? TimeSpan.FromSeconds(1);
         if (pause <= TimeSpan.Zero || pause > TimeSpan.FromSeconds(60)) throw new ArgumentOutOfRangeException(nameof(duration));
-        await _kafka.PauseAsync(cancellationToken).ConfigureAwait(false);
-        try
+        await ObservePausedBrokerAsync(KafkaAlias, async () =>
         {
             if (observeWhilePaused is null) await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
             else
@@ -212,14 +253,22 @@ public sealed class CdcDebeziumPipelineEnvironment : IAsyncDisposable
                 await observeWhilePaused(cancellationToken).ConfigureAwait(false);
                 await Task.Delay(pause / 2, cancellationToken).ConfigureAwait(false);
             }
-        }
-        finally { await _kafka.UnpauseAsync(CancellationToken.None).ConfigureAwait(false); }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>只暂停本夹具指定 Broker，任一断言失败后仍恢复其进程以便正常清理。</summary>
+    internal async Task ObservePausedBrokerAsync(string alias, Func<Task> observe, CancellationToken cancellationToken = default)
+    {
+        var broker = _brokers[alias];
+        await broker.PauseAsync(cancellationToken).ConfigureAwait(false);
+        try { await observe().ConfigureAwait(false); }
+        finally { await broker.UnpauseAsync(CancellationToken.None).ConfigureAwait(false); }
     }
 
     public async ValueTask DisposeAsync()
     {
         await _connect.DisposeAsync().ConfigureAwait(false);
-        await _kafka.DisposeAsync().ConfigureAwait(false);
+        foreach (var broker in _brokers.Values) await broker.DisposeAsync().ConfigureAwait(false);
         await _network.DeleteAsync().ConfigureAwait(false);
     }
 

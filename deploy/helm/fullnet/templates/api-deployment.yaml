@@ -60,6 +60,9 @@ spec:
                 name: {{ .Values.runtime.secretName | quote }}
 {{- end }}
           env:
+            # 常驻 API 不接受共享运行配置打开切流，单次操作使用独立的限时 Pod。
+            - name: Messaging__DeliveryCutover__Enabled
+              value: "false"
 {{- include "fullnet.loggingModeEnv" . | nindent 12 }}
 {{- include "fullnet.loggingKafkaEnv" . | nindent 12 }}
 {{- include "fullnet.loggingLocalFileEnv" . | nindent 12 }}
