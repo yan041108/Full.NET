@@ -5,8 +5,10 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 from types import SimpleNamespace
 
 from oci_current_user import CurrentUserVerification, SessionContract
@@ -25,7 +27,7 @@ def save(path, data):
 
 
 def iso(milliseconds):
-    return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).isoformat()
+    return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def verify_prerequisites(candidate, output):
@@ -63,23 +65,59 @@ def measure(output, manifest, metrics, env, model):
         "FULLNET_READ_OPEN_RATE": "4600", "FULLNET_READ_OPEN_PREALLOCATED_VUS": "2150",
         "FULLNET_READ_OPEN_MAX_VUS": "2300",
     })
-    run_env = dict(env, **plan)
-    result = subprocess.run(["node", str(LOAD / "run-read-capacity.mjs"), str(manifest_path), metrics],
+    summary_path = output / (name + "-k6.json")
+    execution_path = output / (name + "-execution.json")
+    config_path = output / (name + "-k6-config.json")
+    save(config_path, {})
+    run_env = {key: val for key, val in env.items() if not re.match(r"^(K6_|FULLNET_READ_CALIBRATION_SECONDS$)", key, re.I)}
+    run_env.update(plan, FULLNET_READ_REQUIRE_TARGET="1", FULLNET_LOAD_MODEL=mode,
+                   FULLNET_READ_SUMMARY_FILE=str(summary_path))
+    launched = time.time_ns() // 1_000_000
+    result = subprocess.run([env["FULLNET_K6_EXE"], "run", "--quiet", "--no-color", "--include-system-env-vars",
+                             "--config", str(config_path),
+                             "--summary-trend-stats", "avg,p(50),p(95),p(99)",
+                             str(LOAD / "k6/scenarios/read-heavy.js")],
                             env=run_env, capture_output=True, text=True, timeout=800, check=False)
-    report = json.loads(result.stdout)
+    finished = time.time_ns() // 1_000_000
+    errors = result.stderr.replace(env["FULLNET_READ_BEARER_TOKEN"], "[redacted]")[-4000:]
+    (output / (name + "-k6.stderr.log")).write_text(errors)
+    summary = json.loads(summary_path.read_bytes()) if summary_path.exists() else None
+    execution = {"exitCode": result.returncode, "launchedAtMs": launched, "finishedAtMs": finished, "summary": summary}
+    save(execution_path, execution)
+    # 复用正式运行器的发生器门禁，分别保留原始 k6 回执与应用侧观测。
+    evaluator = """
+      import { readFileSync } from 'node:fs';
+      import { assessGenerator } from './eng/load/run-read-capacity.mjs';
+      const [run, scope] = process.argv.slice(1).map(file => JSON.parse(readFileSync(file, 'utf8')));
+      const profile = JSON.parse(readFileSync('eng/load/profiles/2k.json', 'utf8'));
+      console.log(JSON.stringify(assessGenerator(run.summary, run, scope, profile)));
+    """
+    assessment = subprocess.run(["node", "--input-type=module", "-e", evaluator, str(execution_path), str(manifest_path)],
+                                cwd=ROOT, capture_output=True, text=True, timeout=15, check=True)
+    generator = json.loads(assessment.stdout)
+    report = {"result": generator["result"], "generator": generator, "k6": execution}
     save(output / (name + "-report.json"), report)
-    if result.returncode not in (0, 1) or report["result"] == "Incomplete":
-        raise RuntimeError(f"current_user_capacity_incomplete_{mode}")
-    summary = report["k6"]["summary"]
-    if not report.get("application"):
-        start = summary["scenarioStartedAtMs"]
-        end = start + 600_000
-        if end <= report["k6"]["finishedAtMs"]:
-            save(manifest_path, dict(scope, startUtc=iso(start), endUtc=iso(end)))
-            observation = subprocess.run(["node", str(LOAD / "read-in-flight.mjs"), str(manifest_path), metrics],
-                                         capture_output=True, text=True, timeout=45, check=False)
-            report["application"] = json.loads(observation.stdout)
-            save(output / (name + "-report.json"), report)
+    if generator["result"] == "Incomplete" or not summary or summary["scenarioStartedAtMs"] is None:
+        if errors:
+            print(errors, flush=True)
+        raise RuntimeError(f"current_user_capacity_incomplete_{mode}: {generator.get('reason')}, k6 exit {result.returncode}")
+    duration = re.fullmatch(r"([1-9]\d*)([smh])", summary["generatorPlan"]["duration"])
+    if duration is None:
+        raise RuntimeError("current_user_capacity_invalid_steady_duration")
+    start = summary["scenarioStartedAtMs"]
+    end = start + int(duration[1]) * {"s": 1000, "m": 60_000, "h": 3_600_000}[duration[2]]
+    if end > finished:
+        raise RuntimeError("current_user_capacity_steady_window_incomplete")
+    save(manifest_path, dict(scope, startUtc=iso(start), endUtc=iso(end)))
+    observation = subprocess.run(["node", str(LOAD / "read-in-flight.mjs"), str(manifest_path), metrics],
+                                 capture_output=True, text=True, timeout=45, check=False)
+    report["application"] = json.loads(observation.stdout)
+    if generator["result"] == "LoadBudgetsMet":
+        state = report["application"]["inFlightEvidence"]
+        report["result"] = "SampledTargetAndLoadBudgetsMet" if state == "TargetObserved" else state
+    save(output / (name + "-report.json"), report)
+    if report["application"]["inFlightEvidence"] == "Incomplete":
+        raise RuntimeError("current_user_capacity_in_flight_evidence_incomplete")
     print(f'current_user_2k: {manifest["provider"]} {mode} {report["result"]}', flush=True)
     return report["result"]
 
