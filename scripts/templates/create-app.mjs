@@ -30,21 +30,6 @@ function assertPackageIntegrity(root, verifyFrontendSkeleton = false) {
   if (manifest.schemaVersion >= 2 && !manifest.migrationInventory) {
     throw new Error('Framework migration inventory is missing');
   }
-  if (manifest.migrationInventory) {
-    const fullInventory = buildMigrationInventory(manifest.managedFiles);
-    if (verifyFrontendSkeleton && manifest.projectedPreset) {
-      throw new Error('Template package must contain an unprojected framework');
-    }
-    // 分发包拥有全量脚本；创建后的应用只允许执行已冻结预设的双库闭包。
-    const expectedInventory = manifest.projectedPreset
-      ? buildPresetMigrationInventory(fullInventory, manifest.projectedPreset, resolvePresetModules(manifest.projectedPreset))
-      : fullInventory;
-    if (JSON.stringify(manifest.migrationInventory) !== JSON.stringify(expectedInventory)) {
-      throw new Error('Framework migration inventory does not match managed files');
-    }
-  } else if (Object.keys(manifest.managedFiles).some((path) => path.includes('/Migrations/'))) {
-    throw new Error('Framework migration inventory is missing');
-  }
   for (const [relativePath, expectedHash] of Object.entries(manifest.managedFiles)) {
     const segments = relativePath.split('/');
     if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\'))) {
@@ -64,6 +49,22 @@ function assertPackageIntegrity(root, verifyFrontendSkeleton = false) {
     if (actualHash !== expectedHash) {
       throw new Error('Framework managed file digest mismatch: ' + relativePath);
     }
+  }
+  if (manifest.migrationInventory) {
+    const fullInventory = buildMigrationInventory(manifest.managedFiles,
+      (path) => readFileSync(join(bundleRoot, path), 'utf8'));
+    if (verifyFrontendSkeleton && manifest.projectedPreset) {
+      throw new Error('Template package must contain an unprojected framework');
+    }
+    // 分发包拥有全量脚本；创建后的应用只允许执行已冻结预设的双库闭包。
+    const expectedInventory = manifest.projectedPreset
+      ? buildPresetMigrationInventory(fullInventory, manifest.projectedPreset, resolvePresetModules(manifest.projectedPreset))
+      : fullInventory;
+    if (JSON.stringify(manifest.migrationInventory) !== JSON.stringify(expectedInventory)) {
+      throw new Error('Framework migration inventory does not match managed files');
+    }
+  } else if (Object.keys(manifest.managedFiles).some((path) => path.includes('/Migrations/'))) {
+    throw new Error('Framework migration inventory is missing');
   }
   if (manifest.schemaVersion >= 3) {
     if (JSON.stringify(manifest.presetModules) !== JSON.stringify(PRESET_MODULE_CLOSURE)) {

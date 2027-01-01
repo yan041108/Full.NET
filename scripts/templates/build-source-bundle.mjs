@@ -269,7 +269,7 @@ function buildManifest(sourceCommit, managedFiles, bundleRoot) {
   // 固定提交构建时必须从同一归档读取预设，不能混入当前工作树的成员。
   const { presetModules: presets } = readCompositionMetadata(readFileSync(
     join(bundleRoot, 'src/Composition/Full.NET.Composition/FullNetModuleSelection.cs'), 'utf8'));
-  const migrationInventory = buildMigrationInventory(managedFiles);
+  const migrationInventory = buildMigrationInventory(managedFiles, (path) => readFileSync(join(bundleRoot, path), 'utf8'));
   // 分发前验证各预设的迁移归属，避免缺失映射直到安装才暴露。
   for (const [preset, modules] of Object.entries(presets)) {
     buildPresetMigrationInventory(migrationInventory, preset, modules);

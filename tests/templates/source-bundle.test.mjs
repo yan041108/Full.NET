@@ -91,6 +91,34 @@ test('build-source-bundle writes manifest with sha256 managed files', { skip: sk
   }
 });
 
+test('distributed migration steps stay independent of the official preset script names', () => {
+  const base = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/';
+  const digest = 'a'.repeat(64);
+  const files = Object.fromEntries(['SqlServer', 'MySql'].map(provider =>
+    [base + 'Migrations/' + provider + '/001_Foundation.sql', digest]));
+  const official = buildMigrationInventory(files);
+  for (const provider of ['TiDb', 'OceanBase']) {
+    const steps = 'src/BuildingBlocks/Full.NET.Data.MySql/' + provider + '.steps';
+    const script = '435_OutboxClaimOrder.sql';
+    const resources = { ...files, [base + 'Baselines/' + provider + '.sql']: digest,
+      [base + 'Migrations/' + provider + '/' + script]: digest, [steps]: digest };
+    const headers = '[' + provider + '.sql]\r\n' + digest + '\r\n';
+    const increment = '[' + script + ']\r\n' + digest + '\r\n';
+    assert.deepEqual(buildMigrationInventory(resources, path => {
+      assert.equal(path, steps);
+      return headers + increment;
+    }), official);
+    for (const invalid of [headers, increment + headers, headers + increment + increment,
+      headers + '[' + script + ']\n', headers + increment + 'broken']) {
+      assert.throws(() => buildMigrationInventory(resources, () => invalid), /distributed migration/i);
+    }
+    delete resources[steps];
+    assert.throws(() => buildMigrationInventory(resources, () => headers + increment), /Missing distributed/);
+  }
+  assert.throws(() => buildMigrationInventory({ ...files, [base + 'Migrations/Unknown/001_Foundation.sql']: digest }),
+    /Unexpected migration resource/);
+});
+
 test('migration inventory rejects a missing provider counterpart', () => {
   const prefix = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/';
   assert.throws(() => buildMigrationInventory({ [`${prefix}SqlServer/001_Foundation.sql`]: '0'.repeat(64) }), /missing MySql counterpart/);

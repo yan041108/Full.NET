@@ -84,7 +84,8 @@ export function readUpgradePackage(root, manifest) {
     }
   };
   visit(bundleRoot);
-  if (!isDeepStrictEqual(manifest.migrationInventory, buildMigrationInventory(manifest.managedFiles))) {
+  if (!isDeepStrictEqual(manifest.migrationInventory, buildMigrationInventory(manifest.managedFiles,
+      (path) => files.get(path).toString('utf8')))) {
     throw new Error('Package migration inventory does not match managed files');
   }
   if (!isDeepStrictEqual(manifest.seedInventory, buildSeedInventory(manifest.managedFiles,

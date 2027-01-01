@@ -25,13 +25,19 @@ export function isUpgradeAllowed(currentVersion, targetVersion) {
 }
 
 /**
- * 按脚本相同文件名配对双库迁移；归属未审计时仅登记，不参与预设过滤。
+ * 四库配对目录决定预设允许的业务脚本名。分布式资源独立核对，绝不向正式目录添加专用名称。
  */
-export function buildMigrationInventory(managedFiles) {
+export function buildMigrationInventory(managedFiles, readSource) {
   const prefix = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/';
   const scripts = new Map();
+  const distributed = new Map([['TiDb', []], ['OceanBase', []]]);
   for (const [relativePath, digest] of Object.entries(managedFiles)) {
     if (!relativePath.startsWith(prefix)) continue;
+    const extra = /^(TiDb|OceanBase)\/(\d+_[A-Za-z0-9_]+\.sql)$/.exec(relativePath.slice(prefix.length));
+    if (extra) {
+      distributed.get(extra[1]).push(extra[2]);
+      continue;
+    }
     const match = /^(SqlServer|MySql|PostgreSql|Oracle)\/([^/]+\.sql)$/.exec(relativePath.slice(prefix.length));
     if (!match) throw new Error('Unexpected migration resource path: ' + relativePath);
     const [, provider, name] = match;
@@ -49,6 +55,30 @@ export function buildMigrationInventory(managedFiles) {
       }
       return { name, providers };
     });
+  // 与 DistributedScript.Read 的资源分层一致。managedFiles 保留原件哈希，步骤摘要由迁移器在执行前校验。
+  for (const [provider, increments] of distributed) {
+    const steps = 'src/BuildingBlocks/Full.NET.Data.MySql/' + provider + '.steps';
+    const baseline = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/Baselines/' + provider + '.sql';
+    if (!increments.length && !Object.hasOwn(managedFiles, steps) && !Object.hasOwn(managedFiles, baseline)) continue;
+    if (!managedFiles[steps] || !managedFiles[baseline] || !readSource)
+      throw new Error('Missing distributed migration baseline or steps: ' + provider);
+    const expected = [provider + '.sql', ...increments.sort()];
+    const names = [];
+    let stepCount = 0;
+    for (const line of readSource(steps).trimEnd().split(/\r?\n/)) {
+      const section = /^\[([^\]]+)\]$/.exec(line);
+      if (section && (!names.length || stepCount > 0)) {
+        names.push(section[1]);
+        stepCount = 0;
+      } else if (names.length && /^[a-fA-F0-9]{64}(?: [^ ]+){0,2}$/.test(line)) {
+        stepCount++;
+      } else {
+        throw new Error('Invalid distributed migration step: ' + provider);
+      }
+    }
+    if (!stepCount || names.length !== expected.length || names.some((name, i) => name !== expected[i]))
+      throw new Error('Distributed migration steps do not match managed files: ' + provider);
+  }
   return { selectionStatus: 'unscoped', scripts: paired };
 }
 
