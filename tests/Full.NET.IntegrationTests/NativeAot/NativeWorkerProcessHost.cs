@@ -180,6 +180,14 @@ internal sealed class NativeWorkerProcessHost : IAsyncDisposable
         }
     }
 
+    /// <summary>仅强制终止本夹具启动的原生 Worker，用于验证没有执行优雅收尾时的恢复。</summary>
+    internal async Task CrashAsync(CancellationToken cancellationToken)
+    {
+        if (_process.HasExited) throw new InvalidOperationException("待模拟崩溃的原生 Worker 已退出。");
+        _process.Kill(entireProcessTree: true);
+        await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task StopGracefullyAsync(
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
