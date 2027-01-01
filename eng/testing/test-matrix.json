@@ -2698,6 +2698,7 @@
       "infrastructure-identity",
       "infrastructure-core",
       "infrastructure-reporting-tls",
+      "relational-recovery",
       "messaging-core",
       "messaging-recovery"
     ],
@@ -2762,8 +2763,8 @@
       },
       "infrastructure-core": {
         "filterFrom": "infrastructure",
-        "filter": "FullyQualifiedName!~Full.NET.IntegrationTests.Workflow.&FullyQualifiedName!~Full.NET.IntegrationTests.Ai.&FullyQualifiedName!~Full.NET.IntegrationTests.Identity.&FullyQualifiedName!~ReportingTenantPublishedApiTests.Granted_version_uses_external_tls_database",
-        "minimum": 659,
+        "filter": "FullyQualifiedName!~Full.NET.IntegrationTests.Workflow.&FullyQualifiedName!~Full.NET.IntegrationTests.Ai.&FullyQualifiedName!~Full.NET.IntegrationTests.Identity.&FullyQualifiedName!~ReportingTenantPublishedApiTests.Granted_version_uses_external_tls_database&FullyQualifiedName!~PaymentRefundBackupRecoveryApiTests.Relational_restore_recovers_object_key_and_refund_receipt",
+        "minimum": 657,
         "timeout": "180m"
       },
       "infrastructure-reporting-tls": {
@@ -2771,6 +2772,12 @@
         "filter": "FullyQualifiedName~ReportingTenantPublishedApiTests.Granted_version_uses_external_tls_database",
         "minimum": 2,
         "timeout": "20m"
+      },
+      "relational-recovery": {
+        "filterFrom": "infrastructure",
+        "filter": "FullyQualifiedName~PaymentRefundBackupRecoveryApiTests.Relational_restore_recovers_object_key_and_refund_receipt",
+        "minimum": 2,
+        "timeout": "40m"
       },
       "messaging-heavy": {
         "filter": "FullyQualifiedName~KafkaCapacityRunnerTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests|FullyQualifiedName~KafkaLogDeliveryTests|FullyQualifiedName~KafkaLogRequestLatencyTests|FullyQualifiedName~KafkaCollectorRequestReplayTests|FullyQualifiedName~KafkaLogConsumerDeliveryTests|FullyQualifiedName~KafkaLogConsumerElasticsearchReplayTests|FullyQualifiedName~KafkaLogConsumerElasticsearchTlsTests|FullyQualifiedName~MySqlCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests|FullyQualifiedName~EventDeliveryCutoverTests|FullyQualifiedName~EventDeliveryRollbackTests|FullyQualifiedName~CdcCrashPointTests|FullyQualifiedName~KafkaFailureRecoveryTests|FullyQualifiedName~MessagingBatchOneTests|FullyQualifiedName~KafkaReplayTests|FullyQualifiedName~KafkaSubscriptionTests|FullyQualifiedName~MySqlBinlogShadowTests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaLogRouteComparisonTests|FullyQualifiedName~KafkaLogSecretBoundaryTests|FullyQualifiedName~MessagingDeliveryControlTests|FullyQualifiedName~MessagingShadowCaptureTests|FullyQualifiedName~MessagingDeliveryOverviewTests|FullyQualifiedName~MessagingShadowCaptureDebeziumTests|FullyQualifiedName~MessagingCutoverRollbackDebeziumTests|FullyQualifiedName~MessagingCdcHealthCollectionTests|FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingCdcAlertLoopTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|FullyQualifiedName~KafkaRetentionTimeObservationTests|FullyQualifiedName~KafkaRollbackTopologyTests|TestCategory=WorkflowPhysicalKafka",

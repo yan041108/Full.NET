@@ -124,9 +124,11 @@ public sealed class DatabaseBatchCliIntegrationTests
             var applyActions = applyOutput.ToString().Split(
                 Environment.NewLine,
                 StringSplitOptions.RemoveEmptyEntries);
-            Assert.HasCount(artifactCount, applyActions);
-            Assert.IsTrue(applyActions.All(line =>
-                line.StartsWith("Create ", StringComparison.Ordinal)));
+            const string operationPrefix = "Applied Operation ";
+            Assert.HasCount(artifactCount + 1, applyActions);
+            Assert.StartsWith(operationPrefix, applyActions[0]);
+            Assert.IsTrue(Guid.TryParseExact(applyActions[0][operationPrefix.Length..], "D", out var operationId));
+            CollectionAssert.AreEqual(previewActions, applyActions[1..]);
             Assert.AreEqual(string.Empty, applyError.ToString());
             var manifest = GenerationManifest.Parse(File.ReadAllText(
                 Path.Combine(
@@ -136,12 +138,14 @@ public sealed class DatabaseBatchCliIntegrationTests
                         Path.DirectorySeparatorChar)),
                 new UTF8Encoding(false, true)));
             Assert.HasCount(artifactCount, manifest.Artifacts);
-            Assert.AreEqual(
-                artifactCount + 1,
-                Directory.GetFiles(
-                    workspacePath,
-                    "*",
-                    SearchOption.AllDirectories).Length);
+            var generatedPath = Path.Combine(workspacePath, "generated");
+            Assert.HasCount(artifactCount, Directory.GetFiles(generatedPath, "*", SearchOption.AllDirectories));
+            await using (var lease = await GenerationWorkspaceLease.TryAcquireAsync(workspacePath))
+            {
+                Assert.IsNotNull(lease);
+                Assert.IsNotNull(await GenerationWorkspaceJournal.ReadOperationAsync(lease, operationId));
+                Assert.IsNull(await GenerationWorkspaceJournal.ReadPendingAsync(lease));
+            }
 
             using var repeatOutput = new StringWriter();
             using var repeatError = new StringWriter();

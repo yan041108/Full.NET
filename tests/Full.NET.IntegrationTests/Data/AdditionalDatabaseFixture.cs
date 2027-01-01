@@ -102,6 +102,10 @@ internal sealed class AdditionalDatabaseFixture(
         catch { await database.DisposeAsync(); throw; }
     }
 
+    /// <summary>在本用例独占的 Oracle PDB 增建恢复用户，以访问同一容器中的转储文件。</summary>
+    internal Task<string> CreateOracleRecoverySchemaAsync(CancellationToken token) =>
+        CreateOracleSchemaAsync(container ?? throw new InvalidOperationException("Oracle 恢复需要独占容器。"), token);
+
     private static async Task<IContainer> StartOracleContainerAsync(CancellationToken token)
     {
         // 离线 CI 可指定同版本镜像。只允许对本次创建的容器执行管理命令。
