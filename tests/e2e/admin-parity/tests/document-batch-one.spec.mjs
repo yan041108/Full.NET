@@ -60,10 +60,13 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       });
     }
     async function showAction(action) {
-      const button = page.getByTestId(`host-document-item-${action}`);
-      if (viewport.width < 768 && action !== 'edit') {
+      const id = `host-document-item-${action}`;
+      const button = page.getByTestId(id);
+      const direct = page.getByTestId('art-table-action-group').getByTestId(id);
+      if (!await direct.count()) {
         const menu = page.getByTestId('art-table-action-more');
-        if (!await button.isVisible()) await menu.click();
+        if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click();
+        await expect(menu).toHaveAttribute('aria-expanded', 'true');
       }
       await expect(button).toBeVisible();
       return button;
@@ -84,8 +87,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const batch = page.getByTestId('host-document-item-batch-share');
     await page.locator('.host-document-items-view .el-table__body .el-checkbox').first().click();
     await expect(batch).toBeEnabled();
-    await showAction('archive');
-    await page.getByTestId('host-document-item-archive').click();
+    if (viewport.width < 768) await expect(page.getByTestId('art-table-action-more')).toHaveAttribute('aria-expanded', 'false');
+    await (await showAction('archive')).click();
     const confirmation = page.getByTestId('host-document-confirm-message');
     await expect(confirmation).toContainText('修改标题');
     await expect(confirmation).toContainText('DOC-BATCH-ONE');
@@ -93,6 +96,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByTestId('host-document-confirm-dismiss').click();
     await expect(confirmation).not.toBeVisible();
     expect(writes).toEqual(['publish']);
+    if (viewport.width < 768) await expect(page.getByTestId('art-table-action-more')).toHaveAttribute('aria-expanded', 'false');
     await (await showAction('archive')).click();
     await page.getByTestId('host-document-confirm-accept').click();
     await expect(page.getByRole('cell', { name: '已归档', exact: true })).toBeVisible();
@@ -103,8 +107,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     for (const action of ['edit', 'upload-version', 'share']) await expect(page.getByTestId(`host-document-item-${action}`)).toHaveCount(0);
     await page.getByTestId('host-document-item-unarchive').focus();
     await page.keyboard.press('Enter');
-    await showAction('publish');
     await expect(page.getByRole('cell', { name: '草稿', exact: true })).toBeVisible();
+    await showAction('publish');
     await expect(page.getByTestId('host-document-item-share')).toHaveCount(0);
     expect(writes).toEqual(['publish', 'archive', 'unarchive']);
     expect(errors).toEqual([]);

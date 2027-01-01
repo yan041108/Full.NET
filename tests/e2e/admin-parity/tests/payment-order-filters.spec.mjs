@@ -9,6 +9,8 @@ const order = { id: id(1), tenantId: id(2), merchantConfigId: id(3), channelKey:
 for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
   test('订单服务端筛选及已提交条件分页 ' + width, async ({ page }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
+    const searchWindow = { fromUtc: '2026-10-05T12:00:00.000Z', toUtc: '2026-11-05T12:00:00.000Z' };
+    await page.clock.setFixedTime(new Date(searchWindow.toUtc));
     await page.addInitScript(value => localStorage.setItem('fullnet.admin.locale', value), locale);
     await page.route('**/api/v1/**', route => route.fulfill({ status: 404 }));
     let writes = 0, mismatch = false; const reads = [];
@@ -33,10 +35,10 @@ for (const [width, locale] of [[1440, 'en-US'], [390, 'zh-CN']]) {
     await page.getByTestId('payment-orders-filter-state').click();
     await page.getByRole('option', { name: locale === 'zh-CN' ? '退款中' : 'Refunding', exact: true }).click();
     await page.getByTestId('payment-orders-search').click(); await expect.poll(() => reads.length).toBe(2);
-    expect(reads.at(-1)).toEqual({ page: '1', pageSize: '20', tenantId: order.tenantId, tradeStateKey: 'refunding', outTradeNoContains: 'original' });
+    expect(reads.at(-1)).toEqual({ page: '1', pageSize: '20', tenantId: order.tenantId, tradeStateKey: 'refunding', outTradeNoContains: 'original', ...searchWindow });
     await page.getByTestId('payment-orders-filter-tenant').fill(id(4));
     await page.locator('.payment-orders-view .el-pagination .btn-next').click(); await expect.poll(() => reads.length).toBe(3);
-    expect(reads.at(-1)).toEqual({ page: '2', pageSize: '20', tenantId: order.tenantId, tradeStateKey: 'refunding', outTradeNoContains: 'original' });
+    expect(reads.at(-1)).toEqual({ page: '2', pageSize: '20', tenantId: order.tenantId, tradeStateKey: 'refunding', outTradeNoContains: 'original', ...searchWindow });
     await expect(page.locator('.payment-orders-view')).toHaveAttribute('aria-busy', 'false');
     await page.screenshot({ path: info.outputPath('payment-order-filters-' + width + '.png'), animations: 'disabled' });
     expect((await new AxeBuilder({ page }).include('.payment-orders-view').withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);

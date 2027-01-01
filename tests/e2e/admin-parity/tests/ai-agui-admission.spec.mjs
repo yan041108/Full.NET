@@ -11,11 +11,11 @@ const expiry='2099-11-01T00:00:00Z';
 
 // 受控HTTP仅验证真实Vue的流内撤权展示；真实会话、Native、双库和SDK另有独立证据。
 for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
-  test(`流内撤权清空运行及事件 ${viewport.width}`,async({page})=>{
+  test(`流内撤权清空运行及事件 ${viewport.width}`,async({page}, testInfo)=>{
     await page.setViewportSize(viewport);
     const screenshots=process.env.FULLNET_A04_UI_SCREENSHOTS;
-    if(!screenshots)throw Error('Provide a dedicated temporary screenshot directory.');
-    await fs.mkdir(screenshots,{recursive:true});
+    if (screenshots) await fs.mkdir(screenshots, { recursive: true });
+    const screenshotPath = name => screenshots ? path.join(screenshots, name) : testInfo.outputPath(name);
     const json=(route,body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
     await page.addInitScript(()=>localStorage.setItem('fullnet.admin.locale','zh-CN'));
     await page.route('**/api/v1/**',route=>json(route,{type:'about:blank',status:503,code:'fixture.unexpected_request'},503));
@@ -50,7 +50,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(summary).toContainText(run);
       await expect(summary.getByText('running', { exact: true })).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      await page.screenshot({path:path.join(screenshots,`agui-${viewport.width}-before.png`),fullPage:true,animations:'disabled'});
+      await page.screenshot({path:screenshotPath(`agui-${viewport.width}-before.png`),fullPage:true,animations:'disabled'});
       release();
       await expect(page.getByTestId('ai-agent-runs-id')).toHaveValue('');
       await expect(summary).toHaveCount(0);
@@ -63,7 +63,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       const axe=await new AxeBuilder({page}).analyze();expect(axe.violations).toEqual([]);
       expect(pageErrors).toEqual([]);
-      await page.screenshot({path:path.join(screenshots,`agui-${viewport.width}-after.png`),fullPage:true});
+      await page.screenshot({path:screenshotPath(`agui-${viewport.width}-after.png`),fullPage:true});
     }finally{release();}
   });
 }
