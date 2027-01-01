@@ -52,7 +52,10 @@ internal static class PerformanceAssertions
         var clock = new AdvancingClock();
         var database = provider == DatabaseProvider.MySql
             ? await SharedDatabaseFixture.CreateMySqlDatabaseAsync() : await SharedDatabaseFixture.CreateSqlServerDatabaseAsync();
-        using var factory = new FullNetApiFactory(provider, database, configureTestServices: services =>
+        using var factory = new FullNetApiFactory(provider, database, new Dictionary<string, string?>
+        {
+            ["FullNet:ImportExport:RunSynchronously"] = "false",
+        }, configureTestServices: services =>
         {
             NotificationProfileBindingAssertions.ConfigureTestServices(services);
             services.RemoveAll<IClock>(); services.AddSingleton<IClock>(clock);

@@ -44,13 +44,14 @@ internal static class PerformanceImportExecutionAssertions
         client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         var principal = new ClaimsPrincipal(new ClaimsIdentity(new JsonWebToken(token).Claims, "test"));
         Assert.IsTrue(SessionBindingSnapshotReader.TryReadTenant(principal, tenantId, out var binding));
-        await VerifyPlanAsync(factory, binding, evidence);
+        await VerifyPlanAsync(factory, client, binding, evidence);
         // 两种执行器使用相同真实时钟、领取与续租 SQL，分别覆盖各自状态谓词。
         foreach (var reporting in new[] { false, true })
             await VerifyLeaseAsync(factory, provider, client, binding, reporting, evidence);
     }
 
-    private static async Task VerifyPlanAsync(FullNetApiFactory factory, SessionBindingSnapshot binding, Action<string> evidence)
+    private static async Task VerifyPlanAsync(FullNetApiFactory factory, HttpClient client, SessionBindingSnapshot binding,
+        Action<string> evidence)
     {
         Guid taskId;
         Guid sourceId;
@@ -58,25 +59,24 @@ internal static class PerformanceImportExecutionAssertions
         var tenantId = binding.TenantId!.Value;
         var actor = binding.UserId;
         var prefix = "perf-" + Guid.CreateVersion7().ToString("N");
-        IReadOnlyDictionary<string, bool> capabilities = new Dictionary<string, bool>
-        {
-            [OrganizationPositionManagementPermissions.AssignUnit] = true,
-            [OrganizationUnitManagementPermissions.Read] = true,
-        };
+        IReadOnlyDictionary<string, bool> capabilities;
         await using (var first = factory.Services.CreateAsyncScope())
         {
             var sp = first.ServiceProvider;
             await BindAsync(sp, tenantId);
             var handler = Handler(sp);
-            var workbook = Workbook(handler, prefix);
-            taskId = Guid.CreateVersion7();
-            await using var content = new MemoryStream(workbook);
-            var uploaded = await sp.GetRequiredService<ITenantResourceFileStore>().UploadAsync(
-                "import_export", taskId, actor, "positions.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                content, content.Length);
-            Assert.IsTrue(uploaded.IsSuccess, uploaded.Error?.Message);
-            sourceId = uploaded.Value!.FileId;
-            await InsertImportAsync(sp, taskId, binding, sourceId, 3, capabilities);
+            var queued = await QueueImportAsync(client, Workbook(handler, prefix));
+            taskId = queued.Id;
+            sourceId = queued.SourceFileId;
+            var queuedRecord = await ImportAsync(sp, taskId);
+            Assert.IsNotNull(queuedRecord.ActorSessionBindingJson);
+            Assert.AreEqual(binding, JsonSerializer.Deserialize(queuedRecord.ActorSessionBindingJson,
+                ImportExportJsonSerializerContext.Default.SessionBindingSnapshot));
+            var frozenCapabilities = ImportExportTaskMapper.DeserializeExecutionState(queuedRecord.ExecutionRowsJson).CapabilityFlags;
+            Assert.IsNotNull(frozenCapabilities);
+            capabilities = frozenCapabilities;
+            Assert.IsTrue(capabilities.GetValueOrDefault(OrganizationPositionManagementPermissions.AssignUnit));
+            Assert.IsTrue(capabilities.GetValueOrDefault(OrganizationUnitManagementPermissions.Read));
             Assert.AreEqual(1, await ImportRunner(sp).ProcessPendingAsync(default));
             await BindAsync(sp, tenantId);
             var stored = await ImportAsync(sp, taskId);
@@ -173,13 +173,8 @@ internal static class PerformanceImportExecutionAssertions
         }
         else
         {
-            taskId = Guid.CreateVersion7();
-            var bytes = Workbook(Handler(sp), "lease-" + taskId.ToString("N"));
-            await using var stream = new MemoryStream(bytes);
-            var source = await sp.GetRequiredService<ITenantResourceFileStore>().UploadAsync("import_export", taskId, binding.UserId,
-                "lease.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stream, stream.Length);
-            Assert.IsTrue(source.IsSuccess, source.Error?.Message);
-            await InsertImportAsync(sp, taskId, binding, source.Value!.FileId, 3);
+            var queued = await QueueImportAsync(client, Workbook(Handler(sp), $"lease-{Guid.CreateVersion7():N}"), deadline.Token);
+            taskId = queued.Id;
             running = ImportRunner(sp, files, 30).ProcessPendingAsync(deadline.Token);
         }
         try
@@ -302,16 +297,31 @@ internal static class PerformanceImportExecutionAssertions
         return row;
     }
 
-    private static Task<int> InsertImportAsync(IServiceProvider sp, Guid id, SessionBindingSnapshot binding, Guid source, int count,
-        IReadOnlyDictionary<string, bool>? capabilities = null) =>
-        sp.GetRequiredService<ICommandExecutor>().ExecuteAsync(ImportExportTaskSql.Insert, new ImportExportTaskRecord
+    private static async Task<ImportExportTaskDetailResponse> QueueImportAsync(HttpClient client, byte[] workbook,
+        CancellationToken token = default)
+    {
+        const string tasks = "/api/v1/import-export/tasks";
+        using var file = new ByteArrayContent(workbook);
+        file.Headers.ContentType = new("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        using var content = new MultipartFormDataContent
         {
-            Id = id, TenantId = binding.TenantId!.Value, SchemaKey = StaticImportSchemaKeys.OrganizationTenantPositions,
-            SchemaDisplayName = "positions", WorksheetKey = "positions", SourceFileId = source, SourceFileName = "positions.xlsx",
-            StatusKey = "queued", TotalRows = count, ValidRowCount = count, PreviewRowsJson = "[]", RequestedByUserId = binding.UserId,
-            CreatedAtUtc = sp.GetRequiredService<IClock>().UtcNow, SourceExpiresAtUtc = sp.GetRequiredService<IClock>().UtcNow.AddDays(7), Version = 1,
-            ActorSessionBindingJson = JsonSerializer.Serialize(binding, ImportExportJsonSerializerContext.Default.SessionBindingSnapshot),
-            ExecutionRowsJson = ImportExportTaskMapper.SerializeExecutionState(new ImportExportExecutionStateDocument(capabilities ?? new Dictionary<string, bool>(), [])) });
+            { new StringContent(StaticImportSchemaKeys.OrganizationTenantPositions), "schemaKey" },
+            { new StringContent("positions"), "worksheetKey" },
+            { file, "file", "positions.xlsx" },
+        };
+        using var created = await client.PostAsync(tasks, content, token);
+        Assert.AreEqual(HttpStatusCode.Created, created.StatusCode, await created.Content.ReadAsStringAsync(token));
+        var preview = await created.Content.ReadFromJsonAsync<ImportExportTaskDetailResponse>(token);
+        Assert.IsNotNull(preview);
+        Assert.AreEqual(ImportExportTaskStatusKeys.PreviewSucceeded, preview.StatusKey);
+        Assert.AreEqual(3, preview.ValidRowCount);
+        using var submitted = await client.PostAsync($"{tasks}/{preview.Id:D}/execute", null, token);
+        Assert.AreEqual(HttpStatusCode.OK, submitted.StatusCode, await submitted.Content.ReadAsStringAsync(token));
+        var queued = await submitted.Content.ReadFromJsonAsync<ImportExportTaskDetailResponse>(token);
+        Assert.IsNotNull(queued);
+        Assert.AreEqual(ImportExportTaskStatusKeys.Queued, queued.StatusKey);
+        return queued;
+    }
 
     private static async Task<LeaseRow> ReadLeaseAsync(IServiceProvider sp, string table, Guid id)
     {
