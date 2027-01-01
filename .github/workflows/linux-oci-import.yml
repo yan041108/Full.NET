@@ -46,6 +46,10 @@ on:
         description: Previous approved main OCI run for adjacent release upgrade evidence
         required: false
         type: string
+      current_user_native_run_id:
+        description: Successful focused API Oracle Native AOT run for same-source PostgreSQL and Oracle session verification
+        required: false
+        type: string
       keyring_mode:
         description: Exact independent-process key-ring scenario
         required: true
@@ -65,7 +69,7 @@ jobs:
   verification:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.verify_relational_upgrade && 55 || inputs.host_provider == 'PostgreSqlAndOracle' && 35 || 20 }}
+    timeout-minutes: ${{ inputs.verify_relational_upgrade && 55 || (inputs.host_provider == 'PostgreSqlAndOracle' || inputs.current_user_native_run_id != '') && 35 || 20 }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       VERIFY_HOSTS: ${{ inputs.verify_hosts }}
@@ -73,6 +77,7 @@ jobs:
       HOST_PROVIDER: ${{ inputs.host_provider }}
       VERIFY_RELATIONAL_UPGRADE: ${{ inputs.verify_relational_upgrade }}
       PREVIOUS_OCI_RUN_ID: ${{ inputs.previous_oci_run_id }}
+      CURRENT_USER_NATIVE_RUN_ID: ${{ inputs.current_user_native_run_id }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the upstream OCI run
@@ -126,6 +131,32 @@ jobs:
           path: ${{ env.FULLNET_OCI_IMPORT }}/input
           github-token: ${{ github.token }}
           run-id: ${{ inputs.oci_run_id }}
+      - name: Verify the same-source Native API run
+        if: inputs.current_user_native_run_id != ''
+        uses: actions/github-script@v7
+        env:
+          NATIVE_RUN_ID: ${{ inputs.current_user_native_run_id }}
+          OCI_SOURCE: ${{ steps.upstream.outputs.source }}
+        with:
+          script: |
+            const id = process.env.NATIVE_RUN_ID;
+            if (!/^[1-9][0-9]{0,14}$/.test(id)) throw new Error('native_run_id_invalid');
+            const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id: id});
+            if (run.path !== '.github/workflows/dotnet-aot-focused.yml' ||
+                run.head_branch !== 'main' || run.event !== 'workflow_dispatch' ||
+                run.head_repository.full_name !== `${context.repo.owner}/${context.repo.repo}` ||
+                run.status !== 'completed' || run.conclusion !== 'success') throw new Error('native_run_untrusted');
+            const {data: artifacts} = await github.rest.actions.listWorkflowRunArtifacts({...context.repo, run_id: id});
+            const matches = artifacts.artifacts.filter(artifact =>
+              artifact.name === 'fullnet-oracle-native-api-' + process.env.OCI_SOURCE && !artifact.expired);
+            if (matches.length !== 1) throw new Error('native_candidate_artifact_invalid');
+      - uses: actions/download-artifact@v4
+        if: inputs.current_user_native_run_id != ''
+        with:
+          name: fullnet-oracle-native-api-${{ steps.upstream.outputs.source }}
+          path: ${{ env.FULLNET_OCI_IMPORT }}/native
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.current_user_native_run_id }}
       - uses: actions/download-artifact@v4
         if: inputs.previous_oci_run_id != ''
         with:
@@ -315,7 +346,7 @@ jobs:
               (root / 'previous-import.json').write_text(json.dumps(previous, sort_keys=True) + '\n')
           result = import_candidate(incoming, source, os.environ['OCI_PACKAGING'], os.environ['OCI_RUN_ID'],
                                     'fullnet-oci-import-')
-          if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true':
+          if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true' or os.environ['CURRENT_USER_NATIVE_RUN_ID']:
               (root / 'candidate-import.json').write_text(json.dumps(result, sort_keys=True) + '\n')
           host_provider = os.environ['HOST_PROVIDER']
           combined = host_provider == 'PostgreSqlAndOracle'
@@ -384,6 +415,19 @@ jobs:
             args+=(--old-root "$FULLNET_OCI_IMPORT/rollback/bin" --rollback-source "$RELATIONAL_ROLLBACK_SOURCE")
           fi
           python3 tests/deployment/oci_relational_upgrade.py "${args[@]}"
+      - name: Verify tenant sessions against OCI and Native AOT on both providers
+        if: inputs.current_user_native_run_id != ''
+        run: |
+          set -euo pipefail
+          docker pull postgres:17-alpine
+          docker pull gvenzl/oracle-free:23-slim-faststart
+          docker pull redis:8.6
+          docker pull victoriametrics/victoria-metrics:v1.159.0
+          python3 tests/deployment/oci_current_user.py \
+            --candidate "$FULLNET_OCI_IMPORT/input/candidate.json" \
+            --import-receipt "$FULLNET_OCI_IMPORT/candidate-import.json" \
+            --native "$FULLNET_OCI_IMPORT/native" \
+            --output "$FULLNET_OCI_IMPORT/receipts"
       - name: Clean owned engine resources
         id: cleanup
         if: always()
@@ -392,7 +436,7 @@ jobs:
           import importlib.util, json, os, pathlib, subprocess
           stage = os.environ.get('FULLNET_OCI_IMPORT')
           if stage:
-              if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true':
+              if os.environ['VERIFY_RELATIONAL_UPGRADE'] == 'true' or os.environ['CURRENT_USER_NATIVE_RUN_ID']:
                   subprocess.run(['python3', 'tests/deployment/oci_relational_upgrade.py',
                                   '--cleanup-ci-run', os.environ['GITHUB_RUN_ID']], check=True)
               spec = importlib.util.spec_from_file_location('candidate_startup', 'tests/deployment/oci_candidate_startup.py')
