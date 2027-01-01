@@ -501,6 +501,7 @@ jobs:
                   print('oci_import_cleanup: owned_images=0 owned_containers=0')
           PY
       - uses: actions/upload-artifact@v4
+        if: success() || (failure() && inputs.current_user_2k_provider != 'None' && env.FULLNET_OCI_IMPORT != '')
         with:
           name: fullnet-oci-import-${{ github.run_id }}
           path: ${{ env.FULLNET_OCI_IMPORT }}/receipts/
