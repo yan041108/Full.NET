@@ -18,7 +18,7 @@ internal static class WorkflowAsyncDefinitionPlan
         var producers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var node in nodes.Values.Where(node => node.NodeTypeKey == "integration.async_trigger"))
         {
-            if (!WorkflowConnectorPolicy.TryRead(node.Config, null, out var policy)) return false;
+            if (!WorkflowConnectorPolicy.TryRead(node.Config, null, out var policy) || policy!.TerminateCodes is not null || policy.DefaultCodeAction == WorkflowResponseAction.Terminate || policy.CanRoute) return false;
             producers.Add(node.NodeKey, policy!.OutputFields.Keys.ToHashSet(StringComparer.Ordinal));
         }
         var candidates = producers.Values.SelectMany(value => value).ToHashSet(StringComparer.Ordinal);
@@ -48,7 +48,12 @@ internal static class WorkflowAsyncDefinitionPlan
             states.Add(key, new(pending, guaranteed));
             foreach (var next in edges[key]) if (--remaining[next] == 0) ready.Enqueue(next);
         }
-        return states.Count == nodes.Count;
+        if (states.Count != nodes.Count) return false;
+        if (!draft.Nodes.Any(node => node.AwaitActivityNodeKeys is { Count: > 0 }) ||
+            !draft.Nodes.Any(node => node.NodeTypeKey == WorkflowDynamicRoutePolicy.NodeType)) return true;
+        return WorkflowPathDependencies.Validate(draft, edges, draft.Nodes.SelectMany(node =>
+            (node.AwaitActivityNodeKeys ?? []).Select(producer => (producer, node.NodeKey))));
+
     }
 
     private static bool TryReadConsumedFields(WorkflowNodeDraft node, IReadOnlySet<string> candidates, out HashSet<string> fields)
@@ -82,6 +87,7 @@ internal static class WorkflowAsyncDefinitionPlan
                 if (node.Config.TryGetProperty("delayPolicy", out var delay) && delay.TryGetProperty("fieldKey", out var delayedField) && delayedField.ValueKind == JsonValueKind.String) fields.Add(delayedField.GetString()!);
                 return true;
             case "notify.cc":
+                fields.UnionWith(WorkflowCcVisibility.ReadableFields(node.Config));
                 if (node.Config.TryGetProperty("recipientPolicy", out var recipients)) ReadSourceFields(recipients, fields);
                 return true;
             case "data.modify": case "data.clear":

@@ -14,8 +14,7 @@ namespace Full.NET.Modules.Identity.Features.ManageSuperAdministrators;
 /// <summary>
 /// 超级管理员授予/撤销服务。并发保护与安全边界：
 /// 1) 写入操作全程包裹在 ICommandTransaction 内同事务提交/回滚；
-/// 2) Grant/Revoke 先以 SQL Server (UPDLOCK) / MySql (SELECT ... FOR UPDATE)
-///    行锁锁定唯一的超管保护角色，串行化全部写请求，消除并发撤销最后一名时的竞态；
+/// 2) Grant/Revoke 先锁定唯一的超级管理员保护角色，串行化变更请求，避免并发撤销最后一名；
 /// 3) Revoke 执行前实时 CountActiveSuperAdministrators，保留最后一名不可撤销；
 /// 4) 变更完成后同步轮换目标用户 SecurityStamp、撤销全部 Refresh Session、
 ///    写入审计，使被撤销者的现存 JWT/Refresh 立即失效。
@@ -168,13 +167,7 @@ internal sealed class SuperAdministratorService(
 
     private Task<IdentityRoleRecord?> LockRoleAsync(CancellationToken cancellationToken)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.LockSuperAdministratorRoleSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.LockSuperAdministratorRoleMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = IdentitySql.SelectSuperAdministratorRoleLock(databaseOptions.Value.Provider);
         return queryExecutor.QuerySingleOrDefaultAsync<IdentityRoleRecord>(
             statement,
             cancellationToken: cancellationToken);

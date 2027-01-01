@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from './http';
 import {
   createHostTenantPackage,
+  createPackageRequestIds,
   disableHostTenantPackage,
   listHostTenantPackages,
   updateHostTenantPackage
@@ -27,6 +28,23 @@ const samplePackage = {
 
 describe('Vue Host 租户套餐 API', () => {
   beforeEach(() => requestMock.mockReset());
+
+  it('同一编辑重发复用标识，改动内容、版本或重开编辑会重新分配', async () => {
+    const idFor = createPackageRequestIds();
+    const id = idFor('standard', '标准版', '', null);
+    expect(idFor('standard', '标准版', '', null)).toBe(id);
+    expect(createPackageRequestIds()('standard', '标准版', '', null)).not.toBe(id);
+    const updateId = idFor('standard', '标准版', '', samplePackage);
+    expect(updateId).not.toBe(id);
+    expect(idFor('standard', '标准版', '', samplePackage)).toBe(updateId);
+    expect(idFor('standard', '标准版', '', { ...samplePackage, version: 2 })).not.toBe(updateId);
+    expect(idFor('standard', '专业版', '', null)).not.toBe(id);
+    requestMock.mockResolvedValue(samplePackage);
+    await createHostTenantPackage('standard', '标准版', null, id);
+    await updateHostTenantPackage(samplePackage.id, '标准版', null, 1, updateId);
+    expect(JSON.parse(String(requestMock.mock.calls[0]?.[1]?.body)).requestId).toBe(id);
+    expect(JSON.parse(String(requestMock.mock.calls[1]?.[1]?.body)).requestId).toBe(updateId);
+  });
 
   it('校验分页列表响应', async () => {
     requestMock.mockResolvedValueOnce({

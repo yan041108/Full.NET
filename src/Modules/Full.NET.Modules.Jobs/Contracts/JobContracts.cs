@@ -20,6 +20,9 @@ public static class HostJobPermissions
     /// <summary>允许停用作业定义，使其不再被任何调度触发。</summary>
     public const string DefinitionsDisable = "jobs.definitions.disable";
 
+    /// <summary>允许重新启用已禁用的作业定义，不改变各计划的启停状态。</summary>
+    public const string DefinitionsEnable = "jobs.definitions.enable";
+
     /// <summary>允许删除未被引用的作业定义。</summary>
     public const string DefinitionsDelete = "jobs.definitions.delete";
 
@@ -38,6 +41,9 @@ public static class HostJobPermissions
     /// <summary>允许读取作业调度健康检查与积压摘要。</summary>
     public const string HealthRead = "jobs.health.read";
 
+    /// <summary>调整 Host 全局派发模式，独立于单条计划的启停权限。</summary>
+    public const string HealthControl = "jobs.health.control";
+
     /// <summary>允许读取作业调度计划列表与详情。</summary>
     public const string SchedulesRead = "jobs.schedules.read";
 
@@ -55,6 +61,9 @@ public static class HostJobPermissions
 
     /// <summary>允许恢复被暂停的作业调度计划。</summary>
     public const string SchedulesResume = "jobs.schedules.resume";
+
+    /// <summary>允许清零非运行中周期计划的次数，不授予恢复派发权限。</summary>
+    public const string SchedulesReset = "jobs.schedules.reset";
 }
 
 /// <summary>
@@ -128,6 +137,9 @@ public static class JobTriggerKinds
 
     /// <summary>Cron 表达式触发：按 CronExpression 与 TimeZoneId 重复调度。</summary>
     public const string Cron = "cron";
+
+    /// <summary>前驱执行成功后，由同一事务排入队列的后继步骤。</summary>
+    public const string Dependency = "dependency";
 }
 
 /// <summary>
@@ -209,6 +221,9 @@ public static class JobExecutionStatuses
 /// <param name="CreatedAtUtc">创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">最后更新时间（UTC），可空。</param>
 /// <param name="Version">乐观并发版本号。</param>
+/// <param name="RetryCount">失败后最多重试次数（0–9），空值沿用 Worker 策略。</param>
+/// <param name="RetryDelaySeconds">首次重试基础间隔秒数（1–86400），空值沿用 Worker 策略。</param>
+/// <param name="ExecutionTimeoutSeconds">每次执行超时秒数（1–86400），空值不加任务级时限。</param>
 public sealed record HostJobDefinitionResponse(
     Guid Id,
     string JobKey,
@@ -221,7 +236,11 @@ public sealed record HostJobDefinitionResponse(
     bool AllowConcurrentExecutions,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
-    int Version);
+    int Version,
+    int? RetryCount = null,
+    int? RetryDelaySeconds = null,
+    int? ExecutionTimeoutSeconds = null,
+    int? MaxConcurrentExecutions = null);
 
 /// <summary>
 /// 创建作业定义的请求契约。
@@ -236,6 +255,9 @@ public sealed record HostJobDefinitionResponse(
 /// <param name="Description">作业用途说明，可空。</param>
 /// <param name="GroupName">分组名称，可空。</param>
 /// <param name="AllowConcurrentExecutions">是否允许同一作业定义并发多次执行；默认 false。</param>
+/// <param name="RetryCount">失败后最多重试次数（0–9），空值沿用 Worker 策略。</param>
+/// <param name="RetryDelaySeconds">首次重试基础间隔秒数（1–86400），空值沿用 Worker 策略。</param>
+/// <param name="ExecutionTimeoutSeconds">每次执行超时秒数（1–86400），空值不加任务级时限。</param>
 public sealed record CreateHostJobDefinitionRequest(
     string JobKey,
     string HandlerKind,
@@ -243,7 +265,11 @@ public sealed record CreateHostJobDefinitionRequest(
     string DisplayName,
     string? Description,
     string? GroupName,
-    bool AllowConcurrentExecutions = false);
+    bool AllowConcurrentExecutions = false,
+    int? RetryCount = null,
+    int? RetryDelaySeconds = null,
+    int? ExecutionTimeoutSeconds = null,
+    int? MaxConcurrentExecutions = null);
 
 /// <summary>
 /// 更新作业定义的请求契约，使用乐观并发 Version 守卫。
@@ -258,6 +284,9 @@ public sealed record CreateHostJobDefinitionRequest(
 /// <param name="Args">执行参数。</param>
 /// <param name="AllowConcurrentExecutions">是否允许并发执行。</param>
 /// <param name="Version">乐观并发版本号，必须等于当前行版本。</param>
+/// <param name="RetryCount">失败后最多重试次数（0–9），空值沿用 Worker 策略。</param>
+/// <param name="RetryDelaySeconds">首次重试基础间隔秒数（1–86400），空值沿用 Worker 策略。</param>
+/// <param name="ExecutionTimeoutSeconds">每次执行超时秒数（1–86400），空值不加任务级时限。</param>
 public sealed record UpdateHostJobDefinitionRequest(
     string DisplayName,
     string? Description,
@@ -265,7 +294,11 @@ public sealed record UpdateHostJobDefinitionRequest(
     string HandlerKind,
     HttpJobArgs? Args,
     bool AllowConcurrentExecutions,
-    int Version);
+    int Version,
+    int? RetryCount = null,
+    int? RetryDelaySeconds = null,
+    int? ExecutionTimeoutSeconds = null,
+    int? MaxConcurrentExecutions = null);
 
 /// <summary>
 /// 停用作业定义的请求契约，使用乐观并发 Version 守卫。
@@ -275,6 +308,9 @@ public sealed record UpdateHostJobDefinitionRequest(
 /// </remarks>
 /// <param name="Version">乐观并发版本号，必须等于当前行版本。</param>
 public sealed record DisableHostJobDefinitionRequest(int Version);
+
+/// <summary>重新启用作业定义，版本号必须与禁用状态的当前版本一致。</summary>
+public sealed record EnableHostJobDefinitionRequest(int Version);
 
 /// <summary>
 /// 删除作业定义的请求契约，使用乐观并发 Version 守卫。
@@ -310,8 +346,8 @@ public sealed record HostJobGroupResponse(string GroupName);
 /// <param name="IsEnabled">调度计划是否启用；暂停期间不产生新触发。</param>
 /// <param name="NextExecutionAtUtc">下一次预计触发时间（UTC），计算值可空。</param>
 /// <param name="LastExecutionAtUtc">上一次触发发生时间（UTC），可空。</param>
-/// <param name="CompletedAtUtc">调度计划完成时间，如一次性任务结束或被暂停。</param>
-/// <param name="NumberOfRuns">累计成功执行次数。</param>
+/// <param name="CompletedAtUtc">调度计划完成时间。手动暂停不会标记完成。</param>
+/// <param name="NumberOfRuns">自创建或最近一次重置以来的触发轮数，包含失败轮次。</param>
 /// <param name="NumberOfErrors">累计失败执行次数。</param>
 /// <param name="StartTime">调度生效起始时间，可空。</param>
 /// <param name="EndTime">调度生效结束时间，可空。</param>
@@ -319,6 +355,10 @@ public sealed record HostJobGroupResponse(string GroupName);
 /// <param name="CreatedAtUtc">创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">最后更新时间（UTC），可空。</param>
 /// <param name="Version">乐观并发版本号。</param>
+/// <param name="SuccessorIds">按执行顺序排列的后继任务定义标识，独立计划为空。</param>
+/// <param name="Policy">调度次数、连续失败、启动、重试和单次超时策略。</param>
+/// <param name="FailureStreak">最近连续失败的轮数。</param>
+/// <param name="Description">计划说明，最多 500 个字符。空白表示清空，不传入执行器。</param>
 public sealed record HostJobScheduleResponse(
     Guid Id,
     Guid JobDefinitionId,
@@ -340,7 +380,11 @@ public sealed record HostJobScheduleResponse(
     string? Args,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
-    int Version);
+    int Version,
+    Guid[]? SuccessorIds = null,
+    JobSchedulePolicy? Policy = null,
+    int FailureStreak = 0,
+    string? Description = null);
 
 /// <summary>
 /// 创建作业调度计划的请求契约。
@@ -357,6 +401,10 @@ public sealed record HostJobScheduleResponse(
 /// <param name="StartTime">调度生效起始时间，可空。</param>
 /// <param name="EndTime">调度生效结束时间，可空。</param>
 /// <param name="Args">调度级执行参数 JSON 覆盖；null 表示继承作业定义。</param>
+/// <param name="SuccessorIds">首步之外的后继任务，最多 9 个，不允许重复。</param>
+/// <param name="Policy">调度次数、连续失败、启动和重试策略。</param>
+/// <param name="StartPaused">创建时保持暂停，恢复前不参与调度，默认立即启用。</param>
+/// <param name="Description">计划说明，最多 500 个字符。空白表示清空，不传入执行器。</param>
 public sealed record CreateHostJobScheduleRequest(
     Guid JobDefinitionId,
     string TriggerKind,
@@ -366,7 +414,11 @@ public sealed record CreateHostJobScheduleRequest(
     string MisfirePolicy,
     DateTimeOffset? StartTime,
     DateTimeOffset? EndTime,
-    string? Args);
+    string? Args,
+    Guid[]? SuccessorIds = null,
+    JobSchedulePolicy? Policy = null,
+    bool StartPaused = false,
+    string? Description = null);
 
 /// <summary>
 /// 更新作业调度计划的请求契约，使用乐观并发 Version 守卫。
@@ -383,6 +435,9 @@ public sealed record CreateHostJobScheduleRequest(
 /// <param name="EndTime">调度生效结束时间。</param>
 /// <param name="Args">调度级执行参数 JSON 覆盖。</param>
 /// <param name="Version">乐观并发版本号，必须等于当前行版本。</param>
+/// <param name="SuccessorIds">省略或 null 保留当前顺序，空数组解除后继，非空数组替换全部后继。</param>
+/// <param name="Policy">调度次数、连续失败、启动和重试策略。</param>
+/// <param name="Description">计划说明，最多 500 个字符。空白表示清空，不传入执行器。</param>
 public sealed record UpdateHostJobScheduleRequest(
     string TriggerKind,
     string? CronExpression,
@@ -392,7 +447,10 @@ public sealed record UpdateHostJobScheduleRequest(
     DateTimeOffset? StartTime,
     DateTimeOffset? EndTime,
     string? Args,
-    int Version);
+    int Version,
+    Guid[]? SuccessorIds = null,
+    JobSchedulePolicy? Policy = null,
+    string? Description = null);
 
 /// <summary>
 /// 切换作业调度计划启用/暂停状态的请求契约，使用乐观并发 Version 守卫。
@@ -442,10 +500,18 @@ public sealed record HostJobScheduleCronPreviewResponse(
 /// <param name="RegisteredHandlers">响应进程本地注册的执行器稳定键，不是各 Worker 能力的汇总。</param>
 /// <param name="Backlog">当前积压快照。</param>
 /// <param name="Workers">查询返回的 Worker 心跳记录，可包含心跳已过期的实例。</param>
+/// <param name="Control">当前全局调度模式及并发版本。</param>
 public sealed record HostJobHealthResponse(
     IReadOnlyList<string> RegisteredHandlers,
     HostJobHealthBacklogSnapshot Backlog,
-    IReadOnlyList<HostJobWorkerInstanceResponse> Workers);
+    IReadOnlyList<HostJobWorkerInstanceResponse> Workers,
+    HostJobControlResponse? Control = null);
+
+/// <summary>Host 调度控制的当前模式与并发版本。</summary>
+public sealed record HostJobControlResponse(string DispatchMode, int Version);
+
+/// <summary>更新调度模式时必须提交管理员刚看到的版本。</summary>
+public sealed record ChangeHostJobControlRequest(string DispatchMode, int Version);
 
 /// <summary>
 /// 作业积压快照，反映待领取与到期重试的队列压力。
@@ -501,6 +567,14 @@ public sealed record HostJobWorkerInstanceResponse(
 /// <param name="NextAttemptAtUtc">下次重试预计时间（UTC），不再重试时为 null。</param>
 /// <param name="AttemptCount">领取次数；未领取时为零，重试或过期重领时递增，不保证处理器已实际开始。</param>
 /// <param name="CreatedAtUtc">执行记录创建时间（UTC）。</param>
+/// <param name="ChainRootId">串行链首条执行标识，独立执行为空。</param>
+/// <param name="ChainStep">当前步骤，从 1 开始。</param>
+/// <param name="ChainLength">提交时确定的总步骤数。</param>
+/// <param name="PreviousExecutionId">前驱执行标识。</param>
+/// <param name="NextExecutionId">已成功入队的后继执行标识。</param>
+/// <param name="ChainSteps">仅执行详情返回本次串行链的有序步骤，列表与写操作不展开。</param>
+/// <param name="Attempts">仅详情返回已落账的尝试明细。</param>
+/// <param name="RestartExecutionId">从此中止点创建的手动执行。</param>
 public sealed record HostJobExecutionResponse(
     Guid Id,
     Guid JobDefinitionId,
@@ -513,4 +587,45 @@ public sealed record HostJobExecutionResponse(
     DateTimeOffset? FinishedAtUtc,
     DateTimeOffset? NextAttemptAtUtc,
     int AttemptCount,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    Guid? ChainRootId = null,
+    int? ChainStep = null,
+    int? ChainLength = null,
+    Guid? PreviousExecutionId = null,
+    Guid? NextExecutionId = null,
+    HostJobChainStepResponse[]? ChainSteps = null,
+    JobAttemptResponse[]? Attempts = null,
+    Guid? RestartExecutionId = null);
+
+/// <summary>任务链的单步进度，未入队和已清理的步骤不暴露预分配的执行标识。</summary>
+/// <param name="JobDefinitionId">派发时的任务定义标识。</param>
+/// <param name="ExecutionId">可查看的执行标识，无可用记录时为空。</param>
+/// <param name="Status">已入队时使用执行状态，否则为 waiting、skipped 或 unavailable。</param>
+/// <param name="AttemptCount">实际领取次数，没有执行记录时为空。</param>
+public sealed record HostJobChainStepResponse(
+    Guid JobDefinitionId,
+    Guid? ExecutionId,
+    string Status,
+    int? AttemptCount);
+
+/// <summary>以路由中的任务为首步，按数组顺序执行 1 到 9 个不重复的后继任务。</summary>
+public sealed record TriggerHostJobChainRequest(Guid[] SuccessorIds);
+
+
+/// <summary>计划的运行限制、启动策略与首步执行策略。重试和超时留空时继承任务定义。</summary>
+/// <remarks>MaxCatchUpRuns 仅供周期计划补跑，含最近一次，未设置时最多一次。ExcludedDates 保存周期计划跳过的 UTC 日期。</remarks>
+public sealed record JobSchedulePolicy(
+    int? MaxRuns = null,
+    int? MaxConsecutiveFailures = null,
+    int? RetryCount = null,
+    int? RetryDelaySeconds = null,
+    bool RunOnStart = false,
+    int? ExecutionTimeoutSeconds = null,
+    int? MaxTotalFailures = null,
+    int? MaxCatchUpRuns = null,
+    string[]? ExcludedDates = null);
+
+/// <summary>单次领取成功落账的结果。只保留稳定错误码，不记录异常文本、请求参数或响应内容。</summary>
+public sealed record JobAttemptResponse(
+    int Number, DateTimeOffset StartedAtUtc, DateTimeOffset FinishedAtUtc,
+    string Status, string? ErrorCode, DateTimeOffset? NextAttemptAtUtc);

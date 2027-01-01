@@ -143,7 +143,7 @@ internal static class AiMcpRemoteSql
           AND a.LocalToolName = @LocalToolName
         """,
         SqlDataScope.Global);
-    internal const string ListExecutableToolsSqlServer = """
+    private const string ListExecutableToolsSqlServer = """
         SELECT
             c.Id AS ConnectionId,
             c.ConnectionKey,
@@ -161,11 +161,10 @@ internal static class AiMcpRemoteSql
         INNER JOIN dbo.fn_ai_mcp_remote_tool_approval a ON a.ConnectionId = c.Id
         WHERE c.IsEnabled = 1
           AND c.ScopeKey = @ScopeKey
-          AND (@ScopeTenantId IS NULL OR c.TenantId = @ScopeTenantId)
           AND a.ApprovalStatusKey = N'approved'
         """;
 
-    internal const string ListExecutableToolsMySql = """
+    private const string ListExecutableToolsMySql = """
         SELECT
             c.Id AS ConnectionId,
             c.ConnectionKey,
@@ -183,7 +182,15 @@ internal static class AiMcpRemoteSql
         INNER JOIN fn_ai_mcp_remote_tool_approval a ON a.ConnectionId = c.Id
         WHERE c.IsEnabled = 1
           AND c.ScopeKey = @ScopeKey
-          AND (@ScopeTenantId IS NULL OR c.TenantId = @ScopeTenantId)
           AND a.ApprovalStatusKey = 'approved'
         """;
+
+    public static readonly SqlStatement HostToolsSqlServer = new("ai.mcp.tools.host.sql_server",
+        ListExecutableToolsSqlServer + " AND c.TenantId IS NULL", SqlDataScope.HostOnly);
+    public static readonly SqlStatement HostToolsMySql = new("ai.mcp.tools.host.mysql",
+        ListExecutableToolsMySql + " AND c.TenantId IS NULL", SqlDataScope.HostOnly);
+    public static readonly SqlStatement TenantToolsSqlServer = new("ai.mcp.tools.tenant.sql_server",
+        ListExecutableToolsSqlServer + " AND c.TenantId = @TenantId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    public static readonly SqlStatement TenantToolsMySql = new("ai.mcp.tools.tenant.mysql",
+        ListExecutableToolsMySql + " AND c.TenantId = @TenantId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 }

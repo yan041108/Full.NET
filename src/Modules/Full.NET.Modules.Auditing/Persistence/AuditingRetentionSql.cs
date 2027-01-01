@@ -147,6 +147,88 @@ internal static class AuditingRetentionSql
         """,
         SqlDataScope.HostOnly);
 
+    private static readonly SqlStatement AccessCandidatesDistributed = new(
+        "auditing.retention.access_candidates.distributed",
+        """
+        SELECT Id FROM fn_auditing_access_log
+        WHERE OccurredAtUtc < @CutoffUtc
+        ORDER BY OccurredAtUtc, Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement AccessLockDistributed = new(
+        "auditing.retention.access_lock.distributed",
+        "SELECT Id FROM fn_auditing_access_log WHERE Id = @Id AND OccurredAtUtc < @CutoffUtc FOR UPDATE NOWAIT",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement AccessDeleteDistributed = new(
+        "auditing.retention.access_delete.distributed",
+        "DELETE FROM fn_auditing_access_log WHERE Id IN @Ids AND OccurredAtUtc < @CutoffUtc",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OperationCandidatesDistributed = new(
+        "auditing.retention.operation_candidates.distributed",
+        """
+        SELECT Id FROM fn_auditing_operation_log
+        WHERE OccurredAtUtc < @CutoffUtc
+        ORDER BY OccurredAtUtc, Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OperationLockDistributed = new(
+        "auditing.retention.operation_lock.distributed",
+        "SELECT Id FROM fn_auditing_operation_log WHERE Id = @Id AND OccurredAtUtc < @CutoffUtc FOR UPDATE NOWAIT",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OperationDeleteDistributed = new(
+        "auditing.retention.operation_delete.distributed",
+        "DELETE FROM fn_auditing_operation_log WHERE Id IN @Ids AND OccurredAtUtc < @CutoffUtc",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement ExceptionCandidatesDistributed = new(
+        "auditing.retention.exception_candidates.distributed",
+        """
+        SELECT Id FROM fn_auditing_exception_log
+        WHERE OccurredAtUtc < @CutoffUtc
+        ORDER BY OccurredAtUtc, Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement ExceptionLockDistributed = new(
+        "auditing.retention.exception_lock.distributed",
+        "SELECT Id FROM fn_auditing_exception_log WHERE Id = @Id AND OccurredAtUtc < @CutoffUtc FOR UPDATE NOWAIT",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement ExceptionDeleteDistributed = new(
+        "auditing.retention.exception_delete.distributed",
+        "DELETE FROM fn_auditing_exception_log WHERE Id IN @Ids AND OccurredAtUtc < @CutoffUtc",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OutboundCandidatesDistributed = new(
+        "auditing.retention.outbound_candidates.distributed",
+        """
+        SELECT Id FROM fn_auditing_outbound_call
+        WHERE OccurredAtUtc < @CutoffUtc
+        ORDER BY OccurredAtUtc, Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OutboundLockDistributed = new(
+        "auditing.retention.outbound_lock.distributed",
+        "SELECT Id FROM fn_auditing_outbound_call WHERE Id = @Id AND OccurredAtUtc < @CutoffUtc FOR UPDATE NOWAIT",
+        SqlDataScope.HostOnly);
+
+    private static readonly SqlStatement OutboundDeleteDistributed = new(
+        "auditing.retention.outbound_delete.distributed",
+        "DELETE FROM fn_auditing_outbound_call WHERE Id IN @Ids AND OccurredAtUtc < @CutoffUtc",
+        SqlDataScope.HostOnly);
+
+    internal static (SqlStatement Candidates, SqlStatement Lock, SqlStatement Delete) GetDistributed(
+        AuditingRetentionCategory category) => category switch
+    {
+        AuditingRetentionCategory.Access => (AccessCandidatesDistributed, AccessLockDistributed, AccessDeleteDistributed),
+        AuditingRetentionCategory.Operation => (OperationCandidatesDistributed, OperationLockDistributed, OperationDeleteDistributed),
+        AuditingRetentionCategory.Exception => (ExceptionCandidatesDistributed, ExceptionLockDistributed, ExceptionDeleteDistributed),
+        AuditingRetentionCategory.Outbound => (OutboundCandidatesDistributed, OutboundLockDistributed, OutboundDeleteDistributed),
+        _ => throw new ArgumentOutOfRangeException(nameof(category)),
+    };
+
     public static SqlStatement GetSqlServerDelete(
         AuditingRetentionCategory category) =>
         category switch

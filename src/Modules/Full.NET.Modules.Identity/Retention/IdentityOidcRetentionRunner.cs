@@ -1,6 +1,7 @@
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Identity.Configuration;
+using Full.NET.Modules.Identity.Oidc.Stores;
 using Full.NET.Modules.Identity.Persistence;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
@@ -25,7 +26,7 @@ internal sealed class IdentityOidcRetentionRunner(
     ICommandExecutor commandExecutor,
     IClock clock,
     IOptions<IdentityOidcOptions> oidcOptions,
-    IOptions<DatabaseOptions>? databaseOptions = null)
+    IOptions<DatabaseOptions> databaseOptions)
 {
     public async Task<IdentityOidcRetentionResult> RunOnceAsync(
         IdentityOidcRetentionOptions options,
@@ -37,22 +38,29 @@ internal sealed class IdentityOidcRetentionRunner(
             return IdentityOidcRetentionResult.Empty;
         }
 
-        var threshold = clock.UtcNow.AddDays(-options.RetentionDays);
-        var deliveriesDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? IdentityOidcLogoutSql.PruneMySql : IdentityOidcLogoutSql.PruneSqlServer,
+        var now = clock.UtcNow;
+        var threshold = now.AddDays(-options.RetentionDays);
+        var provider = databaseOptions.Value.Provider;
+        var stores = new IdentityOidcStoreSqlResolver(databaseOptions);
+        var deliveries = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcLogoutSql.PruneSqlServer, IdentityOidcLogoutSql.PruneMySql,
+            distributedReference: IdentityOidcLogoutSql.PruneMySql);
+        var sessions = SqlStatementSelector.SelectReference(provider,
+            IdentityBrowserSessionSql.PruneSqlServer, IdentityBrowserSessionSql.PruneMySql,
+            distributedReference: IdentityBrowserSessionSql.PruneMySql);
+        var deliveriesDeleted = await commandExecutor.ExecuteAsync(deliveries,
             IdentitySqlParameters.Create(("Threshold", threshold)), cancellationToken).ConfigureAwait(false);
-        var browserSessionsDeleted = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? IdentityBrowserSessionSql.PruneMySql : IdentityBrowserSessionSql.PruneSqlServer,
-            IdentitySqlParameters.Create(("Now", clock.UtcNow)), cancellationToken).ConfigureAwait(false);
+        var browserSessionsDeleted = await commandExecutor.ExecuteAsync(sessions,
+            IdentitySqlParameters.Create(("Now", now)), cancellationToken).ConfigureAwait(false);
         var tokensDeleted = await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? IdentityOidcSql.PruneTokensMySql : IdentityOidcSql.PruneTokens,
+                stores.PruneTokens(),
                 IdentitySqlParameters.Create(
                     ("Threshold", threshold),
                     ("ValidStatus", OpenIddictConstants.Statuses.Valid)),
                 cancellationToken)
             .ConfigureAwait(false);
         var authorizationsDeleted = await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? IdentityOidcSql.PruneAuthorizationsMySql : IdentityOidcSql.PruneAuthorizations,
+                stores.PruneAuthorizations(),
                 IdentitySqlParameters.Create(
                     ("Threshold", threshold),
                     ("ValidStatus", OpenIddictConstants.Statuses.Valid)),

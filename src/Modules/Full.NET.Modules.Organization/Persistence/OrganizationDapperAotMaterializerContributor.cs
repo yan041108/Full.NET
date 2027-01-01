@@ -39,6 +39,7 @@ internal sealed class OrganizationDapperAotMaterializerContributor : IDapperAotM
         registrar.Register<OrganizationUserUnitRecord>(ReadOrganizationUserUnitRecord);
         registrar.Register<OrganizationUserUnitListRow>(ReadOrganizationUserUnitListRow);
         registrar.Register<OrganizationUserPositionRecord>(ReadOrganizationUserPositionRecord);
+        registrar.Register<OrganizationPositionTagRow>(reader => new(reader.GetGuid(0), reader.GetString(1)));
         registrar.Register<OrganizationUserPositionListRow>(ReadOrganizationUserPositionListRow);
         registrar.Register<OrganizationUserUnitResponse>(reader => new(
             reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3),
@@ -51,7 +52,7 @@ internal sealed class OrganizationDapperAotMaterializerContributor : IDapperAotM
             reader.GetGuid(4), reader.GetString(5), reader.GetString(6),
             AotDataReaderExtensions.ReadBoolean(reader, 7), AotDataReaderExtensions.ReadBoolean(reader, 8),
             AotDataReaderExtensions.ReadDateTimeOffset(reader, 9), AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 10),
-            reader.GetInt32(11)));
+            reader.GetInt32(11), reader.IsDBNull(12) ? null : reader.GetString(12)));
         registrar.Register<OrganizationPositionRecord>(ReadOrganizationPositionRecord);
         registrar.Register<OrganizationPositionListRow>(ReadOrganizationPositionListRow);
         registrar.Register<OrganizationPositionLevelRecord>(ReadOrganizationPositionLevelRecord);
@@ -183,6 +184,7 @@ internal sealed class OrganizationDapperAotMaterializerContributor : IDapperAotM
             CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 7),
             UpdatedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 8),
             Version = reader.GetInt32(9),
+            ProfessionalTitle = reader.IsDBNull(10) ? null : reader.GetString(10),
         };
 
     private static OrganizationPositionRecord ReadOrganizationPositionRecord(DbDataReader reader) =>
@@ -296,6 +298,7 @@ internal sealed class OrganizationDapperAotMaterializerContributor : IDapperAotM
         parameters.Add("Id", row.Id);
         parameters.Add("UserId", row.UserId);
         parameters.Add("PositionId", row.PositionId);
+        parameters.Add("ProfessionalTitle", row.ProfessionalTitle);
         parameters.Add("IsPrimary", row.IsPrimary);
         parameters.Add("IsActive", row.IsActive);
         parameters.Add("CreatedAtUtc", row.CreatedAtUtc);

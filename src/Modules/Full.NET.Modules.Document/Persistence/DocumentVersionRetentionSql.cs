@@ -35,10 +35,7 @@ internal static class DocumentVersionRetentionSql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement ListItemsWithExcessHistorySqlServer = new(
-        "document.host_version.list_items_with_excess_history.sql_server",
-        """
-        SELECT TOP (@BatchSize)
+    private const string ExcessHistoryQuery = """
             i.Id AS DocumentItemId,
             i.CurrentVersionId,
             COUNT(v.Id) AS HistoryCount
@@ -51,6 +48,13 @@ internal static class DocumentVersionRetentionSql
         GROUP BY i.Id, i.CurrentVersionId
         HAVING COUNT(v.Id) > @MaximumRetainedHistoryVersions
         ORDER BY MIN(v.VersionNumber), i.Id
+        """;
+
+    public static readonly SqlStatement ListItemsWithExcessHistorySqlServer = new(
+        "document.host_version.list_items_with_excess_history.sql_server",
+        $$"""
+        SELECT TOP (@BatchSize)
+        {{ExcessHistoryQuery}}
         """,
         SqlDataScope.HostOnly);
 
@@ -77,6 +81,16 @@ internal static class DocumentVersionRetentionSql
             HAVING COUNT(v.Id) > @MaximumRetainedHistoryVersions
         ) AS grouped
         ORDER BY grouped.OldestHistoryVersionNumber, grouped.DocumentItemId
+        LIMIT @BatchSize
+        """,
+        SqlDataScope.HostOnly);
+
+    // 直接从文档表投影 Binary16，避免派生行丢失 UUID 列类型。
+    internal static readonly SqlStatement ListItemsWithExcessHistoryDistributed = new(
+        "document.host_version.list_items_with_excess_history.distributed",
+        $$"""
+        SELECT
+        {{ExcessHistoryQuery}}
         LIMIT @BatchSize
         """,
         SqlDataScope.HostOnly);

@@ -284,41 +284,44 @@ internal sealed partial class WorkflowHumanActivityActivationWriter(
     /// <summary>只激活已固定的下一个席位；CAS 失败由调用方失败结果回滚整个办理事务。</summary>
     public async Task<Result<Guid>> ActivateSequentialAsync(WorkflowPendingApprovalSlotRecord slot, WorkflowTodoRuntimeRecord previous,
         WorkflowInstanceRecord instance, string tenantScopeKey, WorkflowTodoTimeoutPolicy? timeoutPolicy,
-        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now, CancellationToken token)
+        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now,
+        IReadOnlyList<WorkflowActivityListenerPolicy> listeners, CancellationToken token)
     {
         if (previous.InstanceId != instance.Id || previous.ApprovalModeKey != "sequential" || slot.AssigneeUserId == Guid.Empty || slot.SequenceNo is < 2 or > 20)
             return SequentialConflict();
         return await ActivatePendingAsync(new(slot.Id, slot.AssigneeUserId, slot.SequenceNo, slot.Revision), previous, instance, tenantScopeKey, timeoutPolicy, values, now,
-            WorkflowSequentialApprovalSql.BindTodo, null, token).ConfigureAwait(false);
+            WorkflowSequentialApprovalSql.BindTodo, null, listeners, token).ConfigureAwait(false);
     }
 
     /// <summary>调用方已持有实例锁并确认组内没有其他活动待办，只激活该组固定的下一席。</summary>
     public async Task<Result<Guid>> ActivateGroupedSequentialAsync(WorkflowPendingGroupApprovalSlotRecord slot, WorkflowTodoRuntimeRecord previous,
         WorkflowInstanceRecord instance, string tenantScopeKey, WorkflowTodoTimeoutPolicy? timeoutPolicy,
-        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now, CancellationToken token)
+        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now,
+        IReadOnlyList<WorkflowActivityListenerPolicy> listeners, CancellationToken token)
     {
         if (previous.InstanceId != instance.Id || previous.ApprovalModeKey != "group" || slot.GroupId == Guid.Empty ||
             slot.AssigneeUserId == Guid.Empty || slot.SequenceNo is < 2 or > 20) return SequentialConflict();
         return await ActivatePendingAsync(new(slot.Id, slot.AssigneeUserId, slot.SequenceNo, slot.Revision), previous,
-            instance, tenantScopeKey, timeoutPolicy, values, now, WorkflowGroupApprovalSql.BindTodo, slot.GroupId, token).ConfigureAwait(false);
+            instance, tenantScopeKey, timeoutPolicy, values, now, WorkflowGroupApprovalSql.BindTodo, slot.GroupId, listeners, token).ConfigureAwait(false);
     }
 
     /// <summary>顺序办理创建新的个人输入身份，已完成成员不会再次占位。</summary>
     public Task<Result<Guid>> ActivateTaskSequentialAsync(WorkflowPendingTaskMemberRecord member, WorkflowTodoRuntimeRecord previous,
         WorkflowInstanceRecord instance, string tenantScopeKey, WorkflowTodoTimeoutPolicy? timeout,
-        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now, CancellationToken token)
+        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now,
+        IReadOnlyList<WorkflowActivityListenerPolicy> listeners, CancellationToken token)
     {
         if (previous.InstanceId != instance.Id || previous.NodeTypeKey != WorkflowHumanActivityKinds.Task ||
             member.AssigneeUserId == Guid.Empty || member.SequenceNo is < 2 or > 20) return Task.FromResult(SequentialConflict());
         return ActivatePendingAsync(new(member.Id, member.AssigneeUserId, member.SequenceNo, member.Revision), previous,
-            instance, tenantScopeKey, timeout, values, now, WorkflowTaskSql.BindTodo, null, token);
+            instance, tenantScopeKey, timeout, values, now, WorkflowTaskSql.BindTodo, null, listeners, token);
     }
 
     /// <summary>普通依次和组内依次共用新待办、不可变输入及可靠提醒写入，不重建历史席位。</summary>
     private async Task<Result<Guid>> ActivatePendingAsync(WorkflowPendingHumanAssignment slot, WorkflowTodoRuntimeRecord previous,
         WorkflowInstanceRecord instance, string tenantScopeKey, WorkflowTodoTimeoutPolicy? timeoutPolicy,
         IReadOnlyDictionary<string, System.Text.Json.JsonElement> values, DateTimeOffset now, SqlStatement binding,
-        Guid? groupId, CancellationToken token)
+        Guid? groupId, IReadOnlyList<WorkflowActivityListenerPolicy> listeners, CancellationToken token)
     {
         var todoId = idGenerator.NewId();
         if (await InsertTodoAsync(todoId, instance.Id, previous.StepId, slot.AssigneeUserId, now,
@@ -332,6 +335,8 @@ internal sealed partial class WorkflowHumanActivityActivationWriter(
         await CaptureInputsAsync(new(previous.StepId, todoId, [todoId]), instance.Id, tenantScopeKey, values, token).ConfigureAwait(false);
         await notificationPublisher.PublishTodoAssignedAsync(instance.Id, todoId, slot.AssigneeUserId,
             instance.BusinessType, instance.BusinessId, now, token).ConfigureAwait(false);
+        await notificationPublisher.PublishAssignmentListenersAsync(instance, previous.StepId, previous.NodeKey,
+            todoId, listeners, now, token).ConfigureAwait(false);
         return Result<Guid>.Success(todoId);
     }
 

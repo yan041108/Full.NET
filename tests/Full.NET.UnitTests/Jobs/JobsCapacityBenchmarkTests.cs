@@ -238,7 +238,7 @@ public sealed class JobsCapacityBenchmarkTests
         var probe = new JobsCapacityProbe();
         var scopeId = Guid.CreateVersion7();
         var handler = new JobsCapacityHandler(
-            "jobs.benchmark.capacity.failure.0",
+            "jobs.capacity.failure.0",
             TimeSpan.Zero,
             fails: true,
             scopeId,
@@ -391,12 +391,13 @@ public sealed class JobsCapacityBenchmarkTests
         var handlers = scope.ServiceProvider
             .GetServices<IJobHandlerExecutor>()
             .Where(handler => handler.HandlerKind.StartsWith(
-                "jobs.benchmark.capacity.",
+                "jobs.capacity.",
                 StringComparison.Ordinal))
             .OrderBy(handler => handler.HandlerKind, StringComparer.Ordinal)
             .ToArray();
 
         Assert.HasCount(options.HandlerKeyCount, handlers);
+        Assert.IsTrue(handlers.All(handler => handler.HandlerKind.Length <= 32));
         var context = new JobExecutionContext(
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),

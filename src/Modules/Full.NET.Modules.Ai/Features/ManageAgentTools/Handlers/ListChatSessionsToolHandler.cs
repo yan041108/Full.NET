@@ -7,7 +7,7 @@ using Full.NET.Modules.Ai.Serialization;
 namespace Full.NET.Modules.Ai.Features.ManageAgentTools.Handlers;
 
 /// <summary>所有者来自逐次授权主体，输入参数没有用户或租户字段。</summary>
-internal sealed class ListChatSessionsToolHandler(AiChatSessionQueryService queries, ICurrentTenant tenant) : IAgentToolHandler
+internal sealed class ListChatSessionsToolHandler(AiChatSessionListQueryService queries, ICurrentTenant tenant) : IAgentToolHandler
 {
     public bool ValidateArguments(JsonElement arguments) => ToolArguments.Parse(arguments) is not null;
     public async ValueTask<JsonElement> ExecuteAsync(ToolInvocation invocation, ToolActor actor, CancellationToken cancellationToken)

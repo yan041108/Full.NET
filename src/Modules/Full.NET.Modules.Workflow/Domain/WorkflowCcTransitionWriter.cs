@@ -1,17 +1,23 @@
 using Full.NET.Abstractions.Ids;
+using Full.NET.Messaging.Abstractions;
+using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Workflow.Persistence;
 
 namespace Full.NET.Modules.Workflow.Domain;
 
+/// <summary>发起人和业务标识取自正在推进的实例，监听器取自其固定版本。</summary>
+internal sealed record WorkflowCcExecutionContext(WorkflowInstanceRecord Instance, IReadOnlyList<WorkflowActivityListenerPolicy> Listeners, WorkflowCcView? View = null);
+
 /// <summary>在调用方的 Workflow 本地事务内落库同步抄送步骤和实例级收件人。</summary>
 /// <param name="queryExecutor">受控查询执行器。</param>
 /// <param name="commandExecutor">显式 SQL 命令执行器。</param>
 /// <param name="idGenerator">UUID v7 标识生成器。</param>
+/// <param name="outbox">同一事务内按首次抄送的用户写入可靠通知。</param>
 internal sealed class WorkflowCcTransitionWriter(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
-    IIdGenerator idGenerator)
+    IIdGenerator idGenerator, IOutboxWriter outbox)
 {
     /// <summary>按计划顺序写入抄送步骤，并跳过当前实例已经知会的用户。</summary>
     /// <param name="instanceId">工作流实例标识。</param>
@@ -101,6 +107,14 @@ internal sealed class WorkflowCcTransitionWriter(
         CancellationToken cancellationToken, WorkflowActivationTrace? trace=null)
     {
         var stepId = idGenerator.NewId();
+        var json = node.ResolutionJson;
+        var hash = node.ResolutionHash;
+        if (node.CcContext is { View: { } view } delivery && node.RecipientUserIds.Any(id => !knownRecipients.Contains(id)))
+        {
+            // 只在首次知会时绑定可见字段。后续重复知会不能放宽首次抄送的范围。
+            var snapshot = new WorkflowCcDelivery(instanceId, stepId, delivery.Instance.DefinitionVersionId, node.NodeKey, view);
+            (json, hash) = snapshot.Bind(json, hash);
+        }
         if (await commandExecutor.ExecuteAsync(
             WorkflowSql.InsertCompletedCcStep,
             WorkflowSqlParameters.Create(
@@ -112,10 +126,18 @@ internal sealed class WorkflowCcTransitionWriter(
                 ("ExecutionSequence", executionSequence),
                 ("StartedAtUtc", occurredAtUtc),
                 ("CompletedAtUtc", occurredAtUtc),
-                ("AssigneeSnapshotJson", node.ResolutionJson), ("AssigneeSnapshotHash", node.ResolutionHash),("ParallelJoinId",trace?.ParallelJoinId),("ParallelBranchKey",trace?.BranchKey)),
+                ("AssigneeSnapshotJson", json), ("AssigneeSnapshotHash", hash),("ParallelJoinId",trace?.ParallelJoinId),("ParallelBranchKey",trace?.BranchKey)),
             cancellationToken).ConfigureAwait(false) != 1)
             throw new InvalidOperationException("workflow.cc.instance_scope_missing");
         await WorkflowActivationBindingWriter.BindAsync(commandExecutor,instanceId,tenantScopeKey,executionEpochId,stepId,occurredAtUtc,cancellationToken,trace,idGenerator).ConfigureAwait(false);
+
+        if (node.CcContext is { } creation)
+        {
+            if (creation.Instance.Id != instanceId || creation.Instance.TenantScopeKey != tenantScopeKey)
+                throw new InvalidOperationException("workflow.cc.instance_scope_missing");
+            await WorkflowHumanActivityCompletionCoordinator.PublishListenersAsync(outbox, creation.Instance, stepId,
+                node.NodeKey, creation.Listeners, "created", occurredAtUtc, cancellationToken).ConfigureAwait(false);
+        }
 
         var insertedCount = 0;
         foreach (var recipientUserId in node.RecipientUserIds)
@@ -126,16 +148,33 @@ internal sealed class WorkflowCcTransitionWriter(
                 continue;
             }
 
-            await commandExecutor.ExecuteAsync(
+            var ccId = idGenerator.NewId();
+            if (await commandExecutor.ExecuteAsync(
                 WorkflowSql.InsertCc,
                 WorkflowSqlParameters.Create(
-                    ("Id", idGenerator.NewId()),
+                    ("Id", ccId),
                     ("InstanceId", instanceId),
                     ("StepId", stepId),
                     ("RecipientUserId", recipientUserId),
                     ("CreatedAtUtc", occurredAtUtc)),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false) != 1)
+                throw new InvalidOperationException("workflow.cc.insert_failed");
+            // 每条抄送事实独立去重。跨租户协作不把业务标题或表单内容带进消息中心。
+            await outbox.AddAsync(WorkflowNotificationIntegrationEventTypes.ActivityListenerRequested, 1,
+                new WorkflowActivityListenerRequestedIntegrationEvent(instanceId, stepId, node.NodeKey, ccId.ToString("N"),
+                    "assigned", "notify.cc", 1, recipientUserId, "workflow", instanceId.ToString("D"), occurredAtUtc),
+                IntegrationEventMetadata.Create(instanceId.ToString("D"), "fullnet.workflow"), cancellationToken).ConfigureAwait(false);
+            if (node.CcContext is { } assignment)
+                await WorkflowHumanActivityCompletionCoordinator.PublishListenersAsync(outbox, assignment.Instance, stepId,
+                    node.NodeKey, assignment.Listeners, "assigned", occurredAtUtc, cancellationToken, ccId).ConfigureAwait(false);
             insertedCount++;
+        }
+
+        // 收件人按实例去重，完成监听器按实际执行的抄送步骤触发一次。
+        if (node.CcContext is { } context)
+        {
+            await WorkflowHumanActivityCompletionCoordinator.PublishListenersAsync(outbox, context.Instance, stepId,
+                node.NodeKey, context.Listeners, "completed", occurredAtUtc, cancellationToken).ConfigureAwait(false);
         }
 
         await commandExecutor.ExecuteAsync(

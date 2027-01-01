@@ -213,22 +213,32 @@
 | Vue 入口 | 操作 | 权限码 | 迁移 |
 | --- | --- | --- | --- |
 | `HostJobsView.vue` | 页面 | `jobs.definitions.read` | 无 |
-| `HostJobsView.vue` | 创建 | `jobs.definitions.create` | 074 |
+| `HostJobsView.vue` | 创建、复制任务 | `jobs.definitions.create` | 074 |
 | `HostJobsView.vue` | 编辑 | `jobs.definitions.update` | 074 |
-| `HostJobsView.vue` | 禁用 | `jobs.definitions.disable` | 074 |
-| `HostJobsView.vue` | 手动触发 | `jobs.definitions.trigger` | 074 |
+| `HostJobsView.vue` | 禁用、批量禁用 | `jobs.definitions.disable` | 074 |
+| `HostJobsView.vue` | 启用、批量启用 | `jobs.definitions.enable` | 新增，单独授权 |
+| `HostJobsView.vue` | 删除已禁用的任务 | `jobs.definitions.delete` | 单独授权 |
+| `HostJobsView.vue` | 手动触发、串行任务链 | `jobs.definitions.trigger` | 074 |
 
 ## W4：Jobs Schedules（075）
 
 | Vue 入口 | 操作 | 权限码 | 迁移 |
 | --- | --- | --- | --- |
 | `HostJobSchedulesView.vue` | 页面 | `jobs.schedules.read` | 无 |
-| `HostJobSchedulesView.vue` | 创建 | `jobs.schedules.create` | 075 |
+| `HostJobSchedulesView.vue` | 创建、复制计划 | `jobs.schedules.create` | 075 |
+| `HostJobSchedulesView.vue` | 按计划立即执行 | `jobs.definitions.trigger` | 同时要求 `jobs.schedules.read` |
+| `HostJobSchedulesView.vue` | 删除 | `jobs.schedules.delete` | 单独授权 |
 | `HostJobSchedulesView.vue` | 编辑 | `jobs.schedules.update` | 075 |
-| `HostJobSchedulesView.vue` | 暂停 | `jobs.schedules.pause` | 075 |
-| `HostJobSchedulesView.vue` | 恢复 | `jobs.schedules.resume` | 075 |
+| `HostJobSchedulesView.vue` | 暂停、批量暂停 | `jobs.schedules.pause` | 075 |
+| `HostJobSchedulesView.vue` | 恢复、批量恢复 | `jobs.schedules.resume` | 075 |
+| `HostJobSchedulesView.vue` | 重置周期计划计数 | `jobs.schedules.reset` | 新增，单独授权 |
 | `HostJobExecutionsView.vue` | 页面 | `jobs.executions.read` | 无 |
+| `HostJobExecutionsView.vue` | 取消、批量取消 | `jobs.executions.cancel` | 单独授权 |
+| `HostJobExecutionsView.vue` | 清理终态记录 | `jobs.executions.clear` | 单独授权 |
+| `HostJobExecutionsView.vue` | 重跑 | `jobs.definitions.trigger` | 同时要求 `jobs.executions.read` |
 | `HostJobHealthView.vue` | 页面 | `jobs.health.read` | 097 |
+| `HostJobHealthView.vue` | 全局暂停、紧急停调和恢复 | `jobs.health.control`，另需 `jobs.health.read` | 396 |
+| `HostJobsView.vue` | 批量启用或禁用所选定义 | 逐项使用 `jobs.definitions.enable` 或 `jobs.definitions.disable` | 复用单项权限 |
 
 ## W4：CodeGeneration Templates（076）
 

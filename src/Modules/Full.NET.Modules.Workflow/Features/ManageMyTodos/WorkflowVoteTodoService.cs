@@ -32,14 +32,16 @@ internal sealed class WorkflowVoteTodoService(IQueryExecutor query, ICommandExec
         var originalActor = await actorAuthorization.AuthorizeAsync(actor, required, token).ConfigureAwait(false);
         if (originalActor is null) return Fail(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         var scope = WorkflowManagementScope.Resolve(tenant);
-        var context = await contexts.ReadAsync(todoId, actor, scope, token).ConfigureAwait(false);
+        var context = await WorkflowTodoPreflightRead.ExecuteAsync(
+            () => contexts.ReadAsync(todoId, actor, scope, token), token).ConfigureAwait(false);
         if (!context.IsSuccess) return Result<WorkflowInstanceResponse>.Failure(context.Error!);
         var initial = context.Value!;
         if (!WorkflowVoteSubmissionRules.TryCompile(initial.BallotSchema, request.Values, request.ChoiceKey, initial.Policy.AllowAbstain, out var submission))
             return Fail(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         var hash = WorkflowVoteSubmissionRules.HashRequest(todoId, actor, request.ExpectedRevision, request.ExpectedBallotRevision,
             submission!, request.Comment, request.SignatureFileId);
-        var receipt = await ReceiptAsync(initial.Instance.Id, request.IdempotencyKey, token).ConfigureAwait(false);
+        var receipt = await WorkflowTodoPreflightRead.ExecuteAsync(
+            () => ReceiptAsync(initial.Instance.Id, request.IdempotencyKey, token), token).ConfigureAwait(false);
         if (receipt is not null) return Replay(initial, actor, hash, receipt);
         var active = ValidateActive(initial, request, clock.UtcNow);
         if (!active.IsSuccess) return Result<WorkflowInstanceResponse>.Failure(active.Error!);

@@ -291,7 +291,7 @@ public sealed class WorkflowMultiApprovalServiceTests
         ids.NewId().Returns(_ => Guid.CreateVersion7());
         var outbox = Substitute.For<IOutboxWriter>();
         var notificationPublisher = new WorkflowNotificationOutboxPublisher(outbox);
-        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids);
+        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids, outbox);
         var service = new WorkflowTodoManagementService(
             query, command, new TrackingTransaction(), tenant, clock, ids,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),

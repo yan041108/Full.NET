@@ -1,7 +1,13 @@
 namespace Full.NET.Modules.Identity.Persistence;
 
-/// <summary>映射 <c>fn_identity_oauth_provider</c> 行。</summary>
-internal sealed class OAuthProviderRecord
+/// <summary>仅在写入和使用凭据时读取包含密文的完整记录。</summary>
+internal sealed class OAuthProviderRecord : OAuthProviderRow
+{
+    public string ClientSecretProtected { get; set; } = string.Empty;
+}
+
+/// <summary>管理列表与详情共用的无凭据投影。</summary>
+internal class OAuthProviderRow
 {
     public Guid Id { get; set; }
 
@@ -12,8 +18,6 @@ internal sealed class OAuthProviderRecord
     public string Authority { get; set; } = string.Empty;
 
     public string ClientId { get; set; } = string.Empty;
-
-    public string ClientSecretProtected { get; set; } = string.Empty;
 
     public string Scopes { get; set; } = string.Empty;
 

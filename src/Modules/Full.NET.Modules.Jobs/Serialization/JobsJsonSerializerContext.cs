@@ -8,6 +8,9 @@ namespace Full.NET.Modules.Jobs.Serialization;
 
 /// <summary>为作业管理 HTTP 契约和持久化任务参数生成 JSON 元数据，使 Native AOT 不依赖反射。</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(JobSchedulePolicy))]
+[JsonSerializable(typeof(JobAttemptResponse[]))]
+[JsonSerializable(typeof(Execution.JobRunOptions))]
 [JsonSerializable(typeof(HttpJobArgs))]
 [JsonSerializable(typeof(HttpJobSecretHeaderRef))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
@@ -17,6 +20,7 @@ namespace Full.NET.Modules.Jobs.Serialization;
 [JsonSerializable(typeof(CreateHostJobDefinitionRequest))]
 [JsonSerializable(typeof(UpdateHostJobDefinitionRequest))]
 [JsonSerializable(typeof(DisableHostJobDefinitionRequest))]
+[JsonSerializable(typeof(EnableHostJobDefinitionRequest))]
 [JsonSerializable(typeof(DeleteHostJobDefinitionRequest))]
 [JsonSerializable(typeof(HostJobGroupResponse))]
 [JsonSerializable(typeof(IReadOnlyList<HostJobGroupResponse>))]
@@ -36,7 +40,12 @@ namespace Full.NET.Modules.Jobs.Serialization;
 [JsonSerializable(typeof(IReadOnlyList<DateTimeOffset>))]
 [JsonSerializable(typeof(HostJobScheduleCronPreviewResponse))]
 [JsonSerializable(typeof(HostJobExecutionResponse))]
+[JsonSerializable(typeof(TriggerHostJobChainRequest))]
+[JsonSerializable(typeof(Execution.JobChain))]
+[JsonSerializable(typeof(Guid[]))]
 [JsonSerializable(typeof(PagedResult<HostJobExecutionResponse>))]
 [JsonSerializable(typeof(HostJobHealthResponse))]
+[JsonSerializable(typeof(ChangeHostJobControlRequest))]
+[JsonSerializable(typeof(HostJobControlResponse))]
 [JsonSerializable(typeof(IReadOnlyList<HostJobWorkerInstanceResponse>))]
 internal partial class JobsJsonSerializerContext : JsonSerializerContext;

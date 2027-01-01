@@ -88,4 +88,16 @@
   <data name="notifications.quota_policy.validation_failed" xml:space="preserve"><value>The quota dimension, value, window, or limit declaration is invalid.</value></data>
   <data name="notifications.quota_policy.missing" xml:space="preserve"><value>No bounded quota is declared for this dimension; sending fails closed.</value></data>
   <data name="notifications.quota.exceeded" xml:space="preserve"><value>The send quota window is full; the delivery was deferred.</value></data>
+  <data name="notifications.dingtalk_approval_sync.registration_conflict" xml:space="preserve">
+    <value>This workflow instance already has a DingTalk approval mirror with different registration details.</value>
+  </data>
+  <data name="notifications.dingtalk_approval_sync.reconciliation_invalid" xml:space="preserve">
+    <value>Enter a valid approval instance ID and evidence reference.</value>
+  </data>
+  <data name="notifications.dingtalk_approval_sync.reconciliation_conflict" xml:space="preserve">
+    <value>The sync record or DingTalk details do not confirm this instance belongs to the record.</value>
+  </data>
+  <data name="notifications.dingtalk_approval_sync.lookup_unavailable" xml:space="preserve">
+    <value>The DingTalk approval instance cannot be verified right now.</value>
+  </data>
 </root>

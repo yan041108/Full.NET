@@ -68,17 +68,7 @@ spec:
 {{- include "fullnet.loggingLocalFileEnv" . | nindent 12 }}
             - name: FullNet__Reporting__Export__AdmissionEnabled
               value: {{ .Values.api.reportingExportAdmissionEnabled | quote }}
-            # 显式配置提供程序，优先于运行时共享 ConfigMap 和 Secret。
-            - name: Database__Provider
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ printf "%s-config" (include "fullnet.fullname" .) | quote }}
-                  key: Database__Provider
-            - name: Database__ConnectionString
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.database.connectionSecretName }}
-                  key: {{ .Values.database.connectionSecretKey }}
+{{- include "fullnet.databaseEnv" (dict "root" . "role" "api") | nindent 12 }}
             - name: Cache__RedisConnectionString
               valueFrom:
                 secretKeyRef:

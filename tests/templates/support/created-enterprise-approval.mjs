@@ -10,6 +10,7 @@ import { createApp } from '../../../scripts/templates/create-app.mjs';
 import { testRunEnvironment } from '../../../scripts/testing/test-run-context.mjs';
 import { startDatabaseContainer, startRedisContainer, buildSharedEnv, runDotnet } from './created-app-real-stack.mjs';
 import { verifyEnterpriseApprovalBrowser } from './application-enterprise-approval-browser.mjs';
+import { attachEnterpriseRequestSample } from './application-enterprise-request.mjs';
 import { stopLoggedProcess } from '../../e2e/admin-real-stack/scripts/stop-logged-process.mjs';
 import { waitForApi } from '../../e2e/admin-real-stack/scripts/wait-for-api.mjs';
 import { assertNoWorkerTimeoutScanFailures, crashLoggedWorker } from './worker-crash-lifecycle.mjs';
@@ -45,8 +46,7 @@ export async function verifyCreatedEnterpriseApproval(provider, { signal } = {})
       database: provider, preset: 'enterprise', httpPort: await freePort() });
     const manifest = JSON.parse(readFileSync(join(appRoot, 'framework-manifest.json'), 'utf8'));
     assert.equal(manifest.projectedPreset, 'enterprise'); report.sourceCommit = manifest.sourceCommit;
-    const recovery = manifest.migrationInventory.scripts.find(item => item.name.startsWith('249_'));
-    assert.ok(recovery); assert.deepEqual(Object.keys(recovery.providers).sort(), ['MySql', 'SqlServer']);
+    attachEnterpriseRequestSample(appRoot, 'EnterpriseApproval');
     report.applicationRoot = appRoot;
     const db = await startDatabaseContainer(provider); database = db.container;
     const cache = await startRedisContainer(); redis = cache.container;

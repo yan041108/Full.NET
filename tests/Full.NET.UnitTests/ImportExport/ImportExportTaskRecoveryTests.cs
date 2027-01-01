@@ -274,7 +274,8 @@ public sealed class ImportExportTaskRecoveryTests
             clock,
             ids,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
-            new OptionsMonitorStub<ImportExportOptions>(options.Value), new PendingTenantScanState(), new LeaseTestScopeFactory(resolver, store));
+            new OptionsMonitorStub<ImportExportOptions>(options.Value), new PendingTenantScanState(), new LeaseTestScopeFactory(resolver, store),
+            new DatabaseAdmissionPriorityScope());
         return new Fixture(store, runner, handler, files, clock, tenantId, () => invocations);
     }
 

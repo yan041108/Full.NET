@@ -35,7 +35,7 @@ test('API：大屏草稿保存、发布快照与只读预览（清单 78）', as
 
   const { response: listResponse } = await listGoViewProjectsViaApi(request, clientKind);
   expect(listResponse.ok()).toBeTruthy();
-  expect(Array.isArray(await listResponse.json())).toBeTruthy();
+  expect((await listResponse.json()).items).toEqual(expect.any(Array));
 
   const suffix = randomUUID().slice(0, 8);
   const projectKey = `e2e_goview_${suffix}`;
@@ -99,7 +99,7 @@ test('API：大屏草稿保存、发布快照与只读预览（清单 78）', as
     created.id
   );
   expect(versionsResponse.ok()).toBeTruthy();
-  const versions = await versionsResponse.json();
+  const { items: versions } = await versionsResponse.json();
   expect(versions.length).toBeGreaterThanOrEqual(1);
 
   const { response: previewResponse } = await previewGoViewProjectViaApi(

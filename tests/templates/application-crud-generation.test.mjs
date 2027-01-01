@@ -61,7 +61,7 @@ test('generated application CRUD acceptance runs its own CLI and protects regene
     const result = verifyApplicationCrudGeneration(root, {
       reportDirectory: join(root, 'evidence'), run: runner(root, null, calls),
     });
-    assert.deepEqual(result, { artifacts: 14, conflictRejected: true });
+    assert.deepEqual(result, { artifacts: 16, conflictRejected: true });
     assert.equal(calls.length, 5);
     assert.deepEqual(calls.map(({ command, args }) => [command, args[0]]),
       [['dotnet', 'build'], ...Array.from({ length: 4 }, () => ['dotnet', 'exec'])]);

@@ -27,6 +27,10 @@ internal static class IdentityBrowserSessionSql
         UPDATE fn_identity_browser_session SET RefreshLeaseId = NULL, RefreshLeaseUntilUtc = NULL
         WHERE Id = @Id AND RefreshLeaseId = @LeaseId
         """, SqlDataScope.HostOnly);
+    public static readonly SqlStatement DiscardLeased = new("identity.discard_leased_browser_session", """
+        DELETE FROM fn_identity_browser_session
+        WHERE Id = @Id AND Version = @Version AND RefreshLeaseId = @LeaseId
+        """, SqlDataScope.HostOnly);
     public static readonly SqlStatement Delete = new("identity.delete_browser_session",
         "DELETE FROM fn_identity_browser_session WHERE Id = @Id", SqlDataScope.HostOnly);
     public static readonly SqlStatement PruneSqlServer = new("identity.prune_browser_session", """

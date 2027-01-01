@@ -19,8 +19,8 @@ internal sealed class LdapConnectionQueryService(
         Guid connectionId,
         CancellationToken cancellationToken = default)
     {
-        var row = await queryExecutor.QuerySingleOrDefaultAsync<LdapConnectionRecord>(
-                LdapConnectionSql.FindById,
+        var row = await queryExecutor.QuerySingleOrDefaultAsync<LdapConnectionRow>(
+                LdapConnectionSql.FindSummaryById,
                 IdentitySqlParameters.Create(("ConnectionId", connectionId)),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -50,30 +50,26 @@ internal sealed class LdapConnectionQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("TenantId", tenantId),
             ("NameContains", NormalizeFilter(nameContains)),
             ("IsEnabled", isEnabled),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                LdapConnectionSql.CountSqlServer,
-                LdapConnectionSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                LdapConnectionSql.CountMySql,
-                LdapConnectionSql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            LdapConnectionSql.CountSqlServer, LdapConnectionSql.CountMySql,
+            distributedReference: LdapConnectionSql.CountMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            LdapConnectionSql.ListSqlServer, LdapConnectionSql.ListMySql,
+            distributedReference: LdapConnectionSql.ListMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,
                 cancellationToken)
             .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<LdapConnectionRecord>(
+        var rows = await queryExecutor.QueryAsync<LdapConnectionRow>(
                 listStatement,
                 filter,
                 cancellationToken)
@@ -83,7 +79,7 @@ internal sealed class LdapConnectionQueryService(
             new PagedResult<LdapConnectionResponse>(items, page, pageSize, total));
     }
 
-    internal static LdapConnectionResponse MapPublic(LdapConnectionRecord row) =>
+    internal static LdapConnectionResponse MapPublic(LdapConnectionRow row) =>
         new(
             row.Id,
             row.TenantId,

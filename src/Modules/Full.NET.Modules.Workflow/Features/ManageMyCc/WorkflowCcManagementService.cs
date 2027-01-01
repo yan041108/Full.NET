@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Full.NET.Modules.Workflow.Serialization;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
@@ -23,28 +25,64 @@ internal sealed class WorkflowCcManagementService(
     IClock clock,
     IOptions<DatabaseOptions> databaseOptions, ICommandTransaction transaction, IActiveTenantContextResolver tenants)
 {
-    /// <summary>读取当前用户最近 100 条抄送记录。</summary>
+    /// <summary>抄送查询不改变已读状态。按首次知会快照与固定发布版本的交集投影，协作撤权立即生效。</summary>
+    public async Task<Result<WorkflowCcDetailResponse>> GetMineAsync(Guid ccId, Guid actorUserId, CancellationToken token)
+    {
+        static Result<WorkflowCcDetailResponse> Missing() => Result<WorkflowCcDetailResponse>.Failure(
+            new(WorkflowErrorCodes.CcNotFound, "The workflow CC record was not found.", ErrorType.NotFound));
+        var scope = WorkflowManagementScope.Resolve(currentTenant);
+        var owned = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowCcRecord>(WorkflowSql.FindOwnCcById,
+            WorkflowSqlParameters.Create(("Id", ccId), ("RecipientUserId", actorUserId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        if (owned is null || !await WorkflowCollaborationRuntimeGate.AllowsAsync(owned.InstanceId, scope, actorUserId, clock.UtcNow,
+                queryExecutor, token, tenants: tenants).ConfigureAwait(false)) return Missing();
+        var fields = new List<WorkflowCcFieldResponse>();
+        Result<WorkflowCcDetailResponse> Detail() => Result<WorkflowCcDetailResponse>.Success(
+            new(owned.Id, owned.InstanceId, owned.StepId, owned.NodeKey, fields));
+        if (owned.StepId is null) return Detail();
+        var row = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowAssigneeSnapshotRecord>(WorkflowSql.FindOwnCcSnapshot,
+            WorkflowSqlParameters.Create(("Id", ccId), ("InstanceId", owned.InstanceId), ("RecipientUserId", actorUserId),
+                ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        if (row is null) return Detail();
+        var recipients = WorkflowCcDelivery.Read(row.AssigneeSnapshotJson, row.AssigneeSnapshotHash);
+        if (recipients?.MemberUserIds?.Contains(actorUserId) != true) return Missing();
+        if (recipients.CcDelivery is not { } delivery) return Detail();
+        if (delivery.InstanceId != owned.InstanceId || delivery.StepId != owned.StepId ||
+            delivery.NodeKey != owned.NodeKey || delivery.View?.Values is not { } values) return Missing();
+        var asset = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowRuntimeAssetRecord>(WorkflowSql.FindRuntimeAsset,
+            WorkflowSqlParameters.Create(("DefinitionVersionId", delivery.DefinitionVersionId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        if (asset is null) return Missing();
+        var draft = JsonSerializer.Deserialize(asset.CanonicalJson, WorkflowJsonSerializerContext.Default.WorkflowDefinitionDraft);
+        var schema = JsonSerializer.Deserialize(asset.FormSchemaJson, WorkflowJsonSerializerContext.Default.WorkflowFormSchema);
+        var node = draft?.Nodes.SingleOrDefault(item => item.NodeKey == owned.NodeKey && item.NodeTypeKey == "notify.cc");
+        if (node is null || schema is null || !WorkflowCcVisibility.TryCapture(node.Config, schema, values, out var view) || view is null) return Missing();
+        var allowed = WorkflowCcVisibility.ReadableFields(node.Config).ToHashSet(StringComparer.Ordinal);
+        foreach (var field in schema.Sections.SelectMany(section => section.Fields).Where(item => allowed.Contains(item.FieldKey)))
+            fields.Add(new(field.FieldKey, field.FieldTypeKey, view.Values.TryGetValue(field.FieldKey, out var value) ? WorkflowCcDisplayValue.Format(value) : null));
+        return Detail();
+    }
+
+    /// <summary>读取当前用户抄送历史，每页最多读取 100 条，深链仍受本人范围和实时授权限制。</summary>
     /// <param name="actorUserId">可信当前用户标识。</param>
     /// <param name="cancellationToken">请求取消令牌。</param>
+    /// <param name="page">从一开始的页号。</param>
+    /// <param name="instanceId">可选的流程实例定位标识。</param>
     /// <returns>按到达时间倒序排列的抄送记录。</returns>
     public async Task<Result<IReadOnlyList<WorkflowCcResponse>>> ListMineAsync(
         Guid actorUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int page = 1, Guid? instanceId = null)
     {
+        if (page is < 1 or > 21474836 || instanceId == Guid.Empty)
+            return Result<IReadOnlyList<WorkflowCcResponse>>.Failure(new(WorkflowErrorCodes.SchemaInvalid, "Invalid CC page or instance.", ErrorType.Validation));
         var scope = WorkflowManagementScope.Resolve(currentTenant);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowSql.ListMyCcSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.ListMyCcMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.ListMyCcSqlServer,
+            WorkflowSql.ListMyCcMySql, distributedReference: WorkflowSql.ListMyCcMySql);
         var rows = await queryExecutor.QueryAsync<WorkflowCcRecord>(
             statement,
             WorkflowSqlParameters.Create(
                 ("TenantScopeKey", scope.TenantScopeKey),
                 ("RecipientUserId", actorUserId),
-                ("Take", 100)),
+                ("Take", 100), ("Offset", (page - 1) * 100),
+                ("FilterInstance", instanceId.HasValue ? 1 : 0), ("InstanceId", instanceId ?? Guid.Empty)),
             cancellationToken).ConfigureAwait(false);
         var visible = new List<WorkflowCcResponse>(rows.Count);
         foreach (var row in rows)

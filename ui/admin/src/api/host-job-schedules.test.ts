@@ -4,9 +4,13 @@ import {
   batchPauseHostJobSchedules,
   batchResumeHostJobSchedules,
   createHostJobSchedule,
+  updateHostJobSchedule,
   listHostJobScheduleDefinitionOptions,
+  getHostJobSchedule,
   listHostJobSchedules,
   pauseHostJobSchedule,
+  resetHostJobScheduleCounters,
+  triggerHostJobSchedule,
   previewHostJobScheduleCron
 } from './host-job-schedules';
 
@@ -19,6 +23,25 @@ vi.mock('./http', () => ({
 const requestMock = vi.mocked(http.request);
 
 const definitionId = '01912345-6789-7abc-8def-0123456789ab';
+
+it('预览透传起止时间，暂停创建核对服务端状态', async () => {
+  const range = { startTime: '2099-01-01T08:00:00+08:00', endTime: '2099-01-03T00:00:00Z', occurrenceCount: 2 };
+  requestMock.mockResolvedValueOnce({ humanDescription: 'jobs.cron.custom',
+    nextExecutionAtUtc: range.startTime, nextOccurrencesUtc: [range.startTime] });
+  await previewHostJobScheduleCron('0 9 * * *', 'UTC', undefined, range);
+  const query = new URL(requestMock.mock.calls.at(-1)![0], 'http://localhost').searchParams;
+  expect(query.get('startTime')).toBe(range.startTime);
+  expect(query.get('endTime')).toBe(range.endTime);
+  expect(query.get('occurrenceCount')).toBe('2');
+  const createPaused = () => createHostJobSchedule({
+    jobDefinitionId: definitionId, triggerKind: 'cron', timeZoneId: 'UTC', misfirePolicy: 'skip',
+    cronExpression: '0 9 * * *', startPaused: true
+  });
+  requestMock.mockResolvedValueOnce({ ...schedule, isEnabled: false }).mockResolvedValueOnce(schedule);
+  await expect(createPaused()).resolves.toMatchObject({ isEnabled: false });
+  expect(JSON.parse(String(requestMock.mock.calls.at(-1)![1]?.body))).toMatchObject({ startPaused: true });
+  await expect(createPaused()).rejects.toThrow('client.invalid_host_job_schedule');
+});
 
 const schedule = {
   id: '01912345-6789-7abc-8def-0123456789ad',
@@ -46,6 +69,15 @@ const schedule = {
 
 describe('host-job-schedules api', () => {
   beforeEach(() => requestMock.mockReset());
+
+  it('将生命周期筛选与分页一起发到服务端', async () => {
+    requestMock.mockResolvedValueOnce({ items: [], page: 2, pageSize: 20, total: 0 });
+    await listHostJobSchedules({ page: 2, state: 'failure_limit' });
+    const url = new URL(requestMock.mock.calls[0][0], 'http://localhost');
+    expect(url.searchParams.get('state')).toBe('failure_limit');
+    expect(url.searchParams.get('page')).toBe('2');
+    expect(url.searchParams.has('isEnabled')).toBe(false);
+  });
 
   it('lists schedules and definition options', async () => {
     requestMock
@@ -98,33 +130,69 @@ describe('host-job-schedules api', () => {
     );
 
     await expect(
-      createHostJobSchedule(
-        definitionId,
-        'cron',
-        'UTC',
-        'skip',
-        '0 9 * * *'
-      )
+      createHostJobSchedule({
+        jobDefinitionId: definitionId, triggerKind: 'cron', timeZoneId: 'UTC', misfirePolicy: 'skip',
+        cronExpression: '0 9 * * *'
+      })
     ).resolves.toMatchObject({ triggerKind: 'cron' });
     expect(requestMock).toHaveBeenNthCalledWith(
       2,
       '/api/v1/jobs/host-schedules',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({
-          jobDefinitionId: definitionId,
-          triggerKind: 'cron',
-          cronExpression: '0 9 * * *',
-          timeZoneId: 'UTC',
-          oneTimeAtUtc: null,
-          misfirePolicy: 'skip',
-          startTime: null,
-          endTime: null,
-          args: null
-        })
+        body: expect.any(String)
       }),
       undefined
     );
+    expect(JSON.parse(String(requestMock.mock.calls[1][1]?.body))).toEqual({
+      jobDefinitionId: definitionId, triggerKind: 'cron', cronExpression: '0 9 * * *',
+      timeZoneId: 'UTC', oneTimeAtUtc: null, misfirePolicy: 'skip', startTime: null,
+      endTime: null, args: null, description: null
+    });
+  });
+
+  it('规范化说明，拒绝说明未更新的回读结果，空白显式清空', async () => {
+    const body = { triggerKind: 'cron', timeZoneId: 'UTC', misfirePolicy: 'skip', cronExpression: '0 9 * * *',
+      description: '  生成报表  ', version: 1 };
+    requestMock.mockResolvedValueOnce({ ...schedule, description: '生成报表', version: 2 })
+      .mockResolvedValueOnce({ ...schedule, description: '旧说明', version: 2 })
+      .mockResolvedValueOnce({ ...schedule, description: null, version: 2 });
+    await expect(updateHostJobSchedule(schedule.id, body)).resolves.toMatchObject({ description: '生成报表' });
+    expect(JSON.parse(String(requestMock.mock.calls.at(-1)![1]?.body))).toMatchObject({
+      ...body, description: '生成报表', oneTimeAtUtc: null, startTime: null, endTime: null, args: null
+    });
+    await expect(updateHostJobSchedule(schedule.id, body)).rejects.toThrow('client.invalid_host_job_schedule');
+    await updateHostJobSchedule(schedule.id, { ...body, description: '  ' });
+    expect(JSON.parse(String(requestMock.mock.calls.at(-1)![1]?.body))).toMatchObject({ description: null });
+  });
+
+  it('立即执行只发送版本与请求标识，拒绝错绑定义和自动计划的回执', async () => {
+    const requestId = crypto.randomUUID();
+    const run = { id: crypto.randomUUID(), jobDefinitionId: definitionId, jobScheduleId: null,
+      status: 'pending', triggerKind: 'manual', scheduledForUtc: null, errorMessage: null, startedAtUtc: null,
+      finishedAtUtc: null, nextAttemptAtUtc: null, attemptCount: 0, createdAtUtc: schedule.createdAtUtc };
+    const signal = new AbortController().signal;
+    requestMock.mockResolvedValueOnce(run);
+    await expect(triggerHostJobSchedule(schedule, requestId, signal)).resolves.toMatchObject(run);
+    expect(requestMock).toHaveBeenCalledWith('/api/v1/jobs/host-schedules/' + schedule.id + '/trigger?requestId=' + requestId,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 1 }) }), signal);
+    for (const patch of [{ jobDefinitionId: crypto.randomUUID() }, { jobScheduleId: schedule.id }, { triggerKind: 'cron' }]) {
+      requestMock.mockResolvedValueOnce({ ...run, ...patch });
+      await expect(triggerHostJobSchedule(schedule, requestId, signal)).rejects.toThrow('client.invalid_host_job_execution');
+    }
+  });
+
+  it('重置按版本提交并拒绝仍有计数或被启用的响应', async () => {
+    const reset = { ...schedule, nextExecutionAtUtc: null, failureStreak: 0, isEnabled: false, version: 2 };
+    requestMock.mockResolvedValueOnce(reset);
+    await expect(resetHostJobScheduleCounters(schedule.id, 1)).resolves.toEqual(reset);
+    expect(requestMock).toHaveBeenCalledWith(
+      '/api/v1/jobs/host-schedules/' + schedule.id + '/reset-counters',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ version: 1 }) }), undefined);
+    for (const invalid of [{ numberOfRuns: 1 }, { numberOfErrors: 1 }, { failureStreak: 1 }, { isEnabled: true }, { version: 1 }]) {
+      requestMock.mockResolvedValueOnce({ ...reset, ...invalid });
+      await expect(resetHostJobScheduleCounters(schedule.id, 1)).rejects.toThrow('client.invalid_host_job_schedule');
+    }
   });
 
   it('pauses a schedule with optimistic concurrency', async () => {
@@ -177,4 +245,14 @@ describe('host-job-schedules api', () => {
     requestMock.mockResolvedValueOnce(result);
     await expect(pauseHostJobSchedule(schedule.id, 1)).rejects.toThrow('client.invalid_host_job_schedule');
   });
+});
+
+it('按 ID 读取当前配置，拒绝返回其他对象', async () => {
+  const item = schedule;
+  const signal = new AbortController().signal;
+  requestMock.mockResolvedValueOnce(item).mockResolvedValueOnce({ ...item, id: '01912345-6789-7abc-8def-0123456789af' });
+  await expect(getHostJobSchedule(item.id, signal)).resolves.toEqual(item);
+  expect(requestMock.mock.calls.at(-1)?.[0]).toBe('/api/v1/jobs/host-schedules/' + item.id);
+  expect(requestMock.mock.calls.at(-1)?.[2]).toBe(signal);
+  await expect(getHostJobSchedule(item.id)).rejects.toThrow('client.invalid_host_job_schedule');
 });

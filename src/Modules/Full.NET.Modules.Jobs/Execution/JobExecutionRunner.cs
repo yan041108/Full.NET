@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Full.NET.Modules.Notifications.Contracts;
 using System.Runtime.ExceptionServices;
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
@@ -5,6 +7,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Jobs.Contracts;
 using Full.NET.Modules.Jobs.Execution;
 using Full.NET.Modules.Jobs.Persistence;
@@ -26,7 +29,8 @@ internal sealed class JobExecutionRunner(
     IOptions<JobsWorkerOptions> workerOptions,
     ILogger<JobExecutionRunner> logger,
     IServiceScopeFactory? executionScopeFactory = null,
-    IJobsRetryJitterSource? retryJitterSource = null)
+    IJobsRetryJitterSource? retryJitterSource = null,
+    IJobFailureNotificationPublisher? alertPublisher = null)
 {
     private readonly JobsWorkerOptions _workerOptions = workerOptions.Value;
     private readonly IJobsRetryJitterSource _retryJitterSource =
@@ -35,25 +39,25 @@ internal sealed class JobExecutionRunner(
     /// <summary>先收敛租约已过期的取消请求，再领取并处理一批可执行记录。</summary>
     /// <param name="batchSize">本批最多领取的记录数，限制在 1 到 50 之间。</param>
     /// <param name="cancellationToken">批次取消令牌，不等同于单条作业的业务取消。</param>
+    /// <param name="claimScan">分布式 Worker 连续轮询时保留的续扫游标。</param>
     /// <returns>本批领取的记录数，不是成功数；未领取到记录时返回零。</returns>
     /// <remarks>续租提前停止时请求本批执行协作退出；未完成记录可由后续租约恢复。</remarks>
     public async Task<int> ProcessPendingAsync(
         int batchSize = 10,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        JobsQueueScanState? claimScan = null)
     {
         batchSize = Math.Clamp(batchSize, 1, 50);
         await FinalizeExpiredCancellationRequestsAsync(cancellationToken)
             .ConfigureAwait(false);
         var leaseId = idGenerator.NewId();
-        var now = clock.UtcNow;
-        var leaseExpiresAt = now.AddSeconds(_workerOptions.LeaseSeconds);
-        var acquired = await AcquireAsync(
+        var (acquired, leaseWindowStarted, nextPosition) = await AcquireAsync(
                 batchSize,
                 leaseId,
-                now,
-                leaseExpiresAt,
+                claimScan?.Position,
                 cancellationToken)
             .ConfigureAwait(false);
+        if (claimScan is not null) claimScan.Position = nextPosition;
         if (acquired.Count == 0)
         {
             return 0;
@@ -61,13 +65,15 @@ internal sealed class JobExecutionRunner(
 
         using var leaseCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        ArmLeaseDeadline(leaseCancellation, leaseWindowStarted);
+        leaseCancellation.Token.ThrowIfCancellationRequested();
         var processingTask = ProcessBatchAsync(
             acquired,
             leaseId,
             leaseCancellation.Token);
         var renewalTask = RenewLeaseUntilCanceledAsync(
             leaseId,
-            leaseCancellation.Token);
+            leaseCancellation);
         var completedTask = await Task.WhenAny(processingTask, renewalTask)
             .ConfigureAwait(false);
         if (completedTask == renewalTask)
@@ -228,11 +234,13 @@ internal sealed class JobExecutionRunner(
                         ? handlerKindRegistry
                         : services.GetRequiredService<JobHandlerKindRegistry>(),
                     services.GetRequiredService<ICommandExecutor>(),
+                    execution.ChainJson is null && execution.JobScheduleId is null && alertPublisher is null ? null : services.GetRequiredService<ICommandTransaction>(),
                     services.GetRequiredService<IClock>(),
                     _workerOptions,
                     logger,
                     _retryJitterSource,
-                    services.GetRequiredService<IDatabaseAdmissionPriorityScope>())
+                    services.GetRequiredService<IDatabaseAdmissionPriorityScope>(),
+                    services.GetService<IJobFailureNotificationPublisher>())
                 .ConfigureAwait(false);
         }
         finally
@@ -243,8 +251,9 @@ internal sealed class JobExecutionRunner(
 
     private async Task RenewLeaseUntilCanceledAsync(
         Guid leaseId,
-        CancellationToken cancellationToken)
+        CancellationTokenSource leaseCancellation)
     {
+        var cancellationToken = leaseCancellation.Token;
         var renewalInterval = TimeSpan.FromSeconds(
             _workerOptions.LeaseRenewalSeconds);
         var leaseDuration = TimeSpan.FromSeconds(_workerOptions.LeaseSeconds);
@@ -252,13 +261,28 @@ internal sealed class JobExecutionRunner(
         {
             await Task.Delay(renewalInterval, cancellationToken)
                 .ConfigureAwait(false);
+            var leaseWindowStarted = Stopwatch.GetTimestamp();
             var renewed = await RenewLeaseAsync(leaseId, leaseDuration, cancellationToken).ConfigureAwait(false);
             if (renewed == 0)
             {
                 throw new InvalidOperationException(
                     $"Job execution lease '{leaseId:D}' is no longer owned.");
             }
+
+            ArmLeaseDeadline(leaseCancellation, leaseWindowStarted);
         }
+    }
+
+    private void ArmLeaseDeadline(CancellationTokenSource leaseCancellation, long leaseWindowStarted)
+    {
+        // 只有已确认的续租才能推后期限。单调时钟不受系统时间调整影响，并预留协作取消时间。
+        var leaseDuration = TimeSpan.FromSeconds(_workerOptions.LeaseSeconds);
+        var cancellationHeadroom = TimeSpan.FromSeconds(Math.Min(1, leaseDuration.TotalSeconds / 4));
+        var remaining = leaseDuration - cancellationHeadroom - Stopwatch.GetElapsedTime(leaseWindowStarted);
+        if (remaining <= TimeSpan.Zero)
+            leaseCancellation.Cancel();
+        else
+            leaseCancellation.CancelAfter(remaining);
     }
 
     private async Task<int> RenewLeaseAsync(Guid leaseId, TimeSpan leaseDuration, CancellationToken cancellationToken)
@@ -301,11 +325,12 @@ internal sealed class JobExecutionRunner(
             queryExecutor,
             handlerKindRegistry,
             commandExecutor,
+            transaction,
             clock,
             _workerOptions,
             logger,
             _retryJitterSource,
-            null);
+            null, alertPublisher);
 
     private static async Task ProcessOneCoreAsync(
         JobExecutionRecord execution,
@@ -315,12 +340,38 @@ internal sealed class JobExecutionRunner(
         IQueryExecutor scopedQueryExecutor,
         JobHandlerKindRegistry scopedHandlerKindRegistry,
         ICommandExecutor scopedCommandExecutor,
+        ICommandTransaction? scopedTransaction,
         IClock scopedClock,
         JobsWorkerOptions scopedWorkerOptions,
         ILogger<JobExecutionRunner> scopedLogger,
         IJobsRetryJitterSource retryJitterSource,
-        IDatabaseAdmissionPriorityScope? admissionPriority)
+        IDatabaseAdmissionPriorityScope? admissionPriority,
+        IJobFailureNotificationPublisher? notifications)
     {
+        var started = scopedClock.UtcNow;
+        var runOptions = JobRunOptions.Read(execution);
+
+        // 计数与租约终态同事务提交。只有最后一步成功才清零，重试排期和丢失租约均不改变连续失败数。
+        Task<int> CommitResultAsync(Func<CancellationToken, Task<int>> complete, bool failed)
+        {
+            if (execution.JobScheduleId is null && (!failed || notifications is null)) return complete(cancellationToken);
+            return scopedTransaction!.ExecuteAsync(async token =>
+            {
+                var changed = await complete(token).ConfigureAwait(false);
+                if (changed == 1 && failed && notifications is not null)
+                    await notifications.EnqueueAsync(execution.Id, token).ConfigureAwait(false);
+                if (changed == 1 && execution.JobScheduleId is { } id)
+                {
+                    await scopedCommandExecutor.ExecuteAsync(failed ? JobSql.IncrementScheduleErrorCount : JobSql.ResetFailureStreak,
+                        JobsSqlParameters.Create(("Id", id)), token).ConfigureAwait(false);
+                }
+                return changed;
+            }, cancellationToken);
+        }
+
+        Task<int> FailAsync(string reason) => CommitResultAsync(token =>
+            MarkFailedAsync(execution, started, leaseId, reason, token, scopedCommandExecutor, scopedClock), true);
+
         if (!definitionsById.TryGetValue(
                 execution.JobDefinitionId,
                 out var definition)
@@ -329,22 +380,10 @@ internal sealed class JobExecutionRunner(
                 out var executor)
             || executor is null)
         {
-            var failedRows = await MarkFailedAsync(
-                    execution.Id,
-                    leaseId,
-                    "Job handler was not found.",
-                    cancellationToken,
-                    scopedCommandExecutor,
-                    scopedClock)
-                .ConfigureAwait(false);
+            var failedRows = await FailAsync("Job handler was not found.").ConfigureAwait(false);
             if (failedRows > 0)
             {
                 JobsTelemetry.RecordFailed(retryExhausted: false);
-                await IncrementScheduleErrorCountAsync(
-                        execution.JobScheduleId,
-                        cancellationToken,
-                        scopedCommandExecutor)
-                    .ConfigureAwait(false);
             }
 
             return;
@@ -360,24 +399,38 @@ internal sealed class JobExecutionRunner(
         var handlerCompleted = false;
         try
         {
+            var chain = JobChain.Read(execution);
+            // 后继入队与实际领取之间仍有时间差，重试或租约恢复时同样不能换成新版本执行。
+            if (chain is not null && (!definition.IsEnabled || definition.Version != chain.Steps[chain.Index].Version))
+            {
+                throw new InvalidOperationException(definition.IsEnabled
+                    ? JobsErrorCodes.DefinitionConcurrencyConflict : JobsErrorCodes.DefinitionDisabled);
+            }
+            if (!JobRunOptions.ValidArgs(definition.HandlerKind, runOptions?.Args))
+            {
+                throw new InvalidOperationException(JobsErrorCodes.ScheduleValidationFailed);
+            }
             var context = new JobExecutionContext(
                 execution.Id,
                 definition.Id,
                 definition.JobKey,
                 definition.HandlerKind,
-                definition.ArgsJson,
-                execution.TriggerKind);
-            await executor.ExecuteAsync(context, executionCancellation.Token)
+                runOptions?.Args ?? definition.ArgsJson,
+                execution.TriggerKind)
+            {
+                AttemptCount = execution.AttemptCount,
+            };
+            await ExecuteHandlerAsync(executor, context, runOptions?.ExecutionTimeoutSeconds ?? definition.ExecutionTimeoutSeconds,
+                    executionCancellation.Token)
                 .ConfigureAwait(false);
             handlerCompleted = true;
             using var priority = admissionPriority?.EnterCritical();
-            var succeededRows = await MarkSucceededAsync(
-                    execution.Id,
-                    leaseId,
-                    cancellationToken,
-                    scopedCommandExecutor,
-                    scopedClock)
-                .ConfigureAwait(false);
+            Task<int> CompleteAsync(CancellationToken token) =>
+                MarkSucceededAsync(execution, started, leaseId, token, scopedCommandExecutor, scopedClock);
+            var succeededRows = chain is not null && chain.Index + 1 < chain.Steps.Length
+                ? await chain.AdvanceAsync(scopedTransaction!, scopedCommandExecutor, scopedClock,
+                    execution, CompleteAsync, cancellationToken).ConfigureAwait(false)
+                : await CommitResultAsync(CompleteAsync, false).ConfigureAwait(false);
             if (succeededRows > 0)
             {
                 JobsTelemetry.RecordSucceeded();
@@ -390,7 +443,7 @@ internal sealed class JobExecutionRunner(
         {
             using var priority = admissionPriority?.EnterCritical();
             var cancelledRows = await MarkCancelledAsync(
-                    execution.Id,
+                    execution, started,
                     leaseId,
                     cancellationToken,
                     scopedCommandExecutor,
@@ -415,18 +468,25 @@ internal sealed class JobExecutionRunner(
                 exception,
                 execution.Id,
                 definition.JobKey);
-            if (execution.AttemptCount < scopedWorkerOptions.MaxAttempts)
+            // AttemptCount 从第一次领取开始计数，表单里的重试次数不包含首次执行。
+            var maxAttempts = (runOptions?.RetryCount ?? definition.RetryCount) + 1 ?? scopedWorkerOptions.MaxAttempts;
+            if (execution.AttemptCount < maxAttempts)
             {
                 var retryDelaySeconds =
                     JobsRetryDelayCalculator.CalculateSeconds(
                         scopedWorkerOptions,
                         execution.AttemptCount,
-                        retryJitterSource.NextUnitInterval());
+                        retryJitterSource.NextUnitInterval(),
+                        runOptions?.RetryDelaySeconds ?? definition.RetryDelaySeconds);
+                var finished = scopedClock.UtcNow;
+                var nextAttempt = finished.AddSeconds(retryDelaySeconds);
+                // 各库对微秒以下部分的舍入方式不同，先统一精度再写入调度列和 JSON 明细。
+                nextAttempt = nextAttempt.AddTicks(-(nextAttempt.Ticks % TimeSpan.TicksPerMicrosecond));
                 var rescheduledRows = await RescheduleAsync(
-                        execution.Id,
+                        execution, started, finished,
                         leaseId,
                         exception.Message,
-                        scopedClock.UtcNow.AddSeconds(retryDelaySeconds),
+                        nextAttempt,
                         cancellationToken,
                         scopedCommandExecutor)
                     .ConfigureAwait(false);
@@ -438,22 +498,10 @@ internal sealed class JobExecutionRunner(
                 return;
             }
 
-            var failedRows = await MarkFailedAsync(
-                    execution.Id,
-                    leaseId,
-                    exception.Message,
-                    cancellationToken,
-                    scopedCommandExecutor,
-                    scopedClock)
-                .ConfigureAwait(false);
+            var failedRows = await FailAsync(exception.Message).ConfigureAwait(false);
             if (failedRows > 0)
             {
                 JobsTelemetry.RecordFailed(retryExhausted: true);
-                await IncrementScheduleErrorCountAsync(
-                        execution.JobScheduleId,
-                        cancellationToken,
-                        scopedCommandExecutor)
-                    .ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (!handlerCompleted)
@@ -464,28 +512,45 @@ internal sealed class JobExecutionRunner(
                 exception,
                 execution.Id,
                 definition.JobKey);
-            var failedRows = await MarkFailedAsync(
-                    execution.Id,
-                    leaseId,
-                    exception.Message,
-                    cancellationToken,
-                    scopedCommandExecutor,
-                    scopedClock)
-                .ConfigureAwait(false);
+            var failedRows = await FailAsync(exception.Message).ConfigureAwait(false);
             if (failedRows > 0)
             {
                 JobsTelemetry.RecordFailed(retryExhausted: false);
-                await IncrementScheduleErrorCountAsync(
-                        execution.JobScheduleId,
-                        cancellationToken,
-                        scopedCommandExecutor)
-                    .ConfigureAwait(false);
             }
         }
         finally
         {
             executionCancellation.Cancel();
             await cancelPollTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>单次超时只取消处理器，不能取消续租或落账；协作式退出前不释放租约。</summary>
+    private static async Task ExecuteHandlerAsync(
+        IJobHandlerExecutor executor,
+        JobExecutionContext context,
+        int? timeoutSeconds,
+        CancellationToken cancellationToken)
+    {
+        if (timeoutSeconds is not { } seconds)
+        {
+            await executor.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+        try
+        {
+            await executor.ExecuteAsync(context, deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+        }
+        catch (Exception exception) when (deadline.IsCancellationRequested
+            && exception is OperationCanceledException or RetryableJobException)
+        {
+            // 处理器可能将取消包装成临时错误。优先处理宿主或人工取消，超时后也不能再重放。
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException($"Job execution exceeded the {seconds} second time limit.");
         }
     }
 
@@ -545,77 +610,91 @@ internal sealed class JobExecutionRunner(
         }
     }
 
-    private async Task<IReadOnlyList<JobExecutionRecord>> AcquireAsync(
+    private Task<(IReadOnlyList<JobExecutionRecord> Executions, long LeaseWindowStarted, JobsQueuePosition? NextPosition)> AcquireAsync(
         int batchSize,
         Guid leaseId,
-        DateTimeOffset now,
-        DateTimeOffset leaseExpiresAt,
-        CancellationToken cancellationToken)
+        JobsQueuePosition? position,
+        CancellationToken cancellationToken) =>
+        transaction.ExecuteAsync<(IReadOnlyList<JobExecutionRecord>, long, JobsQueuePosition?)>(async token =>
+        {
+            var provider = databaseOptions.Value.Provider;
+            if (provider is not (DatabaseProvider.SqlServer or DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase))
+                throw new InvalidOperationException($"Unsupported database provider '{provider}'.");
+
+            // 先锁控制行，再读占用量并领取。事务只持有队列写入，处理器在提交后执行。
+            var control = await queryExecutor.QuerySingleOrDefaultAsync<JobControlRow>(
+                provider == DatabaseProvider.SqlServer ? JobControlSql.LockSqlServer : JobControlSql.Lock,
+                cancellationToken: token).ConfigureAwait(false);
+            if (control?.DispatchMode is not ("running" or "paused")) return ([], 0, null);
+
+            // 锁等待不消耗即将领取的租约时长。
+            var leaseWindowStarted = Stopwatch.GetTimestamp();
+            var now = clock.UtcNow;
+            var leaseExpiresAt = now.AddSeconds(_workerOptions.LeaseSeconds);
+            var parameters = JobsSqlParameters.Create(
+                ("BatchSize", batchSize),
+                ("LeaseId", leaseId),
+                ("Now", now),
+                ("LeaseExpiresAtUtc", leaseExpiresAt),
+                ("PendingStatus", JobExecutionStatuses.Pending),
+                ("RunningStatus", JobExecutionStatuses.Running),
+                ("CancellingStatus", JobExecutionStatuses.Cancelling)
+            );
+
+            if (provider == DatabaseProvider.SqlServer)
+                return (await queryExecutor.QueryAsync<JobExecutionRecord>(
+                    JobSql.AcquireExecutionsSqlServer, parameters, token).ConfigureAwait(false), leaseWindowStarted, null);
+
+            var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+            IReadOnlyList<Guid> ids;
+            JobsQueuePosition? nextPosition = null;
+            if (distributed)
+                (ids, nextPosition) = await LockDistributedExecutionsAsync(provider, batchSize, position, parameters, token).ConfigureAwait(false);
+            else
+                ids = await queryExecutor.QueryAsync<Guid>(JobSql.SelectClaimableExecutionIdsMySql, parameters, token).ConfigureAwait(false);
+            if (ids.Count == 0) return ([], 0, nextPosition);
+
+            parameters["Ids"] = ids.ToArray();
+            var updated = await commandExecutor.ExecuteAsync(
+                distributed ? JobSql.ClaimExecutionsDistributed : JobSql.ClaimExecutionsByIdsMySql, parameters, token).ConfigureAwait(false);
+            if (distributed && updated != ids.Count)
+                throw new InvalidOperationException("The locked job executions were not all claimed.");
+            var acquired = await queryExecutor.QueryAsync<JobExecutionRecord>(JobSql.SelectExecutionsByLeaseMySql,
+                JobsSqlParameters.Create(("LeaseId", leaseId)), token).ConfigureAwait(false);
+            if (distributed && acquired.Count != ids.Count)
+                throw new InvalidOperationException("The job lease did not contain every claimed execution.");
+            return (acquired, leaseWindowStarted, nextPosition);
+        }, cancellationToken);
+
+    private async Task<(IReadOnlyList<Guid> Ids, JobsQueuePosition? NextPosition)> LockDistributedExecutionsAsync(
+        DatabaseProvider provider, int batchSize, JobsQueuePosition? position,
+        Dictionary<string, object?> parameters, CancellationToken token)
     {
-        var parameters = JobsSqlParameters.Create(
-            ("BatchSize", batchSize),
-            ("LeaseId", leaseId),
-            ("Now", now),
-            ("LeaseExpiresAtUtc", leaseExpiresAt),
-            ("PendingStatus", JobExecutionStatuses.Pending),
-            ("RunningStatus", JobExecutionStatuses.Running),
-            ("CancellingStatus", JobExecutionStatuses.Cancelling)
-        );
-
-        if (databaseOptions.Value.Provider == DatabaseProvider.SqlServer)
+        var limit = JobsQueueScanState.CandidateLimit(batchSize);
+        parameters["Limit"] = limit;
+        parameters["AfterId"] = position?.Id;
+        parameters["AfterTime"] = position?.Time;
+        var candidates = await queryExecutor.QueryAsync<DistributedQueuePosition>(
+            JobSql.SelectClaimableExecutionsDistributed, parameters, token).ConfigureAwait(false);
+        var locked = new List<Guid>(batchSize);
+        foreach (var candidate in candidates)
         {
-            var rows = await queryExecutor.QueryAsync<JobExecutionRecord>(
-                    JobSql.AcquireExecutionsSqlServer,
-                    parameters,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return rows.ToArray();
+            parameters["Id"] = candidate.Id;
+            var id = await DistributedQueueLocks.TryLockAsync(provider, queryExecutor,
+                JobSql.LockClaimableExecutionDistributed, parameters, token).ConfigureAwait(false);
+            if (id == candidate.Id) locked.Add(candidate.Id);
+            if (locked.Count == batchSize) return (locked, null);
         }
 
-        if (databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
-        {
-            return await transaction.ExecuteAsync(
-                    async transactionCancellationToken =>
-                    {
-                        // 先锁定候选行并跳过其他 Worker 持有的锁，再按主键更新，避免领取与终态更新发生反向等待。
-                        var ids = await queryExecutor.QueryAsync<Guid>(
-                                JobSql.SelectClaimableExecutionIdsMySql,
-                                parameters,
-                                transactionCancellationToken)
-                            .ConfigureAwait(false);
-                        if (ids.Count == 0)
-                        {
-                            return Array.Empty<JobExecutionRecord>();
-                        }
-
-                        await commandExecutor.ExecuteAsync(
-                                JobSql.ClaimExecutionsByIdsMySql,
-                                JobsSqlParameters.Create(
-                                    ("Ids", ids.ToArray()),
-                                    ("LeaseId", leaseId),
-                                    ("Now", now),
-                                    ("LeaseExpiresAtUtc", leaseExpiresAt),
-                                    ("RunningStatus", JobExecutionStatuses.Running)
-                                ),
-                                transactionCancellationToken)
-                            .ConfigureAwait(false);
-                        var rows = await queryExecutor.QueryAsync<JobExecutionRecord>(
-                                JobSql.SelectExecutionsByLeaseMySql,
-                                JobsSqlParameters.Create(("LeaseId", leaseId)),
-                                transactionCancellationToken)
-                            .ConfigureAwait(false);
-                        return rows.ToArray();
-                    },
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        throw new InvalidOperationException(
-            $"Unsupported database provider '{databaseOptions.Value.Provider}'.");
+        // 候选页被占满但未取足时，下轮继续向后探测，尾部回到队首补领曾被锁住的行。
+        var next = candidates.Count == limit
+            ? new JobsQueuePosition(candidates[^1].Id, new DateTimeOffset(DateTime.SpecifyKind(candidates[^1].CreatedAtUtc, DateTimeKind.Utc)))
+            : null;
+        return (locked, next);
     }
 
     private static Task<int> MarkSucceededAsync(
-        Guid executionId,
+        JobExecutionRecord execution, DateTimeOffset started,
         Guid leaseId,
         CancellationToken cancellationToken,
         ICommandExecutor scopedCommandExecutor,
@@ -623,7 +702,8 @@ internal sealed class JobExecutionRunner(
         scopedCommandExecutor.ExecuteAsync(
             JobSql.MarkExecutionSucceeded,
             JobsSqlParameters.Create(
-                ("Id", executionId),
+                ("Id", execution.Id),
+                ("AttemptLogJson", JobRunOptions.Append(execution, started, scopedClock.UtcNow, "succeeded")),
                 ("LeaseId", leaseId),
                 ("RunningStatus", JobExecutionStatuses.Running),
                 ("SucceededStatus", JobExecutionStatuses.Succeeded),
@@ -632,7 +712,7 @@ internal sealed class JobExecutionRunner(
             cancellationToken);
 
     private static Task<int> MarkFailedAsync(
-        Guid executionId,
+        JobExecutionRecord execution, DateTimeOffset started,
         Guid leaseId,
         string errorMessage,
         CancellationToken cancellationToken,
@@ -641,7 +721,8 @@ internal sealed class JobExecutionRunner(
         scopedCommandExecutor.ExecuteAsync(
             JobSql.MarkExecutionFailed,
             JobsSqlParameters.Create(
-                ("Id", executionId),
+                ("Id", execution.Id),
+                ("AttemptLogJson", JobRunOptions.Append(execution, started, scopedClock.UtcNow, "failed", errorMessage)),
                 ("LeaseId", leaseId),
                 ("RunningStatus", JobExecutionStatuses.Running),
                 ("FailedStatus", JobExecutionStatuses.Failed),
@@ -650,23 +731,8 @@ internal sealed class JobExecutionRunner(
             ),
             cancellationToken);
 
-    /// <summary>
-    /// 递增任务计划出错次数，对应 Admin.NET SysJobTrigger.NumberOfErrors。
-    /// 仅当执行记录关联了计划（JobScheduleId 非空）时调用，手动触发的执行不统计。
-    /// </summary>
-    private static Task IncrementScheduleErrorCountAsync(
-        Guid? jobScheduleId,
-        CancellationToken cancellationToken,
-        ICommandExecutor scopedCommandExecutor) =>
-        jobScheduleId is null
-            ? Task.CompletedTask
-            : scopedCommandExecutor.ExecuteAsync(
-                JobSql.IncrementScheduleErrorCount,
-                JobsSqlParameters.Create(("Id", jobScheduleId.Value)),
-                cancellationToken);
-
     private static Task<int> RescheduleAsync(
-        Guid executionId,
+        JobExecutionRecord execution, DateTimeOffset started, DateTimeOffset finished,
         Guid leaseId,
         string errorMessage,
         DateTimeOffset nextAttemptAtUtc,
@@ -675,7 +741,8 @@ internal sealed class JobExecutionRunner(
         scopedCommandExecutor.ExecuteAsync(
             JobSql.RescheduleExecution,
             JobsSqlParameters.Create(
-                ("Id", executionId),
+                ("Id", execution.Id),
+                ("AttemptLogJson", JobRunOptions.Append(execution, started, finished, "retry_scheduled", errorMessage, nextAttemptAtUtc)),
                 ("LeaseId", leaseId),
                 ("RunningStatus", JobExecutionStatuses.Running),
                 ("PendingStatus", JobExecutionStatuses.Pending),
@@ -685,7 +752,7 @@ internal sealed class JobExecutionRunner(
             cancellationToken);
 
     private static Task<int> MarkCancelledAsync(
-        Guid executionId,
+        JobExecutionRecord execution, DateTimeOffset started,
         Guid leaseId,
         CancellationToken cancellationToken,
         ICommandExecutor scopedCommandExecutor,
@@ -693,7 +760,8 @@ internal sealed class JobExecutionRunner(
         scopedCommandExecutor.ExecuteAsync(
             JobSql.MarkExecutionCancelled,
             JobsSqlParameters.Create(
-                ("Id", executionId),
+                ("Id", execution.Id),
+                ("AttemptLogJson", JobRunOptions.Append(execution, started, scopedClock.UtcNow, "cancelled")),
                 ("LeaseId", leaseId),
                 ("RunningStatus", JobExecutionStatuses.Running),
                 ("CancellingStatus", JobExecutionStatuses.Cancelling),

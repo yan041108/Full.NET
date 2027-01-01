@@ -34,7 +34,7 @@ internal static class TenantUserPositionListSql
         SELECT assignment.Id, assignment.UserId, hostUser.Username, hostUser.DisplayName,
                assignment.PositionId, objectRow.Code AS PositionCode, objectRow.Name AS PositionName,
                assignment.IsPrimary, assignment.IsActive,
-               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version
+               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version, assignment.ProfessionalTitle
         FROM fn_organization_user_position AS assignment
         INNER JOIN fn_organization_position AS objectRow
             ON objectRow.Id = assignment.PositionId
@@ -83,7 +83,7 @@ internal static class TenantUserPositionListSql
         SELECT assignment.Id, assignment.UserId, hostUser.Username, hostUser.DisplayName,
                assignment.PositionId, objectRow.Code AS PositionCode, objectRow.Name AS PositionName,
                assignment.IsPrimary, assignment.IsActive,
-               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version
+               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version, assignment.ProfessionalTitle
         FROM fn_organization_user_position AS assignment
         INNER JOIN fn_organization_position AS objectRow
             ON objectRow.Id = assignment.PositionId

@@ -5,6 +5,9 @@ using Full.NET.Modules.Auditing.Middleware;
 using Full.NET.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Full.NET.Abstractions.Auditing;
+using Full.NET.Modules.Auditing;
 
 namespace Full.NET.UnitTests.Auditing;
 
@@ -70,10 +73,22 @@ public sealed class OperationLogMiddlewareTests
             model.RequiredPermissions.ToArray());
     }
 
+    [TestMethod]
+    [DataRow("identityReplaceHostRolePermissions", "identity.host_role.replace_permissions")]
+    [DataRow("paymentsCreateRefund", "payments.refund.create")]
+    [DataRow("auditingExportHostOperationLogs", "auditing.operation_log.export")]
+    public async Task Registered_operations_use_stable_keys_and_important_http(string name, string expected)
+    {
+        var model = await CaptureAsync([], [], endpointName: name);
+        Assert.AreEqual(expected, model.ActionKey);
+        Assert.AreEqual(AuditReliabilityClass.ImportantHttp, AuditReliabilityCatalog.CreateDefault().GetRequired(model.ActionKey));
+    }
+
     private static async Task<OperationLogWriteModel> CaptureAsync(
         string[] grantedPermissions,
         string[] requiredPermissions,
-        bool openAccess = false)
+        bool openAccess = false,
+        string? endpointName = null)
     {
         var buffer = new AuditWriteBuffer();
         var context = new DefaultHttpContext();
@@ -91,6 +106,8 @@ public sealed class OperationLogMiddlewareTests
                     : FullNetPermissionPolicies.For(code),
             })
             .ToArray();
+        if (endpointName is not null)
+            metadata = [.. metadata, new EndpointNameMetadata(endpointName)];
         context.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
             new EndpointMetadataCollection(metadata),

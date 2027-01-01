@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "standard": "OWASP ASVS 5.0.0",
+  "reference": "https://asvs.owasp.org/",
+  "controls": [
+    {
+      "id": "identity",
+      "chapter": "V6",
+      "implementation": "src/Modules/Full.NET.Modules.Identity/Features/ManageTenantOwnership/TenantOwnershipService.cs",
+      "testFile": "tests/Full.NET.IntegrationTests/Identity/TenantOwnershipMfaTests.cs",
+      "method": "Existing_session_requires_enrolled_TOTP_for_owner_handoff",
+      "providers": [
+        "SqlServer",
+        "MySql"
+      ],
+      "minimum": 1,
+      "remaining": "验证租户所有权交接，其他高价值写操作仍需逐项验证。"
+    },
+    {
+      "id": "session",
+      "chapter": "V7",
+      "implementation": "src/Modules/Full.NET.Modules.Identity/Security/AccessSessionValidator.cs",
+      "testFile": "tests/Full.NET.UnitTests/Identity/AccessSessionValidatorTests.cs",
+      "method": "Rotated_security_stamp_rejects_the_old_access_token",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "多实例撤销传播需另行实测。"
+    },
+    {
+      "id": "authorization",
+      "chapter": "V8",
+      "implementation": "src/Modules/Full.NET.Modules.Identity/Security/AccessSessionValidator.cs",
+      "testFile": "tests/Full.NET.UnitTests/Identity/AccessSessionValidatorTests.cs",
+      "method": "Actor_scope_mismatch_is_rejected",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "仍需各模块精确权限和最后一名管理员保护证据。"
+    },
+    {
+      "id": "tenancy",
+      "chapter": "V8",
+      "implementation": "src/Modules/Full.NET.Modules.Tenancy/TenantResolutionMiddleware.cs",
+      "testFile": "tests/Full.NET.UnitTests/Tenancy/TenantResolutionMiddlewareTests.cs",
+      "method": "Authenticated_tenant_claim_resolves_tenant_on_host_domain",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "该项不代表所有持久化语句完成隔离验收。"
+    },
+    {
+      "id": "files",
+      "chapter": "V5",
+      "implementation": "src/Modules/Full.NET.Modules.Files/Features/TenantResourceFiles/TenantResourceFileStore.cs",
+      "testFile": "tests/Full.NET.UnitTests/Files/TenantResourceFileStoreTests.cs",
+      "method": "List_ready_rejects_inactive_tenant_before_or_after_query",
+      "providers": [
+        "None"
+      ],
+      "minimum": 2,
+      "arguments": ["true", "false"],
+      "remaining": "对象存储实测与文件内容检查另验。"
+    },
+    {
+      "id": "keys",
+      "chapter": "V11",
+      "implementation": "src/Modules/Full.NET.Modules.Webhooks/Features/RotateSigningKey/WebhookSigningKeyRotationService.cs",
+      "testFile": "tests/Full.NET.IntegrationTests/Api/WebhookSigningKeyRotationTests.cs",
+      "method": "Prepared_key_stays_inactive_until_explicit_activation_and_remaining_claimed_batch_uses_new_profile",
+      "providers": [
+        "SqlServer",
+        "MySql"
+      ],
+      "minimum": 1,
+      "remaining": "签名轮换验证限定 Webhook，其他密钥另验。"
+    },
+    {
+      "id": "outbound",
+      "chapter": "V16",
+      "implementation": "src/Modules/Full.NET.Modules.Auditing/Features/WriteOutboundCallLogs/OutboundCallAuditHandler.cs",
+      "testFile": "tests/Full.NET.UnitTests/Auditing/OutboundCallAuditHandlerTests.cs",
+      "method": "Sanitize_strips_url_query_from_destination_category",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "出站授权和网络策略另验。"
+    },
+    {
+      "id": "audit",
+      "chapter": "V16",
+      "implementation": "src/Modules/Full.NET.Modules.Auditing/Retention/AuditDetailsCapturePolicyCache.cs",
+      "testFile": "tests/Full.NET.UnitTests/Auditing/AuditDetailsCapturePolicyTests.cs",
+      "method": "Capture_stays_disabled_without_fresh_authoritative_checkpoint",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "事务回滚和审计压力另验。"
+    },
+    {
+      "id": "dependencies",
+      "chapter": "V15",
+      "implementation": "src/BuildingBlocks/Full.NET.Abstractions/Full.NET.Abstractions.csproj",
+      "testFile": "tests/Full.NET.ArchitectureTests/BuildingBlockProjectDependencyBoundaryTests.cs",
+      "method": "Building_block_projects_must_not_reference_business_module_projects",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "仅检查项目依赖方向，第三方来源、许可证和供应链证明另验。"
+    },
+    {
+      "id": "artifact",
+      "chapter": "V15",
+      "implementation": "src/Modules/Full.NET.Modules.CodeGeneration/Features/ManageHostRuns/CodeGenerationArtifactStore.cs",
+      "testFile": "tests/Full.NET.UnitTests/CodeGeneration/CodeGenerationArtifactStoreTests.cs",
+      "method": "Tampering_is_preserved_and_replay_does_not_overwrite_or_extend_retention",
+      "providers": [
+        "None"
+      ],
+      "minimum": 1,
+      "remaining": "仅覆盖生成包，正式发布产物及签名另验。"
+    }
+  ]
+}

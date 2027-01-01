@@ -34,8 +34,8 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResul
         var proof = await authorization.PrepareAsync("claim", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowClaimPoolPageResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
-        var pageStatement = database.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowClaimSql.PageMineSqlServer : WorkflowClaimSql.PageMineMySql;
+        var pageStatement = SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowClaimSql.PageMineSqlServer,
+            WorkflowClaimSql.PageMineMySql, distributedReference: WorkflowClaimSql.PageMineDistributed);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
             pageStatement,
             parameters,
@@ -69,7 +69,7 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResul
         var originalActor = await actorAuthorization.AuthorizeAsync(actor, required, token).ConfigureAwait(false);
         if (originalActor is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         var scope = WorkflowManagementScope.Resolve(tenant);
-        var pool = await FindPoolAsync(poolId, scope, token).ConfigureAwait(false);
+        var pool = await WorkflowTodoPreflightRead.ExecuteAsync(() => FindPoolAsync(poolId, scope, token), token).ConfigureAwait(false);
         if (pool is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.TodoNotActive, ErrorType.NotFound);
         var instance = await FindInstanceAsync(pool.InstanceId, scope, token).ConfigureAwait(false);
         if (instance?.FormVersionId is null) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.VersionNotPublished, ErrorType.NotFound);
@@ -82,13 +82,14 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResul
         var draft = asset is null ? null : JsonSerializer.Deserialize(asset.CanonicalJson, WorkflowJsonSerializerContext.Default.WorkflowDefinitionDraft);
         var node = draft?.Nodes.SingleOrDefault(item => item.NodeKey == pool.NodeKey && item.NodeTypeKey == WorkflowHumanActivityKinds.Claim);
         if (node is null || !WorkflowClaimPolicy.TryRead(node.Config, out var policy) || policy!.AllowRelease != pool.AllowRelease ||
+            !WorkflowActivityListenerPolicy.TryRead(node.NodeTypeKey, node.Config, out var listeners) ||
             !WorkflowAssigneePolicy.TryRead(node.Config, out var source)) return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.SchemaInvalid, ErrorType.BusinessRule);
         var frozen = await query.QueryAsync<WorkflowClaimCandidateRecord>(WorkflowClaimSql.ListCandidates,
             P(("PoolId", pool.Id), ("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
         if (!administrative && !frozen.Any(candidate => candidate.UserId == actor))
             return Fail<WorkflowInstanceResponse>(WorkflowErrorCodes.TodoForbidden, ErrorType.Forbidden);
         WorkflowAssigneeResolutionSnapshot? resolution = null;
-        if (!administrative && (source.Handling is not null || source.Sources.Any(item => item.ResolverKindKey is WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.StarterSelectedUsers or WorkflowAssigneePolicy.FlowAdministrators)))
+        if (!administrative && (source.Handling is not null || source.Sources.Any(item => item.ResolverKindKey is WorkflowAssigneePolicy.ConnectorUsers or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.PreviousParticipants or WorkflowAssigneePolicy.StarterSelectedUsers or WorkflowAssigneePolicy.FlowAdministrators)))
         {
             var snapshot = await query.QuerySingleOrDefaultAsync<WorkflowAssigneeSnapshotRecord>(WorkflowDynamicAssigneeSql.FindClaimSnapshot,
                 P(("PoolId", pool.Id), ("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
@@ -146,6 +147,7 @@ internal sealed class WorkflowClaimPoolService(IQueryExecutor query, IMultiResul
             await activation.CaptureInputsAsync(new(actual.Id, todo, [todo]), owned.Id, scope.TenantScopeKey, values, inner).ConfigureAwait(false);
             await WriteJournalAsync(actual, owned, actor, todo, action, request.IdempotencyKey, hash, now, scope, inner).ConfigureAwait(false);
             await notifications.PublishTodoAssignedAsync(owned.Id, todo, target, owned.BusinessType, owned.BusinessId, now, inner).ConfigureAwait(false);
+            await notifications.PublishAssignmentListenersAsync(owned, actual.Id, node.NodeKey, todo, listeners, now, inner).ConfigureAwait(false);
             return Result<WorkflowInstanceResponse>.Success(Map(owned, owned.Revision + 1, todo));
         }, token).ConfigureAwait(false);
     }

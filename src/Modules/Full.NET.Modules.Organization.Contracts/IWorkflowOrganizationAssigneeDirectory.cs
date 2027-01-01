@@ -5,6 +5,21 @@ namespace Full.NET.Modules.Organization.Contracts;
 /// <summary>为 Workflow 提供可信租户组织、岗位成员与负责人解析的最小只读目录。</summary>
 public interface IWorkflowOrganizationAssigneeDirectory
 {
+    /// <summary>按标签查找当前租户有效任职成员，去重后最多取二十一人以检测超限。</summary>
+    Task<IReadOnlyList<Guid>> FindActiveTagMembersAsync(string tagName, CancellationToken token = default);
+
+    /// <summary>领取时仅复核该用户的当前有效任职标签。</summary>
+    Task<bool> IsActiveTagMemberAsync(Guid userId, string tagName, CancellationToken token = default);
+
+    /// <summary>仅核对当前租户内一至三十二个不同职级标识均有效，不依赖职级的展示顺序。</summary>
+    Task<bool> ArePositionLevelsActiveAsync(IReadOnlyCollection<Guid> levelIds, CancellationToken cancellationToken = default);
+
+    /// <summary>读取发起人唯一活动主岗位所绑定的有效职级。无有效主岗位或未绑定时返回空。</summary>
+    Task<Guid?> FindPrimaryPositionLevelAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>仅返回发起人在当前租户有效主岗位的任职职称，未配置时为空。</summary>
+    Task<string?> FindPrimaryProfessionalTitleAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>读取明确的直属上级，不从主部门负责人或岗位名册推断；消费方另行验证当前成员身份。</summary>
     Task<WorkflowDirectManagerResolution> ResolveDirectManagerAsync(Guid initiatorUserId, CancellationToken cancellationToken = default);
     /// <summary>检查指定用户在当前租户是否仍属于任一活动岗位，不读取完整岗位名册。</summary>

@@ -38,6 +38,29 @@ const sampleAssignment = {
 describe('Vue 租户用户-职位隶属 API', () => {
   beforeEach(() => requestMock.mockReset());
 
+  it('保存标签、清空标签并拒绝格式错误的回执', async () => {
+    const personnelTags = ['审查组', 'QA-1'];
+    requestMock.mockResolvedValueOnce({ ...sampleAssignment, personnelTags })
+      .mockResolvedValueOnce({ ...sampleAssignment, personnelTags: [] })
+      .mockResolvedValueOnce({ ...sampleAssignment, personnelTags: ['qa', 'qa'] });
+    expect((await createOrganizationUserPosition(userId, positionId, true, undefined, '', personnelTags)).personnelTags).toEqual(personnelTags);
+    await updateOrganizationUserPosition(assignmentId, true, 1, undefined, undefined, []);
+    expect(JSON.parse(String(requestMock.mock.calls[0]?.[1]?.body))).toEqual({ userId, positionId, isPrimary: true, personnelTags });
+    expect(JSON.parse(String(requestMock.mock.calls[1]?.[1]?.body))).toEqual({ isPrimary: true, version: 1, personnelTags: [] });
+    await expect(updateOrganizationUserPosition(assignmentId, true, 2)).rejects.toThrow();
+  });
+
+  it('创建可填写职称，更新可显式清除，拒绝错误类型的回执', async () => {
+    requestMock.mockResolvedValueOnce({ ...sampleAssignment, professionalTitle: '工程师' })
+      .mockResolvedValueOnce({ ...sampleAssignment, professionalTitle: null })
+      .mockResolvedValueOnce({ ...sampleAssignment, professionalTitle: 1 });
+    expect((await createOrganizationUserPosition(userId, positionId, true, undefined, '工程师')).professionalTitle).toBe('工程师');
+    await updateOrganizationUserPosition(assignmentId, true, 1, undefined, '');
+    expect(JSON.parse(String(requestMock.mock.calls[0]?.[1]?.body))).toEqual({ userId, positionId, isPrimary: true, professionalTitle: '工程师' });
+    expect(JSON.parse(String(requestMock.mock.calls[1]?.[1]?.body))).toEqual({ isPrimary: true, version: 1, professionalTitle: '' });
+    await expect(updateOrganizationUserPosition(assignmentId, true, 2)).rejects.toThrow();
+  });
+
   it('校验分页列表响应', async () => {
     requestMock.mockResolvedValueOnce({
       items: [sampleAssignment],

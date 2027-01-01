@@ -25,7 +25,9 @@ internal static class ProviderBaselineScope
             if (!statement.StartsWith("CREATE EXTENSION ", StringComparison.Ordinal))
             {
                 var table = Regex.Match(statement,
-                    @"^(?:CREATE TABLE|CREATE (?:UNIQUE )?INDEX \w+ ON|ALTER TABLE|COMMENT ON (?:TABLE|COLUMN)|INSERT INTO) (fn_\w+)\b").Groups[1].Value;
+                    @"^(?:CREATE TABLE|CREATE (?:UNIQUE )?INDEX \w+ ON|ALTER TABLE|COMMENT ON (?:TABLE|COLUMN)|INSERT INTO|CREATE TRIGGER \w+ BEFORE UPDATE ON) `?(fn_\w+)\b").Groups[1].Value;
+                if (statement.StartsWith("CREATE PROCEDURE fn_messaging_lock_producer(", StringComparison.Ordinal))
+                    table = "fn_messaging_stream_ownership";
                 // PostgreSQL 的 DROP INDEX 不带表名。只接受同脚本已先建替代索引的旧名称，二者按同一张表裁剪。
                 var replacement = Regex.Match(statement, @"^CREATE UNIQUE INDEX (\w+)_Active ON ");
                 if (replacement.Success) replacements.Add(replacement.Groups[1].Value, table);
@@ -38,8 +40,8 @@ internal static class ProviderBaselineScope
                 if (statement.StartsWith("ALTER TABLE ", StringComparison.Ordinal)
                     && !statement.StartsWith($"ALTER TABLE {table} DROP CONSTRAINT ", StringComparison.Ordinal))
                 {
-                    var referenced = Regex.Match(statement, @" REFERENCES (fn_\w+)").Groups[1].Value;
-                    if (!selected.Contains(owners[referenced]))
+                    var referenced = Regex.Match(statement, @" REFERENCES `?(fn_\w+)").Groups[1].Value;
+                    if (!owners.TryGetValue(referenced, out var referencedOwner) || !selected.Contains(referencedOwner))
                         throw new InvalidOperationException($"预设缺少 {table} 所需对象 {referenced}。");
                 }
             }

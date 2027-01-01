@@ -116,6 +116,26 @@ public sealed class IdentityOidcInteractionTests
         fixture.Antiforgery.Received(1).GetAndStoreTokens(fixture.Context);
     }
 
+    [TestMethod]
+    [DataRow("https://client.example:9443/callback?return=original", "'self' https://client.example:9443")]
+    [DataRow("http://localhost:5173/callback", "'self' http://localhost:5173")]
+    [DataRow("https://center.example/callback", "'self'")]
+    [DataRow("fullnet-app://signin/callback", "'self'")]
+    [DataRow("https://user@client.example/callback", "'self'")]
+    [DataRow(null, "'self'")]
+    public async Task Login_csp_allows_only_the_validated_http_callback_origin(string? redirectUri, string formAction)
+    {
+        using var fixture = new Fixture(new OpenIddictRequest { RedirectUri = redirectUri });
+        fixture.Context.Request.Scheme = "https";
+        fixture.Context.Request.Host = new HostString("center.example");
+
+        var result = await fixture.RunAsync();
+
+        StringAssert.Contains(((ContentHttpResult)result).ResponseContent!, "action=\"/connect/authorize\"");
+        Assert.AreEqual($"default-src 'none'; form-action {formAction}; frame-ancestors 'none'; base-uri 'none'",
+            fixture.Context.Response.Headers["Content-Security-Policy"].ToString());
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly ServiceProvider _services;

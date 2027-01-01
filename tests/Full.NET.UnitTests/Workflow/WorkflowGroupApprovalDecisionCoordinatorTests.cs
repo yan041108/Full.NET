@@ -122,6 +122,6 @@ public sealed class WorkflowGroupApprovalDecisionCoordinatorTests
     {
         public Task<Full.NET.Abstractions.Results.Result<WorkflowGroupedApprovalDecision>> Run() =>
             Service.ResolveAsync(Todo, Instance, new WorkflowManagementScope(null, "host", "host"),
-                new Dictionary<string, System.Text.Json.JsonElement>(), null, DateTimeOffset.UtcNow, CancellationToken.None);
+                new Dictionary<string, System.Text.Json.JsonElement>(), null, DateTimeOffset.UtcNow, [], CancellationToken.None);
     }
 }

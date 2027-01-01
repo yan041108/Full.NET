@@ -45,7 +45,7 @@ internal sealed class RegistrationAssignmentProcessor(IQueryExecutor queries, IC
                     OrganizationSqlParameters.Create(("UserId", intent.UserId), ("PositionId", targetPosition)), token).ConfigureAwait(false);
                 if (existing is null)
                     await commands.ExecuteAsync(OrganizationSql.InsertUserPosition, OrganizationSqlParameters.Create(
-                        ("Id", ids.NewId()), ("UserId", intent.UserId), ("PositionId", targetPosition), ("IsPrimary", false),
+                        ("Id", ids.NewId()), ("UserId", intent.UserId), ("PositionId", targetPosition), ("IsPrimary", false), ("ProfessionalTitle", null),
                         ("IsActive", true), ("CreatedAtUtc", clock.UtcNow), ("Version", 1)), token).ConfigureAwait(false);
             }
             return true;

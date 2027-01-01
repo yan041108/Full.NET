@@ -35,7 +35,7 @@ internal sealed class HostJobDefinitionQueryService(
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<JobDefinitionRecord>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? JobSql.ListDefinitionsMySqlFiltered : JobSql.ListDefinitionsSqlServerFiltered,
+                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase ? JobSql.ListDefinitionsMySqlFiltered : JobSql.ListDefinitionsSqlServerFiltered,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -76,7 +76,11 @@ internal sealed class HostJobDefinitionQueryService(
             record.AllowConcurrentExecutions,
             record.CreatedAtUtc,
             record.UpdatedAtUtc,
-            record.Version);
+            record.Version,
+            record.RetryCount,
+            record.RetryDelaySeconds,
+            record.ExecutionTimeoutSeconds,
+            record.MaxConcurrentExecutions);
 
     /// <summary>
     /// 查询已启用作业定义的去重分组名列表，对应 Admin.NET ListJobGroup，
@@ -98,7 +102,7 @@ internal sealed class HostJobDefinitionQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListDefinitionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListDefinitionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => JobSql.ListDefinitionsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

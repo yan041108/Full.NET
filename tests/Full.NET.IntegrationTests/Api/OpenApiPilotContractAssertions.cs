@@ -17,7 +17,8 @@ internal static class OpenApiPilotContractAssertions
         string? expectedResponseMediaType,
         string? expectedRequestMediaType = null,
         bool allowsSignature = false,
-        bool isPublic = false)
+        bool isPublic = false,
+        bool requiresSignature = false)
     {
         var operation = document
             .GetProperty("paths")
@@ -31,7 +32,7 @@ internal static class OpenApiPilotContractAssertions
             .ToArray();
         CollectionAssert.AreEqual(new[] { primaryTag }, tags);
 
-        AssertDeclaredSecurity(document, operation, method, path, allowsSignature, isPublic);
+        AssertDeclaredSecurity(document, operation, method, path, allowsSignature, isPublic, requiresSignature);
         AssertProblemDetails(operation, method, path);
         AssertSuccessResponse(
             document,
@@ -59,7 +60,8 @@ internal static class OpenApiPilotContractAssertions
         HttpMethod method,
         string path,
         bool allowsSignature,
-        bool isPublic)
+        bool isPublic,
+        bool requiresSignature)
     {
         Assert.IsTrue(
             operation.TryGetProperty("security", out var security)
@@ -85,7 +87,7 @@ internal static class OpenApiPilotContractAssertions
             .Select(requirement => requirement.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
-        var expectedSchemes = allowsSignature
+        var expectedSchemes = requiresSignature ? new[] { "Signature" } : allowsSignature
             ? new[] { "ApiKey", "Bearer", "Signature" }
             : new[] { "ApiKey", "Bearer" };
         CollectionAssert.AreEqual(expectedSchemes, declaredSchemes);

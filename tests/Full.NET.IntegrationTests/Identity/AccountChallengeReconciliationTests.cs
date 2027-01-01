@@ -24,8 +24,13 @@ public sealed class AccountChallengeReconciliationTests
         using var factory = new FullNetApiFactory(provider, connection);
         await factory.InitializeAsync(TestContext.CancellationToken);
         await using var scope = factory.Services.CreateAsyncScope();
-        var query = scope.ServiceProvider.GetRequiredService<IQueryExecutor>();
-        var command = scope.ServiceProvider.GetRequiredService<ICommandExecutor>();
+        await VerifyDatabaseAsync(scope.ServiceProvider, provider, TestContext.CancellationToken);
+    }
+
+    internal static async Task VerifyDatabaseAsync(IServiceProvider services, DatabaseProvider provider, CancellationToken token)
+    {
+        var query = services.GetRequiredService<IQueryExecutor>();
+        var command = services.GetRequiredService<ICommandExecutor>();
         var now = DateTimeOffset.UtcNow;
         var clock = new FrozenClock(now);
         var ids = new Dictionary<string, Guid>();
@@ -35,16 +40,16 @@ public sealed class AccountChallengeReconciliationTests
             await command.ExecuteAsync(AccountChallengeSql.Insert, IdentitySqlParameters.Create(
                 ("ChallengeId", id), ("Purpose", (byte)1), ("NormalizedEmail", $"{id:N}@example.test"), ("CredentialHash", AccountChallengeCredentialHasher.Hash(id, "123456")),
                 ("ExpiresAtUtc", now.AddMinutes(scenario is "expired" or "legacy" or "racing-accept" ? -1 : 15)),
-                ("MaxAttempts", 5), ("DeliveryStateKey", scenario == "legacy" ? null : "unknown"), ("CreatedAtUtc", now)), TestContext.CancellationToken);
+                ("MaxAttempts", 5), ("DeliveryStateKey", scenario == "legacy" ? null : "unknown"), ("CreatedAtUtc", now)), token);
             if (scenario is "completed" or "rejected" or "consumed" or "accepted" or "reconciled")
                 await command.ExecuteAsync(AccountChallengeSql.CompleteDelivery, IdentitySqlParameters.Create(("ChallengeId", id),
-                    ("CompletedAtUtc", now), ("DeliveryStateKey", scenario is "rejected" or "accepted" ? scenario : "unknown")), TestContext.CancellationToken);
+                    ("CompletedAtUtc", now), ("DeliveryStateKey", scenario is "rejected" or "accepted" ? scenario : "unknown")), token);
             if (scenario is "consumed" or "reconciled")
                 await command.ExecuteAsync(new SqlStatement("test.challenge_history", """
                     UPDATE fn_identity_account_challenge SET ConsumedAtUtc = @Consumed,
                         DeliveryReconciledAtUtc = @Reconciled, Version = 7 WHERE ChallengeId = @ChallengeId
                     """, SqlDataScope.Global), IdentitySqlParameters.Create(("ChallengeId", id), ("Consumed", now.AddSeconds(-10)),
-                        ("Reconciled", scenario == "reconciled" ? now.AddSeconds(-10) : null)), TestContext.CancellationToken);
+                        ("Reconciled", scenario == "reconciled" ? now.AddSeconds(-10) : null)), token);
         }
         var racing = new AcceptBeforeReconciliation(command, ids["racing-accept"], now);
         var runner = new AccountChallengeReconciliationRunner(query, racing, clock, Options.Create(new DatabaseOptions { Provider = provider }));
@@ -56,7 +61,7 @@ public sealed class AccountChallengeReconciliationTests
             Assert.AreEqual(scenario == "consumed" ? 7 : 2, row.Version);
             if (scenario == "consumed") Assert.AreEqual(now.AddSeconds(-10).ToUnixTimeMilliseconds(), row.ConsumedAtUtc!.Value.ToUnixTimeMilliseconds());
             Assert.AreEqual(0, await command.ExecuteAsync(AccountChallengeSql.CompleteDelivery,
-                IdentitySqlParameters.Create(("ChallengeId", row.ChallengeId), ("CompletedAtUtc", now), ("DeliveryStateKey", "accepted")), TestContext.CancellationToken));
+                IdentitySqlParameters.Create(("ChallengeId", row.ChallengeId), ("CompletedAtUtc", now), ("DeliveryStateKey", "accepted")), token));
         }
         foreach (var scenario in new[] { "inflight", "accepted", "legacy", "racing-accept" })
         {
@@ -66,7 +71,7 @@ public sealed class AccountChallengeReconciliationTests
         Assert.AreEqual("accepted", (await Read(ids["racing-accept"])).DeliveryStateKey);
         Assert.AreEqual(0, await ScanAll(), "重复巡检不能重复修改状态或版本。");
         await command.ExecuteAsync(AccountChallengeSql.CompleteDelivery, IdentitySqlParameters.Create(("ChallengeId", ids["inflight"]),
-            ("CompletedAtUtc", now), ("DeliveryStateKey", "unknown")), TestContext.CancellationToken);
+            ("CompletedAtUtc", now), ("DeliveryStateKey", "unknown")), token);
         Assert.AreEqual(1, await ScanAll(), "已越过游标后才完成的未知投递必须在下一次遍历收敛。");
         Assert.AreEqual(0, await ScanAll());
 
@@ -76,7 +81,7 @@ public sealed class AccountChallengeReconciliationTests
             var total = 0; var cursors = new HashSet<Guid>();
             for (var pageNumber = 0; pageNumber < 100; pageNumber++)
             {
-                var page = await runner.RunPageAsync(afterId, 3, TestContext.CancellationToken);
+                var page = await runner.RunPageAsync(afterId, 3, token);
                 Assert.IsTrue(page.Scanned <= 3); total += page.Reconciled;
                 if (!page.NextAfterId.HasValue) return total;
                 Assert.IsTrue(cursors.Add(page.NextAfterId.Value), "主键分页不能重复游标或停滞。");
@@ -85,7 +90,7 @@ public sealed class AccountChallengeReconciliationTests
             Assert.Fail("巡检未在受控样本范围内完成。"); return -1;
         }
         async Task<AccountChallengeRecord> Read(Guid id) => await query.QuerySingleOrDefaultAsync<AccountChallengeRecord>(
-            AccountChallengeSql.FindById, IdentitySqlParameters.Create(("ChallengeId", id)), TestContext.CancellationToken)
+            AccountChallengeSql.FindById, IdentitySqlParameters.Create(("ChallengeId", id)), token)
             ?? throw new InvalidOperationException("Challenge sample missing.");
     }
 

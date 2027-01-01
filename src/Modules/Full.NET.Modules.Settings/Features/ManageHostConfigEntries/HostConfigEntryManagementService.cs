@@ -20,7 +20,7 @@ internal sealed partial class HostConfigEntryManagementService(
     ICommandTransaction transaction,
     HostConfigEntryQueryService configEntryQueries,
     IClock clock,
-    IIdGenerator idGenerator, IOptions<DatabaseOptions>? databaseOptions = null)
+    IIdGenerator idGenerator, IOptions<DatabaseOptions> databaseOptions)
 {
     public Task<Result<ConfigEntryResponse>> CreateAsync(
         CreateConfigEntryRequest request,
@@ -357,8 +357,10 @@ internal sealed partial class HostConfigEntryManagementService(
         if (records.Count != selected.Length || records.Any(row => ReservedHostConfigKeys.IsReserved(row.ConfigKey))) return NotFound<bool>();
         if (records.Any(row => row.IsActive)) return NotDisabled<bool>();
         var mutations = records.Select(row => new ConfigEntryMutationRow(row.Id, row.ConfigKey, "", row.Version)).ToArray();
-        var affected = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? ConfigEntrySql.DeleteBatchCasMySql : ConfigEntrySql.DeleteBatchCasSqlServer,
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ConfigEntrySql.DeleteBatchCasSqlServer, ConfigEntrySql.DeleteBatchCasMySql,
+            distributedReference: ConfigEntrySql.DeleteBatchCasDistributed);
+        var affected = await commandExecutor.ExecuteAsync(statement,
             SettingsSqlParameters.Create(("Rows", JsonSerializer.Serialize(mutations, SettingsJsonSerializerContext.Default.ConfigEntryMutationRowArray))),
             cancellationToken).ConfigureAwait(false);
         if (affected != selected.Length) return VersionConflict<bool>();
@@ -397,8 +399,10 @@ internal sealed partial class HostConfigEntryManagementService(
                 return Result<bool>.Failure(new Error(ValidationErrorCodes.Failed, error, ErrorType.Validation));
             mutations.Add(new(record.Id, record.ConfigKey, normalized, record.Version));
         }
-        var affected = await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? ConfigEntrySql.UpdateBatchCasMySql : ConfigEntrySql.UpdateBatchCasSqlServer,
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ConfigEntrySql.UpdateBatchCasSqlServer, ConfigEntrySql.UpdateBatchCasMySql,
+            distributedReference: ConfigEntrySql.UpdateBatchCasDistributed);
+        var affected = await commandExecutor.ExecuteAsync(statement,
             SettingsSqlParameters.Create(("Rows", JsonSerializer.Serialize(mutations.ToArray(), SettingsJsonSerializerContext.Default.ConfigEntryMutationRowArray)),
                 ("UpdatedAtUtc", clock.UtcNow)), cancellationToken).ConfigureAwait(false);
         if (affected != mutations.Count) return VersionConflict<bool>();

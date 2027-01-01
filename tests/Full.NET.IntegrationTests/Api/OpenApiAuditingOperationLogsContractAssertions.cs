@@ -168,24 +168,12 @@ internal static class OpenApiAuditingOperationLogsContractAssertions
     private static async Task<JsonDocument> LoadContractDocumentAsync(
         CancellationToken cancellationToken)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            var sln = Path.Combine(directory.FullName, "Full.NET.slnx");
-            if (File.Exists(sln))
-            {
-                var contractPath = Path.Combine(
-                    directory.FullName,
-                    "contracts",
-                    "openapi",
-                    "auditing-operation-logs-v1.json");
-                await using var stream = File.OpenRead(contractPath);
-                return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
+        var contractPath = Path.Combine(
+            FullNetApiFactory.FindRepositoryRoot(),
+            "contracts",
+            "openapi",
+            "auditing-operation-logs-v1.json");
+        await using var stream = File.OpenRead(contractPath);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     }
 }

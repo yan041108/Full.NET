@@ -15,12 +15,12 @@ internal sealed partial class WorkflowFormAttachmentAccessService
     private async Task<Result<HostFileContent>> OpenVoteAttachmentAsync(Guid instanceId, Guid fileId, Guid actor,
         string scope, CancellationToken token, Guid? todoId = null)
     {
-        var statement = (databaseOptions.Value.Provider, todoId.HasValue) switch {
-            (DatabaseProvider.SqlServer, true) => WorkflowVoteAttachmentSql.ReadOwnedForTodoSqlServer,
-            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, true) => WorkflowVoteAttachmentSql.ReadOwnedForTodoMySql,
-            (DatabaseProvider.SqlServer, false) => WorkflowVoteAttachmentSql.ReadOwnedSqlServer,
-            (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, false) => WorkflowVoteAttachmentSql.ReadOwnedMySql,
-            _ => throw new InvalidOperationException("Unsupported workflow database provider.") };
+        var provider = databaseOptions.Value.Provider;
+        var statement = todoId.HasValue
+            ? SqlStatementSelector.SelectReference(provider, WorkflowVoteAttachmentSql.ReadOwnedForTodoSqlServer,
+                WorkflowVoteAttachmentSql.ReadOwnedForTodoMySql, distributedReference: WorkflowVoteAttachmentSql.ReadOwnedForTodoMySql)
+            : SqlStatementSelector.SelectReference(provider, WorkflowVoteAttachmentSql.ReadOwnedSqlServer,
+                WorkflowVoteAttachmentSql.ReadOwnedMySql, distributedReference: WorkflowVoteAttachmentSql.ReadOwnedMySql);
         var rows = await queryExecutor.QueryAsync<WorkflowVoteAttachmentViewRecord>(statement,
             WorkflowSqlParameters.Create(("InstanceId", instanceId), ("FileId", fileId), ("ActorUserId", actor),
                 ("TenantScopeKey", scope), ("TodoId", todoId)), token).ConfigureAwait(false);

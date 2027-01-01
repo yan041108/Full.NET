@@ -65,11 +65,61 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $count -}}
 {{- end -}}
 
+{{/* 所有角色发布共享集群预算。关闭 HPA 时按固定副本，Recreate 无新旧副本重叠。 */}}
+{{- define "fullnet.poolReplicas" -}}
+{{- $role := index .root.Values .role -}}
+{{- $replicas := ternary $role.hpa.maxReplicas $role.replicaCount $role.hpa.enabled | int -}}
+{{- if and $role.hpa.enabled (lt $replicas ($role.hpa.minReplicas | int)) -}}
+  {{- fail (printf "%s HPA maxReplicas must cover minReplicas" .role) -}}
+{{- end -}}
+{{- if not .root.Values.logging.localFile.enabled -}}
+  {{- $draining := index .root.Values.databaseConnectionBudget (printf "%sDrainingReplicas" .role) -}}
+  {{- $replicas = add $replicas 1 $draining -}}
+{{- end -}}
+{{- if or (lt (int64 $replicas) 1) (gt (int64 $replicas) 2147483647) -}}
+  {{- fail "pool replicas exceed supported range" -}}
+{{- end -}}
+{{- $replicas -}}
+{{- end -}}
+
 {{- define "fullnet.connectionBudgetNeeded" -}}
-{{- $api := mul (.Values.api.hpa.maxReplicas | int) (.Values.databaseConnectionBudget.apiMaxPoolSize | int) -}}
-{{- $worker := mul (.Values.worker.hpa.maxReplicas | int) (.Values.databaseConnectionBudget.workerMaxPoolSize | int) -}}
-{{- $reserve := .Values.databaseConnectionBudget.migrationReserve | int -}}
+{{- $api := mul (include "fullnet.poolReplicas" (dict "root" . "role" "api")) .Values.databaseConnectionBudget.apiMaxPoolSize -}}
+{{- $worker := mul (include "fullnet.poolReplicas" (dict "root" . "role" "worker")) .Values.databaseConnectionBudget.workerMaxPoolSize -}}
+{{- $reserve := add .Values.databaseConnectionBudget.migrationReserve .Values.databaseConnectionBudget.operationsReserve -}}
 {{- add $api (add $worker $reserve) -}}
+{{- end -}}
+
+{{- define "fullnet.distributedDatabase" -}}
+{{- if has .Values.database.provider (list "TiDb" "OceanBase") -}}true{{- end -}}
+{{- end -}}
+
+{{/* 由 Chart 持有数据库类型和连接引用，显式环境变量优先于外部 envFrom。 */}}
+{{- define "fullnet.databaseEnv" -}}
+{{- $root := .root -}}
+{{- $name := $root.Values.database.connectionSecretName -}}
+{{- $key := $root.Values.database.connectionSecretKey -}}
+{{- if and (eq .role "migrator") $root.Values.migrator.connectionSecretName -}}
+  {{- $name = $root.Values.migrator.connectionSecretName -}}
+  {{- $key = $root.Values.migrator.connectionSecretKey -}}
+{{- end }}
+- name: Database__Provider
+  valueFrom:
+    configMapKeyRef:
+      name: {{ printf "%s-config" (include "fullnet.fullname" $root) | quote }}
+      key: Database__Provider
+- name: Database__ConnectionString
+  valueFrom:
+    secretKeyRef:
+      name: {{ $name | quote }}
+      key: {{ $key | quote }}
+{{- if include "fullnet.distributedDatabase" $root }}
+- name: Database__MySqlGuidStorageMode
+  value: "Binary16"
+{{- end }}
+{{- if eq $root.Values.database.provider "OceanBase" }}
+- name: Database__OceanBaseTenant
+  value: {{ $root.Values.database.oceanBaseTenant | quote }}
+{{- end }}
 {{- end -}}
 
 {{- define "fullnet.validate" -}}
@@ -80,6 +130,24 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   {{- fail "CDC monitoring maximumSampleAgeSeconds must cover pollSeconds plus sampleTimeoutSeconds." -}}
 {{- end -}}
 {{- $roleCount := include "fullnet.roleCount" . | int -}}
+{{- $migrationSecret := .Values.migrator.connectionSecretName -}}
+{{- if and $migrationSecret (or (eq $migrationSecret .Values.database.connectionSecretName) (eq $migrationSecret .Values.runtime.secretName)) -}}
+  {{- fail "migrator.connectionSecretName must refer to a dedicated migration Secret." -}}
+{{- end -}}
+{{- if include "fullnet.distributedDatabase" . -}}
+  {{- if or .Values.roles.api .Values.roles.worker (not .Values.roles.migrator) -}}
+    {{- fail "TiDb and OceanBase require a Migrator-only release." -}}
+  {{- end -}}
+  {{- if .Values.migrator.seedArgs -}}
+    {{- fail "migrator.seedArgs must be empty for TiDb and OceanBase." -}}
+  {{- end -}}
+  {{- if not $migrationSecret -}}
+    {{- fail "migrator.connectionSecretName must refer to a dedicated migration Secret for TiDb and OceanBase." -}}
+  {{- end -}}
+{{- end -}}
+{{- if and (eq .Values.database.provider "OceanBase") (or (not .Values.database.oceanBaseTenant) (eq (lower .Values.database.oceanBaseTenant) "sys")) -}}
+  {{- fail "database.oceanBaseTenant must name an OceanBase business tenant." -}}
+{{- end -}}
 {{- if ne (gt (.Values.logging.indexRouteVersion | int) 0) (gt (.Values.logging.indexRetentionDays | int) 0) -}}
   {{- fail "logging.indexRouteVersion and logging.indexRetentionDays must be configured together." -}}
 {{- end -}}
@@ -128,7 +196,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     {{- fail "edgeProtection.unavailablePolicy must be fail-closed or fail-open." -}}
   {{- end -}}
   {{- $perReplica := .Values.applicationRateLimiting.globalApiPermitLimitPerMinutePerReplica | int -}}
-  {{- $scaled := mul $perReplica (.Values.api.hpa.maxReplicas | int) -}}
+  {{- $scaled := mul $perReplica (ternary .Values.api.hpa.maxReplicas .Values.api.replicaCount .Values.api.hpa.enabled) -}}
   {{- $globalPerMinute := mul (.Values.edgeProtection.globalRateLimitPerSecond | int) 60 -}}
   {{- if gt $scaled $globalPerMinute -}}
     {{- fail (printf "applicationRateLimiting scaled to api maxReplicas (%d) exceeds edge global rate budget (%d/min)." $scaled $globalPerMinute) -}}
@@ -138,11 +206,21 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $needed := include "fullnet.connectionBudgetNeeded" . | int -}}
 {{- $budget := .Values.databaseConnectionBudget.total | int -}}
 {{- if gt $needed $budget -}}
-  {{- fail (printf "database connection budget exceeded: need %d but total=%d (apiMaxReplicas*apiMaxPoolSize + workerMaxReplicas*workerMaxPoolSize + migrationReserve)." $needed $budget) -}}
+  {{- fail (printf "database connection budget exceeded: need %d but total=%d (API and Worker pools including rollout, draining, migration and operations)." $needed $budget) -}}
 {{- end -}}
 
 {{- if lt (.Values.databaseConnectionBudget.apiAuthorizationReadReserve | int) 0 -}}
   {{- fail "apiAuthorizationReadReserve must not be negative." -}}
+{{- end -}}
+{{- $budget := .Values.databaseConnectionBudget -}}
+{{- range $role := list "api" "worker" -}}
+  {{- $normal := index $budget (printf "%sPermitLimit" $role) | int -}}
+  {{- range $group := list "Tenant" "Bulk" -}}
+    {{- $key := printf "%s%sPermitLimit" $role $group -}}
+    {{- if ge (index $budget $key | int) $normal -}}
+      {{- fail (printf "%s must leave ordinary database permits for other work." $key) -}}
+    {{- end -}}
+  {{- end -}}
 {{- end -}}
 {{- $apiProcessNeeded := add (.Values.databaseConnectionBudget.apiPermitLimit | int) (add (.Values.databaseConnectionBudget.healthReserve | int) (.Values.databaseConnectionBudget.apiAuthorizationReadReserve | int)) -}}
 {{- if gt $apiProcessNeeded (.Values.databaseConnectionBudget.apiMaxPoolSize | int) -}}

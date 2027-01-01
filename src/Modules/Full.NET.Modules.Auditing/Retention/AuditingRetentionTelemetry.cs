@@ -98,5 +98,12 @@ internal static class AuditingRetentionTelemetry
         DatabaseProvider provider) =>
         new(
             "provider",
-            provider == DatabaseProvider.SqlServer ? "sql_server" : "my_sql");
+            provider switch
+            {
+                DatabaseProvider.SqlServer => "sql_server",
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => "my_sql",
+                DatabaseProvider.TiDb => "tidb",
+                DatabaseProvider.OceanBase => "ocean_base",
+                _ => "unknown",
+            });
 }

@@ -9,6 +9,7 @@ using Full.NET.Modules.Identity.Features.ManageHostUsers;
 using Full.NET.Modules.Identity.Oidc;
 using Full.NET.Modules.Identity.Security;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using IdentityUser = Full.NET.Modules.Identity.Domain.IdentityUser;
 
@@ -107,7 +108,8 @@ public sealed class HostUserManagementDeadlockRetryTests
             Substitute.For<IPermissionSnapshotReader>(),
             Substitute.For<IIdentityOidcUserAuthorityRevoker>(),
             new Full.NET.Modules.Identity.Features.ManageTenantOwnership.TenantOwnerAccountGuard(
-                Substitute.For<IQueryExecutor>(), Microsoft.Extensions.Options.Options.Create(new DatabaseOptions())));
+                Substitute.For<IQueryExecutor>(), Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer })),
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
     /// <summary>
     /// 提供当前测试不会进入的密码哈希依赖，避免为内部领域类型生成动态代理。

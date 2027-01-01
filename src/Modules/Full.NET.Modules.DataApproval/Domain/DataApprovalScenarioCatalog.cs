@@ -25,6 +25,10 @@ public static class DataApprovalScenarioCatalog
             DataApprovalScenarioKeys.SerialRuleHostDisable,
             "host",
             DataApprovalWorkflowBusinessTypes.SerialRuleDisable),
+        new(
+            DataApprovalScenarioKeys.SerialRuleHostEnable,
+            "host",
+            DataApprovalWorkflowBusinessTypes.SerialRuleEnable),
     ];
 
     /// <summary>返回当前版本登记的全部静态场景。</summary>

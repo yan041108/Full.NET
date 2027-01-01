@@ -14,7 +14,7 @@ internal static class DatabasePoolConfiguration
             DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.PoolSize(options),
             DatabaseProvider.SqlServer =>
                 new SqlConnectionStringBuilder(options.ConnectionString).MaxPoolSize,
-            DatabaseProvider.MySql => checked((int)new MySqlConnectionStringBuilder(
+            DatabaseProvider.MySql or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => checked((int)new MySqlConnectionStringBuilder(
                 options.ConnectionString).MaximumPoolSize),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(options),
@@ -27,7 +27,7 @@ internal static class DatabasePoolConfiguration
         {
             DatabaseProvider.SqlServer =>
                 new SqlConnectionStringBuilder(options.ConnectionString).Pooling,
-            DatabaseProvider.MySql =>
+            DatabaseProvider.MySql or DatabaseProvider.TiDb or DatabaseProvider.OceanBase =>
                 new MySqlConnectionStringBuilder(options.ConnectionString).Pooling,
             DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => Full.NET.Data.Providers.RelationalProvider.PoolSize(options) > 0,
             _ => false,
@@ -59,6 +59,12 @@ internal sealed class DatabaseCapacityOptionsValidator(
 
         AddRangeFailure(failures, options.PermitLimit < 1,
             "DatabaseCapacity:PermitLimit must be greater than zero.");
+        AddRangeFailure(failures, options.TenantPermitLimit < 0 ||
+            (options.TenantPermitLimit > 0 && options.TenantPermitLimit >= options.PermitLimit),
+            "DatabaseCapacity:TenantPermitLimit must leave capacity for other tenants.");
+        AddRangeFailure(failures, options.BulkPermitLimit < 0 ||
+            (options.BulkPermitLimit > 0 && options.BulkPermitLimit >= options.PermitLimit),
+            "DatabaseCapacity:BulkPermitLimit must leave capacity for interactive work.");
         AddRangeFailure(failures, options.QueueLimit is < 0 or > 1000,
             "DatabaseCapacity:QueueLimit must be between 0 and 1000.");
         AddRangeFailure(failures, options.AcquireTimeoutMilliseconds is < 1 or > 60000,
@@ -67,7 +73,8 @@ internal sealed class DatabaseCapacityOptionsValidator(
             "DatabaseCapacity:ExpectedMaxPoolSize must be greater than zero.");
         AddRangeFailure(
             failures,
-            options.HealthReserve < 0 || options.CriticalWorkerReserve < 0 || options.AuthorizationReadReserve < 0,
+            options.HealthReserve < 0 || options.CriticalWorkerReserve < 0 || options.AuthorizationReadReserve < 0
+            || options.OperationsReserve < 0,
             "DatabaseCapacity connection reserves must not be negative.");
         AddRangeFailure(
             failures,
@@ -122,7 +129,7 @@ internal sealed class DatabaseCapacityOptionsValidator(
         var requiredBudget = checked(
             (long)options.ApiMaxReplicas * options.ApiMaxPoolSize
             + (long)options.WorkerMaxReplicas * options.WorkerMaxPoolSize
-            + options.MigrationReserve);
+            + options.MigrationReserve + options.OperationsReserve);
         if (requiredBudget > options.TotalBudget)
         {
             failures.Add(

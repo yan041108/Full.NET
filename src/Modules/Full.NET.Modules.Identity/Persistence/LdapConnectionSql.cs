@@ -5,7 +5,7 @@ namespace Full.NET.Modules.Identity.Persistence;
 /// <summary>LDAP 连接配置管理 SQL。</summary>
 internal static class LdapConnectionSql
 {
-    private const string SelectColumns = """
+    private const string SummaryColumns = """
         connection.Id,
                connection.TenantId,
                connection.Name,
@@ -14,7 +14,6 @@ internal static class LdapConnectionSql
                connection.UseTls,
                connection.BaseDn,
                connection.BindDn,
-               connection.BindPasswordProtected,
                connection.UserSearchFilter,
                connection.UserAccountAttribute,
                connection.EmployeeIdAttribute,
@@ -25,6 +24,9 @@ internal static class LdapConnectionSql
                connection.UpdatedAtUtc,
                connection.Version
         """;
+
+    // 完整记录在末尾追加密文，保持管理投影与静态物化器列序一致。
+    private const string SelectColumns = SummaryColumns + ", connection.BindPasswordProtected";
 
     public static readonly SqlStatement Insert = new(
         "identity.insert_ldap_connection",
@@ -37,6 +39,15 @@ internal static class LdapConnectionSql
             (@Id, @TenantId, @Name, @Host, @Port, @UseTls, @BaseDn, @BindDn, @BindPasswordProtected,
              @UserSearchFilter, @UserAccountAttribute, @EmployeeIdAttribute, @DepartmentCodeAttribute,
              @SyncSearchBaseDn, @IsEnabled, @CreatedAtUtc, @UpdatedAtUtc, @Version)
+        """,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindSummaryById = new(
+        "identity.find_ldap_connection_summary_by_id",
+        $"""
+        SELECT {SummaryColumns}
+        FROM fn_identity_ldap_connection AS connection
+        WHERE connection.Id = @ConnectionId
         """,
         SqlDataScope.HostOnly);
 
@@ -128,7 +139,7 @@ internal static class LdapConnectionSql
     public static readonly SqlStatement ListSqlServer = new(
         "identity.list_ldap_connections.sql_server",
         $"""
-        SELECT {SelectColumns}
+        SELECT {SummaryColumns}
         FROM fn_identity_ldap_connection AS connection
         WHERE (@TenantId IS NULL OR connection.TenantId = @TenantId)
           AND (@NameContains IS NULL OR connection.Name LIKE '%' + @NameContains + '%')
@@ -141,7 +152,7 @@ internal static class LdapConnectionSql
     public static readonly SqlStatement ListMySql = new(
         "identity.list_ldap_connections.mysql",
         $"""
-        SELECT {SelectColumns}
+        SELECT {SummaryColumns}
         FROM fn_identity_ldap_connection AS connection
         WHERE (@TenantId IS NULL OR connection.TenantId = @TenantId)
           AND (@NameContains IS NULL OR connection.Name LIKE CONCAT('%', @NameContains, '%'))

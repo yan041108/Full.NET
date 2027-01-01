@@ -118,6 +118,27 @@ public sealed class DatabaseCapacityOptionsValidatorTests
     }
 
     [TestMethod]
+    public void Validate_CountsDrainingPoolsAndIndependentOperationsReserve()
+    {
+        var options = CreateValidOptions();
+        options.ApiMaxReplicas = 11;
+        options.WorkerMaxReplicas = 10;
+        options.OperationsReserve = 20;
+        options.TotalBudget = 580;
+        var validator = CreateValidator(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.SqlServer,
+            ConnectionString = "Server=localhost;Database=fullnet;Max Pool Size=40",
+        });
+
+        Assert.IsTrue(validator.Validate(Options.DefaultName, options).Succeeded);
+        options.TotalBudget--;
+        Assert.IsTrue(validator.Validate(Options.DefaultName, options).Failed);
+        options.OperationsReserve = -1;
+        Assert.IsTrue(validator.Validate(Options.DefaultName, options).Failed);
+    }
+
+    [TestMethod]
     public void Validate_RejectsClusterBudgetOverflow()
     {
         var options = CreateValidOptions();
@@ -171,6 +192,26 @@ public sealed class DatabaseCapacityOptionsValidatorTests
             .Value.Enabled);
         Assert.IsNotNull(provider.GetRequiredService<DatabaseAdmissionGate>());
         Assert.IsNotNull(provider.GetRequiredService<IDbConnectionFactory>());
+    }
+
+    [TestMethod]
+    [DataRow(18, 8, true)]
+    [DataRow(36, 36, true)]
+    [DataRow(37, 8, false)]
+    [DataRow(18, 37, false)]
+    [DataRow(-1, 8, false)]
+    [DataRow(18, -1, false)]
+    public void Ordinary_partitions_must_leave_room_for_other_work(int tenant, int bulk, bool valid)
+    {
+        var options = CreateValidOptions();
+        options.TenantPermitLimit = tenant;
+        options.BulkPermitLimit = bulk;
+        var validator = CreateValidator(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.SqlServer,
+            ConnectionString = "Server=localhost;Database=fullnet;Max Pool Size=40",
+        });
+        Assert.AreEqual(valid, validator.Validate(Options.DefaultName, options).Succeeded);
     }
 
     private static DatabaseCapacityOptionsValidator CreateValidator(

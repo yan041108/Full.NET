@@ -22,26 +22,36 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
     IOptions<WorkflowRecoveryWorkerOptions> options, IClock clock, IIdGenerator ids, WorkflowSubprocessScanCursor cursor,
     WorkflowInstanceManagementService instances, WorkflowAutomaticOutputCoordinator outputs, WorkflowActivityScheduler scheduler,
     IHostUserBatchSelectionDirectory hostUsers, ITenantMemberSelectionDirectory tenantMembers, WorkflowMultiInstanceSourcePreparation sourcePreparation,
-    WorkflowSubprocessStarterPreparation starterPreparation)
+    WorkflowSubprocessStarterPreparation starterPreparation, WorkflowResultCallbackWriter callbacks)
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
         var take = Math.Clamp(options.Value.BatchSize, 1, 8); var after = cursor.Read(); IReadOnlyList<WorkflowSubprocessCallRecord> rows;
         tenantWriter.SetHost();
-        try { rows = await query.QueryAsync<WorkflowSubprocessCallRecord>(database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSubprocessSql.PendingSqlServer : WorkflowSubprocessSql.PendingMySql,
+        try { rows = await query.QueryAsync<WorkflowSubprocessCallRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSubprocessSql.PendingSqlServer,
+            WorkflowSubprocessSql.PendingMySql, distributedReference: WorkflowSubprocessSql.PendingMySql),
             WorkflowSqlParameters.Create(("Take", take), ("HasAfter", after.Id is null ? 0 : 1), ("AfterUpdatedAtUtc", after.UpdatedAtUtc ?? clock.UtcNow), ("AfterId", after.Id)), token).ConfigureAwait(false); }
         finally { tenantWriter.Clear(); }
-        cursor.Advance(rows, take); var processed = 0;
-        foreach (var candidate in rows)
+        return await cursor.ProcessPageAsync(rows, take, ProcessCandidateAsync, token).ConfigureAwait(false);
+    }
+
+    private async Task<bool> ProcessCandidateAsync(WorkflowSubprocessCallRecord candidate, CancellationToken token)
+    {
+        try
         {
             var root = await ReadRootAsync(candidate.InstanceId, candidate.TenantScopeKey, token).ConfigureAwait(false);
-            if (root is null || root.TenantScopeKey != (root.TenantId is { } id ? $"tenant:{id:N}" : "host")) continue;
-            if (root.TenantId is { } tenantId) { var tenant = await tenants.ResolveActiveByIdAsync(tenantId, token).ConfigureAwait(false);
-                if (tenant is null) continue; tenantWriter.SetTenant(tenant); } else tenantWriter.SetHost();
-            try { if (await ProcessCallAsync(root, candidate, token).ConfigureAwait(false)) processed++; }
-            finally { tenantWriter.Clear(); }
+            if (root is null || root.TenantScopeKey != (root.TenantId is { } id ? $"tenant:{id:N}" : "host") ||
+                root.ScopeKey != (root.TenantId is null ? "host" : "tenant")) return false;
+            if (root.TenantId is { } tenantId)
+            {
+                var tenant = await tenants.ResolveActiveByIdAsync(tenantId, token).ConfigureAwait(false);
+                if (tenant is null) return false;
+                tenantWriter.SetTenant(tenant);
+            }
+            else tenantWriter.SetHost();
+            return await ProcessCallAsync(root, candidate, token).ConfigureAwait(false);
         }
-        return processed;
+        finally { tenantWriter.Clear(); }
     }
 
     private async Task<bool> ProcessCallAsync(WorkflowInstanceRecord parent, WorkflowSubprocessCallRecord candidate, CancellationToken token)
@@ -52,7 +62,7 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         if (parent.StatusKey == "active" && !call.CancellationRequested && !await WorkflowCollaborationRuntimeGate.AllowsAsync(parent.Id,
                 new(parent.TenantId, parent.ScopeKey, parent.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return false;
         var context = await LoadAsync(parent, call, token).ConfigureAwait(false);
-        if (context is null) return await FaultAsync(call, "workflow.subprocess.binding_invalid", token).ConfigureAwait(false);
+        if (context is null) return await FaultAsync(call, "workflow.subprocess.binding_invalid", token, confirmBinding: true).ConfigureAwait(false);
         if (await ProcessTimeoutAsync(context, token).ConfigureAwait(false) is { } timed) return timed;
         if (context.Policy.ExecutionSet is not null) return await ProcessMultiAsync(context, token).ConfigureAwait(false);
         var item = context.Item!;
@@ -81,7 +91,8 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         if (call.StatusKey == "result_ready") return parent.StatusKey == "active" && await ApplyAsync(context, token).ConfigureAwait(false);
         if (item.ChildInstanceId is null)
         {
-            if (parent.StatusKey != "active") return false;
+            // 人工确认只阻止新建子根，父取消、超时和已关联子根的结果仍由本处理器收敛。
+            if (parent.StatusKey != "active" || context.Policy.ManualStart) return false;
             var active = parent.TenantId is null
                 ? (await hostUsers.FindActiveHostUsersAsync([item.StarterUserId], token).ConfigureAwait(false)).ContainsKey(item.StarterUserId)
                 : (await tenantMembers.FindActiveTenantMembersAsync([item.StarterUserId], token).ConfigureAwait(false)).ContainsKey(item.StarterUserId);
@@ -201,6 +212,9 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         WorkflowMultiInstanceSetRecord? expectedSet, CancellationToken token)
     {
         var call = context.Call;
+        // 单项成功或多实例达到门槛才回填真。空集合跳过没有已完成的子项。
+        if (context.Policy.ResultCallback is { } callback)
+            patch = callback.Apply(patch, expectedSet is null || expectedSet.ItemCount > 0);
         var snapshot = await outputs.ReadSnapshotAsync(context.Parent, call.ParallelJoinId, call.ParallelBranchKey, context.ParentSchema, token).ConfigureAwait(false);
         if (snapshot is null || patch.Keys.Any(key => !Same(context.Original, snapshot.Values, key))) return await FaultAsync(call, "workflow.subprocess.output_conflict", token).ConfigureAwait(false);
         var nextValues = snapshot.Values.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
@@ -269,13 +283,15 @@ internal sealed partial class WorkflowSubprocessProcessor(IQueryExecutor query, 
         return result.IsSuccess && result.Value;
     }
 
-    private async Task<bool> FaultAsync(WorkflowSubprocessCallRecord candidate, string code, CancellationToken token)
+    private async Task<bool> FaultAsync(WorkflowSubprocessCallRecord candidate, string code, CancellationToken token, bool confirmBinding = false)
     {
         var result = await transaction.ExecuteResultAsync(async inner => {
             var state = await LockAsync(candidate, inner).ConfigureAwait(false); if (state is null) return Invalid();
             var (root, call) = state.Value;
             if (call.StatusKey is "applied" or "cancelled") return Result<bool>.Success(false);
             if (await TimeoutOwnsClosingAsync(call, inner).ConfigureAwait(false)) return Result<bool>.Success(false);
+            // 无锁读取可能横跨集合与子项的提交。持有同一父根锁重读后才能确认绑定异常。
+            if (confirmBinding && await LoadAsync(root, call, inner).ConfigureAwait(false) is not null) return Result<bool>.Success(false);
             if (call.StatusKey == "faulted" && call.ErrorCode == code && root.StatusKey != "active") return Result<bool>.Success(false);
             if (!await SetStatusAsync(call, "faulted", call.CancellationRequested, code, inner).ConfigureAwait(false) ||
                 root.StatusKey == "active" && !await SuspendAsync(root, inner).ConfigureAwait(false)) return Invalid();

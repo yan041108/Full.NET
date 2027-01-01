@@ -20,6 +20,7 @@ internal sealed class HostDocumentItemManagementService(
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
     DocumentCategoryGuard categoryGuard,
+    DocumentItemCategoryReferenceService categoryReferences,
     DocumentItemRestoreService restores,
     IHostFileReferenceClaimService hostFileReferenceClaimService,
     IHostFileUploadWriter hostFileUploadWriter,
@@ -278,8 +279,7 @@ internal sealed class HostDocumentItemManagementService(
         CancellationToken cancellationToken)
     {
         await categoryGuard.LockAsync(cancellationToken).ConfigureAwait(false);
-        if (request.CategoryId is Guid category && await queryExecutor.QuerySingleOrDefaultAsync<DocumentCategoryRecord>(
-            DocumentCategorySql.FindActiveById, DocumentSqlParameters.Create(("Id", category)), cancellationToken).ConfigureAwait(false) is null)
+        if (!await categoryReferences.LockActiveAsync(request.CategoryId, cancellationToken).ConfigureAwait(false))
             return Result<HostDocumentItemResponse>.Failure(new Error(DocumentErrorCodes.CategoryInvalidParent,
                 "Category is unavailable.", ErrorType.Validation));
 
@@ -338,8 +338,7 @@ internal sealed class HostDocumentItemManagementService(
         CancellationToken cancellationToken)
     {
         await categoryGuard.LockAsync(cancellationToken).ConfigureAwait(false);
-        if (request.CategoryId is Guid category && await queryExecutor.QuerySingleOrDefaultAsync<DocumentCategoryRecord>(
-            DocumentCategorySql.FindActiveById, DocumentSqlParameters.Create(("Id", category)), cancellationToken).ConfigureAwait(false) is null)
+        if (!await categoryReferences.LockActiveAsync(request.CategoryId, cancellationToken).ConfigureAwait(false))
             return Result<HostDocumentItemResponse>.Failure(new Error(DocumentErrorCodes.CategoryInvalidParent,
                 "Category is unavailable.", ErrorType.Validation));
 

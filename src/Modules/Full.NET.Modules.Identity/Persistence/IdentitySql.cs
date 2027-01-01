@@ -1305,7 +1305,11 @@ internal static class IdentitySql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement LockSuperAdministratorRoleSqlServer = new(
+    internal static SqlStatement SelectSuperAdministratorRoleLock(DatabaseProvider provider) =>
+        SqlStatementSelector.SelectReference(provider, LockSuperAdministratorRoleSqlServer, LockSuperAdministratorRoleMySql,
+            distributedReference: LockSuperAdministratorRoleMySql);
+
+    private static readonly SqlStatement LockSuperAdministratorRoleSqlServer = new(
         "identity.lock_super_administrator_role.sql_server",
         """
         SELECT Id, TenantId, ScopeKey, Code, Name, IsSystem, IsActive,
@@ -1315,7 +1319,7 @@ internal static class IdentitySql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement LockSuperAdministratorRoleMySql = new(
+    private static readonly SqlStatement LockSuperAdministratorRoleMySql = new(
         "identity.lock_super_administrator_role.my_sql",
         """
         SELECT Id, TenantId, ScopeKey, Code, Name, IsSystem, IsActive,

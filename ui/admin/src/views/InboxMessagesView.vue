@@ -37,7 +37,6 @@ import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
   getInboxUnreadCount,
-  listInboxMessages,
   listSentInboxMessages,
   markAllInboxMessagesRead,
   markInboxMessageRead,
@@ -45,6 +44,7 @@ import {
   sendTenantInboxMessage,
   archiveInboxMessages
 } from '../api/inbox-messages';
+import { listInboxMessagesCursor } from '../api/inbox-message-cursor';
 import { listHostUsers } from '../api/users';
 import { listTenantMembers } from '../api/tenant-members';
 import { notificationUser } from '../notifications/access';
@@ -82,6 +82,28 @@ const sentItems = shallowRef<SentInboxMessage[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
+const positions = shallowRef<Array<string | undefined>>([undefined]);
+
+// 回执通过校验后再提交页码，失败时原来的内容、边界和行号保持一致。
+let requestedInboxPage = 1;
+function resetInboxPosition(): void {
+  requestedInboxPage = 1;
+  selectedMessages.value = [];
+  pagedItems.value = [];
+  page.value = 1;
+  positions.value = [undefined];
+}
+
+function turnInboxPage(target: number, size: number): void {
+  if (loading.value || changing.value) return;
+  if (size !== pageSize.value) {
+    pageSize.value = size;
+    resetInboxPosition();
+  } else if (target >= 1 && target <= positions.value.length) {
+    requestedInboxPage = target;
+  } else return;
+  void load();
+}
 const unreadCount = ref(0);
 const recipientUserIds = ref<string[]>([]);
 const title = ref('');
@@ -190,7 +212,7 @@ function resetList(): void {
   sentItems.value = [];
   total.value = 0;
   clearDetail();
-  page.value = 1;
+  resetInboxPosition();
   searchForm.value = {};
   appliedFilters.value = { title: '', status: '', fromUtc: '', toUtc: '' };
   sceneFilter.value = '';
@@ -227,12 +249,42 @@ function openSentDetail(row: SentInboxMessage): void {
   detailOpen.value = true;
 }
 
+function isTaskReminder(message: InboxMessage): boolean {
+  return message.producerKey === 'workflow' && ['workflow.todo.reminder', 'workflow.todo.manual_reminder',
+    'workflow.todo.escalation'].includes(message.sceneKey ?? '');
+}
+
+function resourcePermission(message: InboxMessage): string | undefined {
+  // 催办与升级只携带原待办入口。收信本身不授予实例访问权，也不能替换为其他资源。
+  if (isTaskReminder(message)) return message.deepLink?.resourceTypeKey === 'workflow_todo' ? 'workflow.todos.read' : undefined;
+  if (message.deepLink?.resourceTypeKey === 'job_execution') {
+    return session.currentUser?.scope === 'host' && session.currentUser.tenantId === null
+      && message.producerKey === 'jobs' && message.sceneKey === 'jobs.execution_failed'
+      ? 'jobs.executions.read' : undefined;
+  }
+  if (message.producerKey === 'workflow' && message.sceneKey === 'workflow.cc.assigned' && message.deepLink?.resourceTypeKey === 'workflow_instance')
+    return 'workflow.cc.read';
+  return message.deepLink?.resourceTypeKey === 'workflow_todo' ? 'workflow.todos.read' : 'workflow.instances.read';
+}
+
+function canOpenResource(message: InboxMessage): boolean {
+  const permission = resourcePermission(message);
+  return !!message.deepLink && !message.revokedAtUtc && currentRow(message) && !!permission && session.can(permission);
+}
+
 function openResource(message: InboxMessage): void {
   const link = message.deepLink;
-  if (!link || message.revokedAtUtc || !currentRow(message) || !detailOpen.value
-    || detailRecord.value?.message !== message) return;
+  if (!link || !canOpenResource(message) || !detailOpen.value || detailRecord.value?.message !== message) return;
+  const permission = resourcePermission(message);
+  if (permission === 'jobs.executions.read') {
+    void router.push({ name: 'host-job-executions', query: { executionId: link.resourceId } });
+    return;
+  }
+  if (permission === 'workflow.cc.read') {
+    void router.push({ name: 'workflow-cc', query: { instanceId: link.resourceId } });
+    return;
+  }
   const todo = link.resourceTypeKey === 'workflow_todo';
-  if (!session.can(todo ? 'workflow.todos.read' : 'workflow.instances.read')) return;
   void router.push({ name: todo ? 'workflow-todos' : 'workflow-instances', query: { resourceId: link.resourceId } });
 }
 
@@ -338,13 +390,21 @@ async function load(): Promise<void> {
           if (message) detailRecord.value = { mode: 'sent', message };
           else clearDetail();
         } else {
-          const result = await listInboxMessages({ ...query, status: appliedFilters.value.status,
-            archived: archived.value, sceneKey: sceneFilter.value }, request.signal);
+          const target = requestedInboxPage;
+          const result = await listInboxMessagesCursor({
+            pageSize: query.pageSize, title: query.title, fromUtc: query.fromUtc, toUtc: query.toUtc,
+            cursor: positions.value[target - 1], status: appliedFilters.value.status,
+            archived: archived.value, sceneKey: sceneFilter.value
+          }, request.signal);
           if (!request.current()) return;
           if (reloadRequested) continue;
           selectedMessages.value = [];
+          page.value = target;
           pagedItems.value = result.items;
-          total.value = result.total;
+          // 回到前一页或实时刷新后重新生成后续边界，避免重用已失效的下游位置。
+          const history = positions.value.slice(0, page.value);
+          if (result.nextCursor) history.push(result.nextCursor);
+          positions.value = history;
           const message = result.items.find(item => item.id === detailRecord.value?.message.id);
           if (message) detailRecord.value = { mode: 'inbox', message };
           else if (!lastReadReceipt || detailRecord.value?.message !== lastReadReceipt) clearDetail();
@@ -353,7 +413,10 @@ async function load(): Promise<void> {
         problem.value = undefined;
         unreadCount.value = unread.unreadCount;
       } catch (error) {
-        if (request.current() && !reloadRequested) problem.value = toProblem(error);
+        if (request.current() && !reloadRequested) {
+          requestedInboxPage = page.value;
+          problem.value = toProblem(error);
+        }
       }
     } while (reloadRequested && request.current());
   } finally {
@@ -374,13 +437,13 @@ function handleSearch(params: Record<string, string | undefined>): void {
     status: (params.status as AppliedFilters['status']) ?? '',
     ...window
   };
-  page.value = 1;
+  resetInboxPosition();
   void load();
 }
 
 function resetSearch(): void {
   appliedFilters.value = { title: '', status: '', fromUtc: '', toUtc: '' };
-  page.value = 1;
+  resetInboxPosition();
   void load();
 }
 
@@ -690,7 +753,7 @@ function toProblem(error: unknown): FullNetProblemDetails {
                     </el-button>
                   </PermissionGate>
                   <el-button data-testid="inbox-toggle-archive" :disabled="changing" @click="switchPane('inbox', !archived)">{{ t(archived ? 'inboxMessages.navInbox' : 'inboxMessages.archived') }}</el-button>
-                  <el-input v-model="sceneFilter" :placeholder="t('inboxMessages.sceneFilter')" clearable @change="page = 1; load()" />
+                  <el-input v-model="sceneFilter" :placeholder="t('inboxMessages.sceneFilter')" clearable @change="resetInboxPosition(); load()" />
                 </template>
               </ArtTableHeader>
 
@@ -760,12 +823,13 @@ function toProblem(error: unknown): FullNetProblemDetails {
                 </el-table>
 
                 <div class="art-table__pagination center custom-pagination">
-                  <el-pagination class="art-table-pagination" @change="load()"
-                    v-model:current-page="page"
-                    v-model:page-size="pageSize"
-                    :total="total"
+                  <el-pagination class="art-table-pagination"
+                    :current-page="page" @update:current-page="turnInboxPage($event, pageSize)"
+                    :page-size="pageSize" @update:page-size="turnInboxPage(1, $event)"
+                    :page-count="positions.length"
+                    :disabled="loading || changing"
                     background
-                    layout="total, sizes, prev, pager, next, jumper"
+                    layout="sizes, prev, next"
                     :page-sizes="[10, 20, 50, 100]"
                   />
                 </div>
@@ -915,8 +979,12 @@ function toProblem(error: unknown): FullNetProblemDetails {
         </dl>
         <div v-if="detailRecord.mode === 'inbox'" class="inbox-message-detail__actions">
           <p v-if="detailRecord.message.revokedAtUtc">{{ t('inboxMessages.revoked') }}</p>
-          <el-button v-if="detailRecord.message.deepLink && currentRow(detailRecord.message) && !detailRecord.message.revokedAtUtc && session.can(detailRecord.message.deepLink.resourceTypeKey === 'workflow_todo' ? 'workflow.todos.read' : 'workflow.instances.read')"
-            @click="openResource(detailRecord.message)">{{ t('inboxMessages.openResource') }}</el-button>
+          <p v-else-if="isTaskReminder(detailRecord.message) && detailRecord.message.sceneKey === 'workflow.todo.escalation'">
+            {{ t('inboxMessages.escalationNotice') }}
+          </p>
+          <el-button v-if="canOpenResource(detailRecord.message)" data-testid="inbox-open-resource"
+            @click="openResource(detailRecord.message)">{{ t(isTaskReminder(detailRecord.message) ? 'inboxMessages.openTodo'
+              : detailRecord.message.deepLink?.resourceTypeKey === 'job_execution' ? 'hostJobExecutions.openById' : 'inboxMessages.openResource') }}</el-button>
           <PermissionGate
             v-if="!archived && !detailRecord.message.archivedAtUtc && detailRecord.message.status === 'unread' && !detailRecord.message.revokedAtUtc"
             code="notifications.inbox.mark_read"

@@ -4,7 +4,7 @@ import WorkflowManualReminderPanel from '../workflow/WorkflowManualReminderPanel
 import WorkflowConnectorCallsPanel from '../workflow/WorkflowConnectorCallsPanel.vue';
 import WorkflowRoutesPanel from '../workflow/WorkflowRoutesPanel.vue';
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
-import { routeLocationKey, routerKey } from 'vue-router';
+import { routeLocationKey, routerKey, type RouteLocationRaw } from 'vue-router';
 import { ElButton, ElCard, ElInput, ElMessageBox, ElOption, ElPagination, ElSelect, ElTabPane, ElTabs, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import type { MessageKey } from '@fullnet/admin-i18n';
 import { isFullNetProblemDetails, type FullNetProblemDetails } from '@fullnet/client-contracts';
@@ -15,6 +15,7 @@ import { useSessionStore } from '../auth/session';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
 import WorkflowInstanceReassignDialog from './workflow/WorkflowInstanceReassignDialog.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
+import { flattenNavigation } from '../navigation/catalog';
 import { showSuccess } from '../feedback/fullNetMessage';
 import { findWorkflowBusinessDetailRoute, formatWorkflowBusinessLabel } from '../workflow/workflowBusinessDetail';
 import { formatAdminDateTime } from '../workflow/workflowAdminFormat';
@@ -44,6 +45,14 @@ const idKey = (id: string) => id.toLowerCase(), requestedId = () => instanceTrim
 const begin = (code: string) => canRead.value ? scope.begin(code) : undefined;
 const canListAll = computed(() => canRead.value && session.can('workflow.instances.list'));
 const mutating = computed(() => !!actionKind.value || reassignOpen.value || !!recovery.value || navigating.value);
+const dingTalkRegistrationRoute = 'notification-dingtalk-approval-sync';
+const canOpenDingTalkRegistration = computed(() =>
+  canRead.value && !session.switching && detailReady.value && !!instance.value
+  && session.can('notifications.dingtalk_approval_sync.read')
+  && session.can('notifications.dingtalk_approval_sync.create')
+  && router?.hasRoute(dingTalkRegistrationRoute) === true
+  && flattenNavigation(session.navigation).some(node => node.routeName === dingTalkRegistrationRoute)
+);
 const cancelling = computed(() => actionKind.value === 'cancel'), pausing = computed(() => actionKind.value === 'pause'), resuming = computed(() => actionKind.value === 'resume'), recovering = computed(() => actionKind.value === 'recover');
 const displayTotal = computed(() => Math.max(listTotal.value, (listPage.value - 1) * listPageSize.value + Math.max(listPage.value > 1 || listLoading.value ? 1 : 0, listItems.value.length)));
 function markUnknown(value: NonNullable<typeof operation>): void { blocks.value.set(idKey(value.target.id), { kind: value.kind, revision: value.target.revision }); receipt.value = { kind: value.kind, id: value.target.id, outcome: 'unconfirmed' }; detailReady.value = false; }
@@ -133,13 +142,45 @@ async function recoverUnknown(): Promise<void> { const row = instance.value, blo
   catch (error) { if (request.current() && error !== 'cancel' && error !== 'close') problem.value = toProblem(error); }
   finally { if (recovery.value === value) { recovery.value = undefined; detailOwner.value++; } request.finish(); }
 }
-async function openBusinessDetail(businessType: string, businessId: string): Promise<void> { const row = instance.value; if (!row || !detailReady.value || !canRead.value || mutating.value || !router || row.businessType !== businessType || row.businessId !== businessId) return; const destination = findWorkflowBusinessDetailRoute(businessType, session.can); if (!destination) return; const request = begin('workflow.instances.read'); if (!request) return; navigation = request; navigating.value = true; detailOwner.value++; try { await router.push({ name: destination.routeName, query: { [destination.idQueryKey]: businessId } }); } catch (error) { if (request.current() && navigation === request) problem.value = toProblem(error); } finally { if (navigation === request) { navigation = undefined; navigating.value = false; detailOwner.value++; } request.finish(); } }
+async function navigateFromDetail(destination: RouteLocationRaw): Promise<void> {
+  if (!router || !detailReady.value || mutating.value) return;
+  const request = begin('workflow.instances.read');
+  if (!request) return;
+  navigation = request;
+  navigating.value = true;
+  detailOwner.value++;
+  try {
+    await router.push(destination);
+  } catch (error) {
+    if (request.current() && navigation === request) problem.value = toProblem(error);
+  } finally {
+    if (navigation === request) {
+      navigation = undefined;
+      navigating.value = false;
+      detailOwner.value++;
+    }
+    request.finish();
+  }
+}
+
+async function openBusinessDetail(businessType: string, businessId: string): Promise<void> {
+  const row = instance.value;
+  if (!row || row.businessType !== businessType || row.businessId !== businessId) return;
+  const destination = findWorkflowBusinessDetailRoute(businessType, session.can);
+  if (destination) await navigateFromDetail({ name: destination.routeName, query: { [destination.idQueryKey]: businessId } });
+}
+
+async function openDingTalkRegistration(): Promise<void> {
+  const row = instance.value;
+  if (!row || !canOpenDingTalkRegistration.value) return;
+  await navigateFromDetail({ name: dingTalkRegistrationRoute, query: { resourceId: row.id } });
+}
 function instanceStatusLabel(key: string): string { return instanceStatuses.includes(key as InstanceStatusKey) ? t(('workflowInstances.statusKey.' + key) as MessageKey) : key; }
 function instanceStatusTone(key: string): 'success' | 'warning' | 'info' | 'danger' | undefined { return key === 'completed' ? 'success' : key === 'active' ? 'info' : key === 'suspended' ? 'warning' : key === 'rejected' || key === 'cancelled' ? 'danger' : undefined; }
 function formatDateTime(value: string | null | undefined): string { return formatAdminDateTime(locale.value, value ?? ''); }
 const listControls = computed(() => { const ticket = listOwner.value, current = () => ticket === listOwner.value && canRead.value; return { submit: (event: Event) => { event.preventDefault(); if (current()) void applyFilters(); }, status: (value: string | undefined) => { if (current()) statusFilter.value = value; }, definition: (value: string) => { if (current()) definitionKeyFilter.value = value; }, page: (value: number) => { if (current()) void changePage(value); }, tab: (value: string | number) => { if (current() && !mutating.value && (value === 'mine' || value === 'all' && canListAll.value)) activeTab.value = value; }, select: (row: WorkflowInstanceListItemResponse) => { if (current()) void selectListItem(row); } }; });
 const rowControls = computed(() => { const ticket = listOwner.value; return new Map(listItems.value.map(row => [row.id, { click: (event: Event) => { event.stopPropagation(); if (ticket === listOwner.value) void selectListItem(row); } }])); });
-const detailControls = computed(() => { const ticket = detailOwner.value, window = detailWindow.value, current = () => ticket === detailOwner.value && window === detailWindow.value && canRead.value; return { submit: (event: Event) => { event.preventDefault(); if (current()) void load(); }, search: () => { if (current()) void load(); }, logs: () => { if (current()) void loadLogs(); }, id: (value: string) => { if (current()) instanceId.value = value; }, cancel: () => { if (current()) void cancelInstance(); }, pause: () => { if (current()) void pauseInstance(); }, resume: () => { if (current()) void resumeInstance(); }, recover: () => { if (current()) void recoverInstance(); }, withdraw: () => { if (current()) void withdrawInstance(); }, reassign: () => { if (current()) openReassign(); }, unlock: () => { if (current()) void recoverUnknown(); }, business: () => { if (current() && instance.value) void openBusinessDetail(instance.value.businessType, instance.value.businessId); } }; });
+const detailControls = computed(() => { const ticket = detailOwner.value, window = detailWindow.value, current = () => ticket === detailOwner.value && window === detailWindow.value && canRead.value; return { submit: (event: Event) => { event.preventDefault(); if (current()) void load(); }, search: () => { if (current()) void load(); }, logs: () => { if (current()) void loadLogs(); }, id: (value: string) => { if (current()) instanceId.value = value; }, cancel: () => { if (current()) void cancelInstance(); }, pause: () => { if (current()) void pauseInstance(); }, resume: () => { if (current()) void resumeInstance(); }, recover: () => { if (current()) void recoverInstance(); }, withdraw: () => { if (current()) void withdrawInstance(); }, reassign: () => { if (current()) openReassign(); }, unlock: () => { if (current()) void recoverUnknown(); }, business: () => { if (current() && instance.value) void openBusinessDetail(instance.value.businessType, instance.value.businessId); }, dingtalk: () => { if (current()) void openDingTalkRegistration(); } }; });
 const reassignControls = computed(() => { const ticket = reassignWindow.value; const current = () => ticket === reassignWindow.value && reassignOpen.value && canRead.value; return { close: () => { if (current()) closeReassign(); }, submit: (input: ReassignInput) => { if (current()) void submitReassign(input); } }; });
 /** 把执行轨迹迁移键映射为可读标签，并行网关使用专用文案。 */
 function transitionLabel(transitionKey: string): string {
@@ -417,6 +458,16 @@ const showApprovalProgress = computed(() => {
           >
             {{ t('workflow.business.viewDocument') }}
           </el-button>
+          <ElButton
+            v-if="canOpenDingTalkRegistration"
+            type="primary"
+            link
+            data-testid="workflow-instance-open-dingtalk"
+            :disabled="mutating"
+            v-on="{ click: detailControls.dingtalk }"
+          >
+            {{ t('workflowInstances.openDingTalkRegistration') }}
+          </ElButton>
           <code translate="no">{{ instance.id }}</code>
         </article>
         <article>

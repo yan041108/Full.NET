@@ -277,6 +277,38 @@ internal static class ConfigEntrySql
         DELETE target FROM fn_settings_config_entry target INNER JOIN JSON_TABLE(@Rows, '$[*]' COLUMNS (Id CHAR(36) PATH '$.id', Value VARCHAR(4000) PATH '$.value', Version INT PATH '$.version')) rowData ON target.Id = UNHEX(REPLACE(rowData.Id, '-', ''))
         WHERE target.IsActive = 0 AND target.Version = rowData.Version
         """, SqlDataScope.HostOnly);
+    // 与管理服务的 100 条上限一致。固定下标展开 JSON，避免依赖 JSON_TABLE 或拼接用户值。
+    private const string Digits = """
+        SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+        UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9
+        """;
+
+    private const string DistributedBatchJoin = $"""
+        INNER JOIN (
+            SELECT UNHEX(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(@Rows, CONCAT('$[', p.idx, '].id'))), '-', '')) AS Id,
+                   CAST(JSON_UNQUOTE(JSON_EXTRACT(@Rows, CONCAT('$[', p.idx, '].version'))) AS SIGNED) AS Version,
+                   JSON_UNQUOTE(JSON_EXTRACT(@Rows, CONCAT('$[', p.idx, '].value'))) AS ConfigValue
+            FROM (SELECT tens.d * 10 + units.d AS idx FROM ({Digits}) tens CROSS JOIN ({Digits}) units) p
+            WHERE p.idx < JSON_LENGTH(@Rows)
+        ) rowData ON target.Id = rowData.Id AND target.Version = rowData.Version
+        """;
+
+    public static readonly SqlStatement UpdateBatchCasDistributed = new(
+        "settings.config_entry.update_batch_cas.distributed",
+        $"""
+        UPDATE fn_settings_config_entry target
+        {DistributedBatchJoin}
+        SET target.Value = rowData.ConfigValue, target.UpdatedAtUtc = @UpdatedAtUtc, target.Version = target.Version + 1
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement DeleteBatchCasDistributed = new(
+        "settings.config_entry.delete_batch_cas.distributed",
+        $"""
+        DELETE target FROM fn_settings_config_entry target
+        {DistributedBatchJoin}
+        WHERE target.IsActive = 0
+        """, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement CountHostConfigEntriesFiltered = new(
         "settings.counthostconfigentries.filtered",
         CountHostConfigEntries.Text + " AND (@ConfigKey IS NULL OR ConfigKey LIKE @ConfigKey ESCAPE '!') AND (@DisplayName IS NULL OR DisplayName LIKE @DisplayName ESCAPE '!') AND (@GroupName IS NULL OR GroupName = @GroupName) AND (@Status IS NULL OR (@Status = 'active' AND IsActive = 1) OR (@Status = 'inactive' AND IsActive = 0))", CountHostConfigEntries.Scope, CountHostConfigEntries.TenantBinding);

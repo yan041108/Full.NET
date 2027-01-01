@@ -50,24 +50,20 @@ internal sealed class RegistrationWayQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("TenantId", tenantId),
             ("NameContains", NormalizeFilter(nameContains)),
             ("IsEnabled", isEnabled),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                RegistrationWaySql.CountSqlServer,
-                RegistrationWaySql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                RegistrationWaySql.CountMySql,
-                RegistrationWaySql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            RegistrationWaySql.CountSqlServer, RegistrationWaySql.CountMySql,
+            distributedReference: RegistrationWaySql.CountMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            RegistrationWaySql.ListSqlServer, RegistrationWaySql.ListMySql,
+            distributedReference: RegistrationWaySql.ListMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,

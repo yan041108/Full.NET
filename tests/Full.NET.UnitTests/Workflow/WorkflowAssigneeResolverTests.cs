@@ -13,6 +13,42 @@ namespace Full.NET.UnitTests.Workflow;
 [TestClass]
 public sealed class WorkflowAssigneeResolverTests
 {
+    /// <summary>标签仅允许租户使用。运行时仅真实空集可触发无人策略，失效身份和超限名单始终拒绝。</summary>
+    [TestMethod]
+    [DataRow(0, false, false, false)]
+    [DataRow(0, true, false, true)]
+    [DataRow(2, true, false, false)]
+    [DataRow(20, false, true, true)]
+    [DataRow(21, true, true, false)]
+    public async Task Tags_require_current_tenant_and_bounded_active_members(int count, bool allowEmpty, bool active, bool expected)
+    {
+        var directory = Substitute.For<IWorkflowOrganizationAssigneeDirectory>();
+        var users = Enumerable.Range(0, count).Select(_ => Guid.CreateVersion7()).ToArray();
+        directory.FindActiveTagMembersAsync("QA", Arg.Any<CancellationToken>()).Returns(users);
+        var members = Substitute.For<ITenantMemberSelectionDirectory>();
+        members.FindActiveTenantMembersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(active ? users.ToDictionary(id => id, id => new TenantUserDirectoryEntry(id, "member", "Member")) : []);
+        var hostUsers = Substitute.For<IHostUserBatchSelectionDirectory>();
+        var roles = Substitute.For<IIdentityRoleMemberDirectory>();
+        var resolver = new WorkflowAssigneeResolver(hostUsers, members, roles, directory);
+        var validator = new WorkflowAssigneePublishValidator(hostUsers, members, roles, directory);
+        var source = new WorkflowAssigneeSource(WorkflowAssigneePolicy.TagMembers, [], [], null, null, TagName: "QA");
+        var policy = new WorkflowAssigneePolicy([source]);
+        var actor = Guid.CreateVersion7();
+        Assert.IsFalse(await validator.ValidateSourceAsync(source, new(null, "host", "host"), default, allowEmpty));
+        Assert.IsFalse((await resolver.ResolveAsync(policy, [], new(null, "host", "host"), actor, allowEmpty: allowEmpty)).IsSuccess);
+        Assert.AreEqual(0, directory.ReceivedCalls().Count());
+        var tenant = new WorkflowManagementScope(Guid.CreateVersion7(), "tenant", "tenant:test");
+        Assert.AreEqual(active && count is > 0 and <= 20, await validator.ValidateSourceAsync(source, tenant, default, allowEmpty));
+        var capture = new WorkflowAssigneeResolutionCapture();
+        var result = await resolver.ResolveAsync(policy, [], tenant, actor, capture: capture, allowEmpty: allowEmpty);
+        Assert.AreEqual(expected, result.IsSuccess);
+        if (!expected || count == 0) return;
+        var saved = capture.Create(actor, result.Value!).Sources.Single();
+        Assert.AreEqual("QA", saved.Config.TagName);
+        CollectionAssert.AreEquivalent(users, saved.UserIds.ToArray());
+    }
+
     [TestMethod]
     [DataRow(true, true, true)]
     [DataRow(true, false, false)]

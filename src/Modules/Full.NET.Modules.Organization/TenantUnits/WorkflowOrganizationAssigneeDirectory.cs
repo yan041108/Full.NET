@@ -19,6 +19,51 @@ internal sealed partial class WorkflowOrganizationAssigneeDirectory(
     IDataTransactionState transactionState) : IWorkflowOrganizationAssigneeDirectory
 {
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> FindActiveTagMembersAsync(string tagName, CancellationToken token = default)
+    {
+        EnsureTenantContext();
+        if (!OrganizationPersonnelTag.IsValid(tagName)) throw new ArgumentException("Invalid personnel tag.", nameof(tagName));
+        return await queryExecutor.QueryAsync<Guid>(OrganizationPositionTagSql.Members,
+            OrganizationSqlParameters.Create(("TagName", tagName)), token).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> IsActiveTagMemberAsync(Guid userId, string tagName, CancellationToken token = default)
+    {
+        EnsureTenantContext();
+        if (userId == Guid.Empty || !OrganizationPersonnelTag.IsValid(tagName)) return false;
+        return await queryExecutor.QuerySingleOrDefaultAsync<int>(OrganizationPositionTagSql.IsMember,
+            OrganizationSqlParameters.Create(("TagName", tagName), ("UserId", userId)), token).ConfigureAwait(false) > 0;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ArePositionLevelsActiveAsync(IReadOnlyCollection<Guid> levelIds, CancellationToken cancellationToken = default)
+    {
+        EnsureTenantContext();
+        if (levelIds.Count is < 1 or > 32 || levelIds.Contains(Guid.Empty) || levelIds.Distinct().Count() != levelIds.Count) return false;
+        return await queryExecutor.QuerySingleOrDefaultAsync<int>(WorkflowOrganizationAssigneeSql.CountActivePositionLevels,
+            OrganizationSqlParameters.Create(("LevelIds", levelIds.ToArray())), cancellationToken).ConfigureAwait(false) == levelIds.Count;
+    }
+
+    /// <inheritdoc />
+    public async Task<Guid?> FindPrimaryPositionLevelAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        EnsureTenantContext();
+        if (userId == Guid.Empty) throw new ArgumentException("A valid initiator is required.", nameof(userId));
+        return await queryExecutor.QuerySingleOrDefaultAsync<Guid?>(WorkflowOrganizationAssigneeSql.FindPrimaryPositionLevel,
+            OrganizationSqlParameters.Create(("UserId", userId)), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> FindPrimaryProfessionalTitleAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        EnsureTenantContext();
+        if (userId == Guid.Empty) throw new ArgumentException("A valid initiator is required.", nameof(userId));
+        return await queryExecutor.QuerySingleOrDefaultAsync<string>(WorkflowOrganizationAssigneeSql.FindPrimaryProfessionalTitle,
+            OrganizationSqlParameters.Create(("UserId", userId)), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<bool> IsActiveMemberOfAnyPositionAsync(Guid userId, IReadOnlyCollection<Guid> positionIds, CancellationToken cancellationToken = default)
     {
         EnsureTenantContext(); var ids = NormalizeIds(positionIds, 5);
@@ -44,7 +89,7 @@ internal sealed partial class WorkflowOrganizationAssigneeDirectory(
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(WorkflowOrganizationAssigneeSql.CountActivePositions, parameters, cancellationToken).ConfigureAwait(false);
         var statement = databaseOptions.Value.Provider switch {
             DatabaseProvider.SqlServer => WorkflowOrganizationAssigneeSql.ListActivePositionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowOrganizationAssigneeSql.ListActivePositionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => WorkflowOrganizationAssigneeSql.ListActivePositionsMySql,
             _ => throw new InvalidOperationException("Unsupported organization database provider."),
         };
         var rows = await queryExecutor.QueryAsync<WorkflowOrganizationPositionListRow>(statement, parameters, cancellationToken).ConfigureAwait(false);
@@ -136,7 +181,7 @@ internal sealed partial class WorkflowOrganizationAssigneeDirectory(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => WorkflowOrganizationAssigneeSql.ListActiveUnitsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowOrganizationAssigneeSql.ListActiveUnitsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => WorkflowOrganizationAssigneeSql.ListActiveUnitsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

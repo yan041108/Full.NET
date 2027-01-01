@@ -10,6 +10,23 @@ namespace Full.NET.ArchitectureTests;
 public sealed class WorkflowRecoveryBoundaryTests
 {
     [TestMethod]
+    public void Collaboration_endpoint_filter_is_scoped_to_the_api_entry()
+    {
+        var module = new WorkflowModule();
+        var configuration = new ConfigurationBuilder().Build();
+        var api = new ServiceCollection();
+        var worker = new ServiceCollection();
+        module.AddServices(api, configuration);
+        module.AddBackgroundServices(worker, configuration);
+
+        static bool IsCollaborationFilter(ServiceDescriptor descriptor) =>
+            descriptor.ServiceType.FullName == "Full.NET.Modules.Workflow.Features.WorkflowCollaborationAuthorizationFilter";
+
+        Assert.AreEqual(ServiceLifetime.Scoped, api.Single(IsCollaborationFilter).Lifetime);
+        Assert.IsFalse(worker.Any(IsCollaborationFilter));
+    }
+
+    [TestMethod]
     public void Connector_dispatch_loop_is_registered_once_only_for_worker()
     {
         var module=new WorkflowModule(); var configuration=new ConfigurationBuilder().Build();

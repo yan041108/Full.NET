@@ -201,7 +201,7 @@ internal static class JobsHttpHandlerAssertions
         Assert.AreEqual(JobExecutionStatuses.Failed, blockedExecution.Status);
     }
 
-    private sealed class LoopbackProbe : IAsyncDisposable
+    internal sealed class LoopbackProbe : IAsyncDisposable
     {
         private readonly HttpListener _listener;
         private readonly CancellationTokenSource _cts = new();
@@ -252,7 +252,7 @@ internal static class JobsHttpHandlerAssertions
                     ReceivedAuthorization = true;
                 }
 
-                context.Response.StatusCode = 200;
+                context.Response.StatusCode = context.Request.Url?.AbsolutePath.EndsWith("/transient", StringComparison.Ordinal) == true ? 503 : 200;
                 context.Response.Close();
             }
         }

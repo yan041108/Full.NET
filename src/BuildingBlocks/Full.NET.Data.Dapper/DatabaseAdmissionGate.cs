@@ -15,6 +15,9 @@ internal sealed class DatabaseAdmissionGate : IDisposable
     private readonly SemaphoreSlim? _normalSemaphore;
     private readonly SemaphoreSlim? _criticalSemaphore;
     private readonly SemaphoreSlim? _authorizationSemaphore;
+    private readonly Lock _partitionLock = new();
+    private readonly Dictionary<Guid, int> _tenants = [];
+    private int _bulk;
     private int _inUse;
     private int _queued;
 
@@ -43,6 +46,69 @@ internal sealed class DatabaseAdmissionGate : IDisposable
     internal int InUseCount => Volatile.Read(ref _inUse);
 
     internal int QueuedCount => Volatile.Read(ref _queued);
+
+    internal int ActiveTenantCount
+    {
+        get { lock (_partitionLock) return _tenants.Count; }
+    }
+
+    // 分区计入排队者，防止热点租户挤满公共等待队列。仅更新计数时持锁，不在锁内排队或打开连接。
+    internal ValueTask<DatabaseAdmissionLease> AcquireOrdinaryAsync(
+        Guid? tenantId, bool bulk, CancellationToken cancellationToken)
+    {
+        if (!_options.Enabled || cancellationToken.IsCancellationRequested)
+            return AcquireAsync(cancellationToken);
+        if (_options.TenantPermitLimit == 0) tenantId = null;
+        bulk &= _options.BulkPermitLimit > 0;
+        if (!tenantId.HasValue && !bulk) return AcquireAsync(cancellationToken);
+        return AcquirePartitionedAsync(tenantId, bulk, cancellationToken);
+    }
+
+    private async ValueTask<DatabaseAdmissionLease> AcquirePartitionedAsync(
+        Guid? tenantId, bool bulk, CancellationToken cancellationToken)
+    {
+        bool rejected;
+        lock (_partitionLock)
+        {
+            var occupied = tenantId is Guid id ? _tenants.GetValueOrDefault(id) : 0;
+            rejected = (bulk && _bulk >= _options.BulkPermitLimit) ||
+                (tenantId.HasValue && occupied >= _options.TenantPermitLimit);
+            if (!rejected)
+            {
+                if (bulk) _bulk++;
+                if (tenantId.HasValue) _tenants[tenantId.Value] = occupied + 1;
+            }
+        }
+
+        if (rejected)
+        {
+            _telemetry.RecordAcquisition(DatabaseConnectionAcquireOutcome.Rejected, TimeSpan.Zero);
+            throw CreateCapacityException(ServiceCapacityFailureKind.Rejected);
+        }
+        try
+        {
+            var lease = await AcquireAsync(cancellationToken).ConfigureAwait(false);
+            lease.BindPartition(tenantId, bulk);
+            return lease;
+        }
+        catch
+        {
+            ReleasePartition(tenantId, bulk);
+            throw;
+        }
+    }
+
+    internal void ReleasePartition(Guid? tenantId, bool bulk)
+    {
+        if (!tenantId.HasValue && !bulk) return;
+        lock (_partitionLock)
+        {
+            if (bulk) _bulk--;
+            if (tenantId is not Guid id) return;
+            if (_tenants[id] == 1) _tenants.Remove(id);
+            else _tenants[id]--;
+        }
+    }
 
     internal async ValueTask<DatabaseAdmissionLease> AcquireAsync(
         CancellationToken cancellationToken) =>
@@ -187,9 +253,23 @@ internal sealed class DatabaseAdmissionLease(
 {
     private DatabaseAdmissionGate? _owner = owner;
 
+    private Guid? _tenantId;
+    private bool _bulk;
+
+    internal void BindPartition(Guid? tenantId, bool bulk)
+    {
+        _tenantId = tenantId;
+        _bulk = bulk;
+    }
+
     public ValueTask DisposeAsync()
     {
-        Interlocked.Exchange(ref _owner, null)?.Release(usesCriticalReserve, usesAuthorizationReserve);
+        // 只由取得所有权的释放者退还两层计数，重复释放不能影响下一位租户。
+        if (Interlocked.Exchange(ref _owner, null) is { } gate)
+        {
+            gate.ReleasePartition(_tenantId, _bulk);
+            gate.Release(usesCriticalReserve, usesAuthorizationReserve);
+        }
         return ValueTask.CompletedTask;
     }
 }

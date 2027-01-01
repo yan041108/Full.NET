@@ -23,7 +23,7 @@ internal sealed class WorkflowClaimCandidateAuthorizer(WorkflowAssigneeResolver 
             var captured = frozenResolution?.Sources.Where(item => item.OriginKey == origin && item.SourceIndex == index &&
                 SameSource(item.Config, source) && item.UserIds.Contains(actor)).ToArray() ?? [];
             if (policy.Handling is not null && captured.Length == 0) continue;
-            if (source.ResolverKindKey is WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.StarterSelectedUsers or WorkflowAssigneePolicy.FlowAdministrators)
+            if (source.ResolverKindKey is WorkflowAssigneePolicy.ConnectorUsers or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.PreviousParticipants or WorkflowAssigneePolicy.StarterSelectedUsers or WorkflowAssigneePolicy.FlowAdministrators)
             {
                 // 动态值固定于激活来源，不用后来的共享表单重算；身份与部门成员关系仍检查当前状态。
                 var basis = captured;
@@ -45,6 +45,8 @@ internal sealed class WorkflowClaimCandidateAuthorizer(WorkflowAssigneeResolver 
                 WorkflowAssigneePolicy.Initiator => actor == initiator,
                 WorkflowAssigneePolicy.InitiatorDirectManager => scope.TenantId.HasValue && await IsCurrentManagerAsync().ConfigureAwait(false),
                 WorkflowAssigneePolicy.RoleMembers => await roles.IsActiveMemberOfAnyRoleAsync(actor, source.RoleIds, token).ConfigureAwait(false),
+                WorkflowAssigneePolicy.TagMembers => scope.TenantId.HasValue && source.TagName is { } tag &&
+                    await organizations.IsActiveTagMemberAsync(actor, tag, token).ConfigureAwait(false),
                 WorkflowAssigneePolicy.PositionMembers => scope.TenantId.HasValue && source.PositionIds is { } positions &&
                     await organizations.IsActiveMemberOfAnyPositionAsync(actor, positions, token).ConfigureAwait(false),
                 WorkflowAssigneePolicy.OrganizationUnitMembers => scope.TenantId.HasValue && source.UnitId is { } unit &&
@@ -84,7 +86,7 @@ internal sealed class WorkflowClaimCandidateAuthorizer(WorkflowAssigneeResolver 
 
     private static bool SameSource(WorkflowAssigneeSource first, WorkflowAssigneeSource second) =>
         first.ResolverKindKey == second.ResolverKindKey && first.FieldKey == second.FieldKey && first.PreviousNodeKey == second.PreviousNodeKey &&
-        first.UnitId == second.UnitId && first.AncestorLevel == second.AncestorLevel &&
+        first.TagName == second.TagName && first.UnitId == second.UnitId && first.AncestorLevel == second.AncestorLevel &&
         first.UserIds.SequenceEqual(second.UserIds) && first.RoleIds.SequenceEqual(second.RoleIds) &&
         (first.PositionIds ?? []).SequenceEqual(second.PositionIds ?? []) && SameSelection(first.StarterSelection, second.StarterSelection);
 

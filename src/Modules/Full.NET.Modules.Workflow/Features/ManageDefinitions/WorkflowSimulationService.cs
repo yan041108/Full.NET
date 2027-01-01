@@ -61,7 +61,10 @@ internal sealed class WorkflowSimulationService(WorkflowDefinitionManagementServ
             if (!preparation.IsSuccess) return Result<WorkflowSimulationResponse>.Failure(preparation.Error!);
             var input = preparation.Value!;
             var values = request.Values.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.Clone(), StringComparer.Ordinal);
-            if (!TryEvaluate(input.Model, input.FormSchema, values, out var plan, out var transition) || plan is null)
+            if (!WorkflowFormValueValidator.Validate(input.FormSchema, values) ||
+                !WorkflowRuntimePlan.TryCreate(input.Model, input.FormSchema, out var plan) || plan is null ||
+                !await humans.BindInitiatorAsync(plan, input.Scope, actor, token).ConfigureAwait(false) ||
+                !plan.TryResolveStart(values, out var transition))
                 return Fail(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
             var selections = await humans.PrepareStartSelectionsAsync(input.Model, request.AssigneeSelections, input.Scope, token).ConfigureAwait(false);
             if (!selections.IsSuccess) return Result<WorkflowSimulationResponse>.Failure(selections.Error!);

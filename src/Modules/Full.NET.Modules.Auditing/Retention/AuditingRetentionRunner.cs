@@ -142,6 +142,8 @@ internal sealed class AuditingRetentionRunner(
                 cutoffUtc,
                 batchSize,
                 cancellationToken),
+            DatabaseProvider.TiDb or DatabaseProvider.OceanBase => commandTransaction.ExecuteAsync(
+                token => DeleteDistributedBatchAsync(category, cutoffUtc, batchSize, token), cancellationToken),
             _ => throw new NotSupportedException(
                 $"Unsupported database provider '{_provider}'."),
         };
@@ -194,6 +196,21 @@ internal sealed class AuditingRetentionRunner(
                 return affectedRows;
             },
             cancellationToken);
+
+    private async Task<int> DeleteDistributedBatchAsync(
+        AuditingRetentionCategory category, DateTimeOffset cutoffUtc, int batchSize, CancellationToken token)
+    {
+        var statements = AuditingRetentionSql.GetDistributed(category);
+        var ids = await AuditingRetentionClaims.LockAsync(_provider, queryExecutor, statements.Candidates, statements.Lock,
+            cutoffUtc, batchSize, token).ConfigureAwait(false);
+        if (ids.Length == 0) return 0;
+
+        var affected = await commandExecutor.ExecuteAsync(statements.Delete,
+            AuditingSqlParameters.Create(("Ids", ids), ("CutoffUtc", cutoffUtc)), token).ConfigureAwait(false);
+        if (affected != ids.Length)
+            throw new InvalidOperationException("Audit retention did not delete every claimed row.");
+        return affected;
+    }
 
     private static void EnsureAffectedRowsWithinBatch(
         int affectedRows,

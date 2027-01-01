@@ -214,7 +214,7 @@ public sealed class AuditingPagedQueryRoundTripTests
         RecordingMultiResultQueryExecutor executor,
         DatabaseProvider provider,
         string expectedStatementName,
-        int expectedOffset,
+        long expectedOffset,
         int expectedPageSize,
         string providerSpecificParameter)
     {
@@ -223,7 +223,7 @@ public sealed class AuditingPagedQueryRoundTripTests
         Assert.AreEqual(SqlDataScope.HostOnly, executor.Statement.Scope);
         Assert.AreEqual(
             expectedOffset,
-            ReadParameter<int>(executor.Parameters!, "Offset"));
+            ReadParameter<long>(executor.Parameters!, "Offset"));
         Assert.AreEqual(
             expectedPageSize,
             ReadParameter<int>(executor.Parameters!, "PageSize"));

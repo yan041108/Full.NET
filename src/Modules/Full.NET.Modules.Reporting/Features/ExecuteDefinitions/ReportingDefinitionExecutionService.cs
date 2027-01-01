@@ -18,12 +18,14 @@ namespace Full.NET.Modules.Reporting.Features.ExecuteDefinitions;
 /// <param name="connectionFactory">外部数据源连接工厂。</param>
 /// <param name="clock">时钟。</param>
 /// <param name="permissions">身份模块统一的当前作用域权限解释器。</param>
+/// <param name="workload">报表执行的本地数据库配额。</param>
 internal sealed class ReportingDefinitionExecutionService(
     Full.NET.Modules.Reporting.Features.PublishedDefinitions.ReportingPublishedDefinitionResolver publishedDefinitions,
     ReportingDataSourceSecretProtector secretProtector,
     ReportingDataSourceConnectionFactory connectionFactory,
     IClock clock,
-    IIdentityPermissionEvaluator permissions)
+    IIdentityPermissionEvaluator permissions,
+    IDatabaseBulkWorkload workload)
 {
     /// <summary>执行已发布版本并返回分页结果；SQL 失败时立即失败。</summary>
     /// <param name="definitionId">报表定义标识。</param>
@@ -42,6 +44,7 @@ internal sealed class ReportingDefinitionExecutionService(
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        using var reporting = workload.EnterBulk();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, ReportingExecutionPolicy.MaxPageSize);
         if (request?.Parameters is null || request.Parameters.Any(parameter => parameter is null || string.IsNullOrWhiteSpace(parameter.ParameterKey)))

@@ -44,13 +44,9 @@ internal sealed class HostDictItemQueryService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DictItemSql.ListByTypeIdSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DictItemSql.ListByTypeIdMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DictItemSql.ListByTypeIdSqlServerFiltered, DictItemSql.ListByTypeIdMySqlFiltered,
+            distributedReference: DictItemSql.ListByTypeIdMySqlFiltered);
         var rows = await queryExecutor.QueryAsync<DictItemRecord>(
                 statement,
                 parameters,

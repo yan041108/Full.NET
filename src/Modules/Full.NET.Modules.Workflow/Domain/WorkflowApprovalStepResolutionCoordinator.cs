@@ -23,15 +23,17 @@ internal sealed class WorkflowApprovalStepResolutionCoordinator(IQueryExecutor q
             return Invalid();
         WorkflowApprovalTallyRecord? tally; Guid? nextTodo = null;
         plan.TryGetHumanTimeoutPolicy(todo.NodeKey, out var timeout);
+        if (!plan.TryGetActivityListeners(todo.NodeKey, out var listeners)) return Invalid();
         if (todo.ApprovalModeKey == "group")
         {
-            var grouped = await groups.ResolveAsync(todo, instance, scope, values, timeout, now, token).ConfigureAwait(false);
+            var grouped = await groups.ResolveAsync(todo, instance, scope, values, timeout, now, listeners, token).ConfigureAwait(false);
             if (!grouped.IsSuccess) return Result<WorkflowApprovalStepResolution>.Failure(grouped.Error!);
             tally = grouped.Value!.Tally; count = grouped.Value.GroupCount; nextTodo = grouped.Value.NextTodoId;
         }
         else
             tally = await query.QuerySingleOrDefaultAsync<WorkflowApprovalTallyRecord>(
-                database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSql.FindApprovalTallyByStepSqlServer : WorkflowSql.FindApprovalTallyByStepMySql,
+                SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSql.FindApprovalTallyByStepSqlServer,
+                    WorkflowSql.FindApprovalTallyByStepMySql, distributedReference: WorkflowSql.FindApprovalTallyByStepMySql),
                 P(("StepId", todo.StepId)), token).ConfigureAwait(false);
         if (tally is null || required > count || tally.ApprovedCount + tally.RejectedCount + tally.PendingCount != count)
             return Invalid();
@@ -66,11 +68,12 @@ internal sealed class WorkflowApprovalStepResolutionCoordinator(IQueryExecutor q
         if (outcome == WorkflowApprovalOutcome.Waiting && todo.ApprovalModeKey == "sequential")
         {
             var pending = await query.QuerySingleOrDefaultAsync<WorkflowPendingApprovalSlotRecord>(
-                database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSequentialApprovalSql.FindNextSqlServer : WorkflowSequentialApprovalSql.FindNextMySql,
+                SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSequentialApprovalSql.FindNextSqlServer,
+                    WorkflowSequentialApprovalSql.FindNextMySql, distributedReference: WorkflowSequentialApprovalSql.FindNextMySql),
                 P(("InstanceId", instance.Id), ("StepId", todo.StepId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
             if (pending is null) return Invalid();
             var activated = await activation.ActivateSequentialAsync(pending, todo, instance, scope.TenantScopeKey,
-                timeout, values, now, token).ConfigureAwait(false);
+                timeout, values, now, listeners, token).ConfigureAwait(false);
             if (!activated.IsSuccess) return Result<WorkflowApprovalStepResolution>.Failure(activated.Error!);
             nextTodo = activated.Value;
         }

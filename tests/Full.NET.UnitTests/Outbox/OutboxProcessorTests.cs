@@ -879,6 +879,30 @@ public sealed class OutboxProcessorTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task Empty_polls_do_not_activate_handlers_or_resolve_the_sampler_between_samples(int concurrency)
+    {
+        var store = CreateStore();
+        var samples = 0;
+        var services = new ServiceCollection();
+        services.AddScoped<ICurrentTenantContextWriter, CurrentTenantAccessor>();
+        services.AddSingleton(store);
+        services.AddScoped<IOutboxBacklogReader>(_ =>
+        {
+            samples++;
+            return BacklogReader(store);
+        });
+        services.AddScoped<IIntegrationEventHandler>(_ => throw new AssertFailedException("空轮询不应创建投递处理器。"));
+        await using var provider = services.BuildServiceProvider();
+        var processor = CreateProcessor(provider, DateTimeOffset.UtcNow,
+            new OutboxWorkerOptions { BacklogSampleSeconds = 60, MaxConcurrency = concurrency });
+        Assert.AreEqual(0, await processor.ProcessOnceAsync(default));
+        Assert.AreEqual(0, await processor.ProcessOnceAsync(default));
+        Assert.AreEqual(1, samples);
+    }
+
+    [TestMethod]
     public async Task ProcessOnceAsync_WithinBacklogSampleIntervalReadsSnapshotOnlyOnce()
     {
         var now = new DateTimeOffset(2026, 7, 26, 0, 2, 0, TimeSpan.Zero);

@@ -23,46 +23,6 @@ internal sealed class AiChatSessionQueryService(
     IClock clock,
     AiKnowledgeAnswerHistoryGuard? historyGuard = null)
 {
-    /// <summary>仅分页列出当前用户所属范围内的会话。</summary>
-    /// <param name="ownerUserId">当前会话所有者。</param>
-    /// <param name="page">从一开始的页码。</param>
-    /// <param name="pageSize">每页条数。</param>
-    /// <param name="cancellationToken">取消当前操作的令牌。</param>
-    public async Task<Result<PagedResult<AiChatSessionListItem>>> ListAsync(
-        Guid ownerUserId,
-        int page,
-        int pageSize,
-        CancellationToken cancellationToken = default)
-    {
-        var scope = AiChatScope.Resolve(currentTenant);
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
-        var filter = BuildScopeParameters(scope, ownerUserId, ("Offset", offset), ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (AiChatSql.CountSessionsSqlServer, AiChatSql.ListSessionsSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (AiChatSql.CountSessionsMySql, AiChatSql.ListSessionsMySql),
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                new SqlStatement("ai.count_chat_sessions", countStatement, SqlDataScope.Global),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<AiChatSessionRecord>(
-                new SqlStatement("ai.list_chat_sessions", listStatement, SqlDataScope.Global),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        return Result<PagedResult<AiChatSessionListItem>>.Success(
-            new PagedResult<AiChatSessionListItem>(
-                rows.Select(AiChatMapper.MapListItem).ToArray(),
-                page,
-                pageSize,
-                total));
-    }
-
     /// <summary>读取已授权会话及历史，过期生成不阻塞客户端。</summary>
     /// <param name="sessionId">已授权的会话标识。</param>
     /// <param name="ownerUserId">当前会话所有者。</param>
@@ -81,7 +41,7 @@ internal sealed class AiChatSessionQueryService(
         }
 
         var window = await queryExecutor.QueryAsync<AiChatMessageRecord>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? AiChatSql.ListMessageWindowMySql : AiChatSql.ListMessageWindowSqlServer,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, AiChatSql.ListMessageWindowSqlServer, AiChatSql.ListMessageWindowMySql),
                 AiSqlParameters.Create(("SessionId", sessionId), ("Take", 51),
                     ("HasBefore", beforeCreatedAtUtc.HasValue && beforeMessageId.HasValue ? 1 : 0),
                     ("BeforeCreatedAtUtc", beforeCreatedAtUtc), ("BeforeMessageId", beforeMessageId)),

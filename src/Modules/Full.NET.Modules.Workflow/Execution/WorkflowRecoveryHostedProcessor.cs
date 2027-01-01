@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
+using Full.NET.Data.Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ internal sealed class WorkflowRecoveryHostedProcessor(
     ILogger<WorkflowRecoveryHostedProcessor> logger) : BackgroundService
 {
     private readonly WorkflowRecoveryWorkerOptions _options = options.Value;
+    private readonly DistributedQueueScanState _claimScan = new();
     private DateTimeOffset _nextScanAtUtc = DateTimeOffset.MinValue;
 
     /// <summary>未满批时的轮询间隔。</summary>
@@ -82,7 +84,7 @@ internal sealed class WorkflowRecoveryHostedProcessor(
             .ProcessPendingAsync(cancellationToken).ConfigureAwait(false);
         var activities = await scope.ServiceProvider.GetRequiredService<WorkflowActivityWorkProcessor>()
             .ProcessPendingAsync(cancellationToken).ConfigureAwait(false);
-        return timers + activities + await processor.ProcessPendingAsync(cancellationToken).ConfigureAwait(false);
+        return timers + activities + await processor.ProcessPendingAsync(cancellationToken, _claimScan).ConfigureAwait(false);
     }
 
     /// <summary>满批立即再跑，避免积压被 Poll 人为拉长。</summary>

@@ -106,7 +106,8 @@ internal sealed partial class WorkflowTodoDetailQueryService(
         if (todo.ApprovalModeKey == "group")
         {
             var rows = await queryExecutor.QueryAsync<WorkflowApprovalGroupProgressRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.SqlServer ? WorkflowGroupApprovalSql.ListProgressSqlServer : WorkflowGroupApprovalSql.ListProgressMySql,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowGroupApprovalSql.ListProgressSqlServer,
+                    WorkflowGroupApprovalSql.ListProgressMySql, distributedReference: WorkflowGroupApprovalSql.ListProgressMySql),
                 WorkflowSqlParameters.Create(("TodoId", todo.Id), ("StepId", todo.StepId), ("InstanceId", todo.InstanceId),
                     ("TenantScopeKey", scope.TenantScopeKey)), cancellationToken).ConfigureAwait(false);
             if (supplemental is not null && todo.StatusKey == "active")
@@ -135,7 +136,8 @@ internal sealed partial class WorkflowTodoDetailQueryService(
                 WorkflowSqlParameters.Create(("TodoId", todo.Id), ("TaskId", todo.StepId), ("InstanceId", todo.InstanceId),
                     ("ActorUserId", actorUserId), ("TenantScopeKey", scope.TenantScopeKey)), cancellationToken).ConfigureAwait(false);
             var counts = task is null ? null : await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTaskTallyRecord>(
-                databaseOptions.Value.Provider == DatabaseProvider.SqlServer ? WorkflowTaskSql.TallySqlServer : WorkflowTaskSql.TallyMySql,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowTaskSql.TallySqlServer,
+                    WorkflowTaskSql.TallyMySql, distributedReference: WorkflowTaskSql.TallyMySql),
                 WorkflowSqlParameters.Create(("TaskId", todo.StepId), ("InstanceId", todo.InstanceId)), cancellationToken).ConfigureAwait(false);
             if (task is null || new WorkflowTaskPolicy(task.CompletionModeKey).RequiredCompletions(task.MemberCount) != task.RequiredCompletionCount ||
                 task.RequiredCompletionCount < 1 || counts is null || counts.CompletedCount < 0 || counts.PendingCount < 0 || counts.CancelledCount < 0 ||
@@ -167,6 +169,13 @@ internal sealed partial class WorkflowTodoDetailQueryService(
         var isApproval = WorkflowHumanActivityKinds.IsApproval(todo.NodeTypeKey);
         var delegation = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoDelegationRecord>(WorkflowTodoDelegationSql.FindForProxy,
             WorkflowSqlParameters.Create(("TodoId", todo.Id), ("TenantScopeKey", scope.TenantScopeKey)), cancellationToken).ConfigureAwait(false);
+        var allowedActions = actions!.Actions.Where(action => (action != "release" || claim?.AllowRelease == true) &&
+            (supplemental is null || action is "approve" or "reject" or "remind") &&
+            (delegation is null || action is "approve" or "reject" or "complete" or "vote" or "remind")).Order(StringComparer.Ordinal).ToArray();
+        var labels = allowedActions.Where(actions.ActionLabels.ContainsKey)
+            .ToDictionary(key => key, key => actions.ActionLabels[key], StringComparer.Ordinal);
+        if (vote?.Form.AllowAbstain == true && allowedActions.Contains("vote", StringComparer.Ordinal) &&
+            actions.ActionLabels.TryGetValue("abstain", out var abstainLabel)) labels.Add("abstain", abstainLabel);
         return Result<WorkflowTodoDetailResponse>.Success(new(
             todo.Id, todo.InstanceId, todo.StepId, todo.AssigneeUserId,
             todo.StatusKey, todo.Revision, asset.FormVersionId,
@@ -180,9 +189,8 @@ internal sealed partial class WorkflowTodoDetailQueryService(
             VoteProgress = vote?.Progress,
             ClaimProgress = claim,
             ApprovalGroups = groupProgress,
-            AllowedActions = actions!.Actions.Where(action => (action != "release" || claim?.AllowRelease == true) &&
-                (supplemental is null || action is "approve" or "reject" or "remind") &&
-                (delegation is null || action is "approve" or "reject" or "complete" or "vote" or "remind")).Order(StringComparer.Ordinal).ToArray(),
+            AllowedActions = allowedActions,
+            ActionLabels = labels.Count == 0 ? null : labels,
             SignRequired = actions.SignRequired,
             CommentRequired = actions.CommentRequired,
             ApprovalModeKey = isApproval ? todo.ApprovalModeKey ?? "single" : "none",
@@ -231,6 +239,7 @@ internal sealed partial class WorkflowTodoDetailQueryService(
             WebRenderJson = webRender,
             ApprovalGroups = detail.ApprovalGroups,
             AllowedActions = detail.AllowedActions,
+            ActionLabels = detail.ActionLabels,
             SignRequired = detail.SignRequired,
             CommentRequired = detail.CommentRequired,
             ActivityKindKey = detail.ActivityKindKey,
@@ -299,8 +308,8 @@ internal sealed partial class WorkflowTodoDetailQueryService(
         var allowed = state.Bindings.Select(binding => binding.StepId).Distinct()
             .Where(id => state.TrySelect(instance, plan!, todo.StepId, id, out _)).ToArray();
         if (allowed.Length == 0 || offset > int.MaxValue) return Result<IReadOnlyList<WorkflowTodoReturnTargetResponse>>.Success([]);
-        var statement = databaseOptions.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowSql.ListTodoReturnTargetsSqlServer : WorkflowSql.ListTodoReturnTargetsMySql;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.ListTodoReturnTargetsSqlServer,
+            WorkflowSql.ListTodoReturnTargetsMySql, distributedReference: WorkflowSql.ListTodoReturnTargetsMySql);
         var rows = await queryExecutor.QueryAsync<WorkflowTodoReturnTargetRecord>(statement,
             WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey),
                 ("AncestorStepIds", allowed), ("Offset", 0L), ("PageSize", WorkflowDefinitionCompiler.MaximumNodes)), cancellationToken).ConfigureAwait(false);
@@ -336,20 +345,11 @@ internal sealed partial class WorkflowTodoDetailQueryService(
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     private SqlStatement ApprovalTallyStatement =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowSql.FindApprovalTallyByStepSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.FindApprovalTallyByStepMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.FindApprovalTallyByStepSqlServer,
+            WorkflowSql.FindApprovalTallyByStepMySql, distributedReference: WorkflowSql.FindApprovalTallyByStepMySql);
 
-    private SqlStatement GroupTallyStatement => databaseOptions.Value.Provider switch
-    {
-        DatabaseProvider.SqlServer => WorkflowGroupApprovalSql.TallyGroupsSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowGroupApprovalSql.TallyGroupsMySql,
-        _ => throw new InvalidOperationException("Unsupported workflow database provider."),
-    };
+    private SqlStatement GroupTallyStatement => SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowGroupApprovalSql.TallyGroupsSqlServer,
+        WorkflowGroupApprovalSql.TallyGroupsMySql, distributedReference: WorkflowGroupApprovalSql.TallyGroupsMySql);
 
     private static Result<WorkflowTodoDetailResponse> DetailFailure(string code, ErrorType type) =>
         Result<WorkflowTodoDetailResponse>.Failure(

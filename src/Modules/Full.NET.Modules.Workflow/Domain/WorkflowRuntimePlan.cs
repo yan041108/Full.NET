@@ -14,6 +14,14 @@ internal sealed class WorkflowRuntimePlan
         policy = null;
         return nodes.TryGetValue(nodeKey, out var node) && WorkflowResultCallbackPolicy.TryRead(node.NodeTypeKey, node.Config, formSchema, out policy);
     }
+    /// <summary>抄送只取当前分支实际执行到该步骤时可见的值，不能从后续表单补读。</summary>
+    public bool TryCaptureCc(string nodeKey, IReadOnlyDictionary<string, JsonElement> values, out WorkflowCcView? view)
+    {
+        view = null;
+        return nodes.TryGetValue(nodeKey, out var node) && node.NodeTypeKey == "notify.cc" &&
+            WorkflowCcVisibility.TryCapture(node.Config, formSchema, values, out view);
+    }
+
     public bool TryGetActivityListeners(string nodeKey, out IReadOnlyList<WorkflowActivityListenerPolicy> listeners)
     {
         listeners = [];
@@ -71,6 +79,7 @@ internal sealed class WorkflowRuntimePlan
     private readonly IReadOnlyDictionary<string, WorkflowAsyncWaitDefinition> asynchronousWaits;
     public WorkflowDynamicRoutePlan DynamicRoutes { get; }
     public IReadOnlyList<Guid> FlowAdministratorUserIds { get; }
+    public WorkflowInitiatorCondition[] InitiatorConditions { get; }
     public bool HasBusinessCommands { get; }
     public bool HasSubprocess { get; }
     public bool HasCollaboration { get; }
@@ -104,6 +113,10 @@ internal sealed class WorkflowRuntimePlan
         this.parallelJoins = parallelJoins;
         this.inclusiveForks = inclusiveForks;
         this.inclusiveJoins = inclusiveJoins;
+        // 按稳定节点键、分支顺序和条件原序索引，避免规范化调整节点顺序导致错配。
+        InitiatorConditions = gateways.OrderBy(pair => pair.Key, StringComparer.Ordinal).SelectMany(pair => pair.Value.Branches)
+            .Concat(inclusiveForks.OrderBy(pair => pair.Key, StringComparer.Ordinal).SelectMany(pair => pair.Value.Branches))
+            .SelectMany(branch => branch.Condition.InitiatorLeaves()).ToArray();
         this.startNextNodeKey = startNextNodeKey;
         this.formSchema = formSchema;
         this.asynchronousWaits = asynchronousWaits;
@@ -146,6 +159,7 @@ internal sealed class WorkflowRuntimePlan
         var nodes = draft.Nodes.ToDictionary(node => node.NodeKey, StringComparer.Ordinal);
         var starts = draft.Nodes.Where(node => node.NodeTypeKey == "start").ToArray();
         if (starts is not [var start] || !TryReadSingleNext(start.Config, out var startNextNodeKey) ||
+            !WorkflowStartAccess.TryRead(start.Config, out _) ||
             !WorkflowFlowAdministrators.TryRead(start.Config, out var flowAdministrators))
         {
             return false;
@@ -165,12 +179,13 @@ internal sealed class WorkflowRuntimePlan
             }
         }
 
-        if (outgoing.Values.SelectMany(keys => keys).Any(key => !nodes.ContainsKey(key)))
+        if (!WorkflowConnectorRoutes.TryAdd(nodes, outgoing) || outgoing.Values.SelectMany(keys => keys).Any(key => !nodes.ContainsKey(key)))
         {
             return false;
         }
 
         if (!WorkflowSubprocessTimeoutPolicy.ValidateTargets(nodes, outgoing) ||
+            !WorkflowHumanActionPolicy.ValidateReturnTargets(draft, outgoing) ||
             !WorkflowDynamicAssigneeDefinitionRules.ValidateGraph(draft, outgoing, start.NodeKey) ||
             formSchema is not null && !WorkflowDynamicAssigneeDefinitionRules.ValidateFields(draft, formSchema)) return false;
 
@@ -212,6 +227,11 @@ internal sealed class WorkflowRuntimePlan
             inclusiveForks,
             inclusiveJoins,
             startNextNodeKey!, flowAdministrators, formSchema, asynchronousWaits, dynamicRoutes!);
+        if (plan.InitiatorConditions.Sum(item => item.Level is null && item.Title is null ? item.Sources.Count : 1) > 16)
+        {
+            plan = null;
+            return false;
+        }
         return true;
     }
 
@@ -433,7 +453,7 @@ internal sealed class WorkflowRuntimePlan
                     if (!WorkflowConnectorPolicy.TryRead(node.Config, formSchema, out var connectorPolicy) ||
                         !node.Config.TryGetProperty("boundConnectorHash", out var boundHash) || boundHash.ValueKind != JsonValueKind.String ||
                         boundHash.GetString() is not { Length: 64 } hash || hash.Any(character => !char.IsAsciiHexDigitLower(character)) ||
-                        outgoing[node.NodeKey] is not [var connectorNext]) return false;
+                        outgoing[node.NodeKey] is not [var connectorNext, ..]) return false;
                     transition = new WorkflowRuntimeTransition(null, false, automaticNodes,
                         automaticWait: new WorkflowConnectorWaitPlan(node.NodeKey, connectorNext, connectorPolicy!, hash, node.NodeTypeKey == "integration.async_trigger"));
                     return true;
@@ -850,6 +870,7 @@ internal sealed class WorkflowRuntimePlan
                 return true;
             case "notify.cc":
                 if (!TryReadSingleNext(node.Config, out nextNodeKey) ||
+                    !WorkflowCcVisibility.Validate(node.Config, formSchema) ||
                     !WorkflowCcNodeConfiguration.TryReadPolicy(node.Config, out _))
                 {
                     return false;
@@ -1043,7 +1064,8 @@ internal sealed record WorkflowAutomaticRuntimeNode(
     string? OutcomeKey,
     WorkflowAssigneePolicy? RecipientPolicy = null,
     string? ResolutionJson = null,
-    string? ResolutionHash = null);
+    string? ResolutionHash = null,
+    WorkflowCcExecutionContext? CcContext = null);
 
 /// <summary>描述一次审批边界之间需要同步落库的抄送节点。</summary>
 /// <param name="NodeKey">稳定抄送节点键。</param>
@@ -1052,7 +1074,8 @@ internal sealed record WorkflowCcRuntimeNode(
     string NodeKey,
     IReadOnlyList<Guid> RecipientUserIds,
     string? ResolutionJson = null,
-    string? ResolutionHash = null);
+    string? ResolutionHash = null,
+    WorkflowCcExecutionContext? CcContext = null);
 
 /// <summary>描述启动或审批通过后到下一等待点的闭合迁移。</summary>
 internal readonly record struct WorkflowRuntimeTransition
@@ -1141,6 +1164,6 @@ internal readonly record struct WorkflowRuntimeTransition
     public IReadOnlyList<WorkflowCcRuntimeNode> CcNodes =>
         AutomaticNodes
             .Where(node => node.NodeTypeKey == "notify.cc")
-            .Select(node => new WorkflowCcRuntimeNode(node.NodeKey, node.RecipientUserIds, node.ResolutionJson, node.ResolutionHash))
+            .Select(node => new WorkflowCcRuntimeNode(node.NodeKey, node.RecipientUserIds, node.ResolutionJson, node.ResolutionHash, node.CcContext))
             .ToArray();
 }

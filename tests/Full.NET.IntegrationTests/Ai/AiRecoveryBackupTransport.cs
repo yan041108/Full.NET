@@ -94,7 +94,7 @@ internal static partial class AiRecoveryBackupTransport
 
     internal static Process StartMySql(string operation, string database, MySqlConnectionStringBuilder root)
     {
-        const string directory = "/out/temp/a06-mysql-cli-v1";
+        var directory = Environment.GetEnvironmentVariable("FULLNET_A06_MYSQL_CLIENT_DIR") ?? "/out/temp/a06-mysql-cli-v1";
         var binary = Path.Combine(directory, operation);
         var expected = operation switch
         {

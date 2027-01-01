@@ -42,12 +42,8 @@ internal sealed class DataApprovalRequestService(
         pageSize = Math.Clamp(pageSize, 1, 100);
         var scope = DataApprovalManagementScope.Resolve(currentTenant);
         var offset = ((long)page - 1) * pageSize;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DataApprovalSql.PageRequestsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DataApprovalSql.PageRequestsMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DataApprovalSql.PageRequestsSqlServer, DataApprovalSql.PageRequestsMySql);
         var result = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 DataApprovalSqlParameters.Create(
@@ -113,7 +109,7 @@ internal sealed class DataApprovalRequestService(
         if (scenario is null)
             return Result<DataApprovalRequestResponse>.Failure(new Error(
                 DataApprovalErrorCodes.ScenarioUnsupported, "The approval scenario provider is unavailable.", ErrorType.Validation));
-        var snapshot = await scenario.GetSnapshotAsync(normalized.ScenarioKey, normalized.TargetEntityId, cancellationToken).ConfigureAwait(false);
+        var snapshot = await scenario.GetSnapshotAsync(normalized.ScenarioKey, normalized.TargetEntityId, normalized.ProposedChangeJson, cancellationToken).ConfigureAwait(false);
         if (!snapshot.IsSuccess) return Result<DataApprovalRequestResponse>.Failure(snapshot.Error!);
         var beforeSnapshotJson = snapshot.Value;
 

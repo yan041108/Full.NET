@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Full.NET.Modules.Notifications.Contracts;
 using Full.NET.Modules.Notifications.Features.CreateNotificationIntents;
 using Full.NET.Abstractions.Tenancy;
@@ -20,11 +21,12 @@ internal sealed class WorkflowNotificationProjectionService(
     /// <param name="actorUserId">作为通知创建主体的受信 Workflow 用户。</param>
     /// <param name="request">已闭合映射的通知意图。</param>
     /// <param name="cancellationToken">消息租约取消令牌。</param>
+    /// <param name="workflowChannel">节点显式选择的额外渠道，未指定时遵循场景策略。</param>
     public async Task ProjectAsync(
         Guid? tenantId,
         Guid actorUserId,
         CreateNotificationIntentRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? workflowChannel = null)
     {
         // 旧轮询投递器从 Host 调用；目录 Port 必须在可信 Envelope 租户内执行，不能依赖 HTTP 上下文。
         using var tenantScope = new WorkflowNotificationTenantScope(tenantWriter, tenantId);
@@ -39,10 +41,31 @@ internal sealed class WorkflowNotificationProjectionService(
             {
                 await templateProvisioner.EnsurePublishedAsync(scope, request.TemplateKey, token).ConfigureAwait(false);
                 await producerSceneProvisioner.EnsureAsync(scope, request.SceneKey, token).ConfigureAwait(false);
-            }).ConfigureAwait(false);
+            }, expectedChannel: "inbox", workflowChannel: workflowChannel).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             throw new InvalidOperationException(result.Error!.Code);
         }
+
+        // 每个渠道独立受理和去重。单个渠道失败不阻止其余渠道，失败交给既有可靠重试。
+        if (result.Value!.Intent.StatusKey == "revoked") return;
+        using var snapshot = JsonDocument.Parse(result.Value.Intent.RouteSnapshotJson);
+        if (snapshot.RootElement.ValueKind != JsonValueKind.Object ||
+            !snapshot.RootElement.TryGetProperty("workflowChannels", out var channels)) return;
+        string? failure = null;
+        foreach (var item in channels.EnumerateArray())
+        {
+            var channel = item.GetString();
+            if (channel is not ("email" or "sms" or "dingtalk" or "wecom" or "wechat_miniprogram"))
+                throw new InvalidOperationException(NotificationsErrorCodes.IntentChannelUnsupported);
+            var delivery = await intentService.CreateForTrustedEventAsync(scope, actorUserId, request with
+            {
+                TemplateKey = $"{request.SceneKey}.{channel}",
+                IdempotencyKey = $"{request.IdempotencyKey}-{channel}",
+                DeepLink = null
+            }, cancellationToken, expectedChannel: channel).ConfigureAwait(false);
+            if (!delivery.IsSuccess) failure ??= delivery.Error!.Code;
+        }
+        if (failure is not null) throw new InvalidOperationException(failure);
     }
 }

@@ -104,8 +104,10 @@ internal sealed partial class WorkflowTodoManagementService(
             string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 128 || request.Comment is { Length: > 512 })
             return Result<WorkflowActionPreparation>.Success(WorkflowActionPreparation.Empty);
         var scope = WorkflowManagementScope.Resolve(currentTenant);
-        var todo = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoRuntimeRecord>(WorkflowSql.FindTodoById,
-            WorkflowSqlParameters.Create(("Id", todoId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        var parameters = WorkflowSqlParameters.Create(("Id", todoId), ("TenantScopeKey", scope.TenantScopeKey));
+        var todo = await WorkflowTodoPreflightRead.ExecuteAsync(
+            () => queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoRuntimeRecord>(WorkflowSql.FindTodoById, parameters, token),
+            token).ConfigureAwait(false);
         var empty = WorkflowActionPreparation.Empty with { InstanceId = todo?.AssigneeUserId == actorUserId ? todo.InstanceId : null };
         if (todo is null || todo.AssigneeUserId != actorUserId || todo.StatusKey != "active" || todo.Revision != request.ExpectedRevision)
             return Result<WorkflowActionPreparation>.Success(empty);
@@ -133,7 +135,8 @@ internal sealed partial class WorkflowTodoManagementService(
                 "A supplemental signer cannot change the activity route.", ErrorType.Forbidden));
         var draft = JsonSerializer.Deserialize(asset.CanonicalJson, WorkflowJsonSerializerContext.Default.WorkflowDefinitionDraft);
         var schema = JsonSerializer.Deserialize(asset.FormSchemaJson, WorkflowJsonSerializerContext.Default.WorkflowFormSchema);
-        if (draft is null || schema is null || !WorkflowRuntimePlan.TryCreate(draft, schema, out var plan))
+        if (draft is null || schema is null || !WorkflowRuntimePlan.TryCreate(draft, schema, out var plan) ||
+            !await WorkflowInitiatorFacts.RestoreAsync(plan!, instance, queryExecutor, token).ConfigureAwait(false))
             return Result<WorkflowActionPreparation>.Success(empty);
         var patched = BuildPatchedSubmission(asset.CanonicalJson, todo.NodeKey, asset.FormSchemaJson,
             submission.SubmissionJson, request.FieldPatch);
@@ -358,6 +361,7 @@ internal sealed partial class WorkflowTodoManagementService(
         var transition = default(WorkflowRuntimeTransition);
         var hasPlan = definition is not null && formSchema is not null &&
             WorkflowRuntimePlan.TryCreate(definition, formSchema, out runtimePlan) &&
+            await WorkflowInitiatorFacts.RestoreAsync(runtimePlan!, instance, queryExecutor, token).ConfigureAwait(false) &&
             runtimePlan!.ContainsHumanNode(todo.NodeKey);
         var patchedSubmission = asset is null || submission is null || !hasPlan
             ? null
@@ -927,6 +931,7 @@ internal sealed partial class WorkflowTodoManagementService(
         WorkflowRuntimePlan? runtimePlan = null;
         var hasPlan = definition is not null && formSchema is not null &&
             WorkflowRuntimePlan.TryCreate(definition, formSchema, out runtimePlan) &&
+            await WorkflowInitiatorFacts.RestoreAsync(runtimePlan!, instance, queryExecutor, token).ConfigureAwait(false) &&
             runtimePlan!.ContainsHumanNode(todo.NodeKey) &&
             runtimePlan.ContainsHumanNode(target.NodeKey);
         var patchedSubmission = asset is null || submission is null || !hasPlan

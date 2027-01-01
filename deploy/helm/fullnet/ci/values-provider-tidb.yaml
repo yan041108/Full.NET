@@ -1,0 +1,5 @@
+# 合并 values-role-migrator.yaml 后验证。连接串由命名空间中的独立 Secret 提供。
+database:
+  provider: TiDb
+migrator:
+  connectionSecretName: fullnet-tidb-migrator

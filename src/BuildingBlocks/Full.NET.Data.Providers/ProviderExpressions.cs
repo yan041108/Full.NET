@@ -55,6 +55,8 @@ internal static class ProviderExpressions
                 "JSON_VALID" => $"(CASE WHEN {arg} IS JSON THEN 1 ELSE 0 END)",
                 "JSON_UNQUOTE" or "JSON_QUOTE" => arg,
                 "JSON_EXTRACT" => $"JSON_VALUE({arg}, {args[1]} NULL ON ERROR)",
+                "JSON_CONTAINS" when args.Count == 3 && args[1].StartsWith('@') =>
+                    StringMembershipAtPath(arg, args[1], args[2], oracle),
                 "JSON_CONTAINS" => oracle
                     ? $"EXISTS (SELECT 1 FROM JSON_TABLE({arg}, '$[*]' COLUMNS (uri VARCHAR2(4000) PATH '$')) uris WHERE uris.uri={args[1]})"
                     : $"(CAST({arg} AS jsonb) @> jsonb_build_array(CAST({args[1]} AS text)))",
@@ -88,4 +90,10 @@ internal static class ProviderExpressions
         }
         return result.Append(sql, cursor, sql.Length - cursor).ToString();
     }
+
+    // 带路径的字符串成员判断先定位数组，保留工作流协作授权中的固定成员筛选。
+    private static string StringMembershipAtPath(string source, string member, string path, bool oracle) =>
+        oracle
+            ? $"EXISTS (SELECT 1 FROM JSON_TABLE(JSON_QUERY({source}, {path} RETURNING CLOB), '$[*]' COLUMNS (memberValue VARCHAR2(4000) PATH '$')) members WHERE members.memberValue={member})"
+            : $"(jsonb_path_query_first(CAST({source} AS jsonb), CAST({path} AS jsonpath)) @> jsonb_build_array(CAST({member} AS text)))";
 }

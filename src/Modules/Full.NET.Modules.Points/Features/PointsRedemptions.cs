@@ -64,8 +64,10 @@ internal sealed partial class PointsService
             if (plan is null || plan.TenantId != owner.TenantId || plan.AdmissionVersion != owner.Version
                 || (plan.Status != "Active" && !declineInactive))
                 return Conflict<Receipt>();
-            // 与计划停用、切换及其他资金命令按统一顺序竞争。冲突只允许按原键重查或重投。
-            await SaveAsync(plan, ct).ConfigureAwait(false);
+            // 先计划后账户。冻结只依赖状态和准入版本，其他账户推进计划版本无需让本单失败。
+            // 条件写仍持有计划行直到提交，暂停、切换或重新准入后不得沿用已失效的判断。
+            await store.WriteAsync(RedemptionSql.ClaimFreeze, Parameters(owner.Product, ("ProgramId", plan.Id),
+                ("ExpectedStatus", plan.Status), ("AdmissionVersion", owner.Version)), ct).ConfigureAwait(false);
             var account = await AccountAsync(owner, plan.Id, owner.Actor, ct).ConfigureAwait(false);
             if (account is { IsBlocked: not 0 })
                 return Conflict<Receipt>();

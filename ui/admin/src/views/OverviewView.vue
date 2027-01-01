@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElCol, ElRow, ElButton, ElTag } from 'element-plus';
 import {
@@ -15,7 +15,6 @@ import {
   FULLNET_SCALAR_UI_PATH,
   resolveFullNetApiUrl
 } from '@fullnet/client-contracts';
-import { getCurrentUser } from '../api/me';
 import { getHostDashboardSummary } from '../api/platform-dashboard';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { createTrafficLineOption } from '../framework/art-design/charts/fullNetChartTheme';
@@ -36,9 +35,23 @@ const problem = ref<FullNetProblemDetails>();
 const loading = ref(false);
 const { locale, t } = useAdminI18n();
 
-onMounted(() => {
+let pending: AbortController | undefined;
+let inactive = false;
+onMounted(() => { void loadDashboard(); });
+onActivated(() => {
+  if (!inactive) return;
+  inactive = false;
   void loadDashboard();
 });
+onDeactivated(cancelRequests);
+onBeforeUnmount(cancelRequests);
+
+function cancelRequests(): void {
+  inactive = true;
+  pending?.abort();
+  pending = undefined;
+  loading.value = false;
+}
 
 const metrics = computed(() => {
   const items = [];
@@ -182,16 +195,24 @@ function openBusinessEntry(routePath: string): void {
   void router.push(routePath);
 }
 
-async function loadDashboard(): Promise<void> {
-  if (loading.value) {
-    return;
-  }
-
+async function loadOverview(action: 'dashboard' | 'session'): Promise<void> {
+  if (pending || inactive) return;
+  const request = new AbortController();
+  pending = request;
   loading.value = true;
   problem.value = undefined;
   try {
-    summary.value = await getHostDashboardSummary();
+    if (action === 'dashboard') {
+      const value = await getHostDashboardSummary(request.signal);
+      if (pending === request) summary.value = value;
+    } else {
+      const { getCurrentUser } = await import('../api/me');
+      if (pending !== request) return;
+      const value = await getCurrentUser(request.signal);
+      if (pending === request) currentUser.value = value;
+    }
   } catch (error: unknown) {
+    if (pending !== request) return;
     if (isFullNetProblemDetails(error)) {
       problem.value = error;
       return;
@@ -203,34 +224,16 @@ async function loadDashboard(): Promise<void> {
       title: t('overview.clientFailure')
     };
   } finally {
-    loading.value = false;
-  }
-}
-
-async function loadCurrentUser(): Promise<void> {
-  if (loading.value) {
-    return;
-  }
-
-  loading.value = true;
-  problem.value = undefined;
-  try {
-    currentUser.value = await getCurrentUser();
-  } catch (error: unknown) {
-    if (isFullNetProblemDetails(error)) {
-      problem.value = error;
-      return;
+    // keep-alive 返回页面时可能已启动新请求，旧请求的 finally 不得清空新状态。
+    if (pending === request) {
+      pending = undefined;
+      loading.value = false;
     }
-
-    problem.value = {
-      status: 500,
-      code: 'client.unexpected_error',
-      title: t('overview.clientFailure')
-    };
-  } finally {
-    loading.value = false;
   }
 }
+
+const loadDashboard = () => loadOverview('dashboard');
+const loadCurrentUser = () => loadOverview('session');
 </script>
 
 <template>

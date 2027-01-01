@@ -277,9 +277,24 @@
     "name": "Full.NET"
   },
   "identity": {
+    "tenant": {
+      "title": "Choose a tenant",
+      "hint": "Choose where to work. Each tenant has its own points and tasks.",
+      "search": "Search by tenant name, identifier or domain",
+      "loading": "Loading available tenants…",
+      "loadFailed": "Could not load tenants. Try again.",
+      "empty": "No tenants are available for this account.",
+      "noMatch": "No matching tenants.",
+      "enter": "Enter",
+      "entering": "Entering…",
+      "retry": "Reload",
+      "host": "Stay on platform",
+      "signOut": "Sign out",
+      "changed": "Could not verify your tenant session. Sign in again."
+    },
     "login": {
       "title": "Sign in to Full.NET",
-      "description": "Access your workflow tasks and approvals.",
+      "description": "Access your tasks, approvals and points wallet.",
       "username": "Username",
       "password": "Password",
       "submit": "Sign in",
@@ -289,6 +304,21 @@
     }
   },
   "notifications": {
+    "subscription": {
+      "title": "WeChat subscription reminders",
+      "hint": "Each approval covers one reminder. Link this WeChat account to request a reminder for the configured template.",
+      "bind": "Link WeChat",
+      "prompt": "Request reminder",
+      "resubmit": "Retry saving choice",
+      "retry": "Your choice could not be confirmed. Retry saving it.",
+      "bindingChanged": "Your WeChat binding has changed. Request a reminder for the current binding.",
+      "unavailable": "The configured subscription channel is unavailable in this tenant.",
+      "failed": "The WeChat subscription action failed. Try again.",
+      "bound": "WeChat linked. You can request a reminder.",
+      "accepted": "Your approval has been recorded.",
+      "rejected": "Your decision to decline has been recorded.",
+      "noChoice": "WeChat did not return a choice that could be recorded."
+    },
     "inbox": {
       "title": "Inbox",
       "detailTitle": "Message details",
@@ -366,8 +396,8 @@
       "releaseUnsaved": "Submit or discard unsaved field changes before releasing the task.",
       "delegate": "Delegate",
       "delegateTarget": "Select a proxy",
-      "delegateHelp": "Delegate this todo only. The seat and deadline remain unchanged; the proxy uses their own permissions.",
-      "delegated": "Todo delegated",
+      "delegateHelp": "Delegate this task only. The seat and deadline remain unchanged; the proxy uses their own permissions.",
+      "delegated": "Task delegated",
       "delegationRecalled": "Delegation recalled",
       "recallDelegation": "Recall delegation",
       "recallReason": "Reason for recall",

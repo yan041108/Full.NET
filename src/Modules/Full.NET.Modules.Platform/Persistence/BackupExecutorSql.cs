@@ -27,10 +27,10 @@ internal static class BackupExecutorSql
 
     private const string RunWhereClause =
         """
-        (@TaskId IS NULL OR run.TaskId = @TaskId)
-          AND (@Status IS NULL OR run.Status = @Status)
-          AND (@FromUtc IS NULL OR run.StartedAtUtc >= @FromUtc)
-          AND (@ToUtc IS NULL OR run.StartedAtUtc <= @ToUtc)
+        (@HasTaskId = 0 OR run.TaskId = @TaskId)
+          AND (@HasStatus = 0 OR run.Status = @Status)
+          AND (@HasFromUtc = 0 OR run.StartedAtUtc >= @FromUtc)
+          AND (@HasToUtc = 0 OR run.StartedAtUtc <= @ToUtc)
         """;
 
     public static readonly SqlStatement ListTasks =

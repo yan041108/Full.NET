@@ -41,6 +41,71 @@ public sealed class WorkflowDefinitionCompilerTests
     }
 
     [TestMethod]
+    [DataRow("gateway.exclusive")]
+    [DataRow("gateway.parallel")]
+    [DataRow("gateway.inclusive")]
+    public void Gateway_branch_names_have_the_same_validation_at_publish_and_runtime(string kind)
+    {
+        var config = kind switch
+        {
+            "gateway.exclusive" => """
+                {"nextNodeKeys":["left","right"],"defaultNextNodeKey":"right","defaultBranchName":"默认复核",
+                 "branches":[{"branchKey":"selected","branchName":"人工复核","nextNodeKey":"left",
+                    "condition":{"fieldKey":"flag","operator":"equals","value":true}}]}
+                """,
+            "gateway.inclusive" => """
+                {"gatewayRoleKey":"fork","joinNodeKey":"join","defaultNextNodeKey":"right","defaultBranchName":"默认复核",
+                 "branches":[{"branchKey":"selected","branchName":"人工复核","nextNodeKey":"left",
+                    "condition":{"fieldKey":"flag","operator":"equals","value":true}}]}
+                """,
+            _ => """
+                {"gatewayRoleKey":"fork","joinNodeKey":"join","branches":[
+                    {"branchKey":"selected","branchName":"人工复核","nextNodeKey":"left"},
+                    {"branchKey":"other","branchName":"第二组复核","nextNodeKey":"right"}]}
+                """
+        };
+        var target = kind == "gateway.exclusive" ? "end" : "join";
+        var exitConfig = JsonSerializer.Serialize(new { nextNodeKeys = new[] { target } });
+        var nodes = new List<WorkflowNodeDraft>
+        {
+            Node("start", "start", """{"nextNodeKeys":["gate"]}"""),
+            Node("gate", kind, config),
+            Node("left", "control.empty", exitConfig),
+            Node("right", "control.empty", exitConfig),
+            Node("end", "end", "{}"),
+        };
+        if (target == "join")
+            nodes.Add(Node("join", kind, """{"gatewayRoleKey":"join","forkNodeKey":"gate","nextNodeKeys":["end"]}"""));
+
+        var draft = new WorkflowDefinitionDraft(1, nodes, "automation");
+        var compiled = WorkflowDefinitionCompiler.Compile(draft);
+        Assert.IsTrue(compiled.IsSuccess, compiled.ErrorCode);
+        using var canonical = JsonDocument.Parse(compiled.Value!.CanonicalJson);
+        var gate = canonical.RootElement.GetProperty("nodes").EnumerateArray()
+            .Single(node => node.GetProperty("nodeKey").GetString() == "gate").GetProperty("config");
+        Assert.AreEqual("人工复核", gate.GetProperty("branches")[0].GetProperty("branchName").GetString());
+        if (kind != "gateway.parallel")
+            Assert.AreEqual("默认复核", gate.GetProperty("defaultBranchName").GetString());
+
+        var invalidConfigurations = new List<string>
+        {
+            config.Replace("人工复核", new string('长', 129), StringComparison.Ordinal),
+            config.Replace("人工复核", "   ", StringComparison.Ordinal),
+            config.Replace("\"branchName\":\"人工复核\"", "\"branchName\":true", StringComparison.Ordinal),
+            config.Replace("\"branchName\":\"人工复核\"", "\"branchName\":\"甲\",\"branchName\":\"乙\"", StringComparison.Ordinal)
+        };
+        if (kind != "gateway.parallel")
+            invalidConfigurations.Add(config.Replace("默认复核", new string('长', 129), StringComparison.Ordinal));
+
+        foreach (var invalid in invalidConfigurations)
+        {
+            nodes[1] = Node("gate", kind, invalid);
+            Assert.AreEqual(WorkflowErrorCodes.DefinitionGatewayInvalid, WorkflowDefinitionCompiler.Compile(draft).ErrorCode);
+            Assert.IsFalse(WorkflowRuntimePlan.TryCreate(draft, out _));
+        }
+    }
+
+    [TestMethod]
     public void Automation_can_complete_without_human_but_approval_and_unknown_kinds_cannot()
     {
         var draft = new WorkflowDefinitionDraft(1,

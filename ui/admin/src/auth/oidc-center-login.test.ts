@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { adminBrowserSession, beginAdminOidcCenterLogin, clearAdminOidcSessionCredentials, completeAdminOidcCallback, readAdminBrowserCsrfToken } from './oidc-center-login';
+import { adminBrowserSession, beginAdminOidcCenterLogin, clearAdminOidcSessionCredentials, readAdminBrowserCsrfToken } from './oidc-center-login';
 import { takeLoginDestination } from './login-destination';
 import { configureAuthentication } from '../api/http';
 import { browserFixture, csrf } from '../../test-support/browser-session-fixture';
@@ -13,12 +13,12 @@ describe('BFF callback adapter', () => {
   expect(takeLoginDestination()).toBe('/tenant-context');
  });
  it('restores only the server session and CSRF material', async () => {
-  const fetch = browserFixture(); await completeAdminOidcCallback(); expect(readAdminBrowserCsrfToken()).toBe(csrf);
+  const fetch = browserFixture(); expect(await adminBrowserSession.restore()).toBe(true); expect(readAdminBrowserCsrfToken()).toBe(csrf);
   expect(fetch).toHaveBeenCalledOnce(); expect(String(fetch.mock.calls[0]![0])).toContain('/browser/session');
  });
  it('rejects a token-bearing response', async () => {
   browserFixture(() => new Response(JSON.stringify({ csrfToken: csrf, accessToken: 'must-not-leak' })));
-  await expect(completeAdminOidcCallback()).rejects.toThrow('oidc_invalid_callback');
+  expect(await adminBrowserSession.restore()).toBe(false);
  });
  it('does not revive CSRF state from an in-flight restore after logout', async () => {
   let finish!: (value: Response) => void;

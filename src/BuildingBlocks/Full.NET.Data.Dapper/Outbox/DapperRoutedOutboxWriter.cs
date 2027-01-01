@@ -1,6 +1,7 @@
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Data.Abstractions;
 using Full.NET.Messaging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.Data.Dapper.Outbox;
 
@@ -25,8 +26,20 @@ internal sealed class DapperRoutedOutboxWriter(
     DapperAppendOnlyOutboxWriter appendOnlyWriter,
     IEffectiveEventDeliveryOwnerResolver ownerResolver,
     IEventStreamOwnershipGate ownershipGate,
-    DapperShadowCaptureWriter shadowCapture) : IOutboxWriter
+    DapperShadowCaptureWriter shadowCapture,
+    IOptions<DatabaseOptions> database) : IOutboxWriter
 {
+    // 持久化所有权和目录解析结果均须允许传统写入，禁止未登记流借助目录默认值或影子开关绕过限制。
+    private EventDeliveryOwner ResolveOwner(string eventType, int schemaVersion, EventDeliveryOwner? lockedOwner)
+    {
+        var owner = ownerResolver.ResolveDeliveryOwner(eventType, schemaVersion, lockedOwner);
+        if (database.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase
+            && (lockedOwner is not (null or EventDeliveryOwner.LegacyPolling)
+                || owner != EventDeliveryOwner.LegacyPolling || shadowCapture.Matches(eventType, schemaVersion)))
+            throw new NotSupportedException("TiDB 与 OceanBase 仅支持传统 Outbox 写入，禁止影子采集和 CDC 路由。");
+        return owner;
+    }
+
     /// <summary>
     /// 无 metadata overload：LegacyPolling/ShadowCdc 直接写 legacy 表；
     /// CdcKafka 失败关闭——已切流的流必须显式携带 PartitionKey 与 Producer。
@@ -47,7 +60,7 @@ internal sealed class DapperRoutedOutboxWriter(
             schemaVersion,
             cancellationToken).ConfigureAwait(false);
         // 锁持有至事务结束；直接解析锁内快照，仍保留目录的切流约束与未登记流默认值。
-        var owner = ownerResolver.ResolveDeliveryOwner(eventType, schemaVersion, lockedOwner);
+        var owner = ResolveOwner(eventType, schemaVersion, lockedOwner);
 
         switch (owner)
         {
@@ -96,7 +109,7 @@ internal sealed class DapperRoutedOutboxWriter(
             eventType,
             schemaVersion,
             cancellationToken).ConfigureAwait(false);
-        var owner = ownerResolver.ResolveDeliveryOwner(eventType, schemaVersion, lockedOwner);
+        var owner = ResolveOwner(eventType, schemaVersion, lockedOwner);
 
         switch (owner)
         {

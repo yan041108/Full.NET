@@ -103,6 +103,9 @@ public sealed class AiAgentRunTraceContextTests
     public async Task Run_trace_context_creation_freezes_origin_before_query_callback_async()
     {
         using var origin = new Activity("trusted-origin").SetIdFormat(ActivityIdFormat.W3C).Start();
+        origin.ActivityTraceFlags |= ActivityTraceFlags.Recorded;
+        // 只持久化采样位；运行时附加的标志不属于存储契约。
+        var expected = $"00-{origin.TraceId.ToHexString()}-{origin.SpanId.ToHexString()}-01";
         Activity? changed = null;
         var (store, queries, commands) = Store();
         queries.QuerySingleOrDefaultAsync<Guid>(AiAgentRunSql.FindByClientRequest, Arg.Any<object?>(), Arg.Any<CancellationToken>())
@@ -111,7 +114,7 @@ public sealed class AiAgentRunTraceContextTests
         {
             await store.CreateOrGetAsync(Draft());
             var values = (IReadOnlyDictionary<string, object?>)commands.ReceivedCalls().Single().GetArguments()[1]!;
-            Assert.AreEqual(origin.Id, values["TraceParent"]);
+            Assert.AreEqual(expected, values["TraceParent"]);
         }
         finally { changed?.Dispose(); Activity.Current = origin; }
     }

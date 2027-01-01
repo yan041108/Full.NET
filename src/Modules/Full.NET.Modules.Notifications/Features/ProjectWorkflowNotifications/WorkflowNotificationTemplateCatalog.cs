@@ -9,6 +9,12 @@ internal static class WorkflowNotificationTemplateCatalog
     private static readonly IReadOnlyDictionary<string, WorkflowNotificationTemplateDefinition> Definitions =
         new Dictionary<string, WorkflowNotificationTemplateDefinition>(StringComparer.Ordinal)
         {
+            ["workflow.cc.assigned"] = Create("workflow.cc.assigned", "收到流程抄送",
+                "你有一条新的流程抄送，请在我的抄送中查看。", includeTodoId: false),
+            ["workflow.activity.created"] = Create("workflow.activity.created", "流程任务已创建",
+                "业务 {businessType}（{businessId}）的流程任务已创建。", includeTodoId: false),
+            ["workflow.activity.assigned"] = Create("workflow.activity.assigned", "流程任务已指派",
+                "业务 {businessType}（{businessId}）的流程任务已指派给处理人或抄送人。", includeTodoId: false),
             ["workflow.activity.completed"] = Create("workflow.activity.completed", "工作流活动已完成",
                 "业务 {businessType}（{businessId}）的一个工作流活动已完成。", includeTodoId: false),
             ["workflow.activity.rejected"] = Create("workflow.activity.rejected", "工作流活动已驳回",
@@ -62,6 +68,9 @@ internal static class WorkflowNotificationTemplateCatalog
     {
         var (subject, body) = definition.TemplateKey switch
         {
+            "workflow.cc.assigned" => ("New workflow copy", "A workflow was copied to you. Open My copies to view it."),
+            "workflow.activity.created" => ("Workflow task created", "A workflow task for business {businessType} ({businessId}) was created."),
+            "workflow.activity.assigned" => ("Workflow task assigned", "A workflow task for business {businessType} ({businessId}) was assigned to a participant or copy recipient."),
             "workflow.activity.completed" => ("Workflow activity completed", "A workflow activity for business {businessType} ({businessId}) has completed."),
             "workflow.activity.rejected" => ("Workflow activity rejected", "A workflow activity for business {businessType} ({businessId}) was rejected."),
             "workflow.todo.assigned" => ("New workflow task", "Business {businessType} ({businessId}) has a new workflow task for you."),

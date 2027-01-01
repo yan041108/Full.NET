@@ -58,9 +58,13 @@ internal sealed class SerialRuleApprovedCommandExecutor(IQueryExecutor query, IC
         var before = await rules.GetAsync(command.TargetEntityId, token).ConfigureAwait(false);
         if (!before.IsSuccess) return Result<DataApprovalCommandEffect>.Failure(before.Error!);
         if (before.Value!.Version != snapshot.ExpectedVersion) return VersionConflict();
+        var enable = command.ScenarioKey == DataApprovalScenarioKeys.SerialRuleHostEnable;
+        if (snapshot.Update is null && before.Value.IsEnabled == enable)
+            return Result<DataApprovalCommandEffect>.Failure(new Error(SerialNumberErrorCodes.RuleInvalid,
+                "The rule is already in the requested state.", ErrorType.Validation));
         var applied = snapshot.Update is { } update
             ? await rules.ApplyApprovedUpdateAsync(command.TargetEntityId, command.RequestedByUserId, update, token).ConfigureAwait(false)
-            : await rules.ApplyApprovedDisableAsync(command.TargetEntityId, command.RequestedByUserId, snapshot.ExpectedVersion, token).ConfigureAwait(false);
+            : await rules.SetEnabledAsync(command.TargetEntityId, command.RequestedByUserId, snapshot.ExpectedVersion, enable, token).ConfigureAwait(false);
         if (!applied.IsSuccess) return Result<DataApprovalCommandEffect>.Failure(applied.Error!);
         if (applied.Value!.Version != before.Value.Version + 1) return InvalidReceipt();
         var json = JsonSerializer.Serialize(before.Value, SerialNumbersJsonSerializerContext.Default.SerialNumberRuleResponse);
@@ -89,7 +93,10 @@ internal sealed class SerialRuleApprovedCommandExecutor(IQueryExecutor query, IC
         if (current.Value!.Version != existing.AppliedVersion) return CompensationConflict();
         var restore = new UpdateSerialNumberRuleRequest(before.DisplayName, before.Description, before.Scope, before.ResetInterval,
             before.Pattern, before.MinimumValue, before.MaximumValue, before.DisplayOrder, before.IsEnabled, existing.AppliedVersion!.Value);
-        var restored = await rules.ApplyApprovedUpdateAsync(command.TargetEntityId, command.RequestedByUserId, restore, token).ConfigureAwait(false);
+        // 状态命令只恢复原状态，保留已应用版本的并发条件，不覆盖其他业务字段。
+        var restored = snapshot.Update is null
+            ? await rules.SetEnabledAsync(command.TargetEntityId, command.RequestedByUserId, existing.AppliedVersion.Value, before.IsEnabled, token).ConfigureAwait(false)
+            : await rules.ApplyApprovedUpdateAsync(command.TargetEntityId, command.RequestedByUserId, restore, token).ConfigureAwait(false);
         if (!restored.IsSuccess) return Result<DataApprovalCommandEffect>.Failure(restored.Error!);
         if (await commands.ExecuteAsync(SerialRuleCommandSql.CompleteCompensation, SerialNumbersSqlParameters.Create(("Id", command.CommandId),
                 ("InputHash", snapshot.InputHash), ("Revision", existing.Revision), ("CompensatedVersion", restored.Value!.Version), ("Now", clock.UtcNow)), token).ConfigureAwait(false) != 1)

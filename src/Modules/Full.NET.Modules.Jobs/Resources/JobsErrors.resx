@@ -16,6 +16,10 @@
   <data name="jobs.schedule_not_found" xml:space="preserve"><value>未找到任务计划。</value></data>
   <data name="jobs.schedule_concurrency_conflict" xml:space="preserve"><value>任务计划已被其他操作更新，请刷新后重试。</value></data>
   <data name="jobs.schedule_validation_failed" xml:space="preserve"><value>任务计划、Cron 表达式或时区无效。</value></data>
-  <data name="jobs.schedule_has_active_executions" xml:space="preserve"><value>任务计划仍存在未终结的执行记录，禁止删除。</value></data>
+  <data name="jobs.schedule_has_active_executions" xml:space="preserve"><value>计划仍有任务在排队或执行中。请等待执行结束，刷新后重试。</value></data>
   <data name="jobs.schedule_invalid_batch" xml:space="preserve"><value>批量计划请求无效或超出允许数量。</value></data>
+  <data name="jobs.dispatch_stopped" xml:space="preserve"><value>紧急停调中，无法提交新的执行。</value></data>
+  <data name="jobs.control_conflict" xml:space="preserve"><value>调度状态已改变，请刷新后确认。</value></data>
+  <data name="jobs.control_invalid" xml:space="preserve"><value>调度模式或版本无效。</value></data>
+  <data name="jobs.trigger_conflict" xml:space="preserve"><value>请求标识已用于其他任务或执行顺序。</value></data>
 </root>

@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Webhooks.Features.DeliverWebhooks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +16,7 @@ internal sealed class WebhookDeliveryHostedProcessor(
     ILogger<WebhookDeliveryHostedProcessor> logger) : BackgroundService
 {
     private readonly WebhookDeliveryWorkerOptions _options = options.Value;
+    private readonly DistributedQueueScanState _scan = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -69,7 +71,7 @@ internal sealed class WebhookDeliveryHostedProcessor(
         try
         {
             var processor = scope.ServiceProvider.GetRequiredService<WebhookDeliveryBatchProcessor>();
-            return await processor.ProcessPendingAsync(cancellationToken).ConfigureAwait(false);
+            return await processor.ProcessPendingAsync(cancellationToken, _scan).ConfigureAwait(false);
         }
         finally
         {

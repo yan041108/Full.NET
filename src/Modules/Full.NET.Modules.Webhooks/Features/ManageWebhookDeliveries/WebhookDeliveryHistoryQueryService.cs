@@ -26,7 +26,8 @@ internal sealed class WebhookDeliveryHistoryQueryService(IQueryExecutor queries,
         if (!owned.IsSuccess) return Result<PagedResult<WebhookDeliveryAttemptResponse>>.Failure(owned.Error!);
         var parameters = WebhookSqlParameters.Create(("SubscriptionId", subscriptionId), ("DeliveryId", deliveryId), ("PageSize", pageSize), ("Offset", (page - 1) * pageSize));
         var count = await queries.QuerySingleOrDefaultAsync<long>(WebhookDeliveryAttemptSql.Count, parameters, token).ConfigureAwait(false);
-        var sql = database.Value.Provider switch { DatabaseProvider.SqlServer => WebhookDeliveryAttemptSql.PageSqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WebhookDeliveryAttemptSql.PageMySql, _ => throw new InvalidOperationException("Unsupported database provider.") };
+        var sql = SqlStatementSelector.SelectReference(database.Value.Provider,
+            WebhookDeliveryAttemptSql.PageSqlServer, WebhookDeliveryAttemptSql.PageMySql, WebhookDeliveryAttemptSql.PageMySql);
         var rows = await queries.QueryAsync<WebhookDeliveryAttemptRecord>(sql, parameters, token).ConfigureAwait(false);
         var deadline = clock.UtcNow.AddSeconds(-Math.Clamp(workerOptions.Value.LeaseSeconds, 60, 3600));
         var items = rows.Select(row => {
@@ -50,7 +51,8 @@ internal sealed class WebhookDeliveryHistoryQueryService(IQueryExecutor queries,
         if (owned is not null) return Result<PagedResult<WebhookDeliveryHistoryResponse>>.Failure(owned);
         var parameters = WebhookSqlParameters.Create(("SubscriptionId", subscriptionId), ("Status", storedStatus), ("PageSize", pageSize), ("Offset", (page - 1) * pageSize));
         var count = await queries.QuerySingleOrDefaultAsync<long>(WebhookDeliveryHistorySql.Count, parameters, token).ConfigureAwait(false);
-        var sql = database.Value.Provider switch { DatabaseProvider.SqlServer => WebhookDeliveryHistorySql.PageSqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WebhookDeliveryHistorySql.PageMySql, _ => throw new InvalidOperationException("Unsupported database provider.") };
+        var sql = SqlStatementSelector.SelectReference(database.Value.Provider,
+            WebhookDeliveryHistorySql.PageSqlServer, WebhookDeliveryHistorySql.PageMySql, WebhookDeliveryHistorySql.PageMySql);
         var rows = await queries.QueryAsync<WebhookDeliveryHistoryRecord>(sql, parameters, token).ConfigureAwait(false);
         return Result<PagedResult<WebhookDeliveryHistoryResponse>>.Success(new(rows.Select(Map).ToArray(), page, pageSize, count));
     }

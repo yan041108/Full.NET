@@ -8,6 +8,126 @@ namespace Full.NET.UnitTests.Workflow;
 public sealed class WorkflowExclusiveGatewayConfigurationTests
 {
     [TestMethod]
+    [DataRow("equals", false, true, false)]
+    [DataRow("greaterThan", false, false, true)]
+    [DataRow("greaterThanOrEqual", false, true, true)]
+    [DataRow("lessThan", true, false, false)]
+    [DataRow("lessThanOrEqual", true, true, false)]
+    public void Professional_titles_use_declared_order(string comparison, bool low, bool middle, bool high)
+    {
+        string[] titles = ["助理工程师", "工程师", "高级工程师"];
+        var config = JsonSerializer.SerializeToElement(new { titles, boundary = titles[1] });
+        Assert.IsTrue(WorkflowInitiatorTitle.TryRead(config, comparison, out var title));
+        Assert.AreEqual(low, title!.Matches(titles[0]));
+        Assert.AreEqual(middle, title.Matches(titles[1]));
+        Assert.AreEqual(high, title.Matches(titles[2]));
+        Assert.IsFalse(title.Matches(null));
+        Assert.IsFalse(title.Matches("讲师"));
+    }
+
+    [TestMethod]
+    public void Professional_title_requires_a_closed_non_empty_range()
+    {
+        string[] titles = ["一级", "二级"];
+        foreach (var item in new object[] {
+            new { titles, boundary = "三级" }, new { titles, boundary = "一级", userId = Guid.NewGuid() },
+            new { titles = new[] { "一级", "一级" }, boundary = "一级" }, new { titles = new[] { " 甲" }, boundary = " 甲" },
+            new { titles = new[] { "A\nB" }, boundary = "A\nB" } })
+            Assert.IsFalse(WorkflowInitiatorTitle.TryRead(JsonSerializer.SerializeToElement(item), "equals", out _));
+        var empty = JsonSerializer.SerializeToElement(new { titles, boundary = "一级", upper = "二级", includeLower = false, includeUpper = false });
+        Assert.IsFalse(WorkflowInitiatorTitle.TryRead(empty, "between", out _));
+    }
+
+    [TestMethod]
+    [DataRow("equals", false, true, false)]
+    [DataRow("greaterThan", false, false, true)]
+    [DataRow("greaterThanOrEqual", false, true, true)]
+    [DataRow("lessThan", true, false, false)]
+    [DataRow("lessThanOrEqual", true, true, false)]
+    public void Ordered_levels_only_compare_known_primary_grades(string comparison, bool low, bool middle, bool high)
+    {
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+        var config = JsonSerializer.SerializeToElement(new { levelIds = ids, boundaryId = ids[1] });
+        Assert.IsTrue(WorkflowInitiatorLevel.TryRead(config, comparison, out var level));
+        Assert.AreEqual(low, level!.Matches(ids[0]));
+        Assert.AreEqual(middle, level.Matches(ids[1]));
+        Assert.AreEqual(high, level.Matches(ids[2]));
+        Assert.IsFalse(level.Matches(null));
+        Assert.IsFalse(level.Matches(Guid.NewGuid()));
+    }
+
+    [TestMethod]
+    public void Position_level_ranges_reject_invalid_boundaries_and_mixed_conditions()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        JsonElement Range(Guid upper, bool closed) => JsonSerializer.SerializeToElement(new { levelIds = new[] { a, b },
+            boundaryId = a, upperId = upper, includeLower = closed, includeUpper = false });
+        Assert.IsTrue(WorkflowInitiatorLevel.TryRead(Range(b, true), "between", out var level));
+        Assert.IsTrue(level!.Matches(a));
+        Assert.IsFalse(level.Matches(b));
+        Assert.IsFalse(WorkflowInitiatorLevel.TryRead(Range(b, false), "between", out _));
+        Assert.IsFalse(WorkflowInitiatorLevel.TryRead(Range(a, true), "between", out _));
+        Assert.IsFalse(WorkflowInitiatorLevel.TryRead(Range(Guid.NewGuid(), true), "between", out _));
+        Assert.IsFalse(WorkflowInitiatorLevel.TryRead(JsonSerializer.SerializeToElement(new { levelIds = new[] { a, a }, boundaryId = a }), "equals", out _));
+        var condition = JsonSerializer.SerializeToElement(new { @operator = "between", initiatorLevel = Range(b, true) });
+        Assert.IsFalse(WorkflowExclusiveGatewayConfiguration.TryReadCondition(condition, null, out _));
+        Assert.IsTrue(WorkflowExclusiveGatewayConfiguration.TryReadCondition(condition, null, out var parsed, allowInitiator: true));
+        Assert.IsFalse(parsed!.TryEvaluate(Values("{}"), out _));
+        Assert.IsFalse(WorkflowExclusiveGatewayConfiguration.TryReadCondition(JsonSerializer.SerializeToElement(
+            new { @operator = "between", initiatorLevel = Range(b, true), fieldKey = "amount" }), null, out _, allowInitiator: true));
+    }
+
+    [TestMethod]
+    [DataRow("in", true, "yes")]
+    [DataRow("notIn", true, "default")]
+    [DataRow("notIn", false, "yes")]
+    public void Initiator_scope_requires_trusted_binding_and_combines_with_fields(string comparison, bool member, string branch)
+    {
+        var config = GatewayConfig($$"""
+            {"operator":"and","conditions":[{"fieldKey":"amount","operator":"equals","value":5},
+                {"operator":"{{comparison}}","initiatorScope":{"sources":[{"resolverKindKey":"role_members","roleIds":["{{Guid.NewGuid():D}}"]}] } }]}
+            """);
+        Assert.IsTrue(WorkflowExclusiveGatewayConfiguration.TryRead(config, Schema(Field("amount", "integer", false, "{}")), out var gateway));
+        var input = Values("""{"amount":5,"initiatorScope":true}""");
+        Assert.IsFalse(gateway!.TrySelectBranch(input, out _));
+        var leaf = gateway.Branches.Single().Condition.InitiatorLeaves().Single();
+        Assert.IsTrue(leaf.TryBind(member));
+        Assert.IsFalse(leaf.TryBind(!member));
+        Assert.IsTrue(gateway.TrySelectBranch(input, out var selected));
+        Assert.AreEqual(branch, selected.BranchKey);
+        Assert.IsTrue(gateway.TrySelectBranch(Values("""{"amount":4}"""), out selected));
+        Assert.AreEqual("default", selected.BranchKey);
+    }
+
+    [TestMethod]
+    public void Initiator_conditions_reject_unknown_and_form_controlled_sources()
+    {
+        foreach (var source in new[] { """{"resolverKindKey":"form_users","fieldKey":"users"}""",
+            """{"resolverKindKey":"initiator"}""", """{"resolverKindKey":"specified_users","userIds":[]}""" })
+            Assert.IsFalse(WorkflowExclusiveGatewayConfiguration.TryRead(GatewayConfig(
+                """{"operator":"notIn","initiatorScope":{"sources":[""" + source + "]}}"), null, out _));
+    }
+
+    [TestMethod]
+    public void Range_respects_open_and_closed_bounds_and_rejects_empty_intervals()
+    {
+        var schema = Schema(Field("amount", "integer", false, "{}"));
+        static JsonElement Range(int upper, string comparison) => GatewayConfig($$"""
+            {"operator":"and","conditions":[{"fieldKey":"amount","operator":"greaterThanOrEqual","value":5},
+                {"fieldKey":"amount","operator":"{{comparison}}","value":{{upper}}}]}
+            """);
+        Assert.IsFalse(WorkflowExclusiveGatewayConfiguration.TryRead(Range(4, "lessThanOrEqual"), schema, out _));
+        Assert.IsFalse(WorkflowExclusiveGatewayConfiguration.TryRead(Range(5, "lessThan"), schema, out _));
+        Assert.IsTrue(WorkflowExclusiveGatewayConfiguration.TryRead(Range(5, "lessThanOrEqual"), schema, out _));
+        Assert.IsTrue(WorkflowExclusiveGatewayConfiguration.TryRead(Range(6, "lessThan"), schema, out var gateway));
+        Assert.IsTrue(gateway!.TrySelectBranch(Values("""{"amount":5}"""), out var selected));
+        Assert.AreEqual("yes", selected.BranchKey);
+        Assert.IsTrue(gateway.TrySelectBranch(Values("""{"amount":6}"""), out selected));
+        Assert.AreEqual("default", selected.BranchKey);
+    }
+
+    [TestMethod]
     public void Nested_conditions_use_strict_types_and_declared_collections()
     {
         var schema = Schema(Field("amount", "integer", false, "{}"), Field("urgent", "switch", false, "{}"),

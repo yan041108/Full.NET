@@ -11,6 +11,10 @@ BEGIN
     RAISERROR(N'请先应用 296 双库迁移，再启用独立影子捕获。', 16, 1);
     RETURN;
 END;
+-- 捕获实例名称是数据库级标识，不能把其他源表的同名实例当作已成功启用。
+IF EXISTS (SELECT 1 FROM cdc.change_tables WHERE capture_instance = N'fullnet_fn_messaging_shadow_event'
+    AND source_object_id <> OBJECT_ID(N'dbo.fn_messaging_shadow_event', N'U'))
+    THROW 51001, N'影子捕获实例已绑定其他源表，请核对数据库与捕获实例。', 1;
 IF NOT EXISTS (SELECT 1 FROM cdc.change_tables WHERE capture_instance = N'fullnet_fn_messaging_shadow_event')
     EXEC sys.sp_cdc_enable_table @source_schema=N'dbo', @source_name=N'fn_messaging_shadow_event',
         @role_name=N'fullnet_shadow_reader', @capture_instance=N'fullnet_fn_messaging_shadow_event', @supports_net_changes=0;

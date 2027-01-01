@@ -74,7 +74,7 @@ internal sealed class FullNetJwtBearerEvents(
         }
         catch (OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested) { throw; }
         catch (Full.NET.Abstractions.Results.ServiceCapacityExceededException) { throw; }
-        catch (Exception) { context.Fail("OIDC signing authority is unavailable."); }
+        catch (Exception) { throw new Full.NET.Abstractions.Results.ServiceDependencyUnavailableException(); }
     }
 
     private void EstablishHostContextForOidcAccessToken(ClaimsPrincipal? principal)

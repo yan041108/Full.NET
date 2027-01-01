@@ -3,10 +3,12 @@ import { http } from './http';
 import {
   createHostJobDefinition,
   disableHostJobDefinition,
+  getHostJobDefinition,
   listHostJobDefinitions,
   listHostJobExecutions,
   listHostJobGroups,
-  triggerHostJobDefinition
+  triggerHostJobDefinition,
+  triggerHostJobChain
 } from './host-jobs';
 
 vi.mock('./http', () => ({
@@ -125,6 +127,17 @@ describe('host-jobs api', () => {
     );
   });
 
+  it('按确认顺序只提交一条任务链并核对返回的首步', async () => {
+    const ids = ['01912345-6789-7abc-8def-0123456789ad', '01912345-6789-7abc-8def-0123456789ae'];
+    const root = { ...execution, chainRootId: execution.id, chainStep: 1, chainLength: 3 };
+    requestMock.mockResolvedValueOnce(root).mockResolvedValueOnce({ ...root, chainLength: 2 });
+    await expect(triggerHostJobChain(definition.id, ids)).resolves.toEqual(root);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(requestMock.mock.calls[0][0]).toBe('/api/v1/jobs/host-definitions/' + definition.id + '/trigger-chain');
+    expect(requestMock.mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ successorIds: ids }) });
+    await expect(triggerHostJobChain(definition.id, ids)).rejects.toThrow();
+  });
+
   it('lists executions with filters', async () => {
     requestMock.mockResolvedValueOnce({
       items: [execution],
@@ -143,4 +156,14 @@ describe('host-jobs api', () => {
       undefined
     );
   });
+});
+
+it('按 ID 读取当前配置，拒绝返回其他对象', async () => {
+  const item = definition;
+  const signal = new AbortController().signal;
+  requestMock.mockResolvedValueOnce(item).mockResolvedValueOnce({ ...item, id: '01912345-6789-7abc-8def-0123456789af' });
+  await expect(getHostJobDefinition(item.id, signal)).resolves.toEqual(item);
+  expect(requestMock.mock.calls.at(-1)?.[0]).toBe('/api/v1/jobs/host-definitions/' + item.id);
+  expect(requestMock.mock.calls.at(-1)?.[2]).toBe(signal);
+  await expect(getHostJobDefinition(item.id)).rejects.toThrow('client.invalid_host_job_definition');
 });

@@ -44,7 +44,8 @@ internal static class WorkflowInclusiveGatewayConfiguration
         out WorkflowInclusiveGatewayDefinition? definition)
     {
         definition = null;
-        if (!HasOnlyProperties(config, "nodeName", "gatewayRoleKey", "joinNodeKey", "branches", "defaultNextNodeKey") ||
+        if (!HasOnlyProperties(config, "nodeName", "gatewayRoleKey", "joinNodeKey", "branches", "defaultNextNodeKey", "defaultBranchName") ||
+            !WorkflowGatewayLimits.HasValidOptionalBranchName(config, "defaultBranchName") ||
             !TryReadOptionalNodeName(config) ||
             !TryReadStableKey(config, "joinNodeKey", out var joinNodeKey) ||
             !TryReadStableKey(config, "defaultNextNodeKey", out var defaultNextNodeKey) ||
@@ -124,7 +125,7 @@ internal static class WorkflowInclusiveGatewayConfiguration
     private static bool HasOnlyProperties(JsonElement element, params string[] allowed)
     {
         var allowedSet = new HashSet<string>(allowed, StringComparer.Ordinal);
-        return element.EnumerateObject().All(property => allowedSet.Contains(property.Name));
+        return element.EnumerateObject().All(property => allowedSet.Remove(property.Name));
     }
 
     /// <summary>读取可选节点展示名称。</summary>

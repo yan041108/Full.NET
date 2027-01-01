@@ -48,6 +48,7 @@ describe('uni-app application configuration', () => {
       'pages/notifications'
     ]);
     expect(subPackages.flatMap(item => item.pages.map(page => `${item.root}/${page.path}`))).toEqual([
+      'pages/workflow/instance-detail',
       'pages/workflow/todos',
       'pages/workflow/todo-detail',
       'pages/notifications/inbox',

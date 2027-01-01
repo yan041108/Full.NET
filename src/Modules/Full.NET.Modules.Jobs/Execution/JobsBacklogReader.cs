@@ -37,7 +37,7 @@ internal sealed class JobsBacklogReader(
                 row?.OldestDueRetryAtUtc);
         }
 
-        if (databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+        if (databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
         {
             var row = await queryExecutor
                 .QuerySingleOrDefaultAsync<JobsBacklogMySqlRow>(

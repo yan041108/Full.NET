@@ -60,7 +60,11 @@ public sealed partial class WorkflowHumanReturnApiTests
         var version = await PublishAsync(client, form, [Node("start", "start", new { nextNodeKeys = new[] { "before" } }), Human("before", "fork", [actor], "all"),
             Node("fork", "gateway.parallel", new { gatewayRoleKey = "fork", joinNodeKey = "join", branches = new[] {
                 new { branchKey = "left", nextNodeKey = "leftTarget" }, new { branchKey = "right", nextNodeKey = "right" } } }),
-            Human("leftTarget", "leftSource", [actor], "all"), Human("leftSource", "join", [actor], "all"), Human("right", "join", [actor], "all"),
+            Human("leftTarget", "leftSource", [actor], "all"),
+            whole ? Human("leftSource", "join", [actor], "all") : Node("leftSource", "human.approval", new {
+                nextNodeKeys = new[] { "join" }, returnTargetNodeKey = "leftTarget",
+                assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor } } } } }),
+            Human("right", "join", [actor], "all"),
             Node("join", "gateway.parallel", new { gatewayRoleKey = "join", forkNodeKey = "fork", nextNodeKeys = new[] { "after" } }),
             Human("after", "end", [actor], "all"), Node("end", "end", new { })]);
         var root = (await PostAsync(client, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "return-parallel",
@@ -85,7 +89,15 @@ public sealed partial class WorkflowHumanReturnApiTests
         var candidates = await client.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{source:D}/return-targets?page=1&pageSize=1");
         Assert.AreEqual(leftTarget, candidates[0].GetProperty("stepId").GetGuid());
         var secondPage = await client.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{source:D}/return-targets?page=2&pageSize=1");
-        Assert.AreEqual(before, secondPage[0].GetProperty("stepId").GetGuid());
+        if (whole) Assert.AreEqual(before, secondPage[0].GetProperty("stepId").GetGuid());
+        else
+        {
+            Assert.AreEqual(0, secondPage.GetArrayLength());
+            // 同一历史链上的外层目标原本可用，固定退回后直接提交它也必须被拒绝。
+            await PostAsync(client, $"/api/v1/workflow/todos/{source:D}/return", new { targetStepId = before,
+                expectedRevision = runtime.GetProperty("revision").GetInt64(), expectedFormRevision = runtime.GetProperty("submissionRevision").GetInt64(),
+                fieldPatch = new { title = "outside" }, comment = "越过固定退回节点", idempotencyKey = "outside-fixed-return" }, HttpStatusCode.UnprocessableEntity);
+        }
         var request = new { targetStepId = target, expectedRevision = runtime.GetProperty("revision").GetInt64(), expectedFormRevision = runtime.GetProperty("submissionRevision").GetInt64(),
             fieldPatch = new { title = whole ? "whole-output" : "local-output" }, comment = "按实际范围退回，保留不受影响的分支", idempotencyKey = "parallel-return" };
         if (whole)

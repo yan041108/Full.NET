@@ -11,6 +11,7 @@ using Full.NET.Modules.Identity.Features.ManageTenantMembers.Persistence;
 using Full.NET.Modules.Identity.Features.ManageTenantOwnership;
 using Full.NET.Modules.Identity.Persistence;
 using Full.NET.Modules.Identity.Security;
+using Microsoft.Extensions.Options;
 using IdentityUser = Full.NET.Modules.Identity.Domain.IdentityUser;
 
 namespace Full.NET.Modules.Identity.Features.ManageHostUsers;
@@ -26,7 +27,8 @@ internal sealed class HostUserManagementService(
     AuthenticationSecurityEventWriter authenticationEvents,
     IPermissionSnapshotReader permissionSnapshots,
     IIdentityOidcUserAuthorityRevoker oidcUserAuthorityRevoker,
-    TenantOwnerAccountGuard ownerAccounts)
+    TenantOwnerAccountGuard ownerAccounts,
+    IOptions<DatabaseOptions> databaseOptions)
 {
     private const string HostScope = "host";
     private const int MaxDeadlockRetryAttempts = 3;
@@ -397,6 +399,7 @@ internal sealed class HostUserManagementService(
         Guid userId,
         CancellationToken cancellationToken)
     {
+        await LockSuperAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
         await ownerAccounts.LockAsync(userId, cancellationToken).ConfigureAwait(false);
         if (await ownerAccounts.IsProtectedAsync(userId, cancellationToken).ConfigureAwait(false))
             return OwnerProtected();
@@ -465,6 +468,7 @@ internal sealed class HostUserManagementService(
         Guid userId,
         CancellationToken cancellationToken)
     {
+        await LockSuperAdministratorRoleAsync(cancellationToken).ConfigureAwait(false);
         await ownerAccounts.LockAsync(userId, cancellationToken).ConfigureAwait(false);
         if (await ownerAccounts.IsProtectedAsync(userId, cancellationToken).ConfigureAwait(false))
             return OwnerProtected();
@@ -1032,6 +1036,12 @@ internal sealed class HostUserManagementService(
 
     private static Error ProfileConflict(string code, string message) =>
         new(code, message, ErrorType.Conflict);
+
+    // 与授予和撤销采用相同的角色锁，并在锁定账号之前获取，避免并发移除最后的可用账号。
+    private Task<IdentityRoleRecord?> LockSuperAdministratorRoleAsync(CancellationToken cancellationToken) =>
+        queryExecutor.QuerySingleOrDefaultAsync<IdentityRoleRecord>(
+            IdentitySql.SelectSuperAdministratorRoleLock(databaseOptions.Value.Provider),
+            cancellationToken: cancellationToken);
 
     private async Task<bool> IsActiveSuperAdministratorAsync(
         Guid userId,

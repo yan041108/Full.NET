@@ -315,9 +315,10 @@ public sealed class IdentityModule : IFullNetModule
         services.TryAddScoped<IdentityTenantResourceAccess>();
         services.TryAddScoped<Contracts.IBackgroundSessionAuthorization, BackgroundSessionAuthorization>();
         services.AddIdentityDataScope();
-        services.AddIdentityOidcRetentionBackgroundService(configuration);
         if (workerHost)
         {
+            // 由宿主装配边界决定后台清理归属，不能依赖监控模块的角色配置。
+            services.AddIdentityOidcRetentionBackgroundService(configuration);
             services.AddHostedService<Features.TenantSeatOperations.TenantSeatRecoveryWorker>();
             services.AddHostedService<Retention.IdentityEphemeralStateRetentionHostedService>();
             services.AddAuthenticationEventRetentionBackgroundService(configuration);

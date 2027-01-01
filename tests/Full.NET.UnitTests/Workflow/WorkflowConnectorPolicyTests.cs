@@ -14,12 +14,115 @@ public sealed class WorkflowConnectorPolicyTests
     private const string Valid = """{"fieldPolicies":{"title":"readOnly","count":"editable"},"connectorPolicy":{"connectorKey":"credit.check","connectorVersion":2,"inputFields":{"subject":"title"},"outputFields":{"count":"score"}}}""";
 
     [TestMethod]
+    public void Code_routes_are_real_forward_edges_and_cannot_bypass_mandatory_approval()
+    {
+        WorkflowNodeDraft Node(string key, string type, object config) => new(key, type, 1, JsonSerializer.SerializeToElement(config));
+        WorkflowDefinitionDraft Flow(string target, int code = 409, string type = "integration.trigger") => new(1, [
+            Node("start", "start", new { nextNodeKeys = new[] { "call" } }),
+            Node("call", type, new { nextNodeKeys = new[] { "skip" }, fieldPolicies = new { },
+                connectorPolicy = new { connectorKey = "credit.check", connectorVersion = 1, inputFields = new { }, outputFields = new { },
+                    codePath = "code", acceptedCodes = new[] { 0 }, routeCodes = new[] { new { code, nextNodeKey = target } } } }),
+            Node("skip", "control.empty", new { nextNodeKeys = new[] { "review" } }),
+            Node("review", "human.approval", new { nextNodeKeys = new[] { "end" },
+                assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { Guid.CreateVersion7() } } } } }),
+            Node("end", "end", new { })], "approval");
+        Assert.IsTrue(WorkflowDefinitionCompiler.Compile(Flow("review")).IsSuccess);
+        foreach (var key in new[] { "end", "skip", "start", "call", "missing" })
+            Assert.IsFalse(WorkflowDefinitionCompiler.Compile(Flow(key)).IsSuccess, key);
+        Assert.IsFalse(WorkflowDefinitionCompiler.Compile(Flow("review", 0)).IsSuccess);
+        Assert.IsFalse(WorkflowDefinitionCompiler.Compile(Flow("review", type: "integration.async_trigger")).IsSuccess);
+    }
+
+    [TestMethod]
+    public void Default_action_only_applies_to_unmatched_integer_codes_and_obeys_explicit_rejections()
+    {
+        bool Read(string rule, out WorkflowConnectorPolicy? policy) => WorkflowConnectorPolicy.TryRead(Json(
+            Valid.Replace("\"inputFields\"", "\"codePath\":\"code\",\"acceptedCodes\":[0],\"rejectedCodes\":[403],\"defaultCodeAction\":" +
+                rule + ",\"inputFields\"", StringComparison.Ordinal)), Schema, out policy);
+        foreach (var (rule, expected) in new[]
+        {
+            ("""{"action":"ignore"}""", WorkflowResponseAction.Ignore),
+            ("""{"action":"terminate"}""", WorkflowResponseAction.Terminate),
+            ("""{"action":"route","nextNodeKey":"finish"}""", WorkflowResponseAction.Route)
+        })
+        {
+            Assert.IsTrue(Read(rule, out var policy));
+            Assert.AreEqual(WorkflowResponseAction.Apply, policy!.ResponseAction(Json("""{"code":0}""")));
+            Assert.AreEqual(WorkflowResponseAction.Reject, policy.ResponseAction(Json("""{"code":403}""")));
+            Assert.AreEqual(WorkflowResponseAction.Invalid, policy.ResponseAction(Json("""{"code":"409"}""")));
+            Assert.AreEqual(WorkflowResponseAction.Invalid, policy.ResponseAction(Json("{}")));
+            Assert.AreEqual(expected, policy.ResponseAction(Json("""{"code":409}""")));
+        }
+        foreach (var rule in new[] { "null", "{}", """{"action":"apply"}""", """{"action":"route"}""",
+            """{"action":"ignore","nextNodeKey":"end"}""", """{"action":"route","nextNodeKey":"bad key"}""" })
+            Assert.IsFalse(Read(rule, out _));
+    }
+
+    [TestMethod]
     public void Input_projection_is_bounded_and_does_not_send_unmapped_fields()
     {
         Assert.IsTrue(WorkflowConnectorPolicy.TryRead(Json(Valid), Schema, out var policy));
         var input = Values("""{"title":"Example","private":"do not send"}""");
         Assert.IsTrue(policy!.TryCreateInput(input, out var body)); Assert.AreEqual("""{"subject":"Example"}""", body);
         Assert.IsFalse(policy.TryCreateInput(Values("""{"private":"only"}"""), out _));
+    }
+
+    [TestMethod]
+    public void Fixed_values_and_fields_share_a_single_ordered_request_and_budget()
+    {
+        bool Read(string json, out WorkflowConnectorPolicy? policy) =>
+            WorkflowConnectorPolicy.TryRead(Json(Valid.Replace("\"inputFields\"", "\"inputConstants\":" + json + ",\"inputFields\"", StringComparison.Ordinal)), Schema, out policy);
+        Assert.IsTrue(Read("""{"z":false,"amount":"9.50","n":0}""", out var mixed));
+        Assert.IsTrue(mixed!.TryCreateInput(Values("""{"title":"T","private":"secret"}"""), out var body));
+        Assert.AreEqual("""{"amount":"9.50","n":0,"subject":"T","z":false}""", body);
+        foreach (var input in new[] { """{"subject":"conflict"}""", """{"key":null}""", """{"key":[]}""",
+            """{"key":1.5}""", """{"key":9007199254740992}""", """{"key":0,"key":1}""", """{"key":{}}""",
+            JsonSerializer.Serialize(new { key = new string('a', 1025) }),
+            JsonSerializer.Serialize(Enumerable.Range(0, 16).ToDictionary(n => $"k{n}", n => n)) })
+            Assert.IsFalse(Read(input, out _), input);
+    }
+
+    [TestMethod]
+    public void Ignored_codes_only_project_the_registered_code_and_never_overwrite_business_data()
+    {
+        var configured = Valid.Replace("\"inputFields\"", "\"codePath\":\"meta.code\",\"acceptedCodes\":[0],\"ignoredCodes\":[409],\"inputFields\"", StringComparison.Ordinal);
+        Assert.IsTrue(WorkflowConnectorPolicy.TryRead(Json(configured), Schema, out var policy));
+        var values = Values("""{"title":"Example","count":1}""");
+        const string ignored = """{"meta":{"code":409},"score":99}""";
+        Assert.IsTrue(policy!.TryMapOutput(values, ignored, out var unchanged));
+        Assert.IsFalse(unchanged!.Matched);
+        Assert.AreEqual(1, unchanged.Values["count"].GetInt32());
+        Assert.IsTrue(WorkflowConnectorPolicy.TryRead(Json(configured.Replace("\"score\"", "\"meta.code\"", StringComparison.Ordinal)), Schema, out var routing));
+        Assert.IsTrue(routing!.TryMapOutput(values, ignored, out var routed));
+        Assert.AreEqual(409, routed!.Values["count"].GetInt32());
+        Assert.IsFalse(routing.TryMapOutput(values, """{"meta":{"code":404}}""", out _));
+        foreach (var codes in new[] { "[]", "[0]", "[1,1]", "[1.5]", "[2147483648]", "null" })
+            Assert.IsFalse(WorkflowConnectorPolicy.TryRead(Json(configured.Replace("[409]", codes, StringComparison.Ordinal)), Schema, out _));
+    }
+
+    [TestMethod]
+    public void Nested_outputs_and_business_codes_are_rechecked_before_any_write()
+    {
+        var config = Json(Valid.Replace("\"score\"", "\"data.user.score\"", StringComparison.Ordinal)
+            .Replace("\"inputFields\"", "\"codePath\":\"meta.code\",\"acceptedCodes\":[0,200],\"inputFields\"", StringComparison.Ordinal));
+        Assert.IsTrue(WorkflowConnectorPolicy.TryRead(config, Schema, out var policy));
+        var values = Values("""{"title":"Example","count":1}""");
+        Assert.IsTrue(policy!.TryMapOutput(values, """{"meta":{"code":0},"data":{"user":{"score":4}}}""", out var output));
+        Assert.AreEqual(4, output!.Values["count"].GetInt32());
+        foreach (var json in new[] {
+            """{"meta":{"code":9},"data":{"user":{"score":4}}}""",
+            """{"meta":{"code":"0"},"data":{"user":{"score":4}}}""",
+            """{"meta":{"code":0,"code":200},"data":{"user":{"score":4}}}""",
+            """{"meta":{"code":0},"data":{"user":{"score":4,"score":5}}}""",
+            """{"meta":{"code":0},"data":{"user":[]}}""",
+            """{"meta":{"code":0},"data.user.score":4}""",
+            """{"meta":{"code":0},"data":{"user":{"score":4}},"data.user.score":7}""",
+            """{"data":{"user":{"score":4}}}""" })
+        {
+            Assert.IsFalse(policy.TryMapOutput(values, json, out var invalid), json);
+            Assert.IsNull(invalid);
+        }
+        Assert.AreEqual(1, values["count"].GetInt32());
     }
 
     [TestMethod]

@@ -63,22 +63,27 @@ public sealed class MessagingCdcAlertLoopTests
         await WaitAsync(() => AlertAsync("FullNetMessagingSqlServerCdcCaptureJobStopped"), TimeSpan.FromMinutes(6), "Capture Job 告警 firing");
         await SaveAsync("capture-stopped");
         await sqlConnection.ExecuteAsync("EXEC sys.sp_cdc_start_job @job_type=N'capture'");
-        await WaitAsync(async () => !await AlertAsync("FullNetMessagingSqlServerCdcCaptureJobStopped"), TimeSpan.FromSeconds(45), "Capture Job 告警恢复");
+        // 数据源失联也会使 ALERTS 消失，恢复必须同时看到对应的健康样本。
+        const string captureHealthy = "fullnet_messaging_cdc_sqlserver_capture_job_running == 1";
+        const string retentionRestored = "fullnet_messaging_cdc_mysql_binlog_retention_hours == 48";
+        await WaitAsync(async () => await QueryAsync(captureHealthy) && !await AlertAsync("FullNetMessagingSqlServerCdcCaptureJobStopped"), TimeSpan.FromSeconds(45), "Capture Job 告警恢复");
         await sqlWorker.StopAsync(default);
         Mark("SQL 采集已停止，出口继续提供观测；等待旧样本失效和原 10 分钟保留告警。");
         await WaitAsync(() => AlertAsync("FullNetMessagingMySqlBinlogRetentionLow"), TimeSpan.FromMinutes(6), "MySQL 原 10 分钟告警 firing");
-        await WaitAsync(() => AlertAsync("FullNetMessagingObservationExpired"), TimeSpan.FromMinutes(1), "旧样本过期告警 firing");
+        await WaitAsync(() => QueryAsync("ALERTS{alertname=\"FullNetMessagingObservationExpired\",alertstate=\"firing\",component=\"capture_job\",resource_code=\"sqlserver\"} == 1"), TimeSpan.FromMinutes(1), "SQL 旧样本过期告警 firing");
         await SaveAsync("retention-and-stale");
         await mysqlConnection.ExecuteAsync("SET GLOBAL binlog_expire_logs_seconds=172800");
-        await WaitAsync(async () => !await AlertAsync("FullNetMessagingMySqlBinlogRetentionLow"), TimeSpan.FromSeconds(45), "MySQL 保留告警恢复");
+        await WaitAsync(async () => await QueryAsync(retentionRestored) && !await AlertAsync("FullNetMessagingMySqlBinlogRetentionLow"), TimeSpan.FromSeconds(45), "MySQL 保留告警恢复");
         await sqlWorker.SampleAsync(default);
-        await WaitAsync(async () => !await AlertAsync("FullNetMessagingObservationExpired"), TimeSpan.FromSeconds(45), "新鲜实际采集使过期告警恢复");
+        await WaitAsync(async () => await QueryAsync(captureHealthy) && !await AlertAsync("FullNetMessagingObservationExpired"), TimeSpan.FromSeconds(45), "新鲜实际采集使过期告警恢复");
         exporter.Unavailable = true;
         Mark("实际 exporter 端点返回 503，等待原 2 分钟目标失联告警。");
         await WaitAsync(() => AlertAsync("FullNetMessagingExporterDown"), TimeSpan.FromMinutes(3), "Exporter down 告警 firing");
         await SaveAsync("exporter-unavailable");
         exporter.Unavailable = false; await sqlWorker.SampleAsync(default);
-        await WaitAsync(async () => !await AlertAsync("FullNetMessagingExporterDown"), TimeSpan.FromSeconds(45), "Exporter 恢复");
+        await WaitAsync(async () => await QueryAsync("up{job=\"fullnet-messaging-cdc\"} == 1")
+            && await QueryAsync(captureHealthy) && await QueryAsync(retentionRestored)
+            && !await AlertAsync("FullNetMessagingExporterDown"), TimeSpan.FromSeconds(45), "Exporter 恢复");
         await SaveAsync("recovered");
         await mysqlWorker.StopAsync(default);
         Mark("真实采集/规则/告警恢复闭环完成；不是全控制面或容量验收。");

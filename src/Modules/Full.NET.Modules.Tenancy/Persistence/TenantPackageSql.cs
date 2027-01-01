@@ -6,6 +6,34 @@ namespace Full.NET.Modules.Tenancy.Persistence;
 /// <remarks>分配数量统计套餐关联的租户，不表示当前有多少订阅处于有效账期。</remarks>
 internal static class TenantPackageSql
 {
+    public static readonly SqlStatement InsertReceipt = new(
+        "tenancy.tenant_package.insert_receipt",
+        """
+        INSERT INTO fn_tenancy_package_receipt
+            (Id, ActorId, RequestId, PackageId, Code, Name, Description, IsActive, Version, AssignedTenantCount, CreatedAtUtc)
+        VALUES
+            (@Id, @ActorId, @RequestId, @PackageId, @Code, @Name, @Description, @IsActive, @Version, @AssignedTenantCount, @CreatedAtUtc)
+        """,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindReceipt = new(
+        "tenancy.tenant_package.find_receipt",
+        """
+        SELECT PackageId AS Id, Code, Name, Description, IsActive, Version, AssignedTenantCount
+        FROM fn_tenancy_package_receipt
+        WHERE ActorId = @ActorId AND RequestId = @RequestId
+        """,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement CountCommittedReceipt = new(
+        "tenancy.tenant_package.count_committed_receipt",
+        """
+        SELECT COUNT(1) FROM fn_tenancy_package_receipt
+        WHERE Id = @Id AND RequestId = @RequestId
+          AND PackageId = @PackageId AND Version = @Version
+        """,
+        SqlDataScope.HostOnly);
+
     public static readonly SqlStatement CountHostPackages = new(
         "tenancy.count_host_tenant_packages",
         """

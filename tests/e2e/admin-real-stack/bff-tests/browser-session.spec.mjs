@@ -43,15 +43,29 @@ test('HTTPS 登录、恢复、租户切换、密钥详情和注销保持令牌�
   const callback = new URL(rp.url()); expect(callback.searchParams.get('state')).toBe(state);
   expect((await context.cookies(redirect)).some(cookie => cookie.name === '__Host-fullnet-browser')).toBe(false);
   expect(callback.searchParams.has('error')).toBe(false);
-  const exchange = await context.request.post('/connect/token', { form: { grant_type: 'authorization_code',
-    client_id: 'browser-second-rp', client_secret: 'browser-second-rp-fixture-secret', redirect_uri: redirect,
-    code: callback.searchParams.get('code'), code_verifier: verifier } });
-  expect(exchange.status()).toBe(200);
+  const code = callback.searchParams.get('code');
+  expect(Boolean(code), '第二个 RP 必须收到授权码').toBe(true);
+  // 机密客户端的 HTTPS 请求使用夹具信任链，独立于浏览器 Cookie 和连接。
+  const requestAsSecondRp = (target, init = {}) => {
+    const url = new URL(target, origin);
+    expect(url.origin).toBe(origin);
+    return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000) });
+  };
+  const exchange = await requestAsSecondRp('/connect/token', {
+    method: 'POST',
+    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'browser-second-rp',
+      client_secret: 'browser-second-rp-fixture-secret', redirect_uri: redirect, code, code_verifier: verifier })
+  });
+  expect(exchange.status, '第二个 RP 授权码交换状态').toBe(200);
   const tokens = await exchange.json();
   const [header, payload, signature] = tokens.id_token.split('.');
   const claims = JSON.parse(Buffer.from(payload, 'base64url')); const metadata = JSON.parse(Buffer.from(header, 'base64url'));
-  const discovery = await (await context.request.get('/.well-known/openid-configuration')).json();
-  const jwks = await (await context.request.get(discovery.jwks_uri)).json();
+  const discoveryResponse = await requestAsSecondRp('/.well-known/openid-configuration');
+  expect(discoveryResponse.status).toBe(200);
+  const discovery = await discoveryResponse.json();
+  const jwksResponse = await requestAsSecondRp(discovery.jwks_uri);
+  expect(jwksResponse.status).toBe(200);
+  const jwks = await jwksResponse.json();
   expect(metadata.alg).toBe('RS256');
   expect(verify('RSA-SHA256', Buffer.from(header + '.' + payload), createPublicKey({ key: jwks.keys.find(key => key.kid === metadata.kid), format: 'jwk' }), Buffer.from(signature, 'base64url'))).toBe(true);
   expect(claims.iss).toBe(origin + '/identity');
@@ -132,11 +146,11 @@ test('HTTPS 登录、恢复、租户切换、密钥详情和注销保持令牌�
     if (response.status !== 204) throw new Error(`logout: ${response.status}`);
   });
   expect(await page.evaluate(async () => (await fetch('/api/v1/me')).status)).toBe(401);
-  expect((await context.request.get('/api/v1/me', { headers: { Authorization: 'Bearer ' + tokens.access_token } })).status()).toBe(200);
+  expect((await requestAsSecondRp('/api/v1/me', { headers: { Authorization: 'Bearer ' + tokens.access_token } })).status).toBe(200);
   await page.goto('/connect/logout');
   await expect(page.locator('form')).toBeVisible();
   await page.locator('form button').first().click();
-  expect((await context.request.get('/api/v1/me', { headers: { Authorization: 'Bearer ' + tokens.access_token } })).status()).toBe(401);
+  expect((await requestAsSecondRp('/api/v1/me', { headers: { Authorization: 'Bearer ' + tokens.access_token } })).status).toBe(401);
   await page.goto('/');
   await expect(page.getByTestId('login-oidc-center')).toBeVisible();
 });

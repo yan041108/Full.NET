@@ -52,15 +52,11 @@ internal sealed class AiMcpRemoteToolCatalog(
     {
         var scopeKey = currentTenant.Id is { } id ? id.ToString("N") : currentTenant.IsHost ? "host"
             : throw new InvalidOperationException("Tenant scope is required for MCP remote tools.");
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AiMcpRemoteSql.ListExecutableToolsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiMcpRemoteSql.ListExecutableToolsMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            currentTenant.IsHost ? AiMcpRemoteSql.HostToolsSqlServer : AiMcpRemoteSql.TenantToolsSqlServer,
+            currentTenant.IsHost ? AiMcpRemoteSql.HostToolsMySql : AiMcpRemoteSql.TenantToolsMySql);
         var rows = await queryExecutor.QueryAsync<AiMcpRemoteToolRecord>(
-            new SqlStatement("ai.list_mcp_remote_tools", statement, SqlDataScope.Global),
-            AiSqlParameters.Create(("ScopeKey", scopeKey), ("ScopeTenantId", currentTenant.Id)),
+            statement, AiSqlParameters.Create(("ScopeKey", scopeKey)),
             cancellationToken).ConfigureAwait(false);
         return rows.ToArray();
     }

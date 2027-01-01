@@ -5,6 +5,51 @@ namespace Full.NET.Modules.Identity.Persistence;
 /// <summary>角色成员集合写入只触及 Identity 自有表，所有命令由调用方同一本地事务拥有。</summary>
 internal static class HostRoleMembersSql
 {
+    // 新旧成员并集可能超过单批撤销上限，先一次按主键排序锁定，再由调用方分批轮换安全戳。
+    public static readonly SqlStatement ValidateUsersDistributed = new(
+        "identity.host_role_members.validate_users.distributed",
+        """
+        SELECT Id, IsActive FROM fn_identity_user
+        WHERE ScopeKey='host' AND TenantId IS NULL AND Id IN @UserIds
+        ORDER BY Id FOR UPDATE
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement InsertMembersDistributed = new(
+        "identity.host_role_members.insert_members.distributed",
+        """
+        INSERT INTO fn_identity_user_role(UserId,RoleId)
+        SELECT Id,@RoleId FROM fn_identity_user
+        WHERE ScopeKey='host' AND TenantId IS NULL AND Id IN @UserIds
+        """, SqlDataScope.HostOnly);
+
+    // 固定三位下标对应每批 1,000 条。按用户标识绑定独立安全戳，不能给整批用户写入同一个值。
+    internal const int StampBatchSize = 1000;
+    private const string Digits = """
+        SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+        UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9
+        """;
+    public static readonly SqlStatement RotateStampsDistributed = new(
+        "identity.host_role_members.rotate_stamps.distributed",
+        $"""
+        UPDATE fn_identity_user AS u
+        INNER JOIN (
+            SELECT UNHEX(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(@UserStampsJson, CONCAT('$[',p.idx,'].userId'))),'-','')) AS UserId,
+                   JSON_UNQUOTE(JSON_EXTRACT(@UserStampsJson, CONCAT('$[',p.idx,'].securityStamp'))) AS SecurityStamp
+            FROM (SELECT h.d * 100 + t.d * 10 + n.d AS idx
+                  FROM ({Digits}) h CROSS JOIN ({Digits}) t CROSS JOIN ({Digits}) n) p
+            WHERE p.idx < JSON_LENGTH(@UserStampsJson)
+        ) stamps ON stamps.UserId=u.Id
+        SET u.SecurityStamp=stamps.SecurityStamp,u.UpdatedAtUtc=@Now,u.Version=u.Version+1
+        WHERE u.ScopeKey='host' AND u.TenantId IS NULL
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement RevokeSessionsDistributed = new(
+        "identity.host_role_members.revoke_sessions.distributed",
+        """
+        UPDATE fn_identity_refresh_session SET RevokedAtUtc=@Now,Version=Version+1
+        WHERE UserId IN @UserIds AND RevokedAtUtc IS NULL
+        """, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement UpdateRoleVersion = new(
         "identity.host_role_members.update_role_version",
         """

@@ -39,13 +39,13 @@ async function loadContract() {
 }
 
 function isValidJobsPermission(permission) {
-  if (/^jobs\.definitions\.(read|create|update|disable|delete|trigger)$/u.test(permission)) {
+  if (/^jobs\.definitions\.(read|create|update|disable|enable|delete|trigger)$/u.test(permission)) {
     return true;
   }
-  if (/^jobs\.executions\.(read|clear|cancel)$/u.test(permission) || permission === 'jobs.health.read') {
+  if (/^jobs\.executions\.(read|clear|cancel)$/u.test(permission) || permission === 'jobs.health.read' || permission === 'jobs.health.control') {
     return true;
   }
-  return /^jobs\.schedules\.(read|create|update|delete|pause|resume)$/u.test(permission);
+  return /^jobs\.schedules\.(read|create|update|delete|pause|resume|reset)$/u.test(permission);
 }
 
 test('Host 任务 OpenAPI 夹具结构完整且路径唯一', async () => {
@@ -94,30 +94,36 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
     'jobs.definitions.create',
     'jobs.definitions.update',
     'jobs.definitions.disable',
+    'jobs.definitions.enable',
     'jobs.definitions.delete',
     'jobs.definitions.trigger',
     'jobs.executions.read',
     'jobs.executions.clear',
     'jobs.executions.cancel',
     'jobs.health.read',
+    'jobs.health.control',
     'jobs.schedules.read',
     'jobs.schedules.create',
     'jobs.schedules.update',
     'jobs.schedules.delete',
     'jobs.schedules.pause',
-    'jobs.schedules.resume'
+    'jobs.schedules.resume',
+    'jobs.schedules.reset'
   ]) {
     assert.ok(contractsSource.includes(permission), `C# 契约缺少权限码：${permission}`);
   }
   assert.match(definitionsEndpoint, /MapGroup\("\/api\/v1\/jobs\/host-definitions"\)/u);
   assert.match(definitionsEndpoint, /WithTags\("JobsHostJobDefinitions"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsListHostJobDefinitions"\)/u);
+  assert.match(definitionsEndpoint, /WithName\("jobsGetHostJobDefinition"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsCreateHostJobDefinition"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsUpdateHostJobDefinition"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsDisableHostJobDefinition"\)/u);
+  assert.match(definitionsEndpoint, /WithName\("jobsEnableHostJobDefinition"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsDeleteHostJobDefinition"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsListHostJobGroups"\)/u);
   assert.match(definitionsEndpoint, /WithName\("jobsTriggerHostJobDefinition"\)/u);
+  assert.match(definitionsEndpoint, /WithName\("jobsTriggerHostJobChain"\)/u);
   assert.match(executionsEndpoint, /MapGroup\("\/api\/v1\/jobs\/host-executions"\)/u);
   assert.match(executionsEndpoint, /WithTags\("JobsHostJobExecutions"\)/u);
   assert.match(executionsEndpoint, /WithName\("jobsListHostJobExecutions"\)/u);
@@ -127,9 +133,11 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
   assert.match(schedulesEndpoint, /MapGroup\("\/api\/v1\/jobs\/host-schedules"\)/u);
   assert.match(schedulesEndpoint, /WithTags\("JobsHostJobSchedules"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsListHostJobSchedules"\)/u);
+  assert.match(schedulesEndpoint, /WithName\("jobsGetHostJobSchedule"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsListHostJobScheduleDefinitionOptions"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsPreviewHostJobScheduleCron"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsCreateHostJobSchedule"\)/u);
+  assert.match(schedulesEndpoint, /WithName\("jobsResetHostJobScheduleCounters"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsUpdateHostJobSchedule"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsBatchPauseHostJobSchedules"\)/u);
   assert.match(schedulesEndpoint, /WithName\("jobsBatchResumeHostJobSchedules"\)/u);
@@ -141,6 +149,7 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
   assert.match(healthEndpoint, /MapGet\(\s*"\/api\/v1\/jobs\/host-health"/u);
   assert.match(healthEndpoint, /WithTags\("JobsHostJobHealth"\)/u);
   assert.match(healthEndpoint, /WithName\("jobsGetHostJobHealth"\)/u);
+  assert.match(healthEndpoint, /WithName\("jobsChangeHostJobControl"\)/u);
 
   const routeMarkers = new Map([
     ['GET /api/v1/jobs/host-definitions', 'MapGet("/",'],
@@ -152,8 +161,16 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
       'MapPost("/{definitionId:guid}/disable",'
     ],
     [
+      'POST /api/v1/jobs/host-definitions/{definitionId}/enable',
+      'MapPost("/{definitionId:guid}/enable",'
+    ],
+    [
       'POST /api/v1/jobs/host-definitions/{definitionId}/trigger',
       'MapPost("/{definitionId:guid}/trigger",'
+    ],
+    [
+      'POST /api/v1/jobs/host-definitions/{definitionId}/trigger-chain',
+      'MapPost("/{definitionId:guid}/trigger-chain",'
     ],
     [
       'POST /api/v1/jobs/host-definitions/{definitionId}/delete',
@@ -163,11 +180,16 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
     ['GET /api/v1/jobs/host-executions', 'MapGet("/",'],
     ['GET /api/v1/jobs/host-executions/{executionId}', 'MapGet("/{executionId:guid}",'],
     [
+      'POST /api/v1/jobs/host-executions/{executionId}/restart',
+      'MapPost("/{executionId:guid}/restart",'
+    ],
+    [
       'POST /api/v1/jobs/host-executions/{executionId}/cancel',
       'MapPost("/{executionId:guid}/cancel",'
     ],
     ['POST /api/v1/jobs/host-executions/clear', 'MapPost("/clear",'],
     ['GET /api/v1/jobs/host-health', '"/api/v1/jobs/host-health"'],
+    ['PUT /api/v1/jobs/host-health/control', '"/api/v1/jobs/host-health/control"'],
     ['GET /api/v1/jobs/host-schedules', 'MapGet("/",'],
     ['GET /api/v1/jobs/host-schedules/definition-options', 'MapGet("/definition-options",'],
     ['GET /api/v1/jobs/host-schedules/cron-preview', 'MapGet("/cron-preview",'],
@@ -185,6 +207,14 @@ test('Host 任务 OpenAPI 夹具与 C# 契约和端点源码一致', async () =>
     [
       'POST /api/v1/jobs/host-schedules/{scheduleId}/pause',
       'MapStateChange(group, "pause", enable: false)'
+    ],
+    [
+      'POST /api/v1/jobs/host-schedules/{scheduleId}/trigger',
+      'MapPost("/{scheduleId:guid}/trigger",'
+    ],
+    [
+      'POST /api/v1/jobs/host-schedules/{scheduleId}/reset-counters',
+      'MapPost("/{scheduleId:guid}/reset-counters",'
     ],
     [
       'POST /api/v1/jobs/host-schedules/{scheduleId}/resume',

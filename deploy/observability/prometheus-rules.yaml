@@ -1,4 +1,78 @@
 groups:
+  - name: fullnet-api-availability
+    rules:
+      - record: fullnet:api_bad_ratio:5m
+        expr: |
+          (
+            sum by (cluster) (rate(fullnet_api_slo_requests_total{outcome!="good"}[5m]))
+            or on (cluster) (0 * sum by (cluster) (rate(fullnet_api_slo_requests_total[5m])))
+          )
+          / on (cluster) (sum by (cluster) (rate(fullnet_api_slo_requests_total[5m])) > 0)
+      - record: fullnet:api_bad_ratio:1h
+        expr: |
+          (
+            sum by (cluster) (rate(fullnet_api_slo_requests_total{outcome!="good"}[1h]))
+            or on (cluster) (0 * sum by (cluster) (rate(fullnet_api_slo_requests_total[1h])))
+          )
+          / on (cluster) (sum by (cluster) (rate(fullnet_api_slo_requests_total[1h])) > 0)
+      - record: fullnet:api_bad_ratio:30m
+        expr: |
+          (
+            sum by (cluster) (rate(fullnet_api_slo_requests_total{outcome!="good"}[30m]))
+            or on (cluster) (0 * sum by (cluster) (rate(fullnet_api_slo_requests_total[30m])))
+          )
+          / on (cluster) (sum by (cluster) (rate(fullnet_api_slo_requests_total[30m])) > 0)
+      - record: fullnet:api_bad_ratio:6h
+        expr: |
+          (
+            sum by (cluster) (rate(fullnet_api_slo_requests_total{outcome!="good"}[6h]))
+            or on (cluster) (0 * sum by (cluster) (rate(fullnet_api_slo_requests_total[6h])))
+          )
+          / on (cluster) (sum by (cluster) (rate(fullnet_api_slo_requests_total[6h])) > 0)
+      - alert: FullNetApiFastBudgetBurn
+        expr: |
+          (fullnet:api_bad_ratio:1h > 0.0144)
+          and on (cluster) (fullnet:api_bad_ratio:5m > 0.0144)
+          and on (cluster) (sum by (cluster) (increase(fullnet_api_slo_requests_total[5m])) >= 100)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: API availability burns more than 14.4 times the error budget
+      - alert: FullNetApiSlowBudgetBurn
+        expr: |
+          (fullnet:api_bad_ratio:6h > 0.006)
+          and on (cluster) (fullnet:api_bad_ratio:30m > 0.006)
+          and on (cluster) (sum by (cluster) (increase(fullnet_api_slo_requests_total[30m])) >= 100)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: API availability burns more than 6 times the error budget
+      - alert: FullNetApiAvailabilityMissing
+        expr: |
+          (sum by (cluster) (increase(http_server_request_duration_seconds_count{job="Full.NET.Host.Api",http_route=~"/api/.*",http_response_status_code=~"2..|5..",http_request_method!="OPTIONS"}[10m])) >= 100)
+          unless on (cluster) (sum by (cluster) (increase(fullnet_api_slo_requests_total[10m])) > 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: API requests are present without availability observations
+  - name: fullnet-api-error-budget
+    interval: 5m
+    rules:
+      # 先聚合每桶请求数，避免对不同流量窗口的错误率做算术平均。
+      - record: fullnet:api_requests:increase5m
+        expr: sum by (cluster, outcome) (increase(fullnet_api_slo_requests_total[5m]))
+      - record: fullnet:api_error_budget_remaining:30d
+        expr: |
+          (
+            1 - (
+              sum by (cluster) (sum_over_time(fullnet:api_requests:increase5m{outcome!="good"}[30d]))
+              or on (cluster) (0 * sum by (cluster) (sum_over_time(fullnet:api_requests:increase5m[30d])))
+            ) / on (cluster) (sum by (cluster) (sum_over_time(fullnet:api_requests:increase5m[30d])) > 0) / 0.001
+          )
+          and on (cluster) (max by (cluster) (count_over_time(fullnet:api_requests:increase5m[30d])) >= 8640)
   - name: fullnet-kubernetes-availability
     rules:
       - alert: FullNetDeploymentNoAvailableReplicas

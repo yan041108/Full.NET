@@ -6,6 +6,7 @@ import {
   ElForm,
   ElFormItem,
   ElInput,
+  ElInputNumber,
   ElCheckbox,
   ElOption,
   ElPagination,
@@ -25,6 +26,7 @@ import {
   type NotificationTemplateParameterDefinition,
   type NotificationTemplateResponse
 } from '@fullnet/client-contracts';
+import { workflowTemplateScenes, workflowTemplateKey, workflowParameters, type WorkflowTemplateScene } from '../workflow/workflow-notification-templates';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
@@ -57,6 +59,7 @@ const editorForm = reactive({
   draftSubject: '',
   draftBody: ''
 });
+const workflowScene = ref<WorkflowTemplateScene>();
 const parameterName = ref('');
 const parameterTypeKey = ref('string');
 const parameterRequired = ref(false);
@@ -87,6 +90,9 @@ const showForm = computed(() => !loading.value && !problem.value &&
   (selected.value ? (canUpdate.value || canPublish.value) : canCreate.value));
 const editable = computed(() => showForm.value && !busy.value && !stale.value &&
   (selected.value ? canUpdate.value : canCreate.value));
+const canChoosePreset = computed(() => editable.value && !selected.value &&
+  editorForm.contentCategoryKey === 'transactional' &&
+  (!!workflowScene.value || (!editorForm.templateKey && !parameters.value.length && !parameterName.value)));
 const canPublishDraft = computed(() => !!selected.value && canPublish.value && !busy.value && !stale.value && !dirty.value);
 const editorRules = computed<FormRules>(() => {
   const message = t('notificationTemplates.validationRequired');
@@ -199,6 +205,7 @@ function openDraft(item: NotificationTemplateResponse): void {
 }
 
 function resetCreateForm(): void {
+  workflowScene.value = undefined;
   selected.value = undefined;
   editorForm.templateKey = '';
   editorForm.localeTag = 'zh-CN';
@@ -264,9 +271,30 @@ function readParameters(json: string): NotificationTemplateParameterDefinition[]
   return [...schema.parameters];
 }
 
+// 只替换预设生成的键和参数，保留正文、标题和语言。手工填写过的模板不能被预设覆盖。
+function chooseWorkflowScene(value: unknown): void {
+  if (!canChoosePreset.value) return;
+  const scene = workflowTemplateScenes.find(key => key === value);
+  if (!scene && value != null && value !== '') return;
+  workflowScene.value = scene;
+  editorForm.templateKey = scene ? workflowTemplateKey(scene, editorForm.channelKey) : '';
+  parameters.value = scene ? workflowParameters(scene) : [];
+  clearEditorValidation();
+}
+
+watch(() => editorForm.channelKey, channel => {
+  if (workflowScene.value && !selected.value) editorForm.templateKey = workflowTemplateKey(workflowScene.value, channel);
+}, { flush: 'sync' });
+
+function changeLength(name: string, length: number | null | undefined): void {
+  if (!editable.value || workflowScene.value || !length || !Number.isInteger(length) || length < 1 || length > 512) return;
+  parameters.value = parameters.value.map(item =>
+    item.name === name && item.typeKey === 'string' ? { ...item, maxLength: length } : item);
+}
+
 function addParameter(): void {
   const name = parameterName.value.trim();
-  if (!editable.value) return;
+  if (!editable.value || workflowScene.value) return;
   if (!validParameterName.test(name) || parameters.value.length >= 32 || parameters.value.some(item => item.name === name)) {
     showWarning(t('notificationTemplates.invalidParameter'));
     return;
@@ -285,7 +313,7 @@ function addParameter(): void {
 }
 
 function removeParameter(name: string): void {
-  if (!editable.value) return;
+  if (!editable.value || workflowScene.value) return;
   parameters.value = parameters.value.filter(item => item.name !== name);
 }
 
@@ -465,6 +493,20 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
           class="notification-templates-editor__grid"
           @submit.prevent
         >
+          <ElFormItem v-if="!selected && canCreate" class="notification-templates-editor__full"
+            :label="t('notificationTemplates.workflowPreset')">
+            <ElSelect :model-value="workflowScene" filterable clearable :disabled="!canChoosePreset"
+              data-testid="notification-templates-workflow" :placeholder="t('notificationTemplates.manualPreset')"
+              @update:model-value="chooseWorkflowScene">
+              <ElOption v-for="scene in workflowTemplateScenes" :key="scene" :value="scene"
+                :label="t(`notificationTemplates.${scene}`) + ' · ' + scene" />
+            </ElSelect>
+            <small v-if="!workflowScene">{{ t('notificationTemplates.presetHelp') }}</small>
+            <small v-else-if="editorForm.channelKey === 'inbox'" data-testid="notification-templates-inbox-hint">
+              {{ t('notificationTemplates.presetInboxHelp') }}
+            </small>
+            <small v-else>{{ t('notificationTemplates.presetApplied') }}</small>
+          </ElFormItem>
           <ElFormItem
             v-if="selected"
             :label="t('notificationTemplates.fieldKey')"
@@ -478,7 +520,7 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
             :error="fieldError('templateKey')"
             required
           >
-            <ElInput v-model="editorForm.templateKey" data-testid="notification-templates-key" maxlength="128" />
+            <ElInput v-model="editorForm.templateKey" data-testid="notification-templates-key" :disabled="!!workflowScene" maxlength="128" />
           </ElFormItem>
           <ElFormItem :label="t('notificationTemplates.fieldLocale')" :required="!selected">
             <ElSelect v-model="editorForm.localeTag" data-testid="notification-templates-locale" :disabled="busy || !!selected">
@@ -501,7 +543,7 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
             </ElSelect>
           </ElFormItem>
           <ElFormItem :label="t('notificationTemplates.fieldCategory')" :error="fieldError('contentCategoryKey')" :required="!selected">
-            <ElSelect v-model="editorForm.contentCategoryKey" :disabled="busy || !!selected" data-testid="notification-templates-category">
+            <ElSelect v-model="editorForm.contentCategoryKey" :disabled="busy || !!selected || !!workflowScene" data-testid="notification-templates-category">
               <ElOption :label="t('notificationTemplates.categoryMandatory')" value="mandatory" />
               <ElOption :label="t('notificationTemplates.categoryTransactional')" value="transactional" />
               <ElOption :label="t('notificationTemplates.categoryInformational')" value="informational" />
@@ -536,10 +578,10 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
 
           <ElFormItem
             class="notification-templates-editor__full notification-templates-params"
-            :label="t('notificationTemplates.addParameter')"
+            :label="t(workflowScene ? 'notificationTemplates.presetParameters' : 'notificationTemplates.addParameter')"
             :error="fieldError('parameterSchema.parameters') ?? fieldError('parameterSchema')"
           >
-            <div v-if="selected ? canUpdate : canCreate" class="notification-templates-params__row">
+            <div v-if="!workflowScene && (selected ? canUpdate : canCreate)" class="notification-templates-params__row">
               <ElInput
                 v-model="parameterName"
                 data-testid="notification-templates-parameter-name"
@@ -563,7 +605,18 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
                 <span translate="no">{{ item.name }}</span>
                 <ElTag size="small">{{ item.typeKey }}</ElTag>
                 <ElTag v-if="item.required" type="warning" size="small">{{ t('notificationTemplates.requiredParameter') }}</ElTag>
-                <ElButton v-if="editable" link data-testid="notification-templates-parameter-remove" @click="removeParameter(item.name)">
+                <template v-if="item.typeKey === 'string' && item.maxLength != null">
+                  <label v-if="editable && !workflowScene" class="notification-templates-length">
+                    {{ t('notificationTemplates.maxLength') }}
+                    <ElInputNumber :model-value="item.maxLength" :min="1" :max="512" :precision="0"
+                      :value-on-clear="item.maxLength" size="small" controls-position="right"
+                      :aria-label="t('notificationTemplates.maxLength') + ' ' + item.name"
+                      :data-testid="'notification-templates-length-' + item.name"
+                      @update:model-value="changeLength(item.name, $event)" />
+                  </label>
+                  <span v-else>{{ t('notificationTemplates.maxLength') }} {{ item.maxLength }}</span>
+                </template>
+                <ElButton v-if="editable && !workflowScene" link data-testid="notification-templates-parameter-remove" @click="removeParameter(item.name)">
                   {{ t('notificationTemplates.removeParameter') }}
                 </ElButton>
               </li>
@@ -768,6 +821,12 @@ async function submit(action: 'create' | 'update' | 'publish'): Promise<void> {
 
 .notification-templates-params__row .el-button {
   flex-shrink: 0;
+}
+
+.notification-templates-length {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .notification-templates-param-list {

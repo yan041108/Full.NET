@@ -65,6 +65,31 @@ internal static class NotificationRecipientEndpointSql
         """,
         SqlDataScope.Global);
 
+    /// <summary>锁定本人端点，使解绑与验证码登记、消费及其他解绑串行。</summary>
+    public static readonly SqlStatement LockOwnedSqlServer = new(
+        "notifications.recipient_endpoint.lock_owned.sqlserver",
+        """
+        SELECT Id
+        FROM fn_notifications_recipient_endpoint WITH (UPDLOCK, HOLDLOCK)
+        WHERE Id = @Id
+          AND TenantScopeKey = @TenantScopeKey
+          AND UserId = @UserId
+        """,
+        SqlDataScope.Global);
+
+    /// <summary>锁定本人端点，使解绑与验证码登记、消费及其他解绑串行。</summary>
+    public static readonly SqlStatement LockOwnedForUpdate = new(
+        "notifications.recipient_endpoint.lock_owned.for_update",
+        """
+        SELECT Id
+        FROM fn_notifications_recipient_endpoint
+        WHERE Id = @Id
+          AND TenantScopeKey = @TenantScopeKey
+          AND UserId = @UserId
+        FOR UPDATE
+        """,
+        SqlDataScope.Global);
+
     /// <summary>只删除当前作用域中属于当前用户的精确端点。</summary>
     public static readonly SqlStatement DeleteMine = new(
         "notifications.recipient_endpoint.delete_mine",

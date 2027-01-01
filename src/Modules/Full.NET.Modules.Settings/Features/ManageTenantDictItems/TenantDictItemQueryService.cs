@@ -30,19 +30,15 @@ internal sealed class TenantDictItemQueryService(
 
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 TenantDictItemSql.CountByTypeId,
                 SettingsSqlParameters.Create(("DictTypeId", dictTypeId)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantDictItemSql.ListByTypeIdSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.ListByTypeIdMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantDictItemSql.ListByTypeIdSqlServer, TenantDictItemSql.ListByTypeIdMySql,
+            distributedReference: TenantDictItemSql.ListByTypeIdMySql);
         var rows = await queryExecutor.QueryAsync<DictItemRecord>(
                 statement,
                 SettingsSqlParameters.Create(

@@ -20,7 +20,8 @@ internal static class JobSql
             """
             SELECT Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                    AllowConcurrentExecutions,
-                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version
+                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                   RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions
             FROM fn_jobs_definition
             WHERE TenantId IS NULL
             ORDER BY JobKey
@@ -34,7 +35,8 @@ internal static class JobSql
             """
             SELECT Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                    AllowConcurrentExecutions,
-                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version
+                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                   RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions
             FROM fn_jobs_definition
             WHERE TenantId IS NULL
             ORDER BY JobKey
@@ -58,7 +60,8 @@ internal static class JobSql
             """
             SELECT Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                    AllowConcurrentExecutions,
-                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version
+                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                   RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions
             FROM fn_jobs_definition
             WHERE Id = @Id AND TenantId IS NULL
             """,
@@ -70,7 +73,8 @@ internal static class JobSql
             """
             SELECT Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                    AllowConcurrentExecutions,
-                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version
+                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                   RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions
             FROM fn_jobs_definition
             WHERE TenantId IS NULL
               AND Id IN @Ids
@@ -83,7 +87,8 @@ internal static class JobSql
             """
             SELECT Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                    AllowConcurrentExecutions,
-                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version
+                   CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                   RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions
             FROM fn_jobs_definition
             WHERE JobKey = @JobKey AND TenantId IS NULL
             """,
@@ -96,11 +101,13 @@ internal static class JobSql
             INSERT INTO fn_jobs_definition
                 (Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled,
                  AllowConcurrentExecutions,
-                 CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version)
+                 CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version,
+                 RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds, MaxConcurrentExecutions)
             VALUES
                 (@Id, NULL, @JobKey, @HandlerKind, @ArgsJson, @DisplayName, @Description, @GroupName, @IsEnabled,
                  @AllowConcurrentExecutions,
-                 @CreatedAtUtc, NULL, @CreatedByUserId, NULL, @Version)
+                 @CreatedAtUtc, NULL, @CreatedByUserId, NULL, @Version,
+                 @RetryCount, @RetryDelaySeconds, @ExecutionTimeoutSeconds, @MaxConcurrentExecutions)
             """,
             SqlDataScope.HostOnly);
 
@@ -115,6 +122,10 @@ internal static class JobSql
                 HandlerKind = @HandlerKind,
                 ArgsJson = @ArgsJson,
                 AllowConcurrentExecutions = @AllowConcurrentExecutions,
+                MaxConcurrentExecutions = @MaxConcurrentExecutions,
+                RetryCount = @RetryCount,
+                RetryDelaySeconds = @RetryDelaySeconds,
+                ExecutionTimeoutSeconds = @ExecutionTimeoutSeconds,
                 UpdatedAtUtc = @UpdatedAtUtc,
                 UpdatedByUserId = @UpdatedByUserId,
                 Version = @NextVersion
@@ -140,6 +151,22 @@ internal static class JobSql
             """,
             SqlDataScope.HostOnly);
 
+    public static readonly SqlStatement EnableDefinition =
+        new(
+            "jobs.enable_host_definition",
+            """
+            UPDATE fn_jobs_definition
+            SET IsEnabled = 1,
+                UpdatedAtUtc = @UpdatedAtUtc,
+                UpdatedByUserId = @UpdatedByUserId,
+                Version = @NextVersion
+            WHERE Id = @Id
+              AND TenantId IS NULL
+              AND IsEnabled = 0
+              AND Version = @Version
+            """,
+            SqlDataScope.HostOnly);
+
     public static readonly SqlStatement InsertExecution =
         new(
             "jobs.insert_host_execution",
@@ -148,31 +175,61 @@ internal static class JobSql
             (Id, TenantId, JobDefinitionId, Status, TriggerKind,
                  ErrorMessage, StartedAtUtc, FinishedAtUtc,
                  LeaseId, LeaseExpiresAtUtc, NextAttemptAtUtc,
-                 AttemptCount, CreatedAtUtc, CorrelationJson)
+                 AttemptCount, CreatedAtUtc, CorrelationJson, ChainJson)
             VALUES
             (@Id, NULL, @JobDefinitionId, @Status, @TriggerKind,
-                 NULL, NULL, NULL, NULL, NULL, NULL, 0, @CreatedAtUtc, @CorrelationJson)
+                 NULL, NULL, NULL, NULL, NULL, NULL, 0, @CreatedAtUtc, @CorrelationJson, @ChainJson)
             """,
             SqlDataScope.HostOnly);
+
+    /// <summary>后继只在上一步成功落账的事务中排队。已删除、停用或改版的定义不能接收旧计划。</summary>
+    public static readonly SqlStatement InsertSuccessor = new(
+        "jobs.insert_host_execution_successor",
+        """
+        INSERT INTO fn_jobs_execution
+            (Id, TenantId, JobDefinitionId, Status, TriggerKind, AttemptCount, CreatedAtUtc, CorrelationJson, ChainJson,
+             JobScheduleId, ScheduledForUtc)
+        SELECT @Id, NULL, d.Id, @Status, @TriggerKind, 0, @CreatedAtUtc, @CorrelationJson, @ChainJson,
+               @JobScheduleId, @ScheduledForUtc
+        FROM fn_jobs_definition d
+        WHERE d.TenantId IS NULL AND d.Id = @JobDefinitionId AND d.IsEnabled = 1 AND d.Version = @Version
+        """, SqlDataScope.HostOnly);
+
+    /// <summary>保留已完成步骤的成功结果，并标记后继未能入队。</summary>
+    public static readonly SqlStatement StopChain = new(
+        "jobs.stop_host_execution_chain",
+        """
+        UPDATE fn_jobs_execution SET ChainJson = @ChainJson
+        WHERE TenantId IS NULL AND Id = @Id AND Status = @SucceededStatus
+        """, SqlDataScope.HostOnly);
+
+    // 队列分组沿用 ReadBacklog 的到期边界。先按持久化状态筛选，再细分待处理记录。
+    private const string ExecutionListFilter = """
+        e.TenantId IS NULL
+          AND (@JobDefinitionId IS NULL OR e.JobDefinitionId = @JobDefinitionId)
+          AND (@JobScheduleId IS NULL OR e.JobScheduleId = @JobScheduleId)
+          AND (@Status IS NULL OR e.Status = @Status)
+          AND (@FromUtc IS NULL OR e.CreatedAtUtc >= @FromUtc)
+          AND (@ToUtc IS NULL OR e.CreatedAtUtc <= @ToUtc)
+          AND (@QueueState = 0
+               OR (@QueueState = 1 AND e.NextAttemptAtUtc IS NULL)
+               OR (@QueueState = 2 AND e.NextAttemptAtUtc > @ObservedAtUtc)
+               OR (@QueueState = 3 AND e.NextAttemptAtUtc <= @ObservedAtUtc))
+        """;
 
     public static readonly SqlStatement ListExecutionsSqlServer =
         new(
             "jobs.list_host_executions.sql_server",
-            """
+            $$"""
             SELECT e.Id, e.TenantId, e.JobDefinitionId, e.JobScheduleId,
                    e.Status, e.TriggerKind, e.ScheduledForUtc,
                    e.ErrorMessage, e.StartedAtUtc, e.FinishedAtUtc,
                    e.LeaseId, e.LeaseExpiresAtUtc, e.NextAttemptAtUtc,
                    e.AttemptCount, e.CreatedAtUtc,
-                   d.JobKey
+                   d.JobKey, e.ChainJson, e.RunOptionsJson, e.AttemptLogJson, e.RestartExecutionId
             FROM fn_jobs_execution e
             INNER JOIN fn_jobs_definition d ON d.Id = e.JobDefinitionId
-            WHERE e.TenantId IS NULL
-              AND (@JobDefinitionId IS NULL OR e.JobDefinitionId = @JobDefinitionId)
-              AND (@JobScheduleId IS NULL OR e.JobScheduleId = @JobScheduleId)
-              AND (@Status IS NULL OR e.Status = @Status)
-              AND (@FromUtc IS NULL OR e.CreatedAtUtc >= @FromUtc)
-              AND (@ToUtc IS NULL OR e.CreatedAtUtc <= @ToUtc)
+            WHERE {{ExecutionListFilter}}
             ORDER BY e.CreatedAtUtc DESC, e.Id
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
             """,
@@ -181,21 +238,16 @@ internal static class JobSql
     public static readonly SqlStatement ListExecutionsMySql =
         new(
             "jobs.list_host_executions.mysql",
-            """
+            $$"""
             SELECT e.Id, e.TenantId, e.JobDefinitionId, e.JobScheduleId,
                    e.Status, e.TriggerKind, e.ScheduledForUtc,
                    e.ErrorMessage, e.StartedAtUtc, e.FinishedAtUtc,
                    e.LeaseId, e.LeaseExpiresAtUtc, e.NextAttemptAtUtc,
                    e.AttemptCount, e.CreatedAtUtc,
-                   d.JobKey
+                   d.JobKey, e.ChainJson, e.RunOptionsJson, e.AttemptLogJson, e.RestartExecutionId
             FROM fn_jobs_execution e
             INNER JOIN fn_jobs_definition d ON d.Id = e.JobDefinitionId
-            WHERE e.TenantId IS NULL
-              AND (@JobDefinitionId IS NULL OR e.JobDefinitionId = @JobDefinitionId)
-              AND (@JobScheduleId IS NULL OR e.JobScheduleId = @JobScheduleId)
-              AND (@Status IS NULL OR e.Status = @Status)
-              AND (@FromUtc IS NULL OR e.CreatedAtUtc >= @FromUtc)
-              AND (@ToUtc IS NULL OR e.CreatedAtUtc <= @ToUtc)
+            WHERE {{ExecutionListFilter}}
             ORDER BY e.CreatedAtUtc DESC, e.Id
             LIMIT @PageSize OFFSET @Offset
             """,
@@ -204,33 +256,38 @@ internal static class JobSql
     public static readonly SqlStatement CountExecutions =
         new(
             "jobs.count_host_executions",
-            """
+            $$"""
             SELECT COUNT(*)
-            FROM fn_jobs_execution
-            WHERE TenantId IS NULL
-              AND (@JobDefinitionId IS NULL OR JobDefinitionId = @JobDefinitionId)
-              AND (@JobScheduleId IS NULL OR JobScheduleId = @JobScheduleId)
-              AND (@Status IS NULL OR Status = @Status)
-              AND (@FromUtc IS NULL OR CreatedAtUtc >= @FromUtc)
-              AND (@ToUtc IS NULL OR CreatedAtUtc <= @ToUtc)
+            FROM fn_jobs_execution e
+            WHERE {{ExecutionListFilter}}
             """,
             SqlDataScope.Global);
 
-    public static readonly SqlStatement FindExecutionById =
-        new(
-            "jobs.find_host_execution_by_id",
+    // 两种详情查询共用投影，保持与 JobExecutionRecord 的 AOT 序号一致。
+    private const string ExecutionDetailProjection =
             """
             SELECT e.Id, e.TenantId, e.JobDefinitionId, e.JobScheduleId,
                    e.Status, e.TriggerKind, e.ScheduledForUtc,
                    e.ErrorMessage, e.StartedAtUtc, e.FinishedAtUtc,
                    e.LeaseId, e.LeaseExpiresAtUtc, e.NextAttemptAtUtc,
                    e.AttemptCount, e.CreatedAtUtc,
-                   d.JobKey
+                   d.JobKey, e.ChainJson, e.RunOptionsJson, e.AttemptLogJson, e.RestartExecutionId
             FROM fn_jobs_execution e
-            INNER JOIN fn_jobs_definition d ON d.Id = e.JobDefinitionId
-            WHERE e.Id = @Id AND e.TenantId IS NULL
-            """,
+            INNER JOIN fn_jobs_definition d ON d.Id = e.JobDefinitionId AND d.TenantId IS NULL
+            WHERE e.TenantId IS NULL
+            """;
+
+    public static readonly SqlStatement FindExecutionById =
+        new(
+            "jobs.find_host_execution_by_id",
+            ExecutionDetailProjection + " AND e.Id = @Id",
             SqlDataScope.Global);
+
+    public static readonly SqlStatement FindChainExecutions =
+        new(
+            "jobs.find_host_chain_executions",
+            ExecutionDetailProjection + " AND e.Id IN @Ids",
+            SqlDataScope.HostOnly);
 
     public static readonly SqlStatement FindScheduleById =
         new(
@@ -241,7 +298,8 @@ internal static class JobSql
                    s.NextExecutionAtUtc, s.LastExecutionAtUtc, s.CompletedAtUtc,
                    s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args,
                    s.CreatedAtUtc, s.CreatedByUserId, s.UpdatedAtUtc, s.UpdatedByUserId,
-                   s.Version, d.AllowConcurrentExecutions
+                   s.Version, d.AllowConcurrentExecutions, s.SuccessorIdsJson,
+                   s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration, d.MaxConcurrentExecutions
             FROM fn_jobs_schedule AS s
             INNER JOIN fn_jobs_definition AS d
                 ON d.Id = s.JobDefinitionId AND d.TenantId IS NULL
@@ -255,9 +313,11 @@ internal static class JobSql
         s.NextExecutionAtUtc, s.LastExecutionAtUtc, s.CompletedAtUtc,
         s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args,
         s.CreatedAtUtc, s.CreatedByUserId, s.UpdatedAtUtc, s.UpdatedByUserId,
-        s.Version, d.JobKey AS JobDefinitionJobKey, d.DisplayName AS JobDefinitionDisplayName
+        s.Version, d.JobKey AS JobDefinitionJobKey, d.DisplayName AS JobDefinitionDisplayName, s.SuccessorIdsJson,
+        s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration, s.Description
         """;
 
+    // 暂停与完成都可能是禁用状态。列表与总数共享状态条件，阈值只反映当前计数。
     private const string ScheduleListWhereClause = """
         s.TenantId IS NULL
           AND (@JobDefinitionId IS NULL
@@ -266,9 +326,19 @@ internal static class JobSql
                OR s.TriggerKind = @TriggerKind)
           AND (@IsEnabled IS NULL
                OR s.IsEnabled = @IsEnabled)
+          AND (@ScheduleState = 'all'
+               OR (@ScheduleState = 'completed' AND s.CompletedAtUtc IS NOT NULL)
+               OR (s.CompletedAtUtc IS NULL AND (
+                   (@ScheduleState = 'enabled' AND s.IsEnabled = 1)
+                   OR (@ScheduleState = 'paused' AND s.IsEnabled = 0)
+                   OR (@ScheduleState = 'failure_limit' AND s.IsEnabled = 0
+                       AND ((s.FailureLimit IS NOT NULL AND s.FailureStreak >= s.FailureLimit)
+                            OR (s.TotalFailureLimit IS NOT NULL AND s.NumberOfErrors >= s.TotalFailureLimit))))))
           AND (@Search IS NULL
-               OR d.DisplayName LIKE @Search
-               OR d.JobKey LIKE @Search)
+               OR d.DisplayName LIKE @Search ESCAPE '!'
+               OR d.JobKey LIKE @AsciiSearch ESCAPE '!'
+               OR s.Description LIKE @Search ESCAPE '!'
+               OR s.CronExpression LIKE @AsciiSearch ESCAPE '!')
         """;
 
     public static readonly SqlStatement FindScheduleDetailById =
@@ -345,13 +415,13 @@ internal static class JobSql
                  NextExecutionAtUtc, LastExecutionAtUtc, CompletedAtUtc,
                  NumberOfRuns, NumberOfErrors, StartTime, EndTime, Args,
                  CreatedAtUtc, CreatedByUserId, UpdatedAtUtc, UpdatedByUserId,
-                 Version)
+                 Version, SuccessorIdsJson, SchedulePolicyJson, FailureLimit, TotalFailureLimit, StartupGeneration, Description)
             VALUES
                 (@Id, NULL, @JobDefinitionId, @TriggerKind, @CronExpression,
                  @TimeZoneId, @OneTimeAtUtc, @MisfirePolicy, @IsEnabled,
                  @NextExecutionAtUtc, NULL, NULL,
                  0, 0, @StartTime, @EndTime, @Args,
-                 @CreatedAtUtc, @CreatedByUserId, NULL, NULL, @Version)
+                 @CreatedAtUtc, @CreatedByUserId, NULL, NULL, @Version, @SuccessorIdsJson, @SchedulePolicyJson, @FailureLimit, @TotalFailureLimit, @StartupGeneration, @Description)
             """,
             SqlDataScope.HostOnly);
 
@@ -372,6 +442,23 @@ internal static class JobSql
             """,
             SqlDataScope.HostOnly);
 
+    /// <summary>清零后保持暂停，保留上次派发时间和启动代次。恢复时重新计算下一次时间。</summary>
+    public static readonly SqlStatement ResetScheduleCounters = new(
+        "jobs.reset_host_schedule_counters",
+        """
+        UPDATE fn_jobs_schedule
+        SET NumberOfRuns = 0, NumberOfErrors = 0, FailureStreak = 0,
+            CompletedAtUtc = NULL, NextExecutionAtUtc = NULL,
+            UpdatedByUserId = @UpdatedByUserId, UpdatedAtUtc = @UpdatedAtUtc, Version = Version + 1
+        WHERE TenantId IS NULL AND Id = @Id AND Version = @Version
+          AND IsEnabled = 0 AND TriggerKind = 'cron'
+          AND NOT EXISTS (
+              SELECT 1 FROM fn_jobs_execution
+              WHERE TenantId IS NULL AND JobScheduleId = @Id
+                AND Status IN ('pending', 'running', 'cancelling')
+          )
+        """, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement UpdateSchedule =
         new(
             "jobs.update_host_schedule",
@@ -386,12 +473,19 @@ internal static class JobSql
                 StartTime = @StartTime,
                 EndTime = @EndTime,
                 Args = @Args,
+                SuccessorIdsJson = @SuccessorIdsJson,
+                SchedulePolicyJson = @SchedulePolicyJson,
+                FailureLimit = @FailureLimit,
+                TotalFailureLimit = @TotalFailureLimit,
+                Description = @Description,
+                StartupGeneration = CASE WHEN @StartupGeneration = 0 THEN COALESCE(StartupGeneration, 0) ELSE NULL END,
                 UpdatedAtUtc = @UpdatedAtUtc,
                 UpdatedByUserId = @UpdatedByUserId,
                 Version = @NextVersion
             WHERE Id = @Id
               AND TenantId IS NULL
               AND CompletedAtUtc IS NULL
+              AND (@TotalFailureLimit IS NULL OR NumberOfErrors < @TotalFailureLimit)
               AND Version = @Version
             """,
             SqlDataScope.HostOnly);
@@ -401,7 +495,7 @@ internal static class JobSql
             "jobs.resume_host_schedule",
             """
             UPDATE fn_jobs_schedule
-            SET IsEnabled = 1,
+            SET IsEnabled = 1, FailureStreak = 0,
                 NextExecutionAtUtc = @NextExecutionAtUtc,
                 UpdatedAtUtc = @UpdatedAtUtc,
                 UpdatedByUserId = @UpdatedByUserId,
@@ -410,6 +504,7 @@ internal static class JobSql
               AND TenantId IS NULL
               AND IsEnabled = 0
               AND CompletedAtUtc IS NULL
+              AND (TotalFailureLimit IS NULL OR NumberOfErrors < TotalFailureLimit)
               AND Version = @Version
             """,
             SqlDataScope.HostOnly);
@@ -426,7 +521,8 @@ internal static class JobSql
                    s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args,
                    s.CreatedAtUtc, s.CreatedByUserId,
                    s.UpdatedAtUtc, s.UpdatedByUserId, s.Version,
-                   d.AllowConcurrentExecutions
+                   d.AllowConcurrentExecutions, s.SuccessorIdsJson,
+                   s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration, d.MaxConcurrentExecutions
             FROM fn_jobs_schedule AS s WITH (UPDLOCK, READPAST, ROWLOCK)
             INNER JOIN fn_jobs_definition AS d
                 ON d.Id = s.JobDefinitionId
@@ -435,37 +531,76 @@ internal static class JobSql
             WHERE s.TenantId IS NULL
               AND s.IsEnabled = 1
               AND s.CompletedAtUtc IS NULL
-              AND s.NextExecutionAtUtc <= @Now
+              AND EXISTS (SELECT 1 FROM fn_jobs_control WHERE ControlKey = 1 AND DispatchMode = 'running')
+              AND (s.NextExecutionAtUtc <= @Now OR (s.StartupGeneration < @StartupGeneration
+                   AND s.CreatedAtUtc <= @Started AND (s.StartTime IS NULL OR s.StartTime <= @Started)
+                   AND (s.EndTime IS NULL OR s.EndTime >= @Now)))
             ORDER BY s.NextExecutionAtUtc, s.Id
             """,
             SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement SelectDueSchedulesMySql =
-        new(
-            "jobs.select_due_host_schedules.mysql",
-            """
-            SELECT s.Id, s.TenantId, s.JobDefinitionId, s.TriggerKind,
-                   s.CronExpression, s.TimeZoneId, s.OneTimeAtUtc,
-                   s.MisfirePolicy, s.IsEnabled, s.NextExecutionAtUtc,
-                   s.LastExecutionAtUtc, s.CompletedAtUtc,
-                   s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args,
-                   s.CreatedAtUtc, s.CreatedByUserId,
-                   s.UpdatedAtUtc, s.UpdatedByUserId, s.Version,
-                   d.AllowConcurrentExecutions
-            FROM fn_jobs_schedule AS s
-            INNER JOIN fn_jobs_definition AS d
-                ON d.Id = s.JobDefinitionId
-               AND d.TenantId IS NULL
-               AND d.IsEnabled = 1
-            WHERE s.TenantId IS NULL
-              AND s.IsEnabled = 1
-              AND s.CompletedAtUtc IS NULL
-              AND s.NextExecutionAtUtc <= @Now
-            ORDER BY s.NextExecutionAtUtc, s.Id
-            LIMIT @BatchSize
-            FOR UPDATE SKIP LOCKED
-            """,
-            SqlDataScope.HostOnly);
+    private const string DueScheduleQueryMySql =
+        """
+        SELECT s.Id, s.TenantId, s.JobDefinitionId, s.TriggerKind,
+               s.CronExpression, s.TimeZoneId, s.OneTimeAtUtc,
+               s.MisfirePolicy, s.IsEnabled, s.NextExecutionAtUtc,
+               s.LastExecutionAtUtc, s.CompletedAtUtc,
+               s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args,
+               s.CreatedAtUtc, s.CreatedByUserId,
+               s.UpdatedAtUtc, s.UpdatedByUserId, s.Version,
+               d.AllowConcurrentExecutions, s.SuccessorIdsJson,
+               s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration, d.MaxConcurrentExecutions
+        FROM fn_jobs_schedule AS s
+        INNER JOIN fn_jobs_definition AS d
+            ON d.Id = s.JobDefinitionId
+           AND d.TenantId IS NULL
+           AND d.IsEnabled = 1
+        WHERE s.TenantId IS NULL
+          AND s.IsEnabled = 1
+          AND s.CompletedAtUtc IS NULL
+          AND EXISTS (SELECT 1 FROM fn_jobs_control WHERE ControlKey = 1 AND DispatchMode = 'running')
+          AND (s.NextExecutionAtUtc <= @Now OR (s.StartupGeneration < @StartupGeneration
+               AND s.CreatedAtUtc <= @Started AND (s.StartTime IS NULL OR s.StartTime <= @Started)
+               AND (s.EndTime IS NULL OR s.EndTime >= @Now)))
+        """;
+
+    public static readonly SqlStatement SelectDueSchedulesMySql = new(
+        "jobs.select_due_host_schedules.mysql",
+        DueScheduleQueryMySql + "\nORDER BY s.NextExecutionAtUtc, s.Id LIMIT @BatchSize FOR UPDATE SKIP LOCKED",
+        SqlDataScope.HostOnly);
+
+    // 保留启动触发的空排序键；只锁本轮选出的计划和启用定义，避免锁住整段候选范围。
+    public static readonly SqlStatement SelectDueSchedulesDistributed = new(
+        "jobs.select_due_host_schedules.distributed",
+        DueScheduleQueryMySql + """
+
+          AND (@AfterId IS NULL
+               OR (@AfterTime IS NULL AND (s.NextExecutionAtUtc IS NOT NULL
+                   OR (s.NextExecutionAtUtc IS NULL AND s.Id > @AfterId)))
+               OR s.NextExecutionAtUtc > @AfterTime
+               OR (s.NextExecutionAtUtc = @AfterTime AND s.Id > @AfterId))
+        ORDER BY s.NextExecutionAtUtc, s.Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement LockDueScheduleDistributed = new(
+        "jobs.lock_due_host_schedule.distributed",
+        """
+        SELECT Id FROM fn_jobs_schedule
+        WHERE Id = @Id AND TenantId IS NULL AND Version = @Version
+          AND IsEnabled = 1 AND CompletedAtUtc IS NULL
+        FOR UPDATE NOWAIT
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement LockScheduleDefinitionDistributed = new(
+        "jobs.lock_schedule_host_definition.distributed",
+        """
+        SELECT Id FROM fn_jobs_definition
+        WHERE Id = @JobDefinitionId AND TenantId IS NULL AND IsEnabled = 1
+          AND AllowConcurrentExecutions = @AllowConcurrentExecutions
+          AND ((MaxConcurrentExecutions IS NULL AND @MaxConcurrentExecutions IS NULL)
+               OR MaxConcurrentExecutions = @MaxConcurrentExecutions)
+        FOR UPDATE NOWAIT
+        """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement InsertScheduledExecution =
         new(
@@ -476,11 +611,11 @@ internal static class JobSql
                  Status, TriggerKind, ScheduledForUtc,
                  ErrorMessage, StartedAtUtc, FinishedAtUtc,
                  LeaseId, LeaseExpiresAtUtc, NextAttemptAtUtc,
-                 AttemptCount, CreatedAtUtc, CorrelationJson)
+                 AttemptCount, CreatedAtUtc, CorrelationJson, ChainJson, RunOptionsJson)
             VALUES
             (@Id, NULL, @JobDefinitionId, @JobScheduleId,
                  @Status, @TriggerKind, @ScheduledForUtc,
-                 NULL, NULL, NULL, NULL, NULL, NULL, 0, @CreatedAtUtc, @CorrelationJson)
+                 @ErrorMessage, NULL, @FinishedAtUtc, NULL, NULL, NULL, 0, @CreatedAtUtc, @CorrelationJson, @ChainJson, @RunOptionsJson)
             """,
             SqlDataScope.HostOnly);
 
@@ -493,8 +628,10 @@ internal static class JobSql
                 NextExecutionAtUtc = @NextExecutionAtUtc,
                 LastExecutionAtUtc =
                     COALESCE(@LastExecutionAtUtc, LastExecutionAtUtc),
-                NumberOfRuns = NumberOfRuns +
-                    CASE WHEN @LastExecutionAtUtc IS NOT NULL THEN 1 ELSE 0 END,
+                NumberOfRuns = NumberOfRuns + @CreatedRuns,
+                NumberOfErrors = NumberOfErrors + @DispatchErrors,
+                FailureStreak = FailureStreak + @DispatchErrors,
+                StartupGeneration = @NextGeneration,
                 CompletedAtUtc = @CompletedAtUtc,
                 UpdatedAtUtc = @UpdatedAtUtc,
                 Version = @NextVersion
@@ -575,12 +712,18 @@ internal static class JobSql
             ;WITH Candidate AS
             (
                 SELECT e.*,
-                       d.AllowConcurrentExecutions,
+                       CASE WHEN d.AllowConcurrentExecutions = 0 THEN 1 ELSE d.MaxConcurrentExecutions END AS ConcurrencyLimit,
+                       CASE WHEN d.AllowConcurrentExecutions = 0 OR d.MaxConcurrentExecutions IS NOT NULL THEN (
+                           SELECT COUNT(*) FROM fn_jobs_execution r
+                           WHERE r.TenantId IS NULL AND r.JobDefinitionId = e.JobDefinitionId
+                             AND r.Status IN (@RunningStatus, @CancellingStatus)
+                       ) ELSE 0 END AS OccupiedSlots,
                        ROW_NUMBER() OVER (
                            PARTITION BY CASE
-                               WHEN d.AllowConcurrentExecutions = 0 THEN e.JobDefinitionId
+                               WHEN d.AllowConcurrentExecutions = 0 OR d.MaxConcurrentExecutions IS NOT NULL
+                                   THEN e.JobDefinitionId
                                ELSE e.Id
-                           END
+                           END, e.Status
                            ORDER BY e.CreatedAtUtc, e.Id
                        ) AS OverlapRank
                 FROM fn_jobs_execution e WITH (UPDLOCK, READPAST, ROWLOCK)
@@ -588,21 +731,11 @@ internal static class JobSql
                     ON d.Id = e.JobDefinitionId
                    AND d.TenantId IS NULL
                 WHERE e.TenantId IS NULL
+                  AND EXISTS (SELECT 1 FROM fn_jobs_control WHERE ControlKey = 1 AND DispatchMode IN ('running', 'paused'))
                   AND (
                       (e.Status = @PendingStatus
                        AND (e.LeaseExpiresAtUtc IS NULL OR e.LeaseExpiresAtUtc <= @Now)
-                       AND (e.NextAttemptAtUtc IS NULL OR e.NextAttemptAtUtc <= @Now)
-                       AND (
-                           d.AllowConcurrentExecutions = 1
-                           OR NOT EXISTS (
-                               SELECT 1
-                               FROM fn_jobs_execution r WITH (READPAST)
-                               WHERE r.TenantId IS NULL
-                                 AND r.JobDefinitionId = e.JobDefinitionId
-                                 AND r.Status IN (@RunningStatus, @CancellingStatus)
-                                 AND r.LeaseExpiresAtUtc > @Now
-                           )
-                       ))
+                       AND (e.NextAttemptAtUtc IS NULL OR e.NextAttemptAtUtc <= @Now))
                       OR (e.Status = @RunningStatus AND e.LeaseExpiresAtUtc <= @Now)
                   )
             ),
@@ -612,9 +745,10 @@ internal static class JobSql
                        Id, TenantId, JobDefinitionId, JobScheduleId, Status,
                        TriggerKind, ScheduledForUtc, ErrorMessage, StartedAtUtc,
                        FinishedAtUtc, LeaseId, LeaseExpiresAtUtc, NextAttemptAtUtc,
-                       AttemptCount, CreatedAtUtc
+                       AttemptCount, CreatedAtUtc, ChainJson, RunOptionsJson, AttemptLogJson, RestartExecutionId
                 FROM Candidate
-                WHERE AllowConcurrentExecutions = 1 OR OverlapRank = 1
+                WHERE ConcurrencyLimit IS NULL OR Status = @RunningStatus
+                   OR OverlapRank + OccupiedSlots <= ConcurrencyLimit
                 ORDER BY CreatedAtUtc, Id
             )
             UPDATE Pending
@@ -630,62 +764,92 @@ internal static class JobSql
                    inserted.StartedAtUtc, inserted.FinishedAtUtc, inserted.LeaseId,
                    inserted.LeaseExpiresAtUtc, inserted.NextAttemptAtUtc,
                    inserted.AttemptCount, inserted.CreatedAtUtc,
-                   CAST(NULL AS varchar(64)) AS JobKey;
+                   CAST(NULL AS varchar(64)) AS JobKey, inserted.ChainJson,
+                   inserted.RunOptionsJson, inserted.AttemptLogJson, inserted.RestartExecutionId;
             """,
             SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement SelectClaimableExecutionIdsMySql =
-        new(
-            "jobs.select_claimable_host_execution_ids.mysql",
-            """
-            SELECT e.Id
-            FROM fn_jobs_execution e
-            INNER JOIN fn_jobs_definition d
-                ON d.Id = e.JobDefinitionId
-               AND d.TenantId IS NULL
-            INNER JOIN (
-                SELECT inner_e.Id,
-                       inner_d.AllowConcurrentExecutions,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY CASE
-                               WHEN inner_d.AllowConcurrentExecutions = 0
-                                   THEN inner_e.JobDefinitionId
-                               ELSE inner_e.Id
-                           END
-                           ORDER BY inner_e.CreatedAtUtc, inner_e.Id
-                       ) AS OverlapRank
-                FROM fn_jobs_execution inner_e
-                INNER JOIN fn_jobs_definition inner_d
-                    ON inner_d.Id = inner_e.JobDefinitionId
-                   AND inner_d.TenantId IS NULL
-                WHERE inner_e.TenantId IS NULL
-                  AND (
-                      (inner_e.Status = @PendingStatus
-                       AND (inner_e.LeaseExpiresAtUtc IS NULL
-                            OR inner_e.LeaseExpiresAtUtc <= @Now)
-                       AND (inner_e.NextAttemptAtUtc IS NULL
-                            OR inner_e.NextAttemptAtUtc <= @Now)
-                       AND (
-                           inner_d.AllowConcurrentExecutions = 1
-                           OR NOT EXISTS (
-                               SELECT 1
-                               FROM fn_jobs_execution r
-                               WHERE r.TenantId IS NULL
-                                 AND r.JobDefinitionId = inner_e.JobDefinitionId
-                                 AND r.Status IN (@RunningStatus, @CancellingStatus)
-                                 AND r.LeaseExpiresAtUtc > @Now
-                           )
-                       ))
-                      OR (inner_e.Status = @RunningStatus
-                          AND inner_e.LeaseExpiresAtUtc <= @Now)
-                  )
-            ) ranked ON ranked.Id = e.Id
-            WHERE ranked.AllowConcurrentExecutions = 1 OR ranked.OverlapRank = 1
-            ORDER BY e.CreatedAtUtc, e.Id
-            LIMIT @BatchSize
-            FOR UPDATE SKIP LOCKED
-            """,
-            SqlDataScope.HostOnly);
+    private const string ClaimableExecutionSource =
+        """
+        FROM fn_jobs_execution e
+        INNER JOIN fn_jobs_definition d
+            ON d.Id = e.JobDefinitionId
+           AND d.TenantId IS NULL
+        INNER JOIN (
+            SELECT inner_e.Id, inner_e.Status,
+                   CASE WHEN inner_d.AllowConcurrentExecutions = 0 THEN 1 ELSE inner_d.MaxConcurrentExecutions END AS ConcurrencyLimit,
+                   CASE WHEN inner_d.AllowConcurrentExecutions = 0 OR inner_d.MaxConcurrentExecutions IS NOT NULL THEN (
+                       SELECT COUNT(*) FROM fn_jobs_execution r
+                       WHERE r.TenantId IS NULL AND r.JobDefinitionId = inner_e.JobDefinitionId
+                         AND r.Status IN (@RunningStatus, @CancellingStatus)
+                   ) ELSE 0 END AS OccupiedSlots,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY CASE
+                           WHEN inner_d.AllowConcurrentExecutions = 0 OR inner_d.MaxConcurrentExecutions IS NOT NULL
+                               THEN inner_e.JobDefinitionId
+                           ELSE inner_e.Id
+                       END, inner_e.Status
+                       ORDER BY inner_e.CreatedAtUtc, inner_e.Id
+                   ) AS OverlapRank
+            FROM fn_jobs_execution inner_e
+            INNER JOIN fn_jobs_definition inner_d
+                ON inner_d.Id = inner_e.JobDefinitionId
+               AND inner_d.TenantId IS NULL
+            WHERE inner_e.TenantId IS NULL
+              AND EXISTS (SELECT 1 FROM fn_jobs_control WHERE ControlKey = 1 AND DispatchMode IN ('running', 'paused'))
+              AND (
+                  (inner_e.Status = @PendingStatus
+                   AND (inner_e.LeaseExpiresAtUtc IS NULL
+                        OR inner_e.LeaseExpiresAtUtc <= @Now)
+                   AND (inner_e.NextAttemptAtUtc IS NULL
+                        OR inner_e.NextAttemptAtUtc <= @Now))
+                  OR (inner_e.Status = @RunningStatus
+                      AND inner_e.LeaseExpiresAtUtc <= @Now)
+              )
+        ) ranked ON ranked.Id = e.Id
+        WHERE (ranked.ConcurrencyLimit IS NULL OR ranked.Status = @RunningStatus
+           OR ranked.OverlapRank + ranked.OccupiedSlots <= ranked.ConcurrencyLimit)
+        """;
+
+    public static readonly SqlStatement SelectClaimableExecutionIdsMySql = new(
+        "jobs.select_claimable_host_execution_ids.mysql",
+        "SELECT e.Id\n" + ClaimableExecutionSource + "\nORDER BY e.CreatedAtUtc, e.Id LIMIT @BatchSize FOR UPDATE SKIP LOCKED",
+        SqlDataScope.HostOnly);
+
+    // 游标只过滤外层结果，保持原并发排名和占用量计算覆盖整组待领取任务。
+    public static readonly SqlStatement SelectClaimableExecutionsDistributed = new(
+        "jobs.select_claimable_host_executions.distributed",
+        "SELECT e.Id, e.NextAttemptAtUtc, e.CreatedAtUtc\n" + ClaimableExecutionSource + """
+
+          AND (@AfterId IS NULL OR e.CreatedAtUtc > @AfterTime
+               OR (e.CreatedAtUtc = @AfterTime AND e.Id > @AfterId))
+        ORDER BY e.CreatedAtUtc, e.Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement LockClaimableExecutionDistributed = new(
+        "jobs.lock_claimable_host_execution.distributed",
+        """
+        SELECT Id FROM fn_jobs_execution WHERE Id = @Id AND TenantId IS NULL
+          AND ((Status = @PendingStatus
+                AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc <= @Now)
+                AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now))
+               OR (Status = @RunningStatus AND LeaseExpiresAtUtc <= @Now))
+        FOR UPDATE NOWAIT
+        """, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ClaimExecutionsDistributed = new(
+        "jobs.claim_host_executions.distributed",
+        """
+        UPDATE fn_jobs_execution
+        SET Status = @RunningStatus, LeaseId = @LeaseId, LeaseExpiresAtUtc = @LeaseExpiresAtUtc,
+            NextAttemptAtUtc = NULL, StartedAtUtc = COALESCE(StartedAtUtc, @Now),
+            AttemptCount = AttemptCount + 1
+        WHERE TenantId IS NULL AND Id IN @Ids
+          AND ((Status = @PendingStatus
+                AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc <= @Now)
+                AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now))
+               OR (Status = @RunningStatus AND LeaseExpiresAtUtc <= @Now))
+        """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement ClaimExecutionsByIdsMySql =
         new(
@@ -712,7 +876,7 @@ internal static class JobSql
                    e.ErrorMessage, e.StartedAtUtc, e.FinishedAtUtc,
                    e.LeaseId, e.LeaseExpiresAtUtc, e.NextAttemptAtUtc,
                    e.AttemptCount, e.CreatedAtUtc,
-                   d.JobKey
+                   d.JobKey, e.ChainJson, e.RunOptionsJson, e.AttemptLogJson, e.RestartExecutionId
             FROM fn_jobs_execution e
             INNER JOIN fn_jobs_definition d ON d.Id = e.JobDefinitionId
             WHERE e.LeaseId = @LeaseId
@@ -778,7 +942,8 @@ internal static class JobSql
             "jobs.mark_host_execution_cancelled",
             """
             UPDATE fn_jobs_execution
-            SET Status = @CancelledStatus,
+            SET AttemptLogJson = @AttemptLogJson,
+                Status = @CancelledStatus,
                 FinishedAtUtc = @FinishedAtUtc,
                 LeaseId = NULL,
                 LeaseExpiresAtUtc = NULL,
@@ -812,7 +977,8 @@ internal static class JobSql
             "jobs.mark_host_execution_succeeded",
             """
             UPDATE fn_jobs_execution
-            SET Status = @SucceededStatus,
+            SET AttemptLogJson = @AttemptLogJson,
+                Status = @SucceededStatus,
                 FinishedAtUtc = @FinishedAtUtc,
                 LeaseId = NULL,
                 LeaseExpiresAtUtc = NULL,
@@ -829,7 +995,8 @@ internal static class JobSql
             "jobs.mark_host_execution_failed",
             """
             UPDATE fn_jobs_execution
-            SET Status = @FailedStatus,
+            SET AttemptLogJson = @AttemptLogJson,
+                Status = @FailedStatus,
                 FinishedAtUtc = @FinishedAtUtc,
                 LeaseId = NULL,
                 LeaseExpiresAtUtc = NULL,
@@ -846,7 +1013,8 @@ internal static class JobSql
             "jobs.reschedule_host_execution",
             """
             UPDATE fn_jobs_execution
-            SET Status = @PendingStatus,
+            SET AttemptLogJson = @AttemptLogJson,
+                Status = @PendingStatus,
                 FinishedAtUtc = NULL,
                 LeaseId = NULL,
                 LeaseExpiresAtUtc = NULL,
@@ -989,17 +1157,39 @@ internal static class JobSql
             """,
             SqlDataScope.HostOnly);
 
+    // 计数在执行终态事务内递增。MySQL 按赋值顺序求值，两次判定均需使用递增前的值。
+    private const string PauseOnFailure = """
+        ((FailureLimit IS NOT NULL AND FailureStreak + 1 >= FailureLimit)
+        OR (TotalFailureLimit IS NOT NULL AND NumberOfErrors + 1 >= TotalFailureLimit))
+        """;
+
     /// <summary>递增任务计划出错次数，执行记录终态为 failed 时由执行器调用。</summary>
     public static readonly SqlStatement IncrementScheduleErrorCount =
         new(
             "jobs.increment_schedule_error_count",
-            """
+            $"""
             UPDATE fn_jobs_schedule
-            SET NumberOfErrors = NumberOfErrors + 1
+            SET Version = Version + CASE WHEN {PauseOnFailure} AND IsEnabled = 1 THEN 1 ELSE 0 END,
+                IsEnabled = CASE WHEN {PauseOnFailure} THEN 0 ELSE IsEnabled END,
+                FailureStreak = FailureStreak + 1,
+                NumberOfErrors = NumberOfErrors + 1
             WHERE Id = @Id
               AND TenantId IS NULL
             """,
             SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ResetFailureStreak = new(
+        "jobs.reset_failure_streak",
+        "UPDATE fn_jobs_schedule SET FailureStreak = 0 WHERE TenantId IS NULL AND Id = @Id AND FailureStreak > 0",
+        SqlDataScope.HostOnly);
+
+    // 只有一个事务能占用该中止点，回执与新执行同时提交或回滚。
+    public static readonly SqlStatement ReserveRestart = new(
+        "jobs.reserve_restart",
+        """
+        UPDATE fn_jobs_execution SET RestartExecutionId = @RestartId
+        WHERE TenantId IS NULL AND Id = @Id AND Status = @Status AND RestartExecutionId IS NULL
+        """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement UpsertWorkerHeartbeat =
         new(

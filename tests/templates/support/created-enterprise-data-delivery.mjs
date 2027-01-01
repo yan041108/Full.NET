@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildAppTemplate } from '../../../scripts/templates/build-app-template.mjs';
 import { createApp } from '../../../scripts/templates/create-app.mjs';
+import { attachEnterpriseRequestSample } from './application-enterprise-request.mjs';
 import { testRunEnvironment } from '../../../scripts/testing/test-run-context.mjs';
 import { startDatabaseContainer, startRedisContainer, buildSharedEnv, runDotnet } from './created-app-real-stack.mjs';
 import { verifyEnterpriseDataDeliveryHttp } from './application-enterprise-data-delivery.mjs';
@@ -51,6 +52,7 @@ export async function verifyCreatedEnterpriseDataDelivery(provider, { signal } =
   // 临时目录可能含 Windows 8.3 别名；统一成真实路径，避免 Vite 根目录与依赖解析路径不一致。
   const appRoot = join(realpathSync.native(mkdtempSync(join(tmpdir(),'fn-enterprise-'))),'app');
   createApp({packageRoot:templateRoot,output:appRoot,name:'EnterpriseDelivery',ownerKey:'delivery',database:provider,preset:'enterprise',httpPort:await freePort()});
+  attachEnterpriseRequestSample(appRoot, 'EnterpriseDelivery');
   const manifest = JSON.parse(readFileSync(join(appRoot,'framework-manifest.json'),'utf8'));
   assert.equal(manifest.projectedPreset,'enterprise');
   for (const name of ['364_ReportingVersionTenantGrant.sql','365_PrintingTenantGrant.sql']) {
@@ -73,8 +75,8 @@ export async function verifyCreatedEnterpriseDataDelivery(provider, { signal } =
    Identity__AllowedOrigins__3:'http://localhost:'+browserPort,
    Files__Local__RootPath:join(root,'files'), FullNet__ImportExport__RunSynchronously:'false', FullNet__ImportExport__ExecutionEnabled:'false',
    FullNet__ImportExport__PollSeconds:'5', FullNet__ImportExport__BatchSize:'1',
-   // 保留真实导入 Worker，但禁用报表恢复循环，避免与请求内导出争抢并误归因执行宿主。
-   FullNet__Reporting__Export__ExecutionEnabled:'false',
+   // 报表任务由独立 Worker 领取和生成，验收从 API 轮询同一任务。
+   FullNet__Reporting__Export__ExecutionEnabled:'true', FullNet__Reporting__Export__PollSeconds:'5',
    FullNet__ExternalDatabaseAccess__AllowedDestinations__0__Provider:'SqlServer',
    FullNet__ExternalDatabaseAccess__AllowedDestinations__0__Host:externalSource.serverHost,
    FullNet__ExternalDatabaseAccess__AllowedDestinations__0__Port:String(externalSource.port),

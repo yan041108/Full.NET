@@ -28,21 +28,24 @@ internal sealed class WorkflowRecoveryScanner(
     public async Task<int> ScanAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
+        var provider = databaseOptions.Value.Provider;
+        // 这里只扫描候选，不在扫描语句内加锁或授予租约。
+        SqlStatement SelectScan(SqlStatement sqlServer, SqlStatement mySql) =>
+            SqlStatementSelector.SelectReference(provider, sqlServer, mySql, distributedReference: mySql);
         var count = await EnqueueAsync(
-                mysql ? WorkflowRecoverySql.ScanExpiredLeasesMySql : WorkflowRecoverySql.ScanExpiredLeasesSqlServer,
+                SelectScan(WorkflowRecoverySql.ScanExpiredLeasesSqlServer, WorkflowRecoverySql.ScanExpiredLeasesMySql),
                 WorkflowRecoveryKinds.ExpiredLease,
                 now,
                 cancellationToken)
             .ConfigureAwait(false);
         count = Math.Max(count, await EnqueueAsync(
-                mysql ? WorkflowRecoverySql.ScanStuckInstancesMySql : WorkflowRecoverySql.ScanStuckInstancesSqlServer,
+                SelectScan(WorkflowRecoverySql.ScanStuckInstancesSqlServer, WorkflowRecoverySql.ScanStuckInstancesMySql),
                 WorkflowRecoveryKinds.StuckInstance,
                 now,
                 cancellationToken)
             .ConfigureAwait(false));
         count = Math.Max(count, await EnqueueAsync(
-                mysql ? WorkflowRecoverySql.ScanIncompleteStepsMySql : WorkflowRecoverySql.ScanIncompleteStepsSqlServer,
+                SelectScan(WorkflowRecoverySql.ScanIncompleteStepsSqlServer, WorkflowRecoverySql.ScanIncompleteStepsMySql),
                 WorkflowRecoveryKinds.IncompleteStep,
                 now,
                 cancellationToken)

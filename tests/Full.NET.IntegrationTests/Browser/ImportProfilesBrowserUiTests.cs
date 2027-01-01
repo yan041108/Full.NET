@@ -24,7 +24,8 @@ public sealed class ImportProfilesBrowserUiTests
         listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop(); var origin = $"http://localhost:{port}";
         var evidence = Environment.GetEnvironmentVariable("FULLNET_IMPORT_PROFILES_UI_EVIDENCE");
         var temporary = evidence ?? Directory.CreateTempSubdirectory("fullnet-import-profiles-ui-").FullName; Directory.CreateDirectory(temporary);
-        using var factory = new FullNetApiFactory(DatabaseProvider.SqlServer, await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+        var (provider, connection) = await ImportBrowserDatabase.CreateAsync();
+        using var factory = new FullNetApiFactory(provider, connection,
             new Dictionary<string, string?> { ["Identity:AllowedOrigins:0"] = origin, ["Identity:AllowedOrigins:1"] = "http://localhost",
                 ["Identity:RequireSecureCookies"] = "false", ["Tenancy:HostDomains:1"] = "127.0.0.1", ["FullNet:ImportExport:RunSynchronously"] = "true" });
         factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0)); Process? process = null; var passed = false;
@@ -57,4 +58,16 @@ public sealed class ImportProfilesBrowserUiTests
             if (passed && evidence is null) Directory.Delete(temporary, recursive: true); else Console.WriteLine("导入配置浏览器证据：" + temporary);
         }
     }
+}
+
+internal static class ImportBrowserDatabase
+{
+    // 由两个真实栈作业选择数据库，本地独立执行沿用 SQL Server。
+    internal static async Task<(DatabaseProvider Provider, string Connection)> CreateAsync() =>
+        Environment.GetEnvironmentVariable("FULLNET_E2E_DATABASE_PROVIDER") switch
+        {
+            null or "SqlServer" => (DatabaseProvider.SqlServer, await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()),
+            "MySql" => (DatabaseProvider.MySql, await SharedDatabaseFixture.CreateMySqlDatabaseAsync()),
+            var provider => throw new InvalidOperationException($"不支持导入浏览器验收提供程序 {provider}。")
+        };
 }

@@ -42,7 +42,7 @@ codex mcp get microsoft-learn --json
 | Worker／Outbox | Worker 日志、租约与状态转换、对应测试；不将浏览器成功替代后台处理证据 |
 | 性能 | 转入 `.agents/skills/fullnet-performance-hardening/SKILL.md`，以实测区分瓶颈 |
 
-新增或扩展业务能力使用既有 `fullnet-module-delivery`。只要求诊断时不修改代码；要求修复时完成相应回归。环境失败不算业务缺陷证据，修复环境后只重跑原受阻范围。PostgreSQL/Oracle 已列入[新增 Provider 支持矩阵](../operations/database-diagnostics.md#postgresqloracle-新-provider-支持矩阵)，当前状态为规划中；技术栈列举不自动代表运行时已支持，也不在 Vue 中引入 jQuery。
+新增或扩展业务能力使用既有 `fullnet-module-delivery`。只要求诊断时不修改代码；要求修复时完成相应回归。环境失败不算业务缺陷证据，修复环境后只重跑原受阻范围。PostgreSQL 17 和 Oracle Free 23 系列已通过 JIT 主库定向验收，见[数据库权限与验收](../operations/database-diagnostics.md#postgresql-和-oracle-的权限与验收)及[四库定向集成验收](../superpowers/plans/2026-12-12-postgresql-oracle.md#四库定向集成验收)。Vue 不引入 jQuery。
 
 ## 前端验收适配
 

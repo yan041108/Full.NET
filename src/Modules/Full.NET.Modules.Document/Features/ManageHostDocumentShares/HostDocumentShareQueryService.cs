@@ -29,12 +29,7 @@ internal sealed class HostDocumentShareQueryService(
         query ??= new HostDocumentShareListQuery();
 
         var orderBy = DocumentShareSql.ResolvePageOrderBy(query.SortBy, query.SortDir);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentShareSql.BuildPageSqlServer(orderBy),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentShareSql.BuildPageMySql(orderBy),
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = DocumentShareSql.BuildPage(databaseOptions.Value.Provider, orderBy);
 
         var now = DateTimeOffset.UtcNow;
         var shareCodePattern = ToLikePattern(query.ShareCode);

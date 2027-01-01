@@ -369,7 +369,8 @@ public sealed class ReportingExportTaskRecoveryTests
             clock,
             ids,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
-            new OptionsMonitorStub<ReportingExportOptions>(options), new PendingTenantScanState(), new LeaseTestScopeFactory(resolver, store));
+            new OptionsMonitorStub<ReportingExportOptions>(options), new PendingTenantScanState(), new LeaseTestScopeFactory(resolver, store),
+            new DatabaseAdmissionPriorityScope());
         return new Fixture(store, runner, workbook, files, clock, tenantId, () => generateCount, currentTenant);
     }
 

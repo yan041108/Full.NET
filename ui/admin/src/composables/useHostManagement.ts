@@ -21,7 +21,7 @@ export function useHostManagement(
   const session = useSessionStore();
   const changing = ref(false);
   const confirmation = shallowRef<Change>();
-  const { canRead, begin } = useHostOperationScope(session, readPermission, () => {
+  const { canRead, begin, invalidate } = useHostOperationScope(session, readPermission, () => {
     confirmation.value = undefined;
     changing.value = false;
     reset();
@@ -68,5 +68,5 @@ export function useHostManagement(
     }
   }
 
-  return { canRead, changing, begin, beginList, change, confirmation, confirmChange };
+  return { canRead, changing, invalidate, begin, beginList, change, confirmation, confirmChange };
 }

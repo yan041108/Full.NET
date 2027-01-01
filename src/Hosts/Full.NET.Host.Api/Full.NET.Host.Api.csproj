@@ -19,6 +19,7 @@
       Trim="true" />
     <TrimmerRootAssembly Include="MemoryPack.Core" />
     <RdXmlFile Include="NativeAotRoots.xml" />
+    <RdXmlFile Include="OracleNativeAotRoots.xml" Condition="'$(FullNetOracleNative)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

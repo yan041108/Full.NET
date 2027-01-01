@@ -58,4 +58,5 @@ internal sealed record WorkflowStarterSelectionPolicy(string SelectionKey, strin
 
 internal sealed record WorkflowStarterSelectionRange(string KindKey, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> RoleIds);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed record WorkflowStarterSelectionSnapshot(int SchemaVersion, IReadOnlyDictionary<string, IReadOnlyList<Guid>> Selections);
+internal sealed record WorkflowStarterSelectionSnapshot(int SchemaVersion, IReadOnlyDictionary<string, IReadOnlyList<Guid>> Selections,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowInitiatorFacts? InitiatorFacts = null);

@@ -3,13 +3,16 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Modules.Workflow.Execution;
+using Full.NET.Modules.Workflow.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MySqlConnector;
 using static Full.NET.IntegrationTests.Workflow.WorkflowDurableDelayApiTests;
 
@@ -26,7 +29,15 @@ public sealed class WorkflowSubprocessTimeoutApiTests
 
     private static async Task VerifyAsync(DatabaseProvider provider, string connection)
     {
-        using var factory = new FullNetApiFactory(provider, connection); await factory.InitializeAsync(useSchemaTemplate: false);
+        using var factory = new FullNetApiFactory(provider, connection, configureTestServices: services =>
+        {
+            var descriptor = services.Last(item => item.ServiceType == typeof(ICommandExecutor));
+            var create = descriptor.ImplementationFactory ?? throw new InvalidOperationException("Missing command executor factory.");
+            services.AddSingleton<TimeoutFault>();
+            services.Replace(ServiceDescriptor.Scoped<ICommandExecutor>(scope =>
+                new TimeoutFaultExecutor((ICommandExecutor)create(scope), scope.GetRequiredService<TimeoutFault>())));
+        });
+        await factory.InitializeAsync(useSchemaTemplate: false);
         var owner = await factory.CreateHostIdentityAsync("starter.owner." + Guid.NewGuid().ToString("N"), [WorkflowPermissions.FormsCreate, WorkflowPermissions.FormsPublish,
             WorkflowPermissions.DefinitionsCreate, WorkflowPermissions.DefinitionsPublish, WorkflowPermissions.DefinitionsRead, WorkflowPermissions.InstancesStart,
             WorkflowPermissions.InstancesRead, WorkflowPermissions.InstancesCancel, WorkflowPermissions.InstancesPause, WorkflowPermissions.InstancesResume, WorkflowPermissions.TodosRead, WorkflowPermissions.TodosApprove, "tenancy.tenants.switch"]);
@@ -69,7 +80,7 @@ public sealed class WorkflowSubprocessTimeoutApiTests
     {
         object Node(string key, string kind, object config) => new { nodeKey = key, nodeTypeKey = kind, nodeSchemaVersion = 1, config };
         var created = await PostAsync(owner, "/api/v1/workflow/forms", new { formKey = "timeout." + Guid.NewGuid().ToString("N"), draft = new {
-            schemaVersion = 1, adapterVersion = 1, sections = new[] { new { sectionKey = "main", fields = new[] { new { fieldKey = "note", fieldTypeKey = "text", required = false, constraints = new { } } } } } } }, HttpStatusCode.Created);
+            schemaVersion = 1, adapterVersion = 1, sections = new[] { new { sectionKey = "main", fields = new[] { new { fieldKey = "accepted", fieldTypeKey = "switch", required = false, constraints = new { } }, new { fieldKey = "note", fieldTypeKey = "text", required = false, constraints = new { } } } } } } }, HttpStatusCode.Created);
         var form = (await PostAsync(owner, $"/api/v1/workflow/forms/{created.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1 })).GetProperty("id").GetGuid();
         object Approval(string next) => new { nextNodeKeys = new[] { next }, fieldPolicies = new { note = "editable" }, assigneePolicy = new { sources = new[] { new { resolverKindKey = "initiator" } } } };
         var child = await PublishNodesAsync(owner, form, [Node("start", "start", new { nextNodeKeys = new[] { "approve" } }), Node("approve", "human.approval", Approval("end")), Node("end", "end", new { })]);
@@ -77,7 +88,7 @@ public sealed class WorkflowSubprocessTimeoutApiTests
         {
             var policy = new Dictionary<string, object> { ["dueAfterMinutes"] = 60, ["pauseModeKey"] = pause, ["actionKey"] = route ? "route" : "continue" };
             if (route) policy["nextNodeKey"] = "fallback";
-            var config = new Dictionary<string, object> { ["nextNodeKeys"] = new[] { route ? "normal" : "end" }, ["fieldPolicies"] = new { note = "editable" },
+            var config = new Dictionary<string, object> { ["nextNodeKeys"] = new[] { route ? "normal" : "end" }, ["fieldPolicies"] = new { note = "editable", accepted = "editable" }, ["resultCallbackFieldKey"] = "accepted",
                 ["subprocessPolicy"] = new { definitionVersionId = child, inputFields = new { }, outputFields = new { note = "note" } }, ["childTimeoutPolicy"] = policy };
             if (multi) config["multiInstancePolicy"] = new { modeKey = "parallel", source = new { kindKey = "fixed_count", count = 2 }, requiredPercentage = 100, emptyModeKey = "reject", outputReducers = new { note = "first" } };
             var nodes = new List<object> { Node("start", "start", new { nextNodeKeys = new[] { "child" } }), Node("child", "process.subprocess", config), Node("end", "end", new { }) };
@@ -97,16 +108,42 @@ public sealed class WorkflowSubprocessTimeoutApiTests
             var detail = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{todo:D}");
             await PostAsync(owner, $"/api/v1/workflow/todos/{todo:D}/approve", new { expectedRevision = detail.GetProperty("revision").GetInt64(), expectedFormRevision = detail.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { note = "accepted" }, idempotencyKey = Guid.NewGuid().ToString("N") });
         }
-        async Task VerifyTimeout(Guid root)
+        async Task VerifyTimeout(Guid root, bool alreadyDue = false)
         {
-            await Expire(root); await Until(async () => await Status(root) == "completed", "超时没有在真实子项结束后继续");
+            if (!alreadyDue) await Expire(root);
+            await Until(async () => await Status(root) == "completed", "超时没有在真实子项结束后继续");
             Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_instance WHERE Id IN (SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@root) AND StatusKey IN ('active','suspended')", new { root }));
             var json = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@root", new { root }))!);
             Assert.AreEqual("before", json.GetProperty("note").GetString());
+            Assert.IsFalse(json.GetProperty("accepted").GetBoolean());
             Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_domain_audit WHERE InstanceId=@root AND DetailJson LIKE '%timeout_applied%' AND ActorUserId IS NULL", new { root }));
             await Tick(); Assert.AreEqual("applied", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_subprocess_timeout WHERE InstanceId=@root", new { root }));
         }
         var single = await Version(); var early = await Start(single); await VerifyTimeout(early); Assert.AreEqual(0, await Children(early));
+        // 同页前两条封口写入后抛错，两笔事务应回滚，第三条仍应提交。下一轮继续使用原持久事实。
+        var batch = new[] { await Start(single), await Start(single), await Start(single) };
+        foreach (var root in batch) await Expire(root);
+        var fault = factory.Services.GetRequiredService<TimeoutFault>();
+        fault.Arm(batch);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var processor = scope.ServiceProvider.GetRequiredService<WorkflowSubprocessProcessor>();
+            var error = await Assert.ThrowsExactlyAsync<AggregateException>(() => processor.ProcessPendingAsync(default));
+            Assert.HasCount(2, error.InnerExceptions);
+            Assert.IsTrue(error.InnerExceptions.All(item => item is TimeoutWriteFailure));
+            var current = scope.ServiceProvider.GetRequiredService<ICurrentTenant>();
+            Assert.IsNull(current.Id);
+            Assert.IsFalse(current.IsHost);
+        }
+        Assert.HasCount(2, fault.Failed);
+        foreach (var root in batch)
+        {
+            var expected = fault.Failed.Contains(root) ? "waiting" : "closing";
+            Assert.AreEqual(expected, await db.ExecuteScalarAsync<string>(
+                "SELECT StatusKey FROM fn_workflow_subprocess_timeout WHERE InstanceId=@root", new { root }));
+            Assert.AreEqual(0, await Children(root));
+        }
+        foreach (var root in batch) await VerifyTimeout(root, alreadyDue: true);
         var parallel = await Start(await Version(multi: true)); await Until(async () => await Children(parallel) == 2, "并行子项未启动"); await VerifyTimeout(parallel);
         foreach (var mode in new[] { "freeze", "elapsed" })
         {
@@ -128,7 +165,10 @@ public sealed class WorkflowSubprocessTimeoutApiTests
         var actualChild = await db.ExecuteScalarAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@success", new { success }); await Approve(actualChild);
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_subprocess_call WHERE InstanceId=@success", new { success }) == "result_ready", "子成功未接纳");
         await Expire(success); await Until(async () => await Status(success) == "completed", "已接纳成功被过期覆盖");
-        Assert.IsTrue((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@success", new { success }))!.Contains("accepted", StringComparison.Ordinal));
+        var applied = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>(
+            "SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@success", new { success }))!);
+        Assert.AreEqual("accepted", applied.GetProperty("note").GetString());
+        Assert.IsTrue(applied.GetProperty("accepted").GetBoolean());
         var uncertain = await Start(single); await Until(async () => await Children(uncertain) == 1, "未知结果子项未启动");
         var uncertainChild = await db.ExecuteScalarAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@uncertain", new { uncertain });
         var effectStep = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_step WHERE InstanceId=@uncertainChild AND NodeKey='approve'", new { uncertainChild });
@@ -148,5 +188,33 @@ public sealed class WorkflowSubprocessTimeoutApiTests
         await Until(async () => await Status(uncertain) == "completed", "明确对账及恢复后没有继续");
         Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_domain_audit WHERE InstanceId=@uncertain AND DetailJson LIKE '%timeout_blocked%' AND ActorUserId IS NULL", new { uncertain }));
         var cancelled = await Start(single); await Action(cancelled, "cancel"); await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_subprocess_timeout WHERE InstanceId=@cancelled", new { cancelled }) == "cancelled", "父取消未关闭截止事实");
+    }
+    /// <summary>仅在指定父流程的首次封口写入后注入异常，不影响其他作用域和恢复扫描。</summary>
+    private sealed class TimeoutFault
+    {
+        private HashSet<Guid> targets = [];
+        public HashSet<Guid> Failed { get; } = [];
+        public void Arm(Guid[] batch)
+        {
+            targets = [.. batch];
+            Failed.Clear();
+        }
+
+        public bool ShouldFail(Guid instanceId) => Failed.Count < 2 && targets.Contains(instanceId) && Failed.Add(instanceId);
+    }
+
+    private sealed class TimeoutWriteFailure : Exception { }
+
+    private sealed class TimeoutFaultExecutor(ICommandExecutor inner, TimeoutFault fault) : ICommandExecutor
+    {
+        public async Task<int> ExecuteAsync(SqlStatement statement, object? parameters = null, CancellationToken cancellationToken = default)
+        {
+            var affected = await inner.ExecuteAsync(statement, parameters, cancellationToken);
+            if (affected == 1 && ReferenceEquals(statement, WorkflowSubprocessTimeoutSql.Update)
+                && parameters is IReadOnlyDictionary<string, object?> args && args["StatusKey"] is "closing"
+                && args["InstanceId"] is Guid instanceId && fault.ShouldFail(instanceId))
+                throw new TimeoutWriteFailure();
+            return affected;
+        }
     }
 }

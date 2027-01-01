@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Full.NET.Abstractions.Results;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Organization.Contracts;
@@ -17,6 +18,78 @@ internal sealed class WorkflowAssigneeResolver(
     IIdentityRoleMemberDirectory roleMemberDirectory,
     IWorkflowOrganizationAssigneeDirectory unitLeaderDirectory)
 {
+    /// <summary>按实际启动身份实时复核，不从审批候选第一页推断成员资格。</summary>
+    internal async Task<bool> CanStartAsync(System.Text.Json.JsonElement config, WorkflowManagementScope scope, Guid actor, CancellationToken token)
+    {
+        if (!WorkflowStartAccess.TryRead(config, out var sources)) return false;
+        if (sources.Count == 0) return true;
+        if (!(await FindActiveUsersAsync([actor], scope, token).ConfigureAwait(false)).ContainsKey(actor)) return false;
+        return await MatchesScopeAsync(sources, scope, actor, token).ConfigureAwait(false);
+    }
+
+    /// <summary>引用失效或发起人失效时拒绝分流，避免否定条件意外命中。</summary>
+    internal async Task<bool> BindInitiatorAsync(WorkflowRuntimePlan plan, WorkflowManagementScope scope, Guid actor, CancellationToken token)
+    {
+        if (plan.InitiatorConditions.Length == 0) return true;
+        if (actor == Guid.Empty || !(await FindActiveUsersAsync([actor], scope, token).ConfigureAwait(false)).ContainsKey(actor)) return false;
+        var validator = new WorkflowAssigneePublishValidator(hostUserDirectory, tenantUserDirectory, roleMemberDirectory, unitLeaderDirectory);
+        // 每个实例只查一次主部门领导权。无主部门或未设负责人是有效空结果，错误目录不能参与反向判断。
+        var isPrimaryLeader = false;
+        if (plan.InitiatorConditions.Any(condition => condition.Sources.Any(source =>
+            source.ResolverKindKey == WorkflowAssigneePolicy.InitiatorPrimaryUnitLeader)))
+        {
+            if (!scope.TenantId.HasValue) return false;
+            var leadership = await unitLeaderDirectory.ResolveLeaderSourceAsync(actor,
+                new(WorkflowOrganizationLeaderSourceKind.InitiatorPrimaryUnit), token).ConfigureAwait(false);
+            if (leadership is not { SourceIsValid: true, Leaders.Count: <= 1 } ||
+                leadership.Leaders.Any(leader => leader.UnitId == Guid.Empty || leader.UserId == Guid.Empty || leader.Level != 1)) return false;
+            isPrimaryLeader = leadership.Leaders.Any(leader => leader.UserId == actor);
+        }
+        string? primaryTitle = null;
+        if (plan.InitiatorConditions.Any(item => item.Title is not null))
+        {
+            if (!scope.TenantId.HasValue) return false;
+            primaryTitle = await unitLeaderDirectory.FindPrimaryProfessionalTitleAsync(actor, token).ConfigureAwait(false);
+        }
+        Guid? primaryLevel = null;
+        if (plan.InitiatorConditions.Any(item => item.Level is not null))
+        {
+            if (!scope.TenantId.HasValue) return false;
+            primaryLevel = await unitLeaderDirectory.FindPrimaryPositionLevelAsync(actor, token).ConfigureAwait(false);
+        }
+        foreach (var condition in plan.InitiatorConditions)
+        {
+            if (!await validator.ValidateInitiatorAsync(condition, scope, token).ConfigureAwait(false)) return false;
+            if (condition.Title is { } title)
+            {
+                if (!condition.TryBind(title.Matches(primaryTitle))) return false;
+                continue;
+            }
+            if (condition.Level is { } level)
+            {
+                if (!condition.TryBind(level.Matches(primaryLevel))) return false;
+                continue;
+            }
+            var matchesLeader = isPrimaryLeader && condition.Sources.Any(source =>
+                source.ResolverKindKey == WorkflowAssigneePolicy.InitiatorPrimaryUnitLeader);
+            if (!condition.TryBind(matchesLeader || await MatchesScopeAsync(condition.Sources, scope, actor, token).ConfigureAwait(false))) return false;
+        }
+        return true;
+    }
+
+    private async Task<bool> MatchesScopeAsync(IReadOnlyList<WorkflowAssigneeSource> sources, WorkflowManagementScope scope, Guid actor, CancellationToken token)
+    {
+        foreach (var source in sources)
+        {
+            if (source.UserIds.Contains(actor)) return true;
+            if (source.RoleIds.Count > 0 && await roleMemberDirectory.IsActiveMemberOfAnyRoleAsync(actor, source.RoleIds, token).ConfigureAwait(false)) return true;
+            if (!scope.TenantId.HasValue) continue;
+            if (source.UnitId is { } unit && await unitLeaderDirectory.IsActiveMemberOfAnyUnitAsync(actor, [unit], token).ConfigureAwait(false)) return true;
+            if (source.PositionIds is { Count: > 0 } positions && await unitLeaderDirectory.IsActiveMemberOfAnyPositionAsync(actor, positions, token).ConfigureAwait(false)) return true;
+        }
+        return false;
+    }
+
     private const int MaximumResolvedUsers = 20;
 
     /// <summary>解析办理人策略并合并显式多人审批用户，返回去重后的活动用户标识。</summary>
@@ -161,6 +234,13 @@ internal sealed class WorkflowAssigneeResolver(
                     !prepared.Memberships.TryGetValue(selection.SelectionKey, out var selectionBasis)) return Failure();
                 memberships.AddRange(selectionBasis);
                 return Result<IReadOnlyList<Guid>>.Success(selected);
+            case WorkflowAssigneePolicy.ConnectorUsers:
+                if (source.FieldKey is not { } output || context?.ConnectorUsers is not { } returned ||
+                    !returned.TryGetValue(output, out var remote)) return Failure();
+                if (allowEmpty && remote.ValueKind == JsonValueKind.Array && remote.GetArrayLength() == 0)
+                    return Result<IReadOnlyList<Guid>>.Success([]);
+                return WorkflowAssigneeFieldValues.TryRead(remote, out var selectedUsers)
+                    ? Result<IReadOnlyList<Guid>>.Success(selectedUsers) : Failure();
             case WorkflowAssigneePolicy.FormUsers:
                 if (allowEmpty && context is not null && source.FieldKey is { } emptyUserField && IsEmptyField(context.Values, emptyUserField))
                     return Result<IReadOnlyList<Guid>>.Success([]);
@@ -179,7 +259,11 @@ internal sealed class WorkflowAssigneeResolver(
                 return Result<IReadOnlyList<Guid>>.Success(units.SelectMany(unit => membersByUnit[unit].Order()).Distinct().Take(MaximumResolvedUsers + 1).ToArray());
             }
             case WorkflowAssigneePolicy.PreviousActors:
-                if (context is null || source.PreviousNodeKey is not { } previousKey || !context.PreviousActors.TryGetValue(previousKey, out var actors) ||
+            case WorkflowAssigneePolicy.PreviousParticipants:
+                // 待办参与和完成操作分别取证，不能在一种来源缺失时用另一种补齐。
+                var history = source.ResolverKindKey == WorkflowAssigneePolicy.PreviousActors
+                    ? context?.PreviousActors : context?.PreviousParticipants;
+                if (history is null || source.PreviousNodeKey is not { } previousKey || !history.TryGetValue(previousKey, out var actors) ||
                     actors.Count is < 1 or > MaximumResolvedUsers) return Failure();
                 memberships.AddRange(actors.Select(actor => new WorkflowAssigneeMembershipBasis(actor.StepId, actor.ActorUserId)));
                 return Result<IReadOnlyList<Guid>>.Success(actors.Select(actor => actor.ActorUserId).Distinct().ToArray());
@@ -202,6 +286,13 @@ internal sealed class WorkflowAssigneeResolver(
                     memberships.AddRange(members[role].Order().Select(user => new WorkflowAssigneeMembershipBasis(role, user)));
                 return Result<IReadOnlyList<Guid>>.Success(
                     source.RoleIds.SelectMany(role => members[role].Order()).Distinct().Take(MaximumResolvedUsers + 1).ToArray());
+            }
+            case WorkflowAssigneePolicy.TagMembers:
+            {
+                if (!scope.TenantId.HasValue || source.TagName is not { } tagName) return Failure();
+                var users = await unitLeaderDirectory.FindActiveTagMembersAsync(tagName, cancellationToken).ConfigureAwait(false);
+                if (users.Count > MaximumResolvedUsers || users.Count == 0 && !allowEmpty) return Failure();
+                return Result<IReadOnlyList<Guid>>.Success(users.Order().ToArray());
             }
             case WorkflowAssigneePolicy.PositionMembers:
             {

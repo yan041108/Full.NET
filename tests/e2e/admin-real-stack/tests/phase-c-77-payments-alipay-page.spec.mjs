@@ -85,15 +85,17 @@ test('UI：商户与订单页展示支付宝网页支付渠道（清单 77）', 
   });
   await page.getByTestId('payment-merchant-config-create').click();
   const merchantEditor = page.getByRole('dialog');
-  await merchantEditor.getByLabel('支付渠道', { exact: true }).click();
+  await merchantEditor.getByTestId('merchant-editor-channel').click();
   await page.getByRole('option', { name: '支付宝网页支付' }).click();
   await expect(merchantEditor.getByLabel('同步跳转地址', { exact: true })).toBeVisible();
   await expect(merchantEditor.getByLabel('API v3 密钥', { exact: true })).toHaveCount(0);
-  await merchantEditor.getByRole('button', { name: '取消', exact: true }).click();
+  await merchantEditor.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(merchantEditor).toBeHidden();
 
   await clickMainNavLink(page, /支付订单/);
   await page.getByTestId('payment-order-create').click();
-  await page.getByRole('dialog').getByLabel('支付渠道', { exact: true }).click();
-  await expect(page.getByRole('option', { name: '支付宝网页支付' })).toBeVisible();
+  const orderChannel = page.getByRole('dialog').getByRole('radiogroup', { name: '支付渠道', exact: true });
+  await orderChannel.getByText('支付宝网页支付', { exact: true }).click();
+  await expect(orderChannel.getByRole('radio', { name: '支付宝网页支付', exact: true })).toBeChecked();
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);
 });

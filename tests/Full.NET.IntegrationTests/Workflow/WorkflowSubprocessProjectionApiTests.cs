@@ -71,7 +71,7 @@ public sealed class WorkflowSubprocessProjectionApiTests
         object Node(string key, string kind, object config) => new { nodeKey = key, nodeTypeKey = kind, nodeSchemaVersion = 1, config };
         object File(string key) => new { fieldKey = key, fieldTypeKey = "attachment", required = false, constraints = new { maxCount = 2, maxSizeBytes = 1024, allowedExtensions = new[] { "png" } } };
         object Table(string key) => new { fieldKey = key, fieldTypeKey = "subtable", required = false, constraints = new { maxRows = 4,
-            columns = new object[] { new { columnKey = "label", fieldTypeKey = "text", required = true, constraints = new { maxLength = 32 } },
+            columns = new object[] { new { columnKey = key is "inputRows" or "outputRows" ? "detailName" : "label", fieldTypeKey = "text", required = true, constraints = new { maxLength = 32 } },
                 new { columnKey = "amount", fieldTypeKey = "integer", required = true, constraints = new { minimum = 0, maximum = 100 } } } } };
         async Task<Guid> Form(object[] fields)
         {
@@ -84,12 +84,15 @@ public sealed class WorkflowSubprocessProjectionApiTests
             nextNodeKeys = new[] { "end" }, signRequired = true, fieldPolicies = new { inputDocs = "readOnly", inputRows = "readOnly", outputDocs = "editable", outputRows = "editable" },
             assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { reviewerId } } } } }), Node("end", "end", new { })]);
         var parentForm = await Form([File("sourceDocs"), File("targetDocs"), Table("sourceRows"), Table("targetRows")]);
-        async Task<Guid> Publish(bool multi, bool delegateStarter = false)
+        async Task<Guid> Publish(bool multi, bool delegateStarter = false, string? itemType = null)
         {
             var config = new Dictionary<string, object> { ["nextNodeKeys"] = new[] { "end" }, ["fieldPolicies"] = new { sourceDocs = "readOnly", sourceRows = "readOnly", targetDocs = "editable", targetRows = "editable" },
-                ["subprocessPolicy"] = new { definitionVersionId = child, inputFields = new { inputDocs = "sourceDocs", inputRows = "sourceRows" }, outputFields = new { targetDocs = "outputDocs", targetRows = "outputRows" } } };
+                ["subprocessPolicy"] = new { definitionVersionId = child, inputFields = itemType is null ? (object)new { inputDocs = "sourceDocs", inputRows = "sourceRows" } : new { inputRows = "sourceRows" }, outputFields = new { targetDocs = "outputDocs", targetRows = "outputRows" },
+                    inputColumns = new { inputRows = new { detailName = "label", amount = "amount" } },
+                    outputColumns = new { targetRows = new { label = "detailName", amount = "amount" } } } };
             if (delegateStarter) config["starterPolicy"] = new { source = new { kindKey = "specified_user", userId = delegatedId } };
-            if (multi) config["multiInstancePolicy"] = new { modeKey = "parallel", source = new { kindKey = "fixed_count", count = 2 }, requiredPercentage = 100, emptyModeKey = "reject", outputReducers = new { targetDocs = "append", targetRows = "append" } };
+            if (multi) config["multiInstancePolicy"] = new { modeKey = "parallel", source = itemType is null ? (object)new { kindKey = "fixed_count", count = 2 }
+                : new { kindKey = "collection_field", itemTypeKey = itemType, fieldKey = "sourceDocs", itemFieldKey = "inputDocs", maximumCount = 2 }, requiredPercentage = 100, emptyModeKey = "reject", outputReducers = new { targetDocs = "append", targetRows = "append" } };
             return await PublishNodesAsync(owner, parentForm, [Node("start", "start", new { nextNodeKeys = new[] { "review" } }), Node("review", "human.approval", new {
                 nextNodeKeys = new[] { "children" }, signRequired = true, fieldPolicies = new { sourceDocs = "editable", sourceRows = "editable" },
                 assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { reviewerId } } } } }), Node("children", "process.subprocess", config), Node("end", "end", new { })]);
@@ -116,20 +119,21 @@ public sealed class WorkflowSubprocessProjectionApiTests
             await PostAsync(reviewer, $"/api/v1/workflow/todos/{todo:D}/approve", new { expectedRevision = detail.GetProperty("revision").GetInt64(), expectedFormRevision = detail.GetProperty("submissionRevision").GetInt64(),
                 fieldPatch = patch, signatureFileId = signature, comment = "文件明细投影验收", idempotencyKey = Guid.NewGuid().ToString("N") });
         }
-        async Task<(Guid Instance, Guid File)> Start(Guid version)
+        async Task<(Guid Instance, Guid File)> Start(Guid version, bool pair = false)
         {
             var started = await PostAsync(owner, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "projection.test", businessId = Guid.NewGuid().ToString("N"),
                 initialValues = new { sourceDocs = Array.Empty<Guid>(), targetDocs = Array.Empty<Guid>(), sourceRows = Array.Empty<object>(), targetRows = Array.Empty<object>() }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created);
             var instance = started.GetProperty("id").GetGuid(); var file = await Upload(await Todo(instance));
-            await Approve(instance, file, new { sourceDocs = new[] { file }, sourceRows = new[] { new { label = "source", amount = 1 } } }); return (instance, file);
+            var documents = pair ? new[] { file, await Upload(await Todo(instance)) } : new[] { file };
+            await Approve(instance, file, new { sourceDocs = documents, sourceRows = new[] { new { label = "source", amount = 1 } } }); return (instance, file);
         }
         var version = await Publish(false); var success = await Start(version);
         await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@id AND ChildInstanceId IS NOT NULL", new { id = success.Instance }) == 1, "真实单子根未关联");
         var childId = await db.ExecuteScalarAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@id", new { id = success.Instance });
         var childInput = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id = childId }))!);
-        Assert.AreEqual(success.File, childInput.GetProperty("inputDocs")[0].GetGuid()); Assert.AreEqual("source", childInput.GetProperty("inputRows")[0].GetProperty("label").GetString());
+        Assert.AreEqual(success.File, childInput.GetProperty("inputDocs")[0].GetGuid()); Assert.AreEqual("source", childInput.GetProperty("inputRows")[0].GetProperty("detailName").GetString());
         Assert.AreEqual(ownerId, await db.ExecuteScalarAsync<Guid>("SELECT StartedById FROM fn_workflow_instance WHERE Id=@id", new { id = childId })); Assert.AreNotEqual(ownerId, reviewerId);
-        var outputFile = await Upload(await Todo(childId)); await Approve(childId, outputFile, new { outputDocs = new[] { outputFile }, outputRows = new[] { new { label = "returned", amount = 7 } } });
+        var outputFile = await Upload(await Todo(childId)); await Approve(childId, outputFile, new { outputDocs = new[] { outputFile }, outputRows = new[] { new { detailName = "returned", amount = 7 } } });
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = success.Instance }) == "completed", "单子投影未完成");
         var result = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id = success.Instance }))!);
         Assert.AreEqual(outputFile, result.GetProperty("targetDocs")[0].GetGuid()); Assert.AreEqual(7, result.GetProperty("targetRows")[0].GetProperty("amount").GetInt32());
@@ -157,7 +161,7 @@ public sealed class WorkflowSubprocessProjectionApiTests
             Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_files_file_reference_claim WHERE FileId=@file", new { file = delegated.File }));
         }
         var delegatedOutput = await Upload(await Todo(delegatedChild));
-        await Approve(delegatedChild, delegatedOutput, new { outputDocs = new[] { delegatedOutput }, outputRows = new[] { new { label = "delegated", amount = 9 } } });
+        await Approve(delegatedChild, delegatedOutput, new { outputDocs = new[] { delegatedOutput }, outputRows = new[] { new { detailName = "delegated", amount = 9 } } });
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = delegated.Instance }) == "completed", "委托身份结果没有回到原父根");
         var delegatedResult = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id = delegated.Instance }))!);
         Assert.AreEqual(delegatedOutput, delegatedResult.GetProperty("targetDocs")[0].GetGuid());
@@ -168,12 +172,29 @@ public sealed class WorkflowSubprocessProjectionApiTests
         var children = (await db.QueryAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@id ORDER BY SequenceNo", new { id = multiple.Instance })).ToArray();
         var outputFiles = new List<Guid>();
         for (var i = 0; i < children.Length; i++) { var file = await Upload(await Todo(children[i])); outputFiles.Add(file);
-            await Approve(children[i], file, new { outputDocs = new[] { file }, outputRows = new[] { new { label = "item-" + i, amount = i + 1 } } }); }
+            await Approve(children[i], file, new { outputDocs = new[] { file }, outputRows = new[] { new { detailName = "item-" + i, amount = i + 1 } } }); }
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = multiple.Instance }) == "completed", "多项文件明细未归约");
         var merged = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id = multiple.Instance }))!);
         CollectionAssert.AreEqual(outputFiles.ToArray(), merged.GetProperty("targetDocs").EnumerateArray().Select(value => value.GetGuid()).ToArray());
         CollectionAssert.AreEqual(new[] { "item-0", "item-1" }, merged.GetProperty("targetRows").EnumerateArray().Select(value => value.GetProperty("label").GetString()).ToArray());
 
+        foreach (var type in new[] { "image", "file" })
+        {
+            var projected = await Start(await Publish(true, delegateStarter: true, itemType: type), pair: true);
+            var root = projected.Instance;
+            await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@root AND ChildInstanceId IS NOT NULL", new { root }) == 2, "逐项附件未启动");
+            var docs = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@root", new { root }))!).GetProperty("sourceDocs");
+            var ids = (await db.QueryAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@root ORDER BY SequenceNo", new { root })).ToArray();
+            for (var i = 0; i < ids.Length; i++)
+            {
+                var id = ids[i];
+                var files = await db.QueryAsync<Guid>("SELECT FileId FROM fn_workflow_form_submission_attachment WHERE InstanceId=@id AND FieldKey='inputDocs' AND TenantScopeKey=@scopeKey", new { id, scopeKey });
+                CollectionAssert.AreEqual(new[] { docs[i].GetGuid() }, files.ToArray());
+                var output = await Upload(await Todo(id));
+                await Approve(id, output, new { outputDocs = new[] { output }, outputRows = new[] { new { detailName = "row", amount = i } } });
+            }
+            await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@root", new { root }) == "completed", "逐项附件未回填");
+        }
         var rollback = await Start(version); fault.Arm();
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = rollback.Instance }) == "suspended", "关联失败没有挂起父根");
         Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@id AND ChildInstanceId IS NOT NULL", new { id = rollback.Instance }));
@@ -181,7 +202,7 @@ public sealed class WorkflowSubprocessProjectionApiTests
             Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_files_file_reference_claim WHERE FileId=@file AND State='pending'", new { file = rollback.File }));
             Assert.IsTrue(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_files_file_reference_claim WHERE FileId=@file AND State='released'", new { file = rollback.File }) > 0);
         }
-        var missing = await Start(version);
+        var missing = await Start(await Publish(true, itemType: "file"));
         await db.ExecuteAsync("DELETE FROM fn_workflow_form_submission_attachment WHERE InstanceId=@id AND FieldKey='sourceDocs' AND FileId=@file", new { id = missing.Instance, file = missing.File });
         await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = missing.Instance }) == "suspended", "缺少原字段真实引用仍启动子根");
         Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@id AND ChildInstanceId IS NOT NULL", new { id = missing.Instance }));

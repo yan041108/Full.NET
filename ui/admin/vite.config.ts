@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { compactMessagesPlugin } from './compact-messages';
 // @ts-expect-error 独立运行构建的 Vite 插件由原生 ESM 提供。
 import { vformRuntimePlugin } from './vform-runtime-plugin.mjs';
 import { readFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5149';
 
 export default defineConfig({
-  plugins: [vue(), vformRuntimePlugin()],
+  plugins: [vue(), compactMessagesPlugin(), vformRuntimePlugin()],
   server: {
     host: 'localhost',
     strictPort: true,

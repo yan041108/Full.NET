@@ -40,9 +40,8 @@ internal sealed class DocumentVersionRetentionRunner(
         var retainedHistory = Math.Max(options.MaximumRetainedHistoryVersions, options.MinimumRetainedVersionsPerItem - 1);
         var candidates = await queryExecutor
             .QueryAsync<DocumentVersionRetentionCandidateRecord>(
-                _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? DocumentVersionRetentionSql.ListItemsWithExcessHistoryMySql
-                    : DocumentVersionRetentionSql.ListItemsWithExcessHistorySqlServer,
+                SqlStatementSelector.SelectReference(_provider, DocumentVersionRetentionSql.ListItemsWithExcessHistorySqlServer,
+                    DocumentVersionRetentionSql.ListItemsWithExcessHistoryMySql, distributedReference: DocumentVersionRetentionSql.ListItemsWithExcessHistoryDistributed),
                 DocumentSqlParameters.Create(
                     ("BatchSize", options.BatchSize),
                     ("MaximumRetainedHistoryVersions", retainedHistory)),
@@ -66,9 +65,8 @@ internal sealed class DocumentVersionRetentionRunner(
 
             var versions = await queryExecutor
                 .QueryAsync<DocumentVersionRecord>(
-                    _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? DocumentVersionRetentionSql.ListOldestHistoryVersionsMySql
-                        : DocumentVersionRetentionSql.ListOldestHistoryVersionsSqlServer,
+                    SqlStatementSelector.SelectReference(_provider, DocumentVersionRetentionSql.ListOldestHistoryVersionsSqlServer,
+                        DocumentVersionRetentionSql.ListOldestHistoryVersionsMySql, distributedReference: DocumentVersionRetentionSql.ListOldestHistoryVersionsMySql),
                     DocumentSqlParameters.Create(
                         ("DocumentItemId", candidate.DocumentItemId),
                         ("CurrentVersionId", candidate.CurrentVersionId),

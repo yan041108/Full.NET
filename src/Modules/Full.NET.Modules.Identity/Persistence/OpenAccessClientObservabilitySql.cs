@@ -16,7 +16,10 @@ internal static class OpenAccessClientObservabilitySql
                apiKey.KeyPrefix AS AccessKeyId
         FROM fn_identity_open_access_client AS client
         INNER JOIN fn_identity_api_key AS apiKey ON apiKey.Id = client.ApiKeyId
+        INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = apiKey.UserId
         WHERE client.Id = @ClientId
+          AND identityUser.ScopeKey = 'host'
+          AND identityUser.TenantId IS NULL
         """,
         SqlDataScope.HostOnly);
 

@@ -28,6 +28,7 @@ namespace Full.NET.Modules.ImportExport.ImportTasks;
 /// <param name="idGenerator">租约 UUID 生成器。</param>
 /// <param name="databaseOptions">数据库提供程序。</param>
 /// <param name="options">导入执行配置。</param>
+/// <param name="workload">限制普通批处理连接占用，独立的关键续租保留原有预算。</param>
 internal sealed class ImportExportTaskRunner(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -42,7 +43,8 @@ internal sealed class ImportExportTaskRunner(
     IOptions<DatabaseOptions> databaseOptions,
     IOptionsMonitor<ImportExportOptions> options,
     PendingTenantScanState scanState,
-    IServiceScopeFactory scopeFactory)
+    IServiceScopeFactory scopeFactory,
+    IDatabaseBulkWorkload workload)
 {
     private const string WorkbookContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -51,6 +53,7 @@ internal sealed class ImportExportTaskRunner(
     /// <param name="cancellationToken">停止领取和执行的取消令牌。</param>
     public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
     {
+        using var batch = workload.EnterBulk();
         var batchSize = Math.Clamp(options.CurrentValue.BatchSize, 1, 200);
         var now = clock.UtcNow;
         var statement = databaseOptions.Value.Provider == DatabaseProvider.SqlServer

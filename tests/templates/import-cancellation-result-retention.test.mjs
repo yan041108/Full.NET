@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 
 const load=()=>import('./support/application-import-cancellation-results.mjs');
 const before=(statusKey='execution_partial')=>({id:'task',tenantId:'tenant',schemaKey:'organization.tenant_positions',worksheetKey:'positions',sourceFileId:'file',sourceFileName:'retention.xlsx',requestedByUserId:'actor',statusKey,totalRows:3,validRowCount:3,invalidRowCount:0,processedRowCount:3,succeededRowCount:statusKey==='execution_partial'?2:0,executionFailedRowCount:statusKey==='execution_partial'?1:3,nextLineNumber:3,hasErrorReceipt:true,errorCode:statusKey==='execution_failed'?'import_export.execution.failed':null,previewRows:[{lineNumber:1,isValid:true}],version:7,executionStartedAtUtc:'2026-10-14T00:00:00Z',executionCompletedAtUtc:'2026-10-14T00:01:00Z'});
-const after=value=>({...structuredClone(value),statusKey:'cancelled',version:8,executionCompletedAtUtc:'2026-10-14T00:02:00Z'});
+const after=value=>({...structuredClone(value),statusKey:'canceled',version:8,executionCompletedAtUtc:'2026-10-14T00:02:00Z'});
 
-for(const status of ['execution_partial','execution_failed'])test(status+'取消保留原结果与回执身份',async()=>{
- const {assertCancelledResultRetained}=await load();const value=before(status);
+test('部分完成的任务取消后保留原结果与回执身份',async()=>{
+ const {assertCancelledResultRetained}=await load();const value=before();
  assert.doesNotThrow(()=>assertCancelledResultRetained(value,after(value)));
+});
+test('已失败的任务不能被当作取消成功',async()=>{
+ const {assertCancelledResultRetained}=await load();const value=before('execution_failed');
+ assert.throws(()=>assertCancelledResultRetained(value,after(value)));
 });
 for(const key of Object.keys(before()).filter(key=>!['statusKey','version','executionCompletedAtUtc'].includes(key)))test('取消结果不得漂移 '+key,async()=>{
  const {assertCancelledResultRetained}=await load();const value=before(),changed=after(value);changed[key]='changed';

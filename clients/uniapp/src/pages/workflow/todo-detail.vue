@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowActionCaption } from '@fullnet/client-contracts';
 import type { ActWorkflowTodoRequest, WorkflowSubmission, WorkflowTodoDetail, WorkflowVoteRequest, WorkflowReleaseRequest, WorkflowFieldPolicy } from '@fullnet/client-contracts';
 import { onLoad } from '@dcloudio/uni-app';
 import { computed, onBeforeUnmount, ref } from 'vue';
@@ -354,7 +355,7 @@ const uploadVoteAttachment = (fieldKey: string) => uploadAttachment(fieldKey, 'v
           :attachment-names="detail.attachmentNames" :upload-attachment="canVote && identitySession.can('workflow.attachments.upload') ? uploadVoteAttachment : undefined" :download-attachment="downloadAttachment" @update:patch="ballotPatch = $event" />
         <view class="actions">
           <button v-for="choice in (detail.voteForm.allowAbstain ? ['yes', 'no', 'abstain'] as const : ['yes', 'no'] as const)" :key="choice"
-            :disabled="!canVote || submitting" :aria-pressed="ballotChoice === choice" @click="ballotChoice = choice">{{ t(`workflow.todo.voteChoice.${choice}`) }}</button>
+            :disabled="!canVote || submitting" :aria-pressed="ballotChoice === choice" @click="ballotChoice = choice">{{ workflowActionCaption(choice === 'abstain' ? detail.actionLabels?.abstain : undefined, t(`workflow.todo.voteChoice.${choice}`)) }}</button>
         </view>
       </view>
       <uni-easyinput v-if="detail.statusKey === 'active'" v-model="comment" type="textarea" :placeholder="t('workflow.todo.comment')" :disabled="submitting" />
@@ -376,11 +377,11 @@ const uploadVoteAttachment = (fieldKey: string) => uploadAttachment(fieldKey, 'v
         @busy="submitting = $event" @completed="managementCompleted" @refresh="refreshTodo" />
       <text v-if="feedback" class="feedback" role="alert">{{ feedback }}</text>
       <view class="actions">
-        <button v-if="canReject" class="reject" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('reject')">{{ t('workflow.todo.reject') }}</button>
-        <button v-if="canApprove" class="approve" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('approve')">{{ submitting ? t('workflow.todo.submitting') : t('workflow.todo.approve') }}</button>
-        <button v-if="canComplete" class="approve" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('complete')">{{ submitting ? t('workflow.todo.submitting') : t('workflow.todo.complete') }}</button>
-        <button v-if="canVote" class="approve" :disabled="submitting || signatureUploading || attachmentUploading || !ballotChoice" @click="castVote">{{ submitting ? t('workflow.todo.submitting') : t('workflow.todo.vote') }}</button>
-        <button v-if="canRelease" :disabled="submitting || signatureUploading || attachmentUploading" @click="releaseClaim">{{ t('workflow.todo.release') }}</button>
+        <button v-if="canReject" class="reject" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('reject')">{{ workflowActionCaption(detail.actionLabels?.reject, t('workflow.todo.reject')) }}</button>
+        <button v-if="canApprove" class="approve" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('approve')">{{ submitting ? t('workflow.todo.submitting') : workflowActionCaption(detail.actionLabels?.approve, t('workflow.todo.approve')) }}</button>
+        <button v-if="canComplete" class="approve" :disabled="submitting || signatureUploading || attachmentUploading" @click="act('complete')">{{ submitting ? t('workflow.todo.submitting') : workflowActionCaption(detail.actionLabels?.complete, t('workflow.todo.complete')) }}</button>
+        <button v-if="canVote" class="approve" :disabled="submitting || signatureUploading || attachmentUploading || !ballotChoice" @click="castVote">{{ submitting ? t('workflow.todo.submitting') : workflowActionCaption(detail.actionLabels?.vote, t('workflow.todo.vote')) }}</button>
+        <button v-if="canRelease" :disabled="submitting || signatureUploading || attachmentUploading" @click="releaseClaim">{{ workflowActionCaption(detail.actionLabels?.release, t('workflow.todo.release')) }}</button>
       </view>
     </view>
   </view>

@@ -5,6 +5,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Jobs.Contracts;
+using Full.NET.Modules.Jobs.Execution;
 using Full.NET.Modules.Jobs.Features.ManageHostJobDefinitions;
 using Full.NET.Modules.Jobs.Persistence;
 using Full.NET.Modules.Jobs.Scheduling;
@@ -35,8 +36,16 @@ internal sealed class HostJobScheduleService(
         string? search,
         bool? isEnabled,
         string? triggerKind,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? state = null)
     {
+        var scheduleState = NormalizeOptional(state) ?? "all";
+        if (scheduleState is not ("all" or "enabled" or "paused" or "completed" or "failure_limit"))
+        {
+            return Result<PagedResult<HostJobScheduleResponse>>.Failure(
+                new Error(JobsErrorCodes.ScheduleValidationFailed, "The schedule state is invalid.", ErrorType.Validation));
+        }
+
         if (page < 1 || pageSize is < 1 or > 200)
         {
             return Result<PagedResult<HostJobScheduleResponse>>.Failure(
@@ -46,18 +55,26 @@ internal sealed class HostJobScheduleService(
                     ErrorType.Validation));
         }
 
+        var pattern = SqlSearchPattern.ContainsLiteral(search);
+        // 只有 SQL Server 将左方括号解释为字符组。Oracle 拒绝对普通字符使用 ESCAPE。
+        if (databaseOptions.Value.Provider != DatabaseProvider.SqlServer)
+            pattern = pattern?.Replace("![", "[", StringComparison.Ordinal);
+        // MySQL 的任务键和 Cron 列使用 ascii_bin。中文条件只需匹配名称和说明。
+        var asciiPattern = pattern is not null && pattern.All(char.IsAscii) ? pattern : null;
         var parameters = JobsSqlParameters.Create(
             ("JobDefinitionId", jobDefinitionId),
-            ("Search", NormalizeSearch(search)),
+            ("Search", pattern),
+            ("AsciiSearch", asciiPattern),
             ("IsEnabled", isEnabled),
+            ("ScheduleState", scheduleState),
             ("TriggerKind", NormalizeOptional(triggerKind)),
-            ("Offset", (page - 1) * pageSize),
+            ("Offset", ((long)page - 1) * pageSize),
             ("PageSize", pageSize)
         );
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListSchedulesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListSchedulesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => JobSql.ListSchedulesMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -101,18 +118,25 @@ internal sealed class HostJobScheduleService(
         string cronExpression,
         string timeZoneId,
         int occurrenceCount = 5,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? startTime = null,
+        DateTimeOffset? endTime = null,
+        string? excludedDates = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
             var normalizedTimeZone = JobScheduleCalculator.NormalizeTimeZoneId(timeZoneId);
             var now = clock.UtcNow.ToUniversalTime();
+            var expression = cronExpression.Trim();
+            if (expression.Length is 0 or > 128 || startTime >= endTime || endTime <= now
+                || excludedDates is { Length: > JobScheduleCalendar.MaxExcludedDates * 11 - 1 }
+                || !JobScheduleCalendar.TryRead(excludedDates?.Split(','), out var calendar))
+                return InvalidCronPreviewAsync();
+
             var occurrences = JobScheduleCalculator.GetNextCronOccurrences(
-                cronExpression.Trim(),
-                normalizedTimeZone,
-                now,
-                occurrenceCount);
+                expression, normalizedTimeZone, ScheduleAnchor(expression, now, startTime), occurrenceCount, endTime, calendar);
+            if (occurrences.Count == 0) return InvalidCronPreviewAsync();
             return Task.FromResult(
                 Result<HostJobScheduleCronPreviewResponse>.Success(
                     new HostJobScheduleCronPreviewResponse(
@@ -129,6 +153,10 @@ internal sealed class HostJobScheduleService(
             return InvalidCronPreviewAsync();
         }
         catch (InvalidTimeZoneException)
+        {
+            return InvalidCronPreviewAsync();
+        }
+        catch (ArgumentOutOfRangeException)
         {
             return InvalidCronPreviewAsync();
         }
@@ -162,6 +190,32 @@ internal sealed class HostJobScheduleService(
             token => CreateCoreAsync(actorUserId, request, token),
             cancellationToken);
 
+    /// <summary>仅清零已暂停或已完成的周期计划。保留执行历史，恢复派发需要单独授权。</summary>
+    public Task<Result<HostJobScheduleResponse>> ResetCountersAsync(
+        Guid actorUserId, Guid scheduleId, ChangeHostJobScheduleStateRequest request,
+        CancellationToken cancellationToken = default) =>
+        transaction.ExecuteResultAsync<HostJobScheduleResponse>(async token =>
+        {
+            var row = await queryExecutor.QuerySingleOrDefaultAsync<JobScheduleRecord>(
+                JobSql.FindScheduleById, JobsSqlParameters.Create(("Id", scheduleId)), token).ConfigureAwait(false);
+            if (row is null) return NotFound();
+            if (row.Version != request.Version) return ConcurrencyConflict();
+            if (row.IsEnabled || row.TriggerKind != JobTriggerKinds.Cron) return ValidationFailure();
+
+            var affected = await commandExecutor.ExecuteAsync(JobSql.ResetScheduleCounters, JobsSqlParameters.Create(
+                ("Id", scheduleId), ("Version", request.Version), ("UpdatedAtUtc", clock.UtcNow.ToUniversalTime()),
+                ("UpdatedByUserId", actorUserId)), token).ConfigureAwait(false);
+            if (affected == 0)
+            {
+                var active = await queryExecutor.QuerySingleOrDefaultAsync<long>(JobSql.CountActiveExecutionsBySchedule,
+                    JobsSqlParameters.Create(("JobScheduleId", scheduleId)), token).ConfigureAwait(false);
+                return active > 0 ? Result<HostJobScheduleResponse>.Failure(new Error(
+                    JobsErrorCodes.ScheduleHasActiveExecutions, "The schedule still has active executions.", ErrorType.Conflict))
+                    : ConcurrencyConflict();
+            }
+            return await FindResultAsync(scheduleId, token).ConfigureAwait(false);
+        }, cancellationToken);
+
     public Task<Result<HostJobScheduleResponse>> PauseAsync(
         Guid actorUserId,
         Guid scheduleId,
@@ -180,12 +234,14 @@ internal sealed class HostJobScheduleService(
         Guid actorUserId,
         Guid scheduleId,
         UpdateHostJobScheduleRequest request,
+        bool canOverrideArgs = false,
         CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(
             token => UpdateCoreAsync(
                 actorUserId,
                 scheduleId,
                 request,
+                canOverrideArgs,
                 token),
             cancellationToken);
 
@@ -258,8 +314,10 @@ internal sealed class HostJobScheduleService(
                 "The job definition is disabled.");
         }
 
+        if (!JobRunOptions.ValidPolicy(definition, NormalizeArgs(request.Args), request.Policy)) return ValidationFailure();
         var normalized = Normalize(request);
-        if (normalized is null)
+        if (normalized is null || !await ValidSuccessorsAsync(request.JobDefinitionId, request.SuccessorIds, cancellationToken)
+                .ConfigureAwait(false))
         {
             return ValidationFailure();
         }
@@ -268,15 +326,11 @@ internal sealed class HostJobScheduleService(
         var nextExecutionAtUtc = normalized.Value.TriggerKind switch
         {
             JobTriggerKinds.OneTime => normalized.Value.OneTimeAtUtc,
-            JobTriggerKinds.Cron => JobScheduleCalculator
-                .GetNextCronOccurrence(
-                    normalized.Value.CronExpression!,
-                    normalized.Value.TimeZoneId,
-                    now),
+            JobTriggerKinds.Cron => FirstOccurrence(normalized.Value.CronExpression!, normalized.Value.TimeZoneId, now, normalized.Value.StartTime, request.Policy?.ExcludedDates),
             _ => null,
         };
         if (nextExecutionAtUtc is null
-            || nextExecutionAtUtc <= now)
+            || nextExecutionAtUtc <= now || nextExecutionAtUtc < normalized.Value.StartTime || nextExecutionAtUtc > normalized.Value.EndTime)
         {
             return ValidationFailure();
         }
@@ -292,11 +346,17 @@ internal sealed class HostJobScheduleService(
                     ("TimeZoneId", normalized.Value.TimeZoneId),
                     ("OneTimeAtUtc", normalized.Value.OneTimeAtUtc),
                     ("MisfirePolicy", normalized.Value.MisfirePolicy),
-                    ("IsEnabled", true),
+                    ("IsEnabled", !request.StartPaused),
                     ("NextExecutionAtUtc", nextExecutionAtUtc),
                     ("StartTime", normalized.Value.StartTime),
                     ("EndTime", normalized.Value.EndTime),
                     ("Args", normalized.Value.Args),
+                    ("Description", normalized.Value.Description),
+                    ("SchedulePolicyJson", JobRunOptions.StorePolicy(request.Policy)),
+                    ("FailureLimit", request.Policy?.MaxConsecutiveFailures),
+                    ("TotalFailureLimit", request.Policy?.MaxTotalFailures),
+                    ("StartupGeneration", request.Policy?.RunOnStart == true ? (int?)0 : null),
+                    ("SuccessorIdsJson", JobChain.StoreSuccessors(request.SuccessorIds)),
                     ("CreatedAtUtc", now),
                     ("CreatedByUserId", actorUserId),
                     ("Version", 1)
@@ -330,7 +390,11 @@ internal sealed class HostJobScheduleService(
         DateTimeOffset? nextExecutionAtUtc = schedule.NextExecutionAtUtc;
         if (enable)
         {
-            if (schedule.CompletedAtUtc is not null)
+            // 恢复只清连续失败。累计失败已达上限时必须先提高或移除阈值，或重置计数。
+            var policy = JobRunOptions.Policy(schedule);
+            if (policy?.MaxTotalFailures <= schedule.NumberOfErrors) return ValidationFailure();
+            if (schedule.CompletedAtUtc is not null || !await ValidSuccessorsAsync(schedule.JobDefinitionId,
+                    JobChain.ReadSuccessors(schedule.SuccessorIdsJson), cancellationToken).ConfigureAwait(false))
             {
                 return ValidationFailure();
             }
@@ -339,11 +403,9 @@ internal sealed class HostJobScheduleService(
                     schedule.TriggerKind,
                     JobTriggerKinds.Cron,
                     StringComparison.Ordinal)
-                ? JobScheduleCalculator.GetNextCronOccurrence(
-                    schedule.CronExpression!,
-                    schedule.TimeZoneId,
-                    now)
+                ? FirstOccurrence(schedule.CronExpression!, schedule.TimeZoneId, now, schedule.StartTime, policy?.ExcludedDates)
                 : schedule.OneTimeAtUtc;
+            if (nextExecutionAtUtc is null || nextExecutionAtUtc > schedule.EndTime || schedule.EndTime <= now) return ValidationFailure();
         }
 
         var affected = await commandExecutor.ExecuteAsync(
@@ -371,6 +433,7 @@ internal sealed class HostJobScheduleService(
         Guid actorUserId,
         Guid scheduleId,
         UpdateHostJobScheduleRequest request,
+        bool canOverrideArgs,
         CancellationToken cancellationToken)
     {
         var schedule = await queryExecutor
@@ -389,6 +452,22 @@ internal sealed class HostJobScheduleService(
             return ValidationFailure();
         }
 
+        // 在读到原值后再判断变更，防止无权限清空已有覆盖，同时允许原样保留。
+        if (!canOverrideArgs && NormalizeArgs(request.Args) != schedule.Args)
+        {
+            return Result<HostJobScheduleResponse>.Failure(new Error("authorization.permission_denied",
+                "Overriding arguments requires permission to update definitions.", ErrorType.Forbidden));
+        }
+
+        if (request.Policy?.MaxRuns <= schedule.NumberOfRuns
+            || request.Policy?.MaxTotalFailures <= schedule.NumberOfErrors) return ValidationFailure();
+        if (!string.IsNullOrWhiteSpace(request.Args) || request.Policy?.RetryCount is > 0)
+        {
+            var definition = await queryExecutor.QuerySingleOrDefaultAsync<JobDefinitionRecord>(
+                JobSql.FindDefinitionById, JobsSqlParameters.Create(("Id", schedule.JobDefinitionId)), cancellationToken)
+                .ConfigureAwait(false);
+            if (definition is null || !JobRunOptions.ValidPolicy(definition, NormalizeArgs(request.Args), request.Policy)) return ValidationFailure();
+        }
         var normalized = Normalize(new CreateHostJobScheduleRequest(
             schedule.JobDefinitionId,
             request.TriggerKind,
@@ -398,8 +477,10 @@ internal sealed class HostJobScheduleService(
             request.MisfirePolicy,
             request.StartTime,
             request.EndTime,
-            request.Args));
-        if (normalized is null)
+            request.Args, Policy: request.Policy, Description: request.Description));
+        var successors = request.SuccessorIds ?? JobChain.ReadSuccessors(schedule.SuccessorIdsJson);
+        if (normalized is null || !await ValidSuccessorsAsync(schedule.JobDefinitionId, successors, cancellationToken)
+                .ConfigureAwait(false))
         {
             return ValidationFailure();
         }
@@ -408,15 +489,11 @@ internal sealed class HostJobScheduleService(
         var nextExecutionAtUtc = normalized.Value.TriggerKind switch
         {
             JobTriggerKinds.OneTime => normalized.Value.OneTimeAtUtc,
-            JobTriggerKinds.Cron => JobScheduleCalculator
-                .GetNextCronOccurrence(
-                    normalized.Value.CronExpression!,
-                    normalized.Value.TimeZoneId,
-                    now),
+            JobTriggerKinds.Cron => FirstOccurrence(normalized.Value.CronExpression!, normalized.Value.TimeZoneId, now, normalized.Value.StartTime, request.Policy?.ExcludedDates),
             _ => null,
         };
         if (nextExecutionAtUtc is null
-            || nextExecutionAtUtc <= now)
+            || nextExecutionAtUtc <= now || nextExecutionAtUtc < normalized.Value.StartTime || nextExecutionAtUtc > normalized.Value.EndTime)
         {
             return ValidationFailure();
         }
@@ -434,6 +511,12 @@ internal sealed class HostJobScheduleService(
                     ("StartTime", normalized.Value.StartTime),
                     ("EndTime", normalized.Value.EndTime),
                     ("Args", normalized.Value.Args),
+                    ("Description", normalized.Value.Description),
+                    ("SchedulePolicyJson", JobRunOptions.StorePolicy(request.Policy)),
+                    ("FailureLimit", request.Policy?.MaxConsecutiveFailures),
+                    ("TotalFailureLimit", request.Policy?.MaxTotalFailures),
+                    ("StartupGeneration", request.Policy?.RunOnStart == true ? (int?)0 : null),
+                    ("SuccessorIdsJson", JobChain.StoreSuccessors(successors)),
                     ("UpdatedAtUtc", now),
                     ("UpdatedByUserId", actorUserId),
                     ("NextVersion", request.Version + 1),
@@ -519,12 +602,6 @@ internal sealed class HostJobScheduleService(
             JobsSqlParameters.Create(("Id", scheduleId)),
             cancellationToken);
 
-    private static string? NormalizeSearch(string? search)
-    {
-        var trimmed = search?.Trim();
-        return string.IsNullOrEmpty(trimmed) ? null : $"%{trimmed}%";
-    }
-
     private static string? NormalizeOptional(string? value)
     {
         var trimmed = value?.Trim();
@@ -553,7 +630,28 @@ internal sealed class HostJobScheduleService(
             record.Args,
             record.CreatedAtUtc,
             record.UpdatedAtUtc,
-            record.Version);
+            record.Version,
+            JobChain.ReadSuccessors(record.SuccessorIdsJson), JobRunOptions.Policy(record), record.FailureStreak, record.Description);
+
+    private async Task<bool> ValidSuccessorsAsync(Guid first, Guid[]? successors, CancellationToken token) =>
+        successors is null or { Length: 0 }
+        || (await JobChain.LoadAsync(queryExecutor, first, successors, token).ConfigureAwait(false)).IsSuccess;
+
+    // 预览、保存和恢复使用同一个基准。日历可以命中窗口起点，固定间隔从起点完整计时。
+    private static DateTimeOffset ScheduleAnchor(string expression, DateTimeOffset now, DateTimeOffset? start)
+    {
+        if (start is not { } value || value <= now) return now;
+        return JobScheduleCalculator.Interval(expression) > 0 ? value : value.AddTicks(-1);
+    }
+
+    private static DateTimeOffset? FirstOccurrence(
+        string expression, string zone, DateTimeOffset now, DateTimeOffset? start, string[]? excludedDates)
+    {
+        if (!JobScheduleCalendar.TryRead(excludedDates, out var calendar)) return null;
+        try { return JobScheduleCalculator.GetNextCronOccurrence(expression, zone, ScheduleAnchor(expression, now, start), calendar); }
+        catch (InvalidOperationException) { return null; }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
 
     private static NormalizedSchedule? Normalize(
         CreateHostJobScheduleRequest request)
@@ -569,6 +667,17 @@ internal sealed class HostJobScheduleService(
                 return null;
             }
 
+            if (request.Policy?.MaxCatchUpRuns is { } limit &&
+                (triggerKind != JobTriggerKinds.Cron || misfirePolicy != JobMisfirePolicies.FireOnce
+                    || limit is < 2 or > JobScheduleCalculator.MaxCatchUpRuns))
+            {
+                return null;
+            }
+
+            if ((triggerKind != JobTriggerKinds.Cron && request.Policy?.ExcludedDates is { Length: > 0 }) ||
+                !JobScheduleCalendar.TryRead(request.Policy?.ExcludedDates, out _))
+                return null;
+
             // 起止时间窗口校验：StartTime 必须早于 EndTime，对应 Admin.NET 触发器时间窗口。
             var startTime = request.StartTime?.ToUniversalTime();
             var endTime = request.EndTime?.ToUniversalTime();
@@ -578,9 +687,16 @@ internal sealed class HostJobScheduleService(
                 return null;
             }
 
-            // Args 参数长度校验，对应 Admin.NET SysJobTrigger.Args。
+            // 说明仅供管理端展示和检索。统一拒绝无法作为 PostgreSQL 文本存储的空字符。
+            var description = NormalizeOptional(request.Description);
+            if (description is { Length: > 500 } || description?.Contains('\0') == true) return null;
             var args = NormalizeArgs(request.Args);
-            if (args is { Length: > 500 })
+            if (args is { Length: > 500 } || request.Policy is { MaxRuns: < 1 } or { MaxConsecutiveFailures: < 1 } or { MaxTotalFailures: < 1 }
+                or { RetryCount: < 0 or > 9 } or { RetryDelaySeconds: < 1 or > 86400 }
+                or { ExecutionTimeoutSeconds: < 1 or > 86400 }
+                || (triggerKind != JobTriggerKinds.Cron && (request.Policy?.RunOnStart == true
+                    || request.Policy?.MaxRuns is not null || request.Policy?.MaxConsecutiveFailures is not null
+                    || request.Policy?.MaxTotalFailures is not null)))
             {
                 return null;
             }
@@ -604,7 +720,7 @@ internal sealed class HostJobScheduleService(
                     misfirePolicy,
                     startTime,
                     endTime,
-                    args);
+                    args, description);
             }
 
             if (triggerKind != JobTriggerKinds.Cron
@@ -615,7 +731,8 @@ internal sealed class HostJobScheduleService(
             }
 
             var cronExpression = request.CronExpression.Trim();
-            _ = CronExpression.Parse(cronExpression, CronFormat.Standard);
+            if (cronExpression.Length > 128) return null;
+            if (JobScheduleCalculator.Interval(cronExpression) == 0) _ = JobScheduleCalculator.Parse(cronExpression);
             return new NormalizedSchedule(
                 triggerKind,
                 cronExpression,
@@ -624,7 +741,7 @@ internal sealed class HostJobScheduleService(
                 misfirePolicy,
                 startTime,
                 endTime,
-                args);
+                args, description);
         }
         catch (CronFormatException)
         {
@@ -642,7 +759,7 @@ internal sealed class HostJobScheduleService(
 
     /// <summary>
     /// 归一化任务计划参数：去空白，空字符串视为无参数（null）。
-    /// 当前仅支持存储与展示，Handler 消费 Args 作为后续扩展点。
+    /// 冻结到派发记录后只作用于首步，不传播给不同类型的后继。
     /// </summary>
     private static string? NormalizeArgs(string? args)
     {
@@ -751,5 +868,6 @@ internal sealed class HostJobScheduleService(
         string MisfirePolicy,
         DateTimeOffset? StartTime,
         DateTimeOffset? EndTime,
-        string? Args);
+        string? Args,
+        string? Description);
 }

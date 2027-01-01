@@ -15,12 +15,12 @@ namespace Full.NET.Modules.SerialNumbers.Features.AllocateSerialNumbers;
 /// 在数据库事务内原子推进计数器并持久化幂等结果，不以缓存锁承担正确性。
 /// 并发安全边界：
 /// 1) 计数器推进由 SerialNumberSql.Allocate* 在数据库事务内串行化——
-///    SQL Server 用 sp_getapplock 命名锁，MySQL 用 ON DUPLICATE KEY UPDATE 的原子语义；
+///    SQL Server 使用事务命名锁，MySQL 使用原子 Upsert，TiDB 和 OceanBase 使用规则行锁；
 /// 2) 幂等性由 (RuleId, TenantId, IdempotencyKey) 联合唯一键保证，
 ///    重复请求触发 UniqueConstraint 后由 FindReplayAfterConflictAsync 查询并回放既有结果；
 /// 3) 命名锁 Resource 由 CreateLockResource 拼装为 Full.NET.SerialNumbers:{RuleId}:{TenantId|host}:{ResetBucket}，
 ///    保证不同规则、不同租户、不同重置周期互不阻塞；
-/// 4) SequenceExhausted 由 Allocate* 语句的 OUTPUT 为空表示，禁止在应用层做 MaxValue 预检——会引入 TOCTOU。
+/// 4) SequenceExhausted 在持有数据库锁时判断。计数器写入与分配流水同事务提交。
 /// </summary>
 internal sealed class SerialNumberAllocator(
     IQueryExecutor queryExecutor,
@@ -140,23 +140,7 @@ internal sealed class SerialNumberAllocator(
         var resetBucket = SerialNumberResetBucket.Create(
             (SerialNumberResetInterval)rule.ResetInterval,
             now);
-        var counterStatement = SelectCounterStatement(tenantId);
-        var counter = await queryExecutor
-            .QuerySingleOrDefaultAsync<AllocatedCounterValue>(
-                counterStatement,
-                SerialNumbersSqlParameters.Create(
-                    ("CounterId", idGenerator.NewId()),
-                    ("RuleId", rule.Id),
-                    ("TenantId", tenantId),
-                    ("ResetBucket", resetBucket),
-                    ("LockResource", CreateLockResource(
-                        rule.Id,
-                        tenantId,
-                        resetBucket)),
-                    ("MinimumValue", rule.MinimumValue),
-                    ("MaximumValue", rule.MaximumValue),
-                    ("UpdatedAtUtc", now)),
-                cancellationToken)
+        var counter = await AllocateCounterAsync(rule, tenantId, resetBucket, now, cancellationToken)
             .ConfigureAwait(false);
         if (counter is null || counter.Value < rule.MinimumValue)
         {
@@ -195,19 +179,41 @@ internal sealed class SerialNumberAllocator(
         return Result<SerialNumberAllocation>.Success(allocation);
     }
 
+    private async Task<AllocatedCounterValue?> AllocateCounterAsync(SerialNumberRuleRecord rule, Guid? tenantId,
+        string resetBucket, DateTimeOffset now, CancellationToken token)
+    {
+        var parameters = SerialNumbersSqlParameters.Create(
+            ("CounterId", idGenerator.NewId()), ("RuleId", rule.Id), ("TenantId", tenantId),
+            ("ResetBucket", resetBucket), ("LockResource", CreateLockResource(rule.Id, tenantId, resetBucket)),
+            ("MinimumValue", rule.MinimumValue), ("MaximumValue", rule.MaximumValue), ("UpdatedAtUtc", now));
+        if (databaseOptions.Value.Provider is not (DatabaseProvider.TiDb or DatabaseProvider.OceanBase))
+            return await queryExecutor.QuerySingleOrDefaultAsync<AllocatedCounterValue>(
+                SelectCounterStatement(tenantId), parameters, token).ConfigureAwait(false);
+
+        // 规则行先于计数器锁定，同时保护新桶初始化、读取幂等流水和规则语义。
+        var (read, insert, advance) = tenantId is null
+            ? (SerialNumberSql.LockHostCounter, SerialNumberSql.InsertHostCounter, SerialNumberSql.AdvanceHostCounter)
+            : (SerialNumberSql.LockTenantCounter, SerialNumberSql.InsertTenantCounter, SerialNumberSql.AdvanceTenantCounter);
+        var current = await queryExecutor.QuerySingleOrDefaultAsync<AllocatedCounterValue>(read, parameters, token).ConfigureAwait(false);
+        if (current is not null)
+        {
+            if (current.Value >= rule.MaximumValue) return null;
+            if (current.Value < rule.MinimumValue)
+                throw new InvalidOperationException("The locked serial number counter is outside the rule bounds.");
+        }
+        var affected = await commandExecutor.ExecuteAsync(current is null ? insert : advance, parameters, token).ConfigureAwait(false);
+        if (affected != 1)
+            throw new InvalidOperationException("The locked serial number counter did not advance.");
+        return new AllocatedCounterValue { Value = current is null ? rule.MinimumValue : current.Value + 1 };
+    }
+
     private Task<SerialNumberRuleRecord?> FindRuleForAllocationAsync(
         string ruleKey,
         CancellationToken cancellationToken)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer =>
-                SerialNumberSql.LockRuleForAllocationSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                SerialNumberSql.LockRuleForAllocationMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            SerialNumberSql.LockRuleForAllocationSqlServer, SerialNumberSql.LockRuleForAllocationMySql,
+            distributedReference: SerialNumberSql.LockRuleForAllocationDistributed);
         return queryExecutor.QuerySingleOrDefaultAsync<SerialNumberRuleRecord>(
             statement,
             SerialNumbersSqlParameters.Create(("RuleKey", ruleKey)),
@@ -283,9 +289,13 @@ internal sealed class SerialNumberAllocator(
         string idempotencyKey,
         CancellationToken cancellationToken) =>
         queryExecutor.QuerySingleOrDefaultAsync<SerialNumberAllocationRecord>(
-            tenantId is null
-                ? SerialNumberSql.FindHostAllocation
-                : SerialNumberSql.FindTenantAllocation,
+            (databaseOptions.Value.Provider, tenantId is null) switch
+            {
+                (DatabaseProvider.TiDb or DatabaseProvider.OceanBase, true) => SerialNumberSql.FindHostAllocationDistributed,
+                (DatabaseProvider.TiDb or DatabaseProvider.OceanBase, false) => SerialNumberSql.FindTenantAllocationDistributed,
+                (_, true) => SerialNumberSql.FindHostAllocation,
+                _ => SerialNumberSql.FindTenantAllocation,
+            },
             SerialNumbersSqlParameters.Create(
                 ("RuleId", ruleId),
                 ("TenantId", tenantId),

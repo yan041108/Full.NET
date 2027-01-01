@@ -9,7 +9,7 @@ import {
   createMyRecipientEndpoint,
   deleteMyRecipientEndpoint,
   listMyRecipientEndpoints,
-  listNotificationProviderProfiles,
+  listMyRegistrationProfiles,
   sendMyRecipientEndpointVerification,
   verifyMyRecipientEndpoint
 } from '../api/notification-platform';
@@ -18,7 +18,7 @@ vi.mock('../api/notification-platform', () => ({
   createMyRecipientEndpoint: vi.fn(),
   deleteMyRecipientEndpoint: vi.fn(),
   listMyRecipientEndpoints: vi.fn(),
-  listNotificationProviderProfiles: vi.fn(),
+  listMyRegistrationProfiles: vi.fn(),
   sendMyRecipientEndpointVerification: vi.fn(),
   verifyMyRecipientEndpoint: vi.fn()
 }));
@@ -81,7 +81,7 @@ describe('Vue 通知偏好页', () => {
     vi.clearAllMocks();
     vi.mocked(sendMyRecipientEndpointVerification).mockReset();
     vi.mocked(verifyMyRecipientEndpoint).mockReset();
-    vi.mocked(listNotificationProviderProfiles).mockReset().mockResolvedValue({
+    vi.mocked(listMyRegistrationProfiles).mockReset().mockResolvedValue({
       items: [profile],
       page: 1,
       pageSize: 100,
@@ -131,13 +131,13 @@ describe('Vue 通知偏好页', () => {
     expect(wrapper.text()).toContain(endpoint.maskedValue);
   });
 
-  it('未发布或停用的 SMTP Profile 不提供登记入口', async () => {
+  it('个人可登记目录为空时不提供登记入口', async () => {
     vi.mocked(listMyRecipientEndpoints).mockResolvedValueOnce([]);
-    vi.mocked(listNotificationProviderProfiles).mockResolvedValueOnce({
-      items: [{ ...profile, isEnabled: false }],
+    vi.mocked(listMyRegistrationProfiles).mockResolvedValueOnce({
+      items: [],
       page: 1,
       pageSize: 100,
-      total: 1
+      total: 0
     });
     const wrapper = mountView([
       'notifications.preferences.read',
@@ -229,19 +229,19 @@ describe('Vue 通知偏好页', () => {
   const read = 'notifications.preferences.read';
   const update = 'notifications.preferences.update';
   const profilesRead = 'notifications.provider_profiles.read';
-  const permissions = [read, update, profilesRead];
+  const permissions = [read, update];
   const otherId = '019bc2b1-2a40-7cc3-8992-a80de51bf299';
   const field = (name: string) => '[data-testid="notification-preferences-' + name + '"]';
 
   function firstPage() {
-    const inactive = Array.from({ length: 99 }, (_, index) => ({
-      ...profile, id: '019bc2b1-2a40-7cc3-8992-' + String(index).padStart(12, '0'), isEnabled: false
+    const registered = Array.from({ length: 99 }, (_, index) => ({
+      ...profile, id: '019bc2b1-2a40-7cc3-8992-' + String(index).padStart(12, '0')
     }));
-    return { items: [profile, ...inactive], page: 1, pageSize: 100, total: 101 };
+    return { items: [profile, ...registered], page: 1, pageSize: 100, total: 101 };
   }
 
   it('第一页可用配置已登记时可续取下一页，不误报全部登记', async () => {
-    vi.mocked(listNotificationProviderProfiles).mockResolvedValueOnce(firstPage()).mockResolvedValueOnce({
+    vi.mocked(listMyRegistrationProfiles).mockResolvedValueOnce(firstPage()).mockResolvedValueOnce({
       items: [{ ...profile, id: otherId, profileKey: 'sms', providerTypeKey: 'sms.aliyun', latestPublishedVersionId: otherId }],
       page: 2, pageSize: 100, total: 101
     });
@@ -250,7 +250,7 @@ describe('Vue 通知偏好页', () => {
     expect(wrapper.find(field('no-profile')).exists()).toBe(false);
     await wrapper.get(field('more-profiles')).trigger('click');
     await flushPromises();
-    expect(listNotificationProviderProfiles).toHaveBeenLastCalledWith(2, 100, expect.any(AbortSignal));
+    expect(listMyRegistrationProfiles).toHaveBeenLastCalledWith(2, 100, expect.any(AbortSignal));
     expect(wrapper.find(field('phone')).exists()).toBe(true);
     expect(wrapper.find(field('more-profiles')).exists()).toBe(false);
   });
@@ -258,7 +258,7 @@ describe('Vue 通知偏好页', () => {
   it('续页错配保留当前地址，撤销渠道权限后拒绝迟到的续页', async () => {
     vi.mocked(listMyRecipientEndpoints).mockResolvedValue([]);
     let finish!: (result: ReturnType<typeof firstPage>) => void;
-    vi.mocked(listNotificationProviderProfiles).mockResolvedValueOnce(firstPage())
+    vi.mocked(listMyRegistrationProfiles).mockResolvedValueOnce(firstPage())
       .mockResolvedValueOnce(firstPage())
       .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     const wrapper = mountView(permissions);
@@ -270,8 +270,8 @@ describe('Vue 通知偏好页', () => {
     expect(wrapper.get<HTMLInputElement>(field('email')).element.value).toBe('draft@example.test');
     await wrapper.get(field('more-profiles')).trigger('click');
     const session = useSessionStore();
-    session.currentUser = { ...session.currentUser!, permissions: [read, update] };
-    expect(vi.mocked(listNotificationProviderProfiles).mock.calls[2]![2]?.aborted).toBe(true);
+    session.currentUser = { ...session.currentUser!, permissions: [] };
+    expect(vi.mocked(listMyRegistrationProfiles).mock.calls[2]![2]?.aborted).toBe(true);
     finish({ items: [{ ...profile, id: otherId, latestPublishedVersionId: otherId }], page: 2, pageSize: 100, total: 101 });
     await flushPromises();
     expect(wrapper.find(field('email')).exists()).toBe(false);
@@ -282,7 +282,7 @@ describe('Vue 通知偏好页', () => {
     const wrapper = mountView([update, profilesRead]);
     await flushPromises();
     expect(listMyRecipientEndpoints).not.toHaveBeenCalled();
-    expect(listNotificationProviderProfiles).not.toHaveBeenCalled();
+    expect(listMyRegistrationProfiles).not.toHaveBeenCalled();
     expect(wrapper.find(field('load')).exists()).toBe(false);
   });
 
@@ -292,7 +292,7 @@ describe('Vue 通知偏好页', () => {
       .mockResolvedValueOnce([]);
     const wrapper = mountView(permissions);
     const signal = vi.mocked(listMyRecipientEndpoints).mock.calls[0]![0]!;
-    expect(listNotificationProviderProfiles).toHaveBeenCalledWith(1, 100, signal);
+    expect(listMyRegistrationProfiles).toHaveBeenCalledWith(1, 100, signal);
     const session = useSessionStore();
     session.currentUser = { ...session.currentUser!, id: otherId };
     expect(signal.aborted).toBe(true);
@@ -362,7 +362,7 @@ describe('Vue 通知偏好页', () => {
     ['email.smtp', 'email', 'not-an-email', 'email']
   ])('校验 %s 地址格式，不提交无效值', async (providerTypeKey, name, value, type) => {
     vi.mocked(listMyRecipientEndpoints).mockResolvedValueOnce([]);
-    vi.mocked(listNotificationProviderProfiles).mockResolvedValueOnce({
+    vi.mocked(listMyRegistrationProfiles).mockResolvedValueOnce({
       items: [{ ...profile, providerTypeKey }], page: 1, pageSize: 100, total: 1
     });
     const wrapper = mountView(permissions);

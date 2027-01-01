@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -60,6 +61,83 @@ for (const runner of ['run-native-aot-e2e.mjs', 'run-native-aot-worker-e2e.mjs']
     });
   }
 }
+
+for (const [role, matrixKey, publishKey, executable, artifactVariable] of [
+  ['api', 'nativeApiProductReferralIntegration', 'nativeAotPublish', 'Full.NET.Host.Api', 'FULLNET_NATIVE_AOT_PUBLISH_DIR'],
+  ['worker', 'nativeWorkerReferralIntegration', 'workerNativeAotPublish', 'Full.NET.Host.Worker', 'FULLNET_WORKER_NATIVE_AOT_PUBLISH_DIR'],
+]) test(`已发布的 ${role} 推广用例以核对后的 ELF 目录执行精确发现集合`, t => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'fullnet-native-referral-gate-'));
+  t.after(() => {
+    assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
+    assert(path.basename(temp).startsWith('fullnet-native-referral-gate-'));
+    rmSync(temp, { recursive: true, force: true });
+  });
+
+  const matrix = JSON.parse(readFileSync(path.join(root, 'eng/testing/test-matrix.json'), 'utf8'));
+  const gate = matrix[matrixKey];
+  const native = path.join(temp, 'publish');
+  const controller = path.join(temp, 'driver');
+  mkdirSync(native);
+  mkdirSync(controller);
+  const assembly = path.join(controller, 'Full.NET.IntegrationTests.dll');
+  const artifact = path.join(native, executable);
+  const manifestPath = path.join(temp, 'manifest.json');
+  const sourcePath = path.join(temp, 'source-input.json');
+  const sha256 = value => createHash('sha256').update(value).digest('hex');
+  const source = JSON.stringify([{ file: 'api.csproj', sha256: 'fixture' }]);
+  const elf = Buffer.alloc(matrix[publishKey].minimumExecutableBytes);
+  Buffer.from('7f454c46', 'hex').copy(elf);
+  writeFileSync(assembly, '测试驱动');
+  writeFileSync(artifact, elf);
+  writeFileSync(sourcePath, source);
+  const manifest = {
+    host: role, runtimeIdentifier: 'linux-x64', sha256: sha256(elf), bytes: elf.length, sourceSha256: sha256(source),
+    managedInputsVerified: true, nativeInputsUnchanged: true, managedArtifactsUnchanged: true,
+    headUnchanged: true, toolingInputsUnchanged: true,
+  };
+  const preload = path.join(temp, 'hook.mjs');
+  writeFileSync(preload, `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import cp from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    cp.spawnSync = function(command, args, options) {
+      assert.equal(command, 'dotnet');
+      assert.equal(args[0], ${JSON.stringify(assembly)});
+      assert.equal(args[args.indexOf('--filter') + 1], ${JSON.stringify(gate.filter)});
+      assert.equal(options.env[${JSON.stringify(artifactVariable)}], ${JSON.stringify(native)});
+      assert.equal(options.env[${JSON.stringify(`FULLNET_NATIVE_${role.toUpperCase()}_SHA256`)}], ${JSON.stringify(manifest.sha256)});
+      if (args.includes('--list-tests')) return {
+        status: 0,
+        stdout: JSON.stringify({ tests: ${JSON.stringify(ids)}.map(uid => ({
+          uid, type: {typeName: process.env.REFERRAL_CASE === 'unexpected-type' ? 'AnotherTest' : ${JSON.stringify(gate.requiredTestTypes[0])}}
+        })) })
+      };
+      fs.writeFileSync(path.join(args[args.indexOf('--results-directory') + 1], args[args.indexOf('--report-trx-filename') + 1]),
+        process.env.REFERRAL_CASE === 'skipped' ? ${JSON.stringify(report('skipped'))} : ${JSON.stringify(report('passed'))});
+      return {status: 0, stdout: '', stderr: ''};
+    };
+    syncBuiltinESMExports();
+  `);
+  for (const [scenario, status, error] of [
+    ['passed', 0, /"passed":2/],
+    ['unexpected-type', 1, /精确发现集合.*不符/],
+    ['skipped', 1, /TRX/],
+    ['mismatched-artifact', 1, /发布输入证明不完整/],
+  ]) {
+    writeFileSync(manifestPath, JSON.stringify(scenario === 'mismatched-artifact' ? {...manifest, sha256: 'wrong'} : manifest));
+    const child = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href,
+      path.join(root, 'scripts/testing/run-native-aot-independent-host-e2e.mjs'),
+      '--host', role, '--assembly', assembly, '--artifact', artifact, '--manifest', manifestPath,
+      '--source-input', sourcePath, '--results', path.join(temp, scenario)],
+    {cwd: root, encoding: 'utf8', env: {...process.env, REFERRAL_CASE: scenario}});
+    assert.ifError(child.error);
+    assert.equal(child.status, status, child.stderr || child.stdout);
+    assert.match(child.stdout + child.stderr, error);
+  }
+});
 
 // 完整协议边界直接验证；故障输出里的 XML 形文本不得充当结果。
 const { validateNativeAotRuntimeResults } = await import('../../scripts/testing/native-aot-runtime-results.mjs');

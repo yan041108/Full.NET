@@ -112,7 +112,7 @@ internal static class JobsScheduleAssertions
             cancellationToken);
     }
 
-    private static async Task<HostJobScheduleResponse> CreateCronScheduleAsync(
+    internal static async Task<HostJobScheduleResponse> CreateCronScheduleAsync(
         HttpClient client,
         string token,
         Guid definitionId,
@@ -236,7 +236,7 @@ internal static class JobsScheduleAssertions
         return resumed;
     }
 
-    private static async Task<HostJobScheduleResponse> CreatePausedScheduleAsync(
+    internal static async Task<HostJobScheduleResponse> CreatePausedScheduleAsync(
         HttpClient client,
         string token,
         Guid definitionId,

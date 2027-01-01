@@ -90,13 +90,8 @@ internal sealed class CodeGenerationRunQueryService(
     }
 
     private SqlStatement ResolvePageStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => CodeGenerationRunSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => CodeGenerationRunSql.PageMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            CodeGenerationRunSql.PageSqlServer, CodeGenerationRunSql.PageMySql);
 
     private static CodeGenerationRunResponse Map(
         CodeGenerationRunRecord record) =>

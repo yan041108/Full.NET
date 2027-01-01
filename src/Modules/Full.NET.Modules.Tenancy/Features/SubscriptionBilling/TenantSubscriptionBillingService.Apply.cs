@@ -85,8 +85,9 @@ internal sealed partial class TenantSubscriptionBillingService
     }, cancellationToken);
 
     private Task<SubscriptionInvoiceRecord?> LockInvoiceAsync(Guid tenantId, Guid id, CancellationToken token) =>
-        queries.QuerySingleOrDefaultAsync<SubscriptionInvoiceRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? SubscriptionInvoiceSql.LockMySql : SubscriptionInvoiceSql.LockSqlServer,
+        queries.QuerySingleOrDefaultAsync<SubscriptionInvoiceRecord>(
+            SqlStatementSelector.SelectReference(database.Value.Provider, SubscriptionInvoiceSql.LockSqlServer,
+                SubscriptionInvoiceSql.LockMySql, distributedReference: SubscriptionInvoiceSql.LockMySql),
             TenancySqlParameters.Create(("TenantId", tenantId), ("Id", id)), token);
 
     private Dictionary<string, object?> ReceiptParameters(SubscriptionInvoiceRecord invoice, TenantSubscriptionPaymentReceipt receipt) =>

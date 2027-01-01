@@ -14,13 +14,13 @@ internal sealed class WorkflowTaskDecisionCoordinator(IQueryExecutor query, ICom
 {
     public async Task<Result<WorkflowTaskDecision>> ResolveAsync(WorkflowTaskContextRecord task, WorkflowTodoRuntimeRecord todo,
         WorkflowInstanceRecord instance, WorkflowManagementScope scope, IReadOnlyDictionary<string, JsonElement> values,
-        WorkflowTodoTimeoutPolicy? timeout, DateTimeOffset now, CancellationToken token)
+        WorkflowTodoTimeoutPolicy? timeout, DateTimeOffset now, IReadOnlyList<WorkflowActivityListenerPolicy> listeners, CancellationToken token)
     {
         if (task.TaskId != todo.StepId || todo.InstanceId != instance.Id || todo.NodeTypeKey != WorkflowHumanActivityKinds.Task ||
             new WorkflowTaskPolicy(task.CompletionModeKey).RequiredCompletions(task.MemberCount) != task.RequiredCompletionCount || task.RequiredCompletionCount < 1)
             return Invalid();
-        var tally = await query.QuerySingleOrDefaultAsync<WorkflowTaskTallyRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowTaskSql.TallySqlServer : WorkflowTaskSql.TallyMySql,
+        var tally = await query.QuerySingleOrDefaultAsync<WorkflowTaskTallyRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowTaskSql.TallySqlServer,
+            WorkflowTaskSql.TallyMySql, distributedReference: WorkflowTaskSql.TallyMySql),
             P(("TaskId", task.TaskId), ("InstanceId", instance.Id)), token).ConfigureAwait(false);
         if (tally is null || tally.CompletedCount < 1 || tally.PendingCount < 0 || tally.CancelledCount != 0 ||
             tally.CompletedCount + tally.PendingCount != task.MemberCount) return Invalid();
@@ -40,12 +40,12 @@ internal sealed class WorkflowTaskDecisionCoordinator(IQueryExecutor query, ICom
         {
             if (await query.QuerySingleOrDefaultAsync<int>(WorkflowTaskSql.CountActiveTodos,
                 P(("TaskId", task.TaskId), ("InstanceId", instance.Id)), token).ConfigureAwait(false) != 0) return Conflict();
-            var pending = await query.QuerySingleOrDefaultAsync<WorkflowPendingTaskMemberRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowTaskSql.FindNextSqlServer : WorkflowTaskSql.FindNextMySql,
+            var pending = await query.QuerySingleOrDefaultAsync<WorkflowPendingTaskMemberRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowTaskSql.FindNextSqlServer,
+                WorkflowTaskSql.FindNextMySql, distributedReference: WorkflowTaskSql.FindNextMySql),
                 P(("TaskId", task.TaskId), ("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
             if (pending is null) return Invalid();
             var assigned = await activation.ActivateTaskSequentialAsync(pending, todo, instance, scope.TenantScopeKey,
-                timeout, values, now, token).ConfigureAwait(false);
+                timeout, values, now, listeners, token).ConfigureAwait(false);
             if (!assigned.IsSuccess) return Result<WorkflowTaskDecision>.Failure(assigned.Error!);
             next = assigned.Value;
         }

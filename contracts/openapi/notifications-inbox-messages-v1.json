@@ -15,6 +15,17 @@
       ]
     },
     {
+      "path": "/api/v1/notifications/my-inbox-messages/cursor",
+      "operations": [
+        {
+          "method": "GET",
+          "permission": "notifications.inbox.read",
+          "successStatus": 200,
+          "responseSchema": "CursorPageOfInboxMessageResponse"
+        }
+      ]
+    },
+    {
       "path": "/api/v1/notifications/my-inbox-messages/unread-count",
       "operations": [
         {
@@ -91,6 +102,9 @@
         "pageSize",
         "total"
       ]
+    },
+    "CursorPageOfInboxMessageResponse": {
+      "properties": ["items", "nextCursor", "hasMore"]
     },
     "InboxUnreadCountResponse": {
       "properties": [

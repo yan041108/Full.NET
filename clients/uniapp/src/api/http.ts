@@ -10,7 +10,9 @@ export interface HttpClientDependencies {
 }
 
 export interface AuthenticationBridge {
-  readonly getAccessToken: () => string | undefined;
+  readonly getAccessToken: (path?: string) => string | undefined;
+  /** 登录、注销和切租户时递增，同一身份的令牌续期保持不变。 */
+  readonly getGeneration?: () => number;
   readonly refresh: () => Promise<boolean>;
 }
 
@@ -43,7 +45,7 @@ export interface ConfigurableHttpClient extends HttpClient {
 /** 创建不缓存语言或认证状态的 uni.request Promise 适配器。 */
 export function createHttpClient(dependencies: HttpClientDependencies): ConfigurableHttpClient {
   let authentication: AuthenticationBridge | undefined;
-  let refreshInFlight: Promise<boolean> | undefined;
+  let refreshInFlight: { generation: number | undefined; result: Promise<boolean> } | undefined;
 
   function configureAuthentication(bridge?: AuthenticationBridge): void {
     authentication = bridge;
@@ -51,25 +53,31 @@ export function createHttpClient(dependencies: HttpClientDependencies): Configur
   }
 
   async function authorized<T>(operation: () => Promise<T>, retryUnauthorized = true): Promise<T> {
+    const authenticationBridge = authentication;
+    const generation = authenticationBridge?.getGeneration?.();
+    const unchanged = () => authenticationBridge === authentication && generation === authentication?.getGeneration?.();
     try {
       return await operation();
     } catch (error: unknown) {
-      const authenticationBridge = authentication;
       const shouldRetry = retryUnauthorized
         && error instanceof HttpProblem
         && error.status === 401
-        && authenticationBridge !== undefined;
+        && authenticationBridge !== undefined && unchanged();
       if (!shouldRetry) {
         throw error;
       }
 
-      refreshInFlight ??= Promise.resolve()
-        .then(() => authenticationBridge.refresh())
-        .catch(() => false)
-        .finally(() => {
-          refreshInFlight = undefined;
-        });
-      if (await refreshInFlight) {
+      // 旧请求的 401 和迟到的刷新结果都不能触发跨租户重放。
+      if (!refreshInFlight || refreshInFlight.generation !== generation) {
+        const result = Promise.resolve()
+          .then(() => unchanged() && authenticationBridge.refresh())
+          .catch(() => false)
+          .finally(() => {
+            if (refreshInFlight?.result === result) refreshInFlight = undefined;
+          });
+        refreshInFlight = { generation, result };
+      }
+      if (await refreshInFlight.result && unchanged()) {
         return await operation();
       }
 
@@ -91,7 +99,7 @@ export function createHttpClient(dependencies: HttpClientDependencies): Configur
           url: resolveRequestUrl(options.path, dependencies.apiBaseUrl),
           filePath: options.filePath,
           name: 'file',
-          header: mergeHeaders(undefined, dependencies.getLocale(), authentication === undefined ? dependencies.getAccessToken?.() : authentication.getAccessToken()),
+          header: mergeHeaders(undefined, dependencies.getLocale(), authentication === undefined ? dependencies.getAccessToken?.() : authentication.getAccessToken(options.path)),
           success(response) {
             const body = parseResponseData(response.data);
             if (!isHttpStatus(response.statusCode)) {
@@ -137,7 +145,7 @@ export function createHttpClient(dependencies: HttpClientDependencies): Configur
           dependencies.getLocale(),
           authentication === undefined
             ? dependencies.getAccessToken?.()
-            : authentication.getAccessToken()
+            : authentication.getAccessToken(options.path)
         );
         dependencies.request({
           url: resolveRequestUrl(options.path, dependencies.apiBaseUrl),

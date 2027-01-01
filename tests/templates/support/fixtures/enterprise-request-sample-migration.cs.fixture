@@ -1,0 +1,37 @@
+using DbUp;
+using Full.NET.Data.Abstractions;
+using Full.NET.Data.MySql;
+using Full.NET.Migrations.DbUp;
+using Full.NET.Modules.EnterpriseRequest;
+using Microsoft.Extensions.Options;
+
+// 由独立应用的 Migrator 显式登记，业务样例迁移不进入官方框架清单。
+internal sealed class EnterpriseRequestSampleMigrationRunner(
+    DbUpMigrationRunner framework,
+    IOptions<DatabaseOptions> databaseOptions) : IDatabaseMigrationRunner
+{
+    public async Task<MigrationResult> MigrateAsync(CancellationToken cancellationToken = default)
+    {
+        var original = await framework.MigrateAsync(cancellationToken);
+        if (!original.Successful) throw new InvalidOperationException("框架迁移失败，不能执行企业申请样例迁移。");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var options = databaseOptions.Value;
+        var builder = options.Provider switch
+        {
+            DatabaseProvider.SqlServer => DeployChanges.To.SqlDatabase(options.ConnectionString),
+            DatabaseProvider.MySql => DeployChanges.To.MySqlDatabase(
+                MySqlConnectionStringPolicy.Create(options.ConnectionString, options.MySqlGuidStorageMode, allowUserVariables: true)),
+            _ => throw new NotSupportedException("企业申请独立模板验收只指定 SQL Server 和 MySQL。"),
+        };
+        var prefix = $"Full.NET.Modules.EnterpriseRequest.Migrations.{options.Provider}.";
+        var result = builder.WithScriptsEmbeddedInAssembly(typeof(EnterpriseRequestModule).Assembly,
+                name => name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(".sql", StringComparison.Ordinal))
+            .WithExecutionTimeout(TimeSpan.FromSeconds(options.CommandTimeoutSeconds))
+            .Build()
+            .PerformUpgrade();
+        if (!result.Successful) throw new InvalidOperationException("企业申请样例迁移失败，不能继续播种。", result.Error);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new MigrationResult(true, checked(original.ExecutedScriptCount + result.Scripts.Count()));
+    }
+}

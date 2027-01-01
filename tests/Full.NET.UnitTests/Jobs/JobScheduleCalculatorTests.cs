@@ -63,8 +63,7 @@ public sealed class JobScheduleCalculatorTests
                 nextExecutionAtUtc: Utc(2026, 7, 31, 0, 5)),
             now);
 
-        Assert.IsTrue(decision.CreateExecution);
-        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.ScheduledForUtc);
+        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.Occurrences.Single());
         Assert.IsNull(decision.NextExecutionAtUtc);
         Assert.AreEqual(now, decision.CompletedAtUtc);
     }
@@ -79,8 +78,7 @@ public sealed class JobScheduleCalculatorTests
                 nextExecutionAtUtc: Utc(2026, 7, 31, 0, 5)),
             Utc(2026, 7, 31, 0, 5, 20));
 
-        Assert.IsTrue(decision.CreateExecution);
-        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.ScheduledForUtc);
+        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.Occurrences.Single());
         Assert.AreEqual(
             Utc(2026, 7, 31, 0, 6),
             decision.NextExecutionAtUtc);
@@ -97,8 +95,7 @@ public sealed class JobScheduleCalculatorTests
                 nextExecutionAtUtc: Utc(2026, 7, 31, 0, 1)),
             Utc(2026, 7, 31, 0, 5, 20));
 
-        Assert.IsFalse(decision.CreateExecution);
-        Assert.IsNull(decision.ScheduledForUtc);
+        Assert.IsEmpty(decision.Occurrences);
         Assert.AreEqual(
             Utc(2026, 7, 31, 0, 6),
             decision.NextExecutionAtUtc);
@@ -114,8 +111,7 @@ public sealed class JobScheduleCalculatorTests
                 nextExecutionAtUtc: Utc(2026, 7, 31, 0, 1)),
             Utc(2026, 7, 31, 0, 5, 20));
 
-        Assert.IsTrue(decision.CreateExecution);
-        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.ScheduledForUtc);
+        Assert.AreEqual(Utc(2026, 7, 31, 0, 5), decision.Occurrences.Single());
         Assert.AreEqual(
             Utc(2026, 7, 31, 0, 6),
             decision.NextExecutionAtUtc);
@@ -144,6 +140,114 @@ public sealed class JobScheduleCalculatorTests
 
         Assert.HasCount(3, occurrences);
         Assert.IsTrue(occurrences[1] > occurrences[0]);
+    }
+
+    /// <summary>用调度端实际解析器校验后台月度生成器，覆盖月界、周末和跳过缺少第五周的月份。</summary>
+    [TestMethod]
+    [DataRow("0 9 L * *", 2, 28, 0)]
+    [DataRow("0 9 LW * *", 2, 27, 0)]
+    [DataRow("0 9 1W * *", 2, 2, 0)]
+    [DataRow("0 9 15W * *", 2, 16, 0)]
+    [DataRow("0 9 31W * *", 3, 31, 0)]
+    [DataRow("0 9 * * 1#2", 2, 9, 0)]
+    [DataRow("0 9 * * 1#5", 3, 30, 0)]
+    [DataRow("0 9 * * 5L", 2, 27, 0)]
+    [DataRow("0 9 * * 7L", 2, 22, 0)]
+    [DataRow("15 0 9 LW * *", 2, 27, 15)]
+    public void MonthlyCalendarExpressions_PreviewMatchesDispatch(
+        string expression, int month, int day, int second)
+    {
+        var start = Utc(2026, 2, 1, 0, 0);
+        var expected = Utc(2026, month, day, 1, 0, second);
+        const string zone = "Asia/Shanghai";
+        var preview = JobScheduleCalculator.GetNextCronOccurrences(expression, zone, start, 1);
+        Assert.AreEqual(expected, preview.Single());
+        Assert.AreEqual(expected, JobScheduleCalculator.GetNextCronOccurrence(expression, zone, start));
+    }
+
+    [TestMethod]
+    [DataRow("* * * * *")]
+    [DataRow("0 * * * * *")]
+    [DataRow("@every 60s")]
+    public void CatchUp_TakesNewestDueOccurrencesWithinCursorAndWindow(string expression)
+    {
+        var start = Utc(2026, 7, 31, 0, 0);
+        var now = start.AddMinutes(5).AddSeconds(20);
+        var schedule = Schedule(JobTriggerKinds.Cron, JobMisfirePolicies.FireOnce, start.AddMinutes(1));
+        schedule.CronExpression = expression;
+        var result = JobScheduleCalculator.CalculateDue(schedule, now, 3);
+        CollectionAssert.AreEqual(new[] { start.AddMinutes(3), start.AddMinutes(4), start.AddMinutes(5) }, result.Occurrences);
+        Assert.AreEqual(start.AddMinutes(6), result.NextExecutionAtUtc);
+        Assert.IsNull(result.CompletedAtUtc);
+
+        schedule.EndTime = now.AddSeconds(10);
+        var last = JobScheduleCalculator.CalculateDue(schedule, now);
+        Assert.AreEqual(start.AddMinutes(5), last.Occurrences.Single());
+        Assert.AreEqual(now, last.CompletedAtUtc);
+        Assert.IsNull(last.NextExecutionAtUtc);
+        schedule.NextExecutionAtUtc = start.AddMinutes(4);
+        CollectionAssert.AreEqual(new[] { start.AddMinutes(4), start.AddMinutes(5) },
+            JobScheduleCalculator.CalculateDue(schedule, now, 10).Occurrences);
+        Assert.IsEmpty(JobScheduleCalculator.CalculateDue(schedule, now.AddMinutes(1), 3).Occurrences);
+        schedule.MisfirePolicy = JobMisfirePolicies.Skip;
+        Assert.IsEmpty(JobScheduleCalculator.CalculateDue(schedule, now, 3).Occurrences);
+    }
+
+    [TestMethod]
+    public void CatchUp_SecondIntervalKeepsFractionalAnchorAfterYearsOfBacklog()
+    {
+        var first = Utc(1900, 1, 1, 0, 0).AddMilliseconds(125);
+        var schedule = Schedule(JobTriggerKinds.Cron, JobMisfirePolicies.FireOnce, first);
+        schedule.CronExpression = "@every 1s";
+        var latest = Utc(2026, 1, 1, 0, 0).AddMilliseconds(125);
+        var result = JobScheduleCalculator.CalculateDue(schedule, latest, 10);
+        Assert.HasCount(10, result.Occurrences);
+        Assert.AreEqual(latest.AddSeconds(-9), result.Occurrences[0]);
+        Assert.AreEqual(latest, result.Occurrences[^1]);
+        Assert.AreEqual(latest.AddSeconds(1), result.NextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    [DataRow("@every 3600s", "UTC")]
+    [DataRow("0 * * * *", "America/New_York")]
+    public void ExcludedDates_AppliesToPreviewAndCatchUp(string expression, string zone)
+    {
+        var day = Utc(2026, 7, 31, 0, 0);
+        var first = day.AddHours(-2);
+        var now = day.AddHours(1);
+        var dates = new HashSet<DateOnly> { new(2026, 7, 31), new(2026, 8, 1) };
+        var expectedNext = day.AddDays(2);
+        var schedule = Schedule(JobTriggerKinds.Cron, JobMisfirePolicies.FireOnce, first);
+        schedule.CronExpression = expression;
+        schedule.TimeZoneId = zone;
+        var decision = JobScheduleCalculator.CalculateDue(schedule, now, 10, dates);
+        CollectionAssert.AreEqual(new[] { first, first.AddHours(1) }, decision.Occurrences);
+        Assert.AreEqual(expectedNext, decision.NextExecutionAtUtc);
+        CollectionAssert.AreEqual(new[] { first.AddHours(1), expectedNext, expectedNext.AddHours(1) },
+            JobScheduleCalculator.GetNextCronOccurrences(expression, zone, first, 3, excludedDates: dates).ToArray());
+
+        schedule.NextExecutionAtUtc = day;
+        var excludedCursor = JobScheduleCalculator.CalculateDue(schedule, now, 10, dates);
+        Assert.IsEmpty(excludedCursor.Occurrences);
+        Assert.AreEqual(expectedNext, excludedCursor.NextExecutionAtUtc);
+
+        schedule.NextExecutionAtUtc = first.AddHours(1);
+        schedule.MisfirePolicy = JobMisfirePolicies.Skip;
+        var onlyEligible = JobScheduleCalculator.CalculateDue(schedule, now, 10, dates);
+        Assert.AreEqual(first.AddHours(1), onlyEligible.Occurrences.Single());
+    }
+
+    [TestMethod]
+    public void ExcludedDates_SecondIntervalKeepsOriginalFractionalAnchor()
+    {
+        var day = Utc(2026, 7, 31, 0, 0);
+        var first = day.AddSeconds(-1).AddMilliseconds(125);
+        var dates = new HashSet<DateOnly> { new(2026, 7, 31) };
+        Assert.AreEqual(day.AddDays(1).AddMilliseconds(125),
+            JobScheduleCalculator.GetNextCronOccurrence("@every 1s", "UTC", first, dates));
+        Assert.IsFalse(JobScheduleCalendar.TryRead(["2026-02-29"], out _));
+        Assert.IsFalse(JobScheduleCalendar.TryRead(["2028-02-29", "2028-02-29"], out _));
+        Assert.IsTrue(JobScheduleCalendar.TryRead(["2028-02-29"], out _));
     }
 
     private static JobScheduleRecord Schedule(

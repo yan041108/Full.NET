@@ -181,6 +181,9 @@ HostJobDefinition（任务定义）
 | 立即执行 | `jobs.definitions.trigger` | 仅启用状态 |
 | 编辑 | `jobs.definitions.update` | 仅启用状态 |
 | 禁用 | `jobs.definitions.disable` | 仅启用状态 |
+| 启用 | `jobs.definitions.enable` | 仅禁用状态 |
+
+重新启用不会修改计划的暂停状态和下次执行时间。Worker 按原有错过策略处理已到期的启用计划。
 
 ---
 
@@ -1004,7 +1007,7 @@ DeletedHostFileBlobCleanupRunner（后台 Worker）
 
 > 项目：[`src/Modules/Full.NET.Modules.Payments`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.Payments)
 > 稳定模块键：`Payments`
-> 公开契约：[`src/Modules/Full.NET.Modules.Payments.Contracts`](file:///G:/wwwroot/github_fork/Full.NET/src/Modules/Full.NET.Modules.Payments.Contracts)
+> 公开契约见 [Payments/Contracts](../src/Modules/Full.NET.Modules.Payments/Contracts/)。
 
 ### 23.1 职责
 

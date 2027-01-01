@@ -71,6 +71,9 @@ internal sealed partial class WorkflowSubprocessProcessor
         }
         var snapshot = context.Parent.StatusKey == "active" ? await outputs.ReadSnapshotAsync(context.Parent, context.Call.ParallelJoinId, context.Call.ParallelBranchKey, context.ParentSchema, token).ConfigureAwait(false) : null;
         if (context.Parent.StatusKey == "active" && snapshot is null) return await SuspendTimeoutAsync(context.Call, "workflow.subprocess.output_conflict", token).ConfigureAwait(false);
+        if (snapshot is not null && context.Policy.ResultCallback is { } target &&
+            !Same(context.Original, snapshot.Values, target.FieldKey))
+            return await SuspendTimeoutAsync(context.Call, "workflow.subprocess.output_conflict", token).ConfigureAwait(false);
         var result = await transaction.ExecuteResultAsync(async inner => {
             var state = await LockAsync(context.Call, inner).ConfigureAwait(false); if (state is null) return Invalid();
             var (root, call) = state.Value; var current = await ReadTimeoutAsync(call, inner).ConfigureAwait(false);
@@ -98,6 +101,16 @@ internal sealed partial class WorkflowSubprocessProcessor
             }
             var latest = await outputs.ReadSnapshotAsync(root, call.ParallelJoinId, call.ParallelBranchKey, context.ParentSchema, inner).ConfigureAwait(false);
             if (latest is null || snapshot is null || latest.Hash != snapshot.Hash || latest.FormRevision != snapshot.FormRevision) return Result<bool>.Success(false);
+            var continuationValues = latest.Values;
+            var continuationRevision = latest.FormRevision;
+            if (context.Policy.ResultCallback is { } callback)
+            {
+                var applied = await callbacks.ApplyPolicyAsync(root, call.Id, callback, latest.Values, false, null,
+                    call.ParallelJoinId, call.ParallelBranchKey, clock.UtcNow, inner).ConfigureAwait(false);
+                if (!applied.IsSuccess) return Invalid();
+                continuationValues = applied.Value!.Values;
+                continuationRevision = applied.Value.FormRevision ?? latest.FormRevision;
+            }
             var revision = await query.QuerySingleOrDefaultAsync<long?>(WorkflowSubprocessSql.ActiveStepRevision, P(call, ("Id", call.Id)), inner).ConfigureAwait(false);
             if (revision is null || await commands.ExecuteAsync(WorkflowSql.CompleteStepWithRevision, WorkflowSqlParameters.Create(("Id", call.Id),
                     ("InstanceId", root.Id), ("Revision", revision), ("StatusKey", "completed"), ("CompletedAtUtc", clock.UtcNow)), inner).ConfigureAwait(false) != 1) return Invalid();
@@ -106,7 +119,7 @@ internal sealed partial class WorkflowSubprocessProcessor
             if (!await WorkflowSubprocessTimeoutLifecycle.UpdateAsync(row with { StatusKey = "applied" }, commands, inner).ConfigureAwait(false) ||
                 !await SetStatusAsync(call, "applied", false, null, inner).ConfigureAwait(false)) return Invalid();
             var sequence = await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence, WorkflowSqlParameters.Create(("InstanceId", root.Id)), inner).ConfigureAwait(false);
-            await scheduler.EnqueueAsync(root, await WorkflowExecutionEpochScope.ReadForStepAsync(query, root.Id, root.TenantScopeKey, call.Id, inner).ConfigureAwait(false) ?? Guid.Empty, context.Policy.Timeout!.NextNodeKey ?? call.ContinuationNodeKey, latest.Values, latest.FormRevision,
+            await scheduler.EnqueueAsync(root, await WorkflowExecutionEpochScope.ReadForStepAsync(query, root.Id, root.TenantScopeKey, call.Id, inner).ConfigureAwait(false) ?? Guid.Empty, context.Policy.Timeout!.NextNodeKey ?? call.ContinuationNodeKey, continuationValues, continuationRevision,
                 sequence, call.ParallelJoinId, call.ParallelBranchKey, clock.UtcNow, inner, sourceStepId: call.Id).ConfigureAwait(false);
             if (await commands.ExecuteAsync(WorkflowSql.AdvanceInstanceWithRevision, WorkflowSqlParameters.Create(("Id", root.Id), ("TenantScopeKey", root.TenantScopeKey), ("Revision", root.Revision)), inner).ConfigureAwait(false) != 1) return Invalid();
             await commands.ExecuteAsync(WorkflowSql.InsertDomainAudit, WorkflowSqlParameters.Create(("Id", ids.NewId()), ("TenantId", root.TenantId), ("ScopeKey", root.ScopeKey),
@@ -129,7 +142,8 @@ internal sealed partial class WorkflowSubprocessProcessor
                 !await SuspendAsync(root, inner).ConfigureAwait(false)) return Invalid();
             if (root.StatusKey == "active")
             {
-                await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowDelaySql.PauseRelativeSqlServer : WorkflowDelaySql.PauseRelativeMySql,
+                await commands.ExecuteAsync(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowDelaySql.PauseRelativeSqlServer,
+                    WorkflowDelaySql.PauseRelativeMySql, distributedReference: WorkflowDelaySql.PauseRelativeMySql),
                     WorkflowSqlParameters.Create(("InstanceId", root.Id), ("TenantScopeKey", root.TenantScopeKey), ("Now", clock.UtcNow)), inner).ConfigureAwait(false);
                 if (!await WorkflowWorkingDelayLifecycle.ApplyAsync(root.Id, root.TenantScopeKey, "pause", clock.UtcNow, database.Value.Provider, query, commands, inner).ConfigureAwait(false) ||
                     !await WorkflowSlaLifecycle.ApplyAsync(root.Id, root.TenantScopeKey, "pause", clock.UtcNow, database.Value.Provider, query, commands, inner).ConfigureAwait(false) ||

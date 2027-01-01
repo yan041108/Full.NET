@@ -1,6 +1,8 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.Metrics;
+using Full.NET.Abstractions.Results;
+using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 using Full.NET.Data.Dapper;
 using Microsoft.Extensions.Options;
@@ -12,6 +14,36 @@ namespace Full.NET.UnitTests.Data;
 [TestClass]
 public sealed class DbSessionCapacityTests
 {
+    [TestMethod]
+    public async Task Tenant_and_bulk_limits_follow_the_captured_lease_after_scope_changes()
+    {
+        using var telemetry = CreateTelemetry();
+        using var gate = new DatabaseAdmissionGate(Options.Create(new DatabaseCapacityOptions
+        {
+            Enabled = true, HostRole = DatabaseHostRole.Api, PermitLimit = 3, TenantPermitLimit = 1, BulkPermitLimit = 1,
+        }), telemetry);
+        var tenant = new CurrentTenantAccessor();
+        tenant.SetTenant(new TenantContext(Guid.CreateVersion7(), "first", "首个租户"));
+        var priority = new DatabaseAdmissionPriorityScope();
+        var factory = Substitute.For<IDbConnectionFactory>();
+        factory.Create().Returns(_ => CreateOpenableConnection());
+        await using var session = new DbSession(factory, gate, telemetry, priority, currentTenant: tenant);
+        using var scope = priority.EnterBulk();
+        var first = await session.AcquireConnectionAsync(default);
+        tenant.Clear();
+        tenant.SetTenant(new TenantContext(Guid.CreateVersion7(), "second", "第二租户"));
+        await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(() => session.AcquireConnectionAsync(default));
+        scope.Dispose();
+        var second = await session.AcquireConnectionAsync(default);
+        Assert.AreEqual(2, gate.ActiveTenantCount);
+        await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(() => session.AcquireConnectionAsync(default));
+        await first.DisposeAsync();
+        Assert.AreEqual(1, gate.ActiveTenantCount);
+        await second.DisposeAsync();
+        Assert.AreEqual(0, gate.ActiveTenantCount);
+        Assert.AreEqual(0, gate.InUseCount);
+    }
+
     [TestMethod]
     public async Task Failed_open_releases_admission_even_when_connection_disposal_also_fails()
     {
@@ -71,6 +103,64 @@ public sealed class DbSessionCapacityTests
         Assert.AreEqual(0, gate.InUseCount);
         await secondConnection.Received(1).DisposeAsync();
         factory.Received(2).Create();
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow("commit")]
+    [DataRow("rollback")]
+    [DataRow("dispose")]
+    [DataRow("dispose-failure")]
+    public async Task Transaction_hold_is_measured_once_per_real_transaction(string finish)
+    {
+        using var telemetry = CreateTelemetry();
+        using var gate = CreateGate(telemetry);
+        var measurements = new List<double>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, observer) =>
+            {
+                if (instrument.Meter.Name == DatabaseConnectionTelemetry.MeterName &&
+                    instrument.Name == "fullnet.db.transaction.hold")
+                    observer.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+        {
+            Assert.AreEqual("s", instrument.Unit);
+            Assert.AreEqual(0, gate.InUseCount);
+            CollectionAssert.AreEquivalent(new[] { "provider", "host_role" }, tags.ToArray().Select(x => x.Key).ToArray());
+            measurements.Add(value);
+        });
+        listener.Start();
+
+        var transaction = Substitute.For<DbTransaction>();
+        if (finish == "dispose-failure")
+            transaction.DisposeAsync().Returns(ValueTask.FromException(new InvalidOperationException("test")));
+        var connection = CreateOpenableConnection();
+        connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<DbTransaction>(transaction));
+        var factory = Substitute.For<IDbConnectionFactory>();
+        factory.Create().Returns(connection);
+        await using var session = new DbSession(factory, gate, telemetry, new DatabaseAdmissionPriorityScope());
+        await session.RollbackAsync(default);
+        await session.BeginAsync(default);
+        await using (var lease = await session.AcquireConnectionAsync(default))
+            Assert.AreSame(transaction, lease.Transaction);
+        Assert.IsEmpty(measurements);
+        switch (finish)
+        {
+            case "commit": await session.CommitAsync(default); break;
+            case "rollback": await session.RollbackAsync(default); break;
+            case "dispose": await session.DisposeAsync(); break;
+            case "dispose-failure":
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await session.DisposeAsync());
+                break;
+        }
+        await session.DisposeAsync();
+        Assert.HasCount(1, measurements);
+        Assert.IsTrue(measurements.Single() > 0);
+        Assert.AreEqual(0, gate.InUseCount);
     }
 
     [TestMethod]

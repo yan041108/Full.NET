@@ -15,6 +15,7 @@
   <data name="tenancy.tenant_package.not_found" xml:space="preserve"><value>The tenant package was not found.</value></data>
   <data name="tenancy.tenant_package.code_exists" xml:space="preserve"><value>A tenant package with this code already exists.</value></data>
   <data name="tenancy.tenant_package.version_conflict" xml:space="preserve"><value>The tenant package record was updated concurrently.</value></data>
+  <data name="tenancy.tenant_package.request_conflict" xml:space="preserve"><value>This request ID has already been used for another tenant package operation.</value></data>
   <data name="tenancy.tenant_package.inactive" xml:space="preserve"><value>An inactive tenant package cannot be assigned.</value></data>
   <data name="tenancy.tenant_package.in_use" xml:space="preserve"><value>The tenant package is still assigned to one or more tenants.</value></data>
   <data name="tenancy.tenant_branding.invalid" xml:space="preserve"><value>The tenant branding fields are invalid.</value></data>

@@ -78,10 +78,12 @@ internal static class OpenApiClientSnapshotContractAssertions
                 .ReplaceLineEndings("\n");
             var actual = (await File.ReadAllTextAsync(normalizedPath, cancellationToken))
                 .ReplaceLineEndings("\n");
-            Assert.AreEqual(
-                expected,
-                actual,
-                $"{provider} 客户端 OpenAPI 快照漂移：{FindFirstDifference(expected, actual)}");
+            // 整份快照按序精确比较，差异仅报告位置和长度，避免测试框架把数兆字节的文档重复写入日志。
+            if (!string.Equals(expected, actual, StringComparison.Ordinal))
+            {
+                Assert.Fail($"{provider} 客户端 OpenAPI 快照漂移：{FindFirstDifference(expected, actual)}"
+                    + $"期望长度 {expected.Length}，实际长度 {actual.Length}。");
+            }
         }
         finally
         {

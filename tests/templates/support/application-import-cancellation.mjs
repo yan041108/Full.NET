@@ -28,10 +28,12 @@ export async function verifyApplicationImportCancellation(baseUrl,{hostAccessTok
   };
   const queue=async current=>send('queue','/api/v1/import-export/tasks/'+current.id+'/execute','POST');
   const cancel=async(current,next)=>{
-   const before=await task(current.id),result=await send('cancel','/api/v1/import-export/tasks/'+current.id+'/cancel','POST');
-   assertImportProgress(result,{status:'cancelled',next,succeeded:next,failed:0,receipt:false});
+   const before=await task(current.id);
+   const request={version:before.version};
+   const result=await send('cancel','/api/v1/import-export/tasks/'+current.id+'/cancel','POST',request);
+   assertImportProgress(result,{status:'canceled',next,succeeded:next,failed:0,receipt:false});
    assert.equal(result.version,before.version+1);assert(result.executionCompletedAtUtc);
-   const repeated=await send('cancel-repeated','/api/v1/import-export/tasks/'+current.id+'/cancel','POST');assert.deepEqual(repeated,result);
+   const repeated=await send('cancel-repeated','/api/v1/import-export/tasks/'+current.id+'/cancel','POST',request);assert.deepEqual(repeated,result);
    for(const action of ['execute','resume','retry']){
     const error=await send('cancelled-'+action,'/api/v1/import-export/tasks/'+current.id+'/'+action,'POST',undefined,422);assert.equal(error.code,'import_export.task.status_invalid');
    }
@@ -48,13 +50,15 @@ export async function verifyApplicationImportCancellation(baseUrl,{hostAccessTok
   const probe=await waitProbe('checkpoint',held.pid,checkpoint.id);assert.equal(probe.next,1);const firstId=await assertRows(checkpoint,1);
   await cancel(checkpoint,1);await stopWorker(held);evidence.scenarios.push('checkpoint-cancellation-preserves-committed-row');
   const control=await create('control');await queue(control);const running=await worker('observe',control.id);
-  assertImportProgress(await poll(control.id),{status:'execution_succeeded',next:3,succeeded:3,failed:0,receipt:false});await waitProbe('observe',running.pid,control.id);
-  for(const[current,count]of [[preview,0],[queued,0],[checkpoint,1]]){assert.equal((await task(current.id)).statusKey,'cancelled');await assertRows(current,count,current===checkpoint?firstId:undefined);}
-  const conflict=await send('completed-cancel-conflict','/api/v1/import-export/tasks/'+control.id+'/cancel','POST',undefined,409);assert.equal(conflict.code,'import_export.task.status_invalid');await stopWorker(running);
+  const completed=await poll(control.id);
+  assertImportProgress(completed,{status:'execution_succeeded',next:3,succeeded:3,failed:0,receipt:false});await waitProbe('observe',running.pid,control.id);
+  for(const[current,count]of [[preview,0],[queued,0],[checkpoint,1]]){assert.equal((await task(current.id)).statusKey,'canceled');await assertRows(current,count,current===checkpoint?firstId:undefined);}
+  const conflict=await send('completed-cancel-conflict','/api/v1/import-export/tasks/'+control.id+'/cancel','POST',{version:completed.version},409);assert.equal(conflict.code,'import_export.task.cancel_conflict');await stopWorker(running);
   evidence.scenarios.push('new-worker-excludes-cancelled-and-continues-control');
-  await send('anonymous-cancel-rejected','/api/v1/import-export/tasks/'+checkpoint.id+'/cancel','POST',undefined,401,{anonymous:true});
+  const checkpointVersion={version:(await task(checkpoint.id)).version};
+  await send('anonymous-cancel-rejected','/api/v1/import-export/tasks/'+checkpoint.id+'/cancel','POST',checkpointVersion,401,{anonymous:true});
   const host=await send('host-login','/api/v1/auth/login','POST',{username:'admin',password:'FullNet!2026Secure'},200,{anonymous:true});token=host.accessToken;secrets.push(token);
-  await send('host-cancel-isolation','/api/v1/import-export/tasks/'+checkpoint.id+'/cancel','POST',undefined,403);evidence.scenarios.push('host-and-anonymous-cancellation-isolation');
+  await send('host-cancel-isolation','/api/v1/import-export/tasks/'+checkpoint.id+'/cancel','POST',checkpointVersion,403);evidence.scenarios.push('host-and-anonymous-cancellation-isolation');
   evidence.tasks=[{id:preview.id,codes:preview.codes},{id:queued.id,codes:queued.codes},{id:checkpoint.id,codes:checkpoint.codes,firstId},{id:control.id,codes:control.codes}];evidence.tenantId=tenant.id;evidence.completed=true;return evidence;
  }catch(error){evidence.error=secrets.reduce((text,key)=>text.replaceAll(key,'[REDACTED]'),String(error.message??error));throw new Error(evidence.error);}
  finally{writeFileSync(logPath,secrets.reduce((text,key)=>text.replaceAll(key,'[REDACTED]'),JSON.stringify(evidence,null,2)));}

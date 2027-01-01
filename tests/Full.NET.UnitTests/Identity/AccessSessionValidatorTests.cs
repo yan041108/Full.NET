@@ -119,9 +119,8 @@ public sealed class AccessSessionValidatorTests
             .Returns<AccessSessionValidationRecord?>(_ =>
                 throw new InvalidOperationException("Simulated session state outage."));
 
-        var accepted = await fixture.Validator.IsValidAsync(CreatePrincipal());
-
-        Assert.IsFalse(accepted);
+        await Assert.ThrowsExactlyAsync<ServiceDependencyUnavailableException>(
+            () => fixture.Validator.IsValidAsync(CreatePrincipal()));
     }
 
     [TestMethod]
@@ -166,9 +165,8 @@ public sealed class AccessSessionValidatorTests
         ],
         "unit-test"));
 
-        var accepted = await validator.IsValidAsync(principal);
-
-        Assert.IsFalse(accepted);
+        await Assert.ThrowsExactlyAsync<ServiceDependencyUnavailableException>(
+            () => validator.IsValidAsync(principal));
     }
 
     [TestMethod]
@@ -199,6 +197,51 @@ public sealed class AccessSessionValidatorTests
 
         await fixture.QueryExecutor.Received(1).QuerySingleOrDefaultAsync<AccessSessionValidationRecord>(
             IdentitySql.FindAccessSessionValidationById,
+            Arg.Any<object?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Current_user_profile_is_bound_to_the_validated_identity_and_request()
+    {
+        var fixture = new Fixture(CreateRecord(), withRequestMemo: true);
+        var record = new CurrentUserAccessSessionRecord
+        {
+            UserId = UserId,
+            ExpiresAtUtc = Now.AddHours(1),
+            ScopeKey = "host",
+            IsActive = true,
+            SecurityStamp = "stamp",
+            Username = "profile-user",
+            DisplayName = "Profile User",
+            PreferredLocale = "zh-CN",
+            ProfileVersion = 3,
+            MustChangePassword = true,
+            PasswordChangedAtUtc = Now,
+        };
+        fixture.QueryExecutor.QuerySingleOrDefaultAsync<CurrentUserAccessSessionRecord>(
+                IdentitySql.FindCurrentUserAccessSessionById,
+                Arg.Any<object?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(record);
+
+        Assert.IsTrue(await fixture.Validator.IsValidAsync(CreatePrincipal(), includeProfile: true));
+        var profile = fixture.Validator.GetValidatedProfile(UserId, SessionId, "host");
+        Assert.IsNotNull(profile);
+        Assert.AreEqual("profile-user", profile.Username);
+        Assert.AreEqual("zh-CN", profile.PreferredLocale);
+        Assert.AreEqual(3, profile.ProfileVersion);
+        Assert.IsTrue(profile.MustChangePassword);
+        Assert.IsNull(fixture.Validator.GetValidatedProfile(Guid.Empty, SessionId, "host"));
+        Assert.IsNull(fixture.Validator.GetValidatedProfile(UserId, Guid.Empty, "host"));
+        Assert.IsNull(fixture.Validator.GetValidatedProfile(UserId, SessionId, "other"));
+
+        fixture.StartNewRequest();
+        record.RevokedAtUtc = Now;
+        Assert.IsFalse(await fixture.Validator.IsValidAsync(CreatePrincipal(), includeProfile: true));
+        Assert.IsNull(fixture.Validator.GetValidatedProfile(UserId, SessionId, "host"));
+        await fixture.QueryExecutor.Received(2).QuerySingleOrDefaultAsync<CurrentUserAccessSessionRecord>(
+            IdentitySql.FindCurrentUserAccessSessionById,
             Arg.Any<object?>(),
             Arg.Any<CancellationToken>());
     }
@@ -285,6 +328,8 @@ public sealed class AccessSessionValidatorTests
 
     private sealed class Fixture
     {
+        private readonly HttpContextAccessor _httpContextAccessor = new();
+
         public Fixture(
             AccessSessionValidationRecord record,
             bool withRequestMemo = false,
@@ -299,11 +344,8 @@ public sealed class AccessSessionValidatorTests
             HttpRequestAuthorityMemo? memo = null;
             if (withRequestMemo)
             {
-                var accessor = new HttpContextAccessor
-                {
-                    HttpContext = attachHttpContext ? new DefaultHttpContext() : null,
-                };
-                memo = new HttpRequestAuthorityMemo(accessor);
+                _httpContextAccessor.HttpContext = attachHttpContext ? new DefaultHttpContext() : null;
+                memo = new HttpRequestAuthorityMemo(_httpContextAccessor);
             }
 
             var oidcValidator = new IdentityOidcAccessSessionValidator(
@@ -324,6 +366,8 @@ public sealed class AccessSessionValidatorTests
         public IQueryExecutor QueryExecutor { get; }
 
         public AccessSessionValidator Validator { get; }
+
+        public void StartNewRequest() => _httpContextAccessor.HttpContext = new DefaultHttpContext();
     }
 
     private sealed class FixedClock : IClock

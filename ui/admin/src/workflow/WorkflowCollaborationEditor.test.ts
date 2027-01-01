@@ -43,6 +43,71 @@ describe('公开协作授权配置', () => {
     mocks.get.mockResolvedValue(value); const wrapper = create(); await lookup(wrapper);
     expect(wrapper.get('[data-testid="workflow-collaboration-save"]').attributes('disabled')).toBeDefined(); expect(wrapper.emitted('save')).toBeUndefined(); expect(mocks.warning).toHaveBeenCalledOnce();
   });
+  it('按接受的方向展示目标版本、字段映射与活动上限，不展示目标成员名单', async () => {
+    const value = grant();
+    value.acceptance!.inputFields = { title: 'request' };
+    value.acceptance!.maximumActivities = 32;
+    mocks.get.mockResolvedValue(value);
+    const wrapper = create();
+    await lookup(wrapper);
+    const preview = wrapper.get('dl');
+    expect(preview.text()).toContain(form);
+    expect(preview.text()).not.toContain(id);
+    expect(preview.text()).not.toContain(hash);
+    expect(preview.get('[data-testid="workflow-collaboration-maximum"]').text()).toBe('32');
+    expect(preview.get('[data-testid="workflow-collaboration-inputFields"]').text()).toBe('title → request');
+    expect(preview.get('[data-testid="workflow-collaboration-outputFields"]').text()).toBe('title → answer');
+    await wrapper.setProps({ canRead: false });
+    expect(wrapper.find('dl').exists()).toBe(false);
+    expect(wrapper.get('input').element.value).toBe('');
+  });
+  it('授权未接受返回字段时明确显示空映射', async () => {
+    const value = grant();
+    value.acceptance!.outputFields = {};
+    mocks.get.mockResolvedValue(value);
+    const wrapper = create();
+    await lookup(wrapper);
+    expect(wrapper.get('[data-testid="workflow-collaboration-outputFields"]').text()).toBe('无字段映射');
+  });
+  it('打开保存过的节点时核对原政策，允许显式更换其他授权', async () => {
+    const wrapper = create({ modelValue: { collaborationPolicy: { schemaVersion: 1, grantId, grantRevision: 2, policyHash: 'b'.repeat(64) } } });
+    expect(wrapper.get('input').element.value).toBe(grantId);
+    await lookup(wrapper);
+    expect(wrapper.find('dl').exists()).toBe(false);
+    expect(mocks.warning).toHaveBeenCalledOnce();
+    const replacement = '44444444-4444-4444-8444-444444444444';
+    mocks.get.mockResolvedValue({ ...grant(), id: replacement });
+    await wrapper.get('input').setValue(replacement);
+    await wrapper.get('[data-testid="workflow-collaboration-load"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="workflow-collaboration-save"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ collaborationPolicy: { grantId: replacement, policyHash: hash } });
+  });
+  it('复核时政策摘要变化不能静默写入节点', async () => {
+    const wrapper = create();
+    await lookup(wrapper);
+    mocks.get.mockResolvedValue({ ...grant(), policyHash: 'b'.repeat(64) });
+    await wrapper.get('[data-testid="workflow-collaboration-save"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.emitted('save')).toBeUndefined();
+    expect(wrapper.find('dl').exists()).toBe(false);
+    expect(mocks.warning).toHaveBeenCalledOnce();
+  });
+  it('长有效期授权在抽屉打开期间到期，清除预览并禁用保存', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const duration = 2_147_483_647 + 5000;
+      mocks.get.mockResolvedValue({ ...grant(), expiresAtUtc: new Date(Date.now() + duration).toISOString() });
+      const wrapper = create();
+      await lookup(wrapper);
+      await vi.advanceTimersByTimeAsync(duration - 1);
+      expect(wrapper.find('dl').exists()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(wrapper.find('dl').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="workflow-collaboration-save"]').attributes('disabled')).toBeDefined();
+    } finally { vi.useRealTimers(); }
+  });
   it('保存前撤权不复用旧抽屉许可', async () => {
     const wrapper = create(); await lookup(wrapper); mocks.get.mockResolvedValue({ ...grant(), statusKey: 'revoked', revision: 3 });
     await wrapper.get('[data-testid="workflow-collaboration-save"]').trigger('click'); await flushPromises(); expect(wrapper.emitted('save')).toBeUndefined(); expect(wrapper.find('dl').exists()).toBe(false);

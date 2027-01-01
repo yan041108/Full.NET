@@ -247,7 +247,7 @@ internal static class OpenApiRegionsAdministrativeRegionsContractAssertions
     private static async Task<JsonDocument> LoadContractDocumentAsync(
         CancellationToken cancellationToken)
     {
-        var repositoryRoot = FindRepositoryRoot();
+        var repositoryRoot = FullNetApiFactory.FindRepositoryRoot();
         var contractPath = Path.Combine(
             repositoryRoot,
             "contracts",
@@ -255,21 +255,5 @@ internal static class OpenApiRegionsAdministrativeRegionsContractAssertions
             "regions-administrative-regions-v1.json");
         await using var stream = File.OpenRead(contractPath);
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Full.NET.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
     }
 }

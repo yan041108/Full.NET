@@ -14,14 +14,24 @@ internal sealed class OrganizationUserUnitChangedIntegrationEventHandler(
     public string EventType => IdentityOrganizationUserUnitEventTypes.Changed;
     public int SchemaVersion => 1;
     public IntegrationEventIdempotencyStrategy IdempotencyStrategy => IntegrationEventIdempotencyStrategy.NaturallyIdempotent;
-    public async Task HandleAsync(ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+    public Task HandleAsync(ReadOnlyMemory<byte> payload, CancellationToken cancellationToken) =>
+        throw new InvalidDataException("identity.organization_user_unit_projection.context_required");
+
+    public async Task HandleAsync(IntegrationEventContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var value = serializer.Deserialize<IdentityOrganizationUserUnitChangedIntegrationEvent>(payload);
-        await commands.ExecuteAsync(options.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? MySql : SqlServer,
+        // 调度器用信封恢复租户作用域，载荷只能更新同一租户的投影。
+        if (value is null || value.TenantId == Guid.Empty || context.TenantId != value.TenantId)
+            throw new InvalidDataException("identity.organization_user_unit_projection.invalid_tenant");
+
+        var statement = SqlStatementSelector.SelectReference(options.Value.Provider, SqlServer, MySql, distributedReference: MySql);
+        await commands.ExecuteAsync(statement,
             IdentitySqlParameters.Create(("TenantId", value.TenantId), ("AssignmentId", value.AssignmentId),
                 ("UserId", value.UserId), ("UnitId", value.UnitId), ("IsActive", value.IsActive),
                 ("SourceVersion", value.Version), ("SourceUpdatedAtUtc", value.ChangedAtUtc)), cancellationToken).ConfigureAwait(false);
     }
+
     internal static readonly SqlStatement SqlServer = new("identity.organization_user_unit_projection.apply.sql_server", """
         MERGE fn_identity_organization_user_unit_projection WITH (HOLDLOCK) AS target
         USING (SELECT @TenantId AS TenantId, @AssignmentId AS AssignmentId) AS source

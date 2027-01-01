@@ -9,7 +9,7 @@ namespace Full.NET.Modules.Workflow.Execution.Connectors;
 /// <summary>部署侧固定版本，定义只持有键和摘要；凭据引用从不包含凭据原文。</summary>
 internal sealed record WorkflowHttpConnectorRegistration(string ConnectorKey, int Version, Uri Target,
     IReadOnlySet<string> AllowedScopes, WorkflowFormSchema RequestSchema, WorkflowFormSchema ResponseSchema,
-    bool SupportsIdempotency, int TimeoutSeconds, int MaximumAttempts, string? BearerSecretReference);
+    bool SupportsIdempotency, int TimeoutSeconds, int MaximumAttempts, string? BearerSecretReference, bool AllowNewBindings = true);
 
 /// <summary>发布和执行必须命中同一目录版本及配置摘要，不能静默改用最新端点或跨租户凭据。</summary>
 internal sealed class WorkflowConnectorCatalog
@@ -33,10 +33,11 @@ internal sealed class WorkflowConnectorCatalog
             if (!int.TryParse(section["Version"], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version) ||
                 !Uri.TryCreate(section["Target"], UriKind.Absolute, out var target) || section["Key"] is not { } key ||
                 !int.TryParse(section["TimeoutSeconds"] ?? "30", out var timeout) || !int.TryParse(section["MaximumAttempts"] ?? "3", out var attempts) ||
+                !bool.TryParse(section["AllowNewBindings"] ?? "true", out var allowNewBindings) ||
                 !bool.TryParse(section["SupportsIdempotency"] ?? "false", out var idempotent)) throw new InvalidOperationException("Workflow connector configuration is invalid.");
             var request = ReadSchema(section["RequestSchemaJson"]); var response = ReadSchema(section["ResponseSchemaJson"]);
             var scopes = section.GetSection("AllowedScopes").GetChildren().Select(item => item.Value ?? string.Empty).ToHashSet(StringComparer.Ordinal);
-            registrations.Add(new(key, version, target, scopes, request, response, idempotent, timeout, attempts, section["BearerSecretReference"]));
+            registrations.Add(new(key, version, target, scopes, request, response, idempotent, timeout, attempts, section["BearerSecretReference"], allowNewBindings));
         }
         return new(registrations);
     }
@@ -46,14 +47,20 @@ internal sealed class WorkflowConnectorCatalog
     {
         bound = null;
         // 原图校验仍由编译器给出原错误；绑定器不能提前解引用非法草稿或扩大图预算。
-        if (draft.Nodes is null || draft.Nodes.Count > WorkflowDefinitionCompiler.MaximumNodes || draft.Nodes.Any(node => node is null) ||
-            !draft.Nodes.Any(node => node.NodeTypeKey is "integration.trigger" or "integration.async_trigger")) { bound = draft; return true; }
+        if (draft.Nodes is null || draft.Nodes.Count > WorkflowDefinitionCompiler.MaximumNodes || draft.Nodes.Any(node => node is null))
+        { bound = draft; return true; }
+        if (!WorkflowFieldDefaults.TryApply(draft, schema, out draft) ||
+            !WorkflowSynchronousListeners.TryExpand(draft, schema, scope, this, out var expanded)) return false;
+        draft = expanded;
+        if (!draft.Nodes.Any(node => node.NodeTypeKey is "integration.trigger" or "integration.async_trigger")) { bound = draft; return true; }
         if (!WorkflowFormCompiler.Compile(schema).IsSuccess) return false;
         var nodes = new List<WorkflowNodeDraft>(draft.Nodes.Count);
         foreach (var node in draft.Nodes)
         {
             if (node.NodeTypeKey is not ("integration.trigger" or "integration.async_trigger")) { nodes.Add(node); continue; }
             if (!WorkflowConnectorPolicy.TryRead(node.Config, schema, out var policy) || !CanBind(scope, policy!, out var connector)) return false;
+            // 停止新发布不会改变执行摘要，已发布版本仍按原目标、契约和权限完成。
+            if (!connector!.Definition.AllowNewBindings) return false;
             var config = WorkflowJsonCanonicalizer.Compile(writer =>
             {
                 writer.WriteStartObject(); writer.WriteString("boundConnectorHash", connector!.ContentHash);
@@ -93,7 +100,13 @@ internal sealed class WorkflowConnectorCatalog
         var fields = policy.Schema.Sections.SelectMany(section => section.Fields).ToDictionary(field => field.FieldKey, StringComparer.Ordinal);
         var request = connector.Definition.RequestSchema.Sections.SelectMany(section => section.Fields).ToDictionary(field => field.FieldKey, StringComparer.Ordinal);
         var response = connector.Definition.ResponseSchema.Sections.SelectMany(section => section.Fields).ToDictionary(field => field.FieldKey, StringComparer.Ordinal);
-        return request.Values.Where(field => field.Required).All(field => policy.InputFields.ContainsKey(field.FieldKey)) &&
+        if (policy.TimeoutSeconds > connector.Definition.TimeoutSeconds ||
+            policy.CodePath is { } code && (!response.TryGetValue(code, out var codeField) || codeField.FieldTypeKey != "integer")) return false;
+        return request.Values.Where(field => field.Required).All(field =>
+                policy.InputFields.ContainsKey(field.FieldKey) || policy.InputConstants.ContainsKey(field.FieldKey)) &&
+            policy.InputConstants.All(pair => request.TryGetValue(pair.Key, out var parameter) &&
+                WorkflowFormValueValidator.IsFieldValueValid(parameter, pair.Value) &&
+                (!WorkflowConnectorParameters.IsHeader(pair.Key) || WorkflowConnectorParameters.ValidHeaderValue(pair.Value))) &&
             policy.InputFields.All(pair => request.TryGetValue(pair.Key, out var target) && fields.TryGetValue(pair.Value, out var source) && target.FieldTypeKey == source.FieldTypeKey) &&
             policy.OutputFields.All(pair => response.TryGetValue(pair.Value, out var source) && fields.TryGetValue(pair.Key, out var target) && target.FieldTypeKey == source.FieldTypeKey);
     }
@@ -110,9 +123,19 @@ internal sealed class WorkflowConnectorCatalog
             throw new InvalidOperationException("Workflow connector registration is invalid.");
         var frozen = value with { AllowedScopes = value.AllowedScopes.ToFrozenSet(StringComparer.Ordinal),
             RequestSchema = FreezeSchema(value.RequestSchema), ResponseSchema = FreezeSchema(value.ResponseSchema) };
+        var headers = frozen.RequestSchema.Sections.SelectMany(section => section.Fields)
+            .Where(field => WorkflowConnectorParameters.IsHeader(field.FieldKey)).ToArray();
+        var paths = frozen.ResponseSchema.Sections.SelectMany(section => section.Fields).Select(field => field.FieldKey).ToArray();
+        if (headers.Length > 16 || headers.Any(field => field.FieldTypeKey != "text" || !WorkflowConnectorParameters.ValidHeader(field.FieldKey)) ||
+            headers.Select(field => field.FieldKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != headers.Length ||
+            paths.Any(path => !WorkflowConnectorParameters.ValidPath(path) ||
+                paths.Any(other => other.StartsWith(path + ".", StringComparison.Ordinal))))
+            throw new InvalidOperationException("Workflow connector parameter mapping is invalid.");
         var canonical = WorkflowJsonCanonicalizer.Compile(writer =>
         {
             writer.WriteStartObject(); writer.WriteString("key", frozen.ConnectorKey); writer.WriteNumber("version", frozen.Version);
+            // 路径与头部改变报文含义，不能沿用按普通顶层字段绑定的摘要。
+            if (headers.Length > 0 || paths.Any(path => path.Contains('.'))) writer.WriteNumber("parameterMappingVersion", 2);
             writer.WriteString("target", frozen.Target.AbsoluteUri); writer.WriteBoolean("idempotent", frozen.SupportsIdempotency);
             writer.WriteNumber("timeout", frozen.TimeoutSeconds); writer.WriteNumber("attempts", frozen.MaximumAttempts);
             writer.WriteString("secretReference", frozen.BearerSecretReference); writer.WritePropertyName("scopes"); writer.WriteStartArray();

@@ -15,6 +15,7 @@ internal static class Endpoint
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/workflow/cc/mine", async (
+            int? page, Guid? instanceId,
             WorkflowCcManagementService service,
             IApiResultMapper mapper,
             HttpContext context,
@@ -26,7 +27,7 @@ internal static class Endpoint
             }
 
             return mapper.Map(
-                await service.ListMineAsync(actorUserId, token).ConfigureAwait(false),
+                await service.ListMineAsync(actorUserId, token, page ?? 1, instanceId).ConfigureAwait(false),
                 context);
         })
         .WithName("workflowListMyCc")
@@ -34,6 +35,21 @@ internal static class Endpoint
         .Produces<IReadOnlyList<WorkflowCcResponse>>()
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
+        .RequireAuthorization(FullNetPermissionPolicies.For(WorkflowPermissions.CcRead));
+
+        endpoints.MapGet("/api/v1/workflow/cc/{ccId:guid}", async (
+            Guid ccId, WorkflowCcManagementService service, IApiResultMapper mapper, HttpContext context, CancellationToken token) =>
+        {
+            if (!TryGetActor(context, out var actorUserId)) return Results.Unauthorized();
+            context.Response.Headers.CacheControl = "no-store";
+            return mapper.Map(await service.GetMineAsync(ccId, actorUserId, token).ConfigureAwait(false), context);
+        })
+        .WithName("workflowGetMyCcDetail")
+        .WithTags("WorkflowCc")
+        .Produces<WorkflowCcDetailResponse>()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
         .RequireAuthorization(FullNetPermissionPolicies.For(WorkflowPermissions.CcRead));
 
         endpoints.MapPost("/api/v1/workflow/cc/{ccId:guid}/read", async (

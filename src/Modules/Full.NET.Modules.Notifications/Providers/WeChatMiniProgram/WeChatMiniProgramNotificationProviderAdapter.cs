@@ -97,7 +97,8 @@ internal sealed partial class WeChatMiniProgramNotificationProviderAdapter(
                 WeChatMiniProgramTransportFailureKind.RateLimited => NotificationDeliveryRetry.RateLimited,
                 _ => NotificationDeliveryRetry.Permanent,
             };
-            return Failed(category);
+            return new NotificationProviderResult(false, category, null, null,
+                SubscriptionRejected: exception.FailureKind == WeChatMiniProgramTransportFailureKind.SubscriptionRejected);
         }
     }
 

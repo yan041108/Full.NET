@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Tenancy.Features.ManageHostTenants;
 
 /// <summary>
-/// Host 侧租户只读查询服务。提供分页列表与单条详情，支持 SQL Server/MySQL 两种分页方言。
+/// Host 侧租户只读查询服务，提供分页列表与单条详情。
 /// 列表查询不走解析缓存，每次直接查最新持久化，确保管理端禁用/改名后 UI 立即可见。
 /// </summary>
 internal sealed class HostTenantQueryService(
@@ -37,13 +37,9 @@ internal sealed class HostTenantQueryService(
                 TenantSql.CountHostTenantsFiltered,
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantSql.ListHostTenantsSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantSql.ListHostTenantsMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantSql.ListHostTenantsSqlServerFiltered, TenantSql.ListHostTenantsMySqlFiltered,
+            distributedReference: TenantSql.ListHostTenantsMySqlFiltered);
         var rows = await queryExecutor.QueryAsync<HostTenantRecord>(
                 statement,
                 parameters,

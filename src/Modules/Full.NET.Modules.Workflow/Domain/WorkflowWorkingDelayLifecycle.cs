@@ -12,7 +12,8 @@ internal static class WorkflowWorkingDelayLifecycle
         IQueryExecutor query,ICommandExecutor commands,CancellationToken token)
     {
         if(action is not ("pause" or "resume"))return false;
-        var sql=provider==DatabaseProvider.SqlServer?WorkflowWorkingDelaySql.ListSqlServer:WorkflowWorkingDelaySql.ListMySql;
+        var sql=SqlStatementSelector.SelectReference(provider, WorkflowWorkingDelaySql.ListSqlServer,
+            WorkflowWorkingDelaySql.ListMySql, distributedReference: WorkflowWorkingDelaySql.ListMySql);
         var rows=await query.QueryAsync<WorkflowWorkingDelayRecord>(sql,Parameters(("InstanceId",instanceId),("TenantScopeKey",tenantScopeKey),("Take",129)),token).ConfigureAwait(false);
         if(rows.Count>128)return false;
         foreach(var row in rows)

@@ -21,6 +21,32 @@ namespace Full.NET.UnitTests.Jobs;
 public sealed class JobExecutionRunnerTests
 {
     [TestMethod]
+    public async Task ProcessPendingAsync_StartsLeaseAfterClaimLock()
+    {
+        var now = new DateTimeOffset(2026, 7, 29, 0, 0, 0, TimeSpan.Zero);
+        var afterLock = now.AddMinutes(10);
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(_ => now);
+        var attempts = 0;
+        var query = new MultipleJobsQueryExecutor([], [],
+            onClaimLock: () => now = afterLock,
+            onClaim: parameters =>
+            {
+                attempts++;
+                Assert.AreEqual(afterLock, ReadSqlParameter<DateTimeOffset>(parameters, "Now"));
+                Assert.AreEqual(afterLock.AddSeconds(30), ReadSqlParameter<DateTimeOffset>(parameters, "LeaseExpiresAtUtc"));
+            });
+        var transaction = new RecordingTransaction();
+        var runner = new JobExecutionRunner(query, new RecordingCommandExecutor(), transaction,
+            new JobHandlerKindRegistry([]), clock, new FixedIdGenerator(Guid.CreateVersion7()),
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
+            Options.Create(new JobsWorkerOptions { LeaseSeconds = 30 }), NullLogger<JobExecutionRunner>.Instance);
+        Assert.AreEqual(0, await runner.ProcessPendingAsync(1));
+        Assert.AreEqual(1, attempts);
+        Assert.AreEqual(1, transaction.ExecutionCount);
+    }
+
+    [TestMethod]
     public async Task ProcessPendingAsync_WithBoundedConcurrency_IsolatesScopesAndSerializesSameJobKey()
     {
         var firstDefinitionId = Guid.CreateVersion7();
@@ -675,6 +701,100 @@ public sealed class JobExecutionRunnerTests
         Assert.IsTrue(measurements.All(item => item.Tags.Length == 0));
     }
 
+    [TestMethod]
+    [DataRow(0, 1, 8, false)]
+    [DataRow(1, 1, 1, true)]
+    [DataRow(1, 2, 8, false)]
+    [DataRow(2, 2, 1, true)]
+    public async Task Definition_retries_exclude_the_first_attempt_and_keep_worker_backoff(
+        int retries, int attempt, int workerAttempts, bool retry)
+    {
+        var commands = new FailureRecordingCommandExecutor();
+        // 固定非整微秒的起点，重试时间须与四库持久化精度一致。
+        var epoch = new DateTimeOffset(2026, 12, 29, 8, 0, 0, TimeSpan.Zero);
+        var now = epoch.AddTicks(7);
+        var runner = CreateFailureRunner(new RetryableFailureJobHandler(), attempt, workerAttempts, 30, now, commands,
+            workerOptions: new JobsWorkerOptions
+            {
+                MaxAttempts = workerAttempts, RetryDelaySeconds = 30, RetryBackoffMode = "exponential",
+                RetryMaxDelaySeconds = 45
+            }, retries: retries, delay: retries == 0 ? null : 25);
+
+        await runner.ProcessPendingAsync(1, CancellationToken.None);
+        CollectionAssert.Contains(commands.Statements, retry ? JobSql.RescheduleExecution : JobSql.MarkExecutionFailed);
+        CollectionAssert.DoesNotContain(commands.Statements, retry ? JobSql.MarkExecutionFailed : JobSql.RescheduleExecution);
+        if (retry)
+        {
+            Assert.AreEqual(epoch.AddSeconds(attempt == 1 ? 25 : 45),
+                commands.ReadParameter<DateTimeOffset>(JobSql.RescheduleExecution, "NextAttemptAtUtc"));
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Definition_timeout_fails_once_without_reporting_user_cancellation(bool wrapCancellation)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var commands = new FailureRecordingCommandExecutor();
+        var runner = CreateFailureRunner(new CancellationAwaitingJobHandler(wrapCancellation), 1, 3, 30,
+            DateTimeOffset.UtcNow, commands, retries: 2, timeout: 1);
+
+        Assert.AreEqual(1, await runner.ProcessPendingAsync(1, budget.Token));
+        CollectionAssert.Contains(commands.Statements, JobSql.MarkExecutionFailed);
+        CollectionAssert.DoesNotContain(commands.Statements, JobSql.MarkExecutionCancelled);
+        CollectionAssert.DoesNotContain(commands.Statements, JobSql.RescheduleExecution);
+        StringAssert.Contains(commands.ReadParameter<string>(JobSql.MarkExecutionFailed, "ErrorMessage"), "time limit");
+    }
+
+    [TestMethod]
+    public async Task Schedule_timeout_alone_overrides_definition_from_the_dispatch_snapshot()
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var commands = new FailureRecordingCommandExecutor();
+        var schedule = new JobScheduleRecord();
+        var snapshot = JobRunOptions.Snapshot(schedule, new JobSchedulePolicy(ExecutionTimeoutSeconds: 1));
+        Assert.IsNotNull(snapshot);
+        var runner = CreateFailureRunner(new CancellationAwaitingJobHandler(false), 1, 3, 30,
+            DateTimeOffset.UtcNow, commands, timeout: 60, runOptionsJson: snapshot);
+
+        Assert.AreEqual(1, await runner.ProcessPendingAsync(1, budget.Token));
+        CollectionAssert.Contains(commands.Statements, JobSql.MarkExecutionFailed);
+        StringAssert.Contains(commands.ReadParameter<string>(JobSql.MarkExecutionFailed, "ErrorMessage"), "time limit");
+    }
+
+    [TestMethod]
+    [DataRow("lost-lease")]
+    [DataRow("changed")]
+    [DataRow("failed")]
+    [DataRow("retrying")]
+    public async Task Chain_does_not_advance_without_committed_success(string outcome)
+    {
+        var commands = new FailureRecordingCommandExecutor(affectedRows: outcome == "lost-lease" ? 0 : 1);
+        IJobHandlerExecutor handler = outcome switch
+        {
+            "failed" => new TerminalFailureJobHandler(),
+            "retrying" => new RetryableFailureJobHandler(),
+            _ => new ImmediateJobHandler()
+        };
+        var runner = CreateFailureRunner(handler, 1, 3, 30, DateTimeOffset.UtcNow, commands,
+            chainVersion: outcome == "changed" ? 2 : 1);
+
+        await runner.ProcessPendingAsync(1);
+        CollectionAssert.DoesNotContain(commands.Statements, JobSql.InsertSuccessor);
+        CollectionAssert.Contains(commands.Statements, outcome switch
+        {
+            "lost-lease" => JobSql.MarkExecutionSucceeded,
+            "retrying" => JobSql.RescheduleExecution,
+            _ => JobSql.MarkExecutionFailed
+        });
+        if (outcome == "changed")
+        {
+            Assert.AreEqual(JobsErrorCodes.DefinitionConcurrencyConflict,
+                commands.ReadParameter<string>(JobSql.MarkExecutionFailed, "ErrorMessage"));
+        }
+    }
+
     private static JobExecutionRunner CreateFailureRunner(
         IJobHandlerExecutor handler,
         int attemptCount,
@@ -684,15 +804,25 @@ public sealed class JobExecutionRunnerTests
         FailureRecordingCommandExecutor commandExecutor,
         JobsWorkerOptions? workerOptions = null,
         IJobsRetryJitterSource? retryJitterSource = null,
-        Func<long>? cancellationCheck = null)
+        Func<long>? cancellationCheck = null,
+        int? retries = null,
+        int? delay = null,
+        int? timeout = null,
+        int? chainVersion = null,
+        string? runOptionsJson = null)
     {
         var definitionId = Guid.CreateVersion7();
+        var executionId = Guid.CreateVersion7();
         return new JobExecutionRunner(
             new StubQueryExecutor(
                 new JobExecutionRecord
                 {
-                    Id = Guid.CreateVersion7(),
+                    Id = executionId,
                     JobDefinitionId = definitionId,
+                    RunOptionsJson = runOptionsJson,
+                    ChainJson = chainVersion is int version ? new JobChain([
+                        new(definitionId, executionId, version), new(Guid.CreateVersion7(), Guid.CreateVersion7(), 1)
+                    ], 0).Serialize() : null,
                     Status = JobExecutionStatuses.Running,
                     AttemptCount = attemptCount,
                 },
@@ -701,7 +831,11 @@ public sealed class JobExecutionRunnerTests
                     Id = definitionId,
                     JobKey = handler.HandlerKind,
                     HandlerKind = handler.HandlerKind,
+                    Version = 1,
                     IsEnabled = true,
+                    RetryCount = retries,
+                    RetryDelaySeconds = delay,
+                    ExecutionTimeoutSeconds = timeout,
                 }, cancellationCheck),
             commandExecutor,
             new RecordingTransaction(),
@@ -903,7 +1037,7 @@ public sealed class JobExecutionRunnerTests
         }
     }
 
-    private sealed class CancellationAwaitingJobHandler : IJobHandlerExecutor
+    private sealed class CancellationAwaitingJobHandler(bool wrapCancellation = false) : IJobHandlerExecutor
     {
         private readonly TaskCompletionSource _cancellationObserved =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -927,6 +1061,10 @@ public sealed class JobExecutionRunnerTests
                 when (cancellationToken.IsCancellationRequested)
             {
                 _cancellationObserved.TrySetResult();
+                if (wrapCancellation)
+                {
+                    throw new RetryableJobException("Handler reported cancellation as a temporary error.");
+                }
                 throw;
             }
         }
@@ -981,6 +1119,9 @@ public sealed class JobExecutionRunnerTests
             object? parameters = null,
             CancellationToken cancellationToken = default)
         {
+            if (statement == JobControlSql.LockSqlServer || statement == JobControlSql.Lock)
+                return Task.FromResult<T?>((T)(object)new JobControlRow { DispatchMode = "running" });
+
             if (typeof(T) == typeof(long)
                 && statement == JobSql.IsExecutionCancellationRequested)
             {
@@ -1026,6 +1167,9 @@ public sealed class JobExecutionRunnerTests
             object? parameters = null,
             CancellationToken cancellationToken = default)
         {
+            if (statement == JobControlSql.LockSqlServer || statement == JobControlSql.Lock)
+                return Task.FromResult<T?>((T)(object)new JobControlRow { DispatchMode = "running" });
+
             if (typeof(T) == typeof(long)
                 && statement == JobSql.IsExecutionCancellationRequested)
             {
@@ -1079,13 +1223,21 @@ public sealed class JobExecutionRunnerTests
 
     private sealed class MultipleJobsQueryExecutor(
         IReadOnlyList<JobExecutionRecord> executions,
-        IReadOnlyList<JobDefinitionRecord> definitions) : IQueryExecutor
+        IReadOnlyList<JobDefinitionRecord> definitions,
+        Action? onClaimLock = null,
+        Action<object?>? onClaim = null) : IQueryExecutor
     {
         public Task<T?> QuerySingleOrDefaultAsync<T>(
             SqlStatement statement,
             object? parameters = null,
             CancellationToken cancellationToken = default)
         {
+            if (statement == JobControlSql.LockSqlServer || statement == JobControlSql.Lock)
+            {
+                onClaimLock?.Invoke();
+                return Task.FromResult<T?>((T)(object)new JobControlRow { DispatchMode = "running" });
+            }
+
             if (typeof(T) == typeof(long)
                 && statement == JobSql.IsExecutionCancellationRequested)
             {
@@ -1104,6 +1256,7 @@ public sealed class JobExecutionRunnerTests
             if (typeof(T) == typeof(JobExecutionRecord)
                 && statement == JobSql.AcquireExecutionsSqlServer)
             {
+                onClaim?.Invoke(parameters);
                 return Task.FromResult(
                     (IReadOnlyList<T>)(object)executions);
             }

@@ -7,6 +7,7 @@ namespace Full.NET.Modules.Workflow.Features.ManageConnectorCalls;
 public sealed record WorkflowConnectorCatalogResponse(IReadOnlyList<WorkflowConnectorCatalogItemResponse> Items);
 /// <summary>单个连接器版本目录项：声明可选的连接器键、版本与幂等能力，仅暴露输入/输出参数结构，不包含目标地址与凭据引用。</summary>
 public sealed record WorkflowConnectorCatalogItemResponse(string ConnectorKey,int ConnectorVersion,bool SupportsIdempotency,
+    bool AllowNewBindings, int TimeoutSeconds, int MaximumAttempts,
     IReadOnlyList<WorkflowConnectorParameterResponse> InputParameters,IReadOnlyList<WorkflowConnectorParameterResponse> OutputParameters);
 /// <summary>连接器参数描述：仅含参数键、字段类型键、是否必填与约束条件，不携带默认值或机密内容。</summary>
 public sealed record WorkflowConnectorParameterResponse(string ParameterKey,string FieldTypeKey,bool Required,IReadOnlyDictionary<string,JsonElement> Constraints);

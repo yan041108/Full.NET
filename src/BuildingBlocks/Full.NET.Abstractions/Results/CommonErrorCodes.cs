@@ -38,10 +38,13 @@ public static class CommonErrorCodes
     public const string DatabaseCapacityExhausted =
         "common.database.capacity_exhausted";
 
+    /// <summary>请求需要的权威服务暂时无法给出结果。</summary>
+    public const string DependencyUnavailable = "common.dependency.unavailable";
+
     /// <summary>
     /// 获取当前目录中的全部稳定错误码。
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
         Array.AsReadOnly(
-            [Unexpected, RequestInvalid, PermissionDenied, RateLimited, DatabaseCapacityExhausted]);
+            [Unexpected, RequestInvalid, PermissionDenied, RateLimited, DatabaseCapacityExhausted, DependencyUnavailable]);
 }

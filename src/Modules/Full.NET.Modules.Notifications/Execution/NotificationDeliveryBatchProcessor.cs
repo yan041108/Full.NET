@@ -4,6 +4,7 @@ using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Notifications.Contracts;
 using Full.NET.Modules.Notifications.Domain;
 using Full.NET.Modules.Notifications.Persistence;
@@ -34,7 +35,8 @@ internal sealed class NotificationDeliveryBatchProcessor(
     ILogger<NotificationDeliveryBatchProcessor> logger,
     IServiceScopeFactory executionScopeFactory,
     ITenantActivityReadPort tenantActivity,
-    IDatabaseAdmissionPriorityScope admissionPriority)
+    IDatabaseAdmissionPriorityScope admissionPriority,
+    Microsoft.Extensions.Configuration.IConfiguration configuration)
 {
     internal const string TenantInactive = "notifications.tenant_inactive";
     internal const string TenantActivityUnavailable = "notifications.tenant_activity_unavailable";
@@ -42,8 +44,9 @@ internal sealed class NotificationDeliveryBatchProcessor(
     private readonly NotificationDeliveryWorkerOptions _options = workerOptions.Value;
     private readonly IReadOnlyDictionary<string, INotificationProviderAdapter> _adapters =
         adapters.ToDictionary(item => item.Descriptor.ProviderTypeKey, StringComparer.Ordinal);
+    private bool UsesDatabaseLeaseClock => DistributedNotificationLeaseClock.AppliesTo(databaseOptions.Value.Provider);
 
-    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
+    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken, DistributedQueueScanState? scanState = null)
     {
         var processed = 0;
         while (processed < _options.BatchSize)
@@ -53,7 +56,7 @@ internal sealed class NotificationDeliveryBatchProcessor(
             var now = clock.UtcNow;
             // 只为可以立即执行的槽位领取租约，不让尚未获得执行机会的投递在本地排队过期。
             var claimed = await ClaimAsync(idGenerator.NewId().ToString("N"), now,
-                now.AddSeconds(_options.LeaseSeconds), slots, cancellationToken).ConfigureAwait(false);
+                now.AddSeconds(_options.LeaseSeconds), slots, scanState, cancellationToken).ConfigureAwait(false);
             if (claimed.Count == 0) break;
             if (claimed.Count > slots) throw new InvalidOperationException("Notification claim exceeded available execution slots.");
             if (_options.MaxConcurrency == 1)
@@ -127,10 +130,12 @@ internal sealed class NotificationDeliveryBatchProcessor(
         DateTimeOffset now,
         DateTimeOffset leaseExpiresAt,
         int take,
+        DistributedQueueScanState? scanState,
         CancellationToken cancellationToken)
     {
         var batchSize = Math.Clamp(take, 1, 50);
-        if (databaseOptions.Value.Provider == DatabaseProvider.SqlServer)
+        var provider = databaseOptions.Value.Provider;
+        if (provider == DatabaseProvider.SqlServer)
         {
             var rows = await queryExecutor.QueryAsync<NotificationDeliveryRecord>(
                     NotificationPlatformSql.ClaimDeliveriesSqlServer,
@@ -144,28 +149,38 @@ internal sealed class NotificationDeliveryBatchProcessor(
             return rows.ToArray();
         }
 
-        return await transaction.ExecuteAsync(
+        var distributed = DistributedNotificationLeaseClock.AppliesTo(provider);
+        var position = scanState?.Position;
+        var claimed = await transaction.ExecuteAsync(
                 async token =>
                 {
-                    var ids = await queryExecutor.QueryAsync<Guid>(
+                    IReadOnlyList<Guid> ids;
+                    if (distributed)
+                    {
+                        (ids, position) = await DistributedQueueLocks.SelectAsync(provider, queryExecutor,
+                            NotificationPlatformSql.SelectDistributedDeliveryCandidates, NotificationPlatformSql.LockDistributedDeliveryCandidate,
+                            batchSize, scanState?.Position, token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        ids = await queryExecutor.QueryAsync<Guid>(
                             NotificationPlatformSql.SelectClaimableDeliveryIdsMySql,
                             NotificationPlatformSqlParameters.Create(
                                 ("BatchSize", batchSize),
                                 ("Now", now)),
-                            token)
-                        .ConfigureAwait(false);
+                            token).ConfigureAwait(false);
+                    }
                     if (ids.Count == 0)
                     {
                         return Array.Empty<NotificationDeliveryRecord>();
                     }
 
-                    await commandExecutor.ExecuteAsync(
-                            NotificationPlatformSql.ClaimDeliveriesByIdsMySql,
-                            NotificationPlatformSqlParameters.Create(
-                                ("Ids", ids.ToArray()),
-                                ("LeaseOwnerKey", leaseOwner),
-                                ("LeaseExpiresAtUtc", leaseExpiresAt),
-                                ("Now", now)),
+                    var claimParameters = NotificationPlatformSqlParameters.Create(("Ids", ids.ToArray()), ("LeaseOwnerKey", leaseOwner),
+                        ("LeaseExpiresAtUtc", leaseExpiresAt), ("Now", now));
+                    if (distributed) claimParameters["LeaseSeconds"] = _options.LeaseSeconds;
+                    var affected = await commandExecutor.ExecuteAsync(
+                            distributed ? NotificationPlatformSql.ClaimDistributedDeliveryIds : NotificationPlatformSql.ClaimDeliveriesByIdsMySql,
+                            claimParameters,
                             token)
                         .ConfigureAwait(false);
                     var rows = await queryExecutor.QueryAsync<NotificationDeliveryRecord>(
@@ -173,10 +188,16 @@ internal sealed class NotificationDeliveryBatchProcessor(
                             NotificationPlatformSqlParameters.Create(("LeaseOwnerKey", leaseOwner)),
                             token)
                         .ConfigureAwait(false);
+                    if (distributed && (affected != ids.Count || !ids.ToHashSet().SetEquals(rows.Select(row => row.Id))))
+                        throw new InvalidOperationException("分布式领取结果与已锁定的队列候选不一致。");
                     return rows.ToArray();
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+
+        // 事务回滚时保留上一轮提交的位置。
+        if (distributed && scanState is not null) scanState.Position = position;
+        return claimed;
     }
 
     /// <summary>执行单条投递，在准备前和外发前确认所有权，防止批次排队耗尽租约后继续发送。</summary>
@@ -198,7 +219,9 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 NotificationPlatformSqlParameters.Create(("Id", delivery.Id)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var started = clock.UtcNow;
+        var started = UsesDatabaseLeaseClock && delivery.LeaseExpiresAtUtc is { } expiry
+            ? expiry.AddSeconds(-_options.LeaseSeconds)
+            : clock.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         string providerType = "unknown";
         string resultCategory;
@@ -211,6 +234,7 @@ internal sealed class NotificationDeliveryBatchProcessor(
         // 标记本轮是否真正预留了配额，决定提交事务内是否需要核销、释放或暂挂对账。
         var quotaReserved = false;
         var subscriptionReserved = false;
+        var subscriptionRejected = false;
         // 静默时段等治理延迟的下一可发送时间；由政策求值给出，直接持久化而不走指数退避。
         DateTimeOffset? deferUntil = null;
         try
@@ -355,6 +379,7 @@ internal sealed class NotificationDeliveryBatchProcessor(
                                 resultCategory = NormalizeCategory(send);
                                 providerMessageId = send.ProviderMessageId;
                                 retryAfter = send.RetryAfter;
+                                subscriptionRejected = send.SubscriptionRejected;
                             }
                         }
                     }
@@ -392,7 +417,8 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 {
                     var failoverTarget = await ResolveFailoverTargetAsync(delivery, resultCategory, token)
                         .ConfigureAwait(false);
-                    var now = clock.UtcNow;
+                    var leaseTime = await GetLeaseTimeAsync(delivery, token).ConfigureAwait(false);
+                    if (leaseTime is not { } now) return 0;
                     var (status, nextAttempt) = resultCategory switch
                     {
                         "suppressed" => ("suppressed", (DateTimeOffset?)null),
@@ -510,8 +536,14 @@ internal sealed class NotificationDeliveryBatchProcessor(
                         await commandExecutor.ExecuteAsync(NotificationSubscriptionGrantSql.Resolve,
                             NotificationPlatformSqlParameters.Create(
                                 ("DeliveryId", delivery.Id), ("LeaseGeneration", delivery.LeaseGeneration),
-                                ("StateKey", resultCategory == NotificationDeliveryRetry.Unknown ? "pending_reconciliation"
-                                    : resultCategory == NotificationDeliveryRetry.Succeeded ? "consumed" : "available")), token)
+                                ("StateKey", resultCategory switch
+                                {
+                                    NotificationDeliveryRetry.Unknown => "pending_reconciliation",
+                                    NotificationDeliveryRetry.Succeeded => "consumed",
+                                    // 厂商拒绝本次订阅时退役该预留，新取得的用户同意保持其独立状态。
+                                    NotificationDeliveryRetry.Permanent when subscriptionRejected => "revoked",
+                                    _ => "available"
+                                })), token)
                             .ConfigureAwait(false);
                     }
 
@@ -633,13 +665,36 @@ internal sealed class NotificationDeliveryBatchProcessor(
         NotificationDeliveryRecord delivery,
         CancellationToken cancellationToken)
     {
-        var now = clock.UtcNow;
-        if (delivery.LeaseExpiresAtUtc is not { } expiresAt || expiresAt <= now
-            || string.IsNullOrEmpty(delivery.LeaseOwnerKey))
+        if (string.IsNullOrEmpty(delivery.LeaseOwnerKey))
         {
             return null;
         }
 
+        if (UsesDatabaseLeaseClock)
+        {
+            return await transaction.ExecuteAsync(async token =>
+            {
+                var leaseTime = await GetLeaseTimeAsync(delivery, token).ConfigureAwait(false);
+                return leaseTime is { } heldAt
+                    ? await RenewHeldLeaseAsync(delivery, heldAt, token).ConfigureAwait(false)
+                    : null;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        var now = clock.UtcNow;
+        return delivery.LeaseExpiresAtUtc is { } expiresAt && expiresAt > now
+            ? await RenewHeldLeaseAsync(delivery, now, cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
+    private Task<DateTimeOffset?> GetLeaseTimeAsync(NotificationDeliveryRecord delivery, CancellationToken token) =>
+        UsesDatabaseLeaseClock
+            ? DistributedNotificationLeaseClock.ReadHeldUtcAsync(queryExecutor, delivery.Id, delivery.LeaseGeneration, token)
+            : Task.FromResult<DateTimeOffset?>(clock.UtcNow);
+
+    private async Task<NotificationDeliveryRecord?> RenewHeldLeaseAsync(
+        NotificationDeliveryRecord delivery, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var renewedExpiry = now.AddSeconds(_options.LeaseSeconds);
         var renewed = await commandExecutor.ExecuteAsync(
             NotificationPlatformSql.RenewDeliveryLease,
@@ -762,28 +817,10 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 return null;
             }
 
-            var protectedValue = await queryExecutor.QuerySingleOrDefaultAsync<string>(
-                    NotificationRecipientEndpointSql.FindVerifiedProtectedForDelivery,
-                    NotificationPlatformSqlParameters.Create(
-                        ("TenantScopeKey", intent.TenantScopeKey),
-                        ("UserId", userId),
-                        ("ProviderProfileVersionId", profileVersionId),
-                        ("EndpointKindKey", endpointKindKey)),
-                    cancellationToken)
+            var verified = await ReadVerifiedEndpointAsync(intent.TenantScopeKey, userId, profileVersionId, endpointKindKey, cancellationToken)
                 .ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(protectedValue))
-            {
-                return null;
-            }
-
-            try
-            {
-                recipientEndpoint = recipientEndpointProtector.Unprotect(protectedValue);
-            }
-            catch (System.Security.Cryptography.CryptographicException)
-            {
-                return null;
-            }
+            if (verified is null) return null;
+            recipientEndpoint = verified;
         }
 
         var rendered = TryReadContentSnapshot(delivery.ContentSnapshotJson);
@@ -899,6 +936,16 @@ internal sealed class NotificationDeliveryBatchProcessor(
             NotificationPlatformSqlParameters.Create(("Id", delivery.RecipientId)), cancellationToken)
             .ConfigureAwait(false);
         if (recipient is null) return null;
+        // 等待配额时可能解绑或撤销企业账号，进入外发边界前同时复核实际端点与账号归属。
+        if (prepared.Adapter.RecipientEndpointKindKey is "wecom" or "dingtalk")
+        {
+            if (recipient.UserId is not { } owner || delivery.ProviderProfileVersionId is not { } version ||
+                prepared.Request is not { } request ||
+                !NotificationVerifiedAccount.Matches(configuration, prepared.TenantScopeKey, version, owner, request.RecipientEndpoint) ||
+                await ReadVerifiedEndpointAsync(prepared.TenantScopeKey, owner, version,
+                    prepared.Adapter.RecipientEndpointKindKey, cancellationToken).ConfigureAwait(false) != request.RecipientEndpoint)
+                return null;
+        }
         if (recipient.UserId is not { } userId) return prepared;
         var preference = await queryExecutor.QuerySingleOrDefaultAsync<NotificationPreferenceRecord>(
             NotificationPlatformSql.FindPreferenceByUserChannel,
@@ -973,16 +1020,25 @@ internal sealed class NotificationDeliveryBatchProcessor(
             return await transaction.ExecuteAsync(async token =>
             {
                 // 与撤回采用意图到投递的锁顺序，防止撤回释放后又登记新预留并随后中断。
-                var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer,
+                var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
+                    NotificationLifecycleSql.SelectWorkerIntentLock(databaseOptions.Value.Provider),
                     NotificationPlatformSqlParameters.Create(("Id", delivery.IntentId), ("TenantScopeKey", prepared.TenantScopeKey)), token)
                     .ConfigureAwait(false);
                 if (intentId == Guid.Empty) return 0;
-                var owned = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? NotificationPlatformSql.LockDeliveryForQuotaMySql : NotificationPlatformSql.LockDeliveryForQuotaSqlServer,
-                    NotificationPlatformSqlParameters.Create(("Id", delivery.Id), ("LeaseGeneration", delivery.LeaseGeneration), ("Now", clock.UtcNow)), token)
-                    .ConfigureAwait(false);
-                if (owned == Guid.Empty) return 0;
+                if (UsesDatabaseLeaseClock)
+                {
+                    // 等待意图与投递锁后按数据库时间复核，过期世代不能占用一次性同意。
+                    if (await GetLeaseTimeAsync(delivery, token).ConfigureAwait(false) is null) return 0;
+                }
+                else
+                {
+                    var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                        NotificationPlatformSql.LockDeliveryForQuotaSqlServer, NotificationPlatformSql.LockDeliveryForQuotaMySql);
+                    var owned = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(statement,
+                        NotificationPlatformSqlParameters.Create(("Id", delivery.Id), ("LeaseGeneration", delivery.LeaseGeneration),
+                            ("Now", clock.UtcNow)), token).ConfigureAwait(false);
+                    if (owned == Guid.Empty) return 0;
+                }
                 return await new NotificationSubscriptionGovernor(queryExecutor, commandExecutor, transaction, databaseOptions)
                     .ReserveAsync(delivery.Id, delivery.LeaseGeneration, prepared.TenantScopeKey, userId,
                         config.AppId, templateId, delivery.ProviderProfileVersionId!.Value, token).ConfigureAwait(false);
@@ -996,10 +1052,9 @@ internal sealed class NotificationDeliveryBatchProcessor(
     {
         var parameters = NotificationPlatformSqlParameters.Create(("Id", delivery.IntentId),
             ("TenantScopeKey", prepared.TenantScopeKey));
+        var intentLock = NotificationLifecycleSql.SelectWorkerIntentLock(databaseOptions.Value.Provider);
         var intentId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-            databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer,
-            parameters, token).ConfigureAwait(false);
+            intentLock, parameters, token).ConfigureAwait(false);
         if (intentId == Guid.Empty) return false;
         var intent = await queryExecutor.QuerySingleOrDefaultAsync<NotificationIntentRecord>(
             NotificationPlatformSql.FindIntentByIdUnscoped, parameters, token).ConfigureAwait(false);
@@ -1021,13 +1076,14 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 ("UserId", userId), ("AppId", config.AppId),
                 ("TemplateId", request.Subject.Trim().Length is > 0 and <= 128 ? request.Subject.Trim() : config.DefaultTemplateId),
                 ("Revoked", WeChatMiniProgramBindingStatusKeys.Revoked), ("Accepted", WeChatMiniProgramSubscriptionStatusKeys.Accepted));
-            await queryExecutor.QuerySingleOrDefaultAsync<Guid>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? NotificationSubscriptionGrantSql.LockBindingMySql : NotificationSubscriptionGrantSql.LockBindingSqlServer,
+            var lockedBinding = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
+                NotificationSubscriptionGrantSql.SelectWorkerBindingLock(databaseOptions.Value.Provider),
                 consent, token).ConfigureAwait(false);
             var currentBinding = await queryExecutor.QuerySingleOrDefaultAsync<WeChatMiniProgramBindingRecord>(
                 WeChatMiniProgramBindingSql.FindByUserApp, consent, token).ConfigureAwait(false);
             // 准备后发生账号重绑定时不能向旧 OpenId 发送，即使新账号已重新同意同一模板。
-            subscriptionRevoked = currentBinding is null
+            subscriptionRevoked = currentBinding is null || currentBinding.Id != lockedBinding
+                || currentBinding.ProviderProfileVersionId != delivery.ProviderProfileVersionId
                 || currentBinding.VerificationStatusKey != WeChatMiniProgramBindingStatusKeys.Verified
                 || currentBinding.OpenIdSha256Hex != WeChatMiniProgramOpenIdFingerprint.Compute(request.RecipientEndpoint);
             subscriptionRevoked |= await queryExecutor.QuerySingleOrDefaultAsync<long>(
@@ -1038,12 +1094,14 @@ internal sealed class NotificationDeliveryBatchProcessor(
                 NotificationPlatformSqlParameters.Create(("DeliveryId", delivery.Id), ("LeaseGeneration", delivery.LeaseGeneration)), token)
                 .ConfigureAwait(false) == 0;
         }
+        var leaseTime = await GetLeaseTimeAsync(delivery, token).ConfigureAwait(false);
+        if (leaseTime is not { } now) return false;
         parameters["Id"] = delivery.Id;
         parameters["IntentId"] = delivery.IntentId;
         parameters["LeaseGeneration"] = delivery.LeaseGeneration;
         parameters["Revision"] = delivery.Revision;
         parameters["LeaseOwnerKey"] = delivery.LeaseOwnerKey;
-        parameters["Now"] = clock.UtcNow;
+        parameters["Now"] = now;
         if (expired || subscriptionRevoked || finalGate is null || finalGate.SuppressionReasonCode is not null
             || finalGate.DeferUntilUtc.HasValue)
         {
@@ -1153,6 +1211,34 @@ internal sealed class NotificationDeliveryBatchProcessor(
         NotificationDeliveryRetry.Unknown => NotificationQuotaReservationStates.PendingReconciliation,
         _ => NotificationQuotaReservationStates.Released,
     };
+
+    /// <summary>按用户、租户、配置版本与端点类型读取当前有效地址，解密失败时禁止发送。</summary>
+    private async Task<string?> ReadVerifiedEndpointAsync(string tenantScopeKey, Guid userId, Guid profileVersionId,
+        string endpointKindKey, CancellationToken cancellationToken)
+    {
+        var protectedValue = await queryExecutor.QuerySingleOrDefaultAsync<string>(
+                NotificationRecipientEndpointSql.FindVerifiedProtectedForDelivery,
+                NotificationPlatformSqlParameters.Create(
+                    ("TenantScopeKey", tenantScopeKey),
+                    ("UserId", userId),
+                    ("ProviderProfileVersionId", profileVersionId),
+                    ("EndpointKindKey", endpointKindKey)),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(protectedValue))
+        {
+            return null;
+        }
+
+        try
+        {
+            return recipientEndpointProtector.Unprotect(protectedValue);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>外发前的准备结果；静默延迟时携带下一可发送 UTC 时刻而不是抑制原因。</summary>
     private sealed record PreparedSend(

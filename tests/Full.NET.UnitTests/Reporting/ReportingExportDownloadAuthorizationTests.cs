@@ -95,7 +95,8 @@ public sealed class ReportingExportDownloadAuthorizationTests
             identity.AuthorizeAsync(binding, Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns(new AuthorizedSessionActor(Guid.NewGuid(), binding.TenantId, binding.SessionId));
         query.QuerySingleOrDefaultAsync<ReportingDataSourceRecord>(ReportingDefinitionGrantSql.PublishedDataSource, Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(new ReportingDataSourceRecord { IsEnabled=true });
-        var definitions = new ReportingExecutionCatalog(query, new ReportingDefinitionQueryService(query, Substitute.For<IMultiResultQueryExecutor>(), database), tenant, database);
+        var multiResultQueries = Substitute.For<IMultiResultQueryExecutor>();
+        var definitions = new ReportingExecutionCatalog(query, multiResultQueries, new ReportingDefinitionQueryService(query, multiResultQueries, database), tenant, database);
         files.OpenReadyContentAsync("reporting", task.Id, task.OutputFileId.Value, Arg.Any<CancellationToken>())
             .Returns(_ => {
                 if (reason == "lateSession") identity.AuthorizeAsync(binding, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<AuthorizedSessionActor?>(null));

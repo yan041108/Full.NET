@@ -1,5 +1,9 @@
+import type { CreateHostJobScheduleRequest, UpdateHostJobScheduleRequest } from '@fullnet/client-contracts';
 import {
+  isHostJobExecution,
   isHostJobSchedule,
+  jobsTriggerHostJobSchedule,
+  type HostJobExecution,
   isHostJobScheduleCronPreview,
   isHostJobScheduleDefinitionOptionList,
   isHostJobSchedulePage,
@@ -8,9 +12,11 @@ import {
   jobsCreateHostJobSchedule,
   jobsDeleteHostJobSchedule,
   jobsListHostJobScheduleDefinitionOptions,
+  jobsGetHostJobSchedule,
   jobsListHostJobSchedules,
   jobsPauseHostJobSchedule,
   jobsPreviewHostJobScheduleCron,
+  jobsResetHostJobScheduleCounters,
   jobsResumeHostJobSchedule,
   jobsUpdateHostJobSchedule,
   type BatchChangeHostJobScheduleStateResponse,
@@ -28,7 +34,15 @@ export interface ListHostJobSchedulesParams {
   jobDefinitionId?: string;
   search?: string;
   isEnabled?: boolean;
+  state?: 'enabled' | 'paused' | 'completed' | 'failure_limit';
   triggerKind?: string;
+}
+
+/** 按执行记录的来源 ID 查询当前配置，拒绝显示其他对象的响应。 */
+export async function getHostJobSchedule(id: string, signal?: AbortSignal): Promise<HostJobSchedule> {
+  const value = await jobsGetHostJobSchedule(http, { scheduleId: id }, signal);
+  if (!isHostJobSchedule(value) || value.id !== id) throw new Error('client.invalid_host_job_schedule');
+  return value;
 }
 
 /** 分页查询 Host 作业计划列表，并对响应页做失败关闭校验。 */
@@ -45,6 +59,7 @@ export async function listHostJobSchedules(
       jobDefinitionId: params.jobDefinitionId,
       search: search ? search : undefined,
       isEnabled: params.isEnabled,
+      state: params.state,
       triggerKind: params.triggerKind
     },
     signal
@@ -72,11 +87,12 @@ export async function listHostJobScheduleDefinitionOptions(
 export async function previewHostJobScheduleCron(
   cronExpression: string,
   timeZoneId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  window?: { startTime?: string; endTime?: string; occurrenceCount?: number; excludedDates?: string }
 ): Promise<HostJobScheduleCronPreview> {
   const value = await jobsPreviewHostJobScheduleCron(
     http,
-    { cronExpression, timeZoneId },
+    { cronExpression, timeZoneId, ...window },
     signal
   );
   if (!isHostJobScheduleCronPreview(value)) {
@@ -86,77 +102,42 @@ export async function previewHostJobScheduleCron(
   return value;
 }
 
-/** 创建 Host 作业计划，并把可空时间字段统一规整为 null。 */
+/** 创建和更新共用可空字段规整规则，保留未提交后继顺序与显式清空的区别。 */
+function scheduleBody<T extends CreateHostJobScheduleRequest | UpdateHostJobScheduleRequest>(request: T) {
+  return {
+    ...request,
+    cronExpression: request.cronExpression ?? null,
+    oneTimeAtUtc: request.oneTimeAtUtc ?? null,
+    startTime: request.startTime ?? null,
+    endTime: request.endTime ?? null,
+    args: request.args ?? null,
+    description: request.description?.trim() || null
+  };
+}
+
 export async function createHostJobSchedule(
-  jobDefinitionId: string,
-  triggerKind: string,
-  timeZoneId: string,
-  misfirePolicy: string,
-  cronExpression?: string | null,
-  oneTimeAtUtc?: string | null,
-  startTime?: string | null,
-  endTime?: string | null,
-  args?: string | null,
+  request: CreateHostJobScheduleRequest,
   signal?: AbortSignal
 ): Promise<HostJobSchedule> {
-  const value = await jobsCreateHostJobSchedule(
-    http,
-    {
-      body: {
-        jobDefinitionId,
-        triggerKind,
-        cronExpression: cronExpression ?? null,
-        timeZoneId,
-        oneTimeAtUtc: oneTimeAtUtc ?? null,
-        misfirePolicy,
-        startTime: startTime ?? null,
-        endTime: endTime ?? null,
-        args: args ?? null
-      }
-    },
-    signal
-  );
-  if (!isHostJobSchedule(value) || value.jobDefinitionId.toLowerCase() !== jobDefinitionId.toLowerCase()
-    || value.version !== 1 || !value.isEnabled) {
+  const body = scheduleBody(request);
+  const value = await jobsCreateHostJobSchedule(http, { body }, signal);
+  if (!isHostJobSchedule(value) || value.jobDefinitionId.toLowerCase() !== request.jobDefinitionId.toLowerCase()
+    || value.version !== 1 || value.isEnabled !== !request.startPaused || (value.description ?? null) !== body.description) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
   return value;
 }
 
-/** 更新 Host 作业计划，并携带版本号维持乐观并发。 */
+/** 更新 Host 作业计划，同时核对版本和说明回读值。 */
 export async function updateHostJobSchedule(
   id: string,
-  triggerKind: string,
-  timeZoneId: string,
-  misfirePolicy: string,
-  version: number,
-  cronExpression?: string | null,
-  oneTimeAtUtc?: string | null,
-  startTime?: string | null,
-  endTime?: string | null,
-  args?: string | null,
+  request: UpdateHostJobScheduleRequest,
   signal?: AbortSignal
 ): Promise<HostJobSchedule> {
-  const value = await jobsUpdateHostJobSchedule(
-    http,
-    {
-      scheduleId: id,
-      body: {
-        triggerKind,
-        cronExpression: cronExpression ?? null,
-        timeZoneId,
-        oneTimeAtUtc: oneTimeAtUtc ?? null,
-        misfirePolicy,
-        startTime: startTime ?? null,
-        endTime: endTime ?? null,
-        args: args ?? null,
-        version
-      }
-    },
-    signal
-  );
-  if (!matchesChange(value, id, version)) {
+  const body = scheduleBody(request);
+  const value = await jobsUpdateHostJobSchedule(http, { scheduleId: id, body }, signal);
+  if (!matchesChange(value, id, request.version) || (value.description ?? null) !== body.description) {
     throw new Error('client.invalid_host_job_schedule');
   }
 
@@ -203,6 +184,36 @@ export async function resumeHostJobSchedule(
   }
 
   return value;
+}
+
+/** 重置后计划仍需显式恢复，不能把仅部分清零的响应当成成功。 */
+export async function resetHostJobScheduleCounters(
+  id: string,
+  version: number,
+  signal?: AbortSignal
+): Promise<HostJobSchedule> {
+  const value = await jobsResetHostJobScheduleCounters(http, { scheduleId: id, body: { version } }, signal);
+  if (!matchesChange(value, id, version, false) || value.triggerKind !== 'cron' || value.completedAtUtc != null ||
+    value.nextExecutionAtUtc != null || value.numberOfRuns !== 0 || value.numberOfErrors !== 0 || value.failureStreak !== 0) {
+    throw new Error('client.invalid_host_job_schedule');
+  }
+
+  return value;
+}
+
+/** 立即执行只提交计划版本和请求标识，参数和后继由服务端读取。 */
+export async function triggerHostJobSchedule(
+  row: HostJobSchedule, requestId: string, signal: AbortSignal
+): Promise<HostJobExecution> {
+  const run = await jobsTriggerHostJobSchedule(http, {
+    scheduleId: row.id, requestId, body: { version: row.version }
+  }, signal);
+  if (!isHostJobExecution(run) || run.jobDefinitionId !== row.jobDefinitionId ||
+    run.triggerKind !== 'manual' || run.jobScheduleId != null ||
+    (row.successorIds?.length && (run.chainRootId !== run.id || run.chainLength !== row.successorIds.length + 1))) {
+    throw new Error('client.invalid_host_job_execution');
+  }
+  return run;
 }
 
 /** 状态写入在事务内回读，只有本次修订和目标状态一致时才向用户确认。 */

@@ -26,7 +26,7 @@ public static class FullNetMigratorHost
         builder.AddFullNetServiceDefaults();
         builder.Services.AddFullNetDapper(
             builder.Configuration,
-            builder.Environment.EnvironmentName);
+            builder.Environment.EnvironmentName, migrationHost: true);
         builder.Services.AddRouting();
         // Migrator 只需策略注册表与失效抽象，禁止连接 Redis 或承担跨节点缓存读写。
         builder.Services.AddFullNetMigratorCaching(

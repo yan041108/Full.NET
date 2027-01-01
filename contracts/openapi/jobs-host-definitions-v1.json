@@ -52,6 +52,18 @@
       ]
     },
     {
+      "path": "/api/v1/jobs/host-definitions/{definitionId}/enable",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "jobs.definitions.enable",
+          "successStatus": 200,
+          "requestSchema": "EnableHostJobDefinitionRequest",
+          "responseSchema": "HostJobDefinitionResponse"
+        }
+      ]
+    },
+    {
       "path": "/api/v1/jobs/host-definitions/{definitionId}/trigger",
       "operations": [
         {
@@ -59,6 +71,18 @@
           "permission": "jobs.definitions.trigger",
           "successStatus": 201,
           "responseSchema": "HostJobExecutionResponse"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/jobs/host-definitions/{definitionId}/trigger-chain",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "jobs.definitions.trigger",
+          "successStatus": 201,
+          "responseSchema": "HostJobExecutionResponse",
+          "requestSchema": "TriggerHostJobChainRequest"
         }
       ]
     },
@@ -101,6 +125,17 @@
         {
           "method": "GET",
           "permission": "jobs.executions.read",
+          "successStatus": 200,
+          "responseSchema": "HostJobExecutionResponse"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/jobs/host-executions/{executionId}/restart",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "jobs.definitions.trigger",
           "successStatus": 200,
           "responseSchema": "HostJobExecutionResponse"
         }
@@ -153,6 +188,18 @@
           "permission": "jobs.schedules.create",
           "successStatus": 200,
           "responseSchema": "HostJobScheduleDefinitionOptionResponseList"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/jobs/host-health/control",
+      "operations": [
+        {
+          "method": "PUT",
+          "permission": "jobs.health.control",
+          "successStatus": 200,
+          "requestSchema": "ChangeHostJobControlRequest",
+          "responseSchema": "HostJobControlResponse"
         }
       ]
     },
@@ -245,6 +292,31 @@
       ]
     },
     {
+      "path": "/api/v1/jobs/host-schedules/{scheduleId}/trigger",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "jobs.definitions.trigger",
+          "additionalPermissions": ["jobs.schedules.read"],
+          "successStatus": 201,
+          "requestSchema": "ChangeHostJobScheduleStateRequest",
+          "responseSchema": "HostJobExecutionResponse"
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/jobs/host-schedules/{scheduleId}/reset-counters",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "jobs.schedules.reset",
+          "successStatus": 200,
+          "requestSchema": "ChangeHostJobScheduleStateRequest",
+          "responseSchema": "HostJobScheduleResponse"
+        }
+      ]
+    },
+    {
       "path": "/api/v1/jobs/host-schedules/{scheduleId}/delete",
       "operations": [
         {
@@ -270,7 +342,11 @@
         "allowConcurrentExecutions",
         "createdAtUtc",
         "updatedAtUtc",
-        "version"
+        "version",
+        "retryCount",
+        "retryDelaySeconds",
+        "executionTimeoutSeconds",
+        "maxConcurrentExecutions"
       ]
     },
     "HostJobDefinitionResponsePage": {
@@ -289,7 +365,11 @@
         "displayName",
         "description",
         "groupName",
-        "allowConcurrentExecutions"
+        "allowConcurrentExecutions",
+        "retryCount",
+        "retryDelaySeconds",
+        "executionTimeoutSeconds",
+        "maxConcurrentExecutions"
       ]
     },
     "UpdateHostJobDefinitionRequest": {
@@ -300,10 +380,19 @@
         "handlerKind",
         "args",
         "allowConcurrentExecutions",
-        "version"
+        "version",
+        "retryCount",
+        "retryDelaySeconds",
+        "executionTimeoutSeconds",
+        "maxConcurrentExecutions"
       ]
     },
     "DisableHostJobDefinitionRequest": {
+      "properties": [
+        "version"
+      ]
+    },
+    "EnableHostJobDefinitionRequest": {
       "properties": [
         "version"
       ]
@@ -337,7 +426,23 @@
         "finishedAtUtc",
         "nextAttemptAtUtc",
         "attemptCount",
-        "createdAtUtc"
+        "createdAtUtc",
+        "chainRootId",
+        "chainStep",
+        "chainLength",
+        "previousExecutionId",
+        "nextExecutionId",
+        "chainSteps",
+        "attempts",
+        "restartExecutionId"
+      ]
+    },
+    "HostJobChainStepResponse": {
+      "properties": [
+        "jobDefinitionId",
+        "executionId",
+        "status",
+        "attemptCount"
       ]
     },
     "HostJobExecutionResponsePage": {
@@ -365,7 +470,11 @@
         "completedAtUtc",
         "createdAtUtc",
         "updatedAtUtc",
-        "version"
+        "version",
+        "successorIds",
+        "policy",
+        "failureStreak",
+        "description"
       ]
     },
     "HostJobScheduleResponsePage": {
@@ -383,7 +492,11 @@
         "cronExpression",
         "timeZoneId",
         "oneTimeAtUtc",
-        "misfirePolicy"
+        "misfirePolicy",
+        "successorIds",
+        "policy",
+        "startPaused",
+        "description"
       ]
     },
     "UpdateHostJobScheduleRequest": {
@@ -393,7 +506,10 @@
         "timeZoneId",
         "oneTimeAtUtc",
         "misfirePolicy",
-        "version"
+        "version",
+        "successorIds",
+        "policy",
+        "description"
       ]
     },
     "ChangeHostJobScheduleStateRequest": {
@@ -449,7 +565,48 @@
       "properties": [
         "registeredHandlers",
         "backlog",
-        "workers"
+        "workers",
+        "control"
+      ]
+    },
+    "ChangeHostJobControlRequest": {
+      "properties": [
+        "dispatchMode",
+        "version"
+      ]
+    },
+    "HostJobControlResponse": {
+      "properties": [
+        "dispatchMode",
+        "version"
+      ]
+    },
+    "TriggerHostJobChainRequest": {
+      "properties": [
+        "successorIds"
+      ]
+    },
+    "JobSchedulePolicy": {
+      "properties": [
+        "maxRuns",
+        "maxConsecutiveFailures",
+        "retryCount",
+        "retryDelaySeconds",
+        "runOnStart",
+        "executionTimeoutSeconds",
+        "maxTotalFailures",
+        "maxCatchUpRuns",
+        "excludedDates"
+      ]
+    },
+    "JobAttemptResponse": {
+      "properties": [
+        "number",
+        "startedAtUtc",
+        "finishedAtUtc",
+        "status",
+        "errorCode",
+        "nextAttemptAtUtc"
       ]
     }
   }

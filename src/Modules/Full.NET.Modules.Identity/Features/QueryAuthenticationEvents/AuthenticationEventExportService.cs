@@ -39,12 +39,9 @@ internal sealed class AuthenticationEventExportService(
                 "Invalid authentication event export range.");
         }
 
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AuthenticationEventSql.ExportSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AuthenticationEventSql.ExportMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider.")
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AuthenticationEventSql.ExportSqlServer, AuthenticationEventSql.ExportMySql,
+            distributedReference: AuthenticationEventSql.ExportMySql);
         var rows = await queryExecutor.QueryAsync<AuthenticationEventResponse>(
                 statement,
                 IdentitySqlParameters.Create(

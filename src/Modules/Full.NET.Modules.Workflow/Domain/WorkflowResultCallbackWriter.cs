@@ -9,7 +9,7 @@ using Full.NET.Modules.Workflow.Serialization;
 
 namespace Full.NET.Modules.Workflow.Domain;
 
-/// <summary>调用方持有真实实例锁；布尔派生输出不会增删文件引用或改写个人签名证据。</summary>
+/// <summary>调用方持有真实实例锁；派生的开关或选项值不会增删文件引用或改写个人签名证据。</summary>
 internal sealed class WorkflowResultCallbackWriter(IQueryExecutor query, ICommandExecutor commands,
     WorkflowBranchStateCoordinator branches, IIdGenerator ids)
 {
@@ -19,6 +19,15 @@ internal sealed class WorkflowResultCallbackWriter(IQueryExecutor query, IComman
     {
         if (!plan.TryGetResultCallbackPolicy(nodeKey, out var policy)) return Invalid();
         if (policy is null) return Result<WorkflowResultCallbackOutput>.Success(new(expectedValues, null));
+        return await ApplyPolicyAsync(instance, stepId, policy, expectedValues, accepted, attributionUserId,
+            joinId, branchKey, now, token).ConfigureAwait(false);
+    }
+
+    /// <summary>使用已绑定的结果策略提交活动结果，复核当前分支输入和版本。</summary>
+    internal async Task<Result<WorkflowResultCallbackOutput>> ApplyPolicyAsync(WorkflowInstanceRecord instance, Guid stepId,
+        WorkflowResultCallbackPolicy policy, IReadOnlyDictionary<string, JsonElement> expectedValues, bool accepted,
+        Guid? attributionUserId, Guid? joinId, string? branchKey, DateTimeOffset now, CancellationToken token)
+    {
         var root = await query.QuerySingleOrDefaultAsync<WorkflowFormSubmissionRecord>(WorkflowSql.FindFormSubmissionByInstance,
             WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("TenantScopeKey", instance.TenantScopeKey)), token).ConfigureAwait(false);
         var current = await branches.ReadAsync(instance.Id, joinId, branchKey, root, instance.TenantScopeKey, token).ConfigureAwait(false);
@@ -34,7 +43,8 @@ internal sealed class WorkflowResultCallbackWriter(IQueryExecutor query, IComman
         var fieldKey = JsonEncodedText.Encode(policy.FieldKey).ToString();
         if (changed)
         {
-            using var patch = JsonDocument.Parse($"{{\"{fieldKey}\":{(accepted ? "true" : "false")}}}");
+            // 分支补丁必须使用已编码的目标字段值，保持与串行提交相同的 JSON 类型。
+            using var patch = JsonDocument.Parse($"{{\"{fieldKey}\":{updated[policy.FieldKey].GetRawText()}}}");
             var affected = joinId is not null
                 ? await branches.WriteAsync(instance.Id, joinId, branchKey, patch.RootElement, revision, instance.TenantScopeKey, token).ConfigureAwait(false)
                 : await commands.ExecuteAsync(WorkflowSql.UpdateFormSubmissionWithRevision,
@@ -59,5 +69,5 @@ internal sealed class WorkflowResultCallbackWriter(IQueryExecutor query, IComman
         "The callback input changed.", ErrorType.Conflict));
 }
 
-/// <summary>仅布尔结果变化时递增输入修订；没有回填声明时保留原输入和调用方修订。</summary>
+/// <summary>仅结果值变化时递增输入修订；没有回填声明时保留原输入和调用方修订。</summary>
 internal sealed record WorkflowResultCallbackOutput(IReadOnlyDictionary<string, JsonElement> Values, long? FormRevision);

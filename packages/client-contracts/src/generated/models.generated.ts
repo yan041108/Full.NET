@@ -1800,6 +1800,11 @@ export interface ChangeHostDocumentStatusRequest {
   readonly version: number;
 }
 
+export interface ChangeHostJobControlRequest {
+  readonly dispatchMode: string;
+  readonly version: number;
+}
+
 export interface ChangeHostJobScheduleStateRequest {
   readonly version: number;
 }
@@ -2164,6 +2169,14 @@ export interface ConfirmTotpEnrollmentRequest {
   readonly totpCode: string;
 }
 
+export interface ConfirmWorkflowSubprocessRequest {
+  readonly assigneeSelections?: null | Readonly<Record<string, unknown>>;
+  readonly callId: string;
+  readonly definitionVersionId: string;
+  readonly expectedRevision: number;
+  readonly parentInstanceId: string;
+}
+
 export interface ContinueTenantRegistrationRequest {
   readonly version: number;
 }
@@ -2464,19 +2477,27 @@ export interface CreateHostJobDefinitionRequest {
   readonly args: null | HttpJobArgs;
   readonly description: null | string;
   readonly displayName: string;
+  readonly executionTimeoutSeconds?: null | number;
   readonly groupName: null | string;
   readonly handlerKind: string;
   readonly jobKey: string;
+  readonly maxConcurrentExecutions?: null | number;
+  readonly retryCount?: null | number;
+  readonly retryDelaySeconds?: null | number;
 }
 
 export interface CreateHostJobScheduleRequest {
   readonly args: null | string;
   readonly cronExpression: null | string;
+  readonly description?: null | string;
   readonly endTime: null | string;
   readonly jobDefinitionId: string;
   readonly misfirePolicy: string;
   readonly oneTimeAtUtc: null | string;
+  readonly policy?: null | JobSchedulePolicy;
+  readonly startPaused?: boolean;
   readonly startTime: null | string;
+  readonly successorIds?: null | Array<string>;
   readonly timeZoneId: string;
   readonly triggerKind: string;
 }
@@ -2516,6 +2537,7 @@ export interface CreateHostTenantPackageRequest {
   readonly code: string;
   readonly description: null | string;
   readonly name: string;
+  readonly requestId?: null | string;
 }
 
 export interface CreateHostUserRequest {
@@ -2630,7 +2652,9 @@ export interface CreateOrganizationUnitRequest {
 
 export interface CreateOrganizationUserPositionRequest {
   readonly isPrimary: boolean;
+  readonly personnelTags?: null | Array<string>;
   readonly positionId: string;
+  readonly professionalTitle?: null | string;
   readonly userId: string;
 }
 
@@ -2805,6 +2829,12 @@ export interface CursorPageOfAiAgentRunResponse {
 export interface CursorPageOfImportExportTaskResponse {
   readonly hasMore: boolean;
   readonly items: Array<ImportExportTaskResponse>;
+  readonly nextCursor: null | string;
+}
+
+export interface CursorPageOfInboxMessageResponse {
+  readonly hasMore: boolean;
+  readonly items: Array<InboxMessageResponse>;
   readonly nextCursor: null | string;
 }
 
@@ -3061,6 +3091,10 @@ export interface DocumentPreviewCapabilities {
   readonly maxAttempts: number;
   readonly maxInputBytes: number;
   readonly providerKey: string;
+}
+
+export interface EnableHostJobDefinitionRequest {
+  readonly version: number;
 }
 
 export type EnterpriseRequestApprovalDeliveryState = "not_submitted" | "queued" | "started" | "finalized" | "recovery_required";
@@ -3692,23 +3726,44 @@ export interface HostFolderTreeNode {
   readonly revision: number;
 }
 
+export interface HostJobChainStepResponse {
+  readonly attemptCount: null | number;
+  readonly executionId: null | string;
+  readonly jobDefinitionId: string;
+  readonly status: string;
+}
+
+export interface HostJobControlResponse {
+  readonly dispatchMode: string;
+  readonly version: number;
+}
+
 export interface HostJobDefinitionResponse {
   readonly allowConcurrentExecutions: boolean;
   readonly args: null | HttpJobArgs;
   readonly createdAtUtc: string;
   readonly description: null | string;
   readonly displayName: string;
+  readonly executionTimeoutSeconds?: null | number;
   readonly groupName: null | string;
   readonly handlerKind: string;
   readonly id: string;
   readonly isEnabled: boolean;
   readonly jobKey: string;
+  readonly maxConcurrentExecutions?: null | number;
+  readonly retryCount?: null | number;
+  readonly retryDelaySeconds?: null | number;
   readonly updatedAtUtc: null | string;
   readonly version: number;
 }
 
 export interface HostJobExecutionResponse {
   readonly attemptCount: number;
+  readonly attempts?: null | Array<JobAttemptResponse>;
+  readonly chainLength?: null | number;
+  readonly chainRootId?: null | string;
+  readonly chainStep?: null | number;
+  readonly chainSteps?: null | Array<HostJobChainStepResponse>;
   readonly createdAtUtc: string;
   readonly errorMessage: null | string;
   readonly finishedAtUtc: null | string;
@@ -3716,6 +3771,9 @@ export interface HostJobExecutionResponse {
   readonly jobDefinitionId: string;
   readonly jobScheduleId: null | string;
   readonly nextAttemptAtUtc: null | string;
+  readonly nextExecutionId?: null | string;
+  readonly previousExecutionId?: null | string;
+  readonly restartExecutionId?: null | string;
   readonly scheduledForUtc: null | string;
   readonly startedAtUtc: null | string;
   readonly status: string;
@@ -3735,6 +3793,7 @@ export interface HostJobHealthBacklogSnapshot {
 
 export interface HostJobHealthResponse {
   readonly backlog: HostJobHealthBacklogSnapshot;
+  readonly control?: null | HostJobControlResponse;
   readonly registeredHandlers: Array<string>;
   readonly workers: Array<HostJobWorkerInstanceResponse>;
 }
@@ -3757,7 +3816,9 @@ export interface HostJobScheduleResponse {
   readonly completedAtUtc: null | string;
   readonly createdAtUtc: string;
   readonly cronExpression: null | string;
+  readonly description?: null | string;
   readonly endTime: null | string;
+  readonly failureStreak?: number;
   readonly id: string;
   readonly isEnabled: boolean;
   readonly jobDefinitionDisplayName: string;
@@ -3769,7 +3830,9 @@ export interface HostJobScheduleResponse {
   readonly numberOfErrors: number;
   readonly numberOfRuns: number;
   readonly oneTimeAtUtc: null | string;
+  readonly policy?: null | JobSchedulePolicy;
   readonly startTime: null | string;
+  readonly successorIds?: null | Array<string>;
   readonly timeZoneId: string;
   readonly triggerKind: string;
   readonly updatedAtUtc: null | string;
@@ -4272,6 +4335,27 @@ export interface InitializeTenantIdentityRequest {
   readonly totpCode?: null | string;
 }
 
+export interface JobAttemptResponse {
+  readonly errorCode: null | string;
+  readonly finishedAtUtc: string;
+  readonly nextAttemptAtUtc: null | string;
+  readonly number: number;
+  readonly startedAtUtc: string;
+  readonly status: string;
+}
+
+export interface JobSchedulePolicy {
+  readonly excludedDates?: null | Array<string>;
+  readonly executionTimeoutSeconds?: null | number;
+  readonly maxCatchUpRuns?: null | number;
+  readonly maxConsecutiveFailures?: null | number;
+  readonly maxRuns?: null | number;
+  readonly maxTotalFailures?: null | number;
+  readonly retryCount?: null | number;
+  readonly retryDelaySeconds?: null | number;
+  readonly runOnStart?: boolean;
+}
+
 export type JsonElement = unknown;
 
 export interface K3CloudConnectionConfigResponse {
@@ -4652,6 +4736,13 @@ export interface NotificationQuotaPolicyResponse {
   readonly windowSeconds: number;
 }
 
+export interface NotificationRegistrationProfileResponse {
+  readonly id: string;
+  readonly latestPublishedVersionId: string;
+  readonly profileKey: string;
+  readonly providerTypeKey: string;
+}
+
 export interface NotificationRevocationResponse {
   readonly crossedSendBoundary: number;
   readonly revokedInboxMessages: number;
@@ -4890,9 +4981,11 @@ export interface OrganizationUserPositionResponse {
   readonly id: string;
   readonly isActive: boolean;
   readonly isPrimary: boolean;
+  readonly personnelTags?: null | Array<string>;
   readonly positionCode: string;
   readonly positionId: string;
   readonly positionName: string;
+  readonly professionalTitle?: null | string;
   readonly updatedAtUtc: null | string;
   readonly userId: string;
   readonly username: string;
@@ -5319,6 +5412,13 @@ export interface PagedResultOfNotificationProviderProfileResponse {
 
 export interface PagedResultOfNotificationQuotaPolicyResponse {
   readonly items: Array<NotificationQuotaPolicyResponse>;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
+}
+
+export interface PagedResultOfNotificationRegistrationProfileResponse {
+  readonly items: Array<NotificationRegistrationProfileResponse>;
   readonly page: number;
   readonly pageSize: number;
   readonly total: number;
@@ -7171,6 +7271,10 @@ export interface TransferWorkflowTodoRequest {
   readonly signatureFileId?: null | string;
 }
 
+export interface TriggerHostJobChainRequest {
+  readonly successorIds: Array<string>;
+}
+
 export interface UpdateAdministrativeRegionRequest {
   readonly cityCode: null | string;
   readonly displayOrder: number;
@@ -7375,18 +7479,25 @@ export interface UpdateHostJobDefinitionRequest {
   readonly args: null | HttpJobArgs;
   readonly description: null | string;
   readonly displayName: string;
+  readonly executionTimeoutSeconds?: null | number;
   readonly groupName: null | string;
   readonly handlerKind: string;
+  readonly maxConcurrentExecutions?: null | number;
+  readonly retryCount?: null | number;
+  readonly retryDelaySeconds?: null | number;
   readonly version: number;
 }
 
 export interface UpdateHostJobScheduleRequest {
   readonly args: null | string;
   readonly cronExpression: null | string;
+  readonly description?: null | string;
   readonly endTime: null | string;
   readonly misfirePolicy: string;
   readonly oneTimeAtUtc: null | string;
+  readonly policy?: null | JobSchedulePolicy;
   readonly startTime: null | string;
+  readonly successorIds?: null | Array<string>;
   readonly timeZoneId: string;
   readonly triggerKind: string;
   readonly version: number;
@@ -7434,6 +7545,7 @@ export interface UpdateHostRoleRequest {
 export interface UpdateHostTenantPackageRequest {
   readonly description: null | string;
   readonly name: string;
+  readonly requestId?: null | string;
   readonly version: number;
 }
 
@@ -7537,6 +7649,8 @@ export interface UpdateOrganizationUnitRequest {
 
 export interface UpdateOrganizationUserPositionRequest {
   readonly isPrimary: boolean;
+  readonly personnelTags?: null | Array<string>;
+  readonly professionalTitle?: null | string;
   readonly version: number;
 }
 
@@ -7731,6 +7845,20 @@ export interface WorkflowBusinessActionCatalogResponse {
   readonly items: Array<WorkflowBusinessActionCatalogItemResponse>;
 }
 
+export interface WorkflowCcDetailResponse {
+  readonly fields: Array<WorkflowCcFieldResponse>;
+  readonly id: string;
+  readonly instanceId: string;
+  readonly nodeKey: string;
+  readonly stepId: null | string;
+}
+
+export interface WorkflowCcFieldResponse {
+  readonly fieldKey: string;
+  readonly fieldTypeKey: string;
+  readonly value: null | JsonElement;
+}
+
 export interface WorkflowCcReadResponse {
   readonly id: string;
   readonly readAtUtc: string;
@@ -7837,11 +7965,14 @@ export interface WorkflowConnectorCallResponse {
 }
 
 export interface WorkflowConnectorCatalogItemResponse {
+  readonly allowNewBindings: boolean;
   readonly connectorKey: string;
   readonly connectorVersion: number;
   readonly inputParameters: Array<WorkflowConnectorParameterResponse>;
+  readonly maximumAttempts: number;
   readonly outputParameters: Array<WorkflowConnectorParameterResponse>;
   readonly supportsIdempotency: boolean;
+  readonly timeoutSeconds: number;
 }
 
 export interface WorkflowConnectorCatalogResponse {
@@ -8050,6 +8181,7 @@ export interface WorkflowManualReminderResponse {
 }
 
 export interface WorkflowManualReminderTargetResponse {
+  readonly actionLabel?: null | string;
   readonly activeTodoCount: number;
   readonly canRemind: boolean;
   readonly lastRequestedAtUtc: null | string;
@@ -8137,6 +8269,24 @@ export interface WorkflowOperationsWorkResponse {
   readonly leaseExpiresAtUtc: null | string;
   readonly nodeKey: string;
   readonly statusKey: string;
+}
+
+export interface WorkflowPendingStart {
+  readonly callId: string;
+  readonly createdAtUtc: string;
+  readonly definitionVersionId: string;
+  readonly itemId: string;
+  readonly nodeKey: string;
+  readonly nodeName: string;
+  readonly parentInstanceId: string;
+  readonly revision: number;
+  readonly sequenceNo: number;
+}
+
+export interface WorkflowPendingStartPage {
+  readonly hasMore: boolean;
+  readonly items: Array<WorkflowPendingStart>;
+  readonly page: number;
 }
 
 export interface WorkflowPositionCandidatePageResponse {
@@ -8307,6 +8457,7 @@ export interface WorkflowTodoDelegationStateResponse {
 }
 
 export interface WorkflowTodoDetailResponse {
+  readonly actionLabels?: null | Readonly<Record<string, unknown>>;
   readonly activityKindKey?: string;
   readonly allowedActions?: Array<string>;
   readonly approvalGroups?: Array<WorkflowApprovalGroupProgressResponse>;
@@ -8360,6 +8511,7 @@ export interface WorkflowTodoReturnTargetResponse {
 }
 
 export interface WorkflowTodoRuntimeResponse {
+  readonly actionLabels?: null | Readonly<Record<string, unknown>>;
   readonly activityKindKey?: string;
   readonly allowedActions?: Array<string>;
   readonly approvalGroups?: Array<WorkflowApprovalGroupProgressResponse>;

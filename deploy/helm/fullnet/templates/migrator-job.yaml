@@ -9,7 +9,8 @@ metadata:
     app.kubernetes.io/component: migrator
   # 使用普通版本化 Job，确保首次发布时 ConfigMap/ServiceAccount 已创建；发布入口显式等待 Job。
 spec:
-  backoffLimit: {{ .Values.migrator.backoffLimit }}
+  # 分布式库的非事务 DDL 失败后，由运维核对提交状态再发起新 Job。
+  backoffLimit: {{ ternary 0 .Values.migrator.backoffLimit (not (empty (include "fullnet.distributedDatabase" .))) }}
   activeDeadlineSeconds: {{ .Values.migrator.activeDeadlineSeconds }}
   ttlSecondsAfterFinished: 3600
   template:
@@ -42,17 +43,9 @@ spec:
                 name: {{ .Values.runtime.secretName | quote }}
 {{- end }}
           env:
-            # 显式配置提供程序，优先于运行时共享 ConfigMap 和 Secret。
-            - name: Database__Provider
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ printf "%s-config" (include "fullnet.fullname" .) | quote }}
-                  key: Database__Provider
-            - name: Database__ConnectionString
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.database.connectionSecretName }}
-                  key: {{ .Values.database.connectionSecretKey }}
+            - name: Messaging__DeliveryCutover__Enabled
+              value: "false"
+{{- include "fullnet.databaseEnv" (dict "root" . "role" "migrator") | nindent 12 }}
           volumeMounts:
 {{- with .Values.runtime.volumeMounts }}
 {{ toYaml . | indent 12 }}

@@ -59,7 +59,7 @@ internal sealed class MyInboxQueryService(
             return Result<PagedResult<InboxMessageResponse>>.Failure(timeRangeError);
         }
 
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var scope = NotificationInboxScope.Resolve(currentTenant);
         var parameters = BuildFilterParameters(
             scope.TenantScopeKey, recipientUserId, filter, title, effectiveFromUtc, effectiveToUtc, offset, pageSize);
@@ -84,6 +84,50 @@ internal sealed class MyInboxQueryService(
                 pageResult.Total));
     }
 
+    /// <summary>收件箱顺序浏览。仅多取一行判断下一页，跨范围或筛选变更必须从首页重新读取。</summary>
+    public async Task<Result<CursorPage<InboxMessageResponse>>> ListCursorAsync(
+        Guid recipientUserId, int pageSize, string? cursor, InboxMessageListFilter filter, CancellationToken cancellationToken)
+    {
+        var scope = NotificationInboxScope.Resolve(currentTenant);
+        var title = NormalizeTitle(filter.Title);
+        // 生成游标后不允许默认时间窗随时钟滑动，标题检索由客户端冻结起止时间。
+        if (title is not null && (filter.FromUtc is null || filter.ToUtc is null))
+            return Result<CursorPage<InboxMessageResponse>>.Failure(new Error(NotificationsErrorCodes.InboxContainsTimeRangeRequired,
+                "Cursor searches require both fromUtc and toUtc.", ErrorType.Validation));
+        var error = new NotificationsContainsTimeRangePolicy(clock).Validate(
+            filter.FromUtc, filter.ToUtc, title is not null, out var from, out var to);
+        if (error is not null) return Result<CursorPage<InboxMessageResponse>>.Failure(error);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var parameters = BuildFilterParameters(scope.TenantScopeKey, recipientUserId, filter, title, from, to, 0, pageSize + 1);
+        parameters.Remove("Offset");
+        // 变长字段使用长度前缀，避免分隔符出现在标题或场景键中导致上下文重叠。
+        static string Part(object? text) => text is string value ? $"{value.Length}:{value}" : "-";
+        var context = FormattableString.Invariant(
+            $"inbox/v1/{scope.TenantScopeKey}/{recipientUserId:N}/{from?.UtcTicks}/{to?.UtcTicks}/{filter.Archived}/{Part(title)}{Part(parameters["Status"])}{Part(parameters["ProducerKey"])}{Part(parameters["SceneKey"])}");
+        if (cursor is not null)
+        {
+            if (!TimeIdQueryCursor.TryDecode(cursor, context, out var position))
+                return Result<CursorPage<InboxMessageResponse>>.Failure(new Error(CommonErrorCodes.RequestInvalid,
+                    "The inbox cursor is invalid.", ErrorType.Validation));
+            parameters.Add("BeforeUtc", position.CreatedAtUtc.UtcDateTime);
+            parameters.Add("AfterId", position.Id);
+        }
+
+        var first = cursor is null;
+        var server = scope.IsHost
+            ? first ? InboxMessageSql.HostFirstSqlServer : InboxMessageSql.HostAfterSqlServer
+            : first ? InboxMessageSql.TenantFirstSqlServer : InboxMessageSql.TenantAfterSqlServer;
+        var reference = scope.IsHost
+            ? first ? InboxMessageSql.HostFirstMySql : InboxMessageSql.HostAfterMySql
+            : first ? InboxMessageSql.TenantFirstMySql : InboxMessageSql.TenantAfterMySql;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, server, reference);
+        var rows = await queryExecutor.QueryAsync<InboxMessageRecord>(statement, parameters, cancellationToken).ConfigureAwait(false);
+        var hasMore = rows.Count > pageSize;
+        var items = rows.Take(pageSize).Select(Map).ToArray();
+        var next = hasMore ? TimeIdQueryCursor.Encode(new(rows[pageSize - 1].CreatedAtUtc, rows[pageSize - 1].Id), context) : null;
+        return Result<CursorPage<InboxMessageResponse>>.Success(new(items, next, hasMore));
+    }
+
     /// <summary>按发送者与当前作用域分页查询已发送站内信。</summary>
     public async Task<Result<PagedResult<SentInboxMessageResponse>>> ListSentAsync(
         Guid senderUserId,
@@ -106,7 +150,7 @@ internal sealed class MyInboxQueryService(
             return Result<PagedResult<SentInboxMessageResponse>>.Failure(timeRangeError);
         }
 
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var scope = NotificationInboxScope.Resolve(currentTenant);
         var parameters = BuildSentFilterParameters(
             scope.TenantScopeKey, senderUserId, title, effectiveFromUtc, effectiveToUtc, offset, pageSize);
@@ -179,22 +223,14 @@ internal sealed class MyInboxQueryService(
             record.CreatedAtUtc);
 
     private SqlStatement ResolveRecipientPageStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => InboxMessageSql.PageForRecipientSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.PageForRecipientMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            InboxMessageSql.PageForRecipientSqlServer, InboxMessageSql.PageForRecipientMySql,
+            distributedReference: InboxMessageSql.PageForRecipientMySql);
 
     private SqlStatement ResolveSenderPageStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => InboxMessageSql.PageForSenderSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => InboxMessageSql.PageForSenderMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            InboxMessageSql.PageForSenderSqlServer, InboxMessageSql.PageForSenderMySql,
+            distributedReference: InboxMessageSql.PageForSenderMySql);
 
     private static Dictionary<string, object?> BuildFilterParameters(
         string tenantScopeKey,
@@ -203,7 +239,7 @@ internal sealed class MyInboxQueryService(
         string? title,
         DateTimeOffset? createdFromUtc,
         DateTimeOffset? createdToUtc,
-        int offset,
+        long offset,
         int pageSize)
     {
         var status = NormalizeStatusFilter(filter?.Status);
@@ -227,7 +263,7 @@ internal sealed class MyInboxQueryService(
         string? title,
         DateTimeOffset? createdFromUtc,
         DateTimeOffset? createdToUtc,
-        int offset,
+        long offset,
         int pageSize)
     {
         return NotificationPlatformSqlParameters.Create(

@@ -62,7 +62,7 @@ public sealed class SerialNumbersModule : IFullNetModule
         services.TryAddScoped<ISerialNumberAllocator, SerialNumberAllocator>();
         services.TryAddScoped<ISerialRuleChangeApprovalSource, Features.DataApprovalBridge.SerialRuleChangeApprovalSource>();
         services.TryAddScoped<ISerialRuleChangeApprovalApplier, Features.DataApprovalBridge.SerialRuleChangeApprovalApplier>();
-        services.TryAddScoped<ISerialRuleDisableApprovalApplier, Features.DataApprovalBridge.SerialRuleDisableApprovalApplier>();
+        services.TryAddScoped<ISerialRuleStatusApprovalApplier, Features.DataApprovalBridge.SerialRuleStatusApprovalApplier>();
         services.ConfigureHttpJsonOptions(options =>
             options.SerializerOptions.TypeInfoResolverChain.Insert(
                 0,
@@ -91,7 +91,7 @@ public sealed class SerialNumbersModule : IFullNetModule
         services.TryAddScoped<HostSerialRuleService>();
         services.TryAddScoped<ISerialRuleChangeApprovalSource, Features.DataApprovalBridge.SerialRuleChangeApprovalSource>();
         services.TryAddScoped<ISerialRuleChangeApprovalApplier, Features.DataApprovalBridge.SerialRuleChangeApprovalApplier>();
-        services.TryAddScoped<ISerialRuleDisableApprovalApplier, Features.DataApprovalBridge.SerialRuleDisableApprovalApplier>();
+        services.TryAddScoped<ISerialRuleStatusApprovalApplier, Features.DataApprovalBridge.SerialRuleStatusApprovalApplier>();
     }
 
     /// <summary>

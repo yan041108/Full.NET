@@ -5,6 +5,14 @@ namespace Full.NET.Modules.Points.Persistence;
 /// <summary>冻结原单跨计划去重，分摊和处置凭证只在同一产品的原钱包下核对。</summary>
 internal static class RedemptionSql
 {
+    // 冻结不改变计划预算。只推进当前版本，绝不能用竞争前的快照覆盖其他账户的发放与预占。
+    internal static readonly SqlStatement ClaimFreeze = new(
+        "points.redemption_claim_freeze", """
+        UPDATE fn_points_program SET Version = Version + 1
+        WHERE TenantId = @TenantId AND ProductCode = @ProductCode AND Id = @ProgramId
+          AND Status = @ExpectedStatus AND AdmissionVersion = @AdmissionVersion
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
     internal static readonly SqlStatement Find = new(
         "points.redemption_find", """
         SELECT Id, TenantId, ProductCode, ProgramId, UserId, OrderId, Amount, Status, CreatedAtUtc

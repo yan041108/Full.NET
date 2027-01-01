@@ -9,6 +9,7 @@ namespace Full.NET.Modules.Ai.Features.ManageModelConfigs;
 /// <summary>AI 模型配置分页列表与详情只读查询。</summary>
 internal sealed class AiModelConfigQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor pages,
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>按标识读取模型配置详情。</summary>
@@ -63,34 +64,21 @@ internal sealed class AiModelConfigQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var filter = AiSqlParameters.Create(
             ("TenantId", tenantId),
             ("NameContains", NormalizeFilter(nameContains)),
             ("IsEnabled", isEnabled),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AiModelConfigSql.PageSqlServer, AiModelConfigSql.PageMySql);
+        var (total, rows) = await pages.QueryMultipleAsync(statement, filter, static async (reader, _) =>
         {
-            DatabaseProvider.SqlServer => (
-                AiModelConfigSql.CountSqlServer,
-                AiModelConfigSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                AiModelConfigSql.CountMySql,
-                AiModelConfigSql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                new SqlStatement("ai.count_model_configs", countStatement, SqlDataScope.HostOnly),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<AiModelConfigRecord>(
-                new SqlStatement("ai.list_model_configs", listStatement, SqlDataScope.HostOnly),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
+            var count = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+            var items = await reader.ReadAsync<AiModelConfigRecord>().ConfigureAwait(false);
+            return (count, items);
+        }, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<AiModelConfigListItem>>.Success(
             new PagedResult<AiModelConfigListItem>(
                 rows.Select(AiModelConfigMapper.MapListItem).ToArray(),

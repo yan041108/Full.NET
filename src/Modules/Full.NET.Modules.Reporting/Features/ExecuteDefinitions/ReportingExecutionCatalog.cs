@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 namespace Full.NET.Modules.Reporting.Features.ExecuteDefinitions;
 
 /// <summary>执行侧读取授权发布版本；保留 Host 管理边界，租户路径始终通过本模块授权台账 JOIN。</summary>
-internal sealed class ReportingExecutionCatalog(IQueryExecutor queries, ReportingDefinitionQueryService hostDefinitions,
-    ICurrentTenant current, IOptions<DatabaseOptions> database)
+internal sealed class ReportingExecutionCatalog(IQueryExecutor queries, IMultiResultQueryExecutor multiResultQueries,
+    ReportingDefinitionQueryService hostDefinitions, ICurrentTenant current, IOptions<DatabaseOptions> database)
 {
     internal async Task<Result<ReportingDefinitionResponse>> GetByIdAsync(Guid id, CancellationToken token = default)
     {
@@ -50,9 +50,27 @@ internal sealed class ReportingExecutionCatalog(IQueryExecutor queries, Reportin
         var normalized = string.IsNullOrWhiteSpace(name) ? null : "%" + name.Trim().Replace("~", "~~", StringComparison.Ordinal)
             .Replace("%", "~%", StringComparison.Ordinal).Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
         var parameters = ReportingSqlParameters.Create(("NameContains", normalized), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
-        var total = await queries.QuerySingleOrDefaultAsync<long>(ReportingDefinitionGrantSql.PublishedCount, parameters, token).ConfigureAwait(false);
-        var rows = await queries.QueryAsync<ReportingDefinitionRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? ReportingDefinitionGrantSql.PublishedListMySql : ReportingDefinitionGrantSql.PublishedListSqlServer, parameters, token).ConfigureAwait(false);
+        var provider = database.Value.Provider;
+        long total;
+        IReadOnlyList<ReportingDefinitionRecord> rows;
+        if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            // 两个结果共用一次连接借用，空页也能带回精确总数。
+            (total, rows) = await multiResultQueries.QueryMultipleAsync(
+                ReportingDefinitionGrantSql.PublishedPageDistributed, parameters,
+                async (reader, _) =>
+                {
+                    var count = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var items = await reader.ReadAsync<ReportingDefinitionRecord>().ConfigureAwait(false);
+                    return (count, items);
+                }, token).ConfigureAwait(false);
+        }
+        else
+        {
+            total = await queries.QuerySingleOrDefaultAsync<long>(ReportingDefinitionGrantSql.PublishedCount, parameters, token).ConfigureAwait(false);
+            rows = await queries.QueryAsync<ReportingDefinitionRecord>(provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                ? ReportingDefinitionGrantSql.PublishedListMySql : ReportingDefinitionGrantSql.PublishedListSqlServer, parameters, token).ConfigureAwait(false);
+        }
         return Result<PagedResult<ReportingPublishedDefinitionResponse>>.Success(new(rows.Select(row => Published(ReportingDefinitionMapper.MapDefinition(row))).ToArray(), page, pageSize, total));
     }
 

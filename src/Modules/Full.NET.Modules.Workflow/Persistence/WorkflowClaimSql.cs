@@ -63,11 +63,20 @@ internal static class WorkflowClaimSql
     private const string MyProjection = "SELECT pool.Id, pool.InstanceId, step.NodeKey, definition.DefinitionKey, instance.BusinessType, instance.BusinessId, instance.BusinessTitle, pool.Revision, pool.ClaimCycle, pool.CreatedAtUtc, pool.DueAtUtc ";
     public static readonly SqlStatement CountMineSqlServer = new("workflow.claim.count_mine.sqlserver", "SELECT COUNT(*) " + MyPools + " AND " + WorkflowCollaborationListSql.AllowsSqlServer, SqlDataScope.Global);
     public static readonly SqlStatement CountMineMySql = new("workflow.claim.count_mine.mysql", "SELECT COUNT(*) " + MyPools + " AND " + WorkflowCollaborationListSql.AllowsMySql, SqlDataScope.Global);
+
+    internal static readonly SqlStatement CountMineDistributed = new("workflow.claim.count_mine.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountMineMySql.Text), SqlDataScope.Global);
     public static readonly SqlStatement ListMineSqlServer = new("workflow.claim.list_mine.sqlserver", MyProjection + MyPools + " AND " + WorkflowCollaborationListSql.AllowsSqlServer + " ORDER BY pool.CreatedAtUtc, pool.Id OFFSET @Offset ROWS FETCH NEXT @Take ROWS ONLY", SqlDataScope.Global);
     public static readonly SqlStatement ListMineMySql = new("workflow.claim.list_mine.mysql", MyProjection + MyPools + " AND " + WorkflowCollaborationListSql.AllowsMySql + " ORDER BY pool.CreatedAtUtc, pool.Id LIMIT @Take OFFSET @Offset", SqlDataScope.Global);
+
+    internal static readonly SqlStatement ListMineDistributed = new("workflow.claim.list_mine.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(ListMineMySql.Text), SqlDataScope.Global);
     /// <summary>同一往返返回领取池总数与当前页，授权证明仍在 COUNT 与 LIST 中复核。</summary>
     public static readonly SqlStatement PageMineSqlServer = new("workflow.claim.page_mine.sqlserver", CountMineSqlServer.Text.TrimEnd() + ";\n" + ListMineSqlServer.Text, SqlDataScope.Global);
     public static readonly SqlStatement PageMineMySql = new("workflow.claim.page_mine.mysql", CountMineMySql.Text.TrimEnd() + ";\n" + ListMineMySql.Text, SqlDataScope.Global);
+
+    internal static readonly SqlStatement PageMineDistributed = new("workflow.claim.page_mine.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageMineMySql.Text), SqlDataScope.Global);
 
     public static readonly SqlStatement InsertTodo = new("workflow.claim.insert_todo", """
         INSERT INTO fn_workflow_todo (Id, InstanceId, StepId, AssigneeUserId, StatusKey, Revision, ArrivedAtUtc,

@@ -23,7 +23,7 @@ internal sealed class TenantUnitQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var scope = await dataScopeResolver.ResolveAsync(
                 currentUserId,
                 isSuperAdministrator,
@@ -44,7 +44,7 @@ internal sealed class TenantUnitQueryService(
         var baseStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => OrganizationSql.ListUnitsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OrganizationSql.ListUnitsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => OrganizationSql.ListUnitsMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -30,7 +30,7 @@ public static class TenancyTenantPackagePermissions
 /// <param name="Description">套餐说明文本；可省略。</param>
 /// <param name="IsActive">是否处于活动状态；禁用套餐不可再分配。</param>
 /// <param name="Version">乐观并发版本；写操作须回传以避免覆盖并发变更。</param>
-/// <param name="AssignedTenantCount">当前绑定该套餐的活动租户数量。</param>
+/// <param name="AssignedTenantCount">当前绑定该套餐的租户数，包含已停用但仍保留绑定的租户。</param>
 public sealed record TenantPackageSummary(
     Guid Id,
     string Code,
@@ -47,10 +47,12 @@ public sealed record TenantPackageSummary(
 /// <param name="Code">稳定套餐编码；须在 Host 作用域内保持唯一。</param>
 /// <param name="Name">套餐显示名称。</param>
 /// <param name="Description">套餐说明文本；可省略。</param>
+/// <param name="RequestId">可选的非空请求标识。同一操作人重发同一次创建时须保持不变。</param>
 public sealed record CreateHostTenantPackageRequest(
     string Code,
     string Name,
-    string? Description);
+    string? Description,
+    Guid? RequestId = null);
 
 /// <summary>更新 Host 租户套餐显示信息请求。</summary>
 /// <remarks>
@@ -59,7 +61,9 @@ public sealed record CreateHostTenantPackageRequest(
 /// <param name="Name">更新后的套餐显示名称。</param>
 /// <param name="Description">更新后的套餐说明文本；可省略。</param>
 /// <param name="Version">调用方看到的当前版本；服务端据此拒绝并发覆盖。</param>
+/// <param name="RequestId">可选的非空请求标识。同一操作人重发同一次更新时须保持不变。</param>
 public sealed record UpdateHostTenantPackageRequest(
     string Name,
     string? Description,
-    int Version);
+    int Version,
+    Guid? RequestId = null);

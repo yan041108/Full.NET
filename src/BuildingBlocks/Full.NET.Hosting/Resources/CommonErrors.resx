@@ -14,4 +14,5 @@
   <data name="validation.invalid_format" xml:space="preserve"><value>字段格式无效。</value></data>
   <data name="localization.unsupported_locale" xml:space="preserve"><value>不支持请求的语言。</value></data>
   <data name="common.request.invalid" xml:space="preserve"><value>请求内容无效或不受支持。</value></data>
+  <data name="common.dependency.unavailable" xml:space="preserve"><value>服务暂时不可用，请稍后重试。</value></data>
 </root>

@@ -3,7 +3,8 @@ import {
   isPagedDingTalkApprovalSyncResponse,
   type CreateDingTalkApprovalSyncRequest,
   type DingTalkApprovalSyncResponse,
-  type PagedDingTalkApprovalSyncResponse
+  type PagedDingTalkApprovalSyncResponse,
+  type ReconcileDingTalkApprovalSyncRequest
 } from '@fullnet/client-contracts';
 import { request } from './http';
 
@@ -64,6 +65,23 @@ export async function retryDingTalkApprovalSync(
   const value = await request<unknown>(
     `/api/v1/notifications/dingtalk/approval-sync/${syncId}/retry`,
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    signal
+  );
+  if (!isDingTalkApprovalSyncResponse(value)) {
+    throw new Error('client.invalid_dingtalk_approval_sync');
+  }
+  return value;
+}
+
+/** 只核验并回填已创建的钉钉实例。 */
+export async function reconcileDingTalkApprovalSync(
+  syncId: string,
+  body: ReconcileDingTalkApprovalSyncRequest,
+  signal?: AbortSignal
+): Promise<DingTalkApprovalSyncResponse> {
+  const value = await request<unknown>(
+    `/api/v1/notifications/dingtalk/approval-sync/${syncId}/reconcile`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
     signal
   );
   if (!isDingTalkApprovalSyncResponse(value)) {

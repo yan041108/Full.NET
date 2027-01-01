@@ -25,7 +25,7 @@ public sealed record CreateNotificationIntentRequest(
     NotificationDeepLink? DeepLink = null);
 
 /// <summary>登录后资源深链；目标服务始终重新验证会话、租户、权限、归属与业务状态。</summary>
-/// <param name="ResourceTypeKey">闭合类型：workflow_todo 或 workflow_instance。</param>
+/// <param name="ResourceTypeKey">允许 workflow_todo、workflow_instance 和仅用于内部失败通知的 job_execution。</param>
 /// <param name="ResourceId">资源标识；此引用不授予访问权。</param>
 public sealed record NotificationDeepLink(string ResourceTypeKey, Guid ResourceId);
 

@@ -10,6 +10,7 @@ using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Modules.Workflow.Domain;
+using static Full.NET.IntegrationTests.Workflow.WorkflowDurableDelayApiTests;
 namespace Full.NET.IntegrationTests.Workflow;
 
 /// <summary>只验证完整设计稿的真实 API/双库往返、并发、权限及发布原子性。</summary>
@@ -20,6 +21,118 @@ public sealed class WorkflowDesignerAssetApiTests
     public async Task Full_design_asset_roundtrips_with_sql_server() => await VerifyAsync(DatabaseProvider.SqlServer, await SharedDatabaseFixture.CreateSqlServerDatabaseAsync());
     [TestMethod]
     public async Task Full_design_asset_roundtrips_with_mysql() => await VerifyAsync(DatabaseProvider.MySql, await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
+
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Gateway_branch_names_roundtrip_and_preserve_routing(DatabaseProvider provider)
+    {
+        var connection = provider == DatabaseProvider.SqlServer
+            ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync()
+            : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+        await using var factory = new FullNetApiFactory(provider, connection);
+        await factory.InitializeAsync();
+        using var client = factory.CreateClientForHost("localhost");
+        var designer = await factory.CreateHostIdentityAsync("gateway-names",
+        [
+            WorkflowPermissions.FormsCreate, WorkflowPermissions.FormsPublish, WorkflowPermissions.DefinitionsRead,
+            WorkflowPermissions.DefinitionsCreate, WorkflowPermissions.DefinitionsPublish,
+            WorkflowPermissions.InstancesStart, WorkflowPermissions.InstancesRead
+        ]);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", designer.AccessToken);
+        var form = await PostAsync(client, "/api/v1/workflow/forms", new
+        {
+            formKey = "gateway.names",
+            draft = new
+            {
+                schemaVersion = 1, adapterVersion = 1,
+                sections = new[] { new { sectionKey = "main",
+                    fields = new[] { new { fieldKey = "flag", fieldTypeKey = "switch", required = false, constraints = new { } } } } }
+            }
+        }, HttpStatusCode.Created);
+        var formId = form.GetProperty("id").GetGuid();
+        var formVersion = await PostAsync(client, $"/api/v1/workflow/forms/{formId:D}/publish", new { expectedRevision = 1 });
+        var formVersionId = formVersion.GetProperty("id").GetGuid();
+        await using System.Data.Common.DbConnection database = provider == DatabaseProvider.SqlServer
+            ? new SqlConnection(connection)
+            : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection));
+        var condition = new { fieldKey = "flag", @operator = "equals", value = true };
+        var conditional = new { branchKey = "selected", branchName = "人工复核", nextNodeKey = "left", condition };
+
+        foreach (var kind in new[] { "exclusive", "parallel", "inclusive" })
+        {
+            var type = "gateway." + kind;
+            var split = kind != "exclusive";
+            var parallel = kind == "parallel";
+            var target = split ? "join" : "end";
+            object forkConfig = kind switch
+            {
+                "exclusive" => new { nextNodeKeys = new[] { "left", "right" }, branches = new[] { conditional },
+                    defaultNextNodeKey = "right", defaultBranchName = "默认复核" },
+                "inclusive" => new { gatewayRoleKey = "fork", joinNodeKey = "join", branches = new[] { conditional },
+                    defaultNextNodeKey = "right", defaultBranchName = "默认复核" },
+                _ => new { gatewayRoleKey = "fork", joinNodeKey = "join", branches = new[] {
+                    new { branchKey = "selected", branchName = "人工复核", nextNodeKey = "left" },
+                    new { branchKey = "other", branchName = "第二组复核", nextNodeKey = "right" } } }
+            };
+            var nodes = new List<object>
+            {
+                Node("start", "start", new { nextNodeKeys = new[] { "gate" } }),
+                Node("gate", type, forkConfig),
+                Node("left", "control.empty", new { nextNodeKeys = new[] { target } }),
+                Node("right", "control.empty", new { nextNodeKeys = new[] { target } }),
+                Node("end", "end", new { })
+            };
+            if (split)
+                nodes.Add(Node("join", type, new { gatewayRoleKey = "join", forkNodeKey = "gate", nextNodeKeys = new[] { "end" } }));
+
+            var definition = await PostAsync(client, "/api/v1/workflow/definitions", new
+            {
+                definitionKey = "gateway.names." + kind,
+                draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes }
+            }, HttpStatusCode.Created);
+            var definitionId = definition.GetProperty("id").GetGuid();
+            var definitionPath = $"/api/v1/workflow/definitions/{definitionId:D}";
+            var reloaded = await client.GetFromJsonAsync<JsonElement>(definitionPath);
+            AssertNames(reloaded.GetProperty("draft"), parallel);
+            var published = await PostAsync(client, definitionPath + "/publish", new { expectedRevision = 1, formVersionId });
+            using var canonical = JsonDocument.Parse(published.GetProperty("canonicalJson").GetString()!);
+            AssertNames(canonical.RootElement, parallel);
+
+            foreach (var flag in new[] { true, false })
+            {
+                var started = await PostAsync(client, "/api/v1/workflow/instances", new
+                {
+                    definitionVersionId = published.GetProperty("id").GetGuid(),
+                    businessType = "gateway.names",
+                    businessId = $"{kind}-{flag}",
+                    idempotencyKey = $"{kind}-{flag}",
+                    initialValues = new { flag }
+                }, HttpStatusCode.Created);
+                var instanceId = started.GetProperty("id").GetGuid();
+                Assert.AreEqual("completed", started.GetProperty("statusKey").GetString(), $"{kind}/{flag}");
+                var executed = (await database.QueryAsync<string>(
+                    "SELECT NodeKey FROM fn_workflow_step WHERE InstanceId=@instanceId", new { instanceId }))
+                    .ToHashSet(StringComparer.Ordinal);
+                Assert.AreEqual(parallel || flag, executed.Contains("left"), $"{kind}/{flag} left");
+                Assert.AreEqual(parallel || !flag, executed.Contains("right"), $"{kind}/{flag} right");
+            }
+        }
+
+        static object Node(string key, string type, object config) =>
+            new { nodeKey = key, nodeTypeKey = type, nodeSchemaVersion = 1, config };
+
+        static void AssertNames(JsonElement draft, bool parallel)
+        {
+            var gate = draft.GetProperty("nodes").EnumerateArray().Single(node => node.GetProperty("nodeKey").GetString() == "gate");
+            var config = gate.GetProperty("config");
+            Assert.AreEqual("人工复核", config.GetProperty("branches")[0].GetProperty("branchName").GetString());
+            if (parallel)
+                Assert.AreEqual("第二组复核", config.GetProperty("branches")[1].GetProperty("branchName").GetString());
+            else
+                Assert.AreEqual("默认复核", config.GetProperty("defaultBranchName").GetString());
+        }
+    }
 
     private static async Task VerifyAsync(DatabaseProvider provider, string connectionString)
     {

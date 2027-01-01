@@ -32,14 +32,8 @@ internal sealed class CodeGenerationTemplateQueryService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var offset = ((long)page - 1) * pageSize;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer =>
-                CodeGenerationTemplateSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => CodeGenerationTemplateSql.PageMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            CodeGenerationTemplateSql.PageSqlServer, CodeGenerationTemplateSql.PageMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 CodeGenerationSqlParameters.Create(

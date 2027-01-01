@@ -16,9 +16,20 @@ describe('最终活动结果回填', () => {
     expect(() => readWorkflowResultCallback(config, 'human.approval', [{ fieldKey: 'accepted', fieldTypeKey: 'text', required: false, constraints: {} }])).toThrow();
     expect(() => readWorkflowResultCallback(config, 'human.approval', [])).toThrow();
   });
+  it.each([['human.approval', 'radio'], ['human.group_approval', 'select']] as const)('校验 %s 的回填选项', (kind, fieldTypeKey) => {
+    const fields = [{ fieldKey: 'accepted', fieldTypeKey, required: false, constraints: { options: ['deny', 'allow'] } }];
+    const choice = { ...config, resultCallbackOptions: { accepted: 'allow', rejected: 'deny' } };
+    expect(readWorkflowResultCallback(choice, kind, fields)).toBe('accepted');
+    expect(() => readWorkflowResultCallback(config, kind, fields)).toThrow();
+    expect(() => readWorkflowResultCallback(choice, 'human.task', fields)).toThrow();
+    expect(() => readWorkflowResultCallback(choice, kind, [{ ...fields[0]!, fieldTypeKey: 'switch' }])).toThrow();
+    for (const resultCallbackOptions of [{ accepted: 'deny', rejected: 'deny' }, { accepted: 'missing', rejected: 'deny' }, { accepted: 'allow' }]) {
+      expect(() => readWorkflowResultCallback({ ...config, resultCallbackOptions }, kind, fields)).toThrow();
+    }
+  });
   it('真实图与树往返保留最终结果字段和原后继', () => {
-    const root = { id: 'start', type: 0, nodeName: '发起人', workflowKindKey: 'automation', childNode: { id: 'approval', type: 1, nodeName: '审批人', ...config, childNode: null } };
+    const root = { id: 'start', type: 0, nodeName: '发起人', workflowKindKey: 'automation', childNode: { id: 'approval', type: 1, nodeName: '审批人', ...config, resultCallbackOptions: { accepted: 'allow', rejected: 'deny' }, childNode: null } };
     const draft = fromWorkflowVue3Tree(root); expect(fromWorkflowVue3Tree(toWorkflowVue3Tree(draft))).toEqual(draft);
-    expect(draft.nodes.find(node => node.nodeKey === 'approval')!.config).toMatchObject({ ...config, nextNodeKeys: ['end'] });
+    expect(draft.nodes.find(node => node.nodeKey === 'approval')!.config).toMatchObject({ ...config, resultCallbackOptions: { accepted: 'allow', rejected: 'deny' }, nextNodeKeys: ['end'] });
   });
 });

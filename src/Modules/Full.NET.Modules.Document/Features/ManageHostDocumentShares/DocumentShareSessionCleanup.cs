@@ -19,28 +19,32 @@ internal sealed class DocumentShareSessionCleanup(IServiceScopeFactory scopes, I
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                var provider = scope.ServiceProvider;
-                var tenant = provider.GetRequiredService<ICurrentTenantContextWriter>();
-                tenant.SetHost();
-                try
-                {
-                    var before = provider.GetRequiredService<IClock>().UtcNow.AddHours(-24);
-                    var parameters = DocumentSqlParameters.Create(("Before", before));
-                    var query = provider.GetRequiredService<IQueryExecutor>();
-                    var database = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider;
-                    var ids = await query.QueryAsync<Guid>(database is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? DocumentShareSessionSql.ExpiredMySql : DocumentShareSessionSql.ExpiredSqlServer, parameters, stoppingToken).ConfigureAwait(false);
-                    var commands = provider.GetRequiredService<ICommandExecutor>();
-                    foreach (var id in ids)
-                        await commands.ExecuteAsync(DocumentShareSessionSql.DeleteExpired,
-                            DocumentSqlParameters.Create(("Id", id), ("Before", before)), stoppingToken).ConfigureAwait(false);
-                }
-                finally { tenant.Clear(); }
+                await RunOnceAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) { DocumentShareSessionCleanupLog.Failed(logger, exception); }
         }
+    }
+    internal async Task RunOnceAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var tenant = provider.GetRequiredService<ICurrentTenantContextWriter>();
+        tenant.SetHost();
+        try
+        {
+            var before = provider.GetRequiredService<IClock>().UtcNow.AddHours(-24);
+            var parameters = DocumentSqlParameters.Create(("Before", before));
+            var query = provider.GetRequiredService<IQueryExecutor>();
+            var database = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider;
+            var ids = await query.QueryAsync<Guid>(SqlStatementSelector.SelectReference(database, DocumentShareSessionSql.ExpiredSqlServer,
+                DocumentShareSessionSql.ExpiredMySql, distributedReference: DocumentShareSessionSql.ExpiredMySql), parameters, cancellationToken).ConfigureAwait(false);
+            var commands = provider.GetRequiredService<ICommandExecutor>();
+            foreach (var id in ids)
+                await commands.ExecuteAsync(DocumentShareSessionSql.DeleteExpired,
+                    DocumentSqlParameters.Create(("Id", id), ("Before", before)), cancellationToken).ConfigureAwait(false);
+        }
+        finally { tenant.Clear(); }
     }
 }
 

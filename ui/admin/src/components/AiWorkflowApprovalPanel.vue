@@ -106,6 +106,10 @@ watch(approvalId, () => { approval.value = undefined; refreshRequired.value = fa
 .ai-workflow-approval__lookup { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .ai-workflow-approval__lookup .el-input { flex: 1 1 280px; }
 .ai-workflow-approval__decide { display: flex; flex-wrap: wrap; gap: 12px; }
+.ai-workflow-approval :deep(.el-alert--success.is-light) {
+  --el-alert-bg-color: #dcfce7;
+  color: #166534;
+}
 /* 独立批准者需要清晰辨认两种决定；局部收紧配色，不改变共享主题。 */
 .ai-workflow-approval__decide :deep(.el-button--success) {
   --el-button-bg-color: #166534;

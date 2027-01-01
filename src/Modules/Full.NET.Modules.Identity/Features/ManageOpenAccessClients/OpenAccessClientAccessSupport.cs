@@ -111,14 +111,9 @@ internal sealed class OpenAccessClientAccessSupport(
         DateTimeOffset windowEndUtc,
         CancellationToken cancellationToken)
     {
-        var provider = databaseOptions.Value.Provider;
-        var statement = provider switch
-        {
-            DatabaseProvider.SqlServer => OpenAccessClientObservabilitySql.CountTodayUsageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OpenAccessClientObservabilitySql.CountTodayUsageMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            OpenAccessClientObservabilitySql.CountTodayUsageSqlServer, OpenAccessClientObservabilitySql.CountTodayUsageMySql,
+            distributedReference: OpenAccessClientObservabilitySql.CountTodayUsageMySql);
         return await queryExecutor.QuerySingleOrDefaultAsync<OpenAccessClientUsageCountRow>(
                 statement,
                 IdentitySqlParameters.Create(

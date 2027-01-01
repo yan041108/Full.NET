@@ -26,12 +26,8 @@ internal sealed class AiKnowledgeIndexWorkerCoordinator(IQueryExecutor query, ID
         var pdf = pdfOptions?.Value ?? new AiKnowledgePdfRuntimeOptions();
         var docx = docxOptions?.Value ?? new AiKnowledgeDocxRuntimeOptions();
         var documents = documentOptions?.Value ?? new AiKnowledgeDocumentRuntimeOptions();
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AiKnowledgeIndexWorkerSql.ScanSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeIndexWorkerSql.ScanMySql,
-            _ => throw new InvalidOperationException("Unsupported knowledge worker provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            AiKnowledgeIndexWorkerSql.ScanSqlServer, AiKnowledgeIndexWorkerSql.ScanMySql);
         var rows = await query.QueryAsync<AiKnowledgeIndexWorkerRecord>(statement,
             new Dictionary<string, object?> { ["BatchSize"] = configuration.BatchSize, ["Now"] = clock.UtcNow, ["PdfEnabled"] = pdf.Enabled ? 1 : 0, ["DocxEnabled"] = docx.Enabled ? 1 : 0, ["DocumentsEnabled"] = documents.Enabled ? 1 : 0 }, token).ConfigureAwait(false);
         Guard(token);

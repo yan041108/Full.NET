@@ -42,9 +42,11 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         var seconds = Environment.GetEnvironmentVariable("FULLNET_MESSAGING_DUAL_WORKER_SECONDS") switch
         {
             "60" => 60,
+            "1800" when !MessagingTestProcess.NativeEnabled
+                && Environment.GetEnvironmentVariable("FULLNET_MESSAGING_ACCEPTANCE_STAGE") == "component-dual-worker-soak-30m" => 1800,
             "3600" => 3600,
             null or "" => 60,
-            _ => throw new InvalidOperationException("双 Worker 验收只能通过正式入口选择 60 秒预检或 3600 秒长跑。"),
+            _ => throw new InvalidOperationException("双 Worker 验收须通过对应入口选择 60 秒预检、30 分钟或 60 分钟长跑。"),
         };
         var rate = Environment.GetEnvironmentVariable("FULLNET_MESSAGING_MESSAGES_PER_SECOND") switch
         {
@@ -190,7 +192,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
                 DatabaseDeadlocksBefore = deadlocksBefore, DatabaseDeadlocksAfter = deadlocksAfter,
                 Scope = (MessagingTestProcess.NativeEnabled ? "Native Linux; " : "JIT; ") + $"Local {rate} HTTP requests/second, one business stream and an independent synthetic CDC filter probe; actual API, two Workers, broker interruption and Worker replacement; Capacity-not-verified",
             }, new JsonSerializerOptions { WriteIndented = true }));
-            Step(database, $"dual Worker {(seconds == 3600 ? "60 minute soak" : "short preflight")} passed: {ids.Count} messages, zero pending");
+            Step(database, $"dual Worker {seconds}s passed: {ids.Count} messages, zero pending");
             double DeliveryPercentile(double percentile) => deliveryLatencies[(int)Math.Ceiling(percentile * deliveryLatencies.Length) - 1];
         }
         finally

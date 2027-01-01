@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Identity.Features.ManageSuperAdministrators;
 
-/// <summary>集中封装超级管理员列表与审计的双数据库只读查询。</summary>
+/// <summary>集中封装超级管理员列表与审计的只读查询。</summary>
 internal sealed class SuperAdministratorQueryService(
     IQueryExecutor queryExecutor,
     IOptions<DatabaseOptions> databaseOptions)
@@ -20,15 +20,9 @@ internal sealed class SuperAdministratorQueryService(
         int limit,
         CancellationToken cancellationToken = default)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer =>
-                IdentitySql.ListSuperAdministratorAuditsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                IdentitySql.ListSuperAdministratorAuditsMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentitySql.ListSuperAdministratorAuditsSqlServer, IdentitySql.ListSuperAdministratorAuditsMySql,
+            distributedReference: IdentitySql.ListSuperAdministratorAuditsMySql);
         return queryExecutor.QueryAsync<SuperAdministratorAuditResponse>(
             statement,
             IdentitySqlParameters.Create(("Limit", Math.Clamp(limit, 1, 200))),

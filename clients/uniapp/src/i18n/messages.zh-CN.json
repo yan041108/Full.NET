@@ -277,9 +277,24 @@
     "name": "Full.NET"
   },
   "identity": {
+    "tenant": {
+      "title": "选择租户",
+      "hint": "选择本次要进入的租户，积分与任务按租户独立计算。",
+      "search": "搜索租户名称、标识或域名",
+      "loading": "正在加载可用租户…",
+      "loadFailed": "无法加载租户列表，请重试。",
+      "empty": "当前账号没有可进入的租户。",
+      "noMatch": "未找到匹配的租户。",
+      "enter": "进入",
+      "entering": "正在进入…",
+      "retry": "重新加载",
+      "host": "继续使用平台",
+      "signOut": "退出登录",
+      "changed": "未能确认租户身份，请重新登录。"
+    },
     "login": {
       "title": "登录 Full.NET",
-      "description": "访问你的工作流待办与审批任务。",
+      "description": "查看你的待办、审批任务和积分钱包。",
       "username": "用户名",
       "password": "密码",
       "submit": "登录",
@@ -289,6 +304,21 @@
     }
   },
   "notifications": {
+    "subscription": {
+      "title": "微信订阅提醒",
+      "hint": "微信授权按次使用。绑定当前微信后，可为配置的通知模板申请一次提醒。",
+      "bind": "绑定当前微信",
+      "prompt": "申请微信提醒",
+      "resubmit": "重试上报",
+      "retry": "上报结果未确认，请重试上报。",
+      "bindingChanged": "微信绑定已变化，请根据当前绑定重新申请提醒。",
+      "unavailable": "当前租户没有启用配置的订阅渠道。",
+      "failed": "微信订阅操作失败，请重试。",
+      "bound": "绑定成功，可以申请微信提醒。",
+      "accepted": "已登记本次订阅授权。",
+      "rejected": "已登记拒绝订阅。",
+      "noChoice": "微信未返回可登记的订阅选择。"
+    },
     "inbox": {
       "title": "站内信",
       "detailTitle": "消息详情",

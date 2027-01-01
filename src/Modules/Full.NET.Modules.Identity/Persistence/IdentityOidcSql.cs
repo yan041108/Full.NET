@@ -12,15 +12,20 @@ internal static class IdentityOidcSql
         app.Version, app.CreatedAtUtc, app.UpdatedAtUtc
         """;
 
+    // 管理查询不读取客户端密钥、签名材料或协议存储设置。
+    private const string ClientSummaryColumns = """
+        app.Id, app.ClientId, app.DisplayName, app.PermissionsJson, app.PostLogoutRedirectUrisJson,
+        app.PropertiesJson, app.RedirectUrisJson, app.ClientType, app.Version, app.CreatedAtUtc
+        """;
+
     private const string AuthorizationColumns = """
         auth.Id, auth.ApplicationId, auth.CreationDateUtc, auth.PropertiesJson, auth.ScopesJson,
         auth.Status, auth.Subject, auth.Type, auth.Version, auth.CreatedAtUtc, auth.UpdatedAtUtc
         """;
 
     private const string AuthorizationDetailColumns = """
-        auth.Id, auth.ApplicationId, auth.CreationDateUtc, auth.PropertiesJson, auth.ScopesJson,
-        auth.Status, auth.Subject, auth.Type, auth.Version, auth.CreatedAtUtc, auth.UpdatedAtUtc,
-        app.ClientId
+        auth.Id, auth.ApplicationId, auth.CreationDateUtc, auth.ScopesJson, auth.Status,
+        auth.Subject, auth.Type, auth.Version, auth.CreatedAtUtc, app.ClientId
         """;
 
     private const string ScopeColumns = """
@@ -104,6 +109,11 @@ internal static class IdentityOidcSql
         """,
         SqlDataScope.HostOnly);
 
+    public static readonly SqlStatement FindClientSummaryById = new(
+        "identity.find_oidc_client_summary_by_id",
+        $"SELECT {ClientSummaryColumns} FROM fn_identity_oidc_application AS app WHERE app.Id = @Id",
+        SqlDataScope.HostOnly);
+
     public static readonly SqlStatement CountApplicationsFilteredSqlServer = new(
         "identity.count_oidc_applications_filtered.sql_server",
         """
@@ -125,7 +135,7 @@ internal static class IdentityOidcSql
     public static readonly SqlStatement ListApplicationsFilteredSqlServer = new(
         "identity.list_oidc_applications_filtered.sql_server",
         $"""
-        SELECT {ApplicationColumns}
+        SELECT {ClientSummaryColumns}
         FROM fn_identity_oidc_application AS app
         WHERE (@ClientIdContains IS NULL OR app.ClientId LIKE '%' + @ClientIdContains + '%')
         ORDER BY app.CreatedAtUtc DESC, app.Id DESC
@@ -136,7 +146,7 @@ internal static class IdentityOidcSql
     public static readonly SqlStatement ListApplicationsFilteredMySql = new(
         "identity.list_oidc_applications_filtered.mysql",
         $"""
-        SELECT {ApplicationColumns}
+        SELECT {ClientSummaryColumns}
         FROM fn_identity_oidc_application AS app
         WHERE (@ClientIdContains IS NULL OR app.ClientId LIKE CONCAT('%', @ClientIdContains, '%'))
         ORDER BY app.CreatedAtUtc DESC, app.Id DESC
@@ -144,13 +154,16 @@ internal static class IdentityOidcSql
         """,
         SqlDataScope.HostOnly);
 
+    // SQL Server 的默认排序规则可能忽略大小写及尾空格。三个 JSON 查询都按字符串原值匹配。
     public static readonly SqlStatement FindApplicationsByRedirectUriSqlServer = new(
         "identity.find_oidc_applications_by_redirect_uri.sql_server",
         $"""
         SELECT {ApplicationColumns}
         FROM fn_identity_oidc_application AS app
         WHERE app.RedirectUrisJson IS NOT NULL
-          AND EXISTS (SELECT 1 FROM OPENJSON(app.RedirectUrisJson) WHERE [value] = @Uri)
+          AND EXISTS (SELECT 1 FROM OPENJSON(app.RedirectUrisJson)
+                      WHERE [type] = 1 AND [value] COLLATE Latin1_General_100_BIN2 = @Uri
+                        AND DATALENGTH([value]) = DATALENGTH(@Uri))
         """,
         SqlDataScope.HostOnly);
 
@@ -170,7 +183,9 @@ internal static class IdentityOidcSql
         SELECT {ApplicationColumns}
         FROM fn_identity_oidc_application AS app
         WHERE app.PostLogoutRedirectUrisJson IS NOT NULL
-          AND EXISTS (SELECT 1 FROM OPENJSON(app.PostLogoutRedirectUrisJson) WHERE [value] = @Uri)
+          AND EXISTS (SELECT 1 FROM OPENJSON(app.PostLogoutRedirectUrisJson)
+                      WHERE [type] = 1 AND [value] COLLATE Latin1_General_100_BIN2 = @Uri
+                        AND DATALENGTH([value]) = DATALENGTH(@Uri))
         """,
         SqlDataScope.HostOnly);
 
@@ -451,7 +466,9 @@ internal static class IdentityOidcSql
         SELECT {ScopeColumns}
         FROM fn_identity_oidc_scope AS scope
         WHERE scope.ResourcesJson IS NOT NULL
-          AND EXISTS (SELECT 1 FROM OPENJSON(scope.ResourcesJson) WHERE [value] = @Resource)
+          AND EXISTS (SELECT 1 FROM OPENJSON(scope.ResourcesJson)
+                      WHERE [type] = 1 AND [value] COLLATE Latin1_General_100_BIN2 = @Resource
+                        AND DATALENGTH([value]) = DATALENGTH(@Resource))
         """,
         SqlDataScope.HostOnly);
 

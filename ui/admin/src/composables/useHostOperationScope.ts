@@ -30,5 +30,5 @@ export function useHostOperationScope(
     return canRead.value ? scope.begin(permission) : undefined;
   }
 
-  return { canRead, inHostContext, begin };
+  return { canRead, inHostContext, begin, invalidate: scope.invalidate };
 }

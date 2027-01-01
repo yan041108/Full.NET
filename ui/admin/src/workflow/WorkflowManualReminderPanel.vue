@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowActionCaption } from '@fullnet/client-contracts';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ElButton, ElMessage } from 'element-plus';
 import { isFullNetProblemDetails } from '@fullnet/client-contracts';
@@ -68,7 +69,7 @@ async function remind(target: WorkflowReminderTarget): Promise<void> {
       <code translate="no">{{ target.nodeKey }}</code>
       <span>{{ t('workflowInstances.remindCount', { count: target.manualCount }) }}</span>
       <el-button :disabled="busy || !target.canRemind || !!pending && pending.stepId !== target.stepId" :loading="busy && pending?.stepId === target.stepId"
-        data-testid="workflow-manual-remind" @click="remind(target)">{{ t('workflowInstances.remind') }}</el-button>
+        data-testid="workflow-manual-remind" @click="remind(target)">{{ workflowActionCaption(target.actionLabel, t('workflowInstances.remind')) }}</el-button>
     </div>
   </section>
 </template>

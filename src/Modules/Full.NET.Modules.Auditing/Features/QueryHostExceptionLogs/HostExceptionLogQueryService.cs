@@ -26,7 +26,7 @@ internal sealed class HostExceptionLogQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (page - 1L) * pageSize;
         var filter = BuildFilter(fromUtc, toUtc, exceptionTypeContains, pathContains);
         var timeRangeError = containsTimeRangePolicy.Validate(
             filter.FromUtc,
@@ -45,7 +45,8 @@ internal sealed class HostExceptionLogQueryService(
                 filter.ToUtc is not null,
                 filter.ExceptionTypeContains is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ExceptionLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => ExceptionLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

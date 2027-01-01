@@ -87,7 +87,7 @@ public sealed partial class AiKnowledgeIndexPdfActivationTests
         var transaction = new AskTransaction();
         var service = new AiKnowledgeAskService(query, commands, transaction, f.R.F.Transactions, new(query, tenant, options, clock), f.Service,
             new(commands, query, transaction, tenant, clock, options, guard), guard, f.R.Permissions, registry,
-            new(scopes, clock, NullLogger<AiChatGenerationLeaseMonitor>.Instance), new(scopes, NullLogger<AiChatCleanupScope>.Instance), tenant, clock, ids);
+            new(scopes, clock, NullLogger<AiChatGenerationLeaseMonitor>.Instance), new(scopes, NullLogger<AiChatCleanupScope>.Instance), tenant, clock, ids, options);
         if (scenario == "cancel")
             await Assert.ThrowsAsync<OperationCanceledException>(() => service.AskAsync(sessionId, actor, new([f.R.F.Binding.KnowledgeBaseId], f.R.Model.Id, "问题"), stop.Token));
         else

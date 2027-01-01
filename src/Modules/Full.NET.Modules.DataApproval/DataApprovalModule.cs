@@ -42,6 +42,7 @@ public sealed class DataApprovalModule : IFullNetModule
         RegisterBusinessCommands(services);
         services.AddSingleton(new WorkflowBusinessTypeOwnership(DataApprovalWorkflowBusinessTypes.SerialRuleUpdate, "data_approval"));
         services.AddSingleton(new WorkflowBusinessTypeOwnership(DataApprovalWorkflowBusinessTypes.SerialRuleDisable, "data_approval"));
+        services.AddSingleton(new WorkflowBusinessTypeOwnership(DataApprovalWorkflowBusinessTypes.SerialRuleEnable, "data_approval"));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IAuthorizationCatalogContributor,
             DataApprovalAuthorizationContributor>());
@@ -107,6 +108,8 @@ public sealed class DataApprovalModule : IFullNetModule
             "host", DataApprovalWorkflowBusinessTypes.SerialRuleUpdate, "root_finalizer"));
         services.AddSingleton(new WorkflowBusinessActionDefinition("data_approval", "data_approval.apply_serial_rule_disable", 1,
             "host", DataApprovalWorkflowBusinessTypes.SerialRuleDisable, "root_finalizer"));
+        services.AddSingleton(new WorkflowBusinessActionDefinition("data_approval", "data_approval.apply_serial_rule_enable", 1,
+            "host", DataApprovalWorkflowBusinessTypes.SerialRuleEnable, "root_finalizer"));
     }
 
     private static void AddRecoveryWorkerOptions(IServiceCollection services, IConfiguration configuration)

@@ -93,13 +93,19 @@ public sealed class CacheBackplaneProcessTests
         internal static ProbeProcess Start(string run, string role, string redis, string? invalidDuration = null)
         {
             var current = new DirectoryInfo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
-            var executable = Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "tests", "Tools", "Full.NET.CacheBackplaneProbe",
-                "bin", current.Parent!.Name, current.Name, "Full.NET.CacheBackplaneProbe.dll");
+            const string probe = "Full.NET.CacheBackplaneProbe";
+            // 隔离布局为 bin/项目名/release，只允许选择同一构建目录内的探针，缺失时禁止回退共享输出。
+            var executable = current.Parent?.Name == typeof(CacheBackplaneProcessTests).Assembly.GetName().Name
+                ? Path.Combine(current.Parent!.Parent!.FullName, probe, current.Name, probe + ".dll")
+                : Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "tests", "Tools", probe,
+                    "bin", current.Parent!.Name, current.Name, probe + ".dll");
             Assert.IsTrue(File.Exists(executable), "探针必须随本轮 Integration 构建，不使用旧缓存产物。");
             var start = new ProcessStartInfo("dotnet")
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                StandardErrorEncoding = System.Text.Encoding.UTF8,
             };
             start.ArgumentList.Add(executable);
             start.ArgumentList.Add(run);

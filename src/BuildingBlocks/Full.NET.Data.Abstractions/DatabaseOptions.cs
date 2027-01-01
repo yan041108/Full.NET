@@ -29,6 +29,9 @@ public sealed class DatabaseOptions
     /// </remarks>
     public DatabaseProvider Provider { get; set; }
 
+    /// <summary>独立于连接账号配置的 OceanBase 数据库租户名，禁止系统租户。</summary>
+    public string? OceanBaseTenant { get; set; }
+
     /// <summary>
     /// 获取或设置查找宿主命名连接字符串时使用的名称。
     /// </summary>

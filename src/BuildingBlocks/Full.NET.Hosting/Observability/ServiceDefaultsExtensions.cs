@@ -293,6 +293,7 @@ public static class ServiceDefaultsExtensions
                 .AddMeter(FullNetAsyncLogMonitor.MeterName)
                 .AddMeter("Full.NET.Logging.Kafka")
                 .AddMeter(HttpOperationLogTelemetry.MeterName)
+                .AddMeter(ApiAvailability.MeterName)
                 .AddMeter(ResourceErrorMessageLocalizer.MeterName)
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
@@ -349,5 +350,5 @@ public static class ServiceDefaultsExtensions
     /// </summary>
     public static IApplicationBuilder UseFullNetRequestLogging(
         this IApplicationBuilder app) =>
-        app.UseMiddleware<HttpOperationLogMiddleware>();
+        app.Use(ApiAvailability.InvokeAsync).UseMiddleware<HttpOperationLogMiddleware>();
 }

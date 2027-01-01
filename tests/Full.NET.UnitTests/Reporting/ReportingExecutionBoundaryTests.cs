@@ -170,7 +170,7 @@ public sealed class ReportingExecutionBoundaryTests
                 .Returns(_ => { OpenCalls++; if (kind == "open") cancel?.Invoke(); return new ExternalDatabaseSessionResult(kind != "open-failed", null, session); });
             var permissions = Substitute.For<IIdentityPermissionEvaluator>(); permissions.HasPermission(Arg.Any<ClaimsPrincipal>(), Arg.Any<string>()).Returns(true);
             var clock = Substitute.For<IClock>(); clock.UtcNow.Returns(DateTimeOffset.Parse("2026-10-15T00:00:00Z"));
-            Service = new(new(new(query, new(query, Substitute.For<IMultiResultQueryExecutor>(), options), context, options), query, context), protector, new(factory), clock, permissions);
+            Service = new(new(new(query, Substitute.For<IMultiResultQueryExecutor>(), new(query, Substitute.For<IMultiResultQueryExecutor>(), options), context, options), query, context), protector, new(factory), clock, permissions, Substitute.For<IDatabaseBulkWorkload>());
         }
         public Task<Full.NET.Abstractions.Results.Result<ReportingExecutionPageResponse>> Execute(CancellationToken token) => Service.ExecuteAsync(Id, new(null, []), 1, 20, new ClaimsPrincipal(), token);
     }

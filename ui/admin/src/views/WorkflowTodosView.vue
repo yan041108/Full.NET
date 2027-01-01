@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowActionCaption } from '@fullnet/client-contracts';
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import {
   ElButton,
@@ -50,6 +51,7 @@ import { delegateWorkflowTodo, getWorkflowTodoDelegation, recallWorkflowTodoDele
 import WorkflowTodoHandoffPicker from '../workflow/WorkflowTodoHandoffPicker.vue';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { usePermission } from '../auth/permission';
+import WorkflowPendingStarts from '../workflow/WorkflowPendingStarts.vue';
 import { useSessionStore } from '../auth/session';
 import { routeLocationKey, routerKey } from 'vue-router';
 import { showSuccess } from '../feedback/fullNetMessage';
@@ -816,6 +818,7 @@ function toProblem(
       </el-tabs>
 
       <form class="workflow-todos__filters" @submit.prevent="applyFilters">
+        <WorkflowPendingStarts :disabled="loading || acting" />
         <el-input
           v-model="definitionKeyFilter"
           clearable
@@ -1015,7 +1018,7 @@ function toProblem(
               <option :value="undefined" disabled>{{ t('workflowTodos.voteChoice') }}</option>
               <option value="yes">{{ t('workflowTodos.voteChoice.yes') }}</option>
               <option value="no">{{ t('workflowTodos.voteChoice.no') }}</option>
-              <option v-if="selected.voteForm.allowAbstain" value="abstain">{{ t('workflowTodos.voteChoice.abstain') }}</option>
+              <option v-if="selected.voteForm.allowAbstain" value="abstain">{{ workflowActionCaption(selected.actionLabels?.abstain, t('workflowTodos.voteChoice.abstain')) }}</option>
             </select>
           </label>
         </section>
@@ -1068,7 +1071,7 @@ function toProblem(
             <p>{{ t('workflowTodos.transferHelp') }}</p>
             <p v-if="transferHasUnsavedChanges" role="alert">{{ t('workflowTodos.transferUnsaved') }}</p>
             <el-button data-testid="workflow-todo-transfer-submit" :loading="acting" :disabled="!transferReady" v-on="{ click: controls.transfer }">
-              {{ t('workflowTodos.transfer') }}
+              {{ workflowActionCaption(selected.actionLabels?.transfer, t('workflowTodos.transfer')) }}
             </el-button>
           </div>
         </PermissionGate>
@@ -1083,7 +1086,7 @@ function toProblem(
             <p>{{ t('workflowTodos.delegateHelp') }}</p>
             <p v-if="transferHasUnsavedChanges" role="alert">{{ t('workflowTodos.handoffUnsaved') }}</p>
             <el-button data-testid="workflow-todo-delegate-submit" :loading="acting" :disabled="!delegationReady" v-on="{ click: controls.delegate }">
-              {{ t('workflowTodos.delegate') }}
+              {{ workflowActionCaption(selected.actionLabels?.delegate, t('workflowTodos.delegate')) }}
             </el-button>
           </div>
         </PermissionGate>
@@ -1152,7 +1155,7 @@ function toProblem(
               :disabled="!writable || countersignCandidateLoading || countersignAssigneeIds.length === 0 || countersignAssigneeIds.length > 10"
               v-on="{ click: controls.countersign }"
             >
-              {{ t('workflowTodos.countersign') }}
+              {{ workflowActionCaption(selected.actionLabels?.countersign, t('workflowTodos.countersign')) }}
             </el-button>
           </div>
         </PermissionGate>
@@ -1173,17 +1176,17 @@ function toProblem(
               :disabled="!decisionReady"
               v-on="{ click: controls.reject }"
             >
-              {{ t('workflowTodos.reject') }}
+              {{ workflowActionCaption(selected.actionLabels?.reject, t('workflowTodos.reject')) }}
             </el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('complete')" code="workflow.todos.complete">
-            <el-button type="primary" data-testid="workflow-todo-complete" :loading="acting" :disabled="!decisionReady" v-on="{ click: controls.complete }">{{ t('workflowTodos.complete') }}</el-button>
+            <el-button type="primary" data-testid="workflow-todo-complete" :loading="acting" :disabled="!decisionReady" v-on="{ click: controls.complete }">{{ workflowActionCaption(selected.actionLabels?.complete, t('workflowTodos.complete')) }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('vote')" code="workflow.todos.vote">
-            <el-button type="primary" data-testid="workflow-todo-vote" :loading="acting" :disabled="!voteReady" v-on="{ click: controls.vote }">{{ t('workflowTodos.vote') }}</el-button>
+            <el-button type="primary" data-testid="workflow-todo-vote" :loading="acting" :disabled="!voteReady" v-on="{ click: controls.vote }">{{ workflowActionCaption(selected.actionLabels?.vote, t('workflowTodos.vote')) }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.activityKindKey === 'human.claim' && selected.claimProgress?.allowRelease && selected.allowedActions.includes('release')" code="workflow.todos.release">
-            <el-button data-testid="workflow-todo-release" :loading="acting" :disabled="transferHasUnsavedChanges || !transferReadyForRelease()" v-on="{ click: controls.release }">{{ t('workflowTodos.release') }}</el-button>
+            <el-button data-testid="workflow-todo-release" :loading="acting" :disabled="transferHasUnsavedChanges || !transferReadyForRelease()" v-on="{ click: controls.release }">{{ workflowActionCaption(selected.actionLabels?.release, t('workflowTodos.release')) }}</el-button>
           </PermissionGate>
           <PermissionGate v-if="selected.allowedActions.includes('approve')" code="workflow.todos.approve">
             <el-button
@@ -1193,7 +1196,7 @@ function toProblem(
               :disabled="!decisionReady"
               v-on="{ click: controls.approve }"
             >
-              {{ t('workflowTodos.approve') }}
+              {{ workflowActionCaption(selected.actionLabels?.approve, t('workflowTodos.approve')) }}
             </el-button>
           </PermissionGate>
           <PermissionGate v-if="canReturn" code="workflow.todos.return">
@@ -1205,7 +1208,7 @@ function toProblem(
               :disabled="!returnReady"
               v-on="{ click: controls.return }"
             >
-              {{ t('workflowTodos.return') }}
+              {{ workflowActionCaption(selected.actionLabels?.return, t('workflowTodos.return')) }}
             </el-button>
           </PermissionGate>
         </div>

@@ -40,4 +40,10 @@ public enum DatabaseProvider
 
     /// <summary>Oracle Database，UUID 使用网络字节序 RAW(16)。</summary>
     Oracle,
+
+    /// <summary>TiDB，当前仅开放 JIT Migrator。</summary>
+    TiDb,
+
+    /// <summary>OceanBase MySQL 模式业务租户，当前仅开放 JIT Migrator。</summary>
+    OceanBase,
 }

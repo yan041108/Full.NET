@@ -18,6 +18,8 @@ internal static class WorkflowDefinitionCompiler
         {
             return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionTopologyUnsupported);
         }
+        if (!WorkflowFieldDefaults.TryApply(draft, null, out draft))
+            return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionFieldPolicyInvalid);
         if (draft.SchemaVersion != WorkflowNodeTypeCatalog.Current.DefinitionSchemaVersion ||
             draft.Nodes.Any(node =>
                 WorkflowNodeTypeCatalog.TryGet(node.NodeTypeKey, out var definition) &&
@@ -176,7 +178,7 @@ internal static class WorkflowDefinitionCompiler
             ReadNextNodeKeys,
             StringComparer.Ordinal);
 
-        if (edges.Values.Sum(keys => keys.Length) > MaximumEdges)
+        if (!WorkflowConnectorRoutes.TryAdd(nodeByKey, edges))
         {
             return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionTopologyUnsupported);
         }
@@ -204,6 +206,9 @@ internal static class WorkflowDefinitionCompiler
             return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionEndMissing);
         }
 
+        if (!WorkflowHumanActionPolicy.ValidateReturnTargets(draft, edges))
+            return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionActionPolicyInvalid);
+
         if (!WorkflowDynamicAssigneeDefinitionRules.ValidateGraph(draft, edges, starts[0].NodeKey))
             return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionAssigneePolicyInvalid);
 
@@ -230,6 +235,8 @@ internal static class WorkflowDefinitionCompiler
         WorkflowDefinitionDraft draft,
         WorkflowFormSchema formSchema)
     {
+        if (!WorkflowFieldDefaults.TryApply(draft, formSchema, out draft))
+            return WorkflowCompilationResult.Failure(WorkflowErrorCodes.DefinitionFieldPolicyInvalid);
         var graph = Compile(draft);
         if (!graph.IsSuccess)
         {
@@ -356,7 +363,8 @@ internal static class WorkflowDefinitionCompiler
                 continue;
             }
 
-            if (node.Config.ValueKind != JsonValueKind.Object ||
+            if (node.NodeTypeKey == "notify.cc" && !WorkflowCcVisibility.Validate(node.Config, formSchema) ||
+                node.Config.ValueKind != JsonValueKind.Object ||
                 hasPolicies && configuredPolicies.ValueKind != JsonValueKind.Object)
             {
                 policiesByNode = result;
@@ -365,7 +373,7 @@ internal static class WorkflowDefinitionCompiler
 
             var policies = fields.Values.ToDictionary(
                 field => field.FieldKey,
-                field => node.NodeTypeKey is "data.modify" or "data.clear" or "integration.trigger" or "integration.async_trigger" ? "hidden" : field.Required ? "required" : "editable",
+                field => node.NodeTypeKey is "notify.cc" or "data.modify" or "data.clear" or "integration.trigger" or "integration.async_trigger" ? "hidden" : field.Required ? "required" : "editable",
                 StringComparer.Ordinal);
             if (hasPolicies)
             {

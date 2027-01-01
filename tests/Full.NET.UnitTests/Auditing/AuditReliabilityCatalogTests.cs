@@ -8,6 +8,20 @@ namespace Full.NET.UnitTests.Auditing;
 public sealed class AuditReliabilityCatalogTests
 {
     [TestMethod]
+    [DataRow("workflow.definition.publish")]
+    [DataRow("workflow.instance.withdraw")]
+    [DataRow("messaging.delivery.rollback_recovery")]
+    [DataRow("messaging.kafka.range_replay")]
+    [DataRow("tenancy.subscription.refund_applied")]
+    public void Critical_domain_actions_are_transactional(string key) =>
+        Assert.AreEqual(AuditReliabilityClass.DomainTransactional, AuditReliabilityCatalog.CreateDefault().GetRequired(key));
+
+    [TestMethod]
+    public void Invalid_class_is_rejected_at_registration() =>
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+            new AuditReliabilityCatalog([new("test.operation.write", (AuditReliabilityClass)99)]));
+
+    [TestMethod]
     public void CreateDefault_classifies_the_well_known_tenancy_disable_action_as_domain_transactional()
     {
         var catalog = AuditReliabilityCatalog.CreateDefault();

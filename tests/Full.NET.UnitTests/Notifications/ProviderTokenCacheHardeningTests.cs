@@ -143,7 +143,7 @@ public sealed class ProviderTokenCacheHardeningTests
         public ValueTask<string> SendTextAsync(string token, WeComSendTextCommand command, CancellationToken ct) => throw new NotSupportedException();
         public ValueTask<string> CreateAndDeliverAsync(string token, DingTalkCreateAndDeliverCommand command, CancellationToken ct) => throw new NotSupportedException();
         public ValueTask<string> CreateProcessInstanceAsync(string token, DingTalkCreateProcessInstanceCommand command, CancellationToken ct) => throw new NotSupportedException();
-        public ValueTask<DingTalkProcessInstanceSnapshot> GetProcessInstanceAsync(string token, string id, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<DingTalkProcessInstanceSnapshot> GetProcessInstanceAsync(string token, string id, CancellationToken ct, string? correlationFieldName = null) => throw new NotSupportedException();
         public ValueTask<WeChatMiniProgramSession> ExchangeJsCodeAsync(string id, string secret, string code, CancellationToken ct) => throw new NotSupportedException();
         public ValueTask<string> SendSubscribeMessageAsync(string token, WeChatMiniProgramSubscribeSendCommand command, CancellationToken ct) => throw new NotSupportedException();
     }

@@ -72,9 +72,10 @@ internal sealed class ControlledSmtpInbox : IAsyncDisposable
 
     }
 
-    public Task<Observation> ReceiveAsync(string outcome, CancellationToken token, TaskCompletionSource<Observation>? quitGate = null)
+    public Task<Observation> ReceiveAsync(string outcome, CancellationToken token, TaskCompletionSource<Observation>? quitGate = null,
+        Func<CancellationToken, Task>? beforeDataResponse = null)
     {
-        var session = ReceiveCoreAsync(outcome, token, quitGate);
+        var session = ReceiveCoreAsync(outcome, token, quitGate, beforeDataResponse);
         sessions.Add(session);
         return session;
     }
@@ -83,11 +84,12 @@ internal sealed class ControlledSmtpInbox : IAsyncDisposable
 
     public string CertificateFingerprint => certificate.GetCertHashString(HashAlgorithmName.SHA256);
 
-    private async Task<Observation> ReceiveCoreAsync(string outcome, CancellationToken token, TaskCompletionSource<Observation>? quitGate)
+    private async Task<Observation> ReceiveCoreAsync(string outcome, CancellationToken token,
+        TaskCompletionSource<Observation>? quitGate, Func<CancellationToken, Task>? beforeDataResponse)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown.Token);
         var observation = new Observation();
-        await ServeAsync(listener, certificate, startTls, outcome, observation, cancellation.Token, quitGate);
+        await ServeAsync(listener, certificate, startTls, outcome, observation, cancellation.Token, quitGate, beforeDataResponse);
         return observation;
     }
 
@@ -107,7 +109,8 @@ internal sealed class ControlledSmtpInbox : IAsyncDisposable
     }
 
     private static async Task ServeAsync(TcpListener listener, X509Certificate2 certificate, bool startTls,
-        string outcome, Observation observation, CancellationToken token, TaskCompletionSource<Observation>? quitGate)
+        string outcome, Observation observation, CancellationToken token, TaskCompletionSource<Observation>? quitGate,
+        Func<CancellationToken, Task>? beforeDataResponse)
     {
         using var client = await listener.AcceptTcpClientAsync(token);
         await using var network = client.GetStream();
@@ -161,6 +164,7 @@ internal sealed class ControlledSmtpInbox : IAsyncDisposable
                 mime.Append(bodyLine.StartsWith("..", StringComparison.Ordinal) ? bodyLine[1..] : bodyLine).Append("\r\n");
             using var content = new MemoryStream(Encoding.ASCII.GetBytes(mime.ToString()));
             observation.Message = await MimeMessage.LoadAsync(content, token);
+            if (beforeDataResponse is not null) await beforeDataResponse(token);
             if (outcome == "ack_lost") return;
             await encryptedWriter.WriteLineAsync((outcome == "temporary_rejection" ? "451 Temporary failure" : "250 Accepted").AsMemory(), token);
             if (outcome == "quit_lost") return;

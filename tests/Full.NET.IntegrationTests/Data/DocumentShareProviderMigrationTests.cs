@@ -44,6 +44,8 @@ public sealed class DocumentShareProviderMigrationTests
                 + $"VALUES ({Key(id)}, {Key(20)}, 'share-{id}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP{values})";
         }
 
+        await RunAsync("INSERT INTO fn_document_item (Id, Title, CreatedAtUtc, CreatedByUserId) "
+            + $"VALUES ({Key(20)}, 'Migration 384 document', CURRENT_TIMESTAMP, {Key(21)})");
         await RunAsync(Insert(1, false));
         await RunAsync(Insert(2, false));
         if (oracle) await RunAsync("COMMIT");

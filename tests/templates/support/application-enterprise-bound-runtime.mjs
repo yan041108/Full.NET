@@ -29,7 +29,7 @@ export async function verifyEnterpriseBoundRuntime({create,submit,send,poll,stop
  const pauseKey=randomUUID();await lifecycle(pausedId,'pause',paused.running.revision,pauseKey);
  const suspended=await instance(pausedId);assert.equal(suspended.statusKey,'suspended');assertBoundPending(await progress(paused.request.id),paused.before);
  const approveKey=randomUUID(),approve=(expected,key=approveKey)=>send(`/api/v1/workflow/todos/${paused.running.activeTodoId}/approve`,'POST',
-  {expectedRevision:1,fieldPatch:{},comment:'恢复后审批',idempotencyKey:key},expected);
+  {expectedRevision:1,expectedFormRevision:1,fieldPatch:{},comment:'恢复后审批',idempotencyKey:key},expected);
  await approve(409,randomUUID());await lifecycle(pausedId,'recover',paused.running.revision,randomUUID(),409);
  assertBoundPending(await progress(paused.request.id),paused.before);
  const recoverKey=randomUUID();for(let i=0;i<2;i++)await lifecycle(pausedId,'recover',suspended.revision,recoverKey);

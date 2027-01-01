@@ -47,8 +47,10 @@ import {
   workflowDefinitionTrim,
   normalizeWorkflowTitleTemplate
 } from '../guards/workflow-definition-guards';
+import WorkflowPendingStarts from '../workflow/WorkflowPendingStarts.vue';
 import { useSessionStore } from '../auth/session';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
+import WorkflowConnectorCatalog from '../workflow/WorkflowConnectorCatalog.vue';
 import PermissionGate from '../components/PermissionGate.vue';
 import { showProblem, showSuccess, showWarning } from '../feedback/fullNetMessage';
 import type { MessageKey } from '@fullnet/admin-i18n';
@@ -323,16 +325,18 @@ function reset(): void {
 const idKey = (id: string) => id.toLowerCase();
 const copyDraft = (value: WorkflowDefinitionDraft): WorkflowDefinitionDraft =>
   JSON.parse(JSON.stringify(value)) as WorkflowDefinitionDraft;
-function failure(error: unknown, load = true): void {
+function failure(error: unknown, load = true, unconfirmed = false): void {
+  const fallback = t(load ? 'workflowDefinitions.loadFailed'
+    : unconfirmed ? 'workflowDefinitions.recovery.unconfirmed' : 'workflowDefinitions.operationFailed');
   const value: FullNetProblemDetails = isFullNetProblemDetails(error)
     ? error
     : {
         status: 500,
         code: 'client.workflow_failed',
-        title: t(load ? 'workflowDefinitions.loadFailed' : 'workflowDefinitions.operationFailed')
+        title: fallback
       };
   problem.value = value;
-  if (!load) showProblem(value, t('workflowDefinitions.operationFailed'));
+  if (!load) showProblem(value, fallback);
 }
 function assertDefinition(value: unknown, id?: string): asserts value is WorkflowDefinitionResponse {
   if (!validWorkflowDefinition(value) || (id && idKey(value.id) !== idKey(id)))
@@ -567,12 +571,13 @@ async function runWrite<T>(
     }
   } catch (error) {
     if (lease.current() && write === operation) {
-      if (unknownWriteResult(error)) markUnknown(operation);
+      const unconfirmed = unknownWriteResult(error);
+      if (unconfirmed) markUnknown(operation);
       else receipt.value = { kind, id: operation.block.id, outcome: 'failed' };
       if (kind !== 'start') catalogReady.value = false;
       if (kind === 'save' || kind === 'publish') editorReady.value = false;
       if (kind === 'delete') versionsReady.value = false;
-      failure(error, false);
+      failure(error, false, unconfirmed);
     }
   } finally {
     if (write === operation) {
@@ -1477,6 +1482,8 @@ const startControls = computed(() => {
     <div v-if="problem && !editorId && !selectedVersion" class="art-inline-alert" role="alert"><strong translate="no">{{ problem.code }}</strong> {{ problem.title }} <code v-if="problem.traceId" translate="no">{{ problem.traceId }}</code></div>
     <div class="workflow-definitions__toolbar">
       <p v-if="receipt" role="status" data-testid="workflow-definition-receipt">{{ t(('workflowDefinitions.recoveryAction.' + receipt.kind) as MessageKey) }}：{{ t(('workflowDefinitions.recovery.' + receipt.outcome) as MessageKey) }}</p>
+      <WorkflowConnectorCatalog :disabled="busy" />
+      <WorkflowPendingStarts :disabled="busy" />
       <el-button data-testid="workflow-definition-refresh" :disabled="busy" v-on="{ click: controls.refresh }">{{ t('workflowDefinitions.recoveryRetry') }}</el-button>
     </div>
     <div class="workflow-definitions__layout art-split-layout">

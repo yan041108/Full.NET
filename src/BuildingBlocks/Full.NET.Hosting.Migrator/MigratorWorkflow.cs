@@ -1,4 +1,6 @@
+using Full.NET.Data.Abstractions;
 using Full.NET.Migrations.DbUp;
+using Microsoft.Extensions.Options;
 using Full.NET.Seeding.Abstractions;
 using Full.NET.Seeding.Dapper;
 
@@ -47,7 +49,8 @@ internal sealed class MigratorWorkflowException : Exception
 /// </summary>
 internal sealed class MigratorWorkflow(
     IDatabaseMigrationRunner migrationRunner,
-    ISeedOrchestrator seedOrchestrator)
+    ISeedOrchestrator seedOrchestrator,
+    IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>
     /// 先执行数据库迁移，再按显式 CLI 选择运行 Seed；迁移失败会阻断全部后续写入。
@@ -66,6 +69,10 @@ internal sealed class MigratorWorkflow(
         {
             throw new MigratorWorkflowException(exception.Code, exception);
         }
+
+        // 组合请求必须在首次写入前被拒绝。
+        if (commandLine.Profile.HasValue && databaseOptions.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            throw new MigratorWorkflowException("migrator.seed.unsupported_provider");
 
         MigrationResult migration;
         try

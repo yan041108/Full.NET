@@ -21,6 +21,7 @@ internal sealed class JobExecutionHostedProcessor(
     ILogger<JobExecutionHostedProcessor> logger) : BackgroundService
 {
     private readonly JobsWorkerOptions _options = options.Value;
+    private readonly JobsQueueScanState _claimScan = new();
     private DateTimeOffset _nextBacklogSampleAtUtc = DateTimeOffset.MinValue;
 
     internal TimeSpan PollingDelay =>
@@ -88,7 +89,7 @@ internal sealed class JobExecutionHostedProcessor(
             var runner = scope.ServiceProvider
                 .GetRequiredService<JobExecutionRunner>();
             return await runner
-                .ProcessPendingAsync(_options.BatchSize, cancellationToken)
+                .ProcessPendingAsync(_options.BatchSize, cancellationToken, _claimScan)
                 .ConfigureAwait(false);
         }
         finally

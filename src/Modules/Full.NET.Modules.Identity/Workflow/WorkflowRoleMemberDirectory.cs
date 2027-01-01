@@ -25,14 +25,16 @@ internal sealed class WorkflowRoleMemberDirectory(
         if (roles.Length is < 1 or > 5 || roles.Contains(Guid.Empty) || page < 1 || pageSize is < 1 or > 100 || page > int.MaxValue / pageSize)
             throw new ArgumentException("Workflow role selection is outside its bounds.");
         var parameters = IdentitySqlParameters.Create(("RoleIds", roles), ("Offset", (long)(page - 1) * pageSize), ("PageSize", pageSize));
-        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
-        var count = WorkflowRoleSelectionSql.CountHost;
-        var list = mysql ? WorkflowRoleSelectionSql.ListHostMySql : WorkflowRoleSelectionSql.ListHostSqlServer;
-        if (!currentTenant.IsHost)
+        var host = currentTenant.IsHost;
+        if (!host)
         {
-            var scope = ResolveTenantScope(); parameters["TenantId"] = scope.TenantId; parameters["TenantScopeKey"] = scope.TenantScopeKey;
-            count = WorkflowRoleSelectionSql.CountTenant; list = mysql ? WorkflowRoleSelectionSql.ListTenantMySql : WorkflowRoleSelectionSql.ListTenantSqlServer;
+            var scope = ResolveTenantScope();
+            parameters["TenantId"] = scope.TenantId;
+            parameters["TenantScopeKey"] = scope.TenantScopeKey;
         }
+        var count = host ? WorkflowRoleSelectionSql.CountHost : WorkflowRoleSelectionSql.CountTenant;
+        var list = SelectPage(host ? WorkflowRoleSelectionSql.ListHostSqlServer : WorkflowRoleSelectionSql.ListTenantSqlServer,
+            host ? WorkflowRoleSelectionSql.ListHostMySql : WorkflowRoleSelectionSql.ListTenantMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<WorkflowRoleUserRow>(list, parameters, cancellationToken).ConfigureAwait(false);
         return new(rows.Select(row => new IdentityRoleUserDirectoryEntry(row.Id, row.Username, row.DisplayName)).ToArray(), page, pageSize, total);
@@ -84,63 +86,20 @@ internal sealed class WorkflowRoleMemberDirectory(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        if (currentTenant.IsHost)
+        var parameters = IdentitySqlParameters.Create(("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
+        var host = currentTenant.IsHost;
+        if (!host)
         {
-            var parameters = IdentitySqlParameters.Create(
-                ("Offset", (page - 1) * pageSize),
-                ("PageSize", pageSize));
-            var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                    WorkflowRoleMemberSql.CountActiveHostRoles,
-                    parameters,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            var statement = databaseOptions.Value.Provider switch
-            {
-                DatabaseProvider.SqlServer => WorkflowRoleMemberSql.ListActiveHostRolesSqlServer,
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowRoleMemberSql.ListActiveHostRolesMySql,
-                _ => throw new InvalidOperationException(
-                    "The configured database provider is not supported."),
-            };
-            var rows = await queryExecutor.QueryAsync<WorkflowRoleListRow>(
-                    statement,
-                    parameters,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return new PagedResult<IdentityRoleDirectoryEntry>(
-                rows.Select(Map).ToArray(),
-                page,
-                pageSize,
-                total);
+            var scope = ResolveTenantScope();
+            parameters["TenantId"] = scope.TenantId;
+            parameters["TenantScopeKey"] = scope.TenantScopeKey;
         }
-
-        var scope = ResolveTenantScope();
-        var tenantParameters = IdentitySqlParameters.Create(
-            ("TenantId", scope.TenantId),
-            ("TenantScopeKey", scope.TenantScopeKey),
-            ("Offset", (page - 1) * pageSize),
-            ("PageSize", pageSize));
-        var tenantTotal = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                WorkflowRoleMemberSql.CountActiveTenantRoles,
-                tenantParameters,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var tenantStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowRoleMemberSql.ListActiveTenantRolesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowRoleMemberSql.ListActiveTenantRolesMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
-        var tenantRows = await queryExecutor.QueryAsync<WorkflowRoleListRow>(
-                tenantStatement,
-                tenantParameters,
-                cancellationToken)
-            .ConfigureAwait(false);
-        return new PagedResult<IdentityRoleDirectoryEntry>(
-            tenantRows.Select(Map).ToArray(),
-            page,
-            pageSize,
-            tenantTotal);
+        var count = host ? WorkflowRoleMemberSql.CountActiveHostRoles : WorkflowRoleMemberSql.CountActiveTenantRoles;
+        var list = SelectPage(host ? WorkflowRoleMemberSql.ListActiveHostRolesSqlServer : WorkflowRoleMemberSql.ListActiveTenantRolesSqlServer,
+            host ? WorkflowRoleMemberSql.ListActiveHostRolesMySql : WorkflowRoleMemberSql.ListActiveTenantRolesMySql);
+        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);
+        var rows = await queryExecutor.QueryAsync<WorkflowRoleListRow>(list, parameters, cancellationToken).ConfigureAwait(false);
+        return new PagedResult<IdentityRoleDirectoryEntry>(rows.Select(Map).ToArray(), page, pageSize, total);
     }
 
     /// <summary>批量校验角色是否仍处于活动状态且属于当前可信作用域。</summary>
@@ -189,24 +148,25 @@ internal sealed class WorkflowRoleMemberDirectory(
     {
         ArgumentNullException.ThrowIfNull(roleIds);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumMembersPerRole, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumMembersPerRole, 21);
+        // 子流程最多 32 项，额外读取一项用于判定溢出。人工任务继续按自己的上限传参。
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumMembersPerRole, 33);
         if (roleIds.Count > 5) throw new ArgumentException("Workflow role source cannot exceed five roles.", nameof(roleIds));
         var result = new Dictionary<Guid, IReadOnlyList<Guid>>();
         var activeRoles = await FindActiveRolesAsync(roleIds, cancellationToken).ConfigureAwait(false);
+        if (activeRoles.Count == 0) return result;
+        var host = currentTenant.IsHost;
+        var statement = SelectPage(
+            host ? WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIds : WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIds,
+            host ? WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIdsMySql : WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIdsMySql);
         foreach (var roleId in roleIds.Distinct())
         {
             if (!activeRoles.ContainsKey(roleId)) continue;
-            var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
             var parameters = IdentitySqlParameters.Create(("RoleIds", new[] { roleId }), ("MemberLimit", maximumMembersPerRole));
-            var statement = mysql ? WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIdsMySql
-                : WorkflowRoleMemberSql.ListActiveHostRoleMembersByRoleIds;
-            if (!currentTenant.IsHost)
+            if (!host)
             {
                 var scope = ResolveTenantScope();
                 parameters["TenantId"] = scope.TenantId;
                 parameters["TenantScopeKey"] = scope.TenantScopeKey;
-                statement = mysql ? WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIdsMySql
-                    : WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIds;
             }
             var rows = await queryExecutor.QueryAsync<WorkflowRoleMemberRow>(statement, parameters, cancellationToken).ConfigureAwait(false);
             // 活动空角色保留键，缺键仅表示无效来源；无人策略不能靠猜测角色是否仍存在。
@@ -214,6 +174,10 @@ internal sealed class WorkflowRoleMemberDirectory(
         }
         return result;
     }
+
+    // 仅登记本目录已验证的分页和按角色限量语句，保留原始作用域与租户绑定。
+    private SqlStatement SelectPage(SqlStatement sqlServer, SqlStatement reference) =>
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, sqlServer, reference, distributedReference: reference);
 
     /// <summary>将数据库投影映射为 Workflow Contract 最小角色条目。</summary>
     /// <param name="row">角色列表行。</param>

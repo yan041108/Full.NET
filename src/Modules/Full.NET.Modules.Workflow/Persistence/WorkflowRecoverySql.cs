@@ -148,6 +148,46 @@ internal static class WorkflowRecoverySql
         """,
         SqlDataScope.Global);
 
+    private const string DistributedTaskDue = """
+        StatusKey IN ('pending', 'failed')
+        AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= UTC_TIMESTAMP(6))
+        AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc <= UTC_TIMESTAMP(6))
+        """;
+
+    public static readonly SqlStatement SelectDistributedTaskCandidates = new(
+        "workflow.recovery.select_candidates.distributed",
+        $"""
+        SELECT Id, NextAttemptAtUtc, CreatedAtUtc FROM fn_workflow_recovery_task
+        WHERE {DistributedTaskDue}
+          AND (
+            @AfterId IS NULL
+            OR (@AfterNextAttemptAtUtc IS NULL AND NextAttemptAtUtc IS NOT NULL)
+            OR NextAttemptAtUtc > @AfterNextAttemptAtUtc
+            OR (NextAttemptAtUtc <=> @AfterNextAttemptAtUtc AND
+                (CreatedAtUtc > @AfterCreatedAtUtc OR (CreatedAtUtc = @AfterCreatedAtUtc AND Id > @AfterId)))
+          )
+        ORDER BY NextAttemptAtUtc, CreatedAtUtc, Id
+        LIMIT @Limit
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement LockDistributedTaskCandidate = new(
+        "workflow.recovery.lock_candidate.distributed",
+        $"SELECT Id FROM fn_workflow_recovery_task WHERE Id = @Id AND {DistributedTaskDue} FOR UPDATE NOWAIT",
+        SqlDataScope.Global);
+
+    public static readonly SqlStatement ClaimDistributedTaskIds = new(
+        "workflow.recovery.claim_by_ids.distributed",
+        $"""
+        UPDATE fn_workflow_recovery_task
+        SET LeaseOwnerKey = @LeaseOwnerKey,
+            LeaseExpiresAtUtc = TIMESTAMPADD(SECOND, @LeaseSeconds, UTC_TIMESTAMP(6)),
+            LeaseGeneration = LeaseGeneration + 1,
+            Revision = Revision + 1,
+            UpdatedAtUtc = UTC_TIMESTAMP(6)
+        WHERE Id IN @Ids AND {DistributedTaskDue}
+        """, SqlDataScope.Global);
+
+
     public static readonly SqlStatement SelectClaimableTaskIdsMySql = new(
         "workflow.recovery.select_claimable_ids.mysql",
         """
@@ -199,6 +239,26 @@ internal static class WorkflowRecoverySql
         """,
         SqlDataScope.Global);
 
+    public static readonly SqlStatement LockHeldDistributedTask = new(
+        "workflow.recovery.lock_held.distributed",
+        """
+        SELECT Id FROM fn_workflow_recovery_task
+        WHERE Id = @Id AND LeaseOwnerKey = @LeaseOwnerKey AND LeaseGeneration = @LeaseGeneration
+        FOR UPDATE
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement RenewDistributedTaskLease = new(
+        "workflow.recovery.renew_lease.distributed",
+        """
+        UPDATE fn_workflow_recovery_task
+        SET LeaseExpiresAtUtc = TIMESTAMPADD(SECOND, @LeaseSeconds, UTC_TIMESTAMP(6)),
+            LeaseGeneration = LeaseGeneration + 1,
+            Revision = Revision + 1,
+            UpdatedAtUtc = UTC_TIMESTAMP(6)
+        WHERE Id = @Id AND LeaseOwnerKey = @LeaseOwnerKey AND LeaseGeneration = @LeaseGeneration
+          AND LeaseExpiresAtUtc > UTC_TIMESTAMP(6)
+        """, SqlDataScope.Global);
+
     public static readonly SqlStatement CompleteTask = new(
         "workflow.recovery.complete",
         """
@@ -216,6 +276,22 @@ internal static class WorkflowRecoverySql
           AND LeaseGeneration = @LeaseGeneration
         """,
         SqlDataScope.Global);
+
+    public static readonly SqlStatement CompleteDistributedTask = new(
+        "workflow.recovery.complete.distributed",
+        """
+        UPDATE fn_workflow_recovery_task
+        SET StatusKey = @StatusKey,
+            AttemptCount = @AttemptCount,
+            LastError = @LastError,
+            NextAttemptAtUtc = @NextAttemptAtUtc,
+            LeaseOwnerKey = NULL,
+            LeaseExpiresAtUtc = NULL,
+            Revision = Revision + 1,
+            UpdatedAtUtc = UTC_TIMESTAMP(6)
+        WHERE Id = @Id AND LeaseOwnerKey = @LeaseOwnerKey AND LeaseGeneration = @LeaseGeneration
+          AND LeaseExpiresAtUtc > UTC_TIMESTAMP(6)
+        """, SqlDataScope.Global);
 
     public static readonly SqlStatement ReclaimInstanceLease = new(
         "workflow.recovery.reclaim_instance_lease",
@@ -286,6 +362,9 @@ internal static class WorkflowRecoverySql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement CountTasksForScopeDistributed = new("workflow.recovery.count_for_scope.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountTasksForScopeMySql.Text), SqlDataScope.Global);
+
     public static readonly SqlStatement ListTasksForScopeSqlServer = new(
         "workflow.recovery.list_for_scope.sql_server",
         $"""
@@ -311,6 +390,9 @@ internal static class WorkflowRecoverySql
         LIMIT @PageSize OFFSET @Offset
         """,
         SqlDataScope.Global);
+
+    internal static readonly SqlStatement ListTasksForScopeDistributed = new("workflow.recovery.list_for_scope.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(ListTasksForScopeMySql.Text), SqlDataScope.Global);
 
     public static readonly SqlStatement RequeueTask = new(
         "workflow.recovery.requeue",

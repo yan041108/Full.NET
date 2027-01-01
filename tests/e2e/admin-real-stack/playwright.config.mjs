@@ -17,6 +17,8 @@ const fixtureSpecs = [
   ['FULLNET_PREVIEW_CONTROLS_UI_EVIDENCE', ['document-preview-task-controls.spec.mjs', 'phase-c-64-document-office-preview-tasks.spec.mjs']],
   ['FULLNET_PRINTING_CONFIGURATION_UI_EVIDENCE', ['printing-business-template.spec.mjs', 'printing-template-configuration.spec.mjs']],
   ['FULLNET_QUERY_SCHEMES_UI_EVIDENCE', ['query-schemes.spec.mjs']],
+  ['FULLNET_IMPORT_PROFILES_UI_EVIDENCE', ['import-profiles.spec.mjs']],
+  ['FULLNET_IMPORT_CANCELLATION_UI_EVIDENCE', ['import-task-cancellation.spec.mjs']],
   ['FULLNET_REPORTING_UI_EVIDENCE', ['reporting-publication.spec.mjs', 'reporting-task-cancellation.spec.mjs', 'reporting-template-configuration.spec.mjs',
     'reporting-data-source-configuration.spec.mjs', 'reporting-published-execution.spec.mjs']],
 ];
@@ -77,7 +79,9 @@ export default defineConfig({
       testIgnore: [
         '**/admin-oidc-center.spec.mjs',
         ...fixtureSpecs.flatMap(([flag, specs]) => process.env[flag] ? [] : specs.map(spec => `**/${spec}`)),
+        ...(process.env.FULLNET_E2E_DESIGNER_DIRECTORY ? [] : ['**/workflow-designer-nodes.spec.mjs']),
         ...(authRefreshProbeEnabled ? [] : ['**/notifications-auth-refresh.spec.mjs']),
+        ...(process.env.FULLNET_E2E_RECONCILIATION_RUN_ID ? [] : ['**/ai-agent-reconciliation-replay.spec.mjs']),
         '**/ai-correction-workbench.spec.mjs', '**/ai-knowledge-search.spec.mjs', '**/ai-knowledge-context.spec.mjs', '**/ai-search-answer.spec.mjs', '**/ai-search-comparison.spec.mjs', '**/ai-search-relations.spec.mjs', '**/ai-search-refinement.spec.mjs', '**/ai-faq-drafts.spec.mjs', '**/ai-faq-lifecycle.spec.mjs', '**/ai-faq-search.spec.mjs', '**/ai-faq-transfer.spec.mjs', '**/ai-faq-parents.spec.mjs', '**/ai-faq-feedback.spec.mjs', '**/ai-knowledge-operations.spec.mjs', '**/ai-knowledge-evaluation.spec.mjs', '**/ai-knowledge-runs.spec.mjs', '**/personal-schedule-assistant.spec.mjs', '**/personal-schedule-answer.spec.mjs', '**/personal-schedule-faq.spec.mjs', '**/personal-schedule-completion.spec.mjs'
       ],
       use: { baseURL: adminOrigin }

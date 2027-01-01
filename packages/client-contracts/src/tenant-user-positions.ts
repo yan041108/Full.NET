@@ -7,6 +7,8 @@ export interface OrganizationUserPosition {
   positionCode: string;
   positionName: string;
   isPrimary: boolean;
+  professionalTitle?: string | null;
+  personnelTags?: string[] | null;
   isActive: boolean;
   createdAtUtc: string;
   updatedAtUtc: string | null;
@@ -24,11 +26,24 @@ export interface CreateOrganizationUserPositionRequest {
   userId: string;
   positionId: string;
   isPrimary: boolean;
+  professionalTitle?: string | null;
+  personnelTags?: string[] | null;
 }
 
 export interface UpdateOrganizationUserPositionRequest {
   isPrimary: boolean;
+  professionalTitle?: string | null;
+  personnelTags?: string[] | null;
   version: number;
+}
+
+/** 任职标签使用与服务端一致的汉字、ASCII 字母数字、下划线和连字符范围。 */
+export function isPersonnelTag(value: unknown): value is string {
+  return typeof value === 'string' && /^[一-鿿a-zA-Z0-9_-]{1,32}$/u.test(value);
+}
+
+export function isPersonnelTagSet(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 8 && new Set(value).size === value.length && value.every(isPersonnelTag);
 }
 
 /** 校验不可信 JSON 是否为租户用户-职位隶属分页结果。 */
@@ -55,6 +70,8 @@ export function isOrganizationUserPosition(
     && isText(value.positionId)
     && typeof value.positionCode === 'string'
     && typeof value.positionName === 'string'
+    && (value.personnelTags == null || isPersonnelTagSet(value.personnelTags))
+    && (value.professionalTitle == null || typeof value.professionalTitle === 'string' && value.professionalTitle.length <= 32)
     && typeof value.isPrimary === 'boolean'
     && typeof value.isActive === 'boolean'
     && typeof value.createdAtUtc === 'string'
@@ -67,6 +84,8 @@ export function isUpdateOrganizationUserPositionRequest(
   value: unknown
 ): value is UpdateOrganizationUserPositionRequest {
   return isRecord(value)
+    && (value.personnelTags == null || isPersonnelTagSet(value.personnelTags))
+    && (value.professionalTitle == null || typeof value.professionalTitle === 'string' && value.professionalTitle.length <= 32)
     && typeof value.isPrimary === 'boolean'
     && typeof value.version === 'number';
 }

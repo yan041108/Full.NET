@@ -33,7 +33,7 @@ internal sealed class AdministrativeRegionQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var parameters = RegionsSqlParameters.Create(
             ("ParentId", parentId),
             ("Name", string.IsNullOrWhiteSpace(name) ? null : name.Trim()),
@@ -119,8 +119,8 @@ internal sealed class AdministrativeRegionQueryService(
     {
         maxDepth = Math.Clamp(maxDepth, 1, 5);
         var rows = await queryExecutor.QueryAsync<AdministrativeRegionTreeRecord>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? AdministrativeRegionSql.TreeMySql : AdministrativeRegionSql.TreeSqlServer,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    AdministrativeRegionSql.TreeSqlServer, AdministrativeRegionSql.TreeMySql, AdministrativeRegionSql.TreeDistributed),
                 RegionsSqlParameters.Create(("ParentId", parentId), ("MaxDepth", maxDepth), ("MaxNodes", MaxTreeNodes + 1)),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -204,20 +204,13 @@ internal sealed class AdministrativeRegionQueryService(
     }
 
     private SqlStatement ResolveListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AdministrativeRegionSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.ListMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AdministrativeRegionSql.ListSqlServer, AdministrativeRegionSql.ListMySql, AdministrativeRegionSql.ListMySql);
 
     private SqlStatement ResolveLatestManifestStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AdministrativeRegionSql.FindLatestManifest,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.FindLatestManifestMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AdministrativeRegionSql.FindLatestManifest, AdministrativeRegionSql.FindLatestManifestMySql,
+            AdministrativeRegionSql.FindLatestManifestMySql);
 
     private static AdministrativeRegionResponse Map(AdministrativeRegionRecord record) =>
         new(

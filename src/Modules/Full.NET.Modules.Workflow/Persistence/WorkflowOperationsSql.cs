@@ -36,12 +36,24 @@ internal static class WorkflowOperationsSql
         """;
     public static readonly SqlStatement CountStepsSqlServer = new("workflow.operations.count_steps_sqlserver", "SELECT COUNT_BIG(*) " + Steps + " AND " + WorkflowCollaborationListSql.AllowsSqlServer, SqlDataScope.Global);
     public static readonly SqlStatement CountStepsMySql = new("workflow.operations.count_steps_mysql", "SELECT COUNT(*) " + Steps + " AND " + WorkflowCollaborationListSql.AllowsMySql, SqlDataScope.Global);
+
+    internal static readonly SqlStatement CountStepsDistributed = new("workflow.operations.count_steps_distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountStepsMySql.Text), SqlDataScope.Global);
     public static readonly SqlStatement PageStepsSqlServer = new("workflow.operations.page_steps_sqlserver", "SELECT " + StepColumns + " " + Steps + " AND " + WorkflowCollaborationListSql.AllowsSqlServer + " ORDER BY step.StartedAtUtc,step.Id OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", SqlDataScope.Global);
     public static readonly SqlStatement PageStepsMySql = new("workflow.operations.page_steps_mysql", "SELECT " + StepColumns + " " + Steps + " AND " + WorkflowCollaborationListSql.AllowsMySql + " ORDER BY step.StartedAtUtc,step.Id LIMIT @PageSize OFFSET @Offset", SqlDataScope.Global);
+
+    internal static readonly SqlStatement PageStepsDistributed = new("workflow.operations.page_steps_distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageStepsMySql.Text), SqlDataScope.Global);
     public static readonly SqlStatement CountBacklogSqlServer = new("workflow.operations.count_backlog_sqlserver", "SELECT COUNT_BIG(*) " + Backlog + " AND " + WorkflowCollaborationListSql.AllowsSqlServer, SqlDataScope.Global);
     public static readonly SqlStatement CountBacklogMySql = new("workflow.operations.count_backlog_mysql", "SELECT COUNT(*) " + Backlog + " AND " + WorkflowCollaborationListSql.AllowsMySql, SqlDataScope.Global);
+
+    internal static readonly SqlStatement CountBacklogDistributed = new("workflow.operations.count_backlog_distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountBacklogMySql.Text), SqlDataScope.Global);
     public static readonly SqlStatement PageBacklogSqlServer = new("workflow.operations.page_backlog_sqlserver", "SELECT " + WorkColumns + " " + Backlog + " AND " + WorkflowCollaborationListSql.AllowsSqlServer + " ORDER BY work.DueAtUtc,work.Id OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", SqlDataScope.Global);
     public static readonly SqlStatement PageBacklogMySql = new("workflow.operations.page_backlog_mysql", "SELECT " + WorkColumns + " " + Backlog + " AND " + WorkflowCollaborationListSql.AllowsMySql + " ORDER BY work.DueAtUtc,work.Id LIMIT @PageSize OFFSET @Offset", SqlDataScope.Global);
+
+    internal static readonly SqlStatement PageBacklogDistributed = new("workflow.operations.page_backlog_distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageBacklogMySql.Text), SqlDataScope.Global);
 }
 
 /// <summary>列顺序与运营步骤显式投影一致，不读取业务输入或成员快照。</summary>

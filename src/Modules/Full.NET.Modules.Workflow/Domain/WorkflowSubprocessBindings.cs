@@ -110,6 +110,7 @@ internal static class WorkflowSubprocessBindings
         catch (JsonException) { return false; }
         // 协作预算目前只授予普通源根，不能把协作源定义作为子流程再取得新的跨根切片。
         if (child is null || schema is null || child.Nodes.Any(node => node.NodeTypeKey is "business.command" or WorkflowCollaborationCallPolicy.NodeType) ||
+            !policy.ManualStart && child.Nodes.SelectMany(WorkflowDynamicAssigneeDefinitionRules.Sources).Any(source => source.StarterSelection is not null) ||
             !WorkflowRuntimePlan.TryCreate(child, schema, out _) || !policy.MatchesSchemas(parent, schema) || !TryReadBudget(child, out var budget, out var depth)) return false;
         bound = new(asset.DefinitionVersionId, asset.FormVersionId, Hash(asset.CanonicalJson), Hash(asset.FormSchemaJson), budget, depth, child.WorkflowKindKey == "approval"); return true;
     }

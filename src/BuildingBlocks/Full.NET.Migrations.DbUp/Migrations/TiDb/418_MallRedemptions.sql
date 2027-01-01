@@ -1,0 +1,40 @@
+-- 418：单件数字读物目录、限购占位与可查证的阅读权益。
+CREATE TABLE fn_mall_sku (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    RequestId binary(16) NOT NULL COMMENT '上架幂等键',
+    CreatedById binary(16) NOT NULL COMMENT '上架人员标识',
+    Category varchar(48) NOT NULL COMMENT '商品类目',
+    Title varchar(100) NOT NULL COMMENT '读物标题',
+    BodyText varchar(900) NOT NULL COMMENT '不可变的付费纯文本正文',
+    Price bigint NOT NULL COMMENT '单份所需积分',
+    Capacity bigint NOT NULL COMMENT '累计可供应份数',
+    Reserved bigint NOT NULL COMMENT '已预占份数',
+    Sold bigint NOT NULL COMMENT '已核销份数',
+    IsListed int NOT NULL COMMENT '是否允许新增兑换',
+    Version int NOT NULL COMMENT '报价版本',
+    CreatedAtUtc datetime(6) NOT NULL COMMENT '上架时间（UTC）',
+    CONSTRAINT PK_fn_mall_sku PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_mall_sku_TenantId_ProductCode_RequestId UNIQUE (TenantId, ProductCode, RequestId)
+) COMMENT='数字读物商品与库存计数' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE fn_mall_redemption (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    ProgramId binary(16) NOT NULL COMMENT '订单原积分计划标识',
+    UserId binary(16) NOT NULL COMMENT '兑换人账号',
+    RequestId binary(16) NOT NULL COMMENT '客户端建单幂等键',
+    SkuId binary(16) NOT NULL COMMENT '数字读物规格标识',
+    SlotId binary(16) NOT NULL COMMENT '限购占位，拒绝后改用原订单标识',
+    Version int NOT NULL COMMENT '下单时的报价版本',
+    AdmissionVersion int NOT NULL COMMENT '产品准入版本',
+    Price bigint NOT NULL COMMENT '下单确认积分',
+    Status varchar(24) NOT NULL COMMENT '订单及阅读权限状态',
+    EvidenceId binary(16) NOT NULL COMMENT '本地阅读权益唯一交付凭证',
+    CreatedAtUtc datetime(6) NOT NULL COMMENT '预占时间（UTC）',
+    CONSTRAINT PK_fn_mall_redemption PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_mall_redemption_TenantId_ProductCode_RequestId UNIQUE (TenantId, ProductCode, RequestId),
+    CONSTRAINT UX_fn_mall_redemption_TenantId_SkuId_SlotId UNIQUE (TenantId, SkuId, SlotId),
+    CONSTRAINT UX_fn_mall_redemption_TenantId_EvidenceId UNIQUE (TenantId, EvidenceId)
+) COMMENT='单件数字订单及阅读权益交付凭证' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

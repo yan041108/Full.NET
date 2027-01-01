@@ -1,3 +1,4 @@
+import { isWorkflowActionLabel } from './workflow-todos.js';
 import { readWorkflowTodoReturnTargetResponse, readWorkflowTodoCountersignChainResponse,
   readWorkflowManualReminderTargetsResponse, readWorkflowManualReminderResponse,
   type WorkflowTodoReturnTargetResponse, type WorkflowTodoCountersignChainResponse,
@@ -45,6 +46,7 @@ export function readWorkflowReminderTargets(value: unknown): WorkflowManualRemin
       !['human.approval', 'human.group_approval', 'human.task', 'human.vote', 'human.claim'].includes(item.nodeTypeKey) ||
       !integer(item.stepRevision) || !integer(item.activeTodoCount, 1, 20) || !integer(item.manualCount, 0, 20) ||
       item.lastRequestedAtUtc !== null && !date(item.lastRequestedAtUtc) || (item.manualCount === 0) !== (item.lastRequestedAtUtc === null) ||
+      item.actionLabel != null && !isWorkflowActionLabel(item.actionLabel) ||
       item.manualCount === 20 && item.canRemind) return invalid();
     seen.add(item.stepId);
   }

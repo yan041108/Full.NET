@@ -200,15 +200,8 @@ internal static class CrudBackendFeatureGenerator
                     page = Math.Max(page, 1);
                     pageSize = Math.Clamp(pageSize, 1, 100);
                     var offset = (long)(page - 1) * pageSize;
-                    var statement = databaseOptions.Value.Provider switch
-                    {
-                        DatabaseProvider.SqlServer =>
-                            {{schema.ClrTypeName}}Sql.PageSqlServerStatement,
-                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                            {{schema.ClrTypeName}}Sql.PageMySqlStatement,
-                        _ => throw new InvalidOperationException(
-                            "The configured database provider is not supported."),
-                    };
+                    var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                        {{schema.ClrTypeName}}Sql.PageSqlServerStatement, {{schema.ClrTypeName}}Sql.PageMySqlStatement);
                     var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                             statement,
                             query.Parameters(offset, pageSize, databaseOptions.Value.Provider),
@@ -1039,15 +1032,8 @@ internal static class CrudBackendFeatureGenerator
                     page = Math.Max(page, 1);
                     pageSize = Math.Clamp(pageSize, 1, 100);
                     var offset = (long)(page - 1) * pageSize;
-                    var statement = databaseOptions.Value.Provider switch
-                    {
-                        DatabaseProvider.SqlServer =>
-                            {{schema.ClrTypeName}}Sql.PageSqlServerStatement,
-                        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                            {{schema.ClrTypeName}}Sql.PageMySqlStatement,
-                        _ => throw new InvalidOperationException(
-                            "The configured database provider is not supported."),
-                    };
+                    var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                        {{schema.ClrTypeName}}Sql.PageSqlServerStatement, {{schema.ClrTypeName}}Sql.PageMySqlStatement);
                     var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                             statement,
                             query.Parameters(offset, pageSize, databaseOptions.Value.Provider),

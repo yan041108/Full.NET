@@ -57,7 +57,8 @@ internal sealed class HostDashboardAuditTrendReader(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => AuditLogTrendSql.AccessTrendSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AuditLogTrendSql.AccessTrendMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => AuditLogTrendSql.AccessTrendMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };

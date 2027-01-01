@@ -85,6 +85,20 @@ public interface IWorkflowInstanceStarter
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>供其他模块在本地事务外核验当前作用域内的工作流实例读取权限。</summary>
+public interface IWorkflowInstanceReadAccess
+{
+    /// <summary>复用实例详情的数据权限；调用入口仍须校验读取权限码。</summary>
+    /// <param name="instanceId">工作流实例标识。</param>
+    /// <param name="actorUserId">由调用入口从可信会话取得的用户标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>有权读取时返回成功；实例不可见时返回相应的工作流错误。</returns>
+    Task<Result<bool>> CheckReadAccessAsync(
+        Guid instanceId,
+        Guid actorUserId,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>供其他模块取消已关联工作流实例的最小端口。</summary>
 public interface IWorkflowInstanceCanceller
 {

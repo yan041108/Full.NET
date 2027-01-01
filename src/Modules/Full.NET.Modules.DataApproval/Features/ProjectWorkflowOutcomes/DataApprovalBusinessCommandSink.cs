@@ -24,6 +24,7 @@ internal sealed class DataApprovalBusinessCommandSink(IQueryExecutor query, ICom
     {
         DataApprovalScenarioKeys.SerialRuleHostUpdate => "data_approval.apply_serial_rule_update",
         DataApprovalScenarioKeys.SerialRuleHostDisable => "data_approval.apply_serial_rule_disable",
+        DataApprovalScenarioKeys.SerialRuleHostEnable => "data_approval.apply_serial_rule_enable",
         _ => null
     };
 

@@ -28,4 +28,23 @@ test('钉钉审批同步 OpenAPI 夹具与 C# 契约和端点一致', async () =
   assert.match(contractsSource, /record DingTalkApprovalSyncResponse/u);
   assert.match(contractsSource, /notifications\.dingtalk_approval_sync\.read/u);
   assert.match(contractsSource, /notifications\.dingtalk_approval_sync\.create/u);
+  const create = contract.paths[0].operations.find(operation => operation.method === 'POST');
+  assert.deepEqual(create?.additionalPermissions, ['workflow.instances.read']);
+  assert.deepEqual(create?.errorStatuses, [400, 403, 404, 409]);
+  const createEndpoint = endpointSource.match(/WithName\("notificationsCreateDingTalkApprovalSync"\)([\s\S]+?)\.RequireAuthorization/u);
+  assert.match(createEndpoint?.[1] ?? '', /ProducesProblem\(StatusCodes\.Status409Conflict\)/u);
+  assert.match(endpointSource, /For\(NotificationPlatformPermissions\.DingTalkApprovalSyncCreate\),\s+FullNetPermissionPolicies\.For\(WorkflowInstancePermissions\.Read\)/u);
+  const reconcile = contract.paths.find(path => path.path.endsWith('/{syncId}/reconcile'));
+  assert.deepEqual(reconcile?.operations, [{
+    method: 'POST',
+    permission: 'notifications.dingtalk_approval_sync.reconcile',
+    successStatus: 200,
+    requestSchema: 'ReconcileDingTalkApprovalSyncRequest',
+    responseSchema: 'DingTalkApprovalSyncResponse'
+  }]);
+  assert.deepEqual(contract.schemas.ReconcileDingTalkApprovalSyncRequest.properties, ['processInstanceId', 'evidenceReference']);
+  assert.ok(contract.schemas.DingTalkApprovalSyncResponse.properties.includes('canReconcile'));
+  assert.match(endpointSource, /WithName\("notificationsReconcileDingTalkApprovalSync"\)/u);
+  assert.match(contractsSource, /notifications\.dingtalk_approval_sync\.reconcile/u);
+  assert.match(contractsSource, /record ReconcileDingTalkApprovalSyncRequest/u);
 });

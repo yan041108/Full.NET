@@ -207,12 +207,12 @@ public sealed class JobsCapacityDatabase : IAsyncDisposable
             ? timestamp
             : timestamp.UtcDateTime;
 
-    private static string CreateJobKey(
+    internal static string CreateJobKey(
         int index,
         int failingHandlerKeyCount) =>
         index < failingHandlerKeyCount
-            ? $"jobs.benchmark.capacity.failure.{index}"
-            : "jobs.benchmark.capacity.success."
+            ? $"jobs.capacity.failure.{index}"
+            : "jobs.capacity.success."
                 + $"{index - failingHandlerKeyCount}";
 
     private const string SqlServerCountSql =

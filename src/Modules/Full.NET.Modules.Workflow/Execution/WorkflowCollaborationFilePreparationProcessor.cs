@@ -31,11 +31,12 @@ internal sealed partial class WorkflowCollaborationFilePreparationProcessor(IQue
         foreach (var cleanup in new[] { false, true })
         {
             var cursor = cleanup ? cursors.Cleanup : cursors.Preparing; var after = cursor.Read();
-            var sql = (database.Value.Provider == DatabaseProvider.SqlServer, cleanup) switch
-            {
-                (true, false) => WorkflowCollaborationFileSql.PendingSqlServer, (false, false) => WorkflowCollaborationFileSql.PendingMySql,
-                (true, true) => WorkflowCollaborationFileSql.CleanupSqlServer, _ => WorkflowCollaborationFileSql.CleanupMySql
-            };
+            var provider = database.Value.Provider;
+            var sql = cleanup
+                ? SqlStatementSelector.SelectReference(provider, WorkflowCollaborationFileSql.CleanupSqlServer,
+                    WorkflowCollaborationFileSql.CleanupMySql, distributedReference: WorkflowCollaborationFileSql.CleanupMySql)
+                : SqlStatementSelector.SelectReference(provider, WorkflowCollaborationFileSql.PendingSqlServer,
+                    WorkflowCollaborationFileSql.PendingMySql, distributedReference: WorkflowCollaborationFileSql.PendingMySql);
             var rows = await query.QueryAsync<WorkflowCollaborationRelayCandidate>(sql, P(("Take", take), ("Now", clock.UtcNow),
                 ("HasAfter", after.Id is null ? 0 : 1), ("AfterUpdatedAtUtc", after.UpdatedAtUtc ?? clock.UtcNow), ("AfterId", after.Id)), token).ConfigureAwait(false);
             cursor.Advance(rows, take);

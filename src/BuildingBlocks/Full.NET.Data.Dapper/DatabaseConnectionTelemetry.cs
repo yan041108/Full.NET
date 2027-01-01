@@ -31,6 +31,7 @@ internal sealed class DatabaseConnectionTelemetry : IDisposable
     private readonly Meter _meter = new(MeterName);
     private readonly Histogram<double> _wait;
     private readonly Histogram<double> _hold;
+    private readonly Histogram<double> _transactionHold;
     private readonly Histogram<double> _phaseDuration;
     private readonly Counter<long> _acquisitions;
     private long _inUse;
@@ -50,6 +51,10 @@ internal sealed class DatabaseConnectionTelemetry : IDisposable
             "fullnet.db.connection.hold",
             unit: "s",
             description: "数据库连接成功打开到实际释放的持有秒数。");
+        _transactionHold = _meter.CreateHistogram<double>(
+            "fullnet.db.transaction.hold",
+            unit: "s",
+            description: "本地事务成功开启至事务对象释放的持有秒数，不含连接准入和归还。");
         _phaseDuration = _meter.CreateHistogram<double>(
             "fullnet.db.connection.phase.duration",
             unit: "s",
@@ -88,6 +93,10 @@ internal sealed class DatabaseConnectionTelemetry : IDisposable
         };
         _hold.Record(elapsed.TotalSeconds, tags);
     }
+
+    /// <summary>每次真实事务记录一次。不按业务、用户或租户展开，也不据此推断提交结果。</summary>
+    internal void RecordTransactionHold(TimeSpan elapsed) =>
+        _transactionHold.Record(elapsed.TotalSeconds, CreateBaseTags());
 
     /// <summary>阶段直方图不按成功/失败拆系列，首次失败不会丢失已有阶段的前置基线。</summary>
     internal void RecordPhase(DatabaseConnectionPhase phase, DatabaseConnectionAccessMode accessMode, TimeSpan elapsed)

@@ -1,15 +1,20 @@
 import { defineComponent, reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ElMessage } from 'element-plus';
 import { useSessionStore } from '../auth/session';
 import { useNotificationProviderPage } from '../composables/useNotificationProviderPage';
-import { createDingTalkApprovalSync, listDingTalkApprovalSync } from '../api/dingtalk-approval-sync';
+import { createDingTalkApprovalSync, listDingTalkApprovalSync, reconcileDingTalkApprovalSync } from '../api/dingtalk-approval-sync';
 import DingTalkApprovalSyncView from './DingTalkApprovalSyncView.vue';
+import { getWorkflowInstance, type WorkflowInstanceResponse } from '../api/workflow-instances';
+
+vi.mock('../api/workflow-instances', () => ({ getWorkflowInstance: vi.fn() }));
 
 vi.mock('../api/dingtalk-approval-sync', () => ({
-  createDingTalkApprovalSync: vi.fn(), listDingTalkApprovalSync: vi.fn(), retryDingTalkApprovalSync: vi.fn()
+  createDingTalkApprovalSync: vi.fn(), listDingTalkApprovalSync: vi.fn(), retryDingTalkApprovalSync: vi.fn(),
+  reconcileDingTalkApprovalSync: vi.fn()
 }));
 
 const actor = '019bc2b1-2a40-7cc3-8992-a80de51bf291';
@@ -18,6 +23,7 @@ const tenantId = '019bc2b1-2a40-7cc3-8992-a80de51bf293';
 const bindingRead = 'notifications.wechat_miniprogram_bindings.read';
 const syncRead = 'notifications.dingtalk_approval_sync.read';
 const syncCreate = 'notifications.dingtalk_approval_sync.create';
+const workflowRead = 'workflow.instances.read';
 const record = { id: actor, status: 'verified' };
 const first = { page: 1, pageSize: 20, total: 21, items: [record] };
 let unmount: () => void;
@@ -45,9 +51,15 @@ function directory() {
   return { data, session, list };
 }
 
-async function editor(permissions = [syncRead, syncCreate]) {
+async function editor(permissions = [syncRead, syncCreate, workflowRead], resourceId?: string | string[]) {
   const { pinia, session } = signIn(permissions);
-  const wrapper = mount(DingTalkApprovalSyncView, { global: { plugins: [pinia], directives: { loading: {} } } });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/notifications/dingtalk-approval-sync', name: 'notification-dingtalk-approval-sync',
+      component: { template: '<div />' } }]
+  });
+  await router.push({ name: 'notification-dingtalk-approval-sync', query: { resourceId } });
+  const wrapper = mount(DingTalkApprovalSyncView, { global: { plugins: [pinia, router], directives: { loading: {} } } });
   unmount = () => wrapper.unmount();
   await flushPromises();
   const field = (name: string) => wrapper.get('[data-testid="dingtalk-sync-' + name + '"]');
@@ -57,7 +69,7 @@ async function editor(permissions = [syncRead, syncCreate]) {
     await field('dept-id').setValue(dept);
     await field('title').setValue('审批');
   }
-  return { wrapper, session, field, fill };
+  return { wrapper, session, router, field, fill };
 }
 
 beforeEach(() => {
@@ -150,6 +162,53 @@ describe('可选通知服务列表', () => {
 });
 
 describe('钉钉同步登记', () => {
+  it('获授重试权限的用户也不能重发待对账的记录', async () => {
+    vi.mocked(listDingTalkApprovalSync).mockResolvedValueOnce({
+      ...first, total: 1, items: [{
+        id: actor, workflowInstanceId: workflowId, idempotencyKey: workflowId,
+        dingTalkProcessInstanceId: null, processCode: 'test', originatorUserId: 'owner',
+        deptId: 12, title: '审批回执未确认', summary: null, statusKey: 'outbound_unknown',
+        externalStatusKey: null, externalResultKey: null, lastErrorCode: 'creation_unconfirmed',
+        lastSyncedAtUtc: null, createdAtUtc: '2026-12-01T00:00:00Z', updatedAtUtc: null, canReconcile: false
+      }]
+    });
+    const { wrapper } = await editor([syncRead, 'notifications.dingtalk_approval_sync.retry']);
+    await wrapper.get('.dingtalk-sync-table__title').trigger('click');
+    expect(wrapper.get('.sync-detail').text()).toContain('待对账');
+    expect(wrapper.find('[data-testid="dingtalk-sync-retry"]').exists()).toBe(false);
+  });
+
+  it('对账只对具备独立权限的用户开放并核验回填回执', async () => {
+    const reconcilePermission = 'notifications.dingtalk_approval_sync.reconcile';
+    const pending = {
+      id: actor, workflowInstanceId: workflowId, idempotencyKey: workflowId,
+      dingTalkProcessInstanceId: null, processCode: 'test', originatorUserId: 'owner',
+      deptId: 12, title: '已找到远端审批', summary: null, statusKey: 'outbound_unknown',
+      externalStatusKey: null, externalResultKey: null, lastErrorCode: 'creation_reconciliation_pending',
+      lastSyncedAtUtc: null, createdAtUtc: '2026-12-01T00:00:00Z', updatedAtUtc: null, canReconcile: true
+    };
+    vi.mocked(listDingTalkApprovalSync).mockResolvedValue({ ...first, total: 1, items: [pending] });
+    const { wrapper, session } = await editor([syncRead]);
+    await wrapper.get('.dingtalk-sync-table__title').trigger('click');
+    expect(wrapper.find('[data-testid="dingtalk-reconcile-form"]').exists()).toBe(false);
+    session.currentUser = { ...session.currentUser!, permissions: [syncRead, reconcilePermission] };
+    await flushPromises();
+    if (!wrapper.find('[data-testid="dingtalk-reconcile-form"]').exists()) {
+      await wrapper.get('.dingtalk-sync-table__title').trigger('click');
+    }
+    await wrapper.get('[data-testid="dingtalk-reconcile-instance"]').setValue('provider-id');
+    await wrapper.get('[data-testid="dingtalk-reconcile-evidence"]').setValue('ticket:proof');
+    const linked = { ...pending, statusKey: 'completed', dingTalkProcessInstanceId: 'provider-id', canReconcile: false };
+    vi.mocked(reconcileDingTalkApprovalSync).mockResolvedValueOnce(linked);
+    vi.mocked(listDingTalkApprovalSync).mockResolvedValueOnce({ ...first, total: 1, items: [linked] });
+    await wrapper.get('[data-testid="dingtalk-reconcile-form"]').trigger('submit');
+    await flushPromises();
+    expect(reconcileDingTalkApprovalSync).toHaveBeenCalledWith(
+      actor, { processInstanceId: 'provider-id', evidenceReference: 'ticket:proof' }, expect.any(AbortSignal));
+    expect(wrapper.get('.sync-detail').text()).toContain('provider-id');
+    expect(wrapper.find('[data-testid="dingtalk-reconcile-form"]').exists()).toBe(false);
+  });
+
   it('只读用户不显示登记表单，只有写权限也不能读取页面', async () => {
     const { session, wrapper } = await editor([syncRead]);
     expect(wrapper.find('[data-testid="dingtalk-sync-create"]').exists()).toBe(false);
@@ -157,6 +216,78 @@ describe('钉钉同步登记', () => {
     await flushPromises();
     expect(wrapper.find('section').exists()).toBe(false);
     expect(listDingTalkApprovalSync).toHaveBeenCalledOnce();
+  });
+
+  const workflowDetail: WorkflowInstanceResponse = {
+    id: workflowId, definitionVersionId: actor, formVersionId: tenantId,
+    businessTitle: '合同审批', businessId: 'contract-17', businessType: 'contract',
+    revision: 1, statusKey: 'active', activeTodoId: null, startedAtUtc: '2026-12-12T00:00:00Z'
+  };
+
+  it('深链重新读取当前实例，只预填工作流字段且不提交登记', async () => {
+    vi.mocked(getWorkflowInstance).mockResolvedValueOnce(workflowDetail);
+    const { field, wrapper } = await editor(undefined, workflowId);
+    expect(getWorkflowInstance).toHaveBeenCalledWith(workflowId, expect.any(AbortSignal));
+    expect((field('workflow-instance-id').element as HTMLInputElement).value).toBe(workflowId);
+    expect((field('title').element as HTMLInputElement).value).toBe('合同审批');
+    expect((field('originator-user-id').element as HTMLInputElement).value).toBe('');
+    expect((field('dept-id').element as HTMLInputElement).value).toBe('');
+    await field('title').setValue('编辑过的标题');
+    await wrapper.get('[data-testid="dingtalk-sync-load"]').trigger('click');
+    await flushPromises();
+    expect((field('title').element as HTMLInputElement).value).toBe('编辑过的标题');
+    expect(getWorkflowInstance).toHaveBeenCalledOnce();
+    expect(createDingTalkApprovalSync).not.toHaveBeenCalled();
+  });
+
+  it('重复实例参数无法触发读取', async () => {
+    const { field } = await editor(undefined, [workflowId, tenantId]);
+    expect(getWorkflowInstance).not.toHaveBeenCalled();
+    expect((field('workflow-instance-id').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('实例不可读时不预填，仍允许手动登记其他实例', async () => {
+    vi.mocked(getWorkflowInstance).mockRejectedValueOnce({ status: 404, code: 'workflow.version.not_published' });
+    const { field, router, wrapper } = await editor(undefined, workflowId);
+    expect(wrapper.text()).toContain('无法读取工作流实例');
+    expect((field('workflow-instance-id').element as HTMLInputElement).value).toBe('');
+    expect(field('create').attributes('disabled')).toBeUndefined();
+    await router.push({ name: 'notification-dingtalk-approval-sync' });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('无法读取工作流实例');
+    expect(getWorkflowInstance).toHaveBeenCalledOnce();
+  });
+
+  it('切换租户取消预填，旧资源不会在新作用域自动重试', async () => {
+    let release!: (instance: WorkflowInstanceResponse) => void;
+    vi.mocked(getWorkflowInstance).mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    const { field, session } = await editor(undefined, workflowId);
+    const signal = vi.mocked(getWorkflowInstance).mock.calls[0]![1]!;
+    session.currentUser = { ...session.currentUser!, tenantId, scope: 'tenant:' + tenantId.replaceAll('-', '') };
+    release(workflowDetail);
+    await flushPromises();
+    expect(signal.aborted).toBe(true);
+    expect(getWorkflowInstance).toHaveBeenCalledOnce();
+    expect((field('title').element as HTMLInputElement).value).toBe('');
+    expect((field('workflow-instance-id').element as HTMLInputElement).value).toBe('');
+    expect(createDingTalkApprovalSync).not.toHaveBeenCalled();
+  });
+
+  it('缺少工作流读取权限时隐藏登记，仍可查看镜像列表', async () => {
+    const { wrapper } = await editor([syncRead, syncCreate], workflowId);
+    expect(wrapper.find('[data-testid="dingtalk-sync-create"]').exists()).toBe(false);
+    expect(listDingTalkApprovalSync).toHaveBeenCalledOnce();
+    expect(getWorkflowInstance).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])('工作流实例不可读取时保留草稿并提示核对权限 %s', async status => {
+    const { wrapper, field, fill } = await editor();
+    vi.mocked(createDingTalkApprovalSync).mockRejectedValueOnce({ status, code: status === 403 ? 'workflow.instance.forbidden' : 'workflow.version.not_published' });
+    await fill();
+    await field('create').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('无法读取工作流实例');
+    expect((field('workflow-instance-id').element as HTMLInputElement).value).toBe(workflowId);
   });
 
   it.each(['0', '1.1', '1e3', '9007199254740993'])('拒绝不能无损提交的部门标识 %s', async value => {
@@ -207,7 +338,7 @@ describe('钉钉同步登记', () => {
     finish({ id: actor, workflowInstanceId: workflowId, title: '审批', originatorUserId: 'owner_1', deptId: 12,
       summary: null, processCode: 'local', idempotencyKey: 'local', statusKey: 'pending_outbound',
       dingTalkProcessInstanceId: null, externalStatusKey: null, externalResultKey: null, lastErrorCode: null,
-      lastSyncedAtUtc: null, createdAtUtc: '2026-12-12T00:00:00Z', updatedAtUtc: null });
+      lastSyncedAtUtc: null, createdAtUtc: '2026-12-12T00:00:00Z', updatedAtUtc: null, canReconcile: false });
     await flushPromises();
     expect(ElMessage.success).not.toHaveBeenCalled();
     expect(listDingTalkApprovalSync).toHaveBeenCalledOnce();

@@ -13,7 +13,7 @@ namespace Full.NET.Modules.Notifications.Features.ManageMyHostAnnouncements;
 internal sealed class MyHostAnnouncementQueryService(
     IQueryExecutor queryExecutor,
     HostAnnouncementRecipientGuard recipientGuard,
-    IOptions<DatabaseOptions>? databaseOptions = null)
+    IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>分页列出当前用户可见的已发布公告。</summary>
     public async Task<Result<PagedResult<ReceivedHostAnnouncementListItemResponse>>> ListAsync(
@@ -26,7 +26,7 @@ internal sealed class MyHostAnnouncementQueryService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var parameters = await BuildReadParametersAsync(userId, filter, cancellationToken).ConfigureAwait(false);
-        parameters["Offset"] = checked((page - 1) * pageSize);
+        parameters["Offset"] = (long)(page - 1) * pageSize;
         parameters["PageSize"] = pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(CountStatement(), parameters, cancellationToken)
             .ConfigureAwait(false);
@@ -72,19 +72,23 @@ internal sealed class MyHostAnnouncementQueryService(
         return Result<HostAnnouncementUnreadCountResponse>.Success(new(count));
     }
 
-    private SqlStatement CountStatement() => databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-        ? AnnouncementReadReceiptSql.CountReceivedMySql : AnnouncementReadReceiptSql.CountReceivedSqlServer;
+    private SqlStatement CountStatement() => SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+        AnnouncementReadReceiptSql.CountReceivedSqlServer, AnnouncementReadReceiptSql.CountReceivedMySql,
+        distributedReference: AnnouncementReadReceiptSql.CountReceivedDistributed);
 
-    private SqlStatement ListStatement() => databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-        ? AnnouncementReadReceiptSql.ListReceivedMySql : AnnouncementReadReceiptSql.ListReceivedSqlServer;
+    private SqlStatement ListStatement() => SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+        AnnouncementReadReceiptSql.ListReceivedSqlServer, AnnouncementReadReceiptSql.ListReceivedMySql,
+        distributedReference: AnnouncementReadReceiptSql.ListReceivedDistributed);
 
     private async Task<Dictionary<string, object?>> BuildReadParametersAsync(
         Guid userId, ReceivedHostAnnouncementListFilter? filter, CancellationToken cancellationToken)
     {
         var parameters = BuildUserParameters(userId);
         var memberships = await recipientGuard.ListMembershipsAsync(userId, cancellationToken).ConfigureAwait(false);
-        parameters["Memberships"] = JsonSerializer.Serialize(memberships,
-            NotificationsJsonSerializerContext.Default.IReadOnlyListTenantOrganizationMembershipEntry);
+        // HEX(binary(16)) 与应用的 UUID 网络字节序一致，逗号仅用于分隔完整的租户和机构键。
+        parameters["Memberships"] = databaseOptions.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase
+            ? string.Join(",", memberships.Select(entry => $"{entry.TenantId:N}{entry.OrganizationUnitId:N}")).ToUpperInvariant()
+            : JsonSerializer.Serialize(memberships, NotificationsJsonSerializerContext.Default.IReadOnlyListTenantOrganizationMembershipEntry);
         parameters["Title"] = string.IsNullOrWhiteSpace(filter?.Title) ? null : $"%{filter.Title.Trim().ToLowerInvariant().Replace("!", "!!").Replace("%", "!%").Replace("_", "!_").Replace("[", "![")}%";
         parameters["IsRead"] = filter?.IsRead is { } isRead ? (isRead ? 1 : 0) : null;
         return parameters;

@@ -43,13 +43,8 @@ internal sealed class MqttMessageQueryService(
             ("ToUtc", toUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var pageStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => MqttSql.PageMessagesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MqttSql.PageMessagesMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        var pageStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            MqttSql.PageMessagesSqlServer, MqttSql.PageMessagesMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 pageStatement,
                 parameters,

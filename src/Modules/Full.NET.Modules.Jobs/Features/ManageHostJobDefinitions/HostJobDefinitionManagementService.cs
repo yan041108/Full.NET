@@ -45,13 +45,15 @@ internal sealed class HostJobDefinitionManagementService(
             token => UpdateCoreAsync(actorUserId, definitionId, request, token),
             cancellationToken);
 
-    public Task<Result<HostJobDefinitionResponse>> DisableAsync(
+    /// <summary>只有受权端点决定目标状态，调用者只能提交所见版本。</summary>
+    public Task<Result<HostJobDefinitionResponse>> SetEnabledAsync(
         Guid actorUserId,
         Guid definitionId,
         int version,
+        bool enabled,
         CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(
-            token => DisableCoreAsync(actorUserId, definitionId, version, token),
+            token => SetEnabledCoreAsync(actorUserId, definitionId, version, enabled, token),
             cancellationToken);
 
     public Task<Result<bool>> DeleteAsync(
@@ -68,6 +70,12 @@ internal sealed class HostJobDefinitionManagementService(
         CancellationToken cancellationToken)
     {
         var handlerKind = request.HandlerKind?.Trim() ?? string.Empty;
+        if (!ValidExecutionPolicy(request.RetryCount, request.RetryDelaySeconds, request.ExecutionTimeoutSeconds, request.Args) ||
+            !ValidConcurrencyLimit(request.AllowConcurrentExecutions, request.MaxConcurrentExecutions))
+        {
+            return ValidationFailure();
+        }
+
         if (handlerKind.Length == 0)
         {
             return HandlerKindRequiredFailure();
@@ -116,6 +124,10 @@ internal sealed class HostJobDefinitionManagementService(
                     ("GroupName", NormalizeGroupName(request.GroupName)),
                     ("IsEnabled", true),
                     ("AllowConcurrentExecutions", request.AllowConcurrentExecutions),
+                    ("MaxConcurrentExecutions", request.MaxConcurrentExecutions),
+                    ("RetryCount", request.RetryCount),
+                    ("RetryDelaySeconds", request.RetryDelaySeconds),
+                    ("ExecutionTimeoutSeconds", request.ExecutionTimeoutSeconds),
                     ("CreatedAtUtc", now),
                     ("CreatedByUserId", actorUserId),
                     ("Version", 1)
@@ -134,6 +146,12 @@ internal sealed class HostJobDefinitionManagementService(
         CancellationToken cancellationToken)
     {
         var handlerKind = request.HandlerKind?.Trim() ?? string.Empty;
+        if (!ValidExecutionPolicy(request.RetryCount, request.RetryDelaySeconds, request.ExecutionTimeoutSeconds, request.Args) ||
+            !ValidConcurrencyLimit(request.AllowConcurrentExecutions, request.MaxConcurrentExecutions))
+        {
+            return ValidationFailure();
+        }
+
         if (handlerKind.Length == 0)
         {
             return HandlerKindRequiredFailure();
@@ -174,6 +192,10 @@ internal sealed class HostJobDefinitionManagementService(
                     ("HandlerKind", handlerKind),
                     ("ArgsJson", argsJson),
                     ("AllowConcurrentExecutions", request.AllowConcurrentExecutions),
+                    ("MaxConcurrentExecutions", request.MaxConcurrentExecutions),
+                    ("RetryCount", request.RetryCount),
+                    ("RetryDelaySeconds", request.RetryDelaySeconds),
+                    ("ExecutionTimeoutSeconds", request.ExecutionTimeoutSeconds),
                     ("UpdatedAtUtc", now),
                     ("UpdatedByUserId", actorUserId),
                     ("NextVersion", request.Version + 1),
@@ -250,15 +272,22 @@ internal sealed class HostJobDefinitionManagementService(
         return Result<bool>.Success(true);
     }
 
-    private async Task<Result<HostJobDefinitionResponse>> DisableCoreAsync(
+    private async Task<Result<HostJobDefinitionResponse>> SetEnabledCoreAsync(
         Guid actorUserId,
         Guid definitionId,
         int version,
+        bool enabled,
         CancellationToken cancellationToken)
     {
+        if (version is < 1 or int.MaxValue)
+        {
+            return ValidationFailure();
+        }
+
+        // 只切换定义。计划的暂停状态、下次触发时刻和错过策略仍由计划及调度器管理。
         var now = clock.UtcNow;
         var affected = await commandExecutor.ExecuteAsync(
-                JobSql.DisableDefinition,
+                enabled ? JobSql.EnableDefinition : JobSql.DisableDefinition,
                 JobsSqlParameters.Create(
                     ("Id", definitionId),
                     ("UpdatedAtUtc", now),
@@ -279,6 +308,21 @@ internal sealed class HostJobDefinitionManagementService(
 
         return await queries.GetByIdAsync(definitionId, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    // 手动触发和 Worker 共用执行策略。对写请求禁止自动重放，以免外部副作用重复。
+    private static bool ValidConcurrencyLimit(bool allowConcurrent, int? maximum) =>
+        maximum is null || (allowConcurrent && maximum is >= 2 and <= 64);
+
+    private static bool ValidExecutionPolicy(int? retries, int? delay, int? timeout, HttpJobArgs? args)
+    {
+        if (retries is < 0 or > 9 || delay is < 1 or > 86400 || timeout is < 1 or > 86400)
+        {
+            return false;
+        }
+
+        if (delay.HasValue && retries is not > 0) return false;
+        return retries is not > 0 || args is null || HttpJobArgsValidator.IsSafeToRetry(args.Method);
     }
 
     private Result<HostJobDefinitionResponse>? ValidateDefinition(

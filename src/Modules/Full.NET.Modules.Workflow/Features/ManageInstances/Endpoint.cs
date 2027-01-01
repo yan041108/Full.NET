@@ -21,6 +21,28 @@ internal static class Endpoint
     /// <param name="endpoints">应用端点路由构建器。</param>
     public static void Map(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/v1/workflow/subprocess-starts/mine", async (int? page, WorkflowPendingStartService service,
+            IApiResultMapper mapper, HttpContext context, CancellationToken token) =>
+        {
+            if (!TryGetActor(context, out var actor)) return Results.Unauthorized();
+            context.Response.Headers.CacheControl = "no-store";
+            return mapper.Map(await service.ListAsync(actor, page ?? 1, token).ConfigureAwait(false), context);
+        }).WithName("workflowListMySubprocessStarts").WithTags("WorkflowInstances").Produces<WorkflowPendingStartPage>()
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403)
+            .RequireAuthorization(FullNetPermissionPolicies.For(WorkflowPermissions.InstancesStart));
+
+        endpoints.MapPost("/api/v1/workflow/subprocess-starts/{itemId:guid}/confirm", async (Guid itemId,
+            ConfirmWorkflowSubprocessRequest request, WorkflowPendingStartService service,
+            IApiResultMapper mapper, HttpContext context, CancellationToken token) =>
+        {
+            if (!TryGetActor(context, out var actor)) return Results.Unauthorized();
+            context.Response.Headers.CacheControl = "no-store";
+            var result = await service.ConfirmAsync(itemId, actor, request, token).ConfigureAwait(false);
+            return result.IsSuccess ? Results.Created($"/api/v1/workflow/instances/{result.Value!.Id:D}", result.Value) : mapper.Map(result, context);
+        }).WithName("workflowConfirmSubprocessStart").WithTags("WorkflowInstances").Produces<WorkflowInstanceResponse>(201)
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409)
+            .RequireAuthorization(FullNetPermissionPolicies.For(WorkflowPermissions.InstancesStart));
+
         endpoints.MapGet("/api/v1/workflow/instances/{instanceId:guid}/reassignment-candidates", async (Guid instanceId,
             Guid todoId, int? page, int? pageSize, WorkflowTodoAssigneeCandidateQueryService service, IApiResultMapper mapper,
             HttpContext context, CancellationToken token) =>

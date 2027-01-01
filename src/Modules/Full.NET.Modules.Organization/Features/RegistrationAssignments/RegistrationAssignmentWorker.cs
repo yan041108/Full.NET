@@ -35,7 +35,12 @@ internal sealed class RegistrationAssignmentWorker(IServiceScopeFactory scopes,
         {
             var clock = provider.GetRequiredService<IClock>();
             var rows = await provider.GetRequiredService<IQueryExecutor>().QueryAsync<RegistrationAssignmentRecord>(
-                options.Value.Provider == DatabaseProvider.SqlServer ? RegistrationAssignmentSql.DueSqlServer : RegistrationAssignmentSql.DueMySql,
+                options.Value.Provider switch
+                {
+                    DatabaseProvider.SqlServer => RegistrationAssignmentSql.DueSqlServer,
+                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => RegistrationAssignmentSql.DueMySql,
+                    _ => throw new NotSupportedException($"Unsupported database provider '{options.Value.Provider}'."),
+                },
                 OrganizationSqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
             foreach (var row in rows)
             {

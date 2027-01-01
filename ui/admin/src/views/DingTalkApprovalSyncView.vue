@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { translateRuntimeMessage } from '../i18n/runtimeMessage';
-import { computed, reactive, ref } from 'vue';
-import { isGuid } from '@fullnet/client-contracts';
+import { computed, inject, reactive, ref, watch } from 'vue';
+import { routeLocationKey } from 'vue-router';
+import { isFullNetProblemDetails, isGuid } from '@fullnet/client-contracts';
 import {
   ElAlert,
   ElButton,
@@ -20,10 +21,13 @@ import {
 import { useNotificationProviderPage } from '../composables/useNotificationProviderPage';
 import { useAdminI18n } from '../i18n/adminI18n';
 import PermissionGate from '../components/PermissionGate.vue';
+import { usePermission } from '../auth/permission';
+import { getWorkflowInstance } from '../api/workflow-instances';
 import { useArtPagedTableInCard } from '../framework/art-design/composables/useArtPagedTableInCard';
 import {
   createDingTalkApprovalSync,
   listDingTalkApprovalSync,
+  reconcileDingTalkApprovalSync,
   retryDingTalkApprovalSync,
   type DingTalkApprovalSyncResponse
 } from '../api/dingtalk-approval-sync';
@@ -32,8 +36,20 @@ defineOptions({ name: 'DingTalkApprovalSyncView' });
 
 /** 钉钉审批镜像只用于可观测同步；Full.NET Workflow 保持流程权威，页面不伪装双向驱动。 */
 const { t } = useAdminI18n();
+const { can } = usePermission();
+const workflowReadPermission = 'workflow.instances.read';
+const createPermission = 'notifications.dingtalk_approval_sync.create';
+const route = inject(routeLocationKey, undefined);
+const routeInstanceId = computed(() => {
+  const id = route?.name === 'notification-dingtalk-approval-sync' ? route.query.resourceId : undefined;
+  return typeof id === 'string' && validWorkflowId(id) ? id.toLowerCase() : undefined;
+});
+const prefilling = ref(false);
+let handledRouteId: string | undefined;
 const saving = ref(false);
 const retrying = ref(false);
+const reconciling = ref(false);
+const reconciliation = reactive({ processInstanceId: "", evidenceReference: "" });
 const operationError = ref<string>();
 const createFormRef = ref<FormInstance>();
 const createForm = reactive({
@@ -46,14 +62,67 @@ const createForm = reactive({
 const { canRead, items, selectedId, selected, page, pageSize, total, loading, unavailable, failed, ready,
   load, selectItem, begin } = useNotificationProviderPage(
   'notifications.dingtalk_approval_sync.read', listDingTalkApprovalSync, () => {
-    saving.value = retrying.value = false;
+    saving.value = retrying.value = reconciling.value = false;
+    resetReconciliation();
     operationError.value = undefined;
+    // 会话失效时撤掉旧深链草稿，避免回到同一 URL 后在新作用域自动重试。
+    handledRouteId = routeInstanceId.value;
+    cancelPrefill();
     resetCreateForm();
   }
 );
+let prefillRequest: ReturnType<typeof begin>;
 const { tableMainRef, tableHeight } = useArtPagedTableInCard(loading);
-const writing = computed(() => saving.value || retrying.value);
+const canCreate = computed(() => canRead.value && can(createPermission) && can(workflowReadPermission));
+const writing = computed(() => saving.value || retrying.value || reconciling.value);
 const errorMessage = computed(() => failed.value ? t('dingtalkApprovalSync.loadFailed') : operationError.value);
+
+watch(routeInstanceId, (_, previous) => {
+  handledRouteId = undefined;
+  cancelPrefill();
+  if (previous) {
+    operationError.value = undefined;
+    resetCreateForm();
+  }
+}, { flush: 'sync' });
+
+watch([routeInstanceId, ready, canCreate, writing], ([id, listReady, allowed, busy]) => {
+  if (id && listReady && allowed && !busy && id !== handledRouteId) void prefillFromWorkflow(id);
+}, { flush: 'post' });
+
+function cancelPrefill(): void {
+  prefillRequest?.cancel();
+  prefillRequest = undefined;
+  prefilling.value = false;
+}
+
+async function prefillFromWorkflow(id: string): Promise<void> {
+  const request = begin(createPermission);
+  if (!request) return;
+  handledRouteId = id;
+  prefillRequest = request;
+  prefilling.value = true;
+  operationError.value = undefined;
+  resetCreateForm();
+
+  try {
+    const instance = await getWorkflowInstance(id, request.signal);
+    if (!request.current() || prefillRequest !== request || !canCreate.value) return;
+    const title = instance.businessTitle?.trim();
+    createForm.workflowInstanceId = id;
+    createForm.title = title && title.length <= 256 ? title : '';
+  } catch {
+    if (request.current() && prefillRequest === request) {
+      operationError.value = t('dingtalkApprovalSync.workflowUnavailable');
+    }
+  } finally {
+    if (prefillRequest === request) {
+      prefillRequest = undefined;
+      prefilling.value = false;
+    }
+    request.finish();
+  }
+}
 
 function validWorkflowId(value: string): boolean {
   return isGuid(value) && value !== '00000000-0000-0000-0000-000000000000';
@@ -94,7 +163,9 @@ function refresh(target = page.value): void {
 }
 
 function choose(row: DingTalkApprovalSyncResponse): void {
-  if (!writing.value) selectItem(row);
+  if (writing.value) return;
+  if (selectedId.value !== row.id) resetReconciliation();
+  selectItem(row);
 }
 
 function resetCreateForm(): void {
@@ -104,8 +175,8 @@ function resetCreateForm(): void {
 
 async function createSync(): Promise<void> {
   const form = createFormRef.value;
-  if (!form || !canRead.value || !ready.value || writing.value) return;
-  const request = begin('notifications.dingtalk_approval_sync.create');
+  if (!form || !canCreate.value || !ready.value || writing.value || prefilling.value) return;
+  const request = begin(createPermission);
   if (!request) return;
   // 在异步表单校验前锁定，避免双击或切换会话后再次提交。
   saving.value = true;
@@ -128,7 +199,7 @@ async function createSync(): Promise<void> {
     }
     const created = await createDingTalkApprovalSync(input, request.signal);
     if (!request.current()) return;
-    // 服务端按工作流实例复用已有登记，不得把旧登记误报为本次草稿已保存。
+    // 只接受与本次提交一致的登记回执。
     if (created.workflowInstanceId.toLowerCase() !== input.workflowInstanceId
       || created.originatorUserId !== input.originatorUserId || created.deptId !== input.deptId
       || created.title !== input.title || (created.summary || null) !== input.summary) {
@@ -139,8 +210,18 @@ async function createSync(): Promise<void> {
     resetCreateForm();
     ElMessage.success(t('dingtalkApprovalSync.createSuccess'));
     await load(1, created.id);
-  } catch {
-    if (request.current()) operationError.value = t('dingtalkApprovalSync.operationFailed');
+  } catch (error) {
+    if (request.current()) {
+      if (isFullNetProblemDetails(error) && error.status === 409
+        && error.code === 'notifications.dingtalk_approval_sync.registration_conflict') {
+        operationError.value = t('dingtalkApprovalSync.registrationConflict');
+        await load(1);
+      } else {
+        operationError.value = isFullNetProblemDetails(error) && (error.status === 403 || error.status === 404)
+          ? t('dingtalkApprovalSync.workflowUnavailable')
+          : t('dingtalkApprovalSync.operationFailed');
+      }
+    }
   } finally {
     if (request.current()) saving.value = false;
     request.finish();
@@ -173,6 +254,50 @@ async function retrySelected(): Promise<void> {
   }
 }
 
+function resetReconciliation(): void {
+  reconciliation.processInstanceId = '';
+  reconciliation.evidenceReference = '';
+}
+
+async function reconcileSelected(): Promise<void> {
+  const current = selected.value;
+  if (!canRead.value || !ready.value || writing.value || !current?.canReconcile) return;
+
+  const request = begin('notifications.dingtalk_approval_sync.reconcile');
+  if (!request) return;
+  const body = {
+    processInstanceId: reconciliation.processInstanceId.trim(),
+    evidenceReference: reconciliation.evidenceReference.trim()
+  };
+  reconciling.value = true;
+  operationError.value = undefined;
+  try {
+    if (!/^[!-~]{1,128}$/.test(body.processInstanceId) || !/^[a-zA-Z0-9_.:/#-]{1,160}$/.test(body.evidenceReference)) {
+      operationError.value = t('dingtalkApprovalSync.reconcileInvalid');
+      return;
+    }
+
+    const result = await reconcileDingTalkApprovalSync(current.id, body, request.signal);
+    if (!request.current()) return;
+    if (result.id !== current.id || result.workflowInstanceId !== current.workflowInstanceId
+      || result.dingTalkProcessInstanceId !== body.processInstanceId) {
+      operationError.value = t('dingtalkApprovalSync.receiptMismatch');
+    } else {
+      resetReconciliation();
+      ElMessage.success(t('dingtalkApprovalSync.reconcileSuccess'));
+    }
+    await load(page.value, current.id);
+  } catch (error) {
+    if (!request.current()) return;
+    operationError.value = typeof error === 'object' && error !== null && 'status' in error && error.status === 409
+      ? t('dingtalkApprovalSync.reconcileConflict') : t('dingtalkApprovalSync.operationFailed');
+    await load(page.value, current.id);
+  } finally {
+    if (request.current()) reconciling.value = false;
+    request.finish();
+  }
+}
+
 function canRetryStatus(statusKey: string): boolean {
   return statusKey === 'pending_outbound' || statusKey === 'outbound_failed';
 }
@@ -188,6 +313,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
     case 'completed':
       return 'success';
     case 'running':
+    case 'outbound_unknown':
       return 'warning';
     case 'outbound_failed':
     case 'terminated':
@@ -201,7 +327,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
 </script>
 
 <template>
-  <section v-if="canRead" class="dingtalk-approval-sync-view art-page-stack art-full-height" :aria-busy="loading || writing">
+  <section v-if="canRead" class="dingtalk-approval-sync-view art-page-stack art-full-height" :aria-busy="loading || writing || prefilling">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('dingtalkApprovalSync.title') }}</h1>
     <p class="art-sr-heading">{{ t('dingtalkApprovalSync.description') }}</p>
 
@@ -303,7 +429,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
       </ElCard>
 
       <div class="dingtalk-sync-side">
-        <PermissionGate code="notifications.dingtalk_approval_sync.create">
+        <template v-if="canCreate">
           <ElCard class="dingtalk-sync-create art-form-card" shadow="never">
             <template #header>
               <h2>{{ t('dingtalkApprovalSync.createTitle') }}</h2>
@@ -313,7 +439,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               ref="createFormRef"
               :model="createForm"
               :rules="createRules"
-              :disabled="writing || !ready"
+              :disabled="writing || !ready || prefilling"
               label-position="top"
               class="dingtalk-sync-create__grid"
               @submit.prevent
@@ -377,7 +503,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               <ElFormItem class="dingtalk-sync-create__full">
                 <ElButton
                   type="primary"
-                  :loading="saving"
+                  :loading="saving || prefilling"
                   data-testid="dingtalk-sync-create"
                   @click="createSync"
                 >
@@ -386,7 +512,7 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               </ElFormItem>
             </ElForm>
           </ElCard>
-        </PermissionGate>
+        </template>
 
         <ElCard
           class="dingtalk-sync-detail art-form-card"
@@ -418,6 +544,29 @@ function statusTone(statusKey: string): 'success' | 'warning' | 'info' | 'danger
               <dt>{{ t('dingtalkApprovalSync.fields.lastError') }}</dt>
               <dd translate="no">{{ selected.lastErrorCode ?? '—' }}</dd>
             </dl>
+            <PermissionGate code="notifications.dingtalk_approval_sync.reconcile">
+              <ElForm
+                v-if="selected.canReconcile"
+                data-testid="dingtalk-reconcile-form"
+                label-position="top"
+                :disabled="writing || !ready"
+                @submit.prevent="reconcileSelected"
+              >
+                <ElFormItem :label="t('dingtalkApprovalSync.fields.processInstanceId')" required>
+                  <ElInput v-model="reconciliation.processInstanceId" maxlength="128" data-testid="dingtalk-reconcile-instance" />
+                </ElFormItem>
+                <ElFormItem :label="t('dingtalkApprovalSync.evidenceReference')" required>
+                  <ElInput v-model="reconciliation.evidenceReference" maxlength="160" data-testid="dingtalk-reconcile-evidence" />
+                </ElFormItem>
+                <ElButton
+                  type="primary"
+                  native-type="submit"
+                  :loading="reconciling"
+                  :disabled="writing || !ready"
+                  data-testid="dingtalk-reconcile-submit"
+                >{{ t('dingtalkApprovalSync.reconcile') }}</ElButton>
+              </ElForm>
+            </PermissionGate>
             <PermissionGate code="notifications.dingtalk_approval_sync.retry">
               <ElButton
                 v-if="canRetryStatus(selected.statusKey)"

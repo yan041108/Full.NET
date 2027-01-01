@@ -5,7 +5,10 @@ const permissions = [
   'workflow.todos.approve',
   'workflow.todos.reject',
   'notifications.inbox.read',
-  'notifications.inbox.mark_all_read'
+  'notifications.inbox.mark_all_read',
+  'notifications.preferences.read',
+  'notifications.wechat_miniprogram_bindings.bind',
+  'notifications.wechat_miniprogram_bindings.record_subscription'
 ];
 
 const currentUser = {
@@ -99,4 +102,5 @@ test('H5：登录后待办与站内信链路（清单 81，微信小程序切片
 
   await page.getByTestId('workflow-open-inbox').click();
   await expect(page.getByText('暂无站内信。', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('inbox-wechat-subscription')).toHaveCount(0);
 });

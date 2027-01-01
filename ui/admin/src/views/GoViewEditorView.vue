@@ -125,6 +125,7 @@ const controls = computed(() => {
         <ElButton
           v-if="session.can('goview.projects.publish')"
           data-testid="goview-editor-publish"
+          class="goview-editor-publish"
           type="success"
           :loading="publishing"
           :disabled="!writable() || !project?.isEnabled || !editorForm.isEnabled" v-on="{ click: controls.publish }"

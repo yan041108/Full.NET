@@ -456,6 +456,18 @@
       "status": "generated"
     },
     {
+      "operationId": "workflowListMySubprocessStarts",
+      "apiModule": "ui/admin/src/api/workflow-subprocess-starts.ts",
+      "generatedGroup": "workflow-instances",
+      "status": "generated"
+    },
+    {
+      "operationId": "workflowConfirmSubprocessStart",
+      "apiModule": "ui/admin/src/api/workflow-subprocess-starts.ts",
+      "generatedGroup": "workflow-instances",
+      "status": "generated"
+    },
+    {
       "operationId": "workflowGetStarterSelections",
       "apiModule": "ui/admin/src/api/workflow-starter-selections.ts",
       "generatedGroup": "workflow-instances",
@@ -607,6 +619,12 @@
     },
     {
       "operationId": "workflowListMyCc",
+      "apiModule": "ui/admin/src/api/workflow-cc.ts",
+      "generatedGroup": "workflow-cc",
+      "status": "generated"
+    },
+    {
+      "operationId": "workflowGetMyCcDetail",
       "apiModule": "ui/admin/src/api/workflow-cc.ts",
       "generatedGroup": "workflow-cc",
       "status": "generated"
@@ -1896,6 +1914,12 @@
       "status": "generated"
     },
     {
+      "operationId": "jobsGetHostJobDefinition",
+      "apiModule": "ui/admin/src/api/host-jobs.ts",
+      "generatedGroup": "jobs-host-jobs",
+      "status": "generated"
+    },
+    {
       "operationId": "jobsListHostJobGroups",
       "apiModule": "ui/admin/src/api/host-jobs.ts",
       "generatedGroup": "jobs-host-jobs",
@@ -1920,6 +1944,12 @@
       "status": "generated"
     },
     {
+      "operationId": "jobsEnableHostJobDefinition",
+      "apiModule": "ui/admin/src/api/host-jobs.ts",
+      "generatedGroup": "jobs-host-jobs",
+      "status": "generated"
+    },
+    {
       "operationId": "jobsDeleteHostJobDefinition",
       "apiModule": "ui/admin/src/api/host-jobs.ts",
       "generatedGroup": "jobs-host-jobs",
@@ -1932,6 +1962,12 @@
       "status": "generated"
     },
     {
+      "operationId": "jobsTriggerHostJobChain",
+      "apiModule": "ui/admin/src/api/host-jobs.ts",
+      "generatedGroup": "jobs-host-jobs",
+      "status": "generated"
+    },
+    {
       "operationId": "jobsListHostJobExecutions",
       "apiModule": "ui/admin/src/api/host-jobs.ts",
       "generatedGroup": "jobs-host-jobs",
@@ -1939,6 +1975,12 @@
     },
     {
       "operationId": "jobsGetHostJobExecution",
+      "apiModule": "ui/admin/src/api/host-jobs.ts",
+      "generatedGroup": "jobs-host-jobs",
+      "status": "generated"
+    },
+    {
+      "operationId": "jobsRestartHostJobExecution",
       "apiModule": "ui/admin/src/api/host-jobs.ts",
       "generatedGroup": "jobs-host-jobs",
       "status": "generated"
@@ -1957,6 +1999,12 @@
     },
     {
       "operationId": "jobsListHostJobSchedules",
+      "apiModule": "ui/admin/src/api/host-job-schedules.ts",
+      "generatedGroup": "jobs-host-job-schedules",
+      "status": "generated"
+    },
+    {
+      "operationId": "jobsGetHostJobSchedule",
       "apiModule": "ui/admin/src/api/host-job-schedules.ts",
       "generatedGroup": "jobs-host-job-schedules",
       "status": "generated"
@@ -1998,6 +2046,18 @@
       "status": "generated"
     },
     {
+      "operationId": "jobsTriggerHostJobSchedule",
+      "apiModule": "ui/admin/src/api/host-job-schedules.ts",
+      "generatedGroup": "jobs-host-job-schedules",
+      "status": "generated"
+    },
+    {
+      "operationId": "jobsResetHostJobScheduleCounters",
+      "apiModule": "ui/admin/src/api/host-job-schedules.ts",
+      "generatedGroup": "jobs-host-job-schedules",
+      "status": "generated"
+    },
+    {
       "operationId": "jobsDeleteHostJobSchedule",
       "apiModule": "ui/admin/src/api/host-job-schedules.ts",
       "generatedGroup": "jobs-host-job-schedules",
@@ -2005,6 +2065,12 @@
     },
     {
       "operationId": "jobsGetHostJobHealth",
+      "apiModule": "ui/admin/src/api/host-job-health.ts",
+      "generatedGroup": "jobs-host-job-health",
+      "status": "generated"
+    },
+    {
+      "operationId": "jobsChangeHostJobControl",
       "apiModule": "ui/admin/src/api/host-job-health.ts",
       "generatedGroup": "jobs-host-job-health",
       "status": "generated"
@@ -2085,6 +2151,12 @@
       "operationId": "notificationsMarkAllMyHostAnnouncementsRead",
       "apiModule": "ui/admin/src/api/my-host-announcements.ts",
       "generatedGroup": "notifications-host-announcement-receipts",
+      "status": "generated"
+    },
+    {
+      "operationId": "notificationsListMyInboxMessagesCursor",
+      "apiModule": "ui/admin/src/api/inbox-message-cursor.ts",
+      "generatedGroup": "notifications-inbox-messages",
       "status": "generated"
     },
     {
@@ -2271,6 +2343,12 @@
       "operationId": "notificationsUpdateMyPreference",
       "apiModule": "ui/admin/src/api/notification-platform.ts",
       "generatedGroup": "notifications-preferences",
+      "status": "generated"
+    },
+    {
+      "operationId": "notificationsListMyRegistrationProfiles",
+      "apiModule": "ui/admin/src/api/notification-platform.ts",
+      "generatedGroup": "notifications-recipient-endpoints",
       "status": "generated"
     },
     {

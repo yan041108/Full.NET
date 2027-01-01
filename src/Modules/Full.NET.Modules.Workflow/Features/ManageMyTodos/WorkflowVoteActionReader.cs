@@ -40,6 +40,7 @@ internal sealed class WorkflowVoteActionReader(IQueryExecutor query, WorkflowBra
         var node = draft?.Nodes.SingleOrDefault(node => node.NodeKey == todo.NodeKey);
         if (draft is null || mainSchema is null || ballotSchema is null || node is null || !WorkflowVotePolicy.TryRead(node.Config, out var policy) ||
             policy!.BallotFormVersionId != binding.BallotFormVersionId || !WorkflowRuntimePlan.TryCreate(draft, mainSchema, out var runtime) ||
+            !await WorkflowInitiatorFacts.RestoreAsync(runtime!, instance, query, token).ConfigureAwait(false) ||
             !WorkflowHumanActionPolicy.TryResolve(asset.CanonicalJson, todo.NodeKey, out var actions)) return ContextFail(WorkflowErrorCodes.SchemaInvalid, ErrorType.BusinessRule);
         var ballot = await query.QuerySingleOrDefaultAsync<WorkflowVoteBallotRecord>(WorkflowVoteSql.FindBallot, parameters, token).ConfigureAwait(false);
         var submission = await query.QuerySingleOrDefaultAsync<WorkflowFormSubmissionRecord>(WorkflowSql.FindFormSubmissionByInstance, parameters, token).ConfigureAwait(false);

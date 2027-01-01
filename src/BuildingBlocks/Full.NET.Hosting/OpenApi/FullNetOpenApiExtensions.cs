@@ -68,7 +68,7 @@ public static class FullNetOpenApiExtensions
             Title = ApiTitle,
             Version = DocumentName,
             Description =
-                "Full.NET 平台 HTTP API 契约。除显式匿名端点外，请在 Scalar 中配置 Bearer JWT 或 ApiKey 后调用受保护接口。"
+                "Full.NET 平台 HTTP API 契约。请按操作声明配置 Bearer JWT、ApiKey 或请求签名。"
         };
 
         document.Components ??= new OpenApiComponents();
@@ -122,6 +122,15 @@ public static class FullNetOpenApiExtensions
 
         var document = context.Document
             ?? throw new InvalidOperationException("OpenAPI Operation 转换缺少所属文档。");
+        var explicitSchemes = authorization.SelectMany(data => (data.AuthenticationSchemes ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .ToHashSet(StringComparer.Ordinal);
+        if (explicitSchemes.SetEquals(["FullNET.Signature"]))
+        {
+            operation.Security = [CreateSecurityRequirement("Signature", document)];
+            return Task.CompletedTask;
+        }
+
         operation.Security =
         [
             CreateSecurityRequirement("Bearer", document),

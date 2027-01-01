@@ -17,29 +17,27 @@ namespace Full.NET.Modules.Workflow.Execution;
 /// <summary>延时唤醒只执行短本地事务；崩溃回滚或重复扫描均不能重复产生后继工作。</summary>
 internal sealed class WorkflowDelayProcessor(IQueryExecutor query, ICommandExecutor commands,
     ICommandTransaction transaction, IClock clock, IIdGenerator ids, IOptions<DatabaseOptions> database,
-    IOptions<WorkflowRecoveryWorkerOptions> options, WorkflowActivityScheduler scheduler, IActiveTenantContextResolver tenants)
+    IOptions<WorkflowRecoveryWorkerOptions> options, WorkflowActivityScheduler scheduler, IActiveTenantContextResolver tenants,
+    WorkflowDeadlineScan<WorkflowDelayRecord> scan)
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowDelaySql.ListDueSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowDelaySql.ListDueMySql,
-            _ => throw new InvalidOperationException("Unsupported workflow database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            WorkflowDelaySql.ListDueSqlServer, WorkflowDelaySql.ListDueMySql,
+            distributedReference: WorkflowDelaySql.ListDueMySql);
         var rows = await query.QueryAsync<WorkflowDelayRecord>(statement,
-            WorkflowSqlParameters.Create(("Now", clock.UtcNow), ("Take", options.Value.BatchSize)), token).ConfigureAwait(false);
-        var fired = 0;
-        foreach (var row in rows)
-        {
-            var instance = await query.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById,
-                WorkflowSqlParameters.Create(("Id", row.InstanceId), ("TenantScopeKey", row.TenantScopeKey)), token).ConfigureAwait(false);
-            if (instance is null || !await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id,
-                    new(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) continue;
-            var result = await transaction.ExecuteResultAsync(inner => FireAsync(row, inner), token).ConfigureAwait(false);
-            if (result.IsSuccess && result.Value) fired++;
-        }
-        return fired;
+            scan.Parameters(clock.UtcNow, options.Value.BatchSize), token).ConfigureAwait(false);
+        return await scan.ProcessAsync(rows, options.Value.BatchSize, TryFireAsync, token).ConfigureAwait(false);
+    }
+
+    private async Task<bool> TryFireAsync(WorkflowDelayRecord row, CancellationToken token)
+    {
+        var instance = await query.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById,
+            WorkflowSqlParameters.Create(("Id", row.InstanceId), ("TenantScopeKey", row.TenantScopeKey)), token).ConfigureAwait(false);
+        if (instance is null || !await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id,
+                new(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return false;
+        var result = await transaction.ExecuteResultAsync(inner => FireAsync(row, inner), token).ConfigureAwait(false);
+        return result.IsSuccess && result.Value;
     }
 
     private async Task<Result<bool>> FireAsync(WorkflowDelayRecord delay, CancellationToken token)

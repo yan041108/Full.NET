@@ -75,11 +75,8 @@ internal sealed partial class MessagingTestProcess
         var address = new Uri($"http://127.0.0.1:{hostPort}/");
         var owner = Guid.NewGuid().ToString("N");
         var name = "fullnet-messaging-native-test-" + owner;
-        var start = new ProcessStartInfo("docker")
-        {
-            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-        };
+        var start = CreateDockerStartInfo();
+        start.WorkingDirectory = root;
         foreach (var argument in new[] { "run", "--rm", "--name", name, "--label", "fullnet.messaging.native.test.owner=" + owner,
             "--cpus", "1", "--memory", "1g", "--memory-swap", "1g", "--add-host", "host.docker.internal:host-gateway",
             "--publish", $"127.0.0.1:{hostPort}:8080", "--mount", $"type=bind,source={Path.Combine(root, "publish")},target=/app,readonly", "--workdir", "/app" })
@@ -163,9 +160,24 @@ internal sealed partial class MessagingTestProcess
 
     private static Task<(int Exit, string Output)> DockerAsync(params string[] arguments) => DockerAsync(CancellationToken.None, arguments);
 
+    internal static ProcessStartInfo CreateDockerStartInfo()
+    {
+        var start = new ProcessStartInfo("docker")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        // 原生宿主的 CLI 显式选择 context，Testcontainers 继续使用当前测试进程的 DOCKER_HOST。
+        if (Environment.GetEnvironmentVariable("DOCKER_CONTEXT") is { Length: > 0 } context)
+        {
+            start.ArgumentList.Add("--context");
+            start.ArgumentList.Add(context);
+        }
+        return start;
+    }
+
     private static async Task<(int Exit, string Output)> DockerAsync(CancellationToken token, params string[] arguments)
     {
-        var start = new ProcessStartInfo("docker") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = CreateDockerStartInfo();
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();

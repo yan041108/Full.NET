@@ -65,6 +65,12 @@ pnpm test:integration:partitions
 pnpm test:integration:durations
 ```
 
+对已经构建的 Release 集成程序集执行定向筛选时，可用同机重型锁入口。程序集路径、筛选条件和其他测试参数会传给 .NET 测试平台。
+
+```powershell
+node scripts/testing/run-integration-shard.mjs --assembly $integrationAssembly --filter $filter --minimum-expected-tests 1 --report-trx
+```
+
 Integration 依赖按首次使用启动。单 Provider 聚焦测试不会无条件启动另一数据库和 Redis；数据库行为变更必须让受影响选择器命中 SQL Server 与 MySQL。完整 Integration 可在本地按矩阵分批验收，CI 为可选回归；普通修改仍优先受影响验证，避免无关全量重复运行。
 
 测试结束后等待数据库容器和 Ryuk 自然退出，并检查没有遗留的 SQL Server、MySQL、Testcontainers 或任务 Runner。环境缺失、发现数为零、命令未执行都不能表述为测试通过。
@@ -440,6 +446,8 @@ dotnet run --project benchmarks/Full.NET.Benchmarks/Full.NET.Benchmarks.csproj -
 ## 15. 企业 Webhook 订阅
 
 进入目标企业后，在“Webhook 订阅”查看本企业的事件和 HTTPS 接收地址。读取使用 `webhooks.subscriptions.read`，创建使用 `webhooks.subscriptions.manage`，暂停/恢复使用独立的 `webhooks.subscriptions.set_status`；Host 页面只提示先进入企业，不读取或指定另一企业的数据。当前已接线的工作流完成事件键为 `fullnet.workflow.instance.completed`，填写未接线的自定义键不会自动产生事件。
+
+企业流程的审批、办理、抢单、投票和抄送节点支持独立 Webhook 监听。在流程设计器中选择阶段和“企业 Webhook”，填写小写监听键，复制下方事件名到本企业的“Webhook 订阅”。例如指派阶段的监听键为 `review` 时，填写 `fullnet.workflow.activity.assigned.review`。同名事件共享订阅，建议按业务区分监听键。保存启用的 HTTPS 订阅后，可在投递历史查看结果。接收方按 `EventId` 去重。此类监听不回填流程字段。
 
 Workflow 完成事实经事务 Outbox 的单一处理器扇出；Webhooks 使用 `IWorkflowInstanceCompletedSink` 后台接收点独立事务入队，不为同一消息类型注册第二个 Outbox Handler。后台注册必须同时包含接收点与入队服务。各模块接收点独立提交，一个接收点失败后整条消息重试，Webhooks 按原消息 ID/订阅唯一键去重；通知、业务终态回写和外部消费分别确认，不能仅凭其中一个已完成推断其他状态。API 与 Worker 须共享 Data Protection 密钥环，保证 Worker 能解密 API 保存的签名秘密。
 

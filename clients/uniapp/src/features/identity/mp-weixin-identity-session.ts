@@ -6,6 +6,7 @@ import {
 } from '@fullnet/client-contracts';
 
 import type { ConfigurableHttpClient } from '../../api/http';
+import { createTenantEntry } from './tenant-entry';
 import type {
   IdentitySessionController,
   IdentitySessionSnapshot,
@@ -27,10 +28,13 @@ export function createMpWeixinIdentitySession(
   let token: TokenResponse | undefined;
   let currentUser: CurrentUserResponse | undefined;
   let generation = 0;
+  let changingTenant: number | undefined;
   const listeners = new Set<(snapshot: IdentitySessionSnapshot) => void>();
 
   http.configureAuthentication({
-    getAccessToken: () => token?.accessToken,
+    getGeneration: () => generation,
+    getAccessToken: path => changingTenant !== generation || path === '/api/v1/tenancy/context' || path === '/api/v1/me'
+      ? token?.accessToken : undefined,
     refresh: async () => false
   });
 
@@ -52,11 +56,12 @@ export function createMpWeixinIdentitySession(
       }
 
       token = value;
-      currentUser = await loadCurrentUser(operationGeneration);
+      const profile = await loadCurrentUser(operationGeneration);
       if (operationGeneration !== generation) {
         return;
       }
 
+      currentUser = profile;
       state = 'authenticated';
       notify();
     } catch (error: unknown) {
@@ -68,15 +73,39 @@ export function createMpWeixinIdentitySession(
   }
 
   async function restore(): Promise<boolean> {
-    state = 'anonymous';
-    notify();
+    clearLocal();
     return false;
   }
 
   async function logout(): Promise<void> {
-    generation += 1;
     clearLocal();
   }
+
+  const tenantEntry = createTenantEntry(http, snapshot, () => {
+    const version = ++generation;
+    changingTenant = version;
+    state = 'initializing';
+    currentUser = undefined;
+    notify();
+    return {
+      stage(next) {
+        if (generation !== version) return false;
+        token = next;
+        return true;
+      },
+      commit(next) {
+        if (generation !== version) return false;
+        generation++;
+        currentUser = next;
+        state = 'authenticated';
+        notify();
+        return true;
+      },
+      abort() {
+        if (generation === version) clearLocal();
+      }
+    };
+  });
 
   function can(permission: string): boolean {
     return state === 'authenticated'
@@ -84,7 +113,7 @@ export function createMpWeixinIdentitySession(
   }
 
   function readAccessToken(): string | undefined {
-    return token?.accessToken;
+    return state === 'authenticated' ? token?.accessToken : undefined;
   }
 
   function snapshot(): IdentitySessionSnapshot {
@@ -114,6 +143,8 @@ export function createMpWeixinIdentitySession(
   }
 
   function clearLocal(): void {
+    generation++;
+    tenantEntry.clearChoices();
     token = undefined;
     currentUser = undefined;
     state = 'anonymous';
@@ -121,13 +152,14 @@ export function createMpWeixinIdentitySession(
   }
 
   function dispose(): void {
-    generation += 1;
     clearLocal();
     listeners.clear();
     http.configureAuthentication();
   }
 
   return {
+    listAvailableTenants: tenantEntry.listAvailableTenants,
+    enterTenant: tenantEntry.enterTenant,
     login,
     restore,
     logout,

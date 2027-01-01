@@ -17,31 +17,27 @@ namespace Full.NET.Modules.Workflow.Execution;
 internal sealed class WorkflowVoteDeadlineProcessor(IQueryExecutor query, ICommandExecutor command, ICommandTransaction transaction,
     IClock clock, IIdGenerator ids, IOptions<DatabaseOptions> database, IActiveTenantContextResolver tenants,
     ICurrentTenantContextWriter tenantWriter, WorkflowVoteActionReader contexts, WorkflowHumanActivityPreparation assignees,
-    WorkflowVoteDecisionCoordinator decisions, WorkflowVoteResultWriter results, ILogger<WorkflowVoteDeadlineProcessor> logger)
+    WorkflowVoteDecisionCoordinator decisions, WorkflowVoteResultWriter results, ILogger<WorkflowVoteDeadlineProcessor> logger,
+    WorkflowDeadlineScan<WorkflowDueVoteRecord> scan)
 {
     private const int BatchSize = 50;
 
     public async Task<int> ProcessDueAsync(CancellationToken token)
     {
-        var statement = database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowVoteSql.FindDueSqlServer : WorkflowVoteSql.FindDueMySql;
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowVoteSql.FindDueSqlServer,
+            WorkflowVoteSql.FindDueMySql, distributedReference: WorkflowVoteSql.FindDueMySql);
         var rows = await query.QueryAsync<WorkflowDueVoteRecord>(statement,
-            P(("BatchSize", BatchSize), ("Now", clock.UtcNow)), token).ConfigureAwait(false);
-        foreach (var row in rows)
-        {
-            token.ThrowIfCancellationRequested();
-            try { await ProcessOneAsync(row, token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception exception) { logger.LogError(exception, "Workflow vote deadline processing failed for {VoteId}.", row.Id); }
-        }
+            scan.Parameters(clock.UtcNow, BatchSize, "BatchSize"), token).ConfigureAwait(false);
+        await scan.ProcessAsync(rows, BatchSize, ProcessOneAsync, token).ConfigureAwait(false);
         return rows.Count;
     }
 
-    private async Task ProcessOneAsync(WorkflowDueVoteRecord row, CancellationToken token)
+    private async Task<bool> ProcessOneAsync(WorkflowDueVoteRecord row, CancellationToken token)
     {
         var instance = await query.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById,
             P(("Id", row.InstanceId), ("TenantScopeKey", row.TenantScopeKey)), token).ConfigureAwait(false);
         if (instance?.StatusKey != "active" || instance.TenantScopeKey != (instance.TenantId is { } id ? $"tenant:{id:N}" : "host") ||
-            instance.ScopeKey != (instance.TenantId is null ? "host" : "tenant")) return;
+            instance.ScopeKey != (instance.TenantId is null ? "host" : "tenant")) return false;
         var wasHost = tenantWriter.IsHost;
         var previous = tenantWriter.Id is { } oldId && tenantWriter.Identifier is { } identifier && tenantWriter.Name is { } name
             ? new TenantContext(oldId, identifier, name) : null;
@@ -50,23 +46,23 @@ internal sealed class WorkflowVoteDeadlineProcessor(IQueryExecutor query, IComma
             if (instance.TenantId is { } tenantId)
             {
                 var tenant = await tenants.ResolveActiveByIdAsync(tenantId, token).ConfigureAwait(false);
-                if (tenant is null) return;
+                if (tenant is null) return false;
                 tenantWriter.SetTenant(tenant);
             }
             else tenantWriter.SetHost();
             var scope = new WorkflowManagementScope(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey);
-            if (!await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id, scope, null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return;
-            var member = await query.QuerySingleOrDefaultAsync<WorkflowVoteDeadlineMemberRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowVoteSql.FindDeadlineMemberSqlServer : WorkflowVoteSql.FindDeadlineMemberMySql,
+            if (!await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id, scope, null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return false;
+            var member = await query.QuerySingleOrDefaultAsync<WorkflowVoteDeadlineMemberRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowVoteSql.FindDeadlineMemberSqlServer,
+                WorkflowVoteSql.FindDeadlineMemberMySql, distributedReference: WorkflowVoteSql.FindDeadlineMemberMySql),
                 P(("VoteId", row.Id), ("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
-            if (member is null) return;
+            if (member is null) return false;
             // 此处只复用本人资源读取约束定位活动，不提交该人的表单或动作事实。
             var read = await contexts.ReadAsync(member.TodoId, member.AssigneeUserId, scope, token).ConfigureAwait(false);
-            if (!read.IsSuccess || read.Value!.Round.StatusKey != "active" || read.Value.Round.ClosesAtUtc is not { } due || due > clock.UtcNow) return;
+            if (!read.IsSuccess || read.Value!.Round.StatusKey != "active" || read.Value.Round.ClosesAtUtc is not { } due || due > clock.UtcNow) return false;
             var prepared = read.Value;
             var values = WorkflowVoteResultWriter.ResultValues(prepared, true);
             if (values is null || !prepared.RuntimePlan.TryResolveAfterHuman(prepared.Todo.NodeKey, values,
-                prepared.Todo.ParallelJoinNodeKey, out var transition)) return;
+                prepared.Todo.ParallelJoinNodeKey, out var transition)) return false;
             var next = await assignees.PrepareAsync(transition, scope, instance.StartedById, token, values, instance.Id, prepared.Todo.NodeKey,
                 flowAdministratorUserIds: prepared.RuntimePlan.FlowAdministratorUserIds, executionEpochId: await WorkflowExecutionEpochScope.ReadForStepAsync(query, instance.Id, scope.TenantScopeKey, prepared.Todo.StepId, token).ConfigureAwait(false)).ConfigureAwait(false);
             var outcome = await transaction.ExecuteResultAsync(async inner =>
@@ -96,6 +92,7 @@ internal sealed class WorkflowVoteDeadlineProcessor(IQueryExecutor query, IComma
                 return Result<bool>.Success(true);
             }, token).ConfigureAwait(false);
             if (!outcome.IsSuccess) logger.LogWarning("Workflow vote deadline deferred for {VoteId}: {ErrorCode}.", row.Id, outcome.Error!.Code);
+            return outcome.IsSuccess && outcome.Value;
         }
         finally
         {

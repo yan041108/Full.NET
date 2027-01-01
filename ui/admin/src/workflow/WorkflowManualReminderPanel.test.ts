@@ -19,6 +19,14 @@ function setup(permissions = ['workflow.instances.remind']) {
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(listWorkflowReminderTargets).mockResolvedValue({ instanceRevision: 1, items: [target] }); vi.mocked(requestWorkflowReminder).mockResolvedValue({
   requestId: id, stepId: id, instanceRevision: 1, stepRevision: 1, manualSequence: 1, recipientCount: 2, acceptedAtUtc: '2026-10-25T00:00:00Z' }); });
 describe('发起人催办入口', () => {
+  it('催办按钮按步骤显示名称和真实动作', async () => {
+    vi.mocked(listWorkflowReminderTargets).mockResolvedValueOnce({ instanceRevision: 1, items: [{ ...target, actionLabel: '提醒归档' }] });
+    const { wrapper } = setup();
+    try {
+      await flushPromises();
+      expect(wrapper.get('[data-testid="workflow-manual-remind"]').text()).toContain('提醒归档 · ');
+    } finally { wrapper.unmount(); }
+  });
   it('没有精确权限不请求或显示接收目标', async () => {
     const { wrapper } = setup([]); await flushPromises(); expect(listWorkflowReminderTargets).not.toHaveBeenCalled(); expect(wrapper.find('section').exists()).toBe(false); wrapper.unmount();
   });

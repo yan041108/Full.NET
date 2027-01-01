@@ -87,6 +87,10 @@ public sealed class WorkflowVoteHandoffTests
         var ballot = new WorkflowVoteBallotRecord(Guid.CreateVersion7(), step, todo.Id, actor, "pending", null, "{}", "{}", 1);
         var query = Substitute.For<IQueryExecutor>(); var commands = Substitute.For<ICommandExecutor>();
         commands.ExecuteAsync(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(1);
+        query.QuerySingleOrDefaultAsync<WorkflowRuntimeAssetRecord>(WorkflowSql.FindRuntimeAsset, Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkflowRuntimeAssetRecord(instance.DefinitionVersionId, instance.FormVersionId!.Value,
+                """{"schemaVersion":1,"nodes":[{"nodeKey":"vote","nodeTypeKey":"human.vote","nodeSchemaVersion":1,"config":{}}]}""",
+                "{}", null, "active"));
         query.QuerySingleOrDefaultAsync<WorkflowVoteBallotRecord>(WorkflowVoteSql.FindBallot, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(ballot);
         query.QuerySingleOrDefaultAsync<WorkflowVoteRoundRecord>(WorkflowVoteSql.FindRound, Arg.Any<object?>(), Arg.Any<CancellationToken>())
             .Returns(new WorkflowVoteRoundRecord(step, instanceId, Guid.CreateVersion7(), 3, 100, 67, true, now.AddMinutes(1), "active", 1, null, null, null, null));

@@ -14,6 +14,14 @@ internal sealed class JobsDapperAotMaterializerContributor : IDapperAotMateriali
 {
     public void RegisterMaterializers(DapperAotMaterializerRegistrar registrar)
     {
+        registrar.Register<JobControlRow>(reader => new JobControlRow
+        {
+            DispatchMode = reader.GetString(0), Version = reader.GetInt32(1)
+        });
+        registrar.Register<JobTriggerReceipt>(reader => new JobTriggerReceipt
+        {
+            Id = reader.GetGuid(0), JobSequence = reader.GetString(1)
+        });
         registrar.Register<JobDefinitionRecord>(ReadJobDefinitionRecord);
         registrar.Register<JobExecutionRecord>(ReadJobExecutionRecord);
         registrar.Register<JobDefinitionOptionRecord>(ReadJobDefinitionOptionRecord);
@@ -42,6 +50,10 @@ internal sealed class JobsDapperAotMaterializerContributor : IDapperAotMateriali
             CreatedByUserId = reader.GetGuid(12),
             UpdatedByUserId = AotDataReaderExtensions.ReadNullableGuid(reader, 13),
             Version = reader.GetInt32(14),
+            RetryCount = reader.IsDBNull(15) ? null : reader.GetInt32(15),
+            RetryDelaySeconds = reader.IsDBNull(16) ? null : reader.GetInt32(16),
+            ExecutionTimeoutSeconds = reader.IsDBNull(17) ? null : reader.GetInt32(17),
+            MaxConcurrentExecutions = reader.IsDBNull(18) ? null : reader.GetInt32(18),
         };
 
     private static JobExecutionRecord ReadJobExecutionRecord(DbDataReader reader) =>
@@ -63,6 +75,10 @@ internal sealed class JobsDapperAotMaterializerContributor : IDapperAotMateriali
             AttemptCount = reader.GetInt32(13),
             CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 14),
             JobKey = reader.IsDBNull(15) ? string.Empty : reader.GetString(15),
+            ChainJson = AotDataReaderExtensions.ReadNullableString(reader, 16),
+            RunOptionsJson = AotDataReaderExtensions.ReadNullableString(reader, 17),
+            AttemptLogJson = AotDataReaderExtensions.ReadNullableString(reader, 18),
+            RestartExecutionId = AotDataReaderExtensions.ReadNullableGuid(reader, 19),
         };
 
     private static JobDefinitionOptionRecord ReadJobDefinitionOptionRecord(DbDataReader reader) =>
@@ -78,6 +94,11 @@ internal sealed class JobsDapperAotMaterializerContributor : IDapperAotMateriali
     {
         var record = ReadJobScheduleCore(reader);
         record.AllowConcurrentExecutions = AotDataReaderExtensions.ReadBoolean(reader, 22);
+        record.SuccessorIdsJson = AotDataReaderExtensions.ReadNullableString(reader, 23);
+        record.SchedulePolicyJson = AotDataReaderExtensions.ReadNullableString(reader, 24);
+        record.FailureStreak = reader.GetInt32(25);
+        record.StartupGeneration = reader.IsDBNull(26) ? null : reader.GetInt32(26);
+        record.MaxConcurrentExecutions = reader.IsDBNull(27) ? null : reader.GetInt32(27);
         return record;
     }
 
@@ -109,6 +130,11 @@ internal sealed class JobsDapperAotMaterializerContributor : IDapperAotMateriali
             Version = reader.GetInt32(21),
             JobDefinitionJobKey = reader.GetString(22),
             JobDefinitionDisplayName = reader.GetString(23),
+            SuccessorIdsJson = AotDataReaderExtensions.ReadNullableString(reader, 24),
+            SchedulePolicyJson = AotDataReaderExtensions.ReadNullableString(reader, 25),
+            FailureStreak = reader.GetInt32(26),
+            StartupGeneration = reader.IsDBNull(27) ? null : reader.GetInt32(27),
+            Description = AotDataReaderExtensions.ReadNullableString(reader, 28),
         };
         return record;
     }

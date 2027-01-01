@@ -23,29 +23,36 @@ internal sealed class IdentityEphemeralStateRetentionHostedService(
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                var tenant = scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>();
-                tenant.SetHost();
-                try
-                {
-                    var commands = scope.ServiceProvider.GetRequiredService<ICommandExecutor>();
-                    var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
-                    foreach (var statement in new[] {
-                        mysql ? SignatureNonceSql.DeleteExpiredMySql : SignatureNonceSql.DeleteExpiredSqlServer,
-                        mysql ? OAuthAuthorizationStateSql.DeleteExpiredMySql : OAuthAuthorizationStateSql.DeleteExpired })
-                    {
-                        // 单语句及单轮均有预算；仅删除已失去安全作用的过期状态。
-                        for (var batch = 0; batch < 10; batch++)
-                            if (await commands.ExecuteAsync(statement,
-                                IdentitySqlParameters.Create(("NowUtc", clock.UtcNow)), stoppingToken).ConfigureAwait(false) < 500)
-                                break;
-                    }
-                }
-                finally { tenant.Clear(); }
+                await RunCycleAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception exception) { logger.LogError(exception, "Identity ephemeral state cleanup failed."); }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+    }
+
+    internal async Task RunCycleAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var tenant = scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>();
+        tenant.SetHost();
+        try
+        {
+            var commands = scope.ServiceProvider.GetRequiredService<ICommandExecutor>();
+            var provider = databaseOptions.Value.Provider;
+            var nonce = SqlStatementSelector.SelectReference(provider, SignatureNonceSql.DeleteExpiredSqlServer,
+                SignatureNonceSql.DeleteExpiredMySql, distributedReference: SignatureNonceSql.DeleteExpiredMySql);
+            var oauth = SqlStatementSelector.SelectReference(provider, OAuthAuthorizationStateSql.DeleteExpired,
+                OAuthAuthorizationStateSql.DeleteExpiredMySql, distributedReference: OAuthAuthorizationStateSql.DeleteExpiredMySql);
+            var parameters = IdentitySqlParameters.Create(("NowUtc", clock.UtcNow));
+            foreach (var statement in new[] { nonce, oauth })
+            {
+                // 使用同一过期截止点，每表每轮至多执行十批。
+                for (var batch = 0; batch < 10; batch++)
+                    if (await commands.ExecuteAsync(statement, parameters, cancellationToken).ConfigureAwait(false) < 500)
+                        break;
+            }
+        }
+        finally { tenant.Clear(); }
     }
 }

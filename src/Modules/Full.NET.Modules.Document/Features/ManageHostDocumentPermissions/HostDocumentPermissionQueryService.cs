@@ -29,12 +29,8 @@ internal sealed class HostDocumentPermissionQueryService(
         CancellationToken cancellationToken = default) =>
         transaction.ExecuteResultAsync(async token =>
         {
-            var statement = databaseOptions.Value.Provider switch
-            {
-                DatabaseProvider.SqlServer => DocumentPermissionSql.LockDocumentSqlServer,
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentPermissionSql.LockDocumentMySql,
-                _ => throw new InvalidOperationException("The configured database provider is not supported."),
-            };
+            var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                DocumentPermissionSql.LockDocumentSqlServer, DocumentPermissionSql.LockDocumentMySql, distributedReference: DocumentPermissionSql.LockDocumentMySql);
             var document = await queryExecutor.QuerySingleOrDefaultAsync<DocumentPermissionRevisionRecord>(
                 statement, DocumentSqlParameters.Create(("Id", documentId)), token).ConfigureAwait(false);
             if (document is null)

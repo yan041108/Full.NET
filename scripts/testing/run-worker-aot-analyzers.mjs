@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { testRunEnvironment, withTestRun } from './test-run-context.mjs';
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -18,6 +19,7 @@ const workerProject = path.join(
 function run(command, args) {
   const result = spawnSync(command, args, {
     cwd: repositoryRoot,
+    env: testRunEnvironment(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -30,30 +32,45 @@ function run(command, args) {
   return result.status ?? 1;
 }
 
-const buildStatus = run('dotnet', [
-  'build',
-  workerProject,
-  '--configuration',
-  'Release',
-  '--nologo',
-  '-p:FullNetAotAnalysis=true',
-  '-clp:ErrorsOnly',
-]);
-
-// AOT 与默认构建共享输出目录；restore 不会替换已生成的条件编译 DLL，
-// 因此无论分析是否成功都要强制恢复 JIT 产物，避免污染后续架构测试。
-const restoreStatus = run('dotnet', ['restore', workerProject, '--nologo']);
-const rebuildStatus = restoreStatus === 0
-  ? run('dotnet', [
+/** 同一个构建名额覆盖 AOT 分析和 JIT 恢复，防止其他验证读到中间产物。 */
+export async function runWorkerAotAnalyzers({ lockRoot, resourceProbe, onWait, runCommand = run } = {}) {
+  return withTestRun({ cwd: repositoryRoot, lockRoot, resourceProbe, onWait }, () => {
+    const buildStatus = runCommand('dotnet', [
       'build',
       workerProject,
       '--configuration',
       'Release',
-      '--no-restore',
       '--nologo',
-      '-t:Rebuild',
+      '-p:FullNetAotAnalysis=true',
       '-clp:ErrorsOnly',
-    ])
-  : restoreStatus;
+    ]);
 
-process.exit(buildStatus !== 0 ? buildStatus : rebuildStatus);
+    // restore 不会替换条件编译产物，分析失败后也要重新构建默认 JIT 产物。
+    const restoreStatus = runCommand('dotnet', ['restore', workerProject, '--nologo']);
+    const rebuildStatus = restoreStatus === 0
+      ? runCommand('dotnet', [
+          'build',
+          workerProject,
+          '--configuration',
+          'Release',
+          '--no-restore',
+          '--nologo',
+          '-t:Rebuild',
+          '-clp:ErrorsOnly',
+        ])
+      : restoreStatus;
+    const exitCode = buildStatus !== 0 ? buildStatus : rebuildStatus;
+    if (exitCode !== 0) {
+      throw Object.assign(new Error(`Worker AOT 分析或 JIT 恢复退出：${exitCode}。`), { exitCode });
+    }
+  });
+}
+
+if (import.meta.main) {
+  try {
+    await runWorkerAotAnalyzers();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = error.exitCode ?? 1;
+  }
+}

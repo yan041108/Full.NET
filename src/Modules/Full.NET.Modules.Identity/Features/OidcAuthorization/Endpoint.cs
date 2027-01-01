@@ -64,7 +64,7 @@ internal static class Endpoint
         }
         var pages = locales is not null && locale is not null ? IdentityOidcPages.Resolve(request.UiLocales, locales, locale)
             : new IdentityOidcPages(LocaleCatalog.DefaultLocale);
-        IdentityOidcPages.Secure(httpContext);
+        IdentityOidcPages.Secure(httpContext, request.RedirectUri);
         var config = string.IsNullOrWhiteSpace(request.ClientId) ? null
             : await clientConfigResolver.ResolveAsync(request.ClientId, cancellationToken).ConfigureAwait(false);
         pages.ConsentOnLogin = requestedTenant is null

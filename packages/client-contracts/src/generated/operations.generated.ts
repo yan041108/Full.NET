@@ -199,6 +199,7 @@ import type {
   ChangeDeliveryOwnerRequest,
   ChangeHostAnnouncementArchiveRequest,
   ChangeHostDocumentStatusRequest,
+  ChangeHostJobControlRequest,
   ChangeHostJobScheduleStateRequest,
   ChangeKafkaReplayOperationRequest,
   ChangePasswordRequest,
@@ -246,6 +247,7 @@ import type {
   ConfigValueUpdate,
   ConfirmOcrIdCardTaskRequest,
   ConfirmTotpEnrollmentRequest,
+  ConfirmWorkflowSubprocessRequest,
   ContinueTenantRegistrationRequest,
   CopyAiKnowledgeEvaluationSet,
   CopyAiKnowledgeFaqDraft,
@@ -327,6 +329,7 @@ import type {
   CurrentUserResponse,
   CursorPageOfAiAgentRunResponse,
   CursorPageOfImportExportTaskResponse,
+  CursorPageOfInboxMessageResponse,
   CursorPageOfQuerySchemeSummary,
   CursorPageOfReportingExportTaskResponse,
   CutoverEvidenceResponse,
@@ -364,6 +367,7 @@ import type {
   DictTypeResponse,
   DisableHostJobDefinitionRequest,
   DocumentPreviewCapabilities,
+  EnableHostJobDefinitionRequest,
   EnterpriseRequestApprovalDeliveryState,
   EnterpriseRequestApprovalProgressResponse,
   EnterpriseRequestAttachmentResponse,
@@ -434,6 +438,8 @@ import type {
   HostFileResponse,
   HostFolderResponse,
   HostFolderTreeNode,
+  HostJobChainStepResponse,
+  HostJobControlResponse,
   HostJobDefinitionResponse,
   HostJobExecutionResponse,
   HostJobGroupResponse,
@@ -496,6 +502,8 @@ import type {
   InboxUnreadCountResponse,
   IndexAiKnowledgeFaqRevision,
   InitializeTenantIdentityRequest,
+  JobAttemptResponse,
+  JobSchedulePolicy,
   JsonElement,
   K3CloudConnectionConfigResponse,
   K3CloudDocumentSyncResponse,
@@ -534,6 +542,7 @@ import type {
   NotificationProviderTypeDescriptor,
   NotificationQuotaOutstandingResponse,
   NotificationQuotaPolicyResponse,
+  NotificationRegistrationProfileResponse,
   NotificationRevocationResponse,
   NotificationTemplateBody,
   NotificationTemplateParameterDefinition,
@@ -614,6 +623,7 @@ import type {
   PagedResultOfNotificationProducerSceneResponse,
   PagedResultOfNotificationProviderProfileResponse,
   PagedResultOfNotificationQuotaPolicyResponse,
+  PagedResultOfNotificationRegistrationProfileResponse,
   PagedResultOfNotificationTemplateResponse,
   PagedResultOfOcrIdCardTaskResponse,
   PagedResultOfOperationalDeadLetterResponse,
@@ -851,6 +861,7 @@ import type {
   TokenResponse,
   TotpEnrollmentStatusResponse,
   TransferWorkflowTodoRequest,
+  TriggerHostJobChainRequest,
   UpdateAdministrativeRegionRequest,
   UpdateAiChatSessionRequest,
   UpdateAiKnowledgeBaseRequest,
@@ -920,6 +931,8 @@ import type {
   WorkflowAssigneePreviewResponse,
   WorkflowBusinessActionCatalogItemResponse,
   WorkflowBusinessActionCatalogResponse,
+  WorkflowCcDetailResponse,
+  WorkflowCcFieldResponse,
   WorkflowCcReadResponse,
   WorkflowCcResponse,
   WorkflowClaimPoolPageResponse,
@@ -960,6 +973,8 @@ import type {
   WorkflowOperationsStepResponse,
   WorkflowOperationsStepsResponse,
   WorkflowOperationsWorkResponse,
+  WorkflowPendingStart,
+  WorkflowPendingStartPage,
   WorkflowPositionCandidatePageResponse,
   WorkflowPositionCandidateResponse,
   WorkflowRecipientCandidatePageResponse,
@@ -1123,6 +1138,7 @@ import {
   readCurrentUserResponse,
   readCursorPageOfAiAgentRunResponse,
   readCursorPageOfImportExportTaskResponse,
+  readCursorPageOfInboxMessageResponse,
   readCursorPageOfQuerySchemeSummary,
   readCursorPageOfReportingExportTaskResponse,
   readCutoverEvidenceResponse,
@@ -1177,6 +1193,7 @@ import {
   readHostDocumentVersionRetentionSettingsResponse,
   readHostFileResponse,
   readHostFolderResponse,
+  readHostJobControlResponse,
   readHostJobDefinitionResponse,
   readHostJobExecutionResponse,
   readHostJobHealthResponse,
@@ -1313,6 +1330,7 @@ import {
   readPagedResultOfNotificationProducerSceneResponse,
   readPagedResultOfNotificationProviderProfileResponse,
   readPagedResultOfNotificationQuotaPolicyResponse,
+  readPagedResultOfNotificationRegistrationProfileResponse,
   readPagedResultOfNotificationTemplateResponse,
   readPagedResultOfOcrIdCardTaskResponse,
   readPagedResultOfOperationalDeadLetterResponse,
@@ -1431,6 +1449,7 @@ import {
   readTotpEnrollmentStatusResponse,
   readWorkflowAssigneePreviewResponse,
   readWorkflowBusinessActionCatalogResponse,
+  readWorkflowCcDetailResponse,
   readWorkflowCcReadResponse,
   readWorkflowClaimPoolPageResponse,
   readWorkflowCollaborationGrantResponse,
@@ -1458,6 +1477,7 @@ import {
   readWorkflowNodeTypeCatalogResponse,
   readWorkflowOperationsBacklogResponse,
   readWorkflowOperationsStepsResponse,
+  readWorkflowPendingStartPage,
   readWorkflowPositionCandidatePageResponse,
   readWorkflowRecipientCandidatePageResponse,
   readWorkflowRecoveryTaskResponse,
@@ -10261,6 +10281,26 @@ export async function jobsCancelHostJobExecution(
   return readHostJobExecutionResponse(value);
 }
 
+export interface JobsChangeHostJobControlParameters {
+  readonly body: ChangeHostJobControlRequest;
+}
+
+export async function jobsChangeHostJobControl(
+  http: HttpClient,
+  parameters: JobsChangeHostJobControlParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobControlResponse> {
+  const path = `/api/v1/jobs/host-health/control`;
+  const init: RequestInit = {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobControlResponse(value);
+}
+
 export interface JobsClearHostJobExecutionsParameters {
   readonly jobDefinitionId: string;
 }
@@ -10379,6 +10419,43 @@ export async function jobsDisableHostJobDefinition(
   return readHostJobDefinitionResponse(value);
 }
 
+export interface JobsEnableHostJobDefinitionParameters {
+  readonly definitionId: string;
+  readonly body: EnableHostJobDefinitionRequest;
+}
+
+export async function jobsEnableHostJobDefinition(
+  http: HttpClient,
+  parameters: JobsEnableHostJobDefinitionParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobDefinitionResponse> {
+  const path = `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/enable`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobDefinitionResponse(value);
+}
+
+export interface JobsGetHostJobDefinitionParameters {
+  readonly definitionId: string;
+}
+
+export async function jobsGetHostJobDefinition(
+  http: HttpClient,
+  parameters: JobsGetHostJobDefinitionParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobDefinitionResponse> {
+  const path = `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobDefinitionResponse(value);
+}
+
 export interface JobsGetHostJobExecutionParameters {
   readonly executionId: string;
 }
@@ -10409,6 +10486,22 @@ export async function jobsGetHostJobHealth(
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readHostJobHealthResponse(value);
+}
+
+export interface JobsGetHostJobScheduleParameters {
+  readonly scheduleId: string;
+}
+
+export async function jobsGetHostJobSchedule(
+  http: HttpClient,
+  parameters: JobsGetHostJobScheduleParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobScheduleResponse> {
+  const path = `/api/v1/jobs/host-schedules/${encodeURIComponent(String(parameters.scheduleId))}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobScheduleResponse(value);
 }
 
 export interface JobsListHostJobDefinitionsParameters {
@@ -10534,6 +10627,7 @@ export interface JobsListHostJobSchedulesParameters {
   readonly search?: string;
   readonly isEnabled?: boolean;
   readonly triggerKind?: string;
+  readonly state?: string;
 }
 
 export async function jobsListHostJobSchedules(
@@ -10560,6 +10654,9 @@ export async function jobsListHostJobSchedules(
   }
   if (parameters.triggerKind !== undefined) {
     query.set('triggerKind', String(parameters.triggerKind));
+  }
+  if (parameters.state !== undefined) {
+    query.set('state', String(parameters.state));
   }
   const path = query.size === 0 ? `/api/v1/jobs/host-schedules` : `/api/v1/jobs/host-schedules?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
@@ -10592,6 +10689,9 @@ export interface JobsPreviewHostJobScheduleCronParameters {
   readonly cronExpression: string;
   readonly timeZoneId: string;
   readonly occurrenceCount?: number;
+  readonly startTime?: string;
+  readonly endTime?: string;
+  readonly excludedDates?: string;
 }
 
 export async function jobsPreviewHostJobScheduleCron(
@@ -10606,10 +10706,56 @@ export async function jobsPreviewHostJobScheduleCron(
   if (parameters.occurrenceCount !== undefined) {
     query.set('occurrenceCount', String(parameters.occurrenceCount));
   }
+  if (parameters.startTime !== undefined) {
+    query.set('startTime', String(parameters.startTime));
+  }
+  if (parameters.endTime !== undefined) {
+    query.set('endTime', String(parameters.endTime));
+  }
+  if (parameters.excludedDates !== undefined) {
+    query.set('excludedDates', String(parameters.excludedDates));
+  }
   const path = query.size === 0 ? `/api/v1/jobs/host-schedules/cron-preview` : `/api/v1/jobs/host-schedules/cron-preview?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readHostJobScheduleCronPreviewResponse(value);
+}
+
+export interface JobsResetHostJobScheduleCountersParameters {
+  readonly scheduleId: string;
+  readonly body: ChangeHostJobScheduleStateRequest;
+}
+
+export async function jobsResetHostJobScheduleCounters(
+  http: HttpClient,
+  parameters: JobsResetHostJobScheduleCountersParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobScheduleResponse> {
+  const path = `/api/v1/jobs/host-schedules/${encodeURIComponent(String(parameters.scheduleId))}/reset-counters`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobScheduleResponse(value);
+}
+
+export interface JobsRestartHostJobExecutionParameters {
+  readonly executionId: string;
+}
+
+export async function jobsRestartHostJobExecution(
+  http: HttpClient,
+  parameters: JobsRestartHostJobExecutionParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobExecutionResponse> {
+  const path = `/api/v1/jobs/host-executions/${encodeURIComponent(String(parameters.executionId))}/restart`;
+  const init: RequestInit = { method: 'POST' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobExecutionResponse(value);
 }
 
 export interface JobsResumeHostJobScheduleParameters {
@@ -10633,8 +10779,35 @@ export async function jobsResumeHostJobSchedule(
   return readHostJobScheduleResponse(value);
 }
 
+export interface JobsTriggerHostJobChainParameters {
+  readonly definitionId: string;
+  readonly requestId?: string;
+  readonly body: TriggerHostJobChainRequest;
+}
+
+export async function jobsTriggerHostJobChain(
+  http: HttpClient,
+  parameters: JobsTriggerHostJobChainParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobExecutionResponse> {
+  const query = new URLSearchParams();
+  if (parameters.requestId !== undefined) {
+    query.set('requestId', String(parameters.requestId));
+  }
+  const path = query.size === 0 ? `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/trigger-chain` : `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/trigger-chain?${query.toString()}`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobExecutionResponse(value);
+}
+
 export interface JobsTriggerHostJobDefinitionParameters {
   readonly definitionId: string;
+  readonly requestId?: string;
 }
 
 export async function jobsTriggerHostJobDefinition(
@@ -10643,8 +10816,36 @@ export async function jobsTriggerHostJobDefinition(
   signal?: AbortSignal,
   options?: RequestOptions
 ): Promise<HostJobExecutionResponse> {
-  const path = `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/trigger`;
+  const query = new URLSearchParams();
+  if (parameters.requestId !== undefined) {
+    query.set('requestId', String(parameters.requestId));
+  }
+  const path = query.size === 0 ? `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/trigger` : `/api/v1/jobs/host-definitions/${encodeURIComponent(String(parameters.definitionId))}/trigger?${query.toString()}`;
   const init: RequestInit = { method: 'POST' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readHostJobExecutionResponse(value);
+}
+
+export interface JobsTriggerHostJobScheduleParameters {
+  readonly scheduleId: string;
+  readonly requestId: string;
+  readonly body: ChangeHostJobScheduleStateRequest;
+}
+
+export async function jobsTriggerHostJobSchedule(
+  http: HttpClient,
+  parameters: JobsTriggerHostJobScheduleParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<HostJobExecutionResponse> {
+  const query = new URLSearchParams();
+  query.set('requestId', String(parameters.requestId));
+  const path = query.size === 0 ? `/api/v1/jobs/host-schedules/${encodeURIComponent(String(parameters.scheduleId))}/trigger` : `/api/v1/jobs/host-schedules/${encodeURIComponent(String(parameters.scheduleId))}/trigger?${query.toString()}`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readHostJobExecutionResponse(value);
 }
@@ -11994,6 +12195,58 @@ export async function notificationsListMyInboxMessages(
   return readPagedResultOfInboxMessageResponse(value);
 }
 
+export interface NotificationsListMyInboxMessagesCursorParameters {
+  readonly pageSize?: number;
+  readonly cursor?: string;
+  readonly title?: string;
+  readonly status?: string;
+  readonly archived?: boolean;
+  readonly producerKey?: string;
+  readonly sceneKey?: string;
+  readonly fromUtc?: string;
+  readonly toUtc?: string;
+}
+
+export async function notificationsListMyInboxMessagesCursor(
+  http: HttpClient,
+  parameters: NotificationsListMyInboxMessagesCursorParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<CursorPageOfInboxMessageResponse> {
+  const query = new URLSearchParams();
+  if (parameters.pageSize !== undefined) {
+    query.set('pageSize', String(parameters.pageSize));
+  }
+  if (parameters.cursor !== undefined) {
+    query.set('cursor', String(parameters.cursor));
+  }
+  if (parameters.title !== undefined) {
+    query.set('title', String(parameters.title));
+  }
+  if (parameters.status !== undefined) {
+    query.set('status', String(parameters.status));
+  }
+  if (parameters.archived !== undefined) {
+    query.set('archived', String(parameters.archived));
+  }
+  if (parameters.producerKey !== undefined) {
+    query.set('producerKey', String(parameters.producerKey));
+  }
+  if (parameters.sceneKey !== undefined) {
+    query.set('sceneKey', String(parameters.sceneKey));
+  }
+  if (parameters.fromUtc !== undefined) {
+    query.set('fromUtc', String(parameters.fromUtc));
+  }
+  if (parameters.toUtc !== undefined) {
+    query.set('toUtc', String(parameters.toUtc));
+  }
+  const path = query.size === 0 ? `/api/v1/notifications/my-inbox-messages/cursor` : `/api/v1/notifications/my-inbox-messages/cursor?${query.toString()}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readCursorPageOfInboxMessageResponse(value);
+}
+
 export interface NotificationsListMyPreferenceChannelsParameters {
 
 }
@@ -12040,6 +12293,30 @@ export async function notificationsListMyRecipientEndpoints(
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readNotificationsListMyRecipientEndpointsResponse(value);
+}
+
+export interface NotificationsListMyRegistrationProfilesParameters {
+  readonly page?: number;
+  readonly pageSize?: number;
+}
+
+export async function notificationsListMyRegistrationProfiles(
+  http: HttpClient,
+  parameters: NotificationsListMyRegistrationProfilesParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<PagedResultOfNotificationRegistrationProfileResponse> {
+  const query = new URLSearchParams();
+  if (parameters.page !== undefined) {
+    query.set('page', String(parameters.page));
+  }
+  if (parameters.pageSize !== undefined) {
+    query.set('pageSize', String(parameters.pageSize));
+  }
+  const path = query.size === 0 ? `/api/v1/notifications/my/registration-profiles` : `/api/v1/notifications/my/registration-profiles?${query.toString()}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readPagedResultOfNotificationRegistrationProfileResponse(value);
 }
 
 export interface NotificationsListProducerScenesParameters {
@@ -18032,6 +18309,27 @@ export async function workflowCompleteTodo(
   return readWorkflowInstanceResponse(value);
 }
 
+export interface WorkflowConfirmSubprocessStartParameters {
+  readonly itemId: string;
+  readonly body: ConfirmWorkflowSubprocessRequest;
+}
+
+export async function workflowConfirmSubprocessStart(
+  http: HttpClient,
+  parameters: WorkflowConfirmSubprocessStartParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<WorkflowInstanceResponse> {
+  const path = `/api/v1/workflow/subprocess-starts/${encodeURIComponent(String(parameters.itemId))}/confirm`;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(parameters.body)
+  };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readWorkflowInstanceResponse(value);
+}
+
 export interface WorkflowCountersignTodoParameters {
   readonly todoId: string;
   readonly body: CountersignWorkflowTodoRequest;
@@ -18344,6 +18642,22 @@ export async function workflowGetInstance(
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readWorkflowInstanceResponse(value);
+}
+
+export interface WorkflowGetMyCcDetailParameters {
+  readonly ccId: string;
+}
+
+export async function workflowGetMyCcDetail(
+  http: HttpClient,
+  parameters: WorkflowGetMyCcDetailParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<WorkflowCcDetailResponse> {
+  const path = `/api/v1/workflow/cc/${encodeURIComponent(String(parameters.ccId))}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readWorkflowCcDetailResponse(value);
 }
 
 export interface WorkflowGetNodeTypeCatalogParameters {
@@ -18734,7 +19048,8 @@ export async function workflowListManualReminderTargets(
 }
 
 export interface WorkflowListMyCcParameters {
-
+  readonly page?: number;
+  readonly instanceId?: string;
 }
 
 export async function workflowListMyCc(
@@ -18743,7 +19058,14 @@ export async function workflowListMyCc(
   signal?: AbortSignal,
   options?: RequestOptions
 ): Promise<Array<WorkflowCcResponse>> {
-  const path = `/api/v1/workflow/cc/mine`;
+  const query = new URLSearchParams();
+  if (parameters.page !== undefined) {
+    query.set('page', String(parameters.page));
+  }
+  if (parameters.instanceId !== undefined) {
+    query.set('instanceId', String(parameters.instanceId));
+  }
+  const path = query.size === 0 ? `/api/v1/workflow/cc/mine` : `/api/v1/workflow/cc/mine?${query.toString()}`;
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readWorkflowListMyCcResponse(value);
@@ -18791,6 +19113,26 @@ export async function workflowListMyInstances(
   const init: RequestInit = { method: 'GET' };
   const value = await requestJsonOperation(http, path, init, signal, options);
   return readPagedResultOfWorkflowInstanceListItemResponse(value);
+}
+
+export interface WorkflowListMySubprocessStartsParameters {
+  readonly page?: number;
+}
+
+export async function workflowListMySubprocessStarts(
+  http: HttpClient,
+  parameters: WorkflowListMySubprocessStartsParameters,
+  signal?: AbortSignal,
+  options?: RequestOptions
+): Promise<WorkflowPendingStartPage> {
+  const query = new URLSearchParams();
+  if (parameters.page !== undefined) {
+    query.set('page', String(parameters.page));
+  }
+  const path = query.size === 0 ? `/api/v1/workflow/subprocess-starts/mine` : `/api/v1/workflow/subprocess-starts/mine?${query.toString()}`;
+  const init: RequestInit = { method: 'GET' };
+  const value = await requestJsonOperation(http, path, init, signal, options);
+  return readWorkflowPendingStartPage(value);
 }
 
 export interface WorkflowListMyTodoHistoryParameters {

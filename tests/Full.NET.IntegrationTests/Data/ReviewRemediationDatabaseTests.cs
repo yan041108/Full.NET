@@ -57,18 +57,18 @@ public sealed class ReviewRemediationDatabaseTests
             await db.ExecuteAsync("INSERT INTO fn_identity_user_profile(UserId,SortOrder,Version) VALUES(@userId,100,1)", new { userId });
         var profileVersion = await db.ExecuteScalarAsync<int>("SELECT Version FROM fn_identity_user_profile WHERE UserId=@userId", new { userId });
         var fileId = Guid.CreateVersion7();
-        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.UpdateHostUserProfileAvatar.Text, new { UserId = userId, AvatarFileId = fileId, Version = profileVersion }));
-        Assert.AreEqual(0, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileAvatar.Text, new { UserId = userId, Version = profileVersion }));
-        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileAvatar.Text, new { UserId = userId, Version = profileVersion + 1 }));
-        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.UpdateHostUserProfileSignature.Text, new { UserId = userId, SignatureFileId = fileId, Version = profileVersion + 2 }));
-        Assert.AreEqual(0, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileSignature.Text, new { UserId = userId, Version = profileVersion + 2 }));
-        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileSignature.Text, new { UserId = userId, Version = profileVersion + 3 }));
+        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.UpdateHostUserProfileAvatar.Text, new { UserId = userId, AvatarFileId = fileId, ClaimKey = $"avatar:{fileId:N}", Version = profileVersion }));
+        Assert.AreEqual(0, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileAvatar.Text, new { UserId = userId, FileId = fileId, Version = profileVersion }));
+        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileAvatar.Text, new { UserId = userId, FileId = fileId, Version = profileVersion + 1 }));
+        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.UpdateHostUserProfileSignature.Text, new { UserId = userId, SignatureFileId = fileId, ClaimKey = $"signature:{fileId:N}", Version = profileVersion + 2 }));
+        Assert.AreEqual(0, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileSignature.Text, new { UserId = userId, FileId = fileId, Version = profileVersion + 2 }));
+        Assert.AreEqual(1, await db.ExecuteAsync(IdentitySql.ClearHostUserProfileSignature.Text, new { UserId = userId, FileId = fileId, Version = profileVersion + 3 }));
         var brandingTenant = (await db.QueryAsync<Guid>("SELECT Id FROM fn_tenancy_tenant")).First();
         await db.ExecuteAsync("UPDATE fn_tenancy_tenant SET LogoFileId=@fileId WHERE Id=@brandingTenant", new { fileId, brandingTenant });
         var brandingVersion = await db.ExecuteScalarAsync<int>("SELECT Version FROM fn_tenancy_tenant WHERE Id=@brandingTenant", new { brandingTenant });
         foreach (var statement in new[] { TenantSql.ClearTenantLogo, TenantSql.ClearTenantLogoCurrent })
-            Assert.AreEqual(0, await db.ExecuteAsync(statement.Text, new { TenantId = brandingTenant, Version = brandingVersion - 1, UpdatedAtUtc = DateTime.UtcNow }));
-        Assert.AreEqual(1, await db.ExecuteAsync(TenantSql.ClearTenantLogoCurrent.Text, new { TenantId = brandingTenant, Version = brandingVersion, UpdatedAtUtc = DateTime.UtcNow }));
+            Assert.AreEqual(0, await db.ExecuteAsync(statement.Text, new { TenantId = brandingTenant, FileId = fileId, Version = brandingVersion - 1, UpdatedAtUtc = DateTime.UtcNow }));
+        Assert.AreEqual(1, await db.ExecuteAsync(TenantSql.ClearTenantLogoCurrent.Text, new { TenantId = brandingTenant, FileId = fileId, Version = brandingVersion, UpdatedAtUtc = DateTime.UtcNow }));
 
         // 失败运行仍保留定位检查点的身份；终态更新只生效一次。
         var run = Guid.CreateVersion7();

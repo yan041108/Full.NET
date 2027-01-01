@@ -1,5 +1,4 @@
 using Full.NET.Data.Abstractions;
-using Full.NET.IntegrationTests.Api;
 
 namespace Full.NET.IntegrationTests.Ai;
 
@@ -10,8 +9,6 @@ public sealed class AiAgentReconciliationMySqlTests
     [TestMethod]
     public async Task Reconciliation_preserves_original_ledger_and_immutable_evidence_async()
     {
-        using var factory = new FullNetApiFactory(DatabaseProvider.MySql, await SharedDatabaseFixture.CreateMySqlDatabaseAsync(),
-            settingsOverrides: AiAgentRuntimeTestSettings.ForIntegrationTests());
-        await AiAgentReconciliationAssertions.VerifyAsync(factory);
+        await AiAgentReconciliationAssertions.VerifyAsync(DatabaseProvider.MySql, await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
     }
 }

@@ -98,6 +98,8 @@ internal static class DapperTelemetry
             DatabaseProvider.PostgreSql => "postgresql",
             DatabaseProvider.Oracle => "oracle",
             DatabaseProvider.MySql => "my_sql",
+            DatabaseProvider.TiDb => "tidb",
+            DatabaseProvider.OceanBase => "oceanbase",
             _ => "unknown",
         };
 

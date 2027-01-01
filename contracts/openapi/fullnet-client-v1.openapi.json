@@ -1,7 +1,7 @@
 {
   "openapi": "3.2.0",
   "info": {
-    "description": "Full.NET 平台 HTTP API 契约。除显式匿名端点外，请在 Scalar 中配置 Bearer JWT 或 ApiKey 后调用受保护接口。",
+    "description": "Full.NET 平台 HTTP API 契约。请按操作声明配置 Bearer JWT、ApiKey 或请求签名。",
     "title": "Full.NET API",
     "version": "v1"
   },
@@ -34620,6 +34620,73 @@
       }
     },
     "/api/v1/jobs/host-definitions/{definitionId}": {
+      "get": {
+        "operationId": "jobsGetHostJobDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "definitionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobDefinitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobDefinitions"
+        ]
+      },
       "put": {
         "operationId": "jobsUpdateHostJobDefinition",
         "parameters": [
@@ -34909,6 +34976,105 @@
         ]
       }
     },
+    "/api/v1/jobs/host-definitions/{definitionId}/enable": {
+      "post": {
+        "operationId": "jobsEnableHostJobDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "definitionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableHostJobDefinitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobDefinitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobDefinitions"
+        ]
+      }
+    },
     "/api/v1/jobs/host-definitions/{definitionId}/trigger": {
       "post": {
         "operationId": "jobsTriggerHostJobDefinition",
@@ -34921,8 +35087,123 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "requestId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobExecutionResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobDefinitions"
+        ]
+      }
+    },
+    "/api/v1/jobs/host-definitions/{definitionId}/trigger-chain": {
+      "post": {
+        "operationId": "jobsTriggerHostJobChain",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "definitionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requestId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriggerHostJobChainRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "content": {
@@ -35310,6 +35591,95 @@
         ]
       }
     },
+    "/api/v1/jobs/host-executions/{executionId}/restart": {
+      "post": {
+        "operationId": "jobsRestartHostJobExecution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "executionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobExecutionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobExecutions"
+        ]
+      }
+    },
     "/api/v1/jobs/host-executions/clear": {
       "post": {
         "operationId": "jobsClearHostJobExecutions",
@@ -35430,6 +35800,84 @@
         ]
       }
     },
+    "/api/v1/jobs/host-health/control": {
+      "put": {
+        "operationId": "jobsChangeHostJobControl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeHostJobControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobControlResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobHealth"
+        ]
+      }
+    },
     "/api/v1/jobs/host-schedules": {
       "get": {
         "operationId": "jobsListHostJobSchedules",
@@ -35483,6 +35931,13 @@
           {
             "in": "query",
             "name": "triggerKind",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
             "schema": {
               "type": "string"
             }
@@ -35610,6 +36065,73 @@
       }
     },
     "/api/v1/jobs/host-schedules/{scheduleId}": {
+      "get": {
+        "operationId": "jobsGetHostJobSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheduleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobScheduleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobSchedules"
+        ]
+      },
       "put": {
         "operationId": "jobsUpdateHostJobSchedule",
         "parameters": [
@@ -35899,6 +36421,105 @@
         ]
       }
     },
+    "/api/v1/jobs/host-schedules/{scheduleId}/reset-counters": {
+      "post": {
+        "operationId": "jobsResetHostJobScheduleCounters",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheduleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeHostJobScheduleStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobScheduleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobSchedules"
+        ]
+      }
+    },
     "/api/v1/jobs/host-schedules/{scheduleId}/resume": {
       "post": {
         "operationId": "jobsResumeHostJobSchedule",
@@ -35933,6 +36554,114 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "JobsHostJobSchedules"
+        ]
+      }
+    },
+    "/api/v1/jobs/host-schedules/{scheduleId}/trigger": {
+      "post": {
+        "operationId": "jobsTriggerHostJobSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheduleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeHostJobScheduleStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobExecutionResponse"
+                }
+              }
+            },
+            "description": "Created"
           },
           "400": {
             "content": {
@@ -36164,6 +36893,29 @@
                 "integer",
                 "string"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "startTime",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endTime",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "excludedDates",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -42279,6 +43031,136 @@
         ]
       }
     },
+    "/api/v1/notifications/my-inbox-messages/cursor": {
+      "get": {
+        "operationId": "notificationsListMyInboxMessagesCursor",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "producerKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sceneKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fromUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "toUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfInboxMessageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "NotificationsMyInboxMessages"
+        ]
+      }
+    },
     "/api/v1/notifications/my-inbox-messages/read-all": {
       "post": {
         "operationId": "notificationsMarkAllMyInboxMessagesRead",
@@ -42937,6 +43819,80 @@
               }
             },
             "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "NotificationsRecipientEndpoints"
+        ]
+      }
+    },
+    "/api/v1/notifications/my/registration-profiles": {
+      "get": {
+        "operationId": "notificationsListMyRegistrationProfiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfNotificationRegistrationProfileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         },
         "security": [
@@ -62342,6 +63298,75 @@
         ]
       }
     },
+    "/api/v1/workflow/cc/{ccId}": {
+      "get": {
+        "operationId": "workflowGetMyCcDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ccId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowCcDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "WorkflowCc"
+        ]
+      }
+    },
     "/api/v1/workflow/cc/{ccId}/read": {
       "post": {
         "operationId": "workflowMarkCcRead",
@@ -62414,6 +63439,28 @@
     "/api/v1/workflow/cc/mine": {
       "get": {
         "operationId": "workflowListMyCc",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "instanceId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -67995,6 +69042,177 @@
         ],
         "tags": [
           "WorkflowRecoveryTasks"
+        ]
+      }
+    },
+    "/api/v1/workflow/subprocess-starts/{itemId}/confirm": {
+      "post": {
+        "operationId": "workflowConfirmSubprocessStart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmWorkflowSubprocessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowInstanceResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "WorkflowInstances"
+        ]
+      }
+    },
+    "/api/v1/workflow/subprocess-starts/mine": {
+      "get": {
+        "operationId": "workflowListMySubprocessStarts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowPendingStartPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "ApiKey": []
+          }
+        ],
+        "tags": [
+          "WorkflowInstances"
         ]
       }
     },
@@ -80101,6 +81319,26 @@
         ],
         "type": "object"
       },
+      "ChangeHostJobControlRequest": {
+        "properties": {
+          "dispatchMode": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "dispatchMode",
+          "version"
+        ],
+        "type": "object"
+      },
       "ChangeHostJobScheduleStateRequest": {
         "properties": {
           "version": {
@@ -81724,6 +82962,51 @@
         ],
         "type": "object"
       },
+      "ConfirmWorkflowSubprocessRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assigneeSelections": {
+            "additionalProperties": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "callId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "definitionVersionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expectedRevision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "parentInstanceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parentInstanceId",
+          "callId",
+          "definitionVersionId",
+          "expectedRevision"
+        ],
+        "type": "object"
+      },
       "ContinueTenantRegistrationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -83062,6 +84345,15 @@
           "displayName": {
             "type": "string"
           },
+          "executionTimeoutSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "groupName": {
             "type": [
               "null",
@@ -83073,6 +84365,33 @@
           },
           "jobKey": {
             "type": "string"
+          },
+          "maxConcurrentExecutions": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryCount": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryDelaySeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -83099,6 +84418,12 @@
               "string"
             ]
           },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "endTime": {
             "format": "date-time",
             "type": [
@@ -83120,11 +84445,35 @@
               "string"
             ]
           },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobSchedulePolicy"
+              }
+            ]
+          },
+          "startPaused": {
+            "default": false,
+            "type": "boolean"
+          },
           "startTime": {
             "format": "date-time",
             "type": [
               "null",
               "string"
+            ]
+          },
+          "successorIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
             ]
           },
           "timeZoneId": {
@@ -83283,6 +84632,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "required": [
@@ -83752,9 +85108,24 @@
           "isPrimary": {
             "type": "boolean"
           },
+          "personnelTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "positionId": {
             "format": "uuid",
             "type": "string"
+          },
+          "professionalTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "userId": {
             "format": "uuid",
@@ -84507,6 +85878,31 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/ImportExportTaskResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "CursorPageOfInboxMessageResponse": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxMessageResponse"
             },
             "type": "array"
           },
@@ -85746,6 +87142,22 @@
           "allowedMimeTypes",
           "maxInputBytes",
           "maxAttempts"
+        ],
+        "type": "object"
+      },
+      "EnableHostJobDefinitionRequest": {
+        "properties": {
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "version"
         ],
         "type": "object"
       },
@@ -88897,6 +90309,60 @@
         ],
         "type": "object"
       },
+      "HostJobChainStepResponse": {
+        "properties": {
+          "attemptCount": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "executionId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobDefinitionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobDefinitionId",
+          "executionId",
+          "status",
+          "attemptCount"
+        ],
+        "type": "object"
+      },
+      "HostJobControlResponse": {
+        "properties": {
+          "dispatchMode": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "dispatchMode",
+          "version"
+        ],
+        "type": "object"
+      },
       "HostJobDefinitionResponse": {
         "properties": {
           "allowConcurrentExecutions": {
@@ -88925,6 +90391,15 @@
           "displayName": {
             "type": "string"
           },
+          "executionTimeoutSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "groupName": {
             "type": [
               "null",
@@ -88943,6 +90418,33 @@
           },
           "jobKey": {
             "type": "string"
+          },
+          "maxConcurrentExecutions": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryCount": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryDelaySeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           },
           "updatedAtUtc": {
             "format": "date-time",
@@ -88986,6 +90488,49 @@
               "string"
             ]
           },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/JobAttemptResponse"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "chainLength": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "chainRootId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chainStep": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "chainSteps": {
+            "items": {
+              "$ref": "#/components/schemas/HostJobChainStepResponse"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "createdAtUtc": {
             "format": "date-time",
             "type": "string"
@@ -89020,6 +90565,27 @@
           },
           "nextAttemptAtUtc": {
             "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nextExecutionId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previousExecutionId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "restartExecutionId": {
+            "format": "uuid",
             "type": [
               "null",
               "string"
@@ -89119,6 +90685,16 @@
           "backlog": {
             "$ref": "#/components/schemas/HostJobHealthBacklogSnapshot"
           },
+          "control": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HostJobControlResponse"
+              }
+            ]
+          },
           "registeredHandlers": {
             "items": {
               "type": "string"
@@ -89212,10 +90788,25 @@
               "string"
             ]
           },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "endTime": {
             "format": "date-time",
             "type": [
               "null",
+              "string"
+            ]
+          },
+          "failureStreak": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
               "string"
             ]
           },
@@ -89276,11 +90867,31 @@
               "string"
             ]
           },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobSchedulePolicy"
+              }
+            ]
+          },
           "startTime": {
             "format": "date-time",
             "type": [
               "null",
               "string"
+            ]
+          },
+          "successorIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
             ]
           },
           "timeZoneId": {
@@ -91878,6 +93489,132 @@
         },
         "type": "object"
       },
+      "JobAttemptResponse": {
+        "properties": {
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "nextAttemptAtUtc": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "startedAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "startedAtUtc",
+          "finishedAtUtc",
+          "status",
+          "errorCode",
+          "nextAttemptAtUtc"
+        ],
+        "type": "object"
+      },
+      "JobSchedulePolicy": {
+        "properties": {
+          "excludedDates": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "executionTimeoutSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "maxCatchUpRuns": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "maxConsecutiveFailures": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "maxRuns": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "maxTotalFailures": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryCount": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryDelaySeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "runOnStart": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "JsonElement": {},
       "K3CloudConnectionConfigResponse": {
         "properties": {
@@ -93752,6 +95489,31 @@
         ],
         "type": "object"
       },
+      "NotificationRegistrationProfileResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "latestPublishedVersionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "profileKey": {
+            "type": "string"
+          },
+          "providerTypeKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "profileKey",
+          "providerTypeKey",
+          "latestPublishedVersionId"
+        ],
+        "type": "object"
+      },
       "NotificationRevocationResponse": {
         "properties": {
           "crossedSendBoundary": {
@@ -95012,6 +96774,15 @@
           "isPrimary": {
             "type": "boolean"
           },
+          "personnelTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "positionCode": {
             "type": "string"
           },
@@ -95021,6 +96792,12 @@
           },
           "positionName": {
             "type": "string"
+          },
+          "professionalTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "updatedAtUtc": {
             "format": "date-time",
@@ -97498,6 +99275,47 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/NotificationQuotaPolicyResponse"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "pageSize": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "total": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagedResultOfNotificationRegistrationProfileResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationRegistrationProfileResponse"
             },
             "type": "array"
           },
@@ -106354,6 +108172,21 @@
         ],
         "type": "object"
       },
+      "TriggerHostJobChainRequest": {
+        "properties": {
+          "successorIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "successorIds"
+        ],
+        "type": "object"
+      },
       "UpdateAdministrativeRegionRequest": {
         "properties": {
           "cityCode": {
@@ -107413,6 +109246,15 @@
           "displayName": {
             "type": "string"
           },
+          "executionTimeoutSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "groupName": {
             "type": [
               "null",
@@ -107421,6 +109263,33 @@
           },
           "handlerKind": {
             "type": "string"
+          },
+          "maxConcurrentExecutions": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryCount": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "retryDelaySeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           },
           "version": {
             "format": "int32",
@@ -107456,6 +109325,12 @@
               "string"
             ]
           },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "endTime": {
             "format": "date-time",
             "type": [
@@ -107473,11 +109348,31 @@
               "string"
             ]
           },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobSchedulePolicy"
+              }
+            ]
+          },
           "startTime": {
             "format": "date-time",
             "type": [
               "null",
               "string"
+            ]
+          },
+          "successorIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
             ]
           },
           "timeZoneId": {
@@ -107698,6 +109593,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "version": {
             "format": "int32",
@@ -108166,6 +110068,21 @@
         "properties": {
           "isPrimary": {
             "type": "boolean"
+          },
+          "personnelTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "professionalTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "version": {
             "format": "int32",
@@ -109088,6 +111005,68 @@
         ],
         "type": "object"
       },
+      "WorkflowCcDetailResponse": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowCcFieldResponse"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "instanceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nodeKey": {
+            "type": "string"
+          },
+          "stepId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "stepId",
+          "nodeKey",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "WorkflowCcFieldResponse": {
+        "properties": {
+          "fieldKey": {
+            "type": "string"
+          },
+          "fieldTypeKey": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "required": [
+          "fieldKey",
+          "fieldTypeKey",
+          "value"
+        ],
+        "type": "object"
+      },
       "WorkflowCcReadResponse": {
         "properties": {
           "id": {
@@ -109662,6 +111641,9 @@
       },
       "WorkflowConnectorCatalogItemResponse": {
         "properties": {
+          "allowNewBindings": {
+            "type": "boolean"
+          },
           "connectorKey": {
             "type": "string"
           },
@@ -109679,6 +111661,14 @@
             },
             "type": "array"
           },
+          "maximumAttempts": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "outputParameters": {
             "items": {
               "$ref": "#/components/schemas/WorkflowConnectorParameterResponse"
@@ -109687,12 +111677,23 @@
           },
           "supportsIdempotency": {
             "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
           "connectorKey",
           "connectorVersion",
           "supportsIdempotency",
+          "allowNewBindings",
+          "timeoutSeconds",
+          "maximumAttempts",
           "inputParameters",
           "outputParameters"
         ],
@@ -110710,6 +112711,12 @@
       },
       "WorkflowManualReminderTargetResponse": {
         "properties": {
+          "actionLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "activeTodoCount": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -111162,6 +113169,91 @@
           "leaseExpiresAtUtc",
           "attemptCount",
           "isReady"
+        ],
+        "type": "object"
+      },
+      "WorkflowPendingStart": {
+        "properties": {
+          "callId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "definitionVersionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nodeKey": {
+            "type": "string"
+          },
+          "nodeName": {
+            "type": "string"
+          },
+          "parentInstanceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "sequenceNo": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "itemId",
+          "parentInstanceId",
+          "callId",
+          "definitionVersionId",
+          "nodeKey",
+          "nodeName",
+          "sequenceNo",
+          "revision",
+          "createdAtUtc"
+        ],
+        "type": "object"
+      },
+      "WorkflowPendingStartPage": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowPendingStart"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "hasMore"
         ],
         "type": "object"
       },
@@ -111974,6 +114066,15 @@
       },
       "WorkflowTodoDetailResponse": {
         "properties": {
+          "actionLabels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "activityKindKey": {
             "type": "string"
           },
@@ -112264,6 +114365,15 @@
       },
       "WorkflowTodoRuntimeResponse": {
         "properties": {
+          "actionLabels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "activityKindKey": {
             "type": "string"
           },

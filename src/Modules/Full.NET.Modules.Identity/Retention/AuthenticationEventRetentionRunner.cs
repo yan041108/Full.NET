@@ -1,6 +1,7 @@
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Identity.Persistence;
 using Microsoft.Extensions.Options;
 
@@ -84,6 +85,32 @@ internal sealed class AuthenticationEventRetentionRunner(
 
             return rows;
         }, cancellationToken),
+        DatabaseProvider.TiDb or DatabaseProvider.OceanBase => transaction.ExecuteAsync(
+            token => DeleteDistributedBatchAsync(cutoff, batchSize, token), cancellationToken),
         _ => throw new NotSupportedException("Unsupported database provider.")
     };
+
+    private async Task<int> DeleteDistributedBatchAsync(DateTimeOffset cutoff, int batchSize, CancellationToken token)
+    {
+        // 两库对 SKIP LOCKED 的范围扫描行为不同。多取一批候选以绕开并发占用，单次最多探测 4,000 行。
+        var candidates = await queryExecutor.QueryAsync<Guid>(AuthenticationEventRetentionSql.CandidatesDistributed,
+            IdentitySqlParameters.Create(("CutoffUtc", cutoff), ("Limit", Math.Clamp((long)batchSize * 2, 16, 4000))),
+            token).ConfigureAwait(false);
+        var claimed = new List<Guid>();
+        foreach (var id in candidates)
+        {
+            var locked = await DistributedQueueLocks.TryLockAsync(databaseOptions.Value.Provider, queryExecutor,
+                AuthenticationEventRetentionSql.LockCandidateDistributed,
+                IdentitySqlParameters.Create(("Id", id), ("CutoffUtc", cutoff)), token).ConfigureAwait(false);
+            if (locked == id) claimed.Add(id);
+            if (claimed.Count == batchSize) break;
+        }
+
+        if (claimed.Count == 0) return 0;
+        var deleted = await commandExecutor.ExecuteAsync(AuthenticationEventRetentionSql.DeleteIdsDistributed,
+            IdentitySqlParameters.Create(("Ids", claimed.ToArray()), ("CutoffUtc", cutoff)), token).ConfigureAwait(false);
+        if (deleted != claimed.Count)
+            throw new InvalidOperationException("Authentication event retention did not delete every claimed row.");
+        return deleted;
+    }
 }

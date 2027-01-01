@@ -37,7 +37,8 @@ internal sealed class WorkflowDefinitionManagementService(
     IHostUserBatchSelectionDirectory hostUserDirectory,
     ITenantMemberBatchSelectionDirectory tenantUserDirectory,
     WorkflowAssigneePublishValidator assigneePublishValidator,
-    ITenantFeatureEntitlementPort featureEntitlements, WorkflowConnectorCatalog connectors, WorkflowBusinessActionCatalog businessActions)
+    ITenantFeatureEntitlementPort featureEntitlements, WorkflowConnectorCatalog connectors, WorkflowBusinessActionCatalog businessActions,
+    IEnumerable<IWorkflowActivityWebhookSink>? webhookSinks = null)
 {
     public async Task<Result<IReadOnlyList<WorkflowDefinitionResponse>>> ListAsync(
         CancellationToken cancellationToken = default)
@@ -480,6 +481,17 @@ internal sealed class WorkflowDefinitionManagementService(
                 compilation?.ErrorCode ?? WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         }
 
+        if (!WorkflowRuntimePlan.TryCreate(model!, formSchema!, out var routingPlan))
+            return Failure<PreparedPublication>(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
+        // 仅企业可使用签名 Webhook。未装载投递模块时拒绝发布，避免生成无人消费的事件。
+        if ((scope.TenantId is null || webhookSinks?.Count() != 1) &&
+            model!.Nodes.Any(node => WorkflowActivityListenerPolicy.TryRead(node.NodeTypeKey, node.Config, out var listeners) &&
+                listeners.Any(listener => listener.Action == WorkflowActivityListenerPolicy.WebhookAction)))
+            return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionNodeTypeUnavailable, ErrorType.Validation);
+        foreach (var condition in routingPlan!.InitiatorConditions)
+            if (!await assigneePublishValidator.ValidateInitiatorAsync(condition, scope, token).ConfigureAwait(false))
+                return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionAssigneePolicyInvalid, ErrorType.Validation);
+
         var ccRecipientUserIds = model!.Nodes
             .Where(node => node.NodeTypeKey == "notify.cc")
             .SelectMany(node => WorkflowCcNodeConfiguration.TryReadPolicy(
@@ -528,7 +540,9 @@ internal sealed class WorkflowDefinitionManagementService(
         }
 
         var start = model.Nodes.SingleOrDefault(item => item.NodeTypeKey == "start");
-        if (start is null || !WorkflowFlowAdministrators.TryRead(start.Config, out var flowAdministrators) ||
+        if (start is null || !WorkflowStartAccess.TryRead(start.Config, out var startSources) ||
+            !await assigneePublishValidator.ValidateStartAsync(startSources, scope, token).ConfigureAwait(false) ||
+            !WorkflowFlowAdministrators.TryRead(start.Config, out var flowAdministrators) ||
             flowAdministrators.Count > 0 && !await assigneePublishValidator.ValidateSourceAsync(
                 new(WorkflowAssigneePolicy.SpecifiedUsers, flowAdministrators, [], null, null), scope, token).ConfigureAwait(false))
             return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionAssigneePolicyInvalid, ErrorType.Validation);
@@ -572,8 +586,10 @@ internal sealed class WorkflowDefinitionManagementService(
         {
             if (!WorkflowSubprocessPolicy.TryRead(node.Config, null, out var subprocess))
                 return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionSubprocessInvalid, ErrorType.Validation);
-            if (subprocess.Multi?.RoleId is { } roleId && !await assigneePublishValidator.ValidateSourceAsync(
-                new(WorkflowAssigneePolicy.RoleMembers, [], [roleId], null, null), scope, token, allowEmpty: true).ConfigureAwait(false))
+            if (subprocess.Multi?.ItemTypeKey == "department" && scope.TenantId is null)
+                return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionSubprocessInvalid, ErrorType.Validation);
+            if (subprocess.Multi?.RoleIds is { } roleIds && !await assigneePublishValidator.ValidateSourceAsync(
+                new(WorkflowAssigneePolicy.RoleMembers, [], roleIds, null, null), scope, token, allowEmpty: true).ConfigureAwait(false))
                 return Failure<PreparedPublication>(WorkflowErrorCodes.DefinitionSubprocessInvalid, ErrorType.Validation);
             if (subprocess.Starter?.UserId is { } starterId && !await assigneePublishValidator.ValidateSourceAsync(
                 new(WorkflowAssigneePolicy.SpecifiedUsers, [starterId], [], null, null), scope, token).ConfigureAwait(false))

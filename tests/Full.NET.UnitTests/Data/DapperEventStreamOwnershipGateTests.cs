@@ -12,6 +12,30 @@ namespace Full.NET.UnitTests.Data;
 public sealed class DapperEventStreamOwnershipGateTests
 {
     [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_producers_lock_the_stream_and_reject_cutover(DatabaseProvider provider)
+    {
+        var queries = Substitute.For<IQueryExecutor>();
+        queries.QuerySingleOrDefaultAsync<int?>(Arg.Any<SqlStatement>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(0, -1, 1, 2);
+        var transaction = Substitute.For<IDbTransactionCoordinator>();
+        transaction.HasTransaction.Returns(true);
+        var gate = new DapperEventStreamOwnershipGate(queries, transaction, Options.Create(new DatabaseOptions { Provider = provider }));
+
+        Assert.AreEqual(EventDeliveryOwner.LegacyPolling, await gate.AcquireProducerAsync("event", 1));
+        await Assert.ThrowsExactlyAsync<EventDeliveryProducerFencedException>(() => gate.AcquireProducerAsync("event", 1));
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => gate.AcquireProducerAsync("event", 1));
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => gate.AcquireProducerAsync("event", 1));
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => gate.AcquireOwnershipChangeAsync("event", 1));
+        await queries.Received(4).QuerySingleOrDefaultAsync<int?>(
+            Arg.Is<SqlStatement>(sql => sql != null && sql.Text.Contains(
+                provider == DatabaseProvider.OceanBase ? "CALL fn_messaging_lock_producer(@MessageType, @SchemaVersion)" : "FOR UPDATE",
+                StringComparison.Ordinal)),
+            Arg.Any<object>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
     [DataRow(DatabaseProvider.SqlServer, null)]
     [DataRow(DatabaseProvider.MySql, null)]
     [DataRow(DatabaseProvider.SqlServer, 0)]

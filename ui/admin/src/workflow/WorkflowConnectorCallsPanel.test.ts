@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { ElInput, ElSelect } from 'element-plus';
+import { ElInput, ElOption, ElSelect } from 'element-plus';
 import WorkflowConnectorCallsPanel from './WorkflowConnectorCallsPanel.vue';
 import { listWorkflowConnectorCalls, reconcileWorkflowConnector } from '../api/workflow-connectors';
 vi.mock('../api/workflow-connectors', () => ({ listWorkflowConnectorCalls: vi.fn(), reconcileWorkflowConnector: vi.fn() }));
@@ -29,6 +29,32 @@ describe('连接器人工对账', () => {
       expect(reconcileWorkflowConnector).toHaveBeenCalledTimes(2); const first = vi.mocked(reconcileWorkflowConnector).mock.calls[0]!;
       expect(first[2]).toMatchObject({ expectedInstanceRevision: 9, expectedRevision: 3, actionKey: 'retry', attemptId: null, evidenceReference: 'ticket:verified' });
       expect(vi.mocked(reconcileWorkflowConnector).mock.calls[1]![2]).toEqual(first[2]); expect(wrapper.emitted('resolved')).toHaveLength(1);
+    } finally { wrapper.unmount(); }
+  });
+  it('保留 2xx 的失败尝试时不允许确认无副作用', async () => {
+    vi.mocked(listWorkflowConnectorCalls).mockResolvedValueOnce({
+      items: [{ ...call, statusKey: 'cancelled', cancellationRequested: true, attempts: [{
+        id, leaseGeneration: 1, statusKey: 'received', outcomeKey: 'failed', httpStatusCode: 200,
+        errorKey: 'workflow.connector.response_invalid', responseHash: null,
+        startedAtUtc: call.createdAtUtc, completedAtUtc: call.createdAtUtc
+      }] }], page: 1, pageSize: 20, total: 1
+    });
+    const wrapper = mount(WorkflowConnectorCallsPanel, {
+      props: { ...props, statusKey: 'cancelled' }, global: { plugins: [createPinia()] }
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('.connector-call button').trigger('click');
+      const option = wrapper.findAllComponents(ElOption).find(item => item.props('value') === 'confirm_no_effect');
+      expect(option?.props('disabled')).toBe(true);
+      expect(wrapper.get('form [role="status"]').text()).toContain('HTTP 2xx');
+      wrapper.findComponent(ElSelect).vm.$emit('update:modelValue', 'confirm_no_effect');
+      const inputs = wrapper.findAllComponents(ElInput);
+      inputs[0]!.vm.$emit('update:modelValue', 'ticket:283');
+      inputs[1]!.vm.$emit('update:modelValue', 'confirm');
+      await flushPromises();
+      await wrapper.get('form').trigger('submit');
+      expect(reconcileWorkflowConnector).not.toHaveBeenCalled();
     } finally { wrapper.unmount(); }
   });
   it('实例切换丢弃旧作用域迟到读取', async () => {

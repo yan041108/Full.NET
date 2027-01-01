@@ -45,6 +45,22 @@ public sealed class AiKnowledgeIncrementalRecoveryWorkerTests
         await db.ExecuteAsync("UPDATE fn_ai_knowledge_import SET StateKey='pending_confirmation' WHERE VersionId=@VersionId OR DocumentId=@DocumentId", new { VersionId = third.Latest, DocumentId = pending.Document });
         Assert.AreEqual(0, await db.QuerySingleAsync<int>("SELECT COUNT(*) FROM fn_ai_knowledge_index_change"));
         using var cursor = new AiKnowledgeIncrementalRecoveryCursor();
+        // 只阻断当前批次的旧一版来源。租户新来源仍应登记，失败锚点留给下一轮扫描。
+        await db.ExecuteAsync("ALTER TABLE fn_ai_knowledge_index_change ADD CONSTRAINT CK_Test_IncrementalIntentFault CHECK (VersionNumber <> 1)");
+        try
+        {
+            await Drain(cursor);
+            Assert.AreEqual(1, await Count());
+            Assert.AreEqual(2, await Number(second.Document));
+            Assert.AreEqual(0, await db.QuerySingleAsync<int>("SELECT COUNT(*) FROM fn_ai_knowledge_index_change WHERE DocumentId=@Id", new { Id = third.Document }));
+            Assert.IsNull(cursor.Id);
+        }
+        finally
+        {
+            await db.ExecuteAsync(provider == DatabaseProvider.SqlServer
+                ? "ALTER TABLE fn_ai_knowledge_index_change DROP CONSTRAINT CK_Test_IncrementalIntentFault"
+                : "ALTER TABLE fn_ai_knowledge_index_change DROP CHECK CK_Test_IncrementalIntentFault");
+        }
         await Drain(cursor);
         Assert.AreEqual(2, await Count());
         Assert.AreEqual(2, await Number(second.Document)); Assert.AreEqual(1, await Number(third.Document));

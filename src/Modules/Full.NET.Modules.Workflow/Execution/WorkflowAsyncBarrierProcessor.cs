@@ -24,7 +24,8 @@ internal sealed class WorkflowAsyncBarrierProcessor(IQueryExecutor query,IComman
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
-        var statement=database.Value.Provider==DatabaseProvider.SqlServer?WorkflowAsyncBarrierSql.ListDueSqlServer:WorkflowAsyncBarrierSql.ListDueMySql;
+        var statement=SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowAsyncBarrierSql.ListDueSqlServer,
+            WorkflowAsyncBarrierSql.ListDueMySql, distributedReference: WorkflowAsyncBarrierSql.ListDueMySql);
         var rows=await query.QueryAsync<WorkflowAsyncBarrierRecord>(statement,Parameters(("Now",clock.UtcNow),("Take",Math.Min(4,options.Value.BatchSize))),token).ConfigureAwait(false);
         var progressed=0;
         foreach(var candidate in rows)

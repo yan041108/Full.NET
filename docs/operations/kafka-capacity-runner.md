@@ -28,12 +28,15 @@ Native采样读取已核owner容器内PID1的RSS/累计CPU，记录唯一容器�
 
 ### 2026-10-30 自动TTL控制窗口
 
-以下独立Native入口使用同样的四个路径参数，只选择原双库恢复方法的专属TTL分支，不重跑完整故障矩阵，也不执行容量负载：
+以下 Native 入口使用构建根、证据目录和 API、Worker 发布根，只选择双库恢复方法的专属 TTL 分支。测试构建根可直接使用仓库标准 IntegrationTests 项目的隔离构建。证据记录实际选择的测试程序集和两个原生宿主的输入摘要。
 
-```text
-node scripts/testing/run-messaging-reliability.mjs --stage component-native-auto-ttl-formal ...
-node scripts/testing/run-messaging-reliability.mjs --stage component-native-auto-ttl-retry ...
+```powershell
+node scripts/testing/run-build-with-resources.mjs --cpu 4 --memory-gib 6 --isolated-output $testBuildRoot -- dotnet build tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj --configuration Release
+node scripts/testing/run-messaging-reliability.mjs --stage component-native-auto-ttl-formal --build-root $testBuildRoot --output $evidence --native-api-root $apiRoot --native-worker-root $workerRoot
+node scripts/testing/run-messaging-reliability.mjs --stage component-native-auto-ttl-retry --build-root $testBuildRoot --output $evidence --native-api-root $apiRoot --native-worker-root $workerRoot
 ```
+
+Windows Docker Desktop 下按实际环境设置 `DOCKER_CONTEXT=desktop-linux`、`DOCKER_HOST=npipe://./pipe/dockerDesktopLinuxEngine`。测试入口读取前者并显式传给 Docker CLI 检查镜像和启动、管理原生宿主，.NET Testcontainers 使用后者访问同一引擎。
 
 专属Broker实际清理周期1秒，目标Topic初始retention关闭，delete/retention.bytes=-1/segment.ms=1000/LogAppendTime均读取实际配置。正常切流、实际Connector暂停和原资源/fence持久化后，才将目标retention.ms降为2000并等同TopicId的Low覆盖旧末条位点；禁止用DeleteRecords、重建或伪造时间代替。retry只针对首个1s重试Topic，使用已处理真实信封副本制造窗口，另两个重试阶段未分别演练TTL。
 
@@ -51,6 +54,8 @@ node scripts/testing/run-messaging-reliability.mjs --stage component-dual-worker
 ```
 
 短测每库测量60秒，长跑每库测量3600秒，均计划每秒一次真实创建组织单元；影子与切流探针不计负载。只有相同测试、API、Worker实际托管闭包的双库短测2/2通过、测量60..75秒内完成60次写入且最终全部排空，才准入长跑。生产令牌保持原默认短期时效，长跑经真实登录和可信租户入口更新会话，不关闭鉴权。两个Worker处理同一租户有序流，单分区不会被两个成员同时处理；实例替换验证仍有可用成员，不能把组成员数称为双倍并行吞吐。四分之一处退出并替换一个实际Worker，二分之一处暂停本轮Broker10秒并恢复，最后核对双成员、精确业务投影、追加事件与processed Inbox、零未处理、零DLQ和无新增数据库死锁。
+
+本地半小时验收使用 `component-dual-worker-soak-30m`，参数与上述 JIT 入口相同。SQL Server 和 MySQL 串行，各稳态 30 分钟。短测和半小时入口都接受标准 IntegrationTests 隔离构建，并核对实际 Connect 过滤器、API 和 Worker 的运行闭包。半小时场景在第 7 分 30 秒替换一个 Worker，第 15 分钟暂停 Broker 10 秒，沿用上述故障、排空和对账断言。结果按 30 分钟记录，容量维持 `Capacity-not-verified`。
 
 报告分别记录HTTP与Outbox→Inbox的P50/P95/P99、错误、积压年龄、数据库死锁计数，采样仅限本轮三个容器和原进程句柄的CPU/内存；不按可复用PID读取其他任务。参数、TRX、故障时点、资源/积压NDJSON与每库result.json保留在同一证据根。两库串行、固定本机低负载，仅认证实际规模，保持Capacity-not-verified，不替代生产容量或物理故障域认证。
 

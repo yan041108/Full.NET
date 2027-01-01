@@ -134,6 +134,7 @@ public static class RelationalProvider
 #if FULLNET_ORACLE
         OracleException { Number: 1 } => DataCommandFailureKind.UniqueConstraint,
         OracleException { Number: 60 } => DataCommandFailureKind.Deadlock,
+        OracleException { Number: 54 or 30006 } => DataCommandFailureKind.LockWaitExpired,
         OracleException { Number: 1400 or 12899 or 2290 or 2291 or 2292 } => DataCommandFailureKind.InvalidValue,
 #endif
         _ => null

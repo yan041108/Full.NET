@@ -22,6 +22,81 @@ import * as affectedIntegration
 
 const execFileAsync = promisify(execFile);
 
+test('积分和签到登记独立模块与四库迁移，数据行按提供程序名称发现', () => {
+  for (const [name, number, script, fixture] of [
+    ['Points', '400', 'PointsFoundation', 'PointsLedgerTests'],
+    ['Growth', '401', 'GrowthCheckin', 'CheckinFlowTests'],
+    ['Growth', '402', 'GrowthDailyTasks', 'CheckinFlowTests'],
+    ['Growth', '404', 'GrowthActivation', 'CheckinFlowTests'],
+    ['Growth', '405', 'GrowthCampaigns', 'CheckinFlowTests'],
+    ['Growth', '406', 'GrowthRecovery', 'CheckinFlowTests'],
+    ['Growth', '407', 'GrowthLoginEntry', 'CheckinFlowTests'],
+    ['Growth', '408', 'GrowthSettlement', 'CheckinFlowTests'],
+    ['Growth', '409', 'GrowthActivationIdentity', 'CheckinFlowTests'],
+    ['Growth', '410', 'GrowthMergeCases', 'CheckinFlowTests'],
+    ['Growth', '411', 'GrowthLearning', 'CheckinFlowTests'],
+    ['Points', '412', 'PointsDailyTasks', 'PointsLedgerTests'],
+    ['Growth', '413', 'GrowthCampaignBudget', 'CheckinFlowTests'],
+    ['Points', '414', 'PointsCampaignBudget', 'PointsLedgerTests'],
+    ['Points', '422', 'PointsRecovery', 'PointsLedgerTests'],
+    ['Points', '416', 'PointsRedemptions', 'PointsLedgerTests'],
+    ['Growth', '415', 'GrowthEligibility', 'CheckinFlowTests'],
+    ['Growth', '423', 'GrowthPromoters', 'CheckinFlowTests'],
+    ['Growth', '424', 'GrowthReferralLinks', 'CheckinFlowTests'],
+    ['Growth', '425', 'GrowthReferralAttribution', 'CheckinFlowTests'],
+    ['Points', '426', 'PointsReferralBudgets', 'PointsLedgerTests'],
+    ['Growth', '427', 'GrowthReferralCommitments', 'CheckinFlowTests'],
+    ['Growth', '428', 'GrowthReferralChannels', 'CheckinFlowTests'],
+    ['Growth', '429', 'GrowthReferralRetention', 'CheckinFlowTests'],
+    ['Growth', '430', 'GrowthReferralObservations', 'CheckinFlowTests'],
+    ['Points', '431', 'PointsReferralSettlements', 'PointsLedgerTests'],
+    ['Growth', '432', 'GrowthReferralSettlementDispatch', 'CheckinFlowTests'],
+    ['Points', '433', 'PointsReferralAppeals', 'PointsLedgerTests'],
+    ['Growth', '434', 'GrowthReferralCases', 'CheckinFlowTests'],
+    ['Growth', '437', 'GrowthReferralInstallments', 'ReferralInstallmentTests'],
+    ['Points', '438', 'PointsReferralInstallments', 'PointsLedgerTests'],
+    ['Mall', '418', 'MallRedemptions', 'MallFlowTests'],
+    ['Mall', '419', 'MallReading', 'MallFlowTests'],
+    ['Mall', '420', 'MallAppeals', 'MallFlowTests'],
+    ['Mall', '421', 'MallRecovery', 'MallFlowTests']
+  ]) {
+    const selection = classifyChangedPaths([
+      `src/Modules/Full.NET.Modules.${name}/Features/Endpoint.cs`,
+      `tests/Full.NET.IntegrationTests/${name}/${fixture}.cs`,
+      ...['MySql', 'SqlServer', 'PostgreSql', 'Oracle'].map(provider =>
+        `src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/${provider}/${number}_${script}.sql`)
+    ]);
+    assert.equal(selection.targets.length, 4);
+    assert.ok(selection.targets.every(t => t.kind === 'filter'));
+    const inner = targetsForPhase(selection.targets, 'inner');
+    assert.equal(inner.length, 4);
+    for (const target of inner) {
+      assert.ok(target.filter.includes('Full.NET.IntegrationTests.' + name + '.'));
+      assert.ok(target.filter.endsWith('Name~' + (target.provider ?? 'MySql')));
+      if (number === '438') {
+        assert.ok(target.filter.includes('Full.NET.IntegrationTests.Growth.ReferralInstallmentTests'));
+      }
+    }
+  }
+  const signedFeed = classifyChangedPaths(['SqlServer', 'MySql', 'PostgreSql', 'Oracle'].map(provider =>
+    `src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/${provider}/436_TenancyProductReferralFeed.sql`));
+  assert.equal(signedFeed.targets.filter(target => target.name.startsWith('migration-436')
+    && target.filter.includes('Full.NET.IntegrationTests.Growth.ReferralInstallmentTests')).length, 3);
+});
+
+test('交互登录列同时触发 Identity 和四库凭证查询验证', () => {
+  const paths = ['MySql', 'SqlServer', 'PostgreSql', 'Oracle'].map(provider =>
+    `src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/${provider}/403_IdentityInteractiveLogin.sql`);
+  const inner = targetsForPhase(classifyChangedPaths(paths).targets, 'inner');
+  assert.ok(inner.some(x => x.name === 'Identity'));
+  const recovery = inner.filter(x => x.name.startsWith('migration-403'));
+  assert.equal(recovery.length, 3);
+  for (const target of recovery) {
+    assert.ok(target.filter.includes('Full.NET.IntegrationTests.Growth.CheckinFlowTests'));
+    assert.ok(target.filter.endsWith('Name~' + (target.provider ?? 'MySql')));
+  }
+});
+
 test('外部 SDK 与包夹具必须走独立安装入口，不能回退无关 Smoke', () => {
   const selection=classifyChangedPaths(['packages/integration-sdk/src/http.ts','tests/integration-sdk/consumer.ts',
     'scripts/openapi/generate-integration-sdk.mjs','scripts/testing/run-integration-sdk-package.mjs',
@@ -84,6 +159,42 @@ test('挑战投递迁移 243 成对进入完整双库恢复目标并保留 Ident
   const identity = bundled.targets.find(item => item.name === 'Identity');
   assert.match(identity.filter, /Full\.NET\.IntegrationTests\.Identity\.AccountChallengeDeliveryJournalTests/u);
   assert.match(identity.filter, /Full\.NET\.IntegrationTests\.Identity\.AccountChallengeReconciliationTests/u);
+});
+
+test('新增数据库的基线、修复和有序迁移按实际 Provider 定向选测', () => {
+  const root = 'src/BuildingBlocks/Full.NET.Migrations.DbUp/';
+  for (const [file, provider, testName] of [
+    ['Baselines/PostgreSql.sql', 'PostgreSql', 'AdditionalDatabaseProviderTests'],
+    ['BaselineRepairs/Oracle/001_ConditionalUniqueness.sql', 'Oracle', 'AdditionalDatabaseKeyTests'],
+    ['BaselineRepairs/PostgreSql/002_ActiveNames.sql', 'PostgreSql', 'AdditionalDatabaseActiveNameTests'],
+    ['Migrations/PostgreSql/385_RegionsTreeRevision.sql', 'PostgreSql', 'Migration385RegionsTreeRevisionTests'],
+    ['Migrations/Oracle/386_CoarseActionPermissionSplit.sql', 'Oracle', 'Migration386CoarseActionPermissionSplitRecoveryTests'],
+    // 387 已有专属恢复集。未登记脚本用独立的虚拟编号验证默认路径。
+    ['Migrations/Oracle/9999_NewMigration.sql', 'Oracle', 'AdditionalDatabaseProviderTests'],
+  ]) {
+    const { targets } = classifyChangedPaths([root + file]);
+    assert.equal(targets.length, 1, file);
+    const [target] = targets;
+    assert.equal(target.provider, provider, file);
+    assert.ok(target.filter.includes(testName), file);
+    assert.ok(target.filter.endsWith(`&Name~${provider}`), file);
+    assert.deepEqual(targetsForPhase(targets, 'inner'), targets);
+    assert.deepEqual(targetsForPhase(targets, 'merge'), targets);
+    assert.deepEqual(affectedIntegration.targetsForExecutionGroup(targets, 'migrations-current'), targets);
+    assert.deepEqual(affectedIntegration.targetsForExecutionGroup(targets, 'modules'), []);
+  }
+});
+
+test('两种新库的同编号迁移保留各自选择和发现校验', () => {
+  const { targets } = classifyChangedPaths(['PostgreSql', 'Oracle'].map(provider =>
+    `src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations/${provider}/386_CoarseActionPermissionSplit.sql`));
+  assert.deepEqual(targets.map(target => target.provider).sort(), ['Oracle', 'PostgreSql']);
+  const discoveries = new Map(targets.map(({ name, provider }) => [name, [{
+    uid: provider, displayName: `Additional_provider_expands_legacy_role_and_api_key_grants(${provider})`,
+  }]]));
+  assert.equal(combineFilterTargets(targets, discoveries).discoveredCount, 2);
+  discoveries.set(targets[0].name, discoveries.get(targets[1].name));
+  assert.throws(() => combineFilterTargets(targets, discoveries), /之外的 Provider/u);
 });
 
 test('Notifications 默认聚焦排除外部凭据专项并保留 API 与模块范围', () => {

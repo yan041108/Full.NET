@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Full.NET.Abstractions.Messaging;
+using Full.NET.Data.Abstractions;
 using Full.NET.Host.Worker;
 using Full.NET.Messaging.Abstractions;
 using Full.NET.Messaging.Kafka;
@@ -44,6 +45,33 @@ public sealed class MessagingWorkerOptionsTests
     }
 
   private const string EventType = "fullnet.tenancy.tenant.changed";
+
+    [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_worker_accepts_only_legacy_without_cdc_features(DatabaseProvider database)
+    {
+        foreach (var (mode, feature) in new[]
+        {
+            ("ShadowCdc", "ShadowComparison"), ("HybridKafka", "Kafka"),
+            ("LegacyPolling", "CdcMonitoring"), ("LegacyPolling", "ShadowCapture"),
+            ("LegacyPolling", "DeliveryCutover"),
+        })
+        {
+            using var services = CreateProvider(new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = database.ToString(),
+                ["Messaging:Worker:Mode"] = mode,
+                [$"Messaging:{feature}:Enabled"] = "true",
+            });
+            var failure = await Assert.ThrowsExactlyAsync<Microsoft.Extensions.Options.OptionsValidationException>(() =>
+                services.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync());
+            Assert.IsTrue(failure.Failures.Any(message => message.Contains("TiDB and OceanBase", StringComparison.Ordinal)));
+        }
+
+        using var legacy = CreateProvider(new Dictionary<string, string?> { ["Database:Provider"] = database.ToString() });
+        await legacy.GetRequiredService<Microsoft.Extensions.Options.IAsyncStartupValidator>().ValidateAsync();
+    }
 
     [TestMethod]
     public void MessagingWorkerOptions_default_mode_is_legacy_polling()
@@ -499,6 +527,7 @@ public sealed class MessagingWorkerOptionsTests
             .Build();
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new TestHostEnvironment(Environments.Development));
+        services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.SectionName));
         services.AddOptions<MessagingWorkerOptions>()
             .Bind(configuration.GetSection(MessagingWorkerOptions.SectionName))
             .ValidateOnStart();

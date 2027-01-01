@@ -42,16 +42,10 @@ internal sealed class DocumentVersionRetentionSettingRepository(
             return false;
         }
 
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => version == 0
-                ? DocumentVersionRetentionSettingSql.InsertSqlServer
-                : DocumentVersionRetentionSettingSql.UpdateSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => version == 0
-                ? DocumentVersionRetentionSettingSql.InsertMySql
-                : DocumentVersionRetentionSettingSql.UpdateMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var mysql = version == 0 ? DocumentVersionRetentionSettingSql.InsertMySql : DocumentVersionRetentionSettingSql.UpdateMySql;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            version == 0 ? DocumentVersionRetentionSettingSql.InsertSqlServer : DocumentVersionRetentionSettingSql.UpdateSqlServer,
+            mysql, distributedReference: mysql);
 
         try
         {

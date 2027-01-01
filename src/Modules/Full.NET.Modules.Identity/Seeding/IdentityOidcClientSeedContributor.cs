@@ -63,8 +63,7 @@ internal sealed class IdentityOidcClientSeedContributor(
                 var retention = clock.UtcNow.AddDays(identityOptions.Value.RefreshTokenDays)
                     .AddMinutes(Math.Max(5, identityOptions.Value.AccessTokenMinutes));
                 if (historicalExpiry?.ExpiryUtc > retention) retention = historicalExpiry.ExpiryUtc.Value.AddMinutes(5);
-                await commands.ExecuteAsync(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? IdentityOidcKeyGovernanceSql.InsertMySql : IdentityOidcKeyGovernanceSql.InsertSqlServer,
+                await commands.ExecuteAsync(IdentityOidcKeyGovernanceSql.Insert(databaseOptions.Value.Provider),
                     IdentitySqlParameters.Create(("Id", ids.NewId()), ("KeyId", configured.Key), ("PublicKeyHash", hash), ("Now", clock.UtcNow),
                         ("LastActivated", everActive ? clock.UtcNow : null), ("RetireAfter", configured.Key != active && everActive ? retention : null)), cancellationToken).ConfigureAwait(false);
             }

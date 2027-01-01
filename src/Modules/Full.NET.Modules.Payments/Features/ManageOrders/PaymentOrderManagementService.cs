@@ -354,13 +354,8 @@ internal sealed class PaymentOrderManagementService(
             ? PaymentChannelKeys.WeChatNative
             : request.ChannelKey.Trim();
 
-        var defaultStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => PaymentMerchantConfigSql.FindDefaultForTenant,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PaymentMerchantConfigSql.FindDefaultForTenantMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var defaultStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            PaymentMerchantConfigSql.FindDefaultForTenant, PaymentMerchantConfigSql.FindDefaultForTenantMySql);
 
         return await queryExecutor.QuerySingleOrDefaultAsync<PaymentMerchantConfigRecord>(
                 defaultStatement,

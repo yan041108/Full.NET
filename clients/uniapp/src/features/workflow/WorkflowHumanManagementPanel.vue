@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowActionCaption } from '@fullnet/client-contracts';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { WorkflowTodoDetail, WorkflowTodoCountersignChainResponse, WorkflowManualReminderTargetsResponse } from '@fullnet/client-contracts';
@@ -116,7 +117,7 @@ onBeforeUnmount(() => { epoch++; });
   <view class="management">
     <text v-if="unsaved">{{ t('workflow.todo.management.unsaved') }}</text>
     <view v-if="options.length">
-      <view><button v-for="kind in options" :key="kind" :disabled="working || disabled" :aria-pressed="action === kind" @click="action = kind">{{ t(`workflow.todo.management.${kind}`) }}</button></view>
+      <view><button v-for="kind in options" :key="kind" :disabled="working || disabled" :aria-pressed="action === kind" @click="action = kind">{{ workflowActionCaption(detail.actionLabels?.[kind], t(`workflow.todo.management.${kind}`)) }}</button></view>
       <picker :range="names" :value="selectionIndex" :disabled="working || disabled || loading" @change="choose"><view>{{ selection[selectionIndex - 1]?.label ?? names[0] }}</view></picker>
       <view><button :disabled="page <= 1 || working || disabled || loading" @click="loadPage(page - 1)">{{ t('workflow.todo.previousPage') }}</button>
         <text>{{ page }}</text><button :disabled="!hasNext || working || disabled || loading" @click="loadPage(page + 1)">{{ t('workflow.todo.nextPage') }}</button></view>
@@ -126,12 +127,12 @@ onBeforeUnmount(() => { epoch++; });
         <button :disabled="!chosen || members.length >= 10 || working || disabled" @click="addMember">{{ t('workflow.todo.management.add') }}</button>
         <view v-for="(member, index) in members" :key="member.id"><text>{{ index + 1 }}. {{ member.label }}</text><button :disabled="working || disabled" @click="members = members.filter(item => item.id !== member.id)">{{ t('workflow.todo.management.remove') }}</button></view>
       </template>
-      <button data-testid="workflow-management-submit" :disabled="!ready" @click="execute(action)">{{ t(`workflow.todo.management.${action}`) }}</button>
+      <button data-testid="workflow-management-submit" :disabled="!ready" @click="execute(action)">{{ workflowActionCaption(detail.actionLabels?.[action], t(`workflow.todo.management.${action}`)) }}</button>
     </view>
     <view v-if="chain"><text>{{ t('workflow.todo.management.chain') }}</text><text v-for="item in chain.items" :key="item.itemId">{{ item.sequenceNo }}. {{ item.assigneeUserId }} · {{ t(`workflow.todo.management.${item.statusKey}`) }}</text></view>
     <view v-if="mayCancel"><uni-easyinput v-model="cancelComment" type="textarea" :disabled="working || disabled" :placeholder="t('workflow.todo.comment')" />
       <button data-testid="workflow-management-cancel" :disabled="working || disabled || unsaved || detail.commentRequired && !cancelComment.trim()" @click="execute('cancel')">{{ t('workflow.todo.management.cancel') }}</button></view>
-    <button v-if="reminder" data-testid="workflow-management-remind" :disabled="working || disabled || unsaved" @click="execute('remind')">{{ t('workflow.todo.management.remind') }}</button>
+    <button v-if="reminder" data-testid="workflow-management-remind" :disabled="working || disabled || unsaved" @click="execute('remind')">{{ workflowActionCaption(reminder.actionLabel, t('workflow.todo.management.remind')) }}</button>
     <text v-if="feedback" role="alert">{{ feedback }}</text>
     <button v-if="feedback" :disabled="working || disabled" @click="initialize">{{ t('workflow.todo.delegateRetry') }}</button>
   </view>

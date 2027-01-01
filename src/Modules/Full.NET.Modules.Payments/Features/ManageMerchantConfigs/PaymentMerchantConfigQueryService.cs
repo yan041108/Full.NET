@@ -9,6 +9,7 @@ namespace Full.NET.Modules.Payments.Features.ManageMerchantConfigs;
 /// <summary>支付商户配置分页列表与详情只读查询。</summary>
 internal sealed class PaymentMerchantConfigQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor pages,
     IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>按标识读取商户配置详情。</summary>
@@ -52,7 +53,7 @@ internal sealed class PaymentMerchantConfigQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var filter = PaymentSqlParameters.Create(
             ("TenantId", tenantId),
             ("ChannelKey", NormalizeFilter(channelKey)),
@@ -60,27 +61,14 @@ internal sealed class PaymentMerchantConfigQueryService(
             ("IsEnabled", isEnabled),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            PaymentMerchantConfigSql.PageSqlServer, PaymentMerchantConfigSql.PageMySql);
+        var (total, rows) = await pages.QueryMultipleAsync(statement, filter, static async (reader, _) =>
         {
-            DatabaseProvider.SqlServer => (
-                PaymentMerchantConfigSql.CountSqlServer,
-                PaymentMerchantConfigSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                PaymentMerchantConfigSql.CountMySql,
-                PaymentMerchantConfigSql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                new SqlStatement("payments.count_merchant_configs", countStatement, SqlDataScope.HostOnly),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<PaymentMerchantConfigRecord>(
-                new SqlStatement("payments.list_merchant_configs", listStatement, SqlDataScope.HostOnly),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
+            var count = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+            var items = await reader.ReadAsync<PaymentMerchantConfigRecord>().ConfigureAwait(false);
+            return (count, items);
+        }, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<PaymentMerchantConfigListItem>>.Success(
             new PagedResult<PaymentMerchantConfigListItem>(
                 rows.Select(PaymentMerchantConfigMapper.MapListItem).ToArray(),

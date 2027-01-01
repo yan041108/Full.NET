@@ -89,4 +89,15 @@ internal static class WorkflowCollaborationListSql
         """ + "\n" + ReadableWhere + "\n" + """
             AND proof.BindingHash=admission.BindingHash AND proof.GrantRevision=grantRow.Revision AND proof.PolicyHash=grantRow.PolicyHash))
         """;
+
+    // 两库按 Binary16 主键复核对应证明，保持 COUNT 和分页使用同一份当前授权条件。
+    private const string AllowsDistributed = "(" + NoOrigin + " OR EXISTS (SELECT 1 " + ReadableOrigin + "\n" + ReadableWhere + "\n" + """
+        AND JSON_CONTAINS(
+            JSON_EXTRACT(@CollaborationProofs, CONCAT('$."', LOWER(HEX(admission.Id)), '"')),
+            JSON_OBJECT('bindingHash', admission.BindingHash, 'grantRevision', grantRow.Revision, 'policyHash', grantRow.PolicyHash)
+        ) = 1))
+        """;
+
+    internal static string UseDistributedProof(string referenceSql) =>
+        referenceSql.Replace(AllowsMySql, AllowsDistributed, StringComparison.Ordinal);
 }

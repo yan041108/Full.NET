@@ -29,8 +29,10 @@ internal sealed class WorkflowBusinessCommandProcessor(IQueryExecutor query, ICo
             var take = Math.Clamp(options.Value.BatchSize, 1, 8); var cursor = cursors.Read(compensating);
             tenantWriter.SetHost(); IReadOnlyList<WorkflowBusinessCommandRecord> rows;
             try {
-                var sql = compensating ? database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowBusinessCommandSql.CompensationsSqlServer : WorkflowBusinessCommandSql.CompensationsMySql
-                    : database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowBusinessCommandSql.ReadySqlServer : WorkflowBusinessCommandSql.ReadyMySql;
+                var sql = compensating ? SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowBusinessCommandSql.CompensationsSqlServer,
+                    WorkflowBusinessCommandSql.CompensationsMySql, distributedReference: WorkflowBusinessCommandSql.CompensationsMySql)
+                    : SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowBusinessCommandSql.ReadySqlServer,
+                        WorkflowBusinessCommandSql.ReadyMySql, distributedReference: WorkflowBusinessCommandSql.ReadyMySql);
                 rows = await query.QueryAsync<WorkflowBusinessCommandRecord>(sql, WorkflowSqlParameters.Create(("Take", take), ("HasAfter", cursor.Id is null ? 0 : 1),
                     ("AfterUpdatedAtUtc", cursor.UpdatedAtUtc ?? clock.UtcNow), ("AfterId", cursor.Id)), token).ConfigureAwait(false);
             } finally { tenantWriter.Clear(); }

@@ -14,6 +14,7 @@ using Full.NET.Modules.Notifications.Providers.DingTalk;
 using Full.NET.Modules.Notifications.Providers.WeCom;
 using Full.NET.Modules.Notifications.Providers.WeChatMiniProgram;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
 
 namespace Full.NET.Modules.Notifications.Features.ManageRecipientEndpoints;
 
@@ -26,7 +27,8 @@ namespace Full.NET.Modules.Notifications.Features.ManageRecipientEndpoints;
 /// <param name="clock">提供可测试的 UTC 时间。</param>
 /// <param name="idGenerator">生成 UUID v7 逻辑主键。</param>
 /// <param name="providerAdapters">提供闭合 ProviderType 与端点类型目录。</param>
-/// <param name="databaseOptions">选择 SQL Server 或 MySQL 的行锁语句。</param>
+/// <param name="databaseOptions">选择端点归属锁及首次登记的并发处理方式。</param>
+/// <param name="configuration">提供部署侧已核实的企业账号归属。</param>
 internal sealed class RecipientEndpointStore(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -36,7 +38,7 @@ internal sealed class RecipientEndpointStore(
     IClock clock,
     IIdGenerator idGenerator,
     IEnumerable<INotificationProviderAdapter> providerAdapters,
-    IOptions<DatabaseOptions> databaseOptions)
+    IOptions<DatabaseOptions> databaseOptions, IConfiguration configuration)
 {
     /// <summary>列出当前用户在当前受信作用域下的全部脱敏收件端点。</summary>
     /// <param name="userId">从认证 Claim 解析的当前用户标识。</param>
@@ -68,14 +70,26 @@ internal sealed class RecipientEndpointStore(
         CancellationToken cancellationToken = default)
     {
         var kind = request.EndpointKindKey?.Trim() ?? string.Empty;
-        var initialStatus = kind is "dingtalk" or "wecom" or "wechat_miniprogram"
-            ? NotificationRecipientEndpointStatuses.Verified
-            : NotificationRecipientEndpointStatuses.Pending;
+        var rawValue = request.RawValue;
+        if (rawValue is null)
+            return Task.FromResult(Result<RecipientEndpointResponse>.Failure(EndpointValidationFailed()));
+
+        // 小程序只能经认证码交换登记。企业账号必须与部署侧按租户、版本和本人固定的映射一致。
+        var initialStatus = NotificationRecipientEndpointStatuses.Pending;
+        if (kind is "dingtalk" or "wecom")
+        {
+            var scope = NotificationInboxScope.Resolve(currentTenant);
+            if (!NotificationVerifiedAccount.Matches(configuration, scope.TenantScopeKey, request.ProviderProfileVersionId, userId, rawValue.Trim()))
+                return Task.FromResult(Result<RecipientEndpointResponse>.Failure(EndpointValidationFailed()));
+            initialStatus = NotificationRecipientEndpointStatuses.Verified;
+        }
+        else if (kind is not ("email" or "sms"))
+            return Task.FromResult(Result<RecipientEndpointResponse>.Failure(EndpointValidationFailed()));
         return UpsertAsync(
             userId,
             request.ProviderProfileVersionId,
             kind,
-            request.RawValue,
+            rawValue,
             initialStatus,
             cancellationToken);
     }
@@ -93,13 +107,22 @@ internal sealed class RecipientEndpointStore(
             async token =>
             {
                 var scope = NotificationInboxScope.Resolve(currentTenant);
-                var affected = await commandExecutor.ExecuteAsync(
-                        NotificationRecipientEndpointSql.DeleteMine,
-                        NotificationPlatformSqlParameters.Create(
-                            ("Id", endpointId),
-                            ("TenantScopeKey", scope.TenantScopeKey),
-                            ("UserId", userId)),
-                        token)
+                var endpoint = NotificationPlatformSqlParameters.Create(
+                    ("Id", endpointId), ("TenantScopeKey", scope.TenantScopeKey), ("UserId", userId));
+                var lockStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    NotificationRecipientEndpointSql.LockOwnedSqlServer, NotificationRecipientEndpointSql.LockOwnedForUpdate,
+                    distributedReference: NotificationRecipientEndpointSql.LockOwnedForUpdate);
+                var owned = await queryExecutor.QuerySingleOrDefaultAsync<Guid?>(lockStatement, endpoint, token)
+                    .ConfigureAwait(false);
+                if (owned is null) return Result<bool>.Failure(EndpointNotFound());
+
+                // 与验证码事务使用相同的端点行锁，先删引用记录，再删除已锁定的端点。
+                await commandExecutor.ExecuteAsync(
+                    NotificationRecipientEndpointChallengeSql.DeleteOwnedByEndpoint,
+                    NotificationPlatformSqlParameters.Create(
+                        ("RecipientEndpointId", owned.Value), ("TenantScopeKey", scope.TenantScopeKey), ("UserId", userId)),
+                    token).ConfigureAwait(false);
+                var affected = await commandExecutor.ExecuteAsync(NotificationRecipientEndpointSql.DeleteMine, endpoint, token)
                     .ConfigureAwait(false);
                 return affected == 0
                     ? Result<bool>.Failure(EndpointNotFound())
@@ -118,24 +141,35 @@ internal sealed class RecipientEndpointStore(
     /// <param name="verificationStatusKey">可信模块边界提供的验证状态。</param>
     /// <param name="cancellationToken">用于取消事务和数据库命令的令牌。</param>
     /// <returns>登记后的脱敏端点。</returns>
-    public Task<Result<RecipientEndpointResponse>> UpsertAsync(
+    public async Task<Result<RecipientEndpointResponse>> UpsertAsync(
         Guid actorUserId,
         Guid providerProfileVersionId,
         string endpointKindKey,
         string rawValue,
         string verificationStatusKey,
-        CancellationToken cancellationToken = default) =>
-        transaction.ExecuteResultAsync(
-            token => UpsertCoreAsync(
-                actorUserId,
-                providerProfileVersionId,
-                endpointKindKey,
-                rawValue,
-                verificationStatusKey,
-                token),
-            cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await transaction.ExecuteResultAsync(
+                token => UpsertCoreAsync(actorUserId, providerProfileVersionId, endpointKindKey, rawValue,
+                    verificationStatusKey, token), cancellationToken).ConfigureAwait(false);
+        }
+        catch (DataCommandException error) when (error.Kind == DataCommandFailureKind.UniqueConstraint
+            && databaseOptions.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            // 首次登记没有可锁的行。仅将同一业务键的竞争归为重复登记，其他唯一冲突继续上抛。
+            var scope = NotificationInboxScope.Resolve(currentTenant);
+            var winner = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
+                NotificationRecipientEndpointSql.FindIdByUserProfileKind,
+                EndpointKey(scope, actorUserId, providerProfileVersionId, endpointKindKey.Trim()), cancellationToken)
+                .ConfigureAwait(false);
+            if (winner == Guid.Empty) throw;
+            return EndpointConflict();
+        }
+    }
 
-    /// <summary>在单一事务内完成 Profile 校验、唯一键行锁和端点写入。</summary>
+    /// <summary>在单一事务内完成 Profile 校验、重复登记检查和端点写入。</summary>
     /// <param name="actorUserId">端点所属用户标识。</param>
     /// <param name="providerProfileVersionId">不可变 Profile 版本标识。</param>
     /// <param name="endpointKindKey">端点类型键。</param>
@@ -197,29 +231,15 @@ internal sealed class RecipientEndpointStore(
             return Result<RecipientEndpointResponse>.Failure(EndpointValidationFailed());
         }
 
-        var lockStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => NotificationRecipientEndpointSql.LockExistingSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointSql.LockExistingMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
-        var uniqueParameters = NotificationPlatformSqlParameters.Create(
-            ("TenantScopeKey", scope.TenantScopeKey),
-            ("UserId", actorUserId),
-            ("ProviderProfileVersionId", providerProfileVersionId),
-            ("EndpointKindKey", kind));
+        var existingStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationRecipientEndpointSql.LockExistingSqlServer, NotificationRecipientEndpointSql.LockExistingMySql,
+            distributedReference: NotificationRecipientEndpointSql.FindIdByUserProfileKind);
         var existingId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                lockStatement,
-                uniqueParameters,
-                cancellationToken)
+                existingStatement, EndpointKey(scope, actorUserId, providerProfileVersionId, kind), cancellationToken)
             .ConfigureAwait(false);
         if (existingId != Guid.Empty)
         {
-            return Result<RecipientEndpointResponse>.Failure(new Error(
-                NotificationsErrorCodes.RecipientEndpointConflict,
-                "A recipient endpoint of this kind is already registered for the provider profile.",
-                ErrorType.Conflict));
+            return EndpointConflict();
         }
 
         var now = clock.UtcNow;
@@ -287,6 +307,17 @@ internal sealed class RecipientEndpointStore(
 
         return true;
     }
+
+    private static Dictionary<string, object?> EndpointKey(
+        NotificationInboxScope scope, Guid userId, Guid profileVersionId, string kind) =>
+        NotificationPlatformSqlParameters.Create(
+            ("TenantScopeKey", scope.TenantScopeKey), ("UserId", userId),
+            ("ProviderProfileVersionId", profileVersionId), ("EndpointKindKey", kind));
+
+    private static Result<RecipientEndpointResponse> EndpointConflict() => Result<RecipientEndpointResponse>.Failure(new Error(
+        NotificationsErrorCodes.RecipientEndpointConflict,
+        "A recipient endpoint of this kind is already registered for the provider profile.",
+        ErrorType.Conflict));
 
     /// <summary>创建不含端点原值的校验错误。</summary>
     /// <returns>稳定的收件端点校验错误。</returns>

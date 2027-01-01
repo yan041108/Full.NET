@@ -202,15 +202,21 @@ internal sealed class AdministrativeRegionManagementService(
         CancellationToken cancellationToken)
     {
         await AdvanceTreeRevisionAsync(cancellationToken).ConfigureAwait(false);
-        if (await queries.GetByIdAsync(regionId, cancellationToken).ConfigureAwait(false)
-            is { IsSuccess: false })
+        var root = await queries.GetByIdAsync(regionId, cancellationToken).ConfigureAwait(false);
+        if (!root.IsSuccess)
         {
             return Result<bool>.Failure(NotFoundError());
         }
 
         var parameters = RegionsSqlParameters.Create(("Id", regionId), ("Version", version));
         var provider = databaseOptions.Value.Provider;
-        if (provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+        if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            if (root.Value!.Version != version ||
+                !await DeleteDistributedDescendantsAsync(parameters, cancellationToken).ConfigureAwait(false))
+                return Result<bool>.Failure(VersionConflictError());
+        }
+        else if (provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
         {
             // 每次有进展才继续。根行版本冲突时由 ExecuteResultAsync 回滚已删除的各层。
             int removed;
@@ -222,17 +228,30 @@ internal sealed class AdministrativeRegionManagementService(
             } while (removed > 0);
         }
 
-        var statement = provider switch
-        {
-            DatabaseProvider.SqlServer => AdministrativeRegionSql.DeleteSubtreeSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AdministrativeRegionSql.DeleteSubtreeRootMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(provider,
+            AdministrativeRegionSql.DeleteSubtreeSqlServer, AdministrativeRegionSql.DeleteSubtreeRootMySql,
+            AdministrativeRegionSql.DeleteSubtreeRootMySql);
         var affected = await commandExecutor.ExecuteAsync(statement, parameters, cancellationToken)
             .ConfigureAwait(false);
         return affected >= 1
             ? Result<bool>.Success(true)
             : Result<bool>.Failure(VersionConflictError());
+    }
+
+    private async Task<bool> DeleteDistributedDescendantsAsync(IReadOnlyDictionary<string, object?> root, CancellationToken token)
+    {
+        var descendants = await queryExecutor.QueryAsync<string>(
+            AdministrativeRegionSql.ListDescendantCodesDistributed, root, token).ConfigureAwait(false);
+        var batches = descendants.Chunk(500).Select(codes => RegionsSqlParameters.Create(("Codes", codes))).ToArray();
+
+        // 先解除整棵子树内的父键，再分批删除，跨批父子关系也受同一事务保护。
+        foreach (var batch in batches)
+            await commandExecutor.ExecuteAsync(AdministrativeRegionSql.DetachParentsByCodes, batch, token).ConfigureAwait(false);
+
+        var removed = 0;
+        foreach (var batch in batches)
+            removed += await commandExecutor.ExecuteAsync(AdministrativeRegionSql.DeleteByCodes, batch, token).ConfigureAwait(false);
+        return removed == descendants.Count;
     }
 
     /// <summary>所有树写入先占用同一版本行，父链校验与写入之间不能穿插导入，失败随事务回滚。</summary>

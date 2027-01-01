@@ -59,9 +59,10 @@ internal sealed class IdentityChallengeDeliveryPort(
             return IdentityChallengeDeliveryOutcome.Rejected;
         }
 
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? IdentityChallengeDeliverySql.FindFirstHostSmtpProfileVersionMySql
-            : IdentityChallengeDeliverySql.FindFirstHostSmtpProfileVersionSqlServer;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentityChallengeDeliverySql.FindFirstHostSmtpProfileVersionSqlServer,
+            IdentityChallengeDeliverySql.FindFirstHostSmtpProfileVersionMySql,
+            distributedReference: IdentityChallengeDeliverySql.FindFirstHostSmtpProfileVersionMySql);
         var profileVersion = await queryExecutor.QuerySingleOrDefaultAsync<NotificationProviderProfileVersionRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(),

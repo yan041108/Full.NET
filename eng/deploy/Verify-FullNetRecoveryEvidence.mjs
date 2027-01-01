@@ -5,6 +5,15 @@ import { pathToFileURL } from 'node:url';
 
 const sha256 = /^[a-f0-9]{64}$/u;
 const utc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+const recoverySchemaVersion = 4;
+// 业务等级由演练前冻结的部署输入指定。资金场景的 RPO 还须核对每笔结果。
+const limits = new Map([
+  ['financial', { rto: 900 }],
+  ['core', { rpo: 300, rto: 1800 }],
+  ['ordinary', { rpo: 1800, rto: 7200 }],
+  ['rebuildable', { rto: 14400 }],
+]);
+const databaseProviders = new Set(['SqlServer', 'MySql', 'PostgreSql', 'Oracle']);
 const checks = ['database', 'files', 'keys', 'access', 'dispatch'];
 
 function requireCondition(condition, message) {
@@ -36,12 +45,21 @@ function target(value, field) {
   return value * 1000;
 }
 
-/** 仅复核同一场演练的脱敏回执，计算时间指标。运行验证由回执的签发步骤完成。 */
-export function verifyFullNetRecoveryEvidence(directory, expectedCandidateSha256) {
+/**
+ * 复核指定数据库提供程序的联合演练回执并计算时间指标。运行验证由各回执签发步骤完成。
+ * @param {string} directory 脱敏回执目录。
+ * @param {string} expectedCandidateSha256 已冻结发布候选的摘要。
+ * @param {string} expectedDatabaseProvider 已冻结部署配置的数据库提供程序。
+ * @param {string} expectedTier 演练前选定的业务等级，混合业务使用最高等级。
+ */
+export function verifyFullNetRecoveryEvidence(directory, expectedCandidateSha256, expectedDatabaseProvider, expectedTier) {
   requireCondition(typeof expectedCandidateSha256 === 'string' && sha256.test(expectedCandidateSha256), 'Expected a trusted candidate SHA-256');
+  requireCondition(databaseProviders.has(expectedDatabaseProvider), 'Expected a supported database provider');
   const { data: manifest } = readReceipt(directory, 'recovery.json');
-  requireCondition(manifest.schemaVersion === 2 && manifest.candidateSha256 === expectedCandidateSha256
+  requireCondition(manifest.schemaVersion === recoverySchemaVersion && manifest.candidateSha256 === expectedCandidateSha256
     && typeof manifest.drillId === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/u.test(manifest.drillId), 'Invalid recovery manifest identity');
+  // 同一发布产物可以部署到不同数据库，候选摘要无法区分演练使用的提供程序。
+  requireCondition(manifest.databaseProvider === expectedDatabaseProvider, 'Recovery manifest databaseProvider does not match the expected provider');
   const started = time(manifest.drillStartedAtUtc, 'drillStartedAtUtc');
   const fault = time(manifest.faultAtUtc, 'faultAtUtc');
   const isolated = time(manifest.isolatedAtUtc, 'isolatedAtUtc');
@@ -52,14 +70,19 @@ export function verifyFullNetRecoveryEvidence(directory, expectedCandidateSha256
     && recoveryPoint <= lastCommit && lastCommit <= fault, 'Recovery timeline is out of order');
   const rpoTarget = target(manifest.rpoTargetSeconds, 'rpoTargetSeconds');
   const rtoTarget = target(manifest.rtoTargetSeconds, 'rtoTargetSeconds');
+  const limit = limits.get(expectedTier);
+  requireCondition(limit && manifest.businessTier === expectedTier, 'Missing or mismatched recovery business tier');
+  requireCondition(manifest.rtoTargetSeconds <= limit.rto &&
+    (limit.rpo === undefined || manifest.rpoTargetSeconds <= limit.rpo), 'Recovery targets exceed tier limits');
 
   // 固定文件名和摘要阻止将其他演练的单项成功回执拼接进来。
   const checked = new Map();
   for (const check of checks) {
     const { data, digest } = readReceipt(directory, `${check}.json`);
-    requireCondition(manifest.receipts?.[check] === digest && data.schemaVersion === 2 && data.check === check
+    requireCondition(manifest.receipts?.[check] === digest && data.schemaVersion === recoverySchemaVersion && data.check === check
       && data.drillId === manifest.drillId && data.candidateSha256 === expectedCandidateSha256 && data.outcome === 'passed',
     `${check} receipt identity, digest or outcome is invalid`);
+    requireCondition(data.databaseProvider === expectedDatabaseProvider, `${check} receipt databaseProvider does not match the expected provider`);
     const checkedAt = time(data.checkedAtUtc, `${check}.checkedAtUtc`);
     requireCondition(checkedAt >= Math.max(fault, isolated) && checkedAt <= restored, `${check} was checked outside the isolated recovery window`);
     if (check === 'database' || check === 'files') {
@@ -73,6 +96,13 @@ export function verifyFullNetRecoveryEvidence(directory, expectedCandidateSha256
     }
     if (check === 'dispatch') {
       requireCondition(data.unresolvedExternalOutcomes === 0, 'Dispatch has unresolved or unreported external outcomes');
+      requireCondition(data.duplicateEffects === 0 && data.unresolvedOutbox === 0 && data.unresolvedInbox === 0
+        && data.activePublisherCount === 1, 'Dispatch requires a unique publisher, no duplicate effects and reconciled Outbox/Inbox');
+      if (expectedTier === 'financial') {
+        requireCondition(Number.isSafeInteger(data.expectedTransactions) && data.expectedTransactions > 0
+          && data.expectedTransactions === data.reconciledTransactions && data.amountMismatches === 0
+          && data.unmatchedTransactions === 0, 'Financial transaction reconciliation is incomplete');
+      }
     }
     checked.set(check, checkedAt);
   }
@@ -81,13 +111,14 @@ export function verifyFullNetRecoveryEvidence(directory, expectedCandidateSha256
 
   const rpoMs = lastCommit - recoveryPoint;
   const rtoMs = restored - fault;
-  return { drillId: manifest.drillId, rpoMs, rtoMs, rpoMet: rpoMs <= rpoTarget, rtoMet: rtoMs <= rtoTarget };
+  return { drillId: manifest.drillId, databaseProvider: expectedDatabaseProvider, businessTier: expectedTier,
+    rpoMs, rtoMs, rpoMet: rpoMs <= rpoTarget, rtoMet: rtoMs <= rtoTarget };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    requireCondition(process.argv.length === 4, 'Usage: node Verify-FullNetRecoveryEvidence.mjs <evidence-directory> <candidate-sha256>');
-    const result = verifyFullNetRecoveryEvidence(process.argv[2], process.argv[3]);
+    requireCondition(process.argv.length === 6, 'Usage: node Verify-FullNetRecoveryEvidence.mjs <evidence-directory> <candidate-sha256> <database-provider> <business-tier>');
+    const result = verifyFullNetRecoveryEvidence(...process.argv.slice(2));
     console.log(JSON.stringify(result));
     if (!result.rpoMet || !result.rtoMet) process.exitCode = 1;
   } catch (error) {

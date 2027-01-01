@@ -25,13 +25,36 @@ public sealed class DapperRoutedOutboxWriterTests
     private const string UnknownStream = "unknown.stream.happened";
 
     [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_routes_reject_nonlegacy_owners_and_shadow_capture_before_writing(DatabaseProvider provider)
+    {
+        var counters = new OutboxCallCounters();
+        var c = CreateRoutedCollaborators(counters);
+        var database = Options.Create(new DatabaseOptions { Provider = provider });
+        var capture = new DapperShadowCaptureWriter(Substitute.For<ICommandExecutor>(), Substitute.For<IClock>(),
+            Options.Create(new ShadowCaptureOptions { Enabled = true, EventType = UnknownStream, SchemaVersion = 1 }));
+        var payload = new SamplePayload(1, "blocked");
+        var metadata = IntegrationEventMetadata.Create("partition", "producer");
+        foreach (var owner in new[] { EventDeliveryOwner.CdcKafka, EventDeliveryOwner.ShadowCdc, EventDeliveryOwner.LegacyPolling })
+        {
+            c.Resolver.ResolveDeliveryOwner(UnknownStream, 1, null).Returns(owner);
+            var writer = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate,
+                owner == EventDeliveryOwner.LegacyPolling ? capture : DisabledCapture(), database);
+            await Assert.ThrowsExactlyAsync<NotSupportedException>(() => writer.AddAsync(UnknownStream, 1, payload));
+            await Assert.ThrowsExactlyAsync<NotSupportedException>(() => writer.AddAsync(UnknownStream, 1, payload, metadata));
+        }
+        Assert.AreEqual(0, counters.LegacyPlainCalls + counters.LegacyMetadataCalls + counters.AppendPlainCalls + counters.AppendMetadataCalls);
+    }
+
+    [TestMethod]
     public async Task Locked_owner_is_forwarded_without_a_second_authority_read()
     {
         var counters = new OutboxCallCounters();
         var c = CreateRoutedCollaborators(counters);
         c.Gate.AcquireProducerAsync(UnknownStream, 1, Arg.Any<CancellationToken>()).Returns(EventDeliveryOwner.CdcKafka);
         c.Resolver.ResolveDeliveryOwner(UnknownStream, 1, EventDeliveryOwner.CdcKafka).Returns(EventDeliveryOwner.CdcKafka);
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
 
         await routed.AddAsync(UnknownStream, 1, new SamplePayload(1, "locked"),
             IntegrationEventMetadata.Create("partition", "producer"));
@@ -51,7 +74,7 @@ public sealed class DapperRoutedOutboxWriterTests
             counters,
             legacyOwners: [LegacyStream]);
 
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
         var payload = new SamplePayload(42, "hello");
 
         await routed.AddAsync(
@@ -78,7 +101,7 @@ public sealed class DapperRoutedOutboxWriterTests
             counters,
             cdcOwners: [CdcStream]);
 
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
         var payload = new SamplePayload(7, "org-unit-42");
 
         await routed.AddAsync(
@@ -100,7 +123,7 @@ public sealed class DapperRoutedOutboxWriterTests
         var counters = new OutboxCallCounters();
         var c = CreateRoutedCollaborators(counters);
 
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
         var payload = new SamplePayload(1, "unregistered-event");
 
         await routed.AddAsync(
@@ -123,7 +146,7 @@ public sealed class DapperRoutedOutboxWriterTests
             counters,
             cdcOwners: [CdcStream]);
 
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
         var payload = new SamplePayload(3, "must-fail");
 
         try
@@ -159,7 +182,7 @@ public sealed class DapperRoutedOutboxWriterTests
             legacyOwners: [LegacyStream],
             cdcOwners: [CdcStream]);
 
-        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture());
+        var routed = new DapperRoutedOutboxWriter(c.Legacy, c.Append, c.Resolver, c.Gate, DisabledCapture(), Options.Create(new DatabaseOptions()));
         var payload = new SamplePayload(11, "both-registered-separately");
 
         await routed.AddAsync(

@@ -1,19 +1,26 @@
+import type { WorkflowFormField } from '@fullnet/client-contracts';
+import { readWorkflowResultCallback } from './workflow-result-callback';
+
+export type WorkflowSubprocessColumns = Record<string, Record<string, string>>;
 export interface WorkflowSubprocessConfiguration {
-  subprocessPolicy: { definitionVersionId: string; inputFields: Record<string, string>; outputFields: Record<string, string> };
+  subprocessPolicy: { definitionVersionId: string; manualStart?: boolean; inputFields: Record<string, string>; outputFields: Record<string, string>;
+    inputColumns?: WorkflowSubprocessColumns; outputColumns?: WorkflowSubprocessColumns };
   fieldPolicies: Record<string, string>;
   boundSubprocess?: Record<string, unknown>;
   multiInstancePolicy?: WorkflowMultiInstancePolicy;
   starterPolicy?: WorkflowSubprocessStarterPolicy;
+  resultCallbackFieldKey?: string;
   childTimeoutPolicy?: WorkflowSubprocessTimeoutPolicy;
 }
 export interface WorkflowSubprocessTimeoutPolicy { dueAfterMinutes: number; pauseModeKey: 'freeze' | 'elapsed'; actionKey: 'continue' | 'route'; nextNodeKey?: string }
 export interface WorkflowSubprocessStarterPolicy {
-  source: { kindKey: 'parent' | 'specified_user' | 'item_user' | 'field_user'; userId?: string; fieldKey?: string };
+  source: { kindKey: 'parent' | 'specified_user' | 'item_user' | 'item_field_user' | 'field_user'; userId?: string; fieldKey?: string };
   resultFieldKey?: string;
 }
 export interface WorkflowMultiInstancePolicy {
   modeKey: 'serial' | 'parallel';
-  source: { kindKey: 'fixed_count' | 'number_field' | 'collection_field' | 'role_members'; count?: number; maximumCount?: number; fieldKey?: string; roleId?: string; itemFieldKey?: string };
+  source: { kindKey: 'fixed_count' | 'number_field' | 'collection_field' | 'role_members'; count?: number; maximumCount?: number; fieldKey?: string; roleIds?: string[];
+    itemTypeKey?: 'user' | 'department' | 'image' | 'file'; itemSourceFieldKey?: string; itemFieldKey?: string };
   requiredPercentage: number;
   emptyModeKey: 'reject' | 'skip';
   outputReducers: Record<string, string>;
@@ -28,11 +35,22 @@ function map(value: unknown): Record<string, string> {
   for (const [target, source] of Object.entries(value)) { if (!key(target) || !key(source)) return invalid(); result[target] = source; }
   return result;
 }
+function readColumns(value: unknown, fields: Record<string, string>): WorkflowSubprocessColumns {
+  if (!object(value) || !Object.keys(value).length || Object.keys(value).length > 32) return invalid();
+  const result: WorkflowSubprocessColumns = {};
+  for (const [name, columns] of Object.entries(value)) {
+    if (!Object.hasOwn(fields, name)) return invalid();
+    const mapped = map(columns);
+    if (!Object.keys(mapped).length || Object.keys(mapped).length > 16) return invalid();
+    result[name] = mapped;
+  }
+  return result;
+}
 /** 子流程只接受固定版本、明确字段映射和闭合多实例策略，禁止静默透传来源脚本。 */
 export function readWorkflowSubprocess(value: unknown): WorkflowSubprocessConfiguration {
   if (!object(value) || !object(value.subprocessPolicy) || !object(value.fieldPolicies)) return invalid();
   const policy = value.subprocessPolicy;
-  if (Object.keys(policy).length !== 3 || Object.keys(policy).some(name => !['definitionVersionId', 'inputFields', 'outputFields'].includes(name)) || !id(policy.definitionVersionId)) return invalid();
+  if (Object.keys(policy).some(name => !['definitionVersionId', 'manualStart', 'inputFields', 'outputFields', 'inputColumns', 'outputColumns'].includes(name)) || !id(policy.definitionVersionId)) return invalid();
   const inputFields = map(policy.inputFields); const outputFields = map(policy.outputFields); const grants: Record<string, string> = {};
   for (const [field, access] of Object.entries(value.fieldPolicies)) {
     if (!key(field) || typeof access !== 'string' || !['hidden', 'readOnly', 'editable', 'required'].includes(access)) return invalid();
@@ -41,10 +59,17 @@ export function readWorkflowSubprocess(value: unknown): WorkflowSubprocessConfig
   if (Object.values(inputFields).some(field => !grants[field] || grants[field] === 'hidden') ||
       Object.keys(outputFields).some(field => !['editable', 'required'].includes(grants[field] ?? ''))) return invalid();
   const result: WorkflowSubprocessConfiguration = { subprocessPolicy: { definitionVersionId: policy.definitionVersionId, inputFields, outputFields }, fieldPolicies: grants };
+  if (Object.hasOwn(policy, 'manualStart')) {
+    if (typeof policy.manualStart !== 'boolean') return invalid();
+    result.subprocessPolicy.manualStart = policy.manualStart;
+  }
+  if (Object.hasOwn(policy, 'inputColumns')) result.subprocessPolicy.inputColumns = readColumns(policy.inputColumns, inputFields);
+  if (Object.hasOwn(policy, 'outputColumns')) result.subprocessPolicy.outputColumns = readColumns(policy.outputColumns, outputFields);
   if (value.multiInstancePolicy !== undefined) {
     result.multiInstancePolicy = readWorkflowMultiInstance(value.multiInstancePolicy);
     const multi = result.multiInstancePolicy;
     if (multi.source.fieldKey && (!grants[multi.source.fieldKey] || grants[multi.source.fieldKey] === 'hidden') ||
+        multi.source.itemSourceFieldKey && (!grants[multi.source.itemSourceFieldKey] || grants[multi.source.itemSourceFieldKey] === 'hidden') ||
         multi.source.itemFieldKey && inputFields[multi.source.itemFieldKey] ||
         Object.keys(multi.outputReducers).length !== Object.keys(outputFields).length ||
         Object.keys(outputFields).some(field => !multi.outputReducers[field])) return invalid();
@@ -54,6 +79,11 @@ export function readWorkflowSubprocess(value: unknown): WorkflowSubprocessConfig
     if (starter.source.fieldKey && (!grants[starter.source.fieldKey] || grants[starter.source.fieldKey] === 'hidden') ||
         starter.resultFieldKey && (outputFields[starter.resultFieldKey] || !['editable', 'required'].includes(grants[starter.resultFieldKey] ?? ''))) return invalid();
     result.starterPolicy = starter;
+  }
+  if (Object.hasOwn(value, 'resultCallbackFieldKey')) {
+    const field = readWorkflowResultCallback(value, 'process.subprocess');
+    if (!field || Object.hasOwn(outputFields, field) || result.starterPolicy?.resultFieldKey === field) return invalid();
+    result.resultCallbackFieldKey = field;
   }
   if (value.childTimeoutPolicy !== undefined) result.childTimeoutPolicy = readWorkflowSubprocessTimeout(value.childTimeoutPolicy);
   if (value.boundSubprocess !== undefined) {
@@ -68,19 +98,52 @@ export function readWorkflowSubprocess(value: unknown): WorkflowSubprocessConfig
   return result;
 }
 
+export function supportsMultiSource(field: WorkflowFormField, kind: string, type?: string): boolean {
+  if (kind === 'number_field') return field.fieldTypeKey === 'integer';
+  if (kind !== 'collection_field') return false;
+  const { options, allowedExtensions } = field.constraints;
+  if (type === 'file' || type === 'image') return field.fieldTypeKey === 'attachment' &&
+    Array.isArray(allowedExtensions) && allowedExtensions.length > 0 && (type === 'file' ||
+      allowedExtensions.every(extension => ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'].includes(extension)));
+  return field.fieldTypeKey === 'checkbox' && (!type || Array.isArray(options) && options.length > 0 &&
+    options.every(option => id(option) && option.toLowerCase() === option));
+}
+
+export function supportsMultiTarget(target: WorkflowFormField, source?: WorkflowFormField): boolean {
+  if (source?.fieldTypeKey !== 'attachment') return ['text', 'textarea', 'select', 'radio', 'checkbox'].includes(target.fieldTypeKey);
+  const allowed = target.constraints.allowedExtensions;
+  return target.fieldTypeKey === 'attachment' && Number(target.constraints.maxSizeBytes) >= Number(source.constraints.maxSizeBytes) &&
+    Array.isArray(allowed) && Array.isArray(source.constraints.allowedExtensions) &&
+    source.constraints.allowedExtensions.every(extension => allowed.includes(extension));
+}
+
 /** 固定分母的有界来源与确定性归约，服务端仍复核真实Schema及角色作用域。 */
 export function readWorkflowMultiInstance(value: unknown): WorkflowMultiInstancePolicy {
   if (!object(value) || Object.keys(value).length !== 5 || Object.keys(value).some(name => !['modeKey', 'source', 'requiredPercentage', 'emptyModeKey', 'outputReducers'].includes(name)) ||
       !['serial', 'parallel'].includes(String(value.modeKey)) || !['reject', 'skip'].includes(String(value.emptyModeKey)) ||
       !Number.isInteger(value.requiredPercentage) || Number(value.requiredPercentage) < 1 || Number(value.requiredPercentage) > 100 || !object(value.source) || !object(value.outputReducers)) return invalid();
   const source = value.source; const kind = source.kindKey;
-  const expected = kind === 'fixed_count' ? ['kindKey', 'count'] : kind === 'number_field' ? ['kindKey', 'fieldKey', 'maximumCount']
-    : kind === 'collection_field' ? ['kindKey', 'fieldKey', 'itemFieldKey', 'maximumCount'] : kind === 'role_members' ? ['kindKey', 'roleId', 'itemFieldKey', 'maximumCount'] : [];
-  if (!expected.length || Object.keys(source).length !== expected.length || Object.keys(source).some(name => !expected.includes(name))) return invalid();
+  const expected = kind === 'fixed_count' ? ['kindKey', 'count'] : kind === 'number_field' || kind === 'collection_field'
+    ? ['kindKey', 'fieldKey', 'maximumCount'] : kind === 'role_members' ? ['kindKey', 'roleIds', 'maximumCount'] : [];
+  if (!expected.length) return invalid();
+  if (kind === 'collection_field' && Object.hasOwn(source, 'itemTypeKey')) {
+    if (typeof source.itemTypeKey !== 'string' || !['user', 'department', 'image', 'file'].includes(source.itemTypeKey)) return invalid();
+    expected.push('itemTypeKey');
+  }
+  if (Object.hasOwn(source, 'itemFieldKey')) {
+    if (!key(source.itemFieldKey)) return invalid();
+    expected.push('itemFieldKey');
+    if (Object.hasOwn(source, 'itemSourceFieldKey')) {
+      if (!key(source.itemSourceFieldKey)) return invalid();
+      expected.push('itemSourceFieldKey');
+    } else if (kind === 'number_field' || kind === 'fixed_count') return invalid();
+  }
+  if (Object.keys(source).length !== expected.length || Object.keys(source).some(name => !expected.includes(name))) return invalid();
   const maximum = kind === 'fixed_count' ? source.count : source.maximumCount;
   if (!Number.isInteger(maximum) || Number(maximum) < 1 || Number(maximum) > 32 ||
-      ['number_field', 'collection_field'].includes(String(kind)) && !key(source.fieldKey) ||
-      ['role_members', 'collection_field'].includes(String(kind)) && !key(source.itemFieldKey) || kind === 'role_members' && !id(source.roleId)) return invalid();
+      (kind === 'number_field' || kind === 'collection_field') && !key(source.fieldKey)) return invalid();
+  if (kind === 'role_members' && (!Array.isArray(source.roleIds) || !source.roleIds.length || source.roleIds.length > 5 ||
+      !source.roleIds.every(id) || new Set(source.roleIds.map(role => role.toLowerCase())).size !== source.roleIds.length)) return invalid();
   const reducers: Record<string, string> = {};
   if (Object.keys(value.outputReducers).length > 32) return invalid();
   for (const [field, reducer] of Object.entries(value.outputReducers)) {
@@ -94,10 +157,11 @@ export function readWorkflowMultiInstance(value: unknown): WorkflowMultiInstance
 /** 发起人来源闭合为当前作用域身份，不能夹带任意用户数组或租户标识。 */
 export function readWorkflowSubprocessStarter(value: unknown, multi?: WorkflowMultiInstancePolicy): WorkflowSubprocessStarterPolicy {
   if (!object(value) || Object.keys(value).length < 1 || Object.keys(value).length > 2 || Object.keys(value).some(name => !['source', 'resultFieldKey'].includes(name)) || !object(value.source)) return invalid();
-  const source = value.source; const expected = source.kindKey === 'specified_user' ? ['kindKey', 'userId'] : source.kindKey === 'field_user' ? ['kindKey', 'fieldKey'] : ['parent', 'item_user'].includes(String(source.kindKey)) ? ['kindKey'] : [];
+  const source = value.source; const expected = source.kindKey === 'specified_user' ? ['kindKey', 'userId'] : source.kindKey === 'field_user' || source.kindKey === 'item_field_user' ? ['kindKey', 'fieldKey'] : ['parent', 'item_user'].includes(String(source.kindKey)) ? ['kindKey'] : [];
   if (!expected.length || Object.keys(source).length !== expected.length || Object.keys(source).some(name => !expected.includes(name)) ||
       source.kindKey === 'specified_user' && !id(source.userId) || source.kindKey === 'field_user' && !key(source.fieldKey) ||
-      source.kindKey === 'item_user' && multi?.source.kindKey !== 'role_members' || value.resultFieldKey !== undefined && !key(value.resultFieldKey)) return invalid();
+      source.kindKey === 'item_field_user' && (!multi || !key(source.fieldKey)) ||
+      source.kindKey === 'item_user' && multi?.source.kindKey !== 'role_members' && multi?.source.itemTypeKey !== 'user' || value.resultFieldKey !== undefined && !key(value.resultFieldKey)) return invalid();
   return { source: { ...source } as WorkflowSubprocessStarterPolicy['source'], ...(value.resultFieldKey ? { resultFieldKey: String(value.resultFieldKey) } : {}) };
 }
 

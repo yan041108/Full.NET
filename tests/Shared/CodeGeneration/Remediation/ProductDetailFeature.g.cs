@@ -34,15 +34,8 @@ internal sealed partial class ProductDetailQueryService(
                 page = Math.Max(page, 1);
                 pageSize = Math.Clamp(pageSize, 1, 100);
                 var offset = (long)(page - 1) * pageSize;
-                var statement = databaseOptions.Value.Provider switch
-                {
-                    DatabaseProvider.SqlServer =>
-                        ProductDetailSql.PageSqlServerStatement,
-                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                        ProductDetailSql.PageMySqlStatement,
-                    _ => throw new InvalidOperationException(
-                        "The configured database provider is not supported."),
-                };
+                var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    ProductDetailSql.PageSqlServerStatement, ProductDetailSql.PageMySqlStatement);
                 var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                         statement,
                         query.Parameters(offset, pageSize, databaseOptions.Value.Provider),

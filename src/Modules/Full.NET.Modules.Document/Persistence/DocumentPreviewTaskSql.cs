@@ -35,23 +35,35 @@ internal static class DocumentPreviewTaskSql
         ORDER BY CreatedAtUtc DESC, Id DESC
         LIMIT @PageSize OFFSET @Offset;
         """, SqlDataScope.HostOnly);
-    internal static readonly SqlStatement ClaimPendingSqlServer = new("document.preview_task.claim.sqlserver", """
+    private const string ClaimEligibility = """
+        ((StatusKey = 'pending' AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)) OR (StatusKey = 'processing' AND ((LeaseExpiresAtUtc IS NOT NULL AND LeaseExpiresAtUtc <= @Now) OR (LeaseExpiresAtUtc IS NULL AND StartedAtUtc <= @ExpiredBefore)))) AND SourceReferenceId IS NOT NULL
+        """;
+
+    internal static readonly SqlStatement ClaimPendingSqlServer = new("document.preview_task.claim.sqlserver", $"""
         WITH candidates AS (
         SELECT TOP (@BatchSize) Id FROM fn_document_preview_task WITH (UPDLOCK, ROWLOCK, READPAST)
-        WHERE ((StatusKey = 'pending' AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)) OR (StatusKey = 'processing' AND ((LeaseExpiresAtUtc IS NOT NULL AND LeaseExpiresAtUtc <= @Now) OR (LeaseExpiresAtUtc IS NULL AND StartedAtUtc <= @ExpiredBefore)))) AND SourceReferenceId IS NOT NULL ORDER BY CreatedAtUtc, Id)
+        WHERE {ClaimEligibility} ORDER BY CreatedAtUtc, Id)
         UPDATE task SET StatusKey = 'processing', ErrorCode = NULL, CompletedAtUtc = NULL,
         StartedAtUtc = @Now, LeaseExpiresAtUtc = @LeaseExpiresAtUtc, Version = task.Version + 1
         OUTPUT inserted.Id, inserted.DocumentItemId, inserted.VersionId, inserted.DocumentTitle, inserted.SourceFileId, inserted.SourceFileName, inserted.SourceMimeType, inserted.OutputFileId, inserted.StatusKey, inserted.ProviderKey, inserted.ErrorCode, inserted.RequestedByUserId, inserted.CreatedAtUtc, inserted.StartedAtUtc, inserted.CompletedAtUtc, inserted.Version, inserted.SourceReferenceId, inserted.OutputReferenceId, inserted.OutputOwnerId, inserted.AttemptCount, inserted.NextAttemptAtUtc, inserted.LeaseExpiresAtUtc
         FROM fn_document_preview_task AS task INNER JOIN candidates ON candidates.Id = task.Id;
         """, SqlDataScope.HostOnly);
-    internal static readonly SqlStatement SelectClaimableIdsMySql = new("document.preview_task.select_claimable_ids.mysql", """
-        SELECT Id FROM fn_document_preview_task WHERE ((StatusKey = 'pending' AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)) OR (StatusKey = 'processing' AND ((LeaseExpiresAtUtc IS NOT NULL AND LeaseExpiresAtUtc <= @Now) OR (LeaseExpiresAtUtc IS NULL AND StartedAtUtc <= @ExpiredBefore)))) AND SourceReferenceId IS NOT NULL
+    internal static readonly SqlStatement SelectClaimableIdsMySql = new("document.preview_task.select_claimable_ids.mysql", $"""
+        SELECT Id FROM fn_document_preview_task WHERE {ClaimEligibility}
         ORDER BY CreatedAtUtc, Id LIMIT @BatchSize FOR UPDATE SKIP LOCKED
         """, SqlDataScope.HostOnly);
-    internal static readonly SqlStatement ClaimByIdsMySql = new("document.preview_task.claim_by_ids.mysql", """
+    // 分布式两库按主键 NOWAIT 领取，先多读一页候选以避开被其他 Worker 短暂占用的行。
+    internal static readonly SqlStatement ClaimCandidatesDistributed = new("document.preview_task.claim_candidates.distributed", $"""
+        SELECT Id FROM fn_document_preview_task WHERE {ClaimEligibility}
+        ORDER BY CreatedAtUtc, Id LIMIT @CandidateLimit
+        """, SqlDataScope.HostOnly);
+    internal static readonly SqlStatement LockClaimCandidateDistributed = new("document.preview_task.lock_claim_candidate.distributed", $"""
+        SELECT Id FROM fn_document_preview_task WHERE Id = @Id AND {ClaimEligibility} FOR UPDATE NOWAIT
+        """, SqlDataScope.HostOnly);
+    internal static readonly SqlStatement ClaimByIdsMySql = new("document.preview_task.claim_by_ids.mysql", $"""
         UPDATE fn_document_preview_task SET StatusKey = 'processing', ErrorCode = NULL, CompletedAtUtc = NULL,
         StartedAtUtc = @Now, LeaseExpiresAtUtc = @LeaseExpiresAtUtc, Version = Version + 1
-        WHERE Id IN @Ids AND ((StatusKey = 'pending' AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)) OR (StatusKey = 'processing' AND ((LeaseExpiresAtUtc IS NOT NULL AND LeaseExpiresAtUtc <= @Now) OR (LeaseExpiresAtUtc IS NULL AND StartedAtUtc <= @ExpiredBefore)))) AND SourceReferenceId IS NOT NULL
+        WHERE Id IN @Ids AND {ClaimEligibility}
         """, SqlDataScope.HostOnly);
     internal static readonly SqlStatement SelectByIds = new("document.preview_task.select_by_ids", """
         SELECT Id, DocumentItemId, VersionId, DocumentTitle, SourceFileId, SourceFileName, SourceMimeType, OutputFileId, StatusKey, ProviderKey, ErrorCode, RequestedByUserId, CreatedAtUtc, StartedAtUtc, CompletedAtUtc, Version, SourceReferenceId, OutputReferenceId, OutputOwnerId, AttemptCount, NextAttemptAtUtc, LeaseExpiresAtUtc FROM fn_document_preview_task WHERE Id IN @Ids ORDER BY CreatedAtUtc, Id

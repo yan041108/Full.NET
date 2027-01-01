@@ -6,17 +6,140 @@ Full.NET 生成应用升级遵循 **Migrator → Worker → Api** 顺序，与 `
 
 ## Kubernetes 配置升级
 
+发布前按数据库实际可分配连接核对三份角色配置。开启 HPA 时取最大副本数，关闭时取固定副本数。每个使用滚动发布的角色再计入一个临时副本和 `databaseConnectionBudget.apiDrainingReplicas` 或 `workerDrainingReplicas` 个仍持有连接的退出副本。Recreate 不计两项重叠。ConfigMap 中的 `ApiMaxReplicas` 和 `WorkerMaxReplicas` 已包含重叠，宿主只乘一次池上限，再加迁移和独立运维预留。
+
+默认 API 最多 9 个、Worker 最多 8 个，每类各预留 1 个排空副本，按 `11 × 40 + 10 × 10 + 20 + 20 = 580` 核对总预算 600。Kubernetes 不限制退出中的 Pod 一定只有一个。演练时记录仍持有连接的旧实例峰值、连接数、续租和健康检查。超过预留须停止下一阶段，等排空后重算预算。旧版本池更大或副本更多时按新旧较大值核算。禁止把增加总额当成数据库已扩容的证明。
+
+发布脚本先在本地渲染三个角色，确认数据库提供程序一致，并核对容器显式引用的 ConfigMap 与数据库 Secret。任一角色校验失败时，发布在启动 Migrator 前停止。`-ValuesFile` 可直接设置 `database.provider`，仅在显式传入 `-ProviderValuesFile` 时才叠加数据库配置文件。各角色的 Secret 可以分开配置，执行前由发布负责人核对三者实际连接到同一目标数据库。
+
+Chart 在现有普通许可中限制单个已绑定租户和批处理工作。API 默认为 37 中的 18 和 8，Worker 为 7 中的 3 和 2。两项是重叠上限，租户的报表查询会同时占用两项。额度从入队起算到连接释放，不额外建立等待队列。未解析或 Host 请求不创建虚假租户分区，仍占普通许可和适用的批处理额度。独立授权、关键续租和健康检查不能被普通批次占用。以上为待实测的启动配置，限额拒绝须检查热点租户影响、连接等待和在线 P99 后再调整。外部报表数据源仍有独立的连接边界。
+
+分组设计可用 `node eng/deploy/Verify-DatabasePlacement.mjs all <部署清单>` 离线预检。按预设可将 all 替换为 minimal、platform、saas、enterprise。字段及合库和拆组样例见[部署测试](../../tests/deployment/database-placement.test.mjs)，只传静态模块键、连接名、实例名与预算。实例名须与真实物理容量边界对应。预检不读取密钥或连接数据库，不证明已支持分库启动、恢复或副本切换。
+
 Chart 自管 ConfigMap 的内容摘要进入 API 和 Worker 的 Pod 模板。只改 Chart 配置也会触发对应应用滚动更新，回退会恢复上一配置摘要。通过外部 ConfigMap 或 Secret 原地更新环境变量时，需同时触发引用该对象的角色滚动重建，并核对全部就绪副本的生效配置。
 
 外部运行配置需要随 Helm 一起回退时，先创建新名称的 ConfigMap 和 Secret，再在对应角色的 values 中更新 `runtime.configMapName` 和 `runtime.secretName`。对象名称进入 Pod 模板，引用变化会触发滚动更新。保留旧对象至回退窗口结束，并在旧凭据仍有效时验证回退。Helm 按旧发布记录恢复引用，原地覆盖同名对象的内容需要通过配置或凭据管理系统恢复。
 
 2026-12-03 在本地 kind Kubernetes 1.35 中，以独立 Helm Release 部署 Linux Native AOT API 和 .NET 11 Worker，各两个副本。Migrator 在独立 SQL Server 中完成迁移，缓存和实时背板使用两个独立 Redis 实例。保持各角色镜像不变，仅用 `helm upgrade` 将各自的数据库准入队列上限从 31 改为 33，再用 `helm rollback` 回到 31。两次操作均替换了所有对应 Pod。三个阶段中，各角色均为 2/2 就绪，容器重启数为零，Pod 内实际配置值符合预期，回退后的配置摘要与初始值一致。该验收使用 Development 配置，关闭 Ingress、HPA 和 NetworkPolicy。
 
+### TiDB 与 OceanBase 迁移验证
+
+当前验证范围为 TiDB 8.5.5 与 OceanBase CE 4.3.5.6 MySQL 模式业务租户。使用独立空库和 JIT Migrator。业务宿主准入、正式播种、证书轮换和代理切换各有独立验收门槛。版本和已验证拓扑见[实施记录](../superpowers/plans/2026-12-27-tidb-oceanbase.md#3-分库验收记录)。
+
+| 入口 | 数据库配置 | 迁移行为 |
+| --- | --- | --- |
+| AppHost | 使用 `ConnectionStrings__fullnet` 或 AppHost 用户机密，设置 `Database__Provider`。OceanBase 另设 `Database__OceanBaseTenant` | 仅编排 Migrator，子进程从 Aspire 的 `fullnet` 连接资源读取连接 |
+| Helm | 合并 `values-role-migrator.yaml` 与对应的 `values-provider-tidb.yaml` 或 `values-provider-oceanbase.yaml`。通过 `migrator.connectionSecretName` 和 `migrator.connectionSecretKey` 注入 `Database__ConnectionString` | 只渲染迁移 Job，空播种参数，失败后不由 Job 自动重试 |
+| Docker | 使用 `eng/docker/Dockerfile` 的 `migrator` JIT 目标，设置 `Database__Provider`、`Database__MySqlGuidStorageMode=Binary16` 及独立迁移连接。OceanBase 另设预期租户 | 直接运行 Migrator，无播种参数 |
+
+按发布镜像和预设固定迁移脚本。先核对实际库名、引擎及版本。TiDB 建表前由 DBA 确认 CHECK 已启用。OceanBase 必须能从实际会话核对业务租户和 MySQL 兼容模式。
+
+- TiDB 8.5.5 已验证 `SslMode=VerifyFull` 配合 `SslCa`，迁移账号要求 `REQUIRE SSL`。错误主机名、错误 CA 和明文均在首次 DDL 前被拒。轮换 CA 时，先为迁移进程挂载同时包含新旧 CA 的 PEM 文件，再逐个 SQL 节点换证并执行 `ALTER INSTANCE RELOAD TLS`。对每个节点用新连接核对证书和迁移记账，所有目标节点均验证新 CA 后再移除旧 CA。Helm 可通过 `runtime.volumes` 和 `runtime.volumeMounts` 只读挂载 CA。两个直连 SQL 节点已验证轮换和停机后的显式切换，生产代理仍需按实际连接地址验证证书名称及信任链。[TiDB TLS 文档](https://docs.pingcap.com/tidb/v8.5/enable-tls-between-clients-and-servers/)
+- OceanBase CE 4.3.5.6 单节点使用官方 OBClient 验证了服务端证书和加密会话，数据库拒绝该迁移账号的明文登录。Full.NET 使用 MySqlConnector 2.6.1 对同一节点执行 `VerifyFull` 在登录阶段失败，限制 TLS 1.2 后仍重现。临时对照驱动在完整登录包保留 `CLIENT_SSL` 后通过了直连迁移和重跑，错误 CA、主机名、明文和错误预期租户均在写入前被拒。正式依赖尚未包含已验证修复，TLS 直连准入仍受阻。明文迁移验证限隔离环境。[OceanBase 传输加密文档](https://www.oceanbase.com/docs/common-oceanbase-database-cn-1000000002013027)
+- OceanBase 经 ODP CE 4.3.5.0-3 通过隔离迁移和重跑。客户端到 ODP 校验 CA 和名称，ODP 到 OBServer 使用 TLS，数据库限制迁移账号可用的代理证书颁发者和主体。仅更换后端证书时，ODP 仍接受不受信 CA 和名称不匹配的证书。因此该拓扑的后端身份校验仍未通过，部署范围维持隔离验证。[OceanBase 双段 TLS 说明](https://docs.oceanbase.com/oceanbase-database/full-link-ssl-configuration)
+
+迁移账号仅使用目标数据库的迁移权限。OceanBase 还要核实租户身份，保留可信的过程定义者及其锁定读取权限。迁移 Secret 与运行 Secret 使用不同名称，且不通过共享 `runtime.secretName` 分发。验证用业务账号只读迁移记账和 UUID 契约，按表授予日程读写与 Outbox 插入所需权限。TiDB 需要读取事件流所有权行，OceanBase 需要读取租户视图以及执行单个 `fn_messaging_lock_producer` 过程。轮询账号只读迁移记账和 UUID 契约并查询、更新 Outbox，OceanBase 另读取租户视图。该授权范围对应日程与 Outbox 用例，完整模块的授权仍需逐项核对。
+
+TiDB 的工作流定义版本、表单版本、通知模板版本、渠道配置版本和场景绑定版本采用逐表 `SELECT, INSERT` 授权。使用实际运行账号检查直接授权和可激活的继承角色。全局或数据库级写权限会与表级授权叠加，运行账号在这五张表上的有效权限不得包含 `UPDATE`、`DELETE` 或 DDL 权限。用隔离库复核实际授权后再开放角色。[TiDB 授权说明](https://docs.pingcap.com/tidb/stable/sql-statement-grant-privileges/)
+
+OceanBase 通知 Worker 的候选授权配置依赖增量 `388_NotificationWorkerLocks.sql`。运行账号对通知意图表和配额政策表使用 `SELECT`，对 `fn_notifications_lock_send_intent` 和 `fn_notifications_lock_quota_policy` 分别按过程授予 `EXECUTE`。收回此前为锁定读临时授予的两张表的 `UPDATE`，核对数据库级授权和可激活的继承角色后，以实际运行账号复验直接修改被拒绝。过程定义者保留目标表所需的锁定读取权限。队列、尝试记录和配额台账的写权限仍按各表用途逐项授予。[OceanBase 4.3.5 存储对象权限](https://docs.oceanbase.com/oceanbase-database/V4.3.5-pl-stored-routines-privileges-mysql-compatible-mode)
+
+一次只运行一个 Migrator，将 `migrationReserve` 计入数据库连接总预算。未来开放业务宿主时，按 API 和 Worker 最大副本数乘以各自连接池上限，再加迁移及其他连接，和目标实例或租户的可用连接限额核对。迁移进程成功退出后核对 `SchemaVersions` 的脚本顺序、摘要和完成步数。诊断按 `tidb`、`oceanbase` 区分数据库遥测，故障记录保留脚本序号、步数、错误类别和时间，连接串、密码和租户身份仅留在受控配置系统。
+
+迁移失败先暂停作业，核对原进程、数据库 DDL 任务、对象定义和最后确认步骤。如果 `ExecutorId` 非空或实际结构与记账不符，保留现场并按原版本和预设核对结果。禁止通过清理执行权、手工补账或切换连接串跳过核对。已确认的步骤间断点可由相同脚本恢复。提交结果不明时，依据独立备份与恢复记录制定修复方案。
+
+### PostgreSQL 与 Oracle 主库 TLS
+
+使用 `runtime.volumes` 和 `runtime.volumeMounts` 将 CA 或 Oracle 客户端钱包只读挂载到 Migrator、Worker 和 API。三个角色的数据库 Secret 分别配置连接账号，并验证同一主库的证书身份。证书轮换前先在隔离环境用三角色的实际配置复测。
+
+- PostgreSQL 连接串使用 `SSL Mode=VerifyFull`。私有 CA 可通过 `Root Certificate` 指向容器内的挂载文件。数据库限制应用账号的 TCP 连接必须使用 TLS。验收核对 `pg_stat_ssl` 的实际会话，证书名称不符和明文连接均须被拒绝。[Npgsql TLS 配置](https://www.npgsql.org/doc/security.html) · [PostgreSQL 17 主机认证](https://www.postgresql.org/docs/17/auth-pg-hba-conf.html)
+- Oracle 连接串使用 `PROTOCOL=TCPS`、目标 PDB 服务名和 `SSL_SERVER_DN_MATCH=YES`。使用固定证书 DN 时，将 `SSL_SERVER_CERT_DN` 配成部署批准的服务端证书主题。使用客户端信任钱包时，通过连接串的 `Wallet_Location` 指向包含 `cwallet.sso` 的挂载目录。验收核对 `SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL')` 返回 `tcps`，并验证证书身份不符时连接失败。[ODP.NET TLS 配置](https://docs.oracle.com/en/database/oracle/oracle-database/26/odpnt/featConnecting.html) · [Oracle TLS 服务端配置](https://docs.oracle.com/en/database/oracle/oracle-database/26/dbseg/configuring-user-authentication-with-transport-layer-security.html)
+
+两库已通过本地 Linux JIT 三角色 TLS 启动，以及 kind 集群中版本化信任 Secret 的挂载和轮换。在隔离验收中按角色核对 Pod 引用的 Secret 和挂载文件摘要。服务端换证后，验证旧信任材料的 Migrator 连接失败，再用新信任材料重跑，核对迁移 journal 和业务 Pod 就绪。目标集群按实际证书和配置执行验收。[Kubernetes Secret 轮换实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#kubernetes-secret-挂载与信任轮换)
+
+Linux x64 Oracle 选装 Native AOT 的 Host.Api 已验证 `Wallet_Location=system`。使用运行环境已经信任的主库 CA，保留 TCPS、`SSL_SERVER_DN_MATCH=YES` 和批准的服务端 DN。显式 `cwallet.sso` 信任钱包在该原生验收中未通过。[Native AOT 主库 TLS 验收](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库-tls)
+
+分阶段轮换先让业务 Pod 同时信任新旧 CA，再切换数据库服务端证书。核对新证书已生效且新连接可用后，滚动移除旧 CA。两库的本地 JIT 演练均保留了同一个认证读取会话。[换证期间的请求连续性](../verification/2026-12-28-postgresql-oracle-primary-tls.md#2026-12-29-证书轮换期间的请求连续性)
+
+Linux JIT 部署启用双向 TLS 时，在保留上述服务端身份验证的前提下，将客户端证书和私钥通过只读 Secret 提供给各角色。
+
+- PostgreSQL 使用 `SSL Certificate` 和 `SSL Key` 指向 PEM 证书和私钥。私钥加密时，通过数据库连接 Secret 注入 `SSL Password`。服务端用 `ssl_ca_file` 指定客户端 CA，并为相应的 `hostssl` 规则启用 `clientcert=verify-full`，按该规则要求匹配证书主题与数据库账号。[PostgreSQL 客户端证书](https://www.postgresql.org/docs/17/ssl-tcp.html) · [Npgsql TLS 配置](https://www.npgsql.org/doc/security.html)
+- Oracle 在监听器与服务端启用客户端证书验证，并导入可信客户端 CA。客户端 `Wallet_Location` 需指向包含客户端证书、私钥和服务端 CA 的只读钱包目录。[Oracle TLS 客户端认证](https://docs.oracle.com/en/database/oracle/oracle-database/26/dbseg/configuring-user-authentication-with-transport-layer-security.html)
+
+使用相同数据库账号与服务端信任材料，分别验收可信客户端证书、无客户端证书以及外部 CA 签发的客户端证书。已通过的 PostgreSQL 加密 PEM 和 Oracle 自动登录钱包测试覆盖 Linux JIT 三角色。[Linux JIT 主库双向 TLS 验收](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-jit-主库双向-tls)
+
+客户端证书轮换先在数据库端启用新旧客户端 CA 重叠信任，再滚动替换应用证书和私钥。为两组材料依次启动独立 Migrator 验证新连接，并检查新 API 和 Worker 就绪。退出仍使用旧证书的角色后移除旧客户端 CA，再验证旧证书握手失败、新证书零脚本重跑与新角色健康检查。PostgreSQL 本地演练使用 `pg_reload_conf()`，Oracle 使用预建的服务端钱包和 `lsnrctl reload -with_ha`。[客户端证书轮换实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-jit-主库客户端证书轮换)
+
+PostgreSQL 已在 Linux x64 Native AOT Host.Api 复验 `VerifyFull`、加密 PEM 客户端私钥和四类证书身份拒绝。Oracle 的 Linux x64 Host.Api 选装包已通过只读 `cwallet.sso` 双向 TLS 回归。PKCS#12 路径通过连接 Secret 注入 `Wallet_Password`，并在进程级信任配置中提供服务端 CA。两种钱包均保留 TCPS 和服务端 DN 校验。Oracle 生产部署边界仍以 ADR-0016 为准。[PostgreSQL 原生验收](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库双向-tls) · [Oracle 原生文件钱包回归](../verification/2026-12-28-postgresql-oracle-primary-tls.md#oracle-native-aot-文件钱包修复)
+
+验收原生 API 客户端换证时，分别在加入新 CA 和移除旧 CA 前启动认证读取，记录同一会话跨重载的响应。默认 `SingleSessionPerClient` 会在同一账号、同一客户端再次登录时撤销原会话。使用同一测试账号时，先完成连续读取，再登录新实例。移除旧 CA 后，用旧证书新启动 API，核对 `live` 200、`startup` 和 `ready` 503，并比对数据库端的证书拒绝记录。[原生 API 客户端证书轮换实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-客户端证书轮换)
+
+**移除旧客户端 CA 后还要核对存量连接。** 本地演练中，两库都拒绝了旧证书新连接，但使用存量连接的旧实例仍返回就绪 200。正常轮换先摘除并退出旧实例，按实例和数据库会话标识核对旧连接已清零。紧急清退时先核对连接归属及事务状态，避免误断新实例或正在提交的事务。断连后轮询原会话标识直至消失，同时核验新实例的就绪和业务写入。Oracle 演练中观察到会话记录延迟消失，应以实际复查结果为准。[两库存量连接实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#native-aot-客户端换证期间的持续写入与存量连接)
+
+**写入中断后先核对结果。** 原会话消失或 API 返回 500 都不能单独证明写入已回滚。先按业务标识、版本和幂等记录核对权威状态。确认未提交且重试条件仍成立时，才可按业务规则重发。提交结果未知时，先对账并按业务补偿流程处理，禁止盲目重放。[两库提交前断连实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#提交前断连与事务回滚)
+
+**PostgreSQL 多主机故障切换**　使用多主机直连时，写端连接串指定 `Target Session Attributes=read-write`。保留 `VerifyFull` 并逐一核对候选主机的证书名称。选主和隔离旧主库由部署环境负责。切换时通过只读探针等待原应用重新连到可写主库，核对另一个节点已恢复同步复制。旧主库重新加入后，确认它处于只读恢复状态，能读到离线期间和重新加入后提交的两批回执。若发现多个可写节点，停止放量并先处理写端隔离。使用 Patroni 严格同步模式时，计划停主前需同时检查 PostgreSQL 同步状态和 Patroni 的同步成员登记。[本地自动选主实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-自动选主与旧主库重新加入)
+
+**协调网络分区**　旧主库失去 etcd 连接时，存量 SQL 会话仍可能持有行锁。恢复写流量前，从旧节点本地或独立管理通道确认数据库已停机或进入只读恢复状态，并核对原写事务已终止。客户端连接超时不足以证明停写。保留旧主停写、新主提升及恢复复制的时间记录，检查 DNS 重试和协调服务超时对停写顺序的影响。[主库与 etcd 分区实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-主库与-etcd-网络分区)
+
+**etcd 失去多数派**　仅剩一个成员能返回版本信息时，仍需检查协调服务能否完成健康检查。暂缓业务写入，逐一确认数据库的可写状态和旧事务是否终止。若原成员数据完好，先恢复协调服务多数派，再确认仅有一个可写主库、同步备库已登记、复制已追平。按恢复前的业务版本和回执核对未决请求后再恢复流量。不要假定原主库必然重新当选。[多数派丢失与恢复实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#etcd-失去多数派与恢复写入)
+
+**主库进程冻结**　如果 PostgreSQL 和 Patroni 一起失去响应，先暂停业务写入。即使其他节点已经接管，也要通过独立于冻结进程的管理通道确认旧写端无法继续执行待决提交。不要直接解冻仍持有写会话的旧主库。确认旧进程已终止、唯一主库可写且同步备库已就绪后，核对未决请求的业务结果和回执。旧节点按备库重新加入后，再比对业务行及回执。无法确认旧写端隔离时，保持停写。[主库冻结与外部隔离实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-主库冻结与外部隔离)
+
+验证自动隔离时，从独立管理通道记录旧节点停机、重启或进入只读恢复的证据，以及新主接管和首次同步提交的时间。三个 Hyper-V 来宾的演练覆盖软件 watchdog 重启、协调网络分区和单个来宾断电。目标物理宿主故障和目标写入口仍须在部署环境复测。[跨来宾故障切换与自动隔离实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-跨来宾故障切换与旧主自动隔离)
+
+入口验收使用切换前的 HTTPS 地址和访问令牌核对原会话，再经同一入口提交业务写入并从新主核对回执。如果客户端使用刷新 Cookie，随后核对刷新成功且替换记录属于原会话族。[固定 HTTPS 入口实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-固定-https-入口的故障切换复测)
+
+**切换后的 API 与 Worker 检查**　无可写主库期间，分别查看 `/health/live` 和 `/health/ready`。存活返回 200、就绪返回 503 时，保持实例退出接流，等待写端恢复。确认主库唯一可写且同步备库就绪后，检查就绪恢复为 200，用原会话核对切换前的业务记录。确认 Outbox 轮询恢复，按业务 ID 检查积压和新增事件的处理时间、领取次数、租约释放和死信状态。提交结果不明的请求先对账，避免盲目重发。[本机切换验证](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-切换期间的-api-与-worker-恢复)
+
+**切换期间的认证响应**　普通 JWT 和 OIDC 资源请求无法读取权威会话时返回 503 `common.dependency.unavailable`，数据库准入耗尽返回 503 `common.database.capacity_exhausted`。两者均拒绝本次操作并返回 Retry-After。保留原会话，关联查询日志与选主时间，恢复后用原令牌做一次只读检查。401 表示凭据无效，403 表示权限不足，429 表示限流。不要自动重放写请求。[早期独立进程实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-独立进程切换验证)中的断库 401 属于旧行为。
+
+**Vue 管理端重新连接**　业务请求返回 401 后，如果刷新会话时网络中断或服务返回 500、502、503、504，管理端会隐藏受保护页面，显示“暂时无法验证会话”。服务恢复后点击“重新连接”，重新核实用户、权限、导航和租户范围。明确拒绝刷新时返回登录页。重新连接不会重放故障前失败的操作，重新提交前先查业务记录或回执。[模拟接口验证](../verification/2026-12-28-postgresql-oracle-application-recovery.md#vue-临时认证故障恢复)和 [PostgreSQL 实库切换](../verification/2026-12-28-postgresql-oracle-application-recovery.md#vue-与-postgresql-真实切换)分别记录了覆盖范围。演练时给浏览器和独立探针分配不同账号，避免同一客户端再次登录导致原会话被撤销。
+
+**OIDC 会话检查**　服务端读取浏览器票据失败时，受保护请求返回 503 和错误码 `identity.browser.session_unavailable`。已打开的管理端会隐藏工作台并显示“暂时无法验证会话”，无需刷新页面。服务恢复后点击“重新连接”，核对用户、会话和当前租户，再继续操作。仍不可用时页面保留重连入口。若票据已失效，按正常流程重新登录。普通业务 503 不触发此流程。失败的写入应先查业务记录或回执，再决定是否重新提交。见 [OIDC 免刷新恢复实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-免刷新恢复)。
+
+**刷新令牌已兑换但票据保存结果不明**　连接中断不能证明写入回滚。主库恢复后，使用原页面“重新连接”核对会话。不要重放旧刷新令牌、手工解锁或按票据 ID 强制删除。排查时只核对兑换次数、票据版本和租约状态，勿将令牌、Cookie 或密文写入日志。
+
+- 若版本已递增且租约清空，失败清理不能删除新版本。会话仍有效时，重连可以恢复原身份。见 [OIDC 票据提交应答丢失](../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-票据提交应答丢失)。
+- 若旧版本和租约仍在，等待租约到期。下一次会话检查会按原版本和租约清除旧票据，返回 401 后重新登录。若清理时已有新版本提交，服务端会重新读取票据。见 [OIDC 刷新令牌轮换中断](../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-刷新令牌轮换中断)。
+- 清除浏览器票据不会自动撤销授权服务器上的凭据。若怀疑凭据泄露，应撤销对应应用会话，并核对后续访问和续期均被拒绝。
+
+**升级前检查 OIDC 清理配置**　Worker 现在按宿主类型注册清理循环，移除了对 `FullNet:ObservabilityAdmin:HostRole` 的依赖。曾经开启保留清理但未配置监控角色的部署，升级后可能首次实际执行删除。上线前核对 Worker 的 OIDC、保留天数和数据保留要求。
+
+- 仅当 Worker 的 `Identity:Oidc:Enable` 与 `Identity:Oidc:Retention:Enabled` 同时为真才会执行清理。保留清理默认关闭，`RetentionDays` 默认 30 天，`PollSeconds` 默认 3600 秒。启用后启动时先执行一轮，后续按间隔轮询，每轮最多删除 500 条令牌记录。
+- 清理截止点为当前 UTC 时间减去保留天数。令牌创建时间必须早于截止点，且状态已非有效或过期时间也早于截止点。仅失去浏览器票据不会提前删除仍有效的刷新令牌。过期时间刚好等于截止点的有效状态记录仍会保留。实际删除还取决于轮询时间与积压量。
+- 清理同时涉及过期浏览器票据、注销投递记录和失效孤立授权。可通过 Worker 的事件 4511、4512 检查运行结果和异常。关闭清理不能恢复已经删除的数据。详见[四库孤立刷新令牌清理](../verification/2026-12-28-postgresql-oracle-application-recovery.md#四库孤立刷新令牌清理)。
+
+**Host 租户套餐创建和更新**　先执行迁移 `397_TenancyPackageReceipt.sql`，再升级 API。套餐变更与 `fn_tenancy_package_receipt` 回执同事务提交。服务在提交阶段遇到数据库或连接故障后，按本次服务端回执主键核对一次，核实成功时返回原结果。无法核实时保留异常，不自动重新执行写操作。回执保存套餐快照，需随业务库备份恢复。当前未设置自动清理，删除回执会失去对应请求的去重依据。
+
+调用方可在创建和更新的 JSON 正文中传入非空 UUID `requestId`。结果不明确时，同一操作人可携原标识、原参数和原版本再次提交。已成功的请求会返回当时的结果，读取当前状态请另查详情。复用标识修改目标、操作、版本或内容会返回 409 和 `tenancy.tenant_package.request_conflict`。Vue 管理端仅在同一编辑窗口内复用未改动的请求标识，刷新或重开窗口后需先核对结果。
+
+若提交应答和回执查询同时中断，HTTP 500 仍可能对应已提交的写入。保留原请求，等就绪检查和认证读取恢复后再用原标识核对。即使重发成功，也不要用返回的历史版本覆盖列表中的更新版本，先按套餐 ID 刷新详情。[PostgreSQL 与 Oracle 原生 HTTP 断连实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#native-aot-套餐回执断连复验)
+
+**主备切换或从备份恢复后**，先隔离旧写端，确认应用连接指向唯一可写主库，再核对套餐及同一恢复点的回执。若恢复点早于请求提交时间，目标库中可能同时缺少业务变更和回执。此时即使沿用原 `requestId` 也可能再次执行写入。先对账恢复点至故障期间的请求，再决定补录或补偿。仅凭版本号相同无法证明两端内容一致。[套餐回执切换与恢复实测](../verification/2026-12-28-postgresql-oracle-application-recovery.md#套餐回执的主备切换与备份恢复)
+
+未传标识、使用旧版实例或执行禁用操作时，不可借助重复请求确认归属。创建后若未收到 ID，按业务编码查找唯一记录，更新后按原 ID 核对预期字段及版本。相同字段、409 和响应顺序都不足以证明是哪个请求提交的。无法确认时保留现场并对账，不要换用最新版本强行重发。[旧版两库并发重发实测](../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-提交应答丢失)
+
 ### 跨镜像回退实测
 
 2026-12-08 在本地 kind Kubernetes 1.35 中，分别用两份已有的 Linux Native AOT API 和 .NET 11 Worker 构建制作镜像。API 二进制 SHA-256 前缀为 `4676d758`、`c317e38b`，Worker 为 `e7177169`、`5b2d6dc8`。按 Worker → API 完成镜像升级和回退，两个角色均经过 Helm 修订 `1 → 2 → 3（失败）→ 4`。缺失镜像用 `imagePullPolicy=Never` 模拟，失败阶段每个角色保留两个上一修订的就绪 Pod。回退后逐 Pod 核对实际镜像和二进制摘要，确认与修订 1 一致，外部 ConfigMap 和 Secret 引用及进程环境变量也恢复为初始版本。
 
 在初始、升级、失败和回退四个阶段，对两个 API 副本各请求一次 `/api/v1/me`，8 次均返回 200，并确认用户与会话标识一致。验收复用同一隔离 SQL Server 结构、两套 Redis 及共享 Data Protection 密钥环，关闭 Ingress、HPA 和 NetworkPolicy。该场景使用固定 Chart 和已有发布件，覆盖应用镜像与外部配置引用回退。跨数据库结构版本恢复按联合恢复流程另验。
+
+### PostgreSQL 与 Oracle 存量升级回归
+
+在隔离 Linux 执行机准备同一版本的 Migrator、API、Worker 三角色 Release 构建。旧版的迁移清单须早于 `430_GrowthReferralObservations.sql`，新版须包含它。以下入口接受两个构建的 `bin` 根目录，每个角色输出位于 `Full.NET.Host.<角色>/release`。Docker 引擎需要已经具备 PostgreSQL 17、Oracle Free 23、Redis 8.6 和脚本锁定的 ASP.NET 运行时镜像。
+
+```bash
+proof_dir="$(mktemp -d)"
+CI=true python3 tests/deployment/oci_relational_upgrade.py \
+  --old-root /secure/previous/build/bin --new-root /secure/candidate/build/bin \
+  --output "$proof_dir"
+```
+
+夹具创建本轮独占的数据库、Redis 和内网，先用真实旧版应用写入站内信，再在 430 的建表和建索引之间中断候选 Migrator。续跑后核对旧记录、索引和迁移 journal，再启动旧版 API 和 Worker 读写同一升级后的数据库。回执记录两版构建摘要、每个阶段的消息及 Outbox 结果和分账号授权。
+
+迁移所有者负责结构与播种。API 和 Worker 用不同的数据库账号。回归读取实际对象授权，并验证这两个账号无法建表、改表、改迁移记账或修改事件流所有者。测试限定于站内信、Outbox 及相关模块闭包，目标部署应按启用功能核对各自的权限。[两库实测记录](../verification/2026-12-31-postgresql-oracle-upgrade.md)
 
 ### HPA 与 NetworkPolicy 实测
 
@@ -228,6 +351,12 @@ sudo /usr/local/lib/fullnet/Release-Application.sh "$CANDIDATE_CHART" all --plan
 
 SQL Server 的当前候选启动检查选择 verify_hosts=true、host_provider=SqlServer、host_environment=Testing；默认 Provider 仍为 MySql，SqlServer/Production 组合会明确拒绝。夹具复用仓库既有 SQL Server 2022 CU14 测试镜像，在独占内网使用随机密码和临时数据库存储，不映射端口。数据库容器从同一引擎探测可用 CPU，限制为其中最多两个，避免仅限制 CPU 配额时可见核心过多；探测容器也按本轮资源归属清理，实际 CPU 集合记录在 `databaseCpuSet`。实际 BACKUP CHECKSUM、VERIFYONLY 及恢复至独立空库后核对，再运行正式 Migrator 与两业务 Host；仅 Migrator 获得本轮 Contract 维护参数。Testing 连接启用加密并信任隔离自签名证书，不能据此宣称验证了服务器 TLS 身份。
 
+PostgreSQL 和 Oracle 分别选择 `host_provider=PostgreSql` 或 `Oracle`，使用 `verify_hosts=true`，支持 `host_environment=Testing` 和 `Production`。夹具核对独占数据库或 PDB 用户初始为空，运行 Baseline，再以同一 Migrator 重跑并确认零新脚本及 journal 内容一致。随后按 Worker、API 顺序检查三个健康端点与正常停止。回执记录真实数据库镜像摘要、空库核验与迁移 journal 摘要。
+
+Production 还启用临时 CA、带密码 Redis、RSA 签名密钥及 PFX 保护的共享 Key Ring。PostgreSQL 使用 VerifyFull 和 DNS SAN，Oracle 使用 TCPS、固定服务端证书 DN 和只读信任钱包。夹具先核对数据库会话实际使用加密传输，再确认候选 Migrator 遇到错误证书身份或明文连接时失败且没有写入数据库。使用 `--require-host Production/PostgreSql --require-host Production/Oracle` 校验同一候选的两份生产配置回执。
+
+Oracle 隔离执行机可在专用暂存目录预置 `oraclepki.jar`。夹具对预置和在线获取的工具包都核对固定 SHA-256，并在无网络容器内生成测试钱包。[两库 Production 配置实测记录](../verification/2026-12-28-postgresql-oracle-oci-startup.md#2026-12-31-production-配置验证)
+
 [首个 SQL Server 候选作业](https://github.com/yan041108/Full.NET/actions/runs/44971433580) 对同一应用/OCI 候选完成空库恢复、397 条 journal、六个健康端点及两个正常停止检查，资源清理通过。Artifacts 的 verification.json 明确 environment=Testing、provider=SqlServer、productionConfigurationVerified=false、tlsServerIdentityVerified=false，记录数据库实际镜像摘要、备份摘要和三类源码身份。此结果补充 MySQL 的既有证据，不表示 SQL Server 生产配置、完整业务、现场恢复/部署、Native AOT 或容量已获认证；不触发其他 Provider 或全量矩阵。
 
 共享 Key Ring 的独立进程检查选择 verify_keyring=true，可以同时保持 verify_hosts=false，避免重复启动数据库。入口从已导入 API/Worker 镜像各提取实际 Full.NET.Hosting.dll 并核对摘要一致，只编译最小 JIT 探针；运行时仅把探针自己的三个文件挂载到 /app，Hosting 程序集仍来自原镜像。探针使用原 AddFullNetDataProtection 注册和 Production 配置，独立非 root、只读、禁网容器双向加解密并重新加载落盘密钥；消费进程禁用自动生成密钥。分别检查错误 purpose、篡改内容、仅替换证书、仅替换 Key Ring 目录时的精确密码学拒绝，并检查实际密钥 XML 有 encryptedSecret、无明文 masterKey。不上传证书私钥、令牌或随机明文。
@@ -261,7 +390,7 @@ python3 eng/deploy/ubuntu/Verify-CandidateEvidence.py \
 
 三份上述实际 Actions 回执曾按当时的校验规则核对一致；当前 .NET 11 校验不接受这些 .NET 10 候选的运行时读数。只修改一份 API manifest 摘要会得到 receipt_image_binding_mismatch。consistent 仅说明所选回执内部一致，receiptAuthenticityVerified/deploymentAuthorized/deploymentVerified/businessHostPipelineVerified/externalChannelsVerified/capacityVerified 仍为 false；来源真伪由操作者另行核对，不能把此工具当作签名、授权或现场通过。下载回执不代替正式发布门禁，额外未知范围须另行审查。
 
-完整性检查还要求三角色实际 NETCore/ASP.NET Core 11 运行时读数、数据库镜像来源与初始备份摘要，以及 Production/MySql 的 CA/PFX/Redis 元数据。模块回执必须包含候选 Hosting 摘要、两角色三模块清单和通知恢复摘要/密钥数量；同一镜像的两份模块回执清单发生冲突会拒绝。不能删除关键元数据后只保留 verified=true；源文件中的 NaN/Infinity 或 1e309 这类转换溢出数值也拒绝。输出 moduleEvidence 仅保留已核对的 Hosting/模块摘要，不提升回执来源可信度或发布权限。
+完整性检查还要求三角色实际 NETCore/ASP.NET Core 11 运行时读数及数据库镜像来源。SQL Server 和 MySQL 核对初始备份摘要，PostgreSQL 和 Oracle 核对空库检查及迁移重跑的 journal 摘要。Production 回执要求 CA、PFX 和 Redis 证据。PostgreSQL 与 Oracle 还须记录首轮脚本数、重跑零脚本、对应的 TLS 身份模式、错误身份拒绝和明文拒绝。模块回执必须包含候选 Hosting 摘要、两角色三模块清单和通知恢复摘要/密钥数量；同一镜像的两份模块回执清单发生冲突会拒绝。不能删除关键元数据后只保留 verified=true；源文件中的 NaN/Infinity 或 1e309 这类转换溢出数值也拒绝。输出 moduleEvidence 仅保留已核对的 Hosting/模块摘要，不提升回执来源可信度或发布权限。
 
 固定镜像内容可在 common.json 的 image.digests 中分别设置 api、worker、migrator 的 sha256 manifest 摘要。设置后该角色渲染为 registry/repository-role@sha256:…，image.tag 保留逻辑版本但不再决定运行镜像；空值沿用显式 tag。各值必须是 sha256: 加 64 位小写十六进制，不能填写归档 SHA 或 Docker imageId/config 摘要。单角色可独立固定，all 批量要求三个角色全部固定或全部使用 tag，部分固定在任何 Helm/数据库/服务动作前拒绝。
 

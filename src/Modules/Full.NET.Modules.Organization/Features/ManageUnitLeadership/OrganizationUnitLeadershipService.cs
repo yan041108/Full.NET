@@ -61,7 +61,7 @@ internal sealed class OrganizationUnitLeadershipService(IQueryExecutor query, IC
         {
             var unit = await query.QuerySingleOrDefaultAsync<OrganizationLeadershipUnitRecord>(database.Value.Provider switch {
                 DatabaseProvider.SqlServer => OrganizationUnitLeadershipSql.LockUnitSqlServer,
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OrganizationUnitLeadershipSql.LockUnitMySql,
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => OrganizationUnitLeadershipSql.LockUnitMySql,
                 _ => throw new InvalidOperationException("Unsupported database provider.")
             }, P(("UnitId", unitId)), inner).ConfigureAwait(false);
             if (unit is null || !unit.IsActive || unit.Version != request.ExpectedUnitVersion)

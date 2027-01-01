@@ -8,6 +8,33 @@ namespace Full.NET.UnitTests.Workflow;
 public sealed class WorkflowRuntimePlanTests
 {
     [TestMethod]
+    public void Gateway_rejects_missing_replayed_or_rebound_initiator_facts()
+    {
+        var actor = Guid.CreateVersion7();
+        var gate = new WorkflowNodeDraft("gate", "gateway.exclusive", 1, JsonSerializer.SerializeToElement(new
+        {
+            nextNodeKeys = new[] { "hit", "miss" }, defaultNextNodeKey = "miss",
+            branches = new[] { new { branchKey = "member", nextNodeKey = "hit", condition = new { @operator = "in",
+                initiatorScope = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor } } } } } } }
+        }));
+        var draft = new WorkflowDefinitionDraft(1, [Node("start", "start", "gate"), gate, Node("hit", "control.empty", "end"),
+            Node("miss", "control.empty", "end"), Node("end", "end")], "automation");
+        Assert.IsTrue(WorkflowRuntimePlan.TryCreate(draft, out var plan));
+        Assert.IsFalse(plan!.TryResolveStart(out _));
+        var id = Guid.CreateVersion7();
+        var version = Guid.CreateVersion7();
+        var facts = new WorkflowInitiatorFacts(id, version, actor, [true]);
+        Assert.IsFalse(facts.Restore(plan, Guid.NewGuid(), version, actor));
+        Assert.IsFalse(facts.Restore(plan, id, Guid.NewGuid(), actor));
+        Assert.IsFalse(facts.Restore(plan, id, version, Guid.NewGuid()));
+        Assert.IsFalse((facts with { Memberships = [] }).Restore(plan, id, version, actor));
+        Assert.IsTrue(facts.Restore(plan, id, version, actor));
+        Assert.IsFalse((facts with { Memberships = [false] }).Restore(plan, id, version, actor));
+        Assert.IsTrue(plan.TryResolveStart(out var transition));
+        Assert.IsTrue(transition.AutomaticNodes.Any(node => node.NodeKey == "hit"));
+    }
+
+    [TestMethod]
     public void Empty_activity_preserves_trace_and_never_satisfies_required_human_approval()
     {
         var draft = new WorkflowDefinitionDraft(1, [Node("start", "start", "empty"),

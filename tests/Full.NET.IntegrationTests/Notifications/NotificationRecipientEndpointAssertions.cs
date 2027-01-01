@@ -42,6 +42,13 @@ internal static class NotificationRecipientEndpointAssertions
         var readOnlyToken = await factory.CreateHostAccessTokenAsync(
             [NotificationPlatformPermissions.PreferencesRead],
             cancellationToken);
+        using var directory = new HttpRequestMessage(HttpMethod.Get, "/api/v1/notifications/my/registration-profiles");
+        directory.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", readOnlyToken);
+        using var directoryResponse = await hostClient.SendAsync(directory, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, directoryResponse.StatusCode);
+        var catalog = await directoryResponse.Content.ReadAsStringAsync(cancellationToken);
+        Assert.IsFalse(catalog.Contains("secretStatus", StringComparison.OrdinalIgnoreCase));
+        Assert.IsFalse(catalog.Contains("nonSecretConfigJson", StringComparison.OrdinalIgnoreCase));
         using var forbiddenRequest = CreateEndpointRequest(
             readOnlyToken,
             hostProfile.LatestPublishedVersionId.Value,

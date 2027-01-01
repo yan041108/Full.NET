@@ -6,6 +6,11 @@ namespace Full.NET.Modules.Jobs.Execution;
 /// <summary>HTTP 任务 Args 校验；管理端写入与 Worker 执行共用规则。</summary>
 internal static partial class HttpJobArgsValidator
 {
+    /// <summary>可自动重试的只读请求。即使 PUT 或 DELETE 声称幂等，也不自动重复提交。</summary>
+    internal static bool IsSafeToRetry(string? method) =>
+        string.Equals(method?.Trim(), "GET", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(method?.Trim(), "HEAD", StringComparison.OrdinalIgnoreCase);
+
     private static readonly HashSet<string> AllowedMethods = new(StringComparer.OrdinalIgnoreCase)
     {
         "GET",

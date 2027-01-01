@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Hosting.Api;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Workflow;
@@ -103,6 +104,81 @@ public sealed class WorkflowRecoveryWorkerTests
             WorkflowSql.SuspendInstanceWithRevision, Arg.Any<object?>(), Arg.Any<CancellationToken>());
         await command.Received().ExecuteAsync(
             WorkflowRecoverySql.CompleteTask, Arg.Any<object?>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_processor_claims_only_locked_candidates_and_checks_ownership_before_processing(DatabaseProvider provider)
+    {
+        var task = CreateTask(WorkflowRecoveryKinds.ExpiredLease, attemptCount: 0);
+        var query = Substitute.For<IQueryExecutor>();
+        var created = DateTime.UtcNow;
+        query.QueryAsync<DistributedQueuePosition>(WorkflowRecoverySql.SelectDistributedTaskCandidates,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DistributedQueuePosition>>(
+                [new(Guid.CreateVersion7(), null, created), new(task.Id, null, created)]));
+        query.QuerySingleOrDefaultAsync<Guid?>(WorkflowRecoverySql.LockDistributedTaskCandidate,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var args = (IReadOnlyDictionary<string, object?>)call.ArgAt<object>(1);
+                return Equals(args["Id"], task.Id) ? task.Id : (Guid?)null;
+            });
+        query.QueryAsync<WorkflowRecoveryTaskRecord>(WorkflowRecoverySql.SelectTasksByLease,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<WorkflowRecoveryTaskRecord>>([task]));
+        query.QuerySingleOrDefaultAsync<Guid?>(WorkflowRecoverySql.LockHeldDistributedTask,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns((Guid?)null);
+        var command = Substitute.For<ICommandExecutor>();
+        command.ExecuteAsync(WorkflowRecoverySql.ClaimDistributedTaskIds, Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var processor = CreateProcessor(query, command, maxAttempts: 8, provider: provider);
+
+        Assert.AreEqual(1, await processor.ProcessPendingAsync(CancellationToken.None));
+        await command.Received(1).ExecuteAsync(WorkflowRecoverySql.ClaimDistributedTaskIds,
+            Arg.Is<IReadOnlyDictionary<string, object?>>(values =>
+                values != null && ((Guid[])values["Ids"]!).SequenceEqual(new[] { task.Id })),
+            Arg.Any<CancellationToken>());
+        await query.DidNotReceive().QueryAsync<Guid>(WorkflowRecoverySql.SelectClaimableTaskIdsMySql, Arg.Any<object?>(),
+            Arg.Any<CancellationToken>());
+        await query.DidNotReceive().QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById,
+            Arg.Any<object?>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Distributed_scan_keeps_position_when_claim_rolls_back()
+    {
+        var created = DateTime.UtcNow;
+        var initial = new DistributedQueuePosition(Guid.CreateVersion7(), null, created);
+        var state = new DistributedQueueScanState { Position = initial };
+        var task = CreateTask(WorkflowRecoveryKinds.ExpiredLease, attemptCount: 0);
+        var query = Substitute.For<IQueryExecutor>();
+        query.QueryAsync<DistributedQueuePosition>(WorkflowRecoverySql.SelectDistributedTaskCandidates,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DistributedQueuePosition>>([new(task.Id, null, created.AddSeconds(1))]),
+                Task.FromResult<IReadOnlyList<DistributedQueuePosition>>([]));
+        query.QuerySingleOrDefaultAsync<Guid?>(WorkflowRecoverySql.LockDistributedTaskCandidate,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(task.Id);
+        query.QueryAsync<WorkflowRecoveryTaskRecord>(WorkflowRecoverySql.SelectTasksByLease,
+                Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<WorkflowRecoveryTaskRecord>>([]));
+        var command = Substitute.For<ICommandExecutor>();
+        command.ExecuteAsync(WorkflowRecoverySql.ClaimDistributedTaskIds, Arg.Any<object?>(), Arg.Any<CancellationToken>())
+            .Returns(0);
+        var processor = CreateProcessor(query, command, maxAttempts: 8, provider: DatabaseProvider.TiDb);
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => processor.ProcessPendingAsync(CancellationToken.None, state));
+        Assert.AreEqual(initial, state.Position);
+
+        Assert.AreEqual(0, await processor.ProcessPendingAsync(CancellationToken.None, state));
+        Assert.IsNull(state.Position);
+        await query.Received(2).QueryAsync<DistributedQueuePosition>(WorkflowRecoverySql.SelectDistributedTaskCandidates,
+            Arg.Is<IReadOnlyDictionary<string, object?>>(values => values != null && Equals(values["AfterId"], initial.Id)),
+            Arg.Any<CancellationToken>());
     }
 
     /// <summary>过期租约但已有活动待办时只清理实例租约并成功关闭任务。</summary>
@@ -288,7 +364,8 @@ public sealed class WorkflowRecoveryWorkerTests
     private static WorkflowRecoveryBatchProcessor CreateProcessor(
         IQueryExecutor query,
         ICommandExecutor command,
-        int maxAttempts)
+        int maxAttempts,
+        DatabaseProvider provider = DatabaseProvider.SqlServer)
     {
         var ids = Substitute.For<IIdGenerator>();
         ids.NewId().Returns(_ => Guid.CreateVersion7());
@@ -300,7 +377,7 @@ public sealed class WorkflowRecoveryWorkerTests
             new ImmediateTransaction(),
             clock,
             ids,
-            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
+            Options.Create(new DatabaseOptions { Provider = provider }),
             Options.Create(new WorkflowRecoveryWorkerOptions { MaxAttempts = maxAttempts }),
             NullLogger<WorkflowRecoveryBatchProcessor>.Instance);
     }

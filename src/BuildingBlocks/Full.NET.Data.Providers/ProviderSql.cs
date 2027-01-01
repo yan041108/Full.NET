@@ -1,4 +1,5 @@
 using System.Data;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 #if FULLNET_ORACLE
 using Oracle.ManagedDataAccess.Client;
@@ -12,6 +13,18 @@ internal static class ProviderSql
     private const RegexOptions Flags = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly Regex Literal = new(@"'(?:''|[^'])*'|--[^\r\n]*|/\*[\s\S]*?\*/", Flags);
     private static readonly Regex Page = new(@"\bLIMIT\s+(@\w+|\d+)(?:\s+OFFSET\s+(@\w+|\d+))?", Flags);
+    private static readonly ConditionalWeakTable<string, OracleBindingPlan> OraclePlans = new();
+
+    // Oracle 方言和参数名只取决于 SQL 文本。弱键随调用方文本释放，计划不保存参数值或连接状态。
+    internal static OracleBindingPlan GetOraclePlan(string text) => OraclePlans.GetValue(text, static source =>
+    {
+        var sql = Render(source, oracle: true, nullNames: null);
+        var names = Regex.Matches(sql, @":p_(\w+)")
+            .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new(sql, names);
+    });
+
+    internal sealed record OracleBindingPlan(string Sql, IReadOnlySet<string> ParameterNames);
 
     /// <summary>将框架支持的固定 SQL 语句转换为目标提供程序的方言。</summary>
     /// <param name="text">已在执行边界完成作用域校验的 SQL；不能接收任意外部 SQL。</param>
@@ -44,7 +57,8 @@ internal static class ProviderSql
         sql = Regex.Replace(sql, @"TIMESTAMPDIFF\(MICROSECOND,\s*@Now,\s*DueAtUtc\)\s+DIV\s+1000",
             oracle ? "TRUNC((EXTRACT(DAY FROM (DueAtUtc-@Now))*86400 + EXTRACT(HOUR FROM (DueAtUtc-@Now))*3600 + EXTRACT(MINUTE FROM (DueAtUtc-@Now))*60 + EXTRACT(SECOND FROM (DueAtUtc-@Now)))*1000)"
                 : "TRUNC(EXTRACT(EPOCH FROM (DueAtUtc-@Now))*1000)", Flags);
-        sql = Regex.Replace(sql, @"\bUTC_TIMESTAMP\(\d*\)", "CURRENT_TIMESTAMP", Flags);
+        // Oracle 的 UTC 列是无时区 TIMESTAMP。使用有时区的 CURRENT_TIMESTAMP 会按会话时区解释列值。
+        sql = Regex.Replace(sql, @"\bUTC_TIMESTAMP\(\d*\)", oracle ? "SYS_EXTRACT_UTC(SYSTIMESTAMP)" : "CURRENT_TIMESTAMP", Flags);
         sql = Regex.Replace(sql, @"\bUNHEX\((\x1f\d+\x1f)\)", oracle ? "HEXTORAW($1)" : "CAST($1 AS uuid)", Flags);
         sql = Regex.Replace(sql, @"\bX(\x1f\d+\x1f)", oracle ? "HEXTORAW($1)" : "CAST($1 AS uuid)", Flags);
         sql = ProviderExpressions.Render(sql, oracle);

@@ -3,6 +3,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Full.NET.Data.Abstractions\Full.NET.Data.Abstractions.csproj" />
     <PackageReference Include="MySqlConnector" />
+    <EmbeddedResource Include="*.steps" />
+    <InternalsVisibleTo Include="Full.NET.Migrations.DbUp" />
+    <InternalsVisibleTo Include="Full.NET.Data.Dapper" />
   </ItemGroup>
 
 </Project>

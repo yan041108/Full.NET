@@ -235,7 +235,7 @@ internal sealed class PendingHostFileReferenceClaimReconciliationRunner(
         _provider switch
         {
             DatabaseProvider.SqlServer => HostFileReferenceClaimSql.SelectStalePendingSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileReferenceClaimSql.SelectStalePendingMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => HostFileReferenceClaimSql.SelectStalePendingMySql,
             _ => throw new NotSupportedException($"Unsupported database provider '{_provider}'."),
         };
 }

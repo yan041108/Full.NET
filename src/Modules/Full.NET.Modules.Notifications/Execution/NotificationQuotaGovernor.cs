@@ -194,16 +194,9 @@ internal sealed class NotificationQuotaGovernor(
         string sceneKey,
         CancellationToken cancellationToken)
     {
-        var now = clock.UtcNow;
-        var lockedDelivery = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? NotificationPlatformSql.LockDeliveryForQuotaMySql
-                    : NotificationPlatformSql.LockDeliveryForQuotaSqlServer,
-                NotificationPlatformSqlParameters.Create(
-                    ("Id", deliveryId), ("LeaseGeneration", leaseGeneration), ("Now", now)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (lockedDelivery == Guid.Empty)
+        var provider = databaseOptions.Value.Provider;
+        var leaseTime = await LockDeliveryAsync(deliveryId, leaseGeneration, provider, cancellationToken).ConfigureAwait(false);
+        if (leaseTime is not { } now)
         {
             return new NotificationQuotaReservationOutcome(NotificationQuotaReservationStatus.LostLease, null, 0);
         }
@@ -252,17 +245,13 @@ internal sealed class NotificationQuotaGovernor(
         var ordered = resolutions
             .OrderBy(resolution => resolution.PolicyId.ToString("N"), StringComparer.Ordinal)
             .ToArray();
-        var lockStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.LockQuotaPolicyMySql
-            : NotificationPlatformSql.LockQuotaPolicySqlServer;
-
+        var lockStatement = provider == DatabaseProvider.OceanBase
+            ? NotificationPlatformSql.LockQuotaPolicyOceanBase
+            : SqlStatementSelector.SelectReference(provider, NotificationPlatformSql.LockQuotaPolicySqlServer,
+                NotificationPlatformSql.LockQuotaPolicyMySql, distributedReference: NotificationPlatformSql.LockQuotaPolicyMySql);
         foreach (var resolution in ordered)
         {
-            await commandExecutor.ExecuteAsync(
-                    lockStatement,
-                    NotificationPlatformSqlParameters.Create(("Id", resolution.PolicyId)),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            await LockPolicyAsync(lockStatement, resolution.PolicyId, tenantScopeKey, cancellationToken).ConfigureAwait(false);
 
             var windowStart = AlignWindowStart(now, resolution.WindowSeconds);
             var counter = await queryExecutor.QuerySingleOrDefaultAsync<NotificationQuotaCounterRecord>(
@@ -326,6 +315,38 @@ internal sealed class NotificationQuotaGovernor(
             NotificationQuotaReservationStatus.Reserved, null, 0);
     }
 
+    private async Task<DateTimeOffset?> LockDeliveryAsync(
+        Guid deliveryId, long leaseGeneration, DatabaseProvider provider, CancellationToken token)
+    {
+        if (DistributedNotificationLeaseClock.AppliesTo(provider))
+            return await DistributedNotificationLeaseClock.ReadHeldUtcAsync(queryExecutor, deliveryId, leaseGeneration, token)
+                .ConfigureAwait(false);
+
+        var now = clock.UtcNow;
+        var statement = SqlStatementSelector.SelectReference(provider,
+            NotificationPlatformSql.LockDeliveryForQuotaSqlServer, NotificationPlatformSql.LockDeliveryForQuotaMySql);
+        var locked = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(statement,
+            NotificationPlatformSqlParameters.Create(("Id", deliveryId), ("LeaseGeneration", leaseGeneration), ("Now", now)),
+            token).ConfigureAwait(false);
+        return locked != Guid.Empty ? now : null;
+    }
+
+    private async Task LockPolicyAsync(SqlStatement statement, Guid id, string tenantScopeKey, CancellationToken token)
+    {
+        if (statement != NotificationPlatformSql.LockQuotaPolicyOceanBase)
+        {
+            await commandExecutor.ExecuteAsync(statement, NotificationPlatformSqlParameters.Create(("Id", id)), token)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var locked = await queryExecutor.QuerySingleOrDefaultAsync<Guid?>(statement,
+            NotificationPlatformSqlParameters.Create(("Id", id), ("TenantScopeKey", tenantScopeKey)), token).ConfigureAwait(false);
+        if (locked != id)
+            throw new QuotaReservationRejectedException(NotificationQuotaReservationStatus.Missing,
+                NotificationsErrorCodes.QuotaPolicyMissing, retryAfterSeconds: 0);
+    }
+
     /// <summary>旧世代预留无法证明未发送，保留占额并转待对账；返回是否存在未决调用。</summary>
     private async Task<bool> RecycleAbandonedReservationsAsync(
         Guid deliveryId,
@@ -333,9 +354,9 @@ internal sealed class NotificationQuotaGovernor(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListAbandonedQuotaReservationsMySql
-            : NotificationPlatformSql.ListAbandonedQuotaReservationsSqlServer;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListAbandonedQuotaReservationsSqlServer, NotificationPlatformSql.ListAbandonedQuotaReservationsMySql,
+            distributedReference: NotificationPlatformSql.ListAbandonedQuotaReservationsMySql);
         var abandoned = await queryExecutor.QueryAsync<NotificationQuotaAbandonedReservationRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(

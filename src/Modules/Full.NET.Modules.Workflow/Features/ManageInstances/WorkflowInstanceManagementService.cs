@@ -42,7 +42,7 @@ internal sealed partial class WorkflowInstanceManagementService(
     WorkflowParallelJoinCoordinator parallelJoinCoordinator,
     WorkflowFormAttachmentCoordinator attachmentCoordinator,
     ITenantFeatureEntitlementPort featureEntitlements,
-    WorkflowHumanActivityPreparation approvalPreparation, WorkflowRemoteFileService remoteFiles)
+    WorkflowHumanActivityPreparation approvalPreparation, WorkflowRemoteFileService remoteFiles) : IWorkflowInstanceReadAccess
 {
     /// <summary>按已发布版本启动实例；允许直接完成或进入没有人工待办的等待状态。</summary>
     /// <param name="actorUserId">发起人的稳定用户标识。</param>
@@ -131,16 +131,23 @@ internal sealed partial class WorkflowInstanceManagementService(
             return Failure(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         }
 
+        if (!await approvalPreparation.CanStartAsync(definition.Nodes.Single(node => node.NodeTypeKey == "start").Config,
+                scope, actorUserId, cancellationToken).ConfigureAwait(false))
+            return Failure(WorkflowErrorCodes.InstanceForbidden, ErrorType.Forbidden);
+
         var initialValues = request.InitialValues.EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
-        if (!runtimePlan!.TryResolveStart(initialValues, out var startTransition))
+        if (!await approvalPreparation.BindInitiatorAsync(runtimePlan!, scope, actorUserId, cancellationToken).ConfigureAwait(false) ||
+            !runtimePlan!.TryResolveStart(initialValues, out var startTransition))
         {
             return Failure(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         }
 
         var selected = await approvalPreparation.PrepareStartSelectionsAsync(definition, selections, scope, cancellationToken).ConfigureAwait(false);
         if (!selected.IsSuccess) return Result<WorkflowInstanceResponse>.Failure(selected.Error!);
-        var selectedSnapshot = selected.Value!;
+        var instanceId = requestedInstanceId ?? idGenerator.NewId();
+        var selectedSnapshot = WorkflowInitiatorFacts.Freeze(runtimePlan, selected.Value!, instanceId, asset.DefinitionVersionId, actorUserId);
+        if (selectedSnapshot is null) return Failure(WorkflowErrorCodes.SchemaInvalid, ErrorType.Validation);
         var preparedAssignees = await approvalPreparation.PrepareAsync(startTransition, scope, actorUserId, cancellationToken, initialValues, starterSelections: selectedSnapshot,
             flowAdministratorUserIds: runtimePlan.FlowAdministratorUserIds)
             .ConfigureAwait(false);
@@ -149,7 +156,6 @@ internal sealed partial class WorkflowInstanceManagementService(
         if (childContext is not null && await WorkflowCollaborationOriginPolicy.ReadMembersAsync(childContext.ParentInstanceId, scope,
                 queryExecutor, cancellationToken).ConfigureAwait(false) is { } allowed)
             preparedAssignees = preparedAssignees.RestrictTo(allowed);
-        var instanceId = requestedInstanceId ?? idGenerator.NewId();
         var submissionId = idGenerator.NewId();
         var now = clock.UtcNow;
         IReadOnlyDictionary<Guid, WorkflowAttachmentReuseSource>? inputSources = null;
@@ -219,7 +225,7 @@ internal sealed partial class WorkflowInstanceManagementService(
                         ("FormVersionId", asset.FormVersionId),
                         ("SubmissionJson", request.InitialValues.GetRawText()),
                         ("UpdatedById", actorUserId), ("UpdatedAtUtc", now)), token).ConfigureAwait(false);
-                if (selections.Count > 0 && await commandExecutor.ExecuteAsync(WorkflowStarterSelectionSql.Insert,
+                if ((selections.Count > 0 || selectedSnapshot.Snapshot.InitiatorFacts is not null) && await commandExecutor.ExecuteAsync(WorkflowStarterSelectionSql.Insert,
                     Parameters(("InstanceId", instanceId), ("TenantScopeKey", scope.TenantScopeKey), ("ActorUserId", actorUserId),
                         ("SelectionsJson", selectedSnapshot.Json), ("SelectionsHash", selectedSnapshot.Hash), ("Now", now)), token).ConfigureAwait(false) != 1)
                     return Failure(WorkflowErrorCodes.RevisionConflict, ErrorType.Conflict);
@@ -290,13 +296,14 @@ internal sealed partial class WorkflowInstanceManagementService(
                         ("CreatedAtUtc", now)), token).ConfigureAwait(false);
                 else
                 {
-                    // 子根是系统按父活动创建，业务发起人不等同于点击启动的实际用户。
+                    // 自动创建没有实际操作者，手动确认则记录已由父项复核的本人。
+                    var confirmed = childContext?.ConfirmationRevision is not null;
                     var detail = WorkflowJsonCanonicalizer.Compile(writer => { writer.WriteStartObject(); writer.WriteString("nodeTypeKey", WorkflowSubprocessPolicy.NodeType);
-                        writer.WriteString("phaseKey", "child_started"); writer.WriteString("sourceKey", "parent_subprocess"); writer.WriteString("childInstanceId", instanceId);
+                        writer.WriteString("phaseKey", "child_started"); writer.WriteString("sourceKey", confirmed ? "manual_subprocess" : "parent_subprocess"); writer.WriteString("childInstanceId", instanceId);
                         writer.WriteString("itemId", childReservation.Item.Id); writer.WriteString("starterUserId", actorUserId); writer.WriteString("starterSourceKey", childReservation.StarterSourceKey); writer.WriteEndObject(); }).CanonicalJson;
                     await commandExecutor.ExecuteAsync(WorkflowSql.InsertDomainAudit, Parameters(("CorrelationJson", Full.NET.Abstractions.Observability.LogCorrelationContext.Capture().ToJson()),
                         ("Id", idGenerator.NewId()), ("TenantId", scope.TenantId), ("ScopeKey", scope.ScopeKey), ("InstanceId", childReservation.Call.InstanceId),
-                        ("OperationKey", "activity.execute"), ("ActorUserId", null), ("ResourceTypeKey", "step"), ("ResourceId", childReservation.Call.Id),
+                        ("OperationKey", "activity.execute"), ("ActorUserId", confirmed ? actorUserId : (Guid?)null), ("ResourceTypeKey", "step"), ("ResourceId", childReservation.Call.Id),
                         ("OutcomeKey", "succeeded"), ("DetailJson", detail), ("CreatedAtUtc", now)), token).ConfigureAwait(false);
                 }
 
@@ -480,20 +487,15 @@ internal sealed partial class WorkflowInstanceManagementService(
         CancellationToken cancellationToken = default)
     {
         var scope = WorkflowManagementScope.Resolve(currentTenant);
-        var instance = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(
-            WorkflowSql.FindInstanceById,
-            Parameters(("Id", instanceId), ("TenantScopeKey", scope.TenantScopeKey)),
-            cancellationToken).ConfigureAwait(false);
-        if (instance?.FormVersionId is not { } formVersionId)
+        var access = await FindReadableInstanceAsync(instanceId, actorUserId, scope, cancellationToken)
+            .ConfigureAwait(false);
+        if (!access.IsSuccess)
         {
-            return Failure(WorkflowErrorCodes.VersionNotPublished, ErrorType.NotFound);
+            return Result<WorkflowInstanceResponse>.Failure(access.Error!);
         }
 
-        if (!await CanReadAsync(instance, actorUserId, scope, cancellationToken).ConfigureAwait(false))
-        {
-            return Failure(WorkflowErrorCodes.InstanceForbidden, ErrorType.Forbidden);
-        }
-
+        var instance = access.Value!;
+        var formVersionId = instance.FormVersionId!.Value;
         var todo = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoTimeoutSummaryRecord>(
             WorkflowSql.FindActiveTodoTimeoutByInstance,
             Parameters(("InstanceId", instanceId), ("TenantScopeKey", scope.TenantScopeKey)),
@@ -567,13 +569,8 @@ internal sealed partial class WorkflowInstanceManagementService(
                     "The workflow instance cannot be read by the current user.", ErrorType.Forbidden));
         }
 
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowSql.ListExecutionLogsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.ListExecutionLogsMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.ListExecutionLogsSqlServer,
+            WorkflowSql.ListExecutionLogsMySql, distributedReference: WorkflowSql.ListExecutionLogsMySql);
         var rows = await queryExecutor.QueryAsync<WorkflowExecutionLogRecord>(
             statement,
             Parameters(("InstanceId", instanceId), ("TenantScopeKey", scope.TenantScopeKey),
@@ -750,13 +747,14 @@ internal sealed partial class WorkflowInstanceManagementService(
 
         var now = clock.UtcNow;
         var normalizedReason = NormalizeReason(reason);
-        var relativeTimerStatement = (actionKey, databaseOptions.Value.Provider) switch
+        var provider = databaseOptions.Value.Provider;
+        var relativeTimerStatement = actionKey switch
         {
-            ("pause", DatabaseProvider.SqlServer) => WorkflowDelaySql.PauseRelativeSqlServer,
-            ("pause", DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => WorkflowDelaySql.PauseRelativeMySql,
-            ("resume", DatabaseProvider.SqlServer) => WorkflowDelaySql.ResumeRelativeSqlServer,
-            ("resume", DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => WorkflowDelaySql.ResumeRelativeMySql,
-            _ => throw new InvalidOperationException("Unsupported workflow lifecycle or database provider."),
+            "pause" => SqlStatementSelector.SelectReference(provider, WorkflowDelaySql.PauseRelativeSqlServer,
+                WorkflowDelaySql.PauseRelativeMySql, distributedReference: WorkflowDelaySql.PauseRelativeMySql),
+            "resume" => SqlStatementSelector.SelectReference(provider, WorkflowDelaySql.ResumeRelativeSqlServer,
+                WorkflowDelaySql.ResumeRelativeMySql, distributedReference: WorkflowDelaySql.ResumeRelativeMySql),
+            _ => throw new InvalidOperationException("Unsupported workflow lifecycle."),
         };
         await commandExecutor.ExecuteAsync(relativeTimerStatement,
             Parameters(("InstanceId", instanceId), ("TenantScopeKey", scope.TenantScopeKey), ("Now", now)), token).ConfigureAwait(false);
@@ -1147,6 +1145,38 @@ internal sealed partial class WorkflowInstanceManagementService(
             instance.BusinessType, instance.BusinessId, instance.BusinessTitle, instance.StatusKey,
             instance.Revision, activeTodoId, instance.StartedAtUtc);
 
+    async Task<Result<bool>> IWorkflowInstanceReadAccess.CheckReadAccessAsync(
+        Guid instanceId,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        var scope = WorkflowManagementScope.Resolve(currentTenant);
+        var access = await FindReadableInstanceAsync(instanceId, actorUserId, scope, cancellationToken)
+            .ConfigureAwait(false);
+        return access.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Failure(access.Error!);
+    }
+
+    private async Task<Result<WorkflowInstanceRecord>> FindReadableInstanceAsync(
+        Guid instanceId,
+        Guid actorUserId,
+        WorkflowManagementScope scope,
+        CancellationToken cancellationToken)
+    {
+        var instance = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(
+            WorkflowSql.FindInstanceById,
+            Parameters(("Id", instanceId), ("TenantScopeKey", scope.TenantScopeKey)),
+            cancellationToken).ConfigureAwait(false);
+        if (instance?.FormVersionId is null)
+        {
+            return Result<WorkflowInstanceRecord>.Failure(
+                InstanceError(WorkflowErrorCodes.VersionNotPublished, ErrorType.NotFound));
+        }
+
+        return await CanReadAsync(instance, actorUserId, scope, cancellationToken).ConfigureAwait(false)
+            ? Result<WorkflowInstanceRecord>.Success(instance)
+            : Result<WorkflowInstanceRecord>.Failure(InstanceError(WorkflowErrorCodes.InstanceForbidden, ErrorType.Forbidden));
+    }
+
     private async Task<bool> CanReadAsync(
         WorkflowInstanceRecord instance,
         Guid actorUserId,
@@ -1171,5 +1201,8 @@ internal sealed partial class WorkflowInstanceManagementService(
         WorkflowSqlParameters.Create(pairs);
 
     private static Result<WorkflowInstanceResponse> Failure(string code, ErrorType type) =>
-        Result<WorkflowInstanceResponse>.Failure(new Error(code, "The workflow instance operation failed.", type));
+        Result<WorkflowInstanceResponse>.Failure(InstanceError(code, type));
+
+    private static Error InstanceError(string code, ErrorType type) =>
+        new(code, "The workflow instance operation failed.", type);
 }

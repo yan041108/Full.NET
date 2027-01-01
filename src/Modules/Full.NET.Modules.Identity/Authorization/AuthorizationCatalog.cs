@@ -10,6 +10,9 @@ namespace Full.NET.Modules.Identity.Authorization;
 /// </summary>
 internal sealed class AuthorizationCatalog
 {
+    private readonly IReadOnlyList<string> _hostPermissionCodes;
+    private readonly IReadOnlyList<string> _hostAndTenantPermissionCodes;
+
     private AuthorizationCatalog(
         IReadOnlyList<AuthorizationModuleDefinition> modules,
         IReadOnlyDictionary<string, string> navigationModuleKeys,
@@ -21,6 +24,8 @@ internal sealed class AuthorizationCatalog
         NavigationModuleKeys = navigationModuleKeys;
         Permissions = permissions;
         PermissionsByCode = permissions.ToFrozenDictionary(permission => permission.Code, StringComparer.Ordinal);
+        _hostPermissionCodes = BuildPermissionCodes(permissions, AuthorizationScope.Host);
+        _hostAndTenantPermissionCodes = BuildPermissionCodes(permissions, AuthorizationScope.Host | AuthorizationScope.Tenant);
         Navigation = navigation;
         Actions = actions;
     }
@@ -36,6 +41,10 @@ internal sealed class AuthorizationCatalog
 
     /// <summary>启动校验后建立的只读权限索引，按精确权限码查询。</summary>
     public FrozenDictionary<string, PermissionDefinition> PermissionsByCode { get; }
+
+    /// <summary>返回超级管理员在当前上下文的已排序静态权限目录。</summary>
+    public IReadOnlyList<string> GetSuperAdministratorPermissionCodes(AuthorizationScope effectiveScope) =>
+        effectiveScope == AuthorizationScope.Host ? _hostPermissionCodes : _hostAndTenantPermissionCodes;
 
     /// <summary>导航菜单定义（含父子引用），按 Order/Id 排序。</summary>
     public IReadOnlyList<NavigationDefinition> Navigation { get; }
@@ -106,6 +115,13 @@ internal sealed class AuthorizationCatalog
                 .ThenBy(item => item.Id, StringComparer.Ordinal)
                 .ToArray());
     }
+
+    private static IReadOnlyList<string> BuildPermissionCodes(
+        IEnumerable<PermissionDefinition> orderedPermissions,
+        AuthorizationScope mask) =>
+        Array.AsReadOnly(orderedPermissions.Where(permission => (permission.Scope & mask) != 0)
+            .Select(permission => permission.Code)
+            .ToArray());
 
     private static void ValidateModules(
         IReadOnlyCollection<AuthorizationModuleDefinition> modules)

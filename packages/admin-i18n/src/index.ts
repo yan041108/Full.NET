@@ -8,10 +8,10 @@ export {
 export {
   messageKeys,
   messages,
-  translate,
   type MessageKey,
   type MessageParameters
 } from './messages.js';
+export { translate } from './translate.js';
 
 export { translateKnowledgeDocx } from './knowledge-docx.js';
 export { translateKnowledgeIndexChanges } from './knowledge-index-changes.js';

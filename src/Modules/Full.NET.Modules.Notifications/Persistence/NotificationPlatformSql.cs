@@ -551,6 +551,63 @@ internal static class NotificationPlatformSql
         """,
         SqlDataScope.Global);
 
+    private const string DistributedDeliveryDue = """
+        ((StatusKey = 'accepted' AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= UTC_TIMESTAMP(6)))
+         OR (StatusKey = 'unknown' AND NextAttemptAtUtc <= UTC_TIMESTAMP(6)))
+        AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc <= UTC_TIMESTAMP(6))
+        """;
+
+    public static readonly SqlStatement SelectDistributedDeliveryCandidates = new(
+        "notifications.platform.delivery.select_candidates.distributed",
+        $"""
+        SELECT Id, NextAttemptAtUtc, CreatedAtUtc FROM fn_notifications_delivery
+        WHERE {DistributedDeliveryDue}
+          AND (
+            @AfterId IS NULL
+            OR (@AfterNextAttemptAtUtc IS NULL AND NextAttemptAtUtc IS NOT NULL)
+            OR NextAttemptAtUtc > @AfterNextAttemptAtUtc
+            OR (NextAttemptAtUtc <=> @AfterNextAttemptAtUtc AND
+                (CreatedAtUtc > @AfterCreatedAtUtc OR (CreatedAtUtc = @AfterCreatedAtUtc AND Id > @AfterId)))
+          )
+        ORDER BY NextAttemptAtUtc, CreatedAtUtc, Id
+        LIMIT @Limit
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement LockDistributedDeliveryCandidate = new(
+        "notifications.platform.delivery.lock_candidate.distributed",
+        $"SELECT Id FROM fn_notifications_delivery WHERE Id = @Id AND {DistributedDeliveryDue} FOR UPDATE NOWAIT",
+        SqlDataScope.Global);
+
+    public static readonly SqlStatement LockDistributedDeliveryGeneration = new(
+        "notifications.platform.delivery.lock_generation.distributed",
+        """
+        SELECT Id FROM fn_notifications_delivery
+        WHERE Id = @Id AND LeaseGeneration = @LeaseGeneration AND LeaseOwnerKey IS NOT NULL
+        FOR UPDATE
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement ReadHeldDistributedDeliveryUtc = new(
+        "notifications.platform.delivery.read_held_utc.distributed",
+        """
+        SELECT UTC_TIMESTAMP(6) FROM fn_notifications_delivery
+        WHERE Id = @Id AND LeaseGeneration = @LeaseGeneration AND LeaseOwnerKey IS NOT NULL
+          AND StatusKey IN ('accepted', 'unknown') AND LeaseExpiresAtUtc > UTC_TIMESTAMP(6)
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement ClaimDistributedDeliveryIds = new(
+        "notifications.platform.delivery.claim_by_ids.distributed",
+        $"""
+        UPDATE fn_notifications_delivery
+        SET LeaseOwnerKey = @LeaseOwnerKey,
+            LeaseExpiresAtUtc = TIMESTAMPADD(SECOND, @LeaseSeconds, UTC_TIMESTAMP(6)),
+            LeaseGeneration = LeaseGeneration + 1,
+            AttemptBudgetUsed = AttemptBudgetUsed + 1,
+            Revision = Revision + 1,
+            UpdatedAtUtc = UTC_TIMESTAMP(6)
+        WHERE Id IN @Ids AND {DistributedDeliveryDue}
+        """, SqlDataScope.Global);
+
+
     public static readonly SqlStatement SelectClaimableDeliveryIdsMySql = new(
         "notifications.platform.delivery.select_claimable_ids.mysql",
         """
@@ -943,6 +1000,8 @@ internal static class NotificationPlatformSql
         SELECT COUNT(*)
         FROM fn_notifications_provider_profile
         WHERE TenantScopeKey = @TenantScopeKey
+          AND (@RegistrationOnly = 0 OR (IsEnabled = 1 AND LatestPublishedVersionId IS NOT NULL
+            AND ProviderTypeKey IN ('email.smtp', 'sms.aliyun', 'im.dingtalk', 'im.wecom')))
         """,
         SqlDataScope.Global);
 
@@ -954,6 +1013,8 @@ internal static class NotificationPlatformSql
                LatestPublishedVersionId, CreatedById, CreatedAtUtc, UpdatedAtUtc, Version
         FROM fn_notifications_provider_profile
         WHERE TenantScopeKey = @TenantScopeKey
+          AND (@RegistrationOnly = 0 OR (IsEnabled = 1 AND LatestPublishedVersionId IS NOT NULL
+            AND ProviderTypeKey IN ('email.smtp', 'sms.aliyun', 'im.dingtalk', 'im.wecom')))
         ORDER BY CreatedAtUtc DESC, Id
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         """,
@@ -967,6 +1028,8 @@ internal static class NotificationPlatformSql
                LatestPublishedVersionId, CreatedById, CreatedAtUtc, UpdatedAtUtc, Version
         FROM fn_notifications_provider_profile
         WHERE TenantScopeKey = @TenantScopeKey
+          AND (@RegistrationOnly = 0 OR (IsEnabled = 1 AND LatestPublishedVersionId IS NOT NULL
+            AND ProviderTypeKey IN ('email.smtp', 'sms.aliyun', 'im.dingtalk', 'im.wecom')))
         ORDER BY CreatedAtUtc DESC, Id
         LIMIT @PageSize OFFSET @Offset
         """,
@@ -1606,6 +1669,11 @@ internal static class NotificationPlatformSql
         WHERE Id = @Id
         FOR UPDATE
         """,
+        SqlDataScope.Global);
+
+    public static readonly SqlStatement LockQuotaPolicyOceanBase = new(
+        "notifications.platform.quota_policy.lock.oceanbase",
+        "CALL fn_notifications_lock_quota_policy(@Id, @TenantScopeKey)",
         SqlDataScope.Global);
 
     public static readonly SqlStatement FindQuotaCounter = new(

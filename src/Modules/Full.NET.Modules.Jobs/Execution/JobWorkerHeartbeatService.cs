@@ -25,7 +25,7 @@ internal sealed class JobWorkerHeartbeatService(
         var statement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.UpsertWorkerHeartbeat,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.UpsertWorkerHeartbeatMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => JobSql.UpsertWorkerHeartbeatMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
         };
@@ -55,7 +55,7 @@ internal sealed class JobWorkerHeartbeatService(
             if (now.UtcTicks >= next && Interlocked.CompareExchange(ref _nextCleanupTicks, now.AddMinutes(1).UtcTicks, next) == next)
             {
                 // 心跳可随进程重启产生新 Id；历史实例仅保留一天，每轮清理一小批。
-                await commandExecutor.ExecuteAsync(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                await commandExecutor.ExecuteAsync(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase
                         ? JobSql.DeleteExpiredWorkerInstancesMySql : JobSql.DeleteExpiredWorkerInstances,
                     JobsSqlParameters.Create(("CutoffUtc", now.AddHours(-24))), cancellationToken).ConfigureAwait(false);
             }

@@ -54,19 +54,18 @@ internal sealed class PermissionClaimEvaluator(AuthorizationCatalog catalog) : I
             return [];
         }
 
-        var permissionScopeMask = ResolvePermissionScopeMask(principal, effectiveScope.Value);
-        var permittedCodes = catalog.Permissions
-            .Where(permission => (permission.Scope & permissionScopeMask) != 0)
-            .Select(permission => permission.Code)
-            .ToHashSet(StringComparer.Ordinal);
-        var permissions = IsSuperAdministrator(principal)
-            ? permittedCodes
-            : principal.FindAll(IdentityClaimTypes.Permission)
-                .Select(claim => claim.Value)
-                .Where(permittedCodes.Contains)
-                .ToHashSet(StringComparer.Ordinal);
+        if (IsSuperAdministrator(principal))
+        {
+            return catalog.GetSuperAdministratorPermissionCodes(effectiveScope.Value);
+        }
 
-        return permissions.OrderBy(code => code, StringComparer.Ordinal).ToArray();
+        return principal.FindAll(IdentityClaimTypes.Permission)
+            .Select(claim => claim.Value)
+            .Where(code => catalog.PermissionsByCode.TryGetValue(code, out var permission)
+                && (permission.Scope & effectiveScope.Value) != 0)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 
     /// <summary>

@@ -20,6 +20,14 @@ internal static class WorkflowGatewayLimits
     public static bool HasDefaultBranch(string nodeTypeKey) =>
         Limits.GetProperty(nodeTypeKey).GetProperty("hasDefaultBranch").GetBoolean();
 
+    private static int MaximumBranchNameLength { get; } = Limits.GetProperty("maximumBranchNameLength").GetInt32();
+
+    /// <summary>分支标题仅用于展示，允许省略；提交标题时必须是长度有界的非空字符串。</summary>
+    public static bool HasValidOptionalBranchName(JsonElement element, string propertyName) =>
+        !element.TryGetProperty(propertyName, out var value) ||
+        value.ValueKind == JsonValueKind.String && value.GetString() is { } name &&
+        name.Length <= MaximumBranchNameLength && !string.IsNullOrWhiteSpace(name);
+
     private static JsonElement Load()
     {
         using var stream = typeof(WorkflowGatewayLimits).Assembly

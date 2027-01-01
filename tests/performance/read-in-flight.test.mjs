@@ -27,6 +27,16 @@ function matrix(...result) {
   return { status: 'success', data: { resultType: 'matrix', result } };
 }
 
+test('the observed peak retains the aligned sample denominator without inferring duration', () => {
+  const result = checkReadInFlight(scope, 2000, matrix(
+    series('api-one', [[sampleTime, '1100'], [sampleTime + 1, '1900'], [sampleTime + 4, '1200']]),
+    series('api-two', [[sampleTime, '901'], [sampleTime + 4, '799']])));
+  assert.equal(result.inFlightEvidence, 'TargetObserved');
+  assert.equal(result.alignedTargetSamples, 1);
+  assert.equal(result.alignedSampleCount, 2);
+  assert.equal(result.longestAtTargetNs, undefined);
+});
+
 test('read-heavy queries the raw range vector for the exact steady window and labels', () => {
   assert.equal(scope.query,
     'http_server_active_requests{job="Full.NET.Host.Api",http_request_method="GET",url_scheme="http",cluster="capacity"}[600000ms]');

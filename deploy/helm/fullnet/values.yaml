@@ -58,7 +58,8 @@ containerSecurityContext:
     type: RuntimeDefault
 
 database:
-  provider: SqlServer # SqlServer | MySql | PostgreSql | Oracle（Oracle 生产部署选用 JIT 镜像）
+  provider: SqlServer # TiDb、OceanBase 仅供 JIT Migrator 迁移验证。
+  oceanBaseTenant: ""
   connectionSecretName: fullnet-database
   connectionSecretKey: connectionString
 
@@ -92,8 +93,12 @@ dataProtection:
       - ReadWriteMany
 
 databaseConnectionBudget:
-  # api(12)*40 + worker(8)*10 + migrationReserve(20) = 580；默认留余量。
+  # API(9+1+1)*40 + Worker(8+1+1)*10 + 迁移20 + 运维20 = 580。
+  # 滚动额外副本和仍持有连接的退出副本分别计费。按现场退出重叠峰值提高排空预留。
   total: 600
+  apiDrainingReplicas: 1
+  workerDrainingReplicas: 1
+  operationsReserve: 20
   apiMaxPoolSize: 40
   workerMaxPoolSize: 10
   migrationReserve: 20
@@ -102,10 +107,15 @@ databaseConnectionBudget:
   workerCriticalReserve: 1
   # 从现有 API 池预算内为提交前独立授权留一份，不挤占健康检查或 Worker 续租许可。
   apiAuthorizationReadReserve: 1
+  # 以下上限从普通许可中划分，已排队的同租户及批处理请求也计入，不额外扩大连接池。
   apiPermitLimit: 37
+  apiTenantPermitLimit: 18
+  apiBulkPermitLimit: 8
   apiQueueLimit: 0
   apiAcquireTimeoutMilliseconds: 250
   workerPermitLimit: 7
+  workerTenantPermitLimit: 3
+  workerBulkPermitLimit: 2
   workerQueueLimit: 1
   workerAcquireTimeoutMilliseconds: 1000
 
@@ -181,7 +191,7 @@ api:
   hpa:
     enabled: true
     minReplicas: 3
-    maxReplicas: 12
+    maxReplicas: 9
     targetCPUUtilizationPercentage: 70
     customMetrics:
       enabled: false
@@ -280,6 +290,9 @@ worker:
     whenUnsatisfiable: ScheduleAnyway
 
 migrator:
+  # 独立迁移账号 Secret。TiDB 与 OceanBase 验证必填。
+  connectionSecretName: ""
+  connectionSecretKey: connectionString
   backoffLimit: 1
   activeDeadlineSeconds: 1800
   resources:

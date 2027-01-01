@@ -8,12 +8,18 @@ namespace Full.NET.Modules.Notifications.Domain;
 internal static class NotificationMessageMetadata
 {
     public static bool IsValid(NotificationDeepLink? link) => link is null
-        || (link.ResourceId != Guid.Empty && link.ResourceTypeKey is "workflow_todo" or "workflow_instance");
+        || (link.ResourceId != Guid.Empty && link.ResourceTypeKey is "workflow_todo" or "workflow_instance" or "job_execution");
 
-    public static string Freeze(string routeJson, DateTimeOffset? expiresAtUtc, NotificationDeepLink? link, long policyVersion)
+    public static string Freeze(string routeJson, DateTimeOffset? expiresAtUtc, NotificationDeepLink? link, long policyVersion, IReadOnlyList<string>? workflowChannels = null)
     {
         var root = new JsonObject { ["targets"] = JsonNode.Parse(routeJson)!.AsArray() };
         root["policyVersion"] = policyVersion;
+        if (workflowChannels is { Count: > 0 })
+        {
+            var channels = new JsonArray();
+            foreach (var channel in workflowChannels) channels.Add((JsonNode?)JsonValue.Create(channel));
+            root["workflowChannels"] = channels;
+        }
         if (expiresAtUtc is { } expiry) root["expiresAtUtc"] = expiry.ToUniversalTime().ToString("O");
         if (link is not null) root["deepLink"] = new JsonObject
         {

@@ -21,6 +21,12 @@ public sealed class DatabaseCapacityOptions
     /// <summary>单进程普通数据库会话的并发许可数，默认 1，不包含专用预留。</summary>
     public int PermitLimit { get; set; } = 1;
 
+    /// <summary>单个已解析租户占用的普通许可及等待者总上限。零表示不细分。</summary>
+    public int TenantPermitLimit { get; set; }
+
+    /// <summary>报表和批处理普通许可及等待者合计上限。零表示不细分。</summary>
+    public int BulkPermitLimit { get; set; }
+
     /// <summary>等待许可的最大请求数，允许 0 到 1000；默认 0，不排队。</summary>
     public int QueueLimit { get; set; }
 
@@ -39,20 +45,23 @@ public sealed class DatabaseCapacityOptions
     /// <summary>独立权威授权读取的专用预留；默认零，不能隐式借用普通或 Worker 许可。</summary>
     public int AuthorizationReadReserve { get; set; }
 
-    /// <summary>获取或设置 API 最大副本数。</summary>
+    /// <summary>API 同时持有池的副本上限，包含滚动增加和退出排空的副本。</summary>
     public int ApiMaxReplicas { get; set; }
 
     /// <summary>获取或设置单个 API 副本的连接池上限。</summary>
     public int ApiMaxPoolSize { get; set; }
 
-    /// <summary>获取或设置 Worker 最大副本数。</summary>
+    /// <summary>Worker 同时持有池的副本上限，包含滚动增加和退出排空的副本。</summary>
     public int WorkerMaxReplicas { get; set; }
 
     /// <summary>获取或设置单个 Worker 副本的连接池上限。</summary>
     public int WorkerMaxPoolSize { get; set; }
 
-    /// <summary>获取或设置迁移与运维连接保留量。</summary>
+    /// <summary>获取或设置迁移连接保留量。</summary>
     public int MigrationReserve { get; set; }
+
+    /// <summary>为运维诊断和恢复工具独立保留的连接数，不参与应用准入。</summary>
+    public int OperationsReserve { get; set; }
 
     /// <summary>整个部署可用的连接预算；不得低于 API 和 Worker 按最大副本数计算的池容量与迁移预留之和。</summary>
     public int TotalBudget { get; set; }

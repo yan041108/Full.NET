@@ -33,7 +33,7 @@ public sealed class PaymentRefundChannelBoundaryTests
         var coordinator = new RecordingDbTransactionCoordinator(); var transaction = new DapperCommandTransaction(coordinator);
         var facts = new PaymentFinancialFactPublisher(Substitute.For<IOutboxWriter>());
         var create = new PaymentRefundManagementService(queries, commands, transaction,
-            new PaymentRefundQueryService(queries, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer })),
+            new PaymentRefundQueryService(queries, Substitute.For<IMultiResultQueryExecutor>(), Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer })),
             client, clock, Substitute.For<IIdGenerator>(), facts);
         var reconcile = new PaymentRefundReconciliationService(queries, commands, transaction, client, clock, facts);
         queries.QuerySingleOrDefaultAsync<PaymentMerchantConfigRecord>(PaymentMerchantConfigSql.FindById,

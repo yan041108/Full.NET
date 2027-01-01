@@ -18,12 +18,8 @@ internal sealed class WorkflowSignatureReadService(IQueryExecutor query, IHostFi
         var parameters = WorkflowSqlParameters.Create(("TodoId", todoId), ("ActorUserId", actorId), ("TenantScopeKey", tenantScopeKey));
         if (await query.QuerySingleOrDefaultAsync<int>(WorkflowSignatureSql.CanReadTodo, parameters, token).ConfigureAwait(false) != 1)
             return Result<IReadOnlyList<WorkflowSignatureEvidenceResponse>>.Failure(Forbidden());
-        var sql = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowSignatureSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSignatureSql.ListMySql,
-            _ => throw new InvalidOperationException("Unsupported workflow database provider."),
-        };
+        var sql = SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSignatureSql.ListSqlServer,
+            WorkflowSignatureSql.ListMySql, distributedReference: WorkflowSignatureSql.ListMySql);
         var rows = await query.QueryAsync<WorkflowSignatureEvidenceRecord>(sql, parameters, token).ConfigureAwait(false);
         return Result<IReadOnlyList<WorkflowSignatureEvidenceResponse>>.Success(rows.Select(row => new WorkflowSignatureEvidenceResponse(
             row.Id, row.ActorUserId, row.OriginalAssigneeUserId, row.ActionKey, row.FormVersionId,

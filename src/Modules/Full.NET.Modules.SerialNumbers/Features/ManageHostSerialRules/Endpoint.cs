@@ -348,16 +348,15 @@ internal static class Endpoint
             return Results.Unauthorized();
         }
 
-        if (!isEnabled &&
-            await approvalScenarioPolicy.BlocksDirectWriteAsync(
-                    DataApprovalScenarioKeys.SerialRuleHostDisable,
+        if (await approvalScenarioPolicy.BlocksDirectWriteAsync(
+                    isEnabled ? DataApprovalScenarioKeys.SerialRuleHostEnable : DataApprovalScenarioKeys.SerialRuleHostDisable,
                     cancellationToken)
                 .ConfigureAwait(false))
         {
             return mapper.Map(
                 Result<SerialNumberRuleResponse>.Failure(new Error(
-                    SerialNumberErrorCodes.DisableRequiresApproval,
-                    "The serial number rule disable must be submitted for approval.",
+                    isEnabled ? SerialNumberErrorCodes.EnableRequiresApproval : SerialNumberErrorCodes.DisableRequiresApproval,
+                    "The serial number rule status change must be submitted for approval.",
                     ErrorType.Conflict)),
                 httpContext);
         }

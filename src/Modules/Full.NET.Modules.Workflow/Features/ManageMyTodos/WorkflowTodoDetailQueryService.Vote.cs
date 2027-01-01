@@ -32,8 +32,8 @@ internal sealed partial class WorkflowTodoDetailQueryService
             round.StatusKey is not ("active" or "approved" or "rejected" or "suspended" or "cancelled")) return InvalidVoteDetail();
         var schema = JsonSerializer.Deserialize(binding.FormSchemaJson, WorkflowJsonSerializerContext.Default.WorkflowFormSchema);
         if (schema is null || !WorkflowVoteSubmissionRules.TryReadView(personal, schema, policy.AllowAbstain, out var view)) return InvalidVoteDetail();
-        var counts = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowVoteCountsRecord>(databaseOptions.Value.Provider == DatabaseProvider.SqlServer
-            ? WorkflowVoteSql.TallySqlServer : WorkflowVoteSql.TallyMySql, parameters, token).ConfigureAwait(false);
+        var counts = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowVoteCountsRecord>(SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowVoteSql.TallySqlServer,
+            WorkflowVoteSql.TallyMySql, distributedReference: WorkflowVoteSql.TallyMySql), parameters, token).ConfigureAwait(false);
         if (counts is null || counts.YesCount is < 0 or > 20 || counts.NoCount is < 0 or > 20 || counts.AbstainCount is < 0 or > 20 ||
             counts.PendingCount is < 0 or > 20 || counts.CancelledCount is < 0 or > 20 ||
             counts.YesCount + counts.NoCount + counts.AbstainCount + counts.PendingCount + counts.CancelledCount != round.MemberCount)

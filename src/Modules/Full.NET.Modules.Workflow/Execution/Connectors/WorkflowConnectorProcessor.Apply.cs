@@ -38,7 +38,8 @@ internal sealed partial class WorkflowConnectorProcessor
             WorkflowConnectorSql.FindAttempt, Parameters(("Id", attemptId), ("CallId", applying.Id), ("TenantScopeKey", applying.TenantScopeKey)), token).ConfigureAwait(false) : null;
         if (runtime is null || attempt is not { StatusKey: "received", OutcomeKey: "succeeded", ResponseJson: { } response } ||
             attempt.RequestHash != applying.RequestHash || Hash(response) != attempt.ResponseHash ||
-            !runtime.Policy.TryMapOutput(runtime.Values, response, out var output))
+            !runtime.Policy.TryMapOutput(runtime.Values, response, out var output, out var action, out var route) ||
+            action is WorkflowResponseAction.Terminate or WorkflowResponseAction.Route && applying.ModeKey != "sync")
             return await FaultApplyAsync(applying, "workflow.connector.result_invalid", token).ConfigureAwait(false);
         var prepared = await outputs.PrepareAsync(instance, Input(applying), runtime.Schema, runtime.Values, output!, runtime.Policy.CanRead, token).ConfigureAwait(false);
         if (prepared is null) return await FaultApplyAsync(applying, "workflow.connector.input_or_attachment_invalid", token).ConfigureAwait(false);
@@ -59,16 +60,37 @@ internal sealed partial class WorkflowConnectorProcessor
                         ("InputFormRevision", applying.InputFormRevision), ("OutputFormRevision", revision), ("InputJson", applying.InputJson), ("InputHash", applying.InputHash),
                         ("OutputJson", prepared.OutputJson), ("OutputHash", Hash(prepared.OutputJson)), ("PatchJson", Serialize(prepared.Output.Patch)),
                         ("OutcomeKey", prepared.Output.Matched ? "applied" : "skipped"), ("Now", now)), inner).ConfigureAwait(false);
-                var sequence = await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence,
-                    Parameters(("InstanceId", applying.InstanceId)), inner).ConfigureAwait(false);
-                await scheduler.EnqueueAsync(current, await WorkflowExecutionEpochScope.ReadForStepAsync(query, current.Id, current.TenantScopeKey, applying.Id, inner).ConfigureAwait(false) ?? Guid.Empty, applying.ContinuationNodeKey, prepared.Output.Values, revision, sequence,
-                    applying.ParallelJoinId, applying.ParallelBranchKey, now, inner, sourceStepId: applying.Id).ConfigureAwait(false);
                 if (await commands.ExecuteAsync(WorkflowConnectorSql.FinishApply,
                         Parameters(("Id", applying.Id), ("InstanceId", applying.InstanceId), ("TenantScopeKey", applying.TenantScopeKey),
-                            ("Generation", applying.LeaseGeneration), ("Owner", owner), ("AttemptId", applying.SelectedAttemptId), ("FormRevision", revision), ("Now", now)), inner).ConfigureAwait(false) != 1 ||
-                    await commands.ExecuteAsync(WorkflowSql.AdvanceInstanceWithRevision,
+                            ("Generation", applying.LeaseGeneration), ("Owner", owner), ("AttemptId", applying.SelectedAttemptId), ("FormRevision", revision), ("Now", now)), inner).ConfigureAwait(false) != 1)
+                    return Invalid<bool>();
+
+                if (action == WorkflowResponseAction.Terminate)
+                {
+                    // 先锁定并结清当前调用，再按驳回语义关闭所有分支，不再排入普通后继。
+                    if (await commands.ExecuteAsync(WorkflowSql.CompleteInstanceWithRevision,
+                            Parameters(("Id", current.Id), ("TenantScopeKey", current.TenantScopeKey), ("Revision", current.Revision),
+                                ("StatusKey", "rejected"), ("CompletedAtUtc", now)), inner).ConfigureAwait(false) != 1) return Invalid<bool>();
+                    await WorkflowHumanActivityLifecycle.RejectAsync(commands, current.Id, current.TenantScopeKey, now, inner).ConfigureAwait(false);
+                    await commands.ExecuteAsync(WorkflowActivitySql.CancelWork, Parameters(("InstanceId", current.Id),
+                        ("TenantScopeKey", current.TenantScopeKey), ("Now", now)), inner).ConfigureAwait(false);
+                    await notifications.PublishInstanceRejectedAsync(current.Id, current.StartedById, current.BusinessType, current.BusinessId, now, inner).ConfigureAwait(false);
+                    await AuditAsync(current, applying, "business_terminated", applying.SelectedAttemptId, null, inner).ConfigureAwait(false);
+                    return Result<bool>.Success(true);
+                }
+                var sequence = await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence,
+                    Parameters(("InstanceId", applying.InstanceId)), inner).ConfigureAwait(false);
+                await scheduler.EnqueueAsync(current, await WorkflowExecutionEpochScope.ReadForStepAsync(query, current.Id, current.TenantScopeKey, applying.Id, inner).ConfigureAwait(false) ?? Guid.Empty, route ?? applying.ContinuationNodeKey, prepared.Output.Values, revision, sequence,
+                    applying.ParallelJoinId, applying.ParallelBranchKey, now, inner, sourceStepId: applying.Id).ConfigureAwait(false);
+                if (await commands.ExecuteAsync(WorkflowSql.AdvanceInstanceWithRevision,
                         Parameters(("Id", current.Id), ("TenantScopeKey", current.TenantScopeKey), ("Revision", current.Revision)), inner).ConfigureAwait(false) != 1) return Invalid<bool>();
-                await AuditAsync(current, applying, "applied", applying.SelectedAttemptId, null, inner).ConfigureAwait(false);
+                await AuditAsync(current, applying, action switch
+                {
+                    WorkflowResponseAction.Route => "business_routed",
+                    WorkflowResponseAction.Ignore => "business_ignored",
+                    _ => "applied"
+                },
+                    applying.SelectedAttemptId, null, inner).ConfigureAwait(false);
                 return Result<bool>.Success(true);
             }, token).ConfigureAwait(false);
             if (!result.IsSuccess) _ = await FaultApplyAsync(applying, "workflow.connector.output_conflict", token).ConfigureAwait(false);

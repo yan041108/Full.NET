@@ -528,6 +528,7 @@ const COLUMN_LABELS = {
   ActualTokens: '实际消耗 Token 数',
   Algorithm: '算法',
   AllowConcurrentExecutions: '是否允许并发执行',
+  MaxConcurrentExecutions: '并发上限，空值沿用并行开关',
   AmountMinor: '金额(最小货币单位)',
   AnnouncementId: '公告标识',
   ApiKeyId: 'API 密钥标识',

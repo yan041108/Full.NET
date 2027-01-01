@@ -8,6 +8,12 @@ internal sealed class JobsWorkerOptions
     /// <summary>配置节名称。</summary>
     public const string SectionName = "Jobs:Worker";
 
+    /// <summary>同批部署使用相同正整数，递增后每个启用启动触发的计划最多执行一次。零表示关闭。</summary>
+    public int StartupGeneration { get; set; }
+
+    /// <summary>按完成时间保留终态执行记录的天数，零表示关闭自动清理。</summary>
+    public int HistoryRetentionDays { get; set; }
+
     /// <summary>获取或设置每轮最多领取的任务数量。</summary>
     public int BatchSize { get; set; } = 10;
 
@@ -47,6 +53,8 @@ internal sealed class JobsWorkerOptionsValidator : IValidateOptions<JobsWorkerOp
     public ValidateOptionsResult Validate(string? name, JobsWorkerOptions options)
     {
         var failures = new List<string>();
+        if (options.HistoryRetentionDays is < 0 or > 3650)
+            failures.Add("Jobs:Worker:HistoryRetentionDays must be between 0 and 3650.");
         if (options.BatchSize is < 1 or > 50)
         {
             failures.Add("Jobs:Worker:BatchSize must be between 1 and 50.");

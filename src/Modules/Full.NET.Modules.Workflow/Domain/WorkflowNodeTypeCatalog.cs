@@ -10,23 +10,23 @@ internal sealed record WorkflowNodeTypeDefinition(
 {
     public IReadOnlyList<string> ConfigurationProperties => NodeTypeKey switch
     {
-        "start" => ["nodeName", "nextNodeKeys", "withdrawalPolicy", "administratorUserIds"],
-        "human.approval" => ["nodeName", "nextNodeKeys", "fieldPolicies", "approvalPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "signRequired", "commentRequired"],
-        "human.group_approval" => ["nodeName", "nextNodeKeys", "fieldPolicies", "groups", "groupApprovalPolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "signRequired", "commentRequired"],
-        "human.task" => ["nodeName", "nextNodeKeys", "fieldPolicies", "taskPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "signRequired", "commentRequired"],
-        "human.vote" => ["nodeName", "nextNodeKeys", "fieldPolicies", "votePolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "signRequired", "commentRequired"],
-        "human.claim" => ["nodeName", "nextNodeKeys", "fieldPolicies", "claimPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "signRequired", "commentRequired"],
-        "notify.cc" => ["nodeName", "nextNodeKeys", "recipientUserIds", "recipientPolicy"],
+        "start" => ["nodeName", "nextNodeKeys", "withdrawalPolicy", "administratorUserIds", "startAccess", "humanFieldDefaults", "ccFieldDefaults"],
+        "human.approval" => ["nodeName", "nextNodeKeys", "fieldPolicies", "approvalPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "resultCallbackOptions", "listeners", "operationPermissions", "actionLabels", "returnTargetNodeKey", "signRequired", "commentRequired"],
+        "human.group_approval" => ["nodeName", "nextNodeKeys", "fieldPolicies", "groups", "groupApprovalPolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "resultCallbackOptions", "listeners", "operationPermissions", "actionLabels", "returnTargetNodeKey", "signRequired", "commentRequired"],
+        "human.task" => ["nodeName", "nextNodeKeys", "fieldPolicies", "taskPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "actionLabels", "returnTargetNodeKey", "signRequired", "commentRequired"],
+        "human.vote" => ["nodeName", "nextNodeKeys", "fieldPolicies", "votePolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "actionLabels", "signRequired", "commentRequired"],
+        "human.claim" => ["nodeName", "nextNodeKeys", "fieldPolicies", "claimPolicy", "assigneePolicy", "timeoutPolicy", "slaPolicy", "resultCallbackFieldKey", "listeners", "operationPermissions", "actionLabels", "signRequired", "commentRequired"],
+        "notify.cc" => ["nodeName", "nextNodeKeys", "recipientUserIds", "recipientPolicy", "listeners", "fieldPolicies"],
         "timer.delay" => ["nodeName", "nextNodeKeys", "delayPolicy"],
         "business.command" => ["nodeName", "nextNodeKeys", "businessCommandPolicy", "boundBusinessActionHash"],
-        "process.subprocess" => ["nodeName", "nextNodeKeys", "fieldPolicies", "subprocessPolicy", "boundSubprocess", "multiInstancePolicy", "starterPolicy", "childTimeoutPolicy"],
+        "process.subprocess" => ["nodeName", "nextNodeKeys", "fieldPolicies", "subprocessPolicy", "boundSubprocess", "multiInstancePolicy", "starterPolicy", "childTimeoutPolicy", "resultCallbackFieldKey"],
         "process.collaboration" => ["nodeName", "nextNodeKeys", "collaborationPolicy"],
         "control.route" => ["nodeName", "nextNodeKeys", "routePolicy"],
         "data.modify" or "data.clear" => ["nodeName", "nextNodeKeys", "fieldPolicies", "mutationPolicy"],
         "integration.trigger" or "integration.async_trigger" => ["nodeName", "nextNodeKeys", "fieldPolicies", "connectorPolicy", "boundConnectorHash"],
-        "gateway.exclusive" => ["nodeName", "nextNodeKeys", "branches", "defaultNextNodeKey"],
+        "gateway.exclusive" => ["nodeName", "nextNodeKeys", "branches", "defaultNextNodeKey", "defaultBranchName"],
         "gateway.parallel" => ["nodeName", "gatewayRoleKey", "joinNodeKey", "forkNodeKey", "nextNodeKeys", "branches"],
-        "gateway.inclusive" => ["nodeName", "gatewayRoleKey", "joinNodeKey", "forkNodeKey", "nextNodeKeys", "branches", "defaultNextNodeKey"],
+        "gateway.inclusive" => ["nodeName", "gatewayRoleKey", "joinNodeKey", "forkNodeKey", "nextNodeKeys", "branches", "defaultNextNodeKey", "defaultBranchName"],
         _ => ["nodeName", "nextNodeKeys"],
     };
 }
@@ -47,7 +47,7 @@ internal static class WorkflowNodeTypeCatalog
         Node("human.task", supportsFieldPolicies: true),
         Node("human.vote", supportsFieldPolicies: true),
         Node("human.claim", supportsFieldPolicies: true),
-        Node("notify.cc"),
+        Node("notify.cc", supportsFieldPolicies: true),
         Node("control.empty"),
         Node(WorkflowDynamicRoutePolicy.NodeType),
         Node("timer.delay"),
@@ -68,7 +68,7 @@ internal static class WorkflowNodeTypeCatalog
         Definitions.ToDictionary(definition => definition.NodeTypeKey, StringComparer.Ordinal);
 
     public static WorkflowNodeTypeCatalogSnapshot Current { get; } =
-        new(30, 1, Array.AsReadOnly(Definitions));
+        new(38, 1, Array.AsReadOnly(Definitions));
 
     public static bool TryGet(string? nodeTypeKey, out WorkflowNodeTypeDefinition? definition)
     {

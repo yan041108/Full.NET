@@ -127,11 +127,22 @@ export function readWorkflowVoteRequest(value: unknown): WorkflowVoteRequest {
   return value as unknown as WorkflowVoteRequest;
 }
 
+/** 只接受单行纯文本，拒绝控制字符与方向覆盖符，和发布校验保持一致。 */
+export function isWorkflowActionLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 128 && value === value.trim() &&
+    !/[<>\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u.test(value);
+}
+
+/** 自定义名称与本地化动作并列，始终让办理人看到真实操作。 */
+export function workflowActionCaption(label: string | null | undefined, action: string): string {
+  return isWorkflowActionLabel(label) && label !== action ? `${label} · ${action}` : action;
+}
+
 export type WorkflowTodoDetail = Omit<
   WorkflowTodoRuntimeResponse,
   'fieldPolicies' | 'formSchema' | 'submission' | 'attachmentNames' |
   'approvalModeKey' | 'requiredApprovalCount' | 'approvedCount' |
-  'rejectedCount' | 'pendingCount' | 'approvalGroups' | 'activityKindKey' | 'taskProgress' | 'voteForm' | 'voteProgress' | 'claimProgress' | 'webRenderJson' | 'allowedActions' | 'signRequired' | 'commentRequired'
+  'rejectedCount' | 'pendingCount' | 'approvalGroups' | 'activityKindKey' | 'taskProgress' | 'voteForm' | 'voteProgress' | 'claimProgress' | 'webRenderJson' | 'actionLabels' | 'allowedActions' | 'signRequired' | 'commentRequired'
 > & {
   readonly fieldPolicies: WorkflowFieldPolicies;
   readonly formSchema: WorkflowFormSchema;
@@ -151,6 +162,7 @@ export type WorkflowTodoDetail = Omit<
   readonly pendingCount: number;
   readonly webRenderJson?: Record<string, unknown> | null;
   readonly allowedActions: readonly string[];
+  readonly actionLabels?: Readonly<Record<string, string>> | null;
   readonly signRequired: boolean;
   readonly commentRequired: boolean;
 };
@@ -196,6 +208,9 @@ export function isWorkflowTodoDetail(value: unknown): value is WorkflowTodoDetai
     || !Array.isArray(response.allowedActions)
     || response.allowedActions.some(action => !knownActions.includes(action))
     || new Set(response.allowedActions).size !== response.allowedActions.length
+    || response.actionLabels != null && (!isRecord(response.actionLabels) ||
+      Object.entries(response.actionLabels).some(([key, label]) => !isWorkflowActionLabel(label) ||
+        !(response.allowedActions.includes(key) || key === 'abstain' && isVote && response.voteForm?.allowAbstain === true && response.allowedActions.includes('vote'))))
     || typeof response.signRequired !== 'boolean' || typeof response.commentRequired !== 'boolean'
     || (response.webRenderJson != null && !isRecord(response.webRenderJson))
     || !isRecord(response.submission)

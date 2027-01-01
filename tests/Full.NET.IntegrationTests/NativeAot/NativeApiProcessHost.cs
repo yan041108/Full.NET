@@ -520,7 +520,10 @@ internal sealed class NativeApiProcessHost : IAsyncDisposable
         }
 
         // 容量场景的日志可能超过进程堆上限；逐行检查保留故障标记语义，避免整文件复制导致诊断自身 OOM。
-        foreach (var line in File.ReadLines(logFilePath))
+        // 启动检查时输出泵仍持有写句柄，Windows 的新读句柄必须允许共享写入。
+        using var stream = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
         {
             foreach (var marker in FatalLogMarkers)
             {

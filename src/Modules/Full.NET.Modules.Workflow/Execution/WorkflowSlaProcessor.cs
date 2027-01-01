@@ -16,41 +16,40 @@ namespace Full.NET.Modules.Workflow.Execution;
 internal sealed class WorkflowSlaProcessor(IQueryExecutor query, ICommandExecutor commands, ICommandTransaction transaction,
     IClock clock, IIdGenerator ids, IOptions<DatabaseOptions> database, IOptions<WorkflowRecoveryWorkerOptions> options,
     WorkflowActivityScheduler scheduler, WorkflowAutomaticOutputCoordinator outputs, WorkflowNotificationOutboxPublisher notifications,
-    IActiveTenantContextResolver tenants, ICurrentTenantContextWriter tenantWriter, WorkflowSlaScanCursor scanCursor, WorkflowHumanActivityCompletionCoordinator callbacks)
+    IActiveTenantContextResolver tenants, ICurrentTenantContextWriter tenantWriter, WorkflowDeadlineScan<WorkflowSlaRecord> scan, WorkflowHumanActivityCompletionCoordinator callbacks)
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
-        var cursor = scanCursor.Read();
         tenantWriter.SetHost();
         IReadOnlyList<WorkflowSlaRecord> rows;
         try {
-            rows = await query.QueryAsync<WorkflowSlaRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowSlaSql.ListDueSqlServer : WorkflowSlaSql.ListDueMySql,
-                WorkflowSqlParameters.Create(("Now", clock.UtcNow), ("Take", options.Value.BatchSize), ("HasAfter", cursor.Id is null ? 0 : 1),
-                    ("AfterDueAtUtc", cursor.DueAtUtc ?? clock.UtcNow), ("AfterId", cursor.Id)), token).ConfigureAwait(false);
+            rows = await query.QueryAsync<WorkflowSlaRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSlaSql.ListDueSqlServer,
+                WorkflowSlaSql.ListDueMySql, distributedReference: WorkflowSlaSql.ListDueMySql),
+                scan.Parameters(clock.UtcNow, options.Value.BatchSize), token).ConfigureAwait(false);
         } finally { tenantWriter.Clear(); }
-        scanCursor.Advance(rows, options.Value.BatchSize);
-        var processed = 0;
-        foreach (var candidate in rows)
+        return await scan.ProcessAsync(rows, options.Value.BatchSize, ProcessCandidateAsync, token).ConfigureAwait(false);
+    }
+
+    private async Task<bool> ProcessCandidateAsync(WorkflowSlaRecord candidate, CancellationToken token)
+    {
+        try
         {
             var instance = await ReadInstanceAsync(candidate, token).ConfigureAwait(false);
             if (instance is null || instance.TenantScopeKey != (instance.TenantId is { } id ? $"tenant:{id:N}" : "host") ||
-                instance.ScopeKey != (instance.TenantId is null ? "host" : "tenant")) continue;
+                instance.ScopeKey != (instance.TenantId is null ? "host" : "tenant")) return false;
             if (instance.TenantId is { } tenantId)
             {
                 var tenant = await tenants.ResolveActiveByIdAsync(tenantId, token).ConfigureAwait(false);
-                if (tenant is null) continue;
+                if (tenant is null) return false;
                 tenantWriter.SetTenant(tenant);
             }
             else tenantWriter.SetHost();
-            try {
-                if (!await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id,
-                        new(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) continue;
-                var result = await transaction.ExecuteResultAsync(inner => ExecuteAsync(candidate, inner), token).ConfigureAwait(false);
-                if (result.IsSuccess && result.Value) processed++;
-            } finally { tenantWriter.Clear(); }
+            if (!await WorkflowCollaborationRuntimeGate.AllowsAsync(instance.Id,
+                    new(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey), null, clock.UtcNow, query, token, tenants: tenants).ConfigureAwait(false)) return false;
+            var result = await transaction.ExecuteResultAsync(inner => ExecuteAsync(candidate, inner), token).ConfigureAwait(false);
+            return result.IsSuccess && result.Value;
         }
-        return processed;
+        finally { tenantWriter.Clear(); }
     }
 
     private Task<WorkflowInstanceRecord?> ReadInstanceAsync(WorkflowSlaRecord row, CancellationToken token) =>
@@ -118,7 +117,8 @@ internal sealed class WorkflowSlaProcessor(IQueryExecutor query, ICommandExecuto
         if (action == "suspend")
         {
             if (await commands.ExecuteAsync(WorkflowSql.SuspendInstanceWithRevision, root, token).ConfigureAwait(false) != 1) return Invalid();
-            await commands.ExecuteAsync(database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowDelaySql.PauseRelativeSqlServer : WorkflowDelaySql.PauseRelativeMySql,
+            await commands.ExecuteAsync(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowDelaySql.PauseRelativeSqlServer,
+                WorkflowDelaySql.PauseRelativeMySql, distributedReference: WorkflowDelaySql.PauseRelativeMySql),
                 WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("TenantScopeKey", instance.TenantScopeKey), ("Now", now)), token).ConfigureAwait(false);
             if (!await WorkflowWorkingDelayLifecycle.ApplyAsync(instance.Id, instance.TenantScopeKey, "pause", now, database.Value.Provider, query, commands, token).ConfigureAwait(false) ||
                 !await WorkflowSlaLifecycle.ApplyAsync(instance.Id, instance.TenantScopeKey, "pause", now, database.Value.Provider, query, commands, token).ConfigureAwait(false) ||

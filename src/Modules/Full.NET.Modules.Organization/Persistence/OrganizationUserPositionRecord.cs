@@ -22,6 +22,7 @@ internal sealed class OrganizationUserPositionListRow
     public Guid PositionId { get; set; }
     public string PositionCode { get; set; } = string.Empty;
     public string PositionName { get; set; } = string.Empty;
+    public string? ProfessionalTitle { get; set; }
     public bool IsPrimary { get; set; }
     public bool IsActive { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
@@ -37,4 +38,5 @@ internal sealed record InsertOrganizationUserPosition(
     bool IsActive,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
-    int Version);
+    int Version,
+    string? ProfessionalTitle = null);

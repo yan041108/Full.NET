@@ -12,6 +12,7 @@
 
 ## 开始与完成
 
+- 新开、继续或恢复开发任务时，按[跨会话基座整改](rules/development-quality.md#r-20270101-foundation-alignment跨会话基座整改)核对当前工作区最新规则与相关整改项，交付前复核本批差异。
 - 修改前检查分支、`git status`、相关实现与已批准决策，保护既有和无关改动。代码、SQL、配置或脚本任务记录 `git rev-parse HEAD`；工作区已脏或任务跨窗口时使用 `pnpm test:task:start -- <task-id>` 创建快照。
 - 项目所有者于 2026-11-04 要求现存分支合入 `main` 后清理，后续直接在 `main` 开发和提交；未经新的明确指令不再创建开发分支或工作树。合并与清理验证见 [Git 规则](rules/development-quality.md#13-git编码与跨平台)。
 - 按 [规则索引](rules/README.md) 读取受影响章节。认证、租户、事务、持久化与公共契约变化必须覆盖相应安全、数据或契约规则；影响 Host.Api 可达路径、依赖或 AOT 配置时读取 Native AOT 规则。范围不确定时先沿调用链确认。

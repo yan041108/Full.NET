@@ -18,7 +18,7 @@ import {
   type FullNetProblemDetails
 } from '@fullnet/client-contracts';
 import type { MessageKey } from '@fullnet/admin-i18n';
-import LoginView from './views/LoginView.vue';
+import StartupAssetError from './components/StartupAssetError.vue';
 import { apiBaseUrl } from './api/http';
 import { useSessionStore } from './auth/session';
 import { adminIdentityAuthMode } from './config/identity-auth';
@@ -46,10 +46,15 @@ import './framework/art-design/theme/art-settings-panel.css';
 import './framework/art-design/auth/art-login.css';
 import { scheduleComboboxLabeling } from './framework/art-design/accessibility/labelComboboxes';
 
-// 登录页与公开分享页无需预载后台布局，登录后的完整依赖另设预算约束。
-const ArtAdminShell = defineAsyncComponent(
-  () => import('./framework/art-design/layout/ArtAdminShell.vue')
-);
+// 会话恢复后仅加载所需入口。首屏资源失败时由本地组件提供刷新入口。
+const LoginView = defineAsyncComponent({
+  loader: () => import('./views/LoginView.vue'),
+  errorComponent: StartupAssetError
+});
+const ArtAdminShell = defineAsyncComponent({
+  loader: () => import('./framework/art-design/layout/ArtAdminShell.vue'),
+  errorComponent: StartupAssetError
+});
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
@@ -367,6 +372,12 @@ watch(
       <strong>{{ t('session.restoring') }}</strong>
       <i />
     </div>
+    <main v-else-if="session.state === 'unavailable'" class="session-boot session-recovery">
+      <span aria-hidden="true">F</span>
+      <h1>{{ t('session.unavailable') }}</h1>
+      <p role="alert">{{ t('session.recoveryHint') }}</p>
+      <button type="button" @click="session.restore()">{{ t('session.reconnect') }}</button>
+    </main>
     <router-view v-else-if="session.state === 'anonymous' && isPublicAuthRoute" />
     <LoginView v-else-if="session.state === 'anonymous'" />
     <ArtAdminShell
@@ -433,6 +444,40 @@ watch(
 .session-boot strong {
   font-size: 12px;
   letter-spacing: .1em;
+}
+
+.session-recovery {
+  box-sizing: border-box;
+  padding: 24px;
+  text-align: center;
+}
+
+.session-recovery h1 {
+  margin: 8px 0 0;
+  font-size: 22px;
+}
+
+.session-recovery p {
+  max-width: 42ch;
+  margin: 0 0 8px;
+  color: #d6dfe5;
+  line-height: 1.6;
+}
+
+.session-recovery button {
+  min-height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 6px;
+  color: #172027;
+  background: var(--fullnet-color-accent-bright);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.session-recovery button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
 }
 
 .session-boot i {

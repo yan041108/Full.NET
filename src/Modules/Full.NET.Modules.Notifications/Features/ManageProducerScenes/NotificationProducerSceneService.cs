@@ -36,15 +36,15 @@ internal sealed class NotificationProducerSceneService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListProducerScenesSqlServer, NotificationPlatformSql.ListProducerScenesMySql,
+            distributedReference: NotificationPlatformSql.ListProducerScenesMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountProducerScenesForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListProducerScenesMySql
-            : NotificationPlatformSql.ListProducerScenesSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationProducerSceneRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(

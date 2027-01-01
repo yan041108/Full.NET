@@ -180,7 +180,7 @@ bash eng/deploy/Render-Observability.sh \
   --set alertmanagerClaim=platform-alertmanager-data > /PRIVATE_REVIEW_DIRECTORY/metrics.json
 ```
 
-默认输出包括独立 observability 命名空间、四个固定摘要镜像的单副本 Deployment/ClusterIP Service、配置、只读工作负载状态观测角色及入口 NetworkPolicy。Prometheus 与 Alertmanager 必须引用两个不同的既有 PVC，本包不创建卷，不选择 StorageClass。Prometheus 数据保留上限为七天/10 GB，运维应为其单独准备至少 20 GiB 的存储并核对权限/备份；两者 Recreate，不能作为高可用或无中断方案。Collector WAL 复用原有 emptyDir 边界，Pod 替换/节点丢失可能丢失在途指标。本次未认证 PVC、CNI、存储故障或容量。
+默认输出包括独立 observability 命名空间、四个固定摘要镜像的单副本 Deployment/ClusterIP Service、配置、只读工作负载状态观测角色及入口 NetworkPolicy。Prometheus 与 Alertmanager 必须引用两个不同的既有 PVC，本包不创建卷，不选择 StorageClass。Prometheus 数据保留上限为 32 天或 10 GB，先达到者生效。30 天滚动错误预算需要完整的五分钟聚合记录，存储不足会导致预算缺证，部署前应按写入量复核容量。告警值与排查步骤见[API 运行手册](../../docs/runbooks/high-concurrency-multi-instance-production.md#api-error-budget)，运维应为其单独准备至少 20 GiB 的存储并核对权限/备份；两者 Recreate，不能作为高可用或无中断方案。Collector WAL 复用原有 emptyDir 边界，Pod 替换/节点丢失可能丢失在途指标。本次未认证 PVC、CNI、存储故障或容量。
 
 kube-state-metrics 只读取 applicationNamespace（默认 fullnet-production）的 Deployment、HPA 和 PDB，保留 Full.NET 角色/归属标签。Role 仅允许 get/list/watch apps/deployments、autoscaling/horizontalpodautoscalers、policy/poddisruptionbudgets；无 Secret、写入或集群级权限。可选节点/DaemonSet 观察器各用独立只读账号，应用账号不共享它们的权限；其余后端禁用服务账号 Token。全部容器非 root、只读根文件系统、去除 capabilities，具有资源预算及启动/就绪探针。服务仅 ClusterIP；NetworkPolicy 允许平台内部访问和应用命名空间的 OTLP 4317/4318，不代替实际 CNI 验证或其他适用策略的许可并集核对。不要向已有平台命名空间盲目应用命名空间标签/同名资源。
 

@@ -10,63 +10,53 @@ internal sealed class IdentityOidcStoreSqlResolver(IOptions<DatabaseOptions> dat
 {
     private DatabaseProvider Provider => databaseOptions.Value.Provider;
 
-    internal SqlStatement ListApplications() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.ListApplicationsSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.ListApplicationsMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement ListApplications() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.ListApplicationsSqlServer, IdentityOidcSql.ListApplicationsMySql,
+            distributedReference: IdentityOidcSql.ListApplicationsMySql);
 
-    internal SqlStatement FindApplicationsByRedirectUri() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.FindApplicationsByRedirectUriSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.FindApplicationsByRedirectUriMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement FindApplicationsByRedirectUri() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.FindApplicationsByRedirectUriSqlServer, IdentityOidcSql.FindApplicationsByRedirectUriMySql,
+            distributedReference: IdentityOidcSql.FindApplicationsByRedirectUriMySql);
 
-    internal SqlStatement FindApplicationsByPostLogoutRedirectUri() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.FindApplicationsByPostLogoutRedirectUriSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.FindApplicationsByPostLogoutRedirectUriMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement FindApplicationsByPostLogoutRedirectUri() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.FindApplicationsByPostLogoutRedirectUriSqlServer, IdentityOidcSql.FindApplicationsByPostLogoutRedirectUriMySql,
+            distributedReference: IdentityOidcSql.FindApplicationsByPostLogoutRedirectUriMySql);
 
-    internal SqlStatement ListAuthorizations() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.ListAuthorizationsSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.ListAuthorizationsMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement ListAuthorizations() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.ListAuthorizationsSqlServer, IdentityOidcSql.ListAuthorizationsMySql,
+            distributedReference: IdentityOidcSql.ListAuthorizationsMySql);
 
-    internal SqlStatement ListScopes() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.ListScopesSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.ListScopesMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement ListScopes() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.ListScopesSqlServer, IdentityOidcSql.ListScopesMySql,
+            distributedReference: IdentityOidcSql.ListScopesMySql);
 
-    internal SqlStatement ListTokens() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.ListTokensSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.ListTokensMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement FindScopesByResource() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.FindScopesByResourceSqlServer, IdentityOidcSql.FindScopesByResourceMySql,
+            distributedReference: IdentityOidcSql.FindScopesByResourceMySql);
 
-    internal SqlStatement RedeemAuthorizationCodeToken() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.RedeemAuthorizationCodeToken,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.RedeemAuthorizationCodeTokenMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
+    internal SqlStatement ListTokens() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.ListTokensSqlServer, IdentityOidcSql.ListTokensMySql,
+            distributedReference: IdentityOidcSql.ListTokensMySql);
 
-    internal SqlStatement FindScopesByResource() => Provider switch
-    {
-        DatabaseProvider.SqlServer => IdentityOidcSql.FindScopesByResourceSqlServer,
-        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentityOidcSql.FindScopesByResourceMySql,
-        _ => throw new InvalidOperationException("The configured database provider is not supported."),
-    };
-    internal SqlStatement PruneTokens() => Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-        ? IdentityOidcSql.PruneTokensMySql : IdentityOidcSql.PruneTokens;
-    internal SqlStatement PruneAuthorizations() => Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-        ? IdentityOidcSql.PruneAuthorizationsMySql : IdentityOidcSql.PruneAuthorizations;
+    internal SqlStatement RedeemAuthorizationCodeToken() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.RedeemAuthorizationCodeToken, IdentityOidcSql.RedeemAuthorizationCodeTokenMySql,
+            distributedReference: IdentityOidcSql.RedeemAuthorizationCodeTokenMySql);
+
+    internal SqlStatement PruneTokens() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.PruneTokens, IdentityOidcSql.PruneTokensMySql,
+            distributedReference: IdentityOidcSql.PruneTokensMySql);
+
+    internal SqlStatement PruneAuthorizations() =>
+        SqlStatementSelector.SelectReference(Provider,
+            IdentityOidcSql.PruneAuthorizations, IdentityOidcSql.PruneAuthorizationsMySql,
+            distributedReference: IdentityOidcSql.PruneAuthorizationsMySql);
 }

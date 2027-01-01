@@ -31,12 +31,8 @@ internal sealed class AiAgentRunApprovalGate(
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (runId == Guid.Empty || actorUserId == Guid.Empty) return false;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AiAgentApprovalSql.ListApprovedUnconsumedForRunSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiAgentApprovalSql.ListApprovedUnconsumedForRunMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AiAgentApprovalSql.ListApprovedUnconsumedForRunSqlServer, AiAgentApprovalSql.ListApprovedUnconsumedForRunMySql);
         var scope = ResolveScope();
         var candidates = await queries.QueryAsync<AiAgentApprovalRecord>(statement, AiSqlParameters.Create(
             ("RunId", runId), ("ScopeKey", scope), ("ActorUserId", actorUserId),

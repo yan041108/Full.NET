@@ -36,7 +36,8 @@ onMounted(async () => {
       if (!restored || session.state !== 'authenticated') throw new Error('oauth_restore_failed');
       ElMessage.success(t('oauthCallback.success'));
     } catch {
-      if (!inactive) ElMessage.error(t('oauthCallback.restoreFailed'));
+      // 暂时不可用时由壳层提供重新连接入口，避免同时提示必须登录。
+      if (!inactive && session.state !== 'unavailable') ElMessage.error(t('oauthCallback.restoreFailed'));
     }
   }
 

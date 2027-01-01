@@ -78,13 +78,27 @@ internal sealed class NotificationIntentService(
         Guid actorUserId,
         CreateNotificationIntentRequest request,
         CancellationToken cancellationToken,
-        Func<CancellationToken, Task>? prepareFirstAcceptance = null)
+        Func<CancellationToken, Task>? prepareFirstAcceptance = null,
+        string? expectedChannel = null, string? workflowChannel = null)
     {
         var producer = NotificationTemplateCompiler.NormalizeStableKey(request.ProducerKey, "ProducerKey");
         var idempotency = NotificationTemplateCompiler.NormalizeStableKey(request.IdempotencyKey, "IdempotencyKey");
         if (!producer.IsSuccess || !idempotency.IsSuccess)
         {
             return Result<NotificationIntentCreateResult>.Failure(producer.Error ?? idempotency.Error!);
+        }
+
+        // 作业入口只能来自 Host 失败事件。普通创建接口没有受信渠道，即使重放已有幂等键也不能指定该资源。
+        if (request.DeepLink is { ResourceTypeKey: "job_execution" } jobLink
+            && (!scope.IsHost || expectedChannel != "inbox" || request.ProducerKey != "jobs"
+                || request.SceneKey != "jobs.execution_failed" || request.TemplateKey != "jobs.execution_failed.inbox"
+                || request.Parameters.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !request.Parameters.TryGetProperty("executionId", out var execution)
+                || execution.ValueKind != System.Text.Json.JsonValueKind.String
+                || !execution.TryGetGuid(out var id) || id != jobLink.ResourceId))
+        {
+            return Result<NotificationIntentCreateResult>.Failure(new Error(NotificationsErrorCodes.TemplateValidationFailed,
+                "The execution reference requires a matching Host job failure event.", ErrorType.Validation));
         }
 
         // 幂等请求先读取已受理快照，当前目录、模板或路由变化不得重新解释历史请求。
@@ -104,7 +118,7 @@ internal sealed class NotificationIntentService(
             await prepareFirstAcceptance(cancellationToken).ConfigureAwait(false);
         }
 
-        var prepared = await PrepareAsync(scope, actorUserId, request, cancellationToken).ConfigureAwait(false);
+        var prepared = await PrepareAsync(scope, actorUserId, request, cancellationToken, expectedChannel, workflowChannel).ConfigureAwait(false);
         if (!prepared.IsSuccess)
         {
             return Result<NotificationIntentCreateResult>.Failure(prepared.Error!);
@@ -127,7 +141,7 @@ internal sealed class NotificationIntentService(
         NotificationInboxScope scope,
         Guid actorUserId,
         CreateNotificationIntentRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? expectedChannel, string? workflowChannel)
     {
         if (!NotificationMessageMetadata.IsValid(request.DeepLink)
             || request.ExpiresAtUtc is { } expiry && (expiry <= clock.UtcNow || expiry > clock.UtcNow.AddDays(30)))
@@ -176,6 +190,10 @@ internal sealed class NotificationIntentService(
         }
 
         var template = templateSelection.Value!.Template;
+        // 同名模板不能把指定渠道的事件重定向至另一个提供程序。
+        if (expectedChannel is not null && template.ChannelKey != expectedChannel)
+            return Result<PreparedIntent>.Failure(new Error(NotificationsErrorCodes.IntentChannelUnsupported,
+                "Unexpected workflow template channel.", ErrorType.Validation));
         var version = templateSelection.Value.Version;
 
         var schema = NotificationTemplateCompiler.NormalizeSchema(
@@ -249,6 +267,14 @@ internal sealed class NotificationIntentService(
             return Result<PreparedIntent>.Failure(attachments.Error!);
         }
 
+        // 首次受理时冻结外发范围，重投不会因管理员后来增加渠道而补发历史事件。
+        IReadOnlyList<string>? channels = null;
+        if (expectedChannel == NotificationTemplateCompiler.InboxChannelKey && producer.Value == "workflow")
+        {
+            var allowed = ManageProducerScenes.NotificationProducerSceneCatalog.ParseChannels(catalog.AllowedChannelKeysJson);
+            channels = allowed.Where(channel => channel is "email" or "sms" or "dingtalk" or "wecom" or "wechat_miniprogram")
+                .Where(channel => workflowChannel is null || channel == workflowChannel).Distinct(StringComparer.Ordinal).ToArray();
+        }
         return Result<PreparedIntent>.Success(new PreparedIntent(
             producer.Value!,
             scene.Value!,
@@ -261,7 +287,7 @@ internal sealed class NotificationIntentService(
             normalizedRecipients,
             resolved,
             route.Value! with { RouteSnapshotJson = NotificationMessageMetadata.Freeze(
-                route.Value!.RouteSnapshotJson, request.ExpiresAtUtc, request.DeepLink, catalog.Version) },
+                route.Value!.RouteSnapshotJson, request.ExpiresAtUtc, request.DeepLink, catalog.Version, channels) },
             attachments.Value!));
     }
 

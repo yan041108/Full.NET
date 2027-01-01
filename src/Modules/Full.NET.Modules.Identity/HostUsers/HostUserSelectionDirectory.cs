@@ -25,20 +25,14 @@ internal sealed class HostUserSelectionDirectory(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 IdentitySql.CountActiveHostUserSelections,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer =>
-                IdentitySql.ListActiveHostUserSelectionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                IdentitySql.ListActiveHostUserSelectionsMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentitySql.ListActiveHostUserSelectionsSqlServer, IdentitySql.ListActiveHostUserSelectionsMySql,
+            distributedReference: IdentitySql.ListActiveHostUserSelectionsMySql);
         var records = await queryExecutor.QueryAsync<HostUserDirectoryRecord>(
                 statement,
                 IdentitySqlParameters.Create(("Offset", offset), ("PageSize", pageSize)),

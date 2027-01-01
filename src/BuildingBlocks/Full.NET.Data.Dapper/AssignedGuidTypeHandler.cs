@@ -25,8 +25,8 @@ namespace Full.NET.Data.Dapper;
 /// Guid.Empty 视为"未由应用预分配标识"，立即抛出 <see cref="ArgumentException"/>，
 /// 防止数据库层生成的隐式默认值绕过应用层 IdGenerator（导致 CDC/Outbox 拿不到确定性主键）。</para>
 /// <para><b>注册前置条件：</b>
-/// 必须先调用 <c>SqlMapper.RemoveTypeMap(typeof(Guid))</c> 清除 Dapper 内置 Guid 映射，
-/// 否则 Dapper 会优先使用内置映射跳过本 TypeHandler。该注册由 <see cref="ServiceCollectionExtensions"/> 负责。</para>
+/// <see cref="ServiceCollectionExtensions"/> 安装本处理器后清除优先级更高的内置 Guid 映射，
+/// 使后续参数绑定经过空标识校验，并确保并发查询始终有可用的映射。</para>
 /// </remarks>
 internal sealed class AssignedGuidTypeHandler : SqlMapper.TypeHandler<Guid>
 {

@@ -55,51 +55,31 @@ internal static class DatabaseRecoveryBackup
     private static async Task<string> RestoreOracleAsync(AdditionalDatabaseFixture source, Func<Task> afterBackup,
         CancellationToken token)
     {
-        await using var target = await AdditionalDatabaseFixture.StartAsync(DatabaseProvider.Oracle, token);
+        var targetConnection = await source.CreateOracleRecoverySchemaAsync(token);
         var from = new OracleConnectionStringBuilder(source.ConnectionString);
-        var to = new OracleConnectionStringBuilder(target.ConnectionString);
+        var to = new OracleConnectionStringBuilder(targetConnection);
         var suffix = Guid.NewGuid().ToString("N")[..20];
         var directory = "FN_DUMP_" + suffix;
         var path = "/tmp/fn-dump-" + suffix;
         await ExecuteAsync(source, "mkdir", ["mkdir", "-m", "700", path], token);
-        var createdDirectory = false;
-        try
-        {
-            await ExecuteAsync(source, "Oracle directory", ["sh", "-c", $"""
-                sqlplus -s '/ as sysdba' <<'SQL'
-                whenever sqlerror exit failure
-                alter session set container=FREEPDB1;
-                create directory {directory} as '{path}';
-                grant read, write on directory {directory} to {from.UserID}, {to.UserID};
-                exit
-                SQL
-                """], token);
-            createdDirectory = true;
-            await ExecuteAsync(source, "expdp",
-                ["expdp", $"{from.UserID}/{from.Password}@//127.0.0.1:1521/FREEPDB1", $"SCHEMAS={from.UserID}",
-                    $"DIRECTORY={directory}", "DUMPFILE=fullnet.dmp", "LOGFILE=export.log", "EXCLUDE=STATISTICS"], token);
-            await afterBackup();
-            await ExecuteAsync(source, "impdp",
-                ["impdp", $"{to.UserID}/{to.Password}@//127.0.0.1:1521/FREEPDB1", $"REMAP_SCHEMA={from.UserID}:{to.UserID}",
-                    $"DIRECTORY={directory}", "DUMPFILE=fullnet.dmp", "LOGFILE=import.log"], token);
-            return target.ConnectionString;
-        }
-        finally
-        {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            if (createdDirectory)
-                await ExecuteAsync(source, "Oracle directory 清理", ["sh", "-c", $"""
-                    sqlplus -s '/ as sysdba' <<'SQL'
-                    whenever sqlerror exit failure
-                    alter session set container=FREEPDB1;
-                    drop directory {directory};
-                    exit
-                    SQL
-                    """], cleanup.Token);
-            await ExecuteAsync(source, "Oracle 备份清理", ["rm", "-f", "--",
-                path + "/fullnet.dmp", path + "/export.log", path + "/import.log"], cleanup.Token);
-            await ExecuteAsync(source, "Oracle 备份目录清理", ["rmdir", "--", path], cleanup.Token);
-        }
+        // 两个 schema 和转储文件随本用例独占容器释放，失败时保留 Data Pump 的原始错误。
+        await ExecuteAsync(source, "Oracle directory", ["sh", "-c", $"""
+            sqlplus -s '/ as sysdba' <<'SQL'
+            whenever sqlerror exit failure
+            alter session set container=FREEPDB1;
+            create directory {directory} as '{path}';
+            grant read, write on directory {directory} to {from.UserID}, {to.UserID};
+            exit
+            SQL
+            """], token);
+        await ExecuteAsync(source, "expdp",
+            ["expdp", $"{from.UserID}/{from.Password}@//127.0.0.1:1521/FREEPDB1", $"SCHEMAS={from.UserID}",
+                $"DIRECTORY={directory}", "DUMPFILE=fullnet.dmp", "LOGFILE=export.log", "EXCLUDE=STATISTICS"], token);
+        await afterBackup();
+        await ExecuteAsync(source, "impdp",
+            ["impdp", $"{to.UserID}/{to.Password}@//127.0.0.1:1521/FREEPDB1", $"REMAP_SCHEMA={from.UserID}:{to.UserID}",
+                $"DIRECTORY={directory}", "DUMPFILE=fullnet.dmp", "LOGFILE=import.log"], token);
+        return targetConnection;
     }
 
     private static async Task ExecuteAsync(AdditionalDatabaseFixture database, string operation, IList<string> arguments,

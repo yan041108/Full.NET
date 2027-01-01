@@ -93,10 +93,9 @@ internal static class WebhookDeliverySql
         """,
         SqlDataScope.HostOnly);
 
-    public static readonly SqlStatement ClaimPendingMySql = new(
-        "webhooks.deliveries.claim_pending.mysql",
+    private const string WorkItemProjection =
         """
-        SELECT delivery.Id,
+               delivery.Id,
                delivery.SubscriptionId,
                delivery.EventId,
                delivery.PayloadBody,
@@ -107,16 +106,51 @@ internal static class WebhookDeliverySql
                subscription.SigningSecretHash,
                subscription.EventType,
                subscription.SigningKeyId
+        """;
+
+    private const string DeliveryReady =
+        """
+        (delivery.Status = @PendingStatus OR (delivery.Status = 'processing' AND delivery.UpdatedAtUtc <= @ExpiredBefore))
+          AND (delivery.NextAttemptAtUtc IS NULL OR delivery.NextAttemptAtUtc <= @Now)
+        """;
+
+    private const string FindActiveDelivery =
+        $"""
         FROM fn_webhooks_delivery AS delivery
         INNER JOIN fn_webhooks_subscription AS subscription
             ON subscription.Id = delivery.SubscriptionId
-        WHERE (delivery.Status = @PendingStatus OR (delivery.Status = 'processing' AND delivery.UpdatedAtUtc <= @ExpiredBefore))
-          AND subscription.IsActive = 1
-          AND (delivery.NextAttemptAtUtc IS NULL OR delivery.NextAttemptAtUtc <= @Now)
-        ORDER BY delivery.CreatedAtUtc, delivery.Id
-        LIMIT @BatchSize
-        FOR UPDATE SKIP LOCKED
-        """,
+        WHERE {DeliveryReady} AND subscription.IsActive = 1
+        """;
+
+    public static readonly SqlStatement ClaimPendingMySql = new(
+        "webhooks.deliveries.claim_pending.mysql",
+        "SELECT " + WorkItemProjection + "\n" + FindActiveDelivery +
+        "\nORDER BY delivery.CreatedAtUtc, delivery.Id LIMIT @BatchSize FOR UPDATE SKIP LOCKED",
+        SqlDataScope.HostOnly);
+
+    /// <summary>顺序读取有限候选，只传回主键和排序键。</summary>
+    public static readonly SqlStatement SelectPendingDistributed = new(
+        "webhooks.deliveries.select_pending.distributed",
+        "SELECT delivery.Id, delivery.NextAttemptAtUtc, delivery.CreatedAtUtc\n" + FindActiveDelivery + """
+
+          AND (@AfterId IS NULL OR delivery.CreatedAtUtc > @AfterCreatedAtUtc
+               OR (delivery.CreatedAtUtc = @AfterCreatedAtUtc AND delivery.Id > @AfterId))
+        ORDER BY delivery.CreatedAtUtc, delivery.Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    /// <summary>主键点锁只锁定投递行，避免同一订阅的其他投递一起被锁住。</summary>
+    public static readonly SqlStatement LockPendingDistributed = new(
+        "webhooks.deliveries.lock_pending.distributed",
+        $"""
+        SELECT delivery.Id FROM fn_webhooks_delivery AS delivery
+        WHERE delivery.Id = @DeliveryId AND {DeliveryReady}
+        FOR UPDATE NOWAIT
+        """, SqlDataScope.HostOnly);
+
+    /// <summary>取得投递锁后读取正文、版本和仍有效的订阅。</summary>
+    public static readonly SqlStatement ReadLockedDeliveryDistributed = new(
+        "webhooks.deliveries.read_locked.distributed",
+        "SELECT " + WorkItemProjection + "\n" + FindActiveDelivery + "\nAND delivery.Id = @DeliveryId",
         SqlDataScope.HostOnly);
 
     /// <summary>在持锁事务中领取，版本号同时作为过期恢复后的执行隔离标识。</summary>

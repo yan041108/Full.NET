@@ -128,18 +128,24 @@ internal static class AdministrativeRegionSql
         CreateTreeText(true),
         SqlDataScope.HostOnly);
 
+    /// <summary>分布式库在递归结果上探测节点预算，递归成员仅应用深度谓词。</summary>
+    public static readonly SqlStatement TreeDistributed = new(
+        "regions.administrative_region.tree.distributed",
+        CreateTreeText(mysql: true, outerLimit: true),
+        SqlDataScope.HostOnly);
+
     // 局部请求仅遍历子树；MySQL 在递归阶段截断，SQL Server 用 TOP 提前结束读取。
     // 不在 SQL 中排序整棵树：服务仅在未超限时按各层排序，避免为拒绝大树仍遍历、排序全部节点。
-    private static string CreateTreeText(bool mysql) =>
+    private static string CreateTreeText(bool mysql, bool outerLimit = false) =>
         "WITH " + (mysql ? "RECURSIVE " : "") + "RegionTree AS ("
         + "SELECT Id, ParentId, Code, Name, Level, DisplayOrder, 1 AS Depth "
         + "FROM fn_regions_administrative_region WHERE "
         + "((@ParentId IS NULL AND ParentId IS NULL) OR ParentId=@ParentId) "
         + "UNION ALL SELECT child.Id, child.ParentId, child.Code, child.Name, child.Level, child.DisplayOrder, parent.Depth+1 "
         + "FROM fn_regions_administrative_region child INNER JOIN RegionTree parent ON child.ParentId=parent.Id "
-        + "WHERE parent.Depth < @MaxDepth" + (mysql ? " LIMIT @MaxNodes" : "") + ") "
+        + "WHERE parent.Depth < @MaxDepth" + (mysql && !outerLimit ? " LIMIT @MaxNodes" : "") + ") "
         + "SELECT " + (mysql ? "" : "TOP (@MaxNodes) ")
-        + "Id, ParentId, Code, Name, Level, DisplayOrder FROM RegionTree";
+        + "Id, ParentId, Code, Name, Level, DisplayOrder FROM RegionTree" + (outerLimit ? " LIMIT @MaxNodes" : "");
 
     public static readonly SqlStatement ListParentLinks = new(
         "regions.administrative_region.list_parent_links",
@@ -269,6 +275,19 @@ internal static class AdministrativeRegionSql
         WHERE Id = @Id AND Version = @Version
         """,
         SqlDataScope.HostOnly);
+
+    /// <summary>在树版本锁内确定待删除的后代，根节点保留至最后按版本删除。</summary>
+    public static readonly SqlStatement ListDescendantCodesDistributed = new(
+        "regions.administrative_region.list_descendant_codes.distributed",
+        """
+        WITH RECURSIVE descendants AS (
+            SELECT Id, Code FROM fn_regions_administrative_region WHERE Id = @Id AND Version = @Version
+            UNION ALL
+            SELECT child.Id, child.Code
+            FROM fn_regions_administrative_region child INNER JOIN descendants parent ON child.ParentId = parent.Id
+        )
+        SELECT Code FROM descendants WHERE Id <> @Id
+        """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement DetachParentsByCodes = new(
         "regions.administrative_region.detach_parents_by_codes",

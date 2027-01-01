@@ -48,6 +48,7 @@ public sealed class WorkflowRecoveryScanBudgetTests
             .Returns(Task.FromResult<IReadOnlyList<WorkflowActivityWorkRecord>>([]));
         queries.QueryAsync<WorkflowDelayRecord>(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<WorkflowDelayRecord>>([]));
+        services.AddSingleton(new WorkflowDeadlineScan<WorkflowDelayRecord>(NullLogger<WorkflowDeadlineScan<WorkflowDelayRecord>>.Instance));
         services.AddScoped<WorkflowActivityScheduler>(); services.AddScoped<WorkflowDelayProcessor>();
         services.AddScoped(provider => new WorkflowActivityWorkProcessor(queries,
             provider.GetRequiredService<ICommandExecutor>(), provider.GetRequiredService<ICommandTransaction>(), clock,

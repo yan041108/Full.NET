@@ -17,15 +17,26 @@ internal sealed class WebhookEventEnqueueService(
     IClock clock,
     IIdGenerator idGenerator, IOptions<DatabaseOptions>? databaseOptions = null)
 {
-    public async Task EnqueueAsync(
+    public Task EnqueueAsync(
         Guid tenantId,
         string eventType,
         Guid eventId,
         WebhookEventEnvelope payload,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        EnqueueCoreAsync(tenantId, eventType, eventId,
+            () => JsonSerializer.Serialize(payload, WebhookPayloadJsonSerializerContext.Default.WebhookEventEnvelope), cancellationToken);
+
+    internal Task EnqueueActivityAsync(WebhookActivityEnvelope payload, CancellationToken token) =>
+        EnqueueCoreAsync(payload.TenantId, payload.EventType, payload.EventId,
+            () => JsonSerializer.Serialize(payload, WebhookPayloadJsonSerializerContext.Default.WebhookActivityEnvelope), token);
+
+    private async Task EnqueueCoreAsync(Guid tenantId, string eventType, Guid eventId, Func<string> serialize,
+        CancellationToken cancellationToken)
     {
+        var provider = databaseOptions?.Value.Provider ?? DatabaseProvider.SqlServer;
         var subscriptions = await queryExecutor.QueryAsync<Guid>(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? WebhookDeliverySql.ListTargetIdsMySql : WebhookDeliverySql.ListTargetIdsSqlServer,
+                SqlStatementSelector.SelectReference(provider, WebhookDeliverySql.ListTargetIdsSqlServer,
+                    WebhookDeliverySql.ListTargetIdsMySql, WebhookDeliverySql.ListTargetIdsMySql),
                 WebhookSqlParameters.Create(
                     ("TenantId", tenantId),
                     ("EventType", eventType)),
@@ -39,16 +50,23 @@ internal sealed class WebhookEventEnqueueService(
         if (subscriptions.Count > 500)
             throw new InvalidOperationException("Webhook fanout exceeds the 500-target budget; subscription configuration must be corrected.");
 
-        var payloadBody = JsonSerializer.Serialize(payload, WebhookPayloadJsonSerializerContext.Default.WebhookEventEnvelope);
+        var payloadBody = serialize();
         var payloadDigest = Delivery.WebhookSignatureHelper.ComputePayloadDigest(payloadBody);
         var now = clock.UtcNow;
         var rows = subscriptions.Select(subscriptionId => new WebhookDeliveryInsertRow(idGenerator.NewId(), subscriptionId)).ToArray();
-        await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? WebhookDeliverySql.InsertDeliveryBatchMySql : WebhookDeliverySql.InsertDeliveryBatchSqlServer,
-            WebhookSqlParameters.Create(("Rows", JsonSerializer.Serialize(rows,
-                    WebhooksJsonSerializerContext.Default.WebhookDeliveryInsertRowArray)),
-                ("EventId", eventId), ("PayloadBody", payloadBody), ("PayloadDigest", payloadDigest),
-                ("Status", WebhookDeliveryStatuses.Pending), ("NowUtc", now)), cancellationToken).ConfigureAwait(false);
+        var parameters = WebhookSqlParameters.Create(("EventId", eventId), ("PayloadBody", payloadBody),
+            ("PayloadDigest", payloadDigest), ("Status", WebhookDeliveryStatuses.Pending), ("NowUtc", now));
+        if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            var statement = WebhookDeliveryBatchInsertSql.BuildDistributed(rows, parameters);
+            await commandExecutor.ExecuteAsync(statement, parameters, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        parameters["Rows"] = JsonSerializer.Serialize(rows, WebhooksJsonSerializerContext.Default.WebhookDeliveryInsertRowArray);
+        await commandExecutor.ExecuteAsync(SqlStatementSelector.SelectReference(provider,
+            WebhookDeliverySql.InsertDeliveryBatchSqlServer, WebhookDeliverySql.InsertDeliveryBatchMySql),
+            parameters, cancellationToken).ConfigureAwait(false);
     }
 }
 /// <summary>应用生成的投递标识和订阅标识；事件正文在批量参数中只传一次。</summary>

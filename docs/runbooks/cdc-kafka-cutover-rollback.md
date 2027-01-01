@@ -1,5 +1,7 @@
 # CDC / Kafka 切流、停止、Fence、排空、回退与 DLQ 重放 Runbook
 
+> 2026-12-30 [本地验收汇总](../verification/2026-12-29-cdc-local-pilot-gates.md#2026-12-30-本地验收结论)覆盖四库单流切换、双库故障接管、告警恢复和部署 SQL。隔离试点已回退到 LegacyPolling。关闭切流入口不会收回已有 CDC 发布权，恢复原发布路径须按第 4 节回退。目标环境尚未切流，容量保持 `Capacity-not-verified`。
+
 > 2026-10-30 补充：同两份Native应用在默认预取1及显式预取8/低水位0/单槽1下，双Worker每库60分钟长稳均双库2/2；正式/首个重试Topic自动TTL各双库2/2，实际Low推进后保留原资源/代次/fence且不发送resume，旧offset重放拒绝。预取8短时5/10档及最终单帧10档复验另有记录，默认1的10档失败保留。生产容量未验证，这些结果不授权正式切流、更新原保留基线或解除fence；按源事件、Inbox/DLQ独立对账后另行处理，不能把当前High追平当作旧窗口完整。配置与精确范围见[最新记录](../verification/2026-10-28-messaging-reliability-continuation.md#2026-10-30预取8长稳与自动ttl续办)。
 
 > 2026-10-29 验收：实际Linux Native API控制面与Worker HybridKafka/Debezium链路双库2/2、零跳过通过，含有限迟到pause/resume纠偏及每库两个Worker SIGTERM退出0；此前JIT双Worker60分钟长稳保留独立输入。运行范围、原失败与两份ELF身份见[当时记录](../verification/2026-10-28-messaging-reliability-continuation.md#2026-10-29分片发现与完整-native-控制链续办)。不授权正式切流，不证明远端CAS或生产容量。
@@ -56,7 +58,9 @@
 
 ConsumerGroupId 必须取自实际订阅目录，WorkerClientId 必须匹配目标 Worker 的 Kafka ClientId 前缀；两者均不能凭示例猜测。Connect 与 API 观测的 Broker ClusterId 必须一致；URI 不允许凭据、子路径、查询串或片段。单次准备/排空超时各为 1～300 秒，轮询间隔 10～10000 毫秒。
 
-本协议只支持一个活动 CDC 试点流。目标 Connector 必须是正确源库/追加 Outbox 表的专用 SQL Server 或 MySQL Debezium Connector，tasks.max=1、snapshot.mode=no_data、仅 outbox EventRouter、显式 StringConverter key 与 BinaryDataConverter value（非二进制元数据委托给无 schema 的 JsonConverter）、固定路由至 TopicName、仅插入事件及完整信封 Header。其他活动 CdcKafka 流（含目录默认值）、共享 Connector 映射和 producer.override.bootstrap.servers 均拒绝。仓库 *-outbox-shadow.json 是影子路由模板，不能直接当作已就绪正式 Connector；独立影子写入/捕获流程须提供同一受控源集的完整观察，不能靠请求布尔值或手工改状态制造通过。
+PostgreSQL 还须在流绑定中填写实际小写 `SourceSchemaName`。Oracle 的 `SourceDatabaseName` 填实际 PDB，`SourceSchemaName` 填大写表所有者。以配置生成器输出的 `streamBinding` 核对源库、源 schema、两条 Connector 和 Topic，再单独核对目标 Worker 标识和消费者组。
+
+本协议支持一个活动 CDC 试点流。SQL Server、MySQL、PostgreSQL 和 Oracle 必须各使用对应源库的同流正式与影子 Connector。使用[专用流配置生成器](../../deploy/messaging/README.md#离线生成专用流配置)锁定追加表、事件类型、版本和目标 Topic。每个 Connector 使用 `tasks.max=1`、`snapshot.mode=no_data`、专用流过滤器后接 EventRouter、显式 StringConverter key 和 BinaryDataConverter value（元数据由关闭 schema 的 JsonConverter 处理），保留插入事件的原始载荷和完整信封 Header。控制面拒绝其他活动 CdcKafka 流（含目录默认值）、共享 Connector 映射和 `producer.override.bootstrap.servers`。影子证明要求完整观测同一受控源集。
 
 LegacyPolling/ShadowCdc 的主发布路径写 Legacy 队列；只有显式部署策略及活动采集代次匹配时，才在同一业务事务把真实信封复制到独立 `fn_messaging_shadow_event`，不写正式追加表。空源、未关闭、元数据缺口、代次或行数/字节不完整时证明拒绝。总览中的开始/关闭入口要求 `messaging.delivery.cutover` 和理由；新代次会清理上一代诊断样本并使旧证明失效。所有生产者实例须配置同一策略，部署步骤见 [影子采集说明](../../deploy/messaging/README.md#bounded-real-legacy-capture)。本地双库/Broker 证据不能替代实际 Debezium/Agent 环境验收。
 
@@ -84,10 +88,21 @@ LegacyPolling/ShadowCdc 的主发布路径写 Legacy 队列；只有显式部署
 1. 保持 `Messaging:DeliveryCutover:Enabled=false`。先核对真实 DLQ 运维、切流证据、API 回退装配与持久恢复协议已经实现，且拟切流范围的实际验收通过；任一缺口未关闭即停止，不得先打开开关再排查。
 2. 核对目标流在 Topic Catalog 与 `fn_messaging_stream_ownership` 中存在，且当前有效所有权为 `LegacyPolling`。
 3. 排空目标流 Legacy Outbox：pending / due retry / active lease / dead letter 均为 0。`GET /api/v1/messaging/delivery-status` 返回有界单流聚合和稳定阻断原因；未知/截断不能按零处理，切流事务仍须重新检查。先在显式开启采集策略、配置独立影子 Connector 且持久 Legacy 所有权存在的流上，经总览开始采集真实业务写入。关闭当前代次后核对缺口为零、真实行数/字节与固定预算一致；期限到达但尚未持久关闭时须先关闭。先调用 POST /api/v1/messaging/delivery/cutover-evidence，提交 eventType、schemaVersion、reason。服务端只比对当前已关闭代次的独立影子源与专用影子 Topic；样本 1～10000 条、载荷不超过 32 MiB、最新源事件距当前不超过 5 分钟，证明有效期 5 分钟。任一源变化、缺失/变更副本/损坏、分区或保留窗口变化、双 Connector 身份/配置或成员变化均需重新验证；完全相同的至少一次副本只计一次。新采集代次会使旧证明失效，不能复用旧 generation。
-4. 记录切流前位点：SQL Server LSN 或 MySQL binlog position、Kafka high watermark、Consumer Group offset、Connector offsets。
-5. 完成上述核验后，仅在已批准变更窗口为受理请求的 API 显式启用切流配置并确认生效，再调用 `POST /api/v1/messaging/delivery/cutover`（权限 `messaging.delivery.cutover`），Reason 必填。Worker/Connector 的实际模式和运行状态在前置核验中确认，不能靠切流开关自动改变。
+4. 记录切流前的源位点（SQL Server LSN、MySQL binlog position、PostgreSQL WAL LSN 或 Oracle SCN）、Kafka high watermark、Consumer Group offset 和 Connector offsets。
+5. 完成上述核验后，仅在已批准变更窗口为受理请求的 API 显式启用切流配置并确认生效，再调用 `POST /api/v1/messaging/delivery/cutover`（权限 `messaging.delivery.cutover`），Reason 必填。使用应用 Chart 时，常驻实例显式关闭入口。预先核对[单次切流 Pod 草案](../../deploy/messaging/README.md#单次切流-pod)，取得证明后才允许创建该临时实例，禁止在共享 ConfigMap 或 Secret 打开开关。从取得证明到提交切流须在五分钟内完成，包含 Pod 调度、启动及状态核对。证明过期时关闭临时入口后重新采集验证。Worker 和 Connector 的模式及运行状态须独立确认。
 6. 核对持久化所有权、切流领域审计和业务投影收敛，并观察 Consumer lag、Inbox duplicate、Retry/DLQ。`fullnet.messaging.ownership.transitions` 的当前生产调用记录 Consumer 的 `revoked`/`restored`，不能假定切流 API 已发出 `cutover` 计数；按实际 exporter 名称查询 `result=~"revoked|restored"`，不能使用精确匹配表达式 `result="cutover|revoked|restored"`。
-7. 变更结束后将 API 切流开关恢复为 false 并确认生效；这只阻止新的切流请求，不撤销已持久化的所有权。
+7. 请求完成、失败或结果未知时均立即关闭临时入口。使用独立 Pod 时删除本次创建的 Pod，确认其已退出，并复查常驻实例。响应丢失时先核对持久所有权与审计，禁止盲目重发。关闭入口只阻止新的切流请求，不撤销已持久化的所有权。
+
+使用具有 `messaging.events.read` 权限的宿主会话，通过各 API 实例的受控访问入口分别请求 `GET /api/v1/messaging/delivery-status`，按 `eventType` 和 `schemaVersion` 核对同一条流。经负载均衡随机命中一个副本无法确认全部副本配置。
+
+| 时点 | 受理切流的 API 的 `cutoverEnabled` | 其他 API 的 `cutoverEnabled` | 目标流的有效所有者 |
+| --- | --- | --- | --- |
+| 已取得影子证明 | 未启动或 false | false | LegacyPolling |
+| 受理实例已就绪，尚未提交 | true | false | LegacyPolling |
+| 切流已提交且临时入口已关闭 | 已退出或 false | false | CdcKafka |
+| 第 4 节回退完成 | 已退出或 false | false | LegacyPolling |
+
+关闭入口的实例须返回 `cutover_disabled` 阻断原因。若返回结果缺少目标流、所有者未知、控制适配器未装配或副本间状态与上表不符，先停止后续变更并核查实例配置与持久状态。总览不读取实际影子证明和远端运行状态，仍须单独验证第 3～5 步。
 
 **停止条件：** 步骤 1～5 任一步失败；切流后出现双发布；Inbox 同 ID 不同 Hash；外部不可逆副作用重复。
 

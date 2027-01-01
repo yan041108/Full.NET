@@ -19,10 +19,7 @@ internal sealed class MessagingSoakResourceRecorder : IAsyncDisposable
         Assert.AreEqual(3, ids.Count, "资源采样只接受本轮独享数据库、Broker 和 Connect。");
         while (!_stop.IsCancellationRequested)
         {
-            var start = new ProcessStartInfo("docker")
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            };
+            var start = MessagingTestProcess.CreateDockerStartInfo();
             foreach (var value in new[] { "stats", "--no-stream", "--format", "{{json .}}" }.Concat(ids)) start.ArgumentList.Add(value);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动本轮资源采样。");
             var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();

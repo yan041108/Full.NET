@@ -53,13 +53,9 @@ internal sealed class HostUserQueryService(
             ("Phone", SqlSearchPattern.ContainsLiteral(filter.Phone)), ("Email", SqlSearchPattern.ContainsLiteral(filter.Email)),
             ("RevealPhone", revealPhone), ("IsActive", filter.Status == "active" ? true : filter.Status == "inactive" ? false : (bool?)null),
             ("OrganizationTenantId", filter.OrganizationTenantId), ("OrganizationUnitId", filter.OrganizationUnitId));
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => HostUserSearchSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostUserSearchSql.PageMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            HostUserSearchSql.PageSqlServer, HostUserSearchSql.PageMySql,
+            distributedReference: HostUserSearchSql.PageMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 parameters,
@@ -300,13 +296,9 @@ internal sealed class HostUserQueryService(
         int pageSize,
         CancellationToken cancellationToken)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.ListHostUsersSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostUsersMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentitySql.ListHostUsersSqlServer, IdentitySql.ListHostUsersMySql,
+            distributedReference: IdentitySql.ListHostUsersMySql);
         return await queryExecutor.QueryAsync<HostUserListRow>(
                 statement,
                 IdentitySqlParameters.Create(("Offset", offset), ("PageSize", pageSize)),

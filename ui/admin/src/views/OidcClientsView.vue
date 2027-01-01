@@ -139,7 +139,6 @@ function isAbsoluteUri(value: string): boolean {
 
 const {
   tableMainRef,
-  tableHeight,
   tableSize,
   tableZebra,
   tableBorder,
@@ -348,7 +347,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="oidc-clients-view art-page-stack art-full-height" :aria-busy="loading">
+  <section class="oidc-clients-view art-page-stack" :aria-busy="loading">
     <h1 class="art-sr-heading" data-route-heading tabindex="-1">{{ t('oidcClients.title') }}</h1>
 
     <div v-if="problem" class="art-inline-alert" role="alert">
@@ -372,7 +371,8 @@ onMounted(() => {
       @reset="resetSearch"
     />
 
-    <el-card class="art-table-card" shadow="never">
+    <!-- 客户端列表与投递记录共享页面滚动，分页留在客户端列表之后。 -->
+    <el-card class="art-table-card oidc-client-list" shadow="never">
       <div ref="tableMainRef" class="art-crud-table-main">
         <ArtTableHeader
           v-model:table-size="tableSize"
@@ -403,7 +403,6 @@ onMounted(() => {
           v-loading="loading"
           :data="items"
           row-key="id"
-          :height="tableHeight"
           :size="tableSize"
           :stripe="tableZebra"
           :border="tableBorder"
@@ -465,6 +464,7 @@ onMounted(() => {
         </el-table>
 
         <el-pagination
+          class="art-table-pagination"
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
@@ -529,3 +529,9 @@ onMounted(() => {
     </ArtFormDialog>
   </section>
 </template>
+
+<style scoped>
+.oidc-client-list.el-card {
+  flex: 0 0 auto;
+}
+</style>

@@ -183,15 +183,14 @@ public static class FullNetModuleCatalog
 | `Full.NET.Modules.Identity.Contracts` | Auditing、CodeGeneration、Document、Files、Jobs、Messaging、Notifications、Organization、SerialNumbers、Settings、Tenancy、Workflow、Ai、Payments、GoView、K3Cloud、Ocr、ImportExport、Reporting、Printing、Cryptography、Webhooks、Mqtt、ObservabilityAdmin、Calendar、Platform、Regions、DataApproval | 平台 hub：权限、会话、Host 目录 Port、组织投影 Port 等 |
 | `Full.NET.Modules.Files.Contracts` | Document、Notifications、Workflow、Identity、Tenancy、Ocr、Reporting、ImportExport | 文件引用声明、租户文件所有权 |
 | `Full.NET.Modules.Organization.Contracts` | 无（仅 Organization 主项目自引用） | OpenAPI/序列化隔离，暂无外部模块消费者 |
-| `Full.NET.Modules.Settings.Contracts` | 无（仅 Settings 主项目自引用） | OpenAPI/序列化隔离，暂无外部模块消费者 |
+| `Full.NET.Modules.Settings.Contracts` | Jobs、ObservabilityAdmin、EnterpriseRequest（示例） | 配置读取契约 |
 | `Full.NET.Modules.Tenancy.Contracts` | Payments | 租户订阅履约 Port |
-| `Full.NET.Modules.Notifications.Contracts` | 无（仅 Notifications 主项目自引用） | 通知模块公开 DTO；挑战投递端口归属 Identity.Contracts |
+| `Full.NET.Modules.Notifications.Contracts` | Jobs、EnterpriseRequest（示例） | 通知模块公开 DTO；挑战投递端口归属 Identity.Contracts |
 | `Full.NET.Modules.Workflow.Contracts` | Notifications、DataApproval、Webhooks、EnterpriseRequest（sample） | 工作流实例启动/取消 Port、终端事件 Sink |
 | `Full.NET.Modules.ImportExport.Contracts` | Organization、EnterpriseRequest（sample） | 静态 Schema 贡献 Port |
-| `Full.NET.Modules.Reporting.Contracts` | 无（仅 Reporting 主项目自引用） | OpenAPI/序列化隔离 |
+| `Full.NET.Modules.Reporting.Contracts` | EnterpriseRequest（示例） | OpenAPI/序列化隔离 |
 | `Full.NET.Modules.Printing.Contracts` | Tenancy | 租户打印配置绑定 Port |
-| `Full.NET.Modules.Ai.Contracts` | 无（仅 Ai 主项目自引用） | OpenAPI/序列化隔离 |
-| `Full.NET.Modules.Payments.Contracts` | 无（仅 Payments 主项目自引用） | OpenAPI/序列化隔离 |
+| `Full.NET.Modules.Ai.Contracts` | AgenticWeb.AgUi | OpenAPI/序列化隔离 |
 | `Full.NET.Modules.DataApproval.Contracts` | SerialNumbers | 审批提交、场景策略和消费方拥有的场景处理端口 |
 
 是否保留独立 `.Contracts` 项目以 **真实跨模块编译引用** 为准；禁止在 wiki 中假设 Identity 仍引用 `Organization.Contracts`。

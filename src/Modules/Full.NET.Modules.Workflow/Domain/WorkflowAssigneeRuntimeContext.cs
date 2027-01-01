@@ -7,4 +7,6 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed record WorkflowAssigneeRuntimeContext(IReadOnlyDictionary<string, JsonElement> Values,
     IReadOnlyDictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>> PreviousActors,
     WorkflowStarterSelectionResolution? StarterSelections = null,
-    IReadOnlyList<Guid>? FlowAdministratorUserIds = null);
+    IReadOnlyList<Guid>? FlowAdministratorUserIds = null,
+    IReadOnlyDictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>? PreviousParticipants = null,
+    IReadOnlyDictionary<string, JsonElement>? ConnectorUsers = null);

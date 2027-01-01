@@ -10,7 +10,7 @@
 
 ## 背景
 
-Full.NET 当前定位是面向管理系统、企业应用和中小型 SaaS 的快速开发底座。代码已经具备显式模块入口、集中 Composition、API/Worker/Migrator Host Profile、双数据库迁移、事务 Outbox、缓存和架构测试；[`FullNetModuleCatalog`](../../../src/Composition/Full.NET.Composition/FullNetModuleCatalog.cs) 与 [`FullNetModuleSelection.OfficialModuleNames`](../../../src/Composition/Full.NET.Composition/FullNetModuleSelection.cs) 已注册 **29 个官方业务模块**（Identity、Auditing、Files、Document、Notifications、Calendar、Platform、Regions、Jobs、Messaging、Tenancy、Organization、ImportExport、Reporting、Printing、Ai、Settings、CodeGeneration、SerialNumbers、DataApproval、ObservabilityAdmin、Workflow、Mqtt、Cryptography、Payments、GoView、K3Cloud、Ocr、Webhooks），各模块成熟度以 [`capability-status.md`](../../roadmap/capability-status.md) 为准。权威清单以代码为准，禁止在 ADR 中另维护一份可漂移的模块表。
+Full.NET 当前定位是面向管理系统、企业应用和中小型 SaaS 的快速开发底座。代码已经具备显式模块入口、集中 Composition、API/Worker/Migrator Host Profile、双数据库迁移、事务 Outbox、缓存和架构测试；[`FullNetModuleCatalog`](../../../src/Composition/Full.NET.Composition/FullNetModuleCatalog.cs) 与 [`FullNetModuleSelection.OfficialModuleNames`](../../../src/Composition/Full.NET.Composition/FullNetModuleSelection.cs) 静态声明所有官方业务模块，各模块成熟度以 [`capability-status.md`](../../roadmap/capability-status.md) 为准。权威清单以代码为准，禁止在 ADR 中另维护一份可漂移的模块表。
 
 需要在快速交付、模块生态和未来独立伸缩之间建立稳定边界。过早全面微服务化会放大双数据库、协议版本、可靠消息、部署和测试成本；只保留松散单体约定又会让模块随着业务增长直接共享内部代码和数据表。
 
@@ -45,14 +45,14 @@ Full.NET 当前定位是面向管理系统、企业应用和中小型 SaaS 的�
 
 1. CRUD、实体、菜单和用例只形成主项目内的目录与垂直切片，不得单独建立项目；
 2. 独立 Contracts 项目必须存在真实跨模块或外部编译期消费者，并用于隔离稳定公开契约；
-3. **isolation-only Contracts**（仅本模块 OpenAPI/序列化隔离、无其他业务模块 `.csproj` 消费者）允许保留，但必须在 ADR 或 wiki 登记豁免理由与退役条件；当前示例：`Payments.Contracts`、`Reporting.Contracts`、`Ai.Contracts`（仅本模块与 Composition 引用）。`GoView`、`K3Cloud`、`Ocr`、`SerialNumbers` 已将契约收回主项目内 `Contracts/` 目录；
+3. 无独立编译消费者时，公开契约保留在模块内 `Contracts/`。Payments 的 HTTP DTO、权限、错误码与状态由主模块拥有，未发现模块外生产引用，已合并独立项目。`Reporting.Contracts` 由 EnterpriseRequest 示例引用，`Ai.Contracts` 由 AgenticWeb.AgUi 引用。宿主组合根、所有者和测试的引用不单独构成拆分依据。
 4. **`Files.Contracts`** 已有真实跨模块消费者（Document、Identity、Tenancy、Notifications、ImportExport、Reporting、Workflow、Ocr），与 isolation-only 类别不同；`Organization.Contracts`（Notifications、Workflow）与 `Settings.Contracts`（Jobs）同样已有跨模块消费者，不再属于 isolation-only 豁免；
 5. **`Identity.Contracts`** 作为平台 hub 允许跨模块引用，但禁止 owner-domain 写入/持久化类型进入 hub（Architecture `IdentityContractsHubBoundaryTests` + R-20260816）；
 6. 独立 `.Http`、`.Worker` 或其他适配项目必须证明同一核心被非该传输宿主复用，并产生可验证的依赖、打包或安全收益；
 7. 新增可选项目必须在已批准 Spec 或计划中记录消费者、依赖方向、收益和对应架构测试；
 8. 缺少上述证据时保持一个主项目，通过 `internal`、命名空间、显式注册入口、Host Profile 和架构测试维持边界。
 
-当前 `Identity.Contracts` 已被多个官方模块引用，作为平台 hub 保留。`Organization.Contracts`、`Settings.Contracts` 与 `Files.Contracts` 均已有真实跨模块消费者。`Tenancy.Http` 已于 2026-07-23 合并回 `Full.NET.Modules.Tenancy` 主项目并删除；Composition 只引用主项目，Architecture `Composition_uses_tenancy_core_project_instead_of_http_split_project` 锁定不得恢复该拆分。存量 `.Http` 拆分不得作为新模块模板。是否合并其余 isolation-only Contracts 必须单独评估引用图、宿主装配和回归成本，不在本次文档决策中静默执行。
+当前 `Identity.Contracts` 已被多个官方模块引用，作为平台 hub 保留。`Organization.Contracts`、`Settings.Contracts` 与 `Files.Contracts` 均已有真实跨模块消费者。`Tenancy.Http` 已于 2026-07-23 合并回 `Full.NET.Modules.Tenancy` 主项目并删除；Composition 只引用主项目，Architecture `Composition_uses_tenancy_core_project_instead_of_http_split_project` 锁定不得恢复该拆分。存量 `.Http` 拆分不得作为新模块模板。新增独立契约项目由架构测试检查消费者。
 
 ## 编译闭包与运行时模块裁剪（2026-08-16）
 

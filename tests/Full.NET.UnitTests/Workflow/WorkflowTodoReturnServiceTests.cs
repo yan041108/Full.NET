@@ -358,7 +358,7 @@ public sealed class WorkflowTodoReturnServiceTests
                 : new[] { new WorkflowReturnStepFact(instanceId, instanceId, instanceId, "start", "start", "completed", null, null),
                     new WorkflowReturnStepFact(returnTarget.StepId, instanceId, instanceId, returnTarget.NodeKey, "human.approval", "completed", null, null),
                     new WorkflowReturnStepFact(stepId, instanceId, instanceId, "finance", grouped ? "human.group_approval" : "human.approval", "active", null, null) });
-        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids);
+        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids, outbox);
         var notificationPublisher = new WorkflowNotificationOutboxPublisher(outbox);
         var service = new WorkflowTodoManagementService(
             query, command, new TrackingTransaction(), tenant, clock, ids,

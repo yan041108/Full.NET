@@ -1,5 +1,6 @@
 using Full.NET.Data.Abstractions;
 using Full.NET.Messaging.Abstractions;
+using Full.NET.Modules.Workflow.Persistence;
 using Full.NET.Modules.Workflow.Contracts;
 
 namespace Full.NET.Modules.Workflow.Domain;
@@ -17,6 +18,12 @@ internal sealed class WorkflowNotificationOutboxPublisher(IOutboxWriter outboxWr
         outboxWriter.AddAsync(WorkflowNotificationIntegrationEventTypes.TodoManualReminderRequested, SchemaVersion,
             new WorkflowTodoManualReminderRequestedIntegrationEvent(requestId, instanceId, todoId, requestedByUserId,
                 recipientUserId, businessType, businessId, manualSequence, now), CreateMetadata(instanceId), token);
+
+    /// <summary>后续分配沿用活动监听配置。原办理人的待办到达提醒与发起人的指派监听各自去重。</summary>
+    internal Task PublishAssignmentListenersAsync(WorkflowInstanceRecord instance, Guid stepId, string nodeKey,
+        Guid todoId, IReadOnlyList<WorkflowActivityListenerPolicy> listeners, DateTimeOffset now, CancellationToken token) =>
+        WorkflowHumanActivityCompletionCoordinator.PublishListenersAsync(outboxWriter, instance, stepId,
+            nodeKey, listeners, "assigned", now, token, todoId);
 
     /// <summary>发布待办已分配事实。</summary>
     /// <param name="instanceId">工作流实例标识。</param>

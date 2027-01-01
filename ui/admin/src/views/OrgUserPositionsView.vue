@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import {
   ElButton,
   ElCard,
   ElCheckbox,
   ElForm,
   ElFormItem,
+  ElInput,
   ElMessage,
   ElMessageBox,
   ElOption,
@@ -23,7 +24,7 @@ import {
   type OrganizationPosition,
   type OrganizationUserPosition
 } from '@fullnet/client-contracts';
-import { isFullNetProblemDetails } from '@fullnet/client-contracts';
+import { isFullNetProblemDetails, isPersonnelTagSet } from '@fullnet/client-contracts';
 import ArtFormDialog from '../framework/art-design/components/ArtFormDialog.vue';
 import ArtSearchBar, { type ArtSearchBarItem } from '../framework/art-design/components/ArtSearchBar.vue';
 import ArtTableActionButton from '../framework/art-design/components/ArtTableActionButton.vue';
@@ -44,7 +45,7 @@ import {
 
 defineOptions({ name: 'OrgUserPositionsView' });
 
-type AssignmentTableColumnKey = 'username' | 'position' | 'primary' | 'status';
+type AssignmentTableColumnKey = 'username' | 'position' | 'professionalTitle' | 'primary' | 'status';
 
 interface AppliedFilters {
   user: string;
@@ -70,16 +71,20 @@ const problem = ref<FullNetProblemDetails>();
 const searchForm = ref<Record<string, string | undefined>>({});
 const appliedFilters = ref<AppliedFilters>({ user: '', position: '', status: '' });
 const editorOpen = ref(false);
+const editingTitle = ref<OrganizationUserPosition>();
 const editorFormRef = ref<FormInstance>();
 const editorForm = reactive({
   userId: '',
   positionId: '',
+  professionalTitle: '',
+  personnelTags: '',
   isPrimary: false
 });
 const fieldErrors = reactive({ userId: '', positionId: '' });
 const columnVisibility = ref<Record<AssignmentTableColumnKey, boolean>>({
   username: true,
   position: true,
+  professionalTitle: true,
   primary: true,
   status: true
 });
@@ -109,6 +114,7 @@ const tableColumns = computed<ArtTableColumnOption[]>({
       label: t('orgUserPositions.position'),
       visible: columnVisibility.value.position
     },
+    { key: 'professionalTitle', label: t('orgUserPositions.professionalTitle'), visible: columnVisibility.value.professionalTitle },
     { key: 'primary', label: t('orgUserPositions.primary'), visible: columnVisibility.value.primary },
     { key: 'status', label: t('users.status'), visible: columnVisibility.value.status }
   ],
@@ -151,7 +157,15 @@ onMounted(() => {
 
 onBeforeUnmount(() => listRequest?.abort());
 // 路由缓存保留页面实例，离开页面时需主动收起挂载到 body 的分配弹窗。
-onDeactivated(() => { editorOpen.value = false; });
+function closeEditor(): void {
+  editorOpen.value = false;
+  editingTitle.value = undefined;
+  editorForm.professionalTitle = '';
+  editorForm.personnelTags = '';
+}
+onDeactivated(closeEditor);
+watch(() => [session.currentUser?.id, session.currentUser?.tenantId, session.currentUser?.sessionId, session.switching,
+  canCreate.value, canUpdate.value], closeEditor, { flush: 'sync' });
 
 function isColumnVisible(key: AssignmentTableColumnKey): boolean {
   return columnVisibility.value[key];
@@ -286,7 +300,18 @@ function resetSearch(): void {
   void load();
 }
 
+function openTitle(assignment: OrganizationUserPosition): void {
+  if (!canUpdate.value || !assignment.isActive || changing.value || session.switching) return;
+  editingTitle.value = assignment;
+  editorForm.professionalTitle = assignment.professionalTitle ?? '';
+  editorForm.personnelTags = (assignment.personnelTags ?? []).join(', ');
+  editorOpen.value = true;
+}
+
 function openCreate(): void {
+  editingTitle.value = undefined;
+  editorForm.professionalTitle = '';
+  editorForm.personnelTags = '';
   editorForm.userId = '';
   editorForm.positionId = '';
   editorForm.isPrimary = false;
@@ -294,23 +319,29 @@ function openCreate(): void {
   editorOpen.value = true;
 }
 
+const personnelTags = computed(() => editorForm.personnelTags.trim()
+  ? editorForm.personnelTags.split(/[,，]/u).map(tag => tag.trim()) : []);
+
 async function submitEditor(): Promise<void> {
-  if (changing.value || !applyFieldErrors()) {
+  const target = editingTitle.value;
+  if (!isPersonnelTagSet(personnelTags.value)) {
+    ElMessage.warning(t('orgUserPositions.tagsHelp'));
     return;
   }
-  if (!canCreate.value) {
-    return;
-  }
+  if (!editorOpen.value || changing.value || session.switching) return;
+  if (target ? !canUpdate.value || !target.isActive : !canCreate.value || !applyFieldErrors()) return;
   changing.value = true;
   problem.value = undefined;
   try {
-    await createOrganizationUserPosition(
-      editorForm.userId,
-      editorForm.positionId,
-      editorForm.isPrimary
-    );
-    editorOpen.value = false;
-    ElMessage.success(t('orgUserPositions.createSuccess'));
+    const title = editorForm.professionalTitle.trim();
+    if (target) {
+      await updateOrganizationUserPosition(target.id, target.isPrimary, target.version, undefined, title, personnelTags.value);
+    } else {
+      await createOrganizationUserPosition(editorForm.userId, editorForm.positionId, editorForm.isPrimary, undefined, title, personnelTags.value);
+    }
+    if (!editorOpen.value) return;
+    closeEditor();
+    ElMessage.success(t(target ? 'orgUserPositions.titleSaved' : 'orgUserPositions.createSuccess'));
     await load();
   } catch (error: unknown) {
     problem.value = toProblem(error, 'orgUserPositions.operationFailed');
@@ -481,6 +512,12 @@ function appendUniqueUsers(
               </template>
             </el-table-column>
 
+            <el-table-column v-if="isColumnVisible('professionalTitle')" :label="t('orgUserPositions.professionalTitle')" min-width="130">
+              <template #default="{ row }">
+                <div>{{ row.professionalTitle || '—' }}</div>
+                <small v-if="row.personnelTags?.length">{{ t('orgUserPositions.personnelTags') }} · {{ row.personnelTags.join('、') }}</small>
+              </template>
+            </el-table-column>
             <el-table-column
               v-if="isColumnVisible('primary')"
               :label="t('orgUserPositions.primary')"
@@ -508,13 +545,15 @@ function appendUniqueUsers(
 
             <el-table-column
               :label="t('users.columnActions')"
-              width="120"
+              width="158"
               fixed="right"
               align="center"
             >
               <template #default="{ row }">
                 <ArtTableActionGroup>
                   <PermissionGate v-if="canUpdate" code="organization.user_positions.update">
+                    <ArtTableActionButton v-if="row.isActive" type="edit" test-id="org-user-positions-action-edit-title"
+                      :title="t('orgUserPositions.editTitle')" :disabled="changing" @click="openTitle(row as OrganizationUserPosition)" />
                     <ArtTableActionButton
                       v-if="row.isActive && !row.isPrimary"
                       type="edit"
@@ -557,12 +596,12 @@ function appendUniqueUsers(
 
     <ArtFormDialog
       v-model:open="editorOpen"
-      :title="t('orgUserPositions.createDialogTitle')"
+      :title="t(editingTitle ? 'orgUserPositions.editTitle' : 'orgUserPositions.createDialogTitle')"
       :saving="changing"
       :confirm-label="t('users.confirm')"
       :cancel-label="t('users.cancel')"
       confirm-test-id="org-user-positions-editor-submit"
-      :show-confirm="canCreate"
+      :show-confirm="editingTitle ? canUpdate : canCreate"
       @confirm="submitEditor"
     >
       <el-form
@@ -572,7 +611,8 @@ function appendUniqueUsers(
         label-width="96px"
         class="org-user-positions-editor-form"
       >
-        <el-form-item
+        <p v-if="editingTitle">{{ editingTitle.displayName }} ({{ editingTitle.username }}) · {{ editingTitle.positionName }}</p>
+        <el-form-item v-if="!editingTitle"
           :label="t('orgUserPositions.user')"
           prop="userId"
           required
@@ -600,7 +640,7 @@ function appendUniqueUsers(
             {{ t('orgUserPositions.loadMoreUsers') }}
           </el-button>
         </el-form-item>
-        <el-form-item
+        <el-form-item v-if="!editingTitle"
           :label="t('orgUserPositions.position')"
           prop="positionId"
           required
@@ -619,7 +659,17 @@ function appendUniqueUsers(
             />
           </el-select>
         </el-form-item>
-        <el-form-item>
+        <el-form-item :label="t('orgUserPositions.professionalTitle')">
+          <ElInput v-model="editorForm.professionalTitle" :maxlength="32" clearable :disabled="changing"
+            data-testid="org-user-position-title" :aria-label="t('orgUserPositions.professionalTitle')" />
+          <small>{{ t('orgUserPositions.titleHelp') }}</small>
+        </el-form-item>
+        <el-form-item :label="t('orgUserPositions.personnelTags')" :error="isPersonnelTagSet(personnelTags) ? '' : t('orgUserPositions.tagsInvalid')">
+          <ElInput v-model="editorForm.personnelTags" clearable :disabled="changing"
+            data-testid="org-user-position-tags" :aria-label="t('orgUserPositions.personnelTags')" />
+          <small>{{ t('orgUserPositions.tagsHelp') }}</small>
+        </el-form-item>
+        <el-form-item v-if="!editingTitle">
           <el-checkbox v-model="editorForm.isPrimary">{{ t('orgUserPositions.isPrimary') }}</el-checkbox>
         </el-form-item>
       </el-form>

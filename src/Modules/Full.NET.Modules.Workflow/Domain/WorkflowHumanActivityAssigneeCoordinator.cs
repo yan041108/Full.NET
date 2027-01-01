@@ -12,6 +12,13 @@ namespace Full.NET.Modules.Workflow.Domain;
 /// <param name="resolver">办理人解析器。</param>
 internal sealed class WorkflowHumanActivityAssigneeCoordinator(WorkflowAssigneeResolver resolver)
 {
+    /// <summary>所有启动入口在创建实例前复用相同的发起范围校验。</summary>
+    internal Task<bool> CanStartAsync(JsonElement config, WorkflowManagementScope scope, Guid actor, CancellationToken token) =>
+        resolver.CanStartAsync(config, scope, actor, token);
+
+    internal Task<bool> BindInitiatorAsync(WorkflowRuntimePlan plan, WorkflowManagementScope scope, Guid actor, CancellationToken token) =>
+        resolver.BindInitiatorAsync(plan, scope, actor, token);
+
     /// <summary>原目标的成员顺序和组边界保持不变；仅批量复核现在仍是可办理的活动身份。</summary>
     /// <param name="nodeType">退回目标的节点类型。</param>
     /// <param name="configuration">退回目标固化的节点配置。</param>

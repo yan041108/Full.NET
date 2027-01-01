@@ -312,6 +312,37 @@ describe('HTTP client locale and ProblemDetails contract', () => {
     expect(refreshCount).toBe(1);
   });
 
+  it('请求发出后身份已切换，旧 401 不刷新新会话', async () => {
+    const transport = createRequest([{ statusCode: 401, data: {} }]);
+    const http = createHttpClient({ request: transport.request, getLocale: () => 'zh-CN' });
+    let generation = 1;
+    let refreshes = 0;
+    http.configureAuthentication({
+      getGeneration: () => generation,
+      getAccessToken: () => 'test-token',
+      async refresh() { refreshes++; return true; }
+    });
+    const pending = http.request({ path: '/api/v1/resource', method: 'POST' });
+    generation++;
+    await expect(pending).rejects.toMatchObject({ status: 401 });
+    expect(refreshes).toBe(0);
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it('刷新完成前发生租户切换，旧操作不能用新租户令牌重发', async () => {
+    const transport = createRequest([{ statusCode: 401, data: {} }]);
+    const http = createHttpClient({ request: transport.request, getLocale: () => 'zh-CN' });
+    let generation = 1;
+    http.configureAuthentication({
+      getGeneration: () => generation,
+      getAccessToken: () => 'test-token',
+      async refresh() { generation++; return true; }
+    });
+    await expect(http.request({ path: '/api/v1/resource', method: 'POST' })).rejects.toMatchObject({ status: 401 });
+    expect(generation).toBe(2);
+    expect(transport.calls).toHaveLength(1);
+  });
+
   it('returns the original 401 when refresh fails and does not retry', async () => {
     const transport = createRequest([{
       statusCode: 401,

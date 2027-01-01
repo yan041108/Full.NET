@@ -18,7 +18,7 @@ internal sealed class TenantPositionQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 PositionSql.Count,
                 null,
@@ -27,7 +27,7 @@ internal sealed class TenantPositionQueryService(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PositionSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PositionSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => PositionSql.ListMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };
@@ -49,7 +49,7 @@ internal sealed class TenantPositionQueryService(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PositionSql.ExportAllSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PositionSql.ExportAllMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => PositionSql.ExportAllMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -283,6 +283,24 @@ internal static class OutboxSql
         """,
         SqlDataScope.HostOnly);
 
+    public static readonly SqlStatement LockOldestOracle = new(
+        "outbox.lock_oldest.oracle",
+        """
+        SELECT Id
+        FROM fn_outbox_message
+        WHERE Id = (
+            SELECT Id
+            FROM fn_outbox_message
+            WHERE ProcessedAtUtc IS NULL
+              AND DeadLetteredAtUtc IS NULL
+              AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)
+              AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= @Now)
+            ORDER BY OccurredAtUtc, Id FETCH FIRST 1 ROW ONLY
+        )
+        FOR UPDATE WAIT 2;
+        """,
+        SqlDataScope.HostOnly);
+
     public static readonly SqlStatement DeleteProcessedSqlServer = new(
         "outbox.retention.delete_processed.sql_server",
         """
@@ -331,7 +349,11 @@ internal static class OutboxSql
         SET LockId = @LockId,
             LockedUntilUtc = @LockedUntil,
             Attempts = Attempts + 1
-        WHERE Id IN @Ids;
+        WHERE Id IN @Ids
+          AND ProcessedAtUtc IS NULL
+          AND DeadLetteredAtUtc IS NULL
+          AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @Now)
+          AND (LockedUntilUtc IS NULL OR LockedUntilUtc <= @Now);
         """,
         SqlDataScope.HostOnly);
 

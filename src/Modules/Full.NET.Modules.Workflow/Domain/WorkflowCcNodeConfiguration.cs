@@ -6,13 +6,13 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal static class WorkflowCcNodeConfiguration
 {
     private static readonly HashSet<string> AllowedProperties =
-        new(["nextNodeKeys", "nodeName", "recipientUserIds", "recipientPolicy"], StringComparer.Ordinal);
+        new(["nextNodeKeys", "nodeName", "recipientUserIds", "recipientPolicy", "listeners", "fieldPolicies"], StringComparer.Ordinal);
 
     /// <summary>静态名单与策略二选一；正常无人只记录轨迹，不接受人工处置或嵌套替补。</summary>
     public static bool TryReadPolicy(JsonElement config, out WorkflowAssigneePolicy policy)
     {
         policy = new([]);
-        if (config.ValueKind != JsonValueKind.Object || config.EnumerateObject().Any(property => !AllowedProperties.Contains(property.Name)) ||
+        if (!WorkflowCcVisibility.Validate(config) || !WorkflowActivityListenerPolicy.TryRead("notify.cc", config, out _) || config.EnumerateObject().Any(property => !AllowedProperties.Contains(property.Name)) ||
             config.EnumerateObject().GroupBy(property => property.Name, StringComparer.Ordinal).Any(group => group.Count() != 1)) return false;
         if (config.TryGetProperty("recipientPolicy", out var value))
         {
@@ -33,7 +33,7 @@ internal static class WorkflowCcNodeConfiguration
         out IReadOnlyList<Guid> recipientUserIds)
     {
         recipientUserIds = [];
-        if (config.ValueKind != JsonValueKind.Object ||
+        if (!WorkflowCcVisibility.Validate(config) || !WorkflowActivityListenerPolicy.TryRead("notify.cc", config, out _) ||
             config.TryGetProperty("recipientPolicy", out _) ||
             config.EnumerateObject().Any(property => !AllowedProperties.Contains(property.Name)) ||
             !config.TryGetProperty("recipientUserIds", out var recipients) ||

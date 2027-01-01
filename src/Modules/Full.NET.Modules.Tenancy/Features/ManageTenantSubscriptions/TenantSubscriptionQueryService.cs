@@ -7,7 +7,7 @@ using Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions.Persistence;
 namespace Full.NET.Modules.Tenancy.Features.ManageTenantSubscriptions;
 
 /// <summary>按目标租户读取订阅详情和历史，不用管理列表推断当前订阅资格。</summary>
-internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecutor, IOptions<DatabaseOptions>? databaseOptions = null)
+internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecutor, IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>按可选的精确状态分页读取订阅，可查询已取消或过期的历史。</summary>
     /// <param name="tenantId">订阅所属租户。</param>
@@ -34,8 +34,11 @@ internal sealed class TenantSubscriptionQueryService(IQueryExecutor queryExecuto
             ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize), ("Status", status));
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(TenantSubscriptionSql.CountByTenant,
             parameters, cancellationToken).ConfigureAwait(false);
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantSubscriptionSql.ListPageSqlServer, TenantSubscriptionSql.ListPageMySql,
+            distributedReference: TenantSubscriptionSql.ListPageMySql);
         var rows = await queryExecutor.QueryAsync<TenantSubscriptionRecord>(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? TenantSubscriptionSql.ListPageMySql : TenantSubscriptionSql.ListPageSqlServer,
+                statement,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);

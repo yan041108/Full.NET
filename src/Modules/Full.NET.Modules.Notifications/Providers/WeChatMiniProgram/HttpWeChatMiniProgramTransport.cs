@@ -12,6 +12,7 @@ internal sealed partial class HttpWeChatMiniProgramTransport(IHttpClientFactory 
     : IWeChatMiniProgramTransport
 {
     public const string HttpClientName = "Notifications.WeChatMiniProgram";
+    internal const string LookupHttpClientName = "Notifications.WeChatMiniProgram.Lookup";
 
     private const string TokenEndpoint = "https://api.weixin.qq.com/cgi-bin/token";
     private const string JsCodeEndpoint = "https://api.weixin.qq.com/sns/jscode2session";
@@ -25,7 +26,7 @@ internal sealed partial class HttpWeChatMiniProgramTransport(IHttpClientFactory 
         cancellationToken.ThrowIfCancellationRequested();
         var url =
             $"{TokenEndpoint}?grant_type=client_credential&appid={Uri.EscapeDataString(appId)}&secret={Uri.EscapeDataString(appSecret)}";
-        var body = await GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        var body = await GetStringAsync(LookupHttpClientName, url, cancellationToken).ConfigureAwait(false);
         return ParseAccessToken(body);
     }
 
@@ -38,7 +39,8 @@ internal sealed partial class HttpWeChatMiniProgramTransport(IHttpClientFactory 
         cancellationToken.ThrowIfCancellationRequested();
         var url =
             $"{JsCodeEndpoint}?appid={Uri.EscapeDataString(appId)}&secret={Uri.EscapeDataString(appSecret)}&js_code={Uri.EscapeDataString(jsCode)}&grant_type=authorization_code";
-        var body = await GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        // 登录码只能消费一次，GET 也须使用单次请求客户端。
+        var body = await GetStringAsync(HttpClientName, url, cancellationToken).ConfigureAwait(false);
         return ParseSession(body);
     }
 
@@ -100,9 +102,9 @@ internal sealed partial class HttpWeChatMiniProgramTransport(IHttpClientFactory 
         }
     }
 
-    private async Task<string> GetStringAsync(string url, CancellationToken cancellationToken)
+    private async Task<string> GetStringAsync(string clientName, string url, CancellationToken cancellationToken)
     {
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = httpClientFactory.CreateClient(clientName);
         HttpResponseMessage response;
         try
         {
@@ -223,25 +225,25 @@ internal sealed partial class HttpWeChatMiniProgramTransport(IHttpClientFactory 
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            var errCode = root.TryGetProperty("errcode", out var errCodeElement)
-                ? errCodeElement.GetInt32()
-                : -1;
-            if (errCode != 0)
-            {
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("errcode", out var error) || error.ValueKind != JsonValueKind.Number ||
+                !error.TryGetInt32(out var code))
+                throw new JsonException();
+
+            if (code != 0)
                 throw new WeChatMiniProgramTransportException(
-                    ClassifyApiError(errCode),
+                    code == 43101 ? WeChatMiniProgramTransportFailureKind.SubscriptionRejected : ClassifyApiError(code),
                     "The WeChat subscribe endpoint rejected the request.");
-            }
 
-            if (root.TryGetProperty("msgid", out var msgIdElement)
-                && (msgIdElement.ValueKind == JsonValueKind.String
-                    ? msgIdElement.GetString()
-                    : msgIdElement.GetRawText()) is { Length: > 0 } msgId)
+            // 微信以 errcode 确认受理。部分响应只包含状态码，没有消息号。
+            if (!root.TryGetProperty("msgid", out var messageId) || messageId.ValueKind == JsonValueKind.Null)
+                return string.Empty;
+            return messageId.ValueKind switch
             {
-                return msgId;
-            }
-
-            return string.Empty;
+                JsonValueKind.String => messageId.GetString()!,
+                JsonValueKind.Number => messageId.GetRawText(),
+                _ => throw new JsonException()
+            };
         }
         catch (JsonException)
         {

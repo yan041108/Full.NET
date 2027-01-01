@@ -10,7 +10,7 @@ const request = { expectedInstanceRevision: 9, expectedRevision: 3, actionKey: '
 beforeEach(() => vi.clearAllMocks());
 describe('连接器资源边界', () => {
   it('只读取当前作用域的受控目录且拒绝重复版本', async () => {
-    const entry = { connectorKey: 'credit.check', connectorVersion: 1, supportsIdempotency: true, inputParameters: [], outputParameters: [] };
+    const entry = { connectorKey: 'credit.check', connectorVersion: 1, supportsIdempotency: true, allowNewBindings: true, timeoutSeconds: 10, maximumAttempts: 3, inputParameters: [], outputParameters: [] };
     vi.mocked(http.request).mockResolvedValue({ items: [entry] }); expect((await listWorkflowConnectors()).items).toHaveLength(1);
     expect(http.request).toHaveBeenLastCalledWith('/api/v1/workflow/definitions/connectors', expect.objectContaining({ method: 'GET' }), undefined);
     vi.mocked(http.request).mockResolvedValue({ items: [entry, entry] }); await expect(listWorkflowConnectors()).rejects.toThrow();

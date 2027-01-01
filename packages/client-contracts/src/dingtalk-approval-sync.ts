@@ -15,6 +15,7 @@ export interface DingTalkApprovalSyncResponse {
   lastSyncedAtUtc: string | null;
   createdAtUtc: string;
   updatedAtUtc: string | null;
+  canReconcile: boolean;
 }
 
 export interface PagedDingTalkApprovalSyncResponse {
@@ -30,6 +31,11 @@ export interface CreateDingTalkApprovalSyncRequest {
   deptId: number;
   title: string;
   summary?: string | null;
+}
+
+export interface ReconcileDingTalkApprovalSyncRequest {
+  processInstanceId: string;
+  evidenceReference: string;
 }
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,6 +59,7 @@ export function isDingTalkApprovalSyncResponse(
     && (value.lastErrorCode === null || typeof value.lastErrorCode === 'string')
     && (value.lastSyncedAtUtc === null || typeof value.lastSyncedAtUtc === 'string')
     && typeof value.createdAtUtc === 'string'
+    && typeof value.canReconcile === 'boolean'
     && (value.updatedAtUtc === null || typeof value.updatedAtUtc === 'string');
 }
 

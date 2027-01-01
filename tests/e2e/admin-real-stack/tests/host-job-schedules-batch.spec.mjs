@@ -165,9 +165,14 @@ test('Vue 任务计划页区分批量暂停和恢复的成功、部分失败与�
   test.skip(testInfo.project.metadata.clientKind !== 'vue', '任务计划批量 UI 仅验收 Vue');
   const clientKind = testInfo.project.metadata.clientKind;
   const { token, origin, definition } = await createPingDefinition(request, clientKind);
-  await createCronSchedule(request, token, origin, definition.id, '@hourly');
-  await createCronSchedule(request, token, origin, definition.id, '@daily');
+  const first = await createCronSchedule(request, token, origin, definition.id, '@hourly');
+  const second = await createCronSchedule(request, token, origin, definition.id, '@daily');
 
+  // 管理员浏览器登录会替换准备数据时的会话。并发操作使用独立的受限测试账号。
+  const operator = await provisionLimitedHostUserViaApi(request, clientKind, {
+    permissionCodes: ['jobs.schedules.read', 'jobs.schedules.pause', 'jobs.schedules.resume']
+  });
+  const operatorToken = await loginAccessTokenWithPassword(request, clientKind, operator.username, operator.password);
   await loginAsHostAdmin(page);
   await page.goto('/#/jobs/host-schedules');
   const view = page.locator('.host-job-schedules-view');
@@ -178,7 +183,7 @@ test('Vue 任务计划页区分批量暂停和恢复的成功、部分失败与�
   await view.getByTestId('host-job-schedules-filter-search').fill(definition.displayName);
   await view.getByTestId('host-job-schedules-apply-filters').click();
 
-  const row = view.locator('.host-job-schedules-list li').filter({
+  const row = view.locator('.host-job-schedules-list .el-table__row').filter({
     hasText: definition.displayName
   });
   await expect(row).toHaveCount(2, { timeout: 15_000 });
@@ -188,17 +193,61 @@ test('Vue 任务计划页区分批量暂停和恢复的成功、部分失败与�
   await expect(page.locator('.el-message--success')).toContainText('已暂停 1/1 个计划');
   await expect(row.getByTestId('host-job-schedules-resume')).toHaveCount(1);
 
-  // 已暂停的计划再次暂停会逐项失败。每轮都从读回的新版本重新勾选。
-  for (const [action, severity, summary] of [
-    ['pause', 'warning', '已暂停 1/2 个计划，1 个失败'],
-    ['pause', 'error', '已暂停 0/2 个计划，2 个失败'],
-    ['resume', 'success', '已恢复 2/2 个计划']
-  ]) {
+  // 混选只恢复已暂停项。管理员在勾选后并发修改，才能真实触发部分和全部版本冲突。
+  async function batch(action, severity, summary, count) {
     await checkboxes.first().click();
     await checkboxes.last().click();
+    // 两轮冲突可能显示相同提示。等前一次提示消失后再核对本次请求结果。
+    const toast = page.locator('.el-message--' + severity).filter({ hasText: summary });
+    await expect(toast).toHaveCount(0);
+    const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/host-schedules/batch-' + action));
     await view.getByTestId('host-job-schedules-batch-' + action).click();
-    await expect(page.locator('.el-message--' + severity).filter({ hasText: summary })).toBeVisible();
-    await expect(row.getByTestId(action === 'pause' ? 'host-job-schedules-resume' : 'host-job-schedules-pause')).toHaveCount(2);
+    expect((await response).status()).toBe(200);
+    await expect(toast).toBeVisible();
+    await expect(row.getByTestId('host-job-schedules-' + (action === 'pause' ? 'resume' : 'pause'))).toHaveCount(count);
+  }
+  async function concurrentChange(item, action) {
+    const latest = await reloadSchedule(request, operatorToken, origin, item.id);
+    const response = await request.post(apiBaseUrl + '/api/v1/jobs/host-schedules/' + item.id + '/' + action, {
+      headers: authHeaders(operatorToken, origin), data: { version: latest.version }
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  await batch('resume', 'success', '已恢复 1/1 个计划', 2);
+  await concurrentChange(first, 'pause');
+  await batch('pause', 'warning', '已暂停 1/2 个计划，1 个失败', 2);
+  const report = view.getByTestId('schedule-batch-report');
+  await report.click();
+  await expect(page.getByTestId('schedule-failure-item')).toHaveCount(1);
+  await expect(page.getByTestId('schedule-failure-item')).toContainText(first.id);
+  await expect(page.getByTestId('schedule-failure-item')).toContainText('已达到目标状态');
+  await expect(page.getByTestId('schedule-reselect')).toHaveCount(0);
+  await page.getByTestId('schedule-report-dismiss').click();
+  await expect(report).toHaveCount(0);
+  await concurrentChange(first, 'resume');
+  await concurrentChange(second, 'resume');
+  await batch('resume', 'error', '已恢复 0/2 个计划，2 个失败', 2);
+  await batch('pause', 'success', '已暂停 2/2 个计划', 2);
+  await batch('resume', 'success', '已恢复 2/2 个计划', 2);
+  // 状态回到启用，但版本已经推进。只允许重新选择冲突的那一条。
+  await concurrentChange(first, 'pause');
+  await concurrentChange(first, 'resume');
+  await batch('pause', 'warning', '已暂停 1/2 个计划，1 个失败', 1);
+  await report.click();
+  await expect(page.getByTestId('schedule-failure-item')).toContainText('可重新选择');
+  await page.getByTestId('schedule-reselect').click();
+  await expect(row.locator('input[type="checkbox"]:checked')).toHaveCount(1);
+  await view.getByTestId('host-job-schedules-batch-pause').click();
+  await expect(row.getByTestId('host-job-schedules-resume')).toHaveCount(2);
+  await expect(report).toHaveCount(0);
+  for (const [name, state, total] of [['已完成', 'completed', 0], ['已暂停', 'paused', 2]]) {
+    await view.getByTestId('host-job-schedules-filter-status').click();
+    await page.getByRole('option', { name, exact: true }).click();
+    const filtered = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/host-schedules')
+      && new URL(r.url()).searchParams.get('state') === state);
+    await view.getByTestId('host-job-schedules-apply-filters').click();
+    expect((await (await filtered).json()).total).toBe(total);
+    await expect(row).toHaveCount(total);
   }
 });
 
@@ -217,6 +266,7 @@ test('Vue 一次性计划默认补跑一次，UTC 窗口经创建和编辑后不
   await page.goto('/#/jobs/host-schedules');
   const view = page.locator('.host-job-schedules-view');
   const field = key => view.getByTestId('host-job-schedules-' + key);
+  await field('create').click();
   await field('definition').click();
   await page.getByRole('option').filter({ hasText: definition.displayName }).click();
   await field('trigger-kind').click();
@@ -234,7 +284,7 @@ test('Vue 一次性计划默认补跑一次，UTC 窗口经创建和编辑后不
     triggerKind: 'one_time', misfirePolicy: 'fire_once', cronExpression: null,
     oneTimeAtUtc: '2099-05-06T12:34:56Z', startTime: '2099-05-05T00:00:00Z', endTime: '2099-05-07T00:00:00Z' });
   const initial = await response.json();
-  const row = view.locator('.host-job-schedules-list li').filter({ hasText: definition.displayName });
+  const row = view.locator('.host-job-schedules-list .el-table__row').filter({ hasText: definition.displayName });
   await expect(row).toContainText('12:34:56 UTC');
   await row.getByTestId('host-job-schedules-edit').click();
   await expect(field('one-time')).toHaveValue('2099-05-06T12:34:56');

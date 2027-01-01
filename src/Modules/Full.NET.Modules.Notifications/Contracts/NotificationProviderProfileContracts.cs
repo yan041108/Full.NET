@@ -93,3 +93,11 @@ public sealed record NotificationProviderProfileResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
     long Version);
+
+/// <summary>个人收件端点可选的已发布渠道，不暴露凭据状态、草稿参数和管理审计字段。</summary>
+/// <param name="Id">渠道标识。</param>
+/// <param name="ProfileKey">渠道显示键。</param>
+/// <param name="ProviderTypeKey">端点类型对应的提供程序。</param>
+/// <param name="LatestPublishedVersionId">登记时必须再次核对的发布版本。</param>
+public sealed record NotificationRegistrationProfileResponse(
+    Guid Id, string ProfileKey, string ProviderTypeKey, Guid LatestPublishedVersionId);

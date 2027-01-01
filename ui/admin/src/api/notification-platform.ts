@@ -35,6 +35,7 @@ import {
   notificationsGetTemplate,
   notificationsListBindings,
   notificationsListDeliveries,
+  notificationsListMyRegistrationProfiles,
   notificationsListMyRecipientEndpoints,
   notificationsListMyPreferences,
   notificationsListMyPreferenceChannels,
@@ -268,6 +269,11 @@ export function disableNotificationProviderProfile(
   signal?: AbortSignal
 ): Promise<NotificationProviderProfileResponse> {
   return notificationsDisableProviderProfile(http, { profileId, body: { version } }, signal);
+}
+
+/** 个人收件只请求可登记目录，不读取渠道管理配置。 */
+export function listMyRegistrationProfiles(page: number, pageSize: number, signal?: AbortSignal) {
+  return notificationsListMyRegistrationProfiles(http, { page, pageSize }, signal);
 }
 
 /** 查询当前用户在当前受信作用域下的脱敏收件端点。 */

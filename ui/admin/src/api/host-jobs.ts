@@ -7,16 +7,21 @@ import {
   JOB_HANDLER_KINDS,
   jobsClearHostJobExecutions,
   jobsCancelHostJobExecution,
+  jobsRestartHostJobExecution,
   jobsCreateHostJobDefinition,
   jobsDeleteHostJobDefinition,
   jobsDisableHostJobDefinition,
+  jobsEnableHostJobDefinition,
   jobsGetHostJobExecution,
+  jobsGetHostJobDefinition,
   jobsListHostJobDefinitions,
   jobsListHostJobExecutions,
   jobsListHostJobGroups,
   jobsTriggerHostJobDefinition,
+  jobsTriggerHostJobChain,
   jobsUpdateHostJobDefinition,
   type HostJobDefinition,
+  type HostJobDefinitionPolicy,
   type HostJobDefinitionPage,
   type HostJobExecution,
   type HostJobExecutionListQuery,
@@ -25,6 +30,13 @@ import {
   type HttpJobArgs
 } from '@fullnet/client-contracts';
 import { http } from './http';
+
+/** 按执行记录的来源 ID 查询当前配置，拒绝显示其他对象的响应。 */
+export async function getHostJobDefinition(id: string, signal?: AbortSignal): Promise<HostJobDefinition> {
+  const value = await jobsGetHostJobDefinition(http, { definitionId: id }, signal);
+  if (!isHostJobDefinition(value) || value.id !== id) throw new Error('client.invalid_host_job_definition');
+  return value;
+}
 
 /** 分页查询 Host 作业定义列表，并对响应页做失败关闭校验。 */
 export async function listHostJobDefinitions(
@@ -66,6 +78,7 @@ export async function createHostJobDefinition(
   description?: string | null,
   groupName?: string | null,
   allowConcurrentExecutions = false,
+  policy: HostJobDefinitionPolicy = {},
   signal?: AbortSignal
 ): Promise<HostJobDefinition> {
   const value = await jobsCreateHostJobDefinition(
@@ -78,7 +91,11 @@ export async function createHostJobDefinition(
         displayName,
         description: description ?? null,
         groupName: groupName ?? null,
-        allowConcurrentExecutions
+        allowConcurrentExecutions,
+        retryCount: policy.retryCount,
+        retryDelaySeconds: policy.retryDelaySeconds,
+        maxConcurrentExecutions: policy.maxConcurrentExecutions,
+        executionTimeoutSeconds: policy.executionTimeoutSeconds
       }
     },
     signal
@@ -100,6 +117,7 @@ export async function updateHostJobDefinition(
   version: number,
   groupName?: string | null,
   allowConcurrentExecutions = false,
+  policy: HostJobDefinitionPolicy = {},
   signal?: AbortSignal
 ): Promise<HostJobDefinition> {
   const value = await jobsUpdateHostJobDefinition(
@@ -113,6 +131,10 @@ export async function updateHostJobDefinition(
         args,
         groupName: groupName ?? null,
         allowConcurrentExecutions,
+        retryCount: policy.retryCount,
+        retryDelaySeconds: policy.retryDelaySeconds,
+        maxConcurrentExecutions: policy.maxConcurrentExecutions,
+        executionTimeoutSeconds: policy.executionTimeoutSeconds,
         version
       }
     },
@@ -146,6 +168,27 @@ export async function disableHostJobDefinition(
   return value;
 }
 
+/** 启用 Host 作业定义。 */
+export async function enableHostJobDefinition(
+  id: string,
+  version: number,
+  signal?: AbortSignal
+): Promise<HostJobDefinition> {
+  const value = await jobsEnableHostJobDefinition(
+    http,
+    {
+      definitionId: id,
+      body: { version }
+    },
+    signal
+  );
+  if (!isHostJobDefinition(value)) {
+    throw new Error('client.invalid_host_job_definition');
+  }
+
+  return value;
+}
+
 /** 删除 Host 作业定义。 */
 export async function deleteHostJobDefinition(
   id: string,
@@ -165,17 +208,29 @@ export async function deleteHostJobDefinition(
 /** 立即触发一次 Host 作业定义执行。 */
 export async function triggerHostJobDefinition(
   id: string,
-  signal?: AbortSignal
+  signal?: AbortSignal, requestId?: string
 ): Promise<HostJobExecution> {
   const value = await jobsTriggerHostJobDefinition(
     http,
-    { definitionId: id },
+    { definitionId: id, requestId },
     signal
   );
-  if (!isHostJobExecution(value)) {
+  if (!isHostJobExecution(value) || value.jobDefinitionId !== id || value.triggerKind !== 'manual') {
     throw new Error('client.invalid_host_job_execution');
   }
 
+  return value;
+}
+
+/** 整条链仅提交一次，浏览器不自行触发后续任务。 */
+export async function triggerHostJobChain(
+  definitionId: string, successorIds: string[], signal?: AbortSignal, requestId?: string
+): Promise<HostJobExecution> {
+  const value = await jobsTriggerHostJobChain(http, { definitionId, requestId, body: { successorIds } }, signal);
+  if (!isHostJobExecution(value) || value.jobDefinitionId !== definitionId ||
+      value.chainStep !== 1 || value.chainLength !== successorIds.length + 1) {
+    throw new Error('client.invalid_host_job_execution');
+  }
   return value;
 }
 
@@ -263,3 +318,12 @@ export type {
   HostJobGroup,
   HttpJobArgs
 };
+
+/** 服务端由中止记录恢复完整顺序，重复提交取得同一回执。 */
+export async function restartHostJobExecution(executionId: string, signal?: AbortSignal): Promise<HostJobExecution> {
+  const value = await jobsRestartHostJobExecution(http, { executionId }, signal);
+  if (!isHostJobExecution(value) || value.id === executionId || value.triggerKind !== 'manual') {
+    throw new Error('client.invalid_host_job_execution');
+  }
+  return value;
+}

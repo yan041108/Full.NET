@@ -23,8 +23,11 @@ internal static class WorkflowMultiInstanceSnapshotRules
             set.SourceHash != WorkflowSubprocessBindings.Hash(set.SourceJson)) return false;
         try { snapshot = JsonSerializer.Deserialize(set.SourceJson, WorkflowJsonSerializerContext.Default.WorkflowMultiInstanceSnapshot); }
         catch (JsonException) { return false; }
-        if (snapshot?.Source is not { Items: { } items, RoleMembers: { } members } source || source.RoleId != policy.RoleId ||
-            policy.RoleId is null && members.Count != 0 || !policy.TryFreeze(input, policy.RoleId is null ? null : members, out var seeds) ||
+        if (snapshot?.Source is not { Items: { } items, MemberIds: { } members } source ||
+            !(source.RoleIds ?? []).SequenceEqual(policy.RoleIds ?? []) ||
+            !policy.IsUserSource && members.Count != 0 ||
+            !policy.TryFreeze(input, policy.RoleIds is null ? null : members, out var seeds) ||
+            policy.ItemTypeKey == "user" && (!WorkflowIdentifierCollection.TryRead(input[policy.FieldKey!], out var users) || !users.SequenceEqual(members)) ||
             !seeds.SequenceEqual(items) || set.ItemCount != items.Count || set.RequiredSuccesses != policy.RequiredSuccesses(items.Count))
         { snapshot = null; return false; }
         return true;
@@ -37,6 +40,7 @@ internal static class WorkflowMultiInstanceSnapshotRules
         if (items.Count != snapshot.Source.Items.Count || items.Select(item => item.Id).Distinct().Count() != items.Count) return false;
         var delegated = policy.Starter is { SourceKey: not "parent" };
         var captured = snapshot.Starters?.ByItemKey;
+        if (policy.Starter is { } starterPolicy && !starterPolicy.MatchesCount(input, items.Count)) return false;
         if (delegated && (captured is null || captured.Count != items.Count) || !delegated && snapshot.Starters is not null) return false;
         foreach (var seed in snapshot.Source.Items)
         {

@@ -70,6 +70,28 @@
     {
       "sourceModule": "Organization",
       "file": "src/Modules/Full.NET.Modules.Organization/Features/ManageTenantUserUnits/Queries/TenantUserUnitListSql.cs",
+      "member": "TenantUserUnitListSql.CountDistributed",
+      "statementName": "organization.count_user_units.admin.distributed",
+      "sqlSha256": "499c401ff64b50a4bcc4d7a4848063298290e3c9f6f6c86249e24efda0e325e1",
+      "purpose": "admin-search",
+      "dependencies": [
+        {
+          "module": "Identity",
+          "table": "fn_identity_user",
+          "columns": [
+            "Id",
+            "ScopeKey",
+            "TenantId",
+            "Username",
+            "DisplayName"
+          ]
+        }
+      ],
+      "securityNotes": "仅经 organization.user_units.read 授权的后台查询；assignment.TenantId 由可信上下文绑定，关联对象 TenantId 与隶属一致。Identity 仅限 ScopeKey=host 且 TenantId IS NULL，展示当前 Username/DisplayName，不读取凭据且不排除停用用户；失效用户关联在 COUNT 和分页前一致排除。机构数据范围继续由 Identity 契约解析并在本模块求值，静态 JOIN 以可见机构完整十六进制键集合约束；空集合拒绝所有行。列表 SQL 不参与业务事务。"
+    },
+    {
+      "sourceModule": "Organization",
+      "file": "src/Modules/Full.NET.Modules.Organization/Features/ManageTenantUserUnits/Queries/TenantUserUnitListSql.cs",
       "member": "TenantUserUnitListSql.ListMySql",
       "statementName": "organization.list_user_units.admin.mysql",
       "sqlSha256": "17737cc2584223279091d7fabde3aefe8b805ec108b241e47980f366ed24610c",
@@ -88,6 +110,28 @@
         }
       ],
       "securityNotes": "仅经 organization.user_units.read 授权的后台查询；assignment.TenantId 由可信上下文绑定，关联对象 TenantId 与隶属一致。Identity 仅限 ScopeKey=host 且 TenantId IS NULL，展示当前 Username/DisplayName，不读取凭据且不排除停用用户；失效用户关联在 COUNT 和分页前一致排除。机构数据范围继续由 Identity 契约解析并在本模块求值，静态 JOIN 以可见机构 JSON 集合约束；空集合拒绝所有行。列表 SQL 不参与业务事务。"
+    },
+    {
+      "sourceModule": "Organization",
+      "file": "src/Modules/Full.NET.Modules.Organization/Features/ManageTenantUserUnits/Queries/TenantUserUnitListSql.cs",
+      "member": "TenantUserUnitListSql.ListDistributed",
+      "statementName": "organization.list_user_units.admin.distributed",
+      "sqlSha256": "6af849d0fbbddeef790a07248036d8c21cbd083bd1301761b446829d571b5807",
+      "purpose": "admin-search",
+      "dependencies": [
+        {
+          "module": "Identity",
+          "table": "fn_identity_user",
+          "columns": [
+            "Id",
+            "ScopeKey",
+            "TenantId",
+            "Username",
+            "DisplayName"
+          ]
+        }
+      ],
+      "securityNotes": "仅经 organization.user_units.read 授权的后台查询；assignment.TenantId 由可信上下文绑定，关联对象 TenantId 与隶属一致。Identity 仅限 ScopeKey=host 且 TenantId IS NULL，展示当前 Username/DisplayName，不读取凭据且不排除停用用户；失效用户关联在 COUNT 和分页前一致排除。机构数据范围继续由 Identity 契约解析并在本模块求值，静态 JOIN 以可见机构完整十六进制键集合约束；空集合拒绝所有行。列表 SQL 不参与业务事务。"
     },
     {
       "sourceModule": "Organization",
@@ -116,7 +160,7 @@
       "file": "src/Modules/Full.NET.Modules.Organization/Features/ManageTenantUserPositions/Queries/TenantUserPositionListSql.cs",
       "member": "TenantUserPositionListSql.ListSqlServer",
       "statementName": "organization.list_user_positions.admin.sql_server",
-      "sqlSha256": "2b36511e0b781c1663fb19b742469c12ba6ac633e68b17455e66e1f69134f891",
+      "sqlSha256": "5664f7e739611077d2d34c0ea667721d61116bd6793bad9e879db3ec4576a4fc",
       "purpose": "admin-search",
       "dependencies": [
         {
@@ -160,7 +204,7 @@
       "file": "src/Modules/Full.NET.Modules.Organization/Features/ManageTenantUserPositions/Queries/TenantUserPositionListSql.cs",
       "member": "TenantUserPositionListSql.ListMySql",
       "statementName": "organization.list_user_positions.admin.mysql",
-      "sqlSha256": "675531ec11bab1cb6d4267156860a18db98b150aae80ff7ea975b8a562456f51",
+      "sqlSha256": "eac771acedb7d900d1f06935eac83bc539195adbd888683cac9708674b8e6f73",
       "purpose": "admin-search",
       "dependencies": [
         {

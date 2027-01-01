@@ -114,6 +114,23 @@ public sealed class IdentityOidcRetentionTests
         Assert.AreEqual(5, result.TotalDeleted);
     }
 
+    [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_retention_uses_bounded_host_statements(DatabaseProvider provider)
+    {
+        var command = new RecordingCommandExecutor();
+        var runner = new IdentityOidcRetentionRunner(command, new FixedClock(),
+            Options.Create(new IdentityOidcOptions { Enable = true }), Options.Create(new DatabaseOptions { Provider = provider }));
+        await runner.RunOnceAsync(new IdentityOidcRetentionOptions { Enabled = true }, CancellationToken.None);
+        Assert.HasCount(4, command.Statements);
+        foreach (var statement in command.Statements)
+        {
+            Assert.AreEqual(SqlDataScope.HostOnly, statement.Scope);
+            StringAssert.Contains(statement.Text, "LIMIT 500");
+        }
+    }
+
     private static ServiceProvider CreateProvider(
         IReadOnlyDictionary<string, string?> values)
     {
@@ -131,7 +148,8 @@ public sealed class IdentityOidcRetentionTests
         new(
             command,
             new FixedClock(),
-            Options.Create(oidcOptions));
+            Options.Create(oidcOptions),
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
     private static DateTimeOffset ReadThreshold(object parameters) =>
         ReadSqlParameter<DateTimeOffset>(parameters, "Threshold");

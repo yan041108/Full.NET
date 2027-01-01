@@ -37,6 +37,7 @@ internal sealed class DeliveryCutoverService(
     DeliveryCutoverEvidenceService evidenceService,
     IDatabaseTransactionBoundSessionLock sessionLock,
     IEnumerable<IntegrationEventTopicDefinition> registeredTopics,
+    IOptions<DatabaseOptions> database,
     Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
 {
     /// <summary>
@@ -52,7 +53,8 @@ internal sealed class DeliveryCutoverService(
         ArgumentNullException.ThrowIfNull(request);
         if (MessagingOperationActor.Validate(MessagingOperationActor.Resolve(httpContextAccessor), request.Reason) is { } actorError)
             return Result<DeliveryCutoverResponse>.Failure(actorError);
-        if (!cutoverOptions.Value.Enabled)
+        // 在创建操作记录、读取切流证据和申请会话锁之前拒绝不支持 CDC 的主库。
+        if (!cutoverOptions.Value.IsEnabledFor(database.Value.Provider))
         {
             return Result<DeliveryCutoverResponse>.Failure(new Error(
                 MessagingErrorCodes.CutoverPreconditionFailed,

@@ -14,6 +14,56 @@ public sealed class WorkflowSubprocessPolicyTests
         inputFields = new { subject = "title" }, outputFields = new { result = "score" } }, fieldPolicies = new { title = "readOnly", result = "editable" } });
 
     [TestMethod]
+    public void Manual_start_is_opt_in_and_requires_a_boolean()
+    {
+        Assert.IsTrue(WorkflowSubprocessPolicy.TryRead(Config(), null, out var automatic));
+        Assert.IsFalse(automatic.ManualStart);
+        JsonElement WithFlag(object? manualStart) => JsonSerializer.SerializeToElement(new
+        {
+            subprocessPolicy = new { definitionVersionId = Version, manualStart, inputFields = new { subject = "title" }, outputFields = new { } },
+            fieldPolicies = new { title = "readOnly" }
+        });
+        Assert.IsTrue(WorkflowSubprocessPolicy.TryRead(WithFlag(true), null, out var manual));
+        Assert.IsTrue(manual.ManualStart);
+        Assert.IsFalse(WorkflowSubprocessPolicy.TryRead(WithFlag("true"), null, out _));
+        Assert.IsFalse(WorkflowSubprocessPolicy.TryRead(WithFlag(null), null, out _));
+    }
+
+    [TestMethod]
+    public void Column_maps_require_named_fields_and_only_copy_selected_cells()
+    {
+        var config = JsonSerializer.SerializeToElement(new { subprocessPolicy = new { definitionVersionId = Version,
+            inputFields = new { detail = "rows" }, outputFields = new { }, inputColumns = new { missing = new { name = "label" } } },
+            fieldPolicies = new { rows = "readOnly" } });
+        Assert.IsFalse(WorkflowSubprocessPolicy.TryRead(config, null, out _));
+        var columns = new WorkflowSubprocessColumns(new Dictionary<string, string> { ["name"] = "label", ["fee"] = "amount" });
+        static WorkflowFormField Table(string key, string type) => new("table", "subtable", false, new Dictionary<string, JsonElement> {
+            ["maxRows"] = JsonSerializer.SerializeToElement(4),
+            ["columns"] = JsonSerializer.SerializeToElement(new[] {
+                new { columnKey = key, fieldTypeKey = "text", required = true, constraints = new { } },
+                new { columnKey = key == "label" ? "amount" : "fee", fieldTypeKey = type, required = false, constraints = new { } }
+            }) });
+        Assert.IsTrue(columns.Matches(Table("label", "integer"), Table("name", "integer")));
+        Assert.IsFalse(columns.Matches(Table("label", "text"), Table("name", "integer")));
+        Assert.IsFalse(new WorkflowSubprocessColumns(new Dictionary<string, string> { ["fee"] = "amount" })
+            .Matches(Table("label", "integer"), Table("name", "integer")));
+        using var rows = JsonDocument.Parse("""[{"label":"A","secret":1,"amount":null},{"label":"B"}]""");
+        Assert.IsTrue(columns.TryProject(rows.RootElement, out var result));
+        Assert.AreEqual("""[{"fee":null,"name":"A"},{"name":"B"}]""", result.GetRawText());
+    }
+
+    [TestMethod]
+    public void Result_requires_a_separate_writable_switch()
+    {
+        var conflicting = JsonSerializer.SerializeToElement(new { subprocessPolicy = Config().GetProperty("subprocessPolicy"),
+            fieldPolicies = new { title = "readOnly", result = "editable" }, resultCallbackFieldKey = "result" });
+        Assert.IsFalse(WorkflowSubprocessPolicy.TryRead(conflicting, null, out _));
+        var wrongType = JsonSerializer.SerializeToElement(new { subprocessPolicy = Config().GetProperty("subprocessPolicy"),
+            fieldPolicies = new { title = "editable", result = "editable" }, resultCallbackFieldKey = "title" });
+        Assert.IsFalse(WorkflowSubprocessPolicy.TryRead(wrongType, Parent(), out _));
+    }
+
+    [TestMethod]
     public void Only_declared_fields_cross_the_child_boundary_and_values_are_copied()
     {
         Assert.IsTrue(WorkflowSubprocessPolicy.TryRead(Config(), Parent(), out var policy)); Assert.IsTrue(policy!.MatchesSchemas(Parent(), Child()));

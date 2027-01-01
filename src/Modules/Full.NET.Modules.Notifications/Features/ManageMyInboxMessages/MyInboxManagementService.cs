@@ -55,11 +55,44 @@ internal sealed class MyInboxManagementService(
         CancellationToken cancellationToken = default)
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
-        var result = await transaction.ExecuteAsync(
-                token => MarkReadCoreAsync(scope, recipientUserId, messageId, token),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (result.IsSuccess)
+        // 由带收件人、租户作用域和状态条件的更新决定唯一胜者，省去修改前的读取。
+        // 只回读一次最终状态。并发失败方与重放方都不重复写事件或推送未读数。
+        var changed = false;
+        var result = await transaction.ExecuteResultAsync(async token =>
+        {
+            var now = clock.UtcNow;
+            var affected = await commandExecutor.ExecuteAsync(
+                    InboxMessageSql.MarkRead,
+                    NotificationPlatformSqlParameters.Create(
+                        ("Id", messageId),
+                        ("RecipientUserId", recipientUserId),
+                        ("TenantScopeKey", scope.TenantScopeKey),
+                        ("ReadStatus", InboxMessageStatuses.Read),
+                        ("UnreadStatus", InboxMessageStatuses.Unread),
+                        ("ReadAtUtc", now)),
+                    token)
+                .ConfigureAwait(false);
+            changed = affected > 0;
+            if (changed)
+            {
+                await AddReadStateChangedAsync(
+                        recipientUserId,
+                        scope.TenantScopeKey,
+                        token)
+                    .ConfigureAwait(false);
+            }
+
+            var updated = await queryExecutor.QuerySingleOrDefaultAsync<InboxMessageRecord>(
+                    InboxMessageSql.FindForRecipientById,
+                    NotificationPlatformSqlParameters.Create(
+                        ("Id", messageId),
+                        ("RecipientUserId", recipientUserId),
+                        ("TenantScopeKey", scope.TenantScopeKey)),
+                    token)
+                .ConfigureAwait(false);
+            return updated is null ? NotFound() : Result<InboxMessageResponse>.Success(MyInboxQueryService.Map(updated));
+        }, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess && changed)
         {
             await TryPublishUnreadCountAsync(
                     recipientUserId,
@@ -93,62 +126,6 @@ internal sealed class MyInboxManagementService(
         }
 
         return result;
-    }
-
-    private async Task<Result<InboxMessageResponse>> MarkReadCoreAsync(
-        NotificationInboxScope scope,
-        Guid recipientUserId,
-        Guid messageId,
-        CancellationToken cancellationToken)
-    {
-        var existing = await queryExecutor.QuerySingleOrDefaultAsync<InboxMessageRecord>(
-                InboxMessageSql.FindForRecipientById,
-                NotificationPlatformSqlParameters.Create(
-                    ("Id", messageId),
-                    ("RecipientUserId", recipientUserId),
-                    ("TenantScopeKey", scope.TenantScopeKey)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (existing is null)
-        {
-            return NotFound();
-        }
-
-        if (string.Equals(existing.Status, InboxMessageStatuses.Read, StringComparison.Ordinal))
-        {
-            return Result<InboxMessageResponse>.Success(MyInboxQueryService.Map(existing));
-        }
-
-        var now = clock.UtcNow;
-        var affected = await commandExecutor.ExecuteAsync(
-                InboxMessageSql.MarkRead,
-                NotificationPlatformSqlParameters.Create(
-                    ("Id", messageId),
-                    ("RecipientUserId", recipientUserId),
-                    ("TenantScopeKey", scope.TenantScopeKey),
-                    ("ReadStatus", InboxMessageStatuses.Read),
-                    ("UnreadStatus", InboxMessageStatuses.Unread),
-                    ("ReadAtUtc", now)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        if (affected > 0)
-        {
-            await AddReadStateChangedAsync(
-                    recipientUserId,
-                    scope.TenantScopeKey,
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        var updated = await queryExecutor.QuerySingleOrDefaultAsync<InboxMessageRecord>(
-                InboxMessageSql.FindForRecipientById,
-                NotificationPlatformSqlParameters.Create(
-                    ("Id", messageId),
-                    ("RecipientUserId", recipientUserId),
-                    ("TenantScopeKey", scope.TenantScopeKey)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        return Result<InboxMessageResponse>.Success(MyInboxQueryService.Map(updated!));
     }
 
     private async Task<Result<InboxUnreadCountResponse>> MarkAllReadCoreAsync(

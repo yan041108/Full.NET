@@ -18,8 +18,8 @@ internal sealed class OidcClientQueryService(
         Guid clientId,
         CancellationToken cancellationToken = default)
     {
-        var row = await queryExecutor.QuerySingleOrDefaultAsync<IdentityOidcApplicationRow>(
-                IdentityOidcSql.FindApplicationById,
+        var row = await queryExecutor.QuerySingleOrDefaultAsync<IdentityOidcClientSummaryRow>(
+                IdentityOidcSql.FindClientSummaryById,
                 IdentitySqlParameters.Create(("Id", clientId)),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -39,28 +39,24 @@ internal sealed class OidcClientQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("ClientIdContains", NormalizeFilter(clientIdContains)),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                IdentityOidcSql.CountApplicationsFilteredSqlServer,
-                IdentityOidcSql.ListApplicationsFilteredSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                IdentityOidcSql.CountApplicationsFilteredMySql,
-                IdentityOidcSql.ListApplicationsFilteredMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcSql.CountApplicationsFilteredSqlServer, IdentityOidcSql.CountApplicationsFilteredMySql,
+            distributedReference: IdentityOidcSql.CountApplicationsFilteredMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcSql.ListApplicationsFilteredSqlServer, IdentityOidcSql.ListApplicationsFilteredMySql,
+            distributedReference: IdentityOidcSql.ListApplicationsFilteredMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,
                 cancellationToken)
             .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<IdentityOidcApplicationRow>(
+        var rows = await queryExecutor.QueryAsync<IdentityOidcClientSummaryRow>(
                 listStatement,
                 filter,
                 cancellationToken)
@@ -70,7 +66,7 @@ internal sealed class OidcClientQueryService(
             new PagedResult<OidcClientResponse>(items, page, pageSize, total));
     }
 
-    internal static OidcClientResponse Map(IdentityOidcApplicationRow row)
+    internal static OidcClientResponse Map(IdentityOidcClientSummaryRow row)
     {
         var redirectUris = IdentityOidcStoreSupport.DeserializeStringArray(row.RedirectUrisJson).ToArray();
         var postLogoutRedirectUris = IdentityOidcStoreSupport

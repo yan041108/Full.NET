@@ -10,7 +10,8 @@ internal static class WorkflowSlaLifecycle
         DatabaseProvider provider, IQueryExecutor query, ICommandExecutor commands, CancellationToken token)
     {
         if (action is not ("pause" or "resume")) return false;
-        var rows = await query.QueryAsync<WorkflowSlaRecord>(provider == DatabaseProvider.SqlServer ? WorkflowSlaSql.ListActiveSqlServer : WorkflowSlaSql.ListActiveMySql,
+        var rows = await query.QueryAsync<WorkflowSlaRecord>(SqlStatementSelector.SelectReference(provider, WorkflowSlaSql.ListActiveSqlServer,
+            WorkflowSlaSql.ListActiveMySql, distributedReference: WorkflowSlaSql.ListActiveMySql),
             WorkflowSqlParameters.Create(("InstanceId", instanceId), ("TenantScopeKey", scope), ("Take", WorkflowDefinitionCompiler.MaximumNodes + 1)), token).ConfigureAwait(false);
         if (rows.Count > WorkflowDefinitionCompiler.MaximumNodes) return false;
         foreach (var row in rows)

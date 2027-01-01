@@ -1,6 +1,7 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Npgsql;
 
 namespace Full.NET.IntegrationTests.Data;
@@ -66,18 +67,32 @@ internal sealed class AdditionalDatabaseFixture(
             Host = "127.0.0.1", Port = number, Database = "postgres", Username = "fullnet_test",
             Password = password, Pooling = false, Timeout = 10
         }.ConnectionString;
-        async Task ExecuteAsync(string sql, CancellationToken cancellation)
+        async Task ExecuteAsync(string sql, CancellationToken cancellation, int commandTimeoutSeconds = 30)
         {
             await using var connection = new NpgsqlConnection(admin);
             await connection.OpenAsync(cancellation);
             await using var command = new NpgsqlCommand(sql, connection);
+            command.CommandTimeout = commandTimeoutSeconds;
             await command.ExecuteNonQueryAsync(cancellation);
         }
-        // 标识符由登记簿内部生成，仅在建库成功后登记。清理不使用已取消的用例令牌。
+        string ApplicationConnection(string name) => new NpgsqlConnectionStringBuilder(admin) { Database = name, Pooling = true }.ConnectionString;
+        async Task DropAsync(string name)
+        {
+            var connectionString = ApplicationConnection(name);
+            // 先禁止停止中的宿主重新连接，再清理此库的直连和运行时 UTC 池键。
+            await ExecuteAsync($"ALTER DATABASE {name} WITH ALLOW_CONNECTIONS false", CancellationToken.None);
+            using var direct = new NpgsqlConnection(connectionString);
+            using var runtime = (NpgsqlConnection)RelationalProvider.Create(DatabaseProvider.PostgreSql, connectionString, nativeSql: true);
+            NpgsqlConnection.ClearPool(direct);
+            NpgsqlConnection.ClearPool(runtime);
+            await ExecuteAsync($"DROP DATABASE {name} WITH (FORCE)", CancellationToken.None, commandTimeoutSeconds: 90);
+        }
+
+        // 业务连接保留正常池化。只有本进程成功创建并登记的测试库才允许强制清理。
         var database = await LocalPostgresDatabases.CreateAsync(
             name => ExecuteAsync($"CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8'", token),
-            name => ExecuteAsync($"DROP DATABASE {name}", CancellationToken.None));
-        return new(null, new NpgsqlConnectionStringBuilder(admin) { Database = database }.ConnectionString);
+            DropAsync);
+        return new(null, ApplicationConnection(database));
     }
 
     internal static Task DisposeLocalPostgresAsync() => LocalPostgresDatabases.CleanupAsync();
@@ -102,6 +117,10 @@ internal sealed class AdditionalDatabaseFixture(
         catch { await database.DisposeAsync(); throw; }
     }
 
+    /// <summary>在本用例独占的 Oracle PDB 增建恢复用户，以访问同一容器中的转储文件。</summary>
+    internal Task<string> CreateOracleRecoverySchemaAsync(CancellationToken token) =>
+        CreateOracleSchemaAsync(container ?? throw new InvalidOperationException("Oracle 恢复需要独占容器。"), token);
+
     private static async Task<IContainer> StartOracleContainerAsync(CancellationToken token)
     {
         // 离线 CI 可指定同版本镜像。只允许对本次创建的容器执行管理命令。
@@ -116,7 +135,7 @@ internal sealed class AdditionalDatabaseFixture(
         catch { await db.DisposeAsync(); throw; }
     }
 
-    private static async Task<string> CreateOracleSchemaAsync(IContainer database, CancellationToken token)
+    internal static async Task<string> CreateOracleSchemaAsync(IContainer database, CancellationToken token)
     {
         // 标识符和口令只含本地生成的字母数字，不允许来自配置或用例输入。
         var owner = "FN" + Guid.NewGuid().ToString("N")[..20].ToUpperInvariant();
@@ -134,6 +153,7 @@ internal sealed class AdditionalDatabaseFixture(
             grant select on sys.v_$database to {owner};
             grant select on sys.v_$log to {owner};
             grant select on sys.v_$archived_log to {owner};
+            grant select on sys.v_$session to {owner};
             exit
             SQL
             """], token);

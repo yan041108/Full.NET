@@ -270,6 +270,10 @@ jobs:
         if: always() && steps.browser-setup.outcome == 'success'
         run: node scripts/testing/run-integration-shard.mjs dedicated-real-stack-browser
 
+      - name: Verify import profiles and task cancellation on SQL Server
+        if: always() && steps.browser-setup.outcome == 'success'
+        run: node scripts/testing/run-integration-shard.mjs import-browser
+
       - name: Upload real-stack reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -326,6 +330,12 @@ jobs:
         env:
           FULLNET_E2E_DATABASE_PROVIDER: MySql
         run: node scripts/testing/run-integration-shard.mjs enterprise-request-browser
+
+      - name: Verify import profiles and task cancellation on MySQL
+        if: always() && steps.browser-setup.outcome == 'success'
+        env:
+          FULLNET_E2E_DATABASE_PROVIDER: MySql
+        run: node scripts/testing/run-integration-shard.mjs import-browser
 
       - name: Upload real-stack MySQL reports
         if: always()

@@ -105,7 +105,8 @@ internal sealed class WorkflowDapperAotMaterializerContributor
         registrar.Register<WorkflowVoteBallotRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3),
             reader.GetString(4), AotDataReaderExtensions.ReadNullableString(reader, 5), reader.GetString(6), reader.GetString(7), reader.GetInt64(8)));
         registrar.Register<WorkflowVoteCountsRecord>(reader => new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4)));
-        registrar.Register<WorkflowDueVoteRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2)));
+        registrar.Register<WorkflowDueVoteRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
+            AotDataReaderExtensions.ReadDateTimeOffset(reader, 3)));
         registrar.Register<WorkflowVoteDeadlineMemberRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1)));
         registrar.Register<WorkflowVoteAttachmentViewRecord>(reader => new(AotDataReaderExtensions.ReadNullableGuid(reader, 0), reader.GetString(1), reader.GetString(2)));
         registrar.Register<WorkflowBusinessCommandRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3),
@@ -212,7 +213,8 @@ internal sealed class WorkflowDapperAotMaterializerContributor
         registrar.Register<WorkflowDelayRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1),
             reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6),
             reader.GetInt64(7), AotDataReaderExtensions.ReadNullableGuid(reader, 8),
-            AotDataReaderExtensions.ReadNullableString(reader, 9), reader.GetInt64(10)));
+            AotDataReaderExtensions.ReadNullableString(reader, 9), reader.GetInt64(10),
+            AotDataReaderExtensions.ReadDateTimeOffset(reader, 11)));
         registrar.Register<WorkflowAttachmentReadViewRecord>(reader => new(reader.GetString(0), reader.GetString(1), AotDataReaderExtensions.ReadNullableString(reader, 2)));
         registrar.Register<WorkflowTodoAttachmentReadViewRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), AotDataReaderExtensions.ReadNullableString(reader, 4)));
         registrar.Register<WorkflowSignatureEvidenceRecord>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3),

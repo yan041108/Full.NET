@@ -46,7 +46,7 @@ public sealed class DapperShadowCaptureWriterTests
         var capture = new DapperShadowCaptureWriter(command, clock, Options.Create(new ShadowCaptureOptions
             { Enabled = enabled, EventType = matches ? type : "fullnet.messaging.other", SchemaVersion = 1 }));
         var routed = new DapperRoutedOutboxWriter(new(command, serializer, ids, tenant, clock),
-            new(command, serializer, ids, tenant, clock), resolver, gate, capture);
+            new(command, serializer, ids, tenant, clock), resolver, gate, capture, Options.Create(new DatabaseOptions()));
         await routed.AddAsync(type, 1, payload, IntegrationEventMetadata.Create("key", "fullnet.messaging.tests"));
         serializer.Received(1).Serialize(payload);
         var calls = command.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ICommandExecutor.ExecuteAsync)).ToArray();

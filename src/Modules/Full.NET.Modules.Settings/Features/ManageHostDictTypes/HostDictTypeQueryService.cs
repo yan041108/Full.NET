@@ -30,13 +30,9 @@ internal sealed class HostDictTypeQueryService(
                 DictTypeSql.CountHostDictTypesFiltered,
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DictTypeSql.ListHostDictTypesSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DictTypeSql.ListHostDictTypesMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DictTypeSql.ListHostDictTypesSqlServerFiltered, DictTypeSql.ListHostDictTypesMySqlFiltered,
+            distributedReference: DictTypeSql.ListHostDictTypesMySqlFiltered);
         var rows = await queryExecutor.QueryAsync<DictTypeRecord>(
                 statement,
                 parameters,

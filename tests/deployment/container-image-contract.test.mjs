@@ -33,6 +33,7 @@ test('Dockerfile exposes api/worker/migrator final targets from one SDK build', 
   assert.match(dockerfile, /Full\.NET\.Host\.Api\.dll/);
   assert.match(dockerfile, /Full\.NET\.Host\.Worker\.dll/);
   assert.match(dockerfile, /Full\.NET\.Host\.Migrator\.dll/);
+  assert.match(dockerfile, /dotnet publish src\/Hosts\/Full\.NET\.Host\.Migrator\/[^\n]+[\s\S]*?\/p:PublishAot=false/);
   assert.match(dockerfile, /SOURCE_COMMIT/);
   assert.match(dockerfile, /mcr\.microsoft\.com\/dotnet\/sdk:\$\{DOTNET_VERSION\}/);
   const runtimeVersion = /^ARG ASPNET_RUNTIME_VERSION=11\.0\.(\d+)$/mu.exec(dockerfile);
@@ -61,10 +62,14 @@ test('SQL Server candidate workflow runs the affinity fixture safeguards', async
 });
 
 test('OCI import workflow runs candidate evidence safeguards before importing', async () => {
-  const workflow = await read('.github/workflows/linux-oci-import.yml');
-  const safeguard = workflow.indexOf('      - name: Verify candidate evidence safeguards\n        run: python3 -O tests/deployment/candidate_evidence_test.py');
+  const workflow = (await read('.github/workflows/linux-oci-import.yml')).replaceAll('\r\n', '\n');
+  const safeguard = workflow.indexOf('      - name: Verify candidate evidence safeguards\n');
   const importer = workflow.indexOf('      - name: Import and inspect only the candidate images');
-  assert.ok(safeguard >= 0 && importer > safeguard);
+  const nextStep = workflow.indexOf('\n      - name: ', safeguard + 1);
+  assert.ok(safeguard >= 0 && nextStep > safeguard && importer > nextStep);
+  const verificationStep = workflow.slice(safeguard, nextStep);
+  assert.match(verificationStep, /^ *(?:run: )?python3 -O tests\/deployment\/candidate_evidence_test\.py$/mu);
+  assert.doesNotMatch(verificationStep, /^ {8}(?:if|continue-on-error):/mu);
 });
 
 test('container image contract runner exists for post-build verification', async () => {

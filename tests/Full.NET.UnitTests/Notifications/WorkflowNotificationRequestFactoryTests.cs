@@ -7,6 +7,39 @@ namespace Full.NET.UnitTests.Notifications;
 [TestClass]
 public sealed class WorkflowNotificationRequestFactoryTests
 {
+    /// <summary>步骤通知与每次分配的去重键互相独立，模板不能暴露其他人的待办入口。</summary>
+    [TestMethod]
+    public void Assignment_listeners_deduplicate_by_real_assignment_and_reject_wrong_phase()
+    {
+        var item = new WorkflowActivityListenerRequestedIntegrationEvent(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            "review", "assigned", "assigned", "notify.initiator", 1, Guid.CreateVersion7(), "order", "one", DateTimeOffset.UtcNow);
+        var assignment = new WorkflowAssignmentListenerRequestedIntegrationEvent(Guid.CreateVersion7(), item);
+        var first = WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), assignment);
+        Assert.AreEqual("workflow.activity.assigned", first.SceneKey);
+        Assert.AreEqual(first.IdempotencyKey, WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), assignment).IdempotencyKey);
+        Assert.AreNotEqual(first.IdempotencyKey, WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(),
+            assignment with { AssignmentId = Guid.CreateVersion7() }).IdempotencyKey);
+        var creation = item with { EventKey = "created" };
+        Assert.AreEqual("workflow.activity.created", WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), creation).SceneKey);
+        Assert.ThrowsExactly<InvalidOperationException>(() => WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), assignment with { Listener = creation }));
+        Assert.ThrowsExactly<InvalidOperationException>(() => WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), assignment with { AssignmentId = Guid.Empty }));
+        Assert.ThrowsExactly<InvalidOperationException>(() => WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), item));
+    }
+
+    [TestMethod]
+    public void Cc_receipt_is_stable_across_redelivery_and_does_not_copy_business_content()
+    {
+        var cc = Guid.CreateVersion7();
+        var value = new WorkflowActivityListenerRequestedIntegrationEvent(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            "copy", cc.ToString("N"), "assigned", "notify.cc", 1, Guid.CreateVersion7(), "hidden", "private", DateTimeOffset.UtcNow);
+        var request = WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), value);
+        Assert.AreEqual("workflow.cc.assigned", request.SceneKey);
+        Assert.AreEqual($"workflow-cc-{cc:N}", request.IdempotencyKey);
+        Assert.AreEqual(request.IdempotencyKey, WorkflowNotificationRequestFactory.Create(Guid.CreateVersion7(), value).IdempotencyKey);
+        Assert.IsFalse(request.Parameters.GetRawText().Contains("private", StringComparison.Ordinal));
+        Assert.AreEqual(value.InstanceId, request.DeepLink!.ResourceId);
+    }
+
     [TestMethod]
     public void Listener_replay_keeps_business_identity_and_uses_real_instance_link()
     {

@@ -6,6 +6,35 @@ import {
 } from './workflow-vue3-adapter';
 
 describe('Workflow-Vue3 定义适配器', () => {
+  it('抄送保留只读和隐藏配置，拒绝任何写权限', () => {
+    const make = (access: string) => ({ id: 'start', type: 0, workflowKindKey: 'automation', childNode: {
+      id: 'cc', type: 2, recipientPolicy: { sources: [{ resolverKindKey: 'initiator' }] },
+      fieldPolicies: { title: access, note: 'hidden' }
+    } });
+    const tree = make('readOnly');
+    expect(toWorkflowVue3Tree(fromWorkflowVue3Tree(tree))).toMatchObject(tree);
+    for (const access of ['editable', 'required']) expect(() => fromWorkflowVue3Tree(make(access))).toThrow();
+  });
+  it('固定退回仅可引用必经人工节点，并与动作授权共同往返', () => {
+    const make = (target: string, enabled = true) => ({ id: 'start', type: 0, childNode: {
+      id: 'review', type: 1, childNode: { id: 'final', type: 1, returnTargetNodeKey: target, operationPermissions: { return: enabled } }
+    } });
+    const tree = make('review');
+    expect(toWorkflowVue3Tree(fromWorkflowVue3Tree(tree))).toMatchObject(tree);
+    expect(() => fromWorkflowVue3Tree(make('review', false))).toThrow();
+    expect(() => fromWorkflowVue3Tree(make('final'))).toThrow();
+    expect(() => fromWorkflowVue3Tree(make('missing'))).toThrow();
+  });
+  it('按用户和角色限定发起范围，禁止用发起表单或本人绕过范围', () => {
+    const tree = { id: 'start', type: 0, startAccess: { sources: [
+      { resolverKindKey: 'specified_users', userIds: ['11111111-1111-4111-8111-111111111111'] },
+      { resolverKindKey: 'role_members', roleIds: ['22222222-2222-4222-8222-222222222222'] }
+    ] }, childNode: { id: 'review', type: 1, childNode: null } };
+    expect(toWorkflowVue3Tree(fromWorkflowVue3Tree(tree))).toMatchObject(tree);
+    for (const source of [{ resolverKindKey: 'initiator' }, { resolverKindKey: 'form_users', fieldKey: 'users' }])
+      expect(() => fromWorkflowVue3Tree({ ...tree, startAccess: { sources: [source] } })).toThrow();
+  });
+
   it('开始节点的撤回边界无损往返，不接受客户端授权或补偿豁免', () => {
     const tree = { id: 'start', type: 0, withdrawalPolicy: { modeKey: 'at_active_nodes', nodeKeys: ['review'] },
       childNode: { id: 'review', type: 1, childNode: null } };
@@ -13,12 +42,51 @@ describe('Workflow-Vue3 定义适配器', () => {
     expect(() => fromWorkflowVue3Tree({ ...tree, withdrawalPolicy: { modeKey: 'before_any_human_action', skipCompensation: true } })).toThrow();
     expect(() => fromWorkflowVue3Tree({ ...tree, withdrawalPolicy: { modeKey: 'at_active_nodes', nodeKeys: ['review', 'review'] } })).toThrow();
   });
+  it('保留两组全局默认和本节点例外，隐藏的回填字段不能通过全局配置绕过校验', () => {
+    const root = { id: 'start', type: 0, humanFieldDefaults: { answer: 'editable', title: 'readOnly' },
+      ccFieldDefaults: { title: 'readOnly' }, childNode: { id: 'review', type: 1,
+        resultCallbackFieldKey: 'answer', fieldPolicies: { title: 'hidden' },
+        childNode: { type: 2, id: 'cc', recipientPolicy: { sources: [{ resolverKindKey: 'initiator' }] }, fieldPolicies: { title: 'hidden' } } } };
+    expect(toWorkflowVue3Tree(fromWorkflowVue3Tree(root))).toMatchObject(root);
+    for (const extra of [{ ccFieldDefaults: { title: 'editable' } }, { ccFieldDefaults: { title: ['readOnly'] } },
+      { humanFieldDefaults: { answer: 'readOnly' } }, { humanFieldDefaults: { answer: 'hidden' } }, { humanFieldDefaults: null }]) {
+      expect(() => fromWorkflowVue3Tree({ ...root, ...extra })).toThrow();
+    }
+    const restricted = { ...root, humanFieldDefaults: { answer: 'readOnly' }, childNode: {
+      ...root.childNode, fieldPolicies: { answer: 'editable' } } };
+    expect(toWorkflowVue3Tree(fromWorkflowVue3Tree(restricted))).toMatchObject(restricted);
+  });
+  it('原版操作名和启用状态分别保存，停用时不丢名称', () => {
+    const tree = { id: 'start', type: 0, childNode: { type: 1, id: 'check', operationPermissions: [
+      { key: 'pass', name: '核准入库', enable: true }, { key: 'reject', name: '拒收', enable: false }] } };
+    const node = toWorkflowVue3Tree(fromWorkflowVue3Tree(tree)).childNode!;
+    expect(node.operationPermissions).toEqual({ approve: true, reject: false });
+    expect(node.actionLabels).toEqual({ approve: '核准入库', reject: '拒收' });
+    for (const actionLabels of [{ vote: '投票' }, { reject: ' 不合规' }, { reject: 'x'.repeat(129) }, { approve: '重复定义' }]) {
+      expect(() => fromWorkflowVue3Tree({ ...tree, childNode: { ...tree.childNode, actionLabels } })).toThrow();
+    }
+  });
+  it('投票默认名称与用户自定义标题分别保留', () => {
+    const childNode = { id: 'vote', type: 19, childNode: null,
+      votePolicy: { ballotFormVersionId: '01912345-6789-7abc-8def-0123456789ab', participationPercentage: 66,
+        approvalPercentage: 100, allowAbstain: true, resultFieldKey: 'accepted' },
+      assigneePolicy: { sources: [{ resolverKindKey: 'initiator' }] } };
+    const display = (node: unknown) => toWorkflowVue3Tree(fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: node })).childNode?.nodeName;
+    const vote = toWorkflowVue3Tree(fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: { ...childNode,
+      operationPermissions: [{ key: 'vote', name: '表决', enable: true }, { key: 'abstain', name: '不表态', enable: false }] } })).childNode!;
+    expect(vote.operationPermissions).toEqual({ vote: true });
+    expect(vote.votePolicy).toMatchObject({ allowAbstain: false });
+    expect(vote.actionLabels).toEqual({ vote: '表决', abstain: '不表态' });
+    expect(display(childNode)).toBe('投票');
+    expect(display({ ...childNode, nodeName: '选出负责人' })).toBe('选出负责人');
+  });
   it('领取往返固定候选和释放策略，不能混入审批或个人投票', () => {
     const tree = { id: 'start', type: 0, workflowKindKey: 'automation', childNode: { id: 'claim', type: 17, childNode: null,
       claimPolicy: { allowRelease: true }, assigneePolicy: { sources: [{ resolverKindKey: 'initiator' }] },
       operationPermissions: { complete: true, release: true, transfer: false } } };
     const draft = fromWorkflowVue3Tree(tree);
     expect(draft.nodes.find(node => node.nodeKey === 'claim')?.nodeTypeKey).toBe('human.claim');
+    expect(toWorkflowVue3Tree(draft).childNode?.nodeName).toBe('抢单');
     expect(toWorkflowVue3Tree(draft)).toMatchObject(tree);
     expect(() => fromWorkflowVue3Tree({ ...tree, childNode: { ...tree.childNode, claimPolicy: { allowRelease: true, actorId: 'foreign' } } })).toThrow();
     expect(() => fromWorkflowVue3Tree({ ...tree, childNode: { ...tree.childNode, approvalPolicy: { modeKey: 'single' } } })).toThrow();
@@ -31,6 +99,7 @@ describe('Workflow-Vue3 定义适配器', () => {
     const draft = fromWorkflowVue3Tree(tree);
     expect(draft.workflowKindKey).toBe('automation'); expect(toWorkflowVue3Tree(draft)).toMatchObject(tree);
     expect(draft.nodes.find(node => node.nodeKey === 'task')?.nodeTypeKey).toBe('human.task');
+    expect(toWorkflowVue3Tree(draft).childNode?.nodeName).toBe('办理人');
     expect(() => fromWorkflowVue3Tree({ ...tree, childNode: { ...tree.childNode, approvalPolicy: { modeKey: 'all', approverUserIds: [] } } })).toThrow();
     expect(() => fromWorkflowVue3Tree({ ...tree, childNode: { ...tree.childNode, operationPermissions: { approve: true } } })).toThrow();
   });
@@ -43,6 +112,7 @@ describe('Workflow-Vue3 定义适配器', () => {
       groupApprovalPolicy: { modeKey: 'percent', requiredPercentage: 67 }, commentRequired: true } };
     const draft = fromWorkflowVue3Tree(tree);
     expect(draft.nodes.find(node => node.nodeKey === 'review')?.nodeTypeKey).toBe('human.group_approval');
+    expect(toWorkflowVue3Tree(draft).childNode?.nodeName).toBe('分组审批');
     expect(toWorkflowVue3Tree(draft)).toMatchObject(tree);
     const overlapping = structuredClone(tree);
     overlapping.childNode.groups[1]!.approvalPolicy.approverUserIds[0] = users[0]!;
@@ -121,6 +191,45 @@ describe('Workflow-Vue3 定义适配器', () => {
     expect(fromWorkflowVue3Tree(toWorkflowVue3Tree(draft))).toMatchObject(draft);
   });
 
+  it.each([10, 12, 13])('类型 %i 的分支标题和机器键分别保存并回显', type => {
+    const route = gateway('review-route', type);
+    const conditions = route.conditionNodes as Array<Record<string, unknown>>;
+    conditions[0]!.nodeName = ' 财务复核 ';
+    conditions[1]!.nodeName = '直接归档';
+    if (type === 12) delete conditions[1]!.isDefault;
+    const draft = fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: route });
+    const config = draft.nodes.find(node => node.nodeKey === 'review-route')!.config as Record<string, unknown>;
+    expect(config.branches).toMatchObject([
+      { branchKey: 'branch-0', branchName: '财务复核' },
+      ...(type === 12 ? [{ branchName: '直接归档' }] : [])
+    ]);
+    expect(config.defaultBranchName).toBe(type === 12 ? undefined : '直接归档');
+    const reloaded = toWorkflowVue3Tree(draft);
+    expect(reloaded.childNode?.conditionNodes?.map(node => node.nodeName)).toEqual(['财务复核', '直接归档']);
+    const savedAgain = fromWorkflowVue3Tree(reloaded).nodes
+      .find(node => node.nodeKey === 'review-route')!.config as Record<string, unknown>;
+    expect(savedAgain.branches).toEqual(config.branches);
+    expect(savedAgain.defaultBranchName).toBe(config.defaultBranchName);
+
+    conditions[0]!.nodeName = '长'.repeat(129);
+    expect(() => fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: route }))
+      .toThrow('client.invalid_workflow_gateway');
+    (config.branches as Record<string, unknown>[])[0]!.branchName = '   ';
+    expect(() => toWorkflowVue3Tree(draft)).toThrow('client.invalid_workflow_gateway');
+  });
+
+  it('未命名草稿回显机器键及默认标签，回存不新增标题字段', () => {
+    const draft = fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: gateway('old') });
+    const reloaded = toWorkflowVue3Tree(draft);
+    expect(reloaded.childNode?.conditionNodes?.map(node => node.nodeName)).toEqual(['branch-0', '其他条件']);
+    const reloadedConfig = fromWorkflowVue3Tree(reloaded).nodes
+      .find(node => node.nodeKey === 'old')!.config as Record<string, unknown>;
+    expect(reloadedConfig.defaultBranchName).toBeUndefined();
+    expect(reloadedConfig.branches).toEqual([
+      { branchKey: 'branch-0', nextNodeKey: 'old-approval-0', condition: { fieldKey: 'amount', operator: 'greaterThan', value: 0 } }
+    ]);
+  });
+
   it('包容网关允许八条条件分支和一个独立默认分支往返', () => {
     const draft = fromWorkflowVue3Tree({ id: 'start', type: 0, childNode: gateway('inclusive', 13, 8) });
     expect(fromWorkflowVue3Tree(toWorkflowVue3Tree(draft))).toMatchObject(draft);
@@ -134,6 +243,21 @@ describe('Workflow-Vue3 定义适配器', () => {
     const config = fork.config as { branches: Array<Record<string, unknown>> };
     config.branches.push({ branchKey: 'overflow', nextNodeKey: 'overflow', condition: { fieldKey: 'amount', operator: 'equals', value: 1 } });
     expect(() => toWorkflowVue3Tree(draft)).toThrow('client.invalid_workflow_gateway');
+  });
+
+  it.each([12, 13])('类型 %i 保留自定义汇合键、名称与汇合点等待依赖', type => {
+    const draft = fromWorkflowVue3Tree({
+      id: 'start', type: 0, boundaryAwaitActivityNodeKeys: { merge: ['async-call'] },
+      childNode: { ...gateway('fork', type), joinNodeKey: 'merge', joinNodeName: '确认结果' }
+    });
+    expect(draft.nodes.find(node => node.nodeKey === 'merge')).toMatchObject({
+      config: { nodeName: '确认结果', gatewayRoleKey: 'join', forkNodeKey: 'fork' },
+      awaitActivityNodeKeys: ['async-call']
+    });
+    expect(fromWorkflowVue3Tree(toWorkflowVue3Tree(draft))).toMatchObject(draft);
+    expect(() => fromWorkflowVue3Tree({ id: 'start', type: 0,
+      childNode: { ...gateway('fork', type), joinNodeKey: 'fork' }
+    })).toThrow('client.invalid_workflow_definition_draft');
   });
 
   it.each([12, 13])('类型 %i 的内部汇合键不能与用户节点重复或超长', type => {
@@ -403,6 +527,7 @@ describe('Workflow-Vue3 定义适配器', () => {
         nextNodeKeys: ['finance', 'manager'],
         branches: [{
           branchKey: 'large',
+          branchName: '大额',
           nextNodeKey: 'finance',
           condition: {
             fieldKey: 'amount',

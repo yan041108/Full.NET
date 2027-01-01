@@ -17,7 +17,7 @@ internal sealed class HostFolderQueryService(IQueryExecutor queryExecutor, IOpti
         Guid? parentId = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
+        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
         var rows = await queryExecutor.QueryAsync<HostFolderChildRecord>(
             mysql ? HostFolderSql.ListChildrenMySql : HostFolderSql.ListChildrenSqlServer,
             new Dictionary<string, object?> { ["ParentId"] = parentId, ["TakeCount"] = MaximumChildren + 1 },
@@ -31,7 +31,7 @@ internal sealed class HostFolderQueryService(IQueryExecutor queryExecutor, IOpti
 
     /// <summary>祖先链最多读取深度上限；父关系不可变，新增节点不能绕过已有层级预算。</summary>
     internal Task<int> GetDepthAsync(Guid folderId, CancellationToken cancellationToken) =>
-        queryExecutor.QuerySingleOrDefaultAsync<int>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+        queryExecutor.QuerySingleOrDefaultAsync<int>(databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase
                 ? HostFolderSql.AncestorDepthMySql : HostFolderSql.AncestorDepthSqlServer,
             new Dictionary<string, object?> { ["FolderId"] = folderId, ["MaxDepth"] = MaximumDepth }, cancellationToken);
 

@@ -50,7 +50,7 @@ internal sealed class ReportingDataSourceQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = ReportingSqlParameters.Create(
             ("TenantId", tenantId),
             ("NameContains", NormalizeFilter(nameContains)),
@@ -62,7 +62,7 @@ internal sealed class ReportingDataSourceQueryService(
             DatabaseProvider.SqlServer => (
                 ReportingDataSourceSql.CountSqlServer,
                 ReportingDataSourceSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => (
                 ReportingDataSourceSql.CountMySql,
                 ReportingDataSourceSql.ListMySql),
             _ => throw new InvalidOperationException(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElInputNumber, ElOption, ElSelect } from 'element-plus';
+import { ElButton, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 import { useAdminI18n } from '../i18n/adminI18n';
 import type { WorkflowAssigneeHandling, WorkflowAssigneeHandlingAction } from './workflow-vue3-adapter';
 
@@ -15,7 +15,7 @@ const defaults = { whenEmpty: 'error', whenInitiator: 'keep' };
 const kinds = [
   ['specified_users', 'specifiedUsers'], ['role_members', 'roleMembers'], ['flow_administrators', 'flowAdministrators'], ['organization_unit_leader', 'unitLeader'],
   ['initiator_primary_unit_leader', 'primaryUnitLeader'], ['initiator_direct_manager', 'directManager'], ['initiator_ancestor_unit_leader', 'initiatorAncestorUnitLeader'],
-  ['position_members', 'positionMembers'], ['organization_unit_members', 'unitMembers'], ['initiator_leader_chain', 'leaderChain'], ['initiator', 'initiator']
+  ['tag_members', 'tagMembers'], ['position_members', 'positionMembers'], ['organization_unit_members', 'unitMembers'], ['initiator_leader_chain', 'leaderChain'], ['initiator', 'initiator']
 ] as const;
 const sourceKeys: Record<string, string> = { specified_users: 'userIds', role_members: 'roleIds', position_members: 'positionIds' };
 const actions = (trigger: Trigger) => trigger === 'whenEmpty' ? ['error', 'suspend', 'auto_pass', 'auto_reject', 'assign'] : ['keep', 'skip', 'assign'];
@@ -37,6 +37,7 @@ function setSource(trigger: Trigger, attempt: number, index: number, source: Rec
 function changeKind(trigger: Trigger, attempt: number, index: number, kind: string): void {
   const source: Record<string, unknown> = { resolverKindKey: kind };
   if (sourceKeys[kind]) source[sourceKeys[kind]!] = [];
+  else if (kind === 'tag_members') source.tagName = '';
   else if (kind === 'organization_unit_leader' || kind === 'organization_unit_members') source.unitId = '';
   else if (kind === 'initiator_ancestor_unit_leader') source.ancestorLevel = 1;
   else if (kind === 'initiator_leader_chain') source.maximumLevels = 3;
@@ -70,6 +71,9 @@ function selectedIds(source: Record<string, unknown>): string[] {
             @update:model-value="changeKind(trigger, attempt, index, String($event))">
             <ElOption v-for="[kind, label] in kinds" :key="kind" :value="kind" :label="t(`workflowDesigner.assignee.${label}`)" />
           </ElSelect>
+          <ElInput v-if="source.resolverKindKey === 'tag_members'" :model-value="String(source.tagName ?? '')"
+            :maxlength="32" :placeholder="t('workflowDesigner.assignee.tagMembers')" :aria-label="t('workflowDesigner.assignee.tagMembers')"
+            @update:model-value="setSource(trigger, attempt, index, { ...source, tagName: $event })" />
           <ElSelect v-if="sourceKeys[String(source.resolverKindKey)]" :model-value="selectedIds(source)"
             multiple filterable :multiple-limit="source.resolverKindKey === 'specified_users' ? 20 : 5" :aria-label="t('workflowDesigner.handling.members')"
             @update:model-value="setSource(trigger, attempt, index, { ...source, [sourceKeys[String(source.resolverKindKey)]!]: $event })">

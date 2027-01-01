@@ -32,11 +32,12 @@ internal sealed class TenantUserPositionListQueryService(
         var (count, list) = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => (TenantUserPositionListSql.CountSqlServer, TenantUserPositionListSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (TenantUserPositionListSql.CountMySql, TenantUserPositionListSql.ListMySql),
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => (TenantUserPositionListSql.CountMySql, TenantUserPositionListSql.ListMySql),
             _ => throw new InvalidOperationException("The configured database provider is not supported."),
         };
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);
         var items = await queryExecutor.QueryAsync<OrganizationUserPositionResponse>(list, parameters, cancellationToken).ConfigureAwait(false);
-        return Result<PagedResult<OrganizationUserPositionResponse>>.Success(new(items, page, pageSize, total));
+        return Result<PagedResult<OrganizationUserPositionResponse>>.Success(new(
+            await TenantUserPositionQueryService.WithTagsAsync(queryExecutor, items, cancellationToken).ConfigureAwait(false), page, pageSize, total));
     }
 }

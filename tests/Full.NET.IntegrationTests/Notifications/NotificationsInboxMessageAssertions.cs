@@ -199,6 +199,8 @@ internal static class NotificationsInboxMessageAssertions
             readOnlyIdentity.AccessToken,
             cancellationToken);
         var readOnlyMessage = readOnlyPage.Items.Single(item => item.Title == readOnlyTitle);
+        await VerifyCursorAsync(client, adminToken, readOnlyIdentity.UserId, readOnlyIdentity.AccessToken,
+            readOnlyMessage.Id, cancellationToken);
         using var readListRequest = new HttpRequestMessage(
             HttpMethod.Get,
             "/api/v1/notifications/my-inbox-messages?page=1&pageSize=20");
@@ -338,6 +340,39 @@ internal static class NotificationsInboxMessageAssertions
             $"/api/v1/notifications/my-inbox-messages/{markReadMessage.Id:D}/read",
             cancellationToken,
             new { });
+    }
+
+    // 独立收件人只有两条初始消息，在翻页之间插入新消息，避免把偏移分页错当成游标。
+    private static async Task VerifyCursorAsync(HttpClient client, string adminToken, Guid recipient,
+        string token, Guid originalId, CancellationToken cancellationToken)
+    {
+        const string route = "/api/v1/notifications/my-inbox-messages/cursor?pageSize=1";
+        async Task<HttpResponseMessage> GetAsync(string suffix)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, route + suffix);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return await client.SendAsync(request, cancellationToken);
+        }
+
+        var added = await SendInboxMessageAsAdminAsync(client, adminToken, recipient, "游标边界", "second", cancellationToken);
+        using var first = await GetAsync("");
+        Assert.AreEqual(HttpStatusCode.OK, first.StatusCode);
+        var page = await first.Content.ReadFromJsonAsync<CursorPage<InboxMessageResponse>>(cancellationToken);
+        Assert.IsNotNull(page);
+        Assert.IsTrue(page.HasMore);
+        Assert.IsNotNull(page.NextCursor);
+        var continuation = "&cursor=" + Uri.EscapeDataString(page.NextCursor);
+        using var changedFilter = await GetAsync(continuation + "&archived=true");
+        Assert.AreEqual(HttpStatusCode.BadRequest, changedFilter.StatusCode);
+        await SendInboxMessageAsAdminAsync(client, adminToken, recipient, "翻页期间新增", "third", cancellationToken);
+        using var second = await GetAsync(continuation);
+        Assert.AreEqual(HttpStatusCode.OK, second.StatusCode);
+        var last = await second.Content.ReadFromJsonAsync<CursorPage<InboxMessageResponse>>(cancellationToken);
+        Assert.IsNotNull(last);
+        Assert.IsFalse(last.HasMore);
+        Assert.IsNull(last.NextCursor);
+        CollectionAssert.AreEquivalent(new[] { originalId, added.Id },
+            new[] { page.Items.Single().Id, last.Items.Single().Id });
     }
 
     private static async Task<InboxMessageResponse> SendInboxMessageAsAdminAsync(

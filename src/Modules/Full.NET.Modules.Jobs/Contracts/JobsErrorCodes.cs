@@ -46,6 +46,9 @@ public static class JobsErrorCodes
     /// <summary>执行已终结或当前状态不支持取消。</summary>
     public const string ExecutionNotCancellable = "jobs.execution_not_cancellable";
 
+    /// <summary>该执行不是可重跑的终态或中止点。</summary>
+    public const string ExecutionNotRestartable = "jobs.execution_not_restartable";
+
     /// <summary>计划标识不存在或已被删除。</summary>
     public const string ScheduleNotFound = "jobs.schedule_not_found";
 
@@ -57,7 +60,7 @@ public static class JobsErrorCodes
     public const string ScheduleValidationFailed =
         "jobs.schedule_validation_failed";
 
-    /// <summary>任务计划仍存在未终结的执行记录，禁止删除。</summary>
+    /// <summary>仍有执行记录未结束时，禁止删除计划或重置其计数。</summary>
     public const string ScheduleHasActiveExecutions = "jobs.schedule_has_active_executions";
 
     /// <summary>批量计划状态变更请求无效或超出允许数量。</summary>
@@ -77,10 +80,27 @@ public static class JobsErrorCodes
         HandlerNotFound,
         ExecutionNotFound,
         ExecutionNotCancellable,
+        ExecutionNotRestartable,
         ScheduleNotFound,
         ScheduleConcurrencyConflict,
         ScheduleValidationFailed,
         ScheduleHasActiveExecutions,
         ScheduleInvalidBatch,
+        DispatchStopped,
+        ControlConflict,
+        ControlInvalid,
+        TriggerConflict,
     ]);
+
+    /// <summary>紧急停调中，无法提交新的执行。</summary>
+    public const string DispatchStopped = "jobs.dispatch_stopped";
+
+    /// <summary>调度状态已改变，请刷新后确认。</summary>
+    public const string ControlConflict = "jobs.control_conflict";
+
+    /// <summary>调度模式或版本无效。</summary>
+    public const string ControlInvalid = "jobs.control_invalid";
+
+    /// <summary>请求标识已用于其他任务或执行顺序。</summary>
+    public const string TriggerConflict = "jobs.trigger_conflict";
 }

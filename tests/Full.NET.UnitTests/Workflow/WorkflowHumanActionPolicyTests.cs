@@ -27,6 +27,52 @@ public sealed class WorkflowHumanActionPolicyTests
     }
 
     [TestMethod]
+    public void Custom_labels_cannot_enable_actions_or_spoof_their_display()
+    {
+        var input = JsonSerializer.SerializeToElement(new { operationPermissions = new { approve = true },
+            actionLabels = new { approve = "确认入库", reject = "拒收" } });
+        Assert.IsTrue(WorkflowHumanActionPolicy.TryRead(input, out var policy));
+        Assert.AreEqual("确认入库", policy!.ActionLabels["approve"]);
+        Assert.IsFalse(policy.Validate("reject", null, null).IsSuccess);
+        foreach (var value in new[] { " ", " 拒绝", "x\nx", "<a>", "a\u202eb", new string('x', 129) })
+            Assert.IsFalse(WorkflowHumanActionPolicy.TryRead(JsonSerializer.SerializeToElement(
+                new { actionLabels = new { approve = value } }), out _));
+        foreach (var labels in new[] { "null", "[]", """{"approve":false}""", """{"vote":"同意"}""",
+            """{"approve":"yes","approve":"no"}""" })
+            Assert.IsFalse(WorkflowHumanActionPolicy.TryRead(JsonSerializer.Deserialize<JsonElement>(
+                "{\"actionLabels\":" + labels + "}"), out _));
+    }
+
+    [TestMethod]
+    [DataRow("first", true)]
+    [DataRow("second", false)]
+    [DataRow("end", false)]
+    [DataRow("missing", false)]
+    public void Return_target_must_be_a_previous_returnable_node(string target, bool allowed)
+    {
+        var draft = new WorkflowDefinitionDraft(1, [
+            new("start", "start", 1, JsonSerializer.SerializeToElement(new { nextNodeKeys = new[] { "first" } })),
+            new("first", "human.approval", 1, JsonSerializer.SerializeToElement(new { nextNodeKeys = new[] { "second" } })),
+            new("second", "human.approval", 1, JsonSerializer.SerializeToElement(new { nextNodeKeys = new[] { "end" }, returnTargetNodeKey = target })),
+            new("end", "end", 1, JsonSerializer.SerializeToElement(new { })) ]);
+        Assert.AreEqual(allowed, WorkflowDefinitionCompiler.Compile(draft).IsSuccess);
+        Assert.AreEqual(allowed, WorkflowRuntimePlan.TryCreate(draft, out _));
+    }
+
+    [TestMethod]
+    public void Pinned_return_target_never_enables_a_disabled_action()
+    {
+        var config = JsonSerializer.SerializeToElement(new { returnTargetNodeKey = "review" });
+        Assert.IsTrue(WorkflowHumanActionPolicy.TryRead(config, out var policy));
+        Assert.AreEqual("review", policy!.ReturnTargetNodeKey);
+        Assert.IsFalse(WorkflowHumanActionPolicy.TryRead(config, out _, "human.claim"));
+        Assert.IsFalse(WorkflowHumanActionPolicy.TryRead(config, out _, "human.vote"));
+        Assert.IsFalse(WorkflowHumanActionPolicy.TryRead(JsonSerializer.SerializeToElement(new {
+            returnTargetNodeKey = "review", operationPermissions = new { @return = false }
+        }), out _));
+    }
+
+    [TestMethod]
     public void Published_action_and_required_evidence_are_independent_checks()
     {
         Assert.IsTrue(WorkflowHumanActionPolicy.TryRead(JsonSerializer.SerializeToElement(new {

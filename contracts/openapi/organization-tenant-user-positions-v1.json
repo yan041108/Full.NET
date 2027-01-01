@@ -99,20 +99,26 @@
         "isActive",
         "createdAtUtc",
         "updatedAtUtc",
-        "version"
+        "version",
+        "professionalTitle",
+        "personnelTags"
       ]
     },
     "CreateOrganizationUserPositionRequest": {
       "properties": [
         "userId",
         "positionId",
-        "isPrimary"
+        "isPrimary",
+        "professionalTitle",
+        "personnelTags"
       ]
     },
     "UpdateOrganizationUserPositionRequest": {
       "properties": [
         "isPrimary",
-        "version"
+        "version",
+        "professionalTitle",
+        "personnelTags"
       ]
     },
     "OrganizationUserPositionResponsePage": {

@@ -43,6 +43,7 @@ public sealed class AdditionalDatabaseNotificationTests
             configureTestServices: NotificationProfileBindingAssertions.ConfigureTestServices);
         await factory.InitializeAsync(token, useSchemaTemplate: false);
         await NotificationsHostAnnouncementAssertions.VerifyAsync(factory, token);
+        await InboxCursorIndexRecovery.VerifyBaselineRepairAsync(provider, database.ConnectionString, token);
         await NotificationsInboxMessageAssertions.VerifyAsync(factory, token);
         await NotificationTenantInboxAssertions.VerifyAsync(factory, token);
         await NotificationTemplateIntentAssertions.VerifyAsync(factory, token);

@@ -5,8 +5,10 @@ namespace Full.NET.Modules.Workflow.Contracts;
 /// <summary>Workflow 向通知平台发布的稳定提醒消息类型目录。</summary>
 public static class WorkflowNotificationIntegrationEventTypes
 {
-    /// <summary>真实活动收敛后执行发布版本固定的通知监听器。</summary>
+    /// <summary>活动创建或收敛时执行发布版本固定的通知监听器。</summary>
     public const string ActivityListenerRequested = "fullnet.workflow.activity.listener_requested";
+    /// <summary>指派监听与步骤监听各自使用独立的去重范围。</summary>
+    public const string AssignmentListenerRequested = "fullnet.workflow.activity.assignment_listener_requested";
     /// <summary>待办已到达受信办理人。</summary>
     public const string TodoAssigned = "fullnet.workflow.todo.assigned";
 

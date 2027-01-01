@@ -68,9 +68,16 @@ internal sealed partial class WorkflowConnectorProcessor
                     Parameters(("Id", attemptId), ("CallId", call.Id), ("TenantScopeKey", call.TenantScopeKey)), inner).ConfigureAwait(false) : null;
             var bound = catalog.Find(call.TenantScopeKey, call.ConnectorKey, call.ConnectorVersion, call.ConnectorHash);
             var proof = attempt is { StatusKey: "received" } && attempt.LeaseGeneration == call.LeaseGeneration && attempt.RequestHash == call.RequestHash;
-            var status = proof ? NextStatus(attempt!.OutcomeKey!, bound?.Definition.SupportsIdempotency == true || attempt.ErrorKey == "workflow.connector.cancelled_before_send", call.AttemptCount, bound?.Definition.MaximumAttempts ?? 1)
-                : bound?.Definition.SupportsIdempotency == true && call.AttemptCount < bound.Definition.MaximumAttempts ? "retryable" : "outcome_unknown";
-            var error = proof ? attempt!.ErrorKey : "workflow.connector.result_unconfirmed";
+            var idempotent = bound?.Definition.SupportsIdempotency == true;
+            var maximum = bound?.Definition.MaximumAttempts;
+            var retryBudgetExhausted = maximum is { } limit && call.AttemptCount >= limit;
+            var status = proof
+                ? NextStatus(attempt!.OutcomeKey!, idempotent || attempt.ErrorKey == "workflow.connector.cancelled_before_send", call.AttemptCount, maximum ?? 1)
+                : idempotent && !retryBudgetExhausted ? "retryable" : "outcome_unknown";
+            // 调用记录标明重试上限已用尽，原尝试保留实际收到的响应或未确认状态。
+            var error = retryBudgetExhausted && (proof ? attempt!.OutcomeKey == "retryable" : idempotent)
+                ? "workflow.connector.retry_exhausted"
+                : proof ? attempt!.ErrorKey : "workflow.connector.result_unconfirmed";
             if (await commands.ExecuteAsync(WorkflowConnectorSql.RecoverExpired,
                     Parameters(("Id", call.Id), ("InstanceId", call.InstanceId), ("TenantScopeKey", call.TenantScopeKey),
                         ("Generation", call.LeaseGeneration), ("Revision", call.Revision), ("Now", clock.UtcNow), ("DueAtUtc", NextDue(call.AttemptCount)),
@@ -127,7 +134,7 @@ internal sealed partial class WorkflowConnectorProcessor
         await commands.ExecuteAsync(WorkflowSql.InsertExecutionLog,
             Parameters(("Id", ids.NewId()), ("InstanceId", instance.Id), ("StepId", activation.Id),
                 ("CorrelationJson", LogCorrelationContext.Capture().ToJson()), ("TransitionKey", $"node.{nodeTypeKey}.{phase}"),
-                ("FromStatusKey", "active"), ("ToStatusKey", phase == "applied" ? "completed" : phase == "cancelled" ? "cancelled" : "active"),
+                ("FromStatusKey", "active"), ("ToStatusKey", phase is "applied" or "business_ignored" or "business_routed" ? "completed" : phase == "business_terminated" ? "rejected" : phase == "cancelled" ? "cancelled" : "active"),
                 ("IdempotencyKey", null), ("Summary", error), ("CreatedAtUtc", clock.UtcNow)), token).ConfigureAwait(false);
     }
 

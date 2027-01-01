@@ -9,12 +9,36 @@ namespace Full.NET.UnitTests.Workflow;
 public sealed class WorkflowAsyncDefinitionPlanTests
 {
     [TestMethod]
+    public void Async_producers_cannot_terminate_an_instance_after_independent_work()
+    {
+        var call = Node("call", "integration.async_trigger", new {
+            nextNodeKeys = new[] { "end" }, fieldPolicies = new { },
+            connectorPolicy = new { connectorKey = "credit.check", connectorVersion = 1, inputFields = new { }, outputFields = new { },
+                codePath = "code", acceptedCodes = new[] { 0 }, terminateCodes = new[] { 451 } } });
+        Assert.IsTrue(WorkflowConnectorPolicy.TryRead(call.Config, null, out _));
+        Assert.IsFalse(Compile([call, Node("end", "end", new { })], out _));
+    }
+
+    [TestMethod]
     public void Publication_rejects_dependency_metadata_without_a_supported_preceding_async_activity()
     {
         var draft = new WorkflowDefinitionDraft(1, [Node("start", "start", new { nextNodeKeys = new[] { "empty" } }),
             Node("empty", "control.empty", new { nextNodeKeys = new[] { "end" } }) with { AwaitActivityNodeKeys = ["missing"] }, Node("end", "end", new { })], "automation");
         Assert.AreEqual(WorkflowErrorCodes.DefinitionAsyncDependencyInvalid, WorkflowDefinitionCompiler.Compile(draft).ErrorCode);
     }
+    [TestMethod]
+    public void Only_exposed_cc_fields_consume_pending_outputs()
+    {
+        static WorkflowNodeDraft Cc(string access) => Node("cc", "notify.cc", new {
+            nextNodeKeys = new[] { "end" }, fieldPolicies = new { count = access },
+            recipientPolicy = new { sources = new[] { new { resolverKindKey = "initiator" } } } });
+        var call = Producer("call", "cc");
+        var end = Node("end", "end", new { });
+        Assert.IsTrue(Compile([call, Cc("hidden"), end], out _));
+        Assert.IsFalse(Compile([call, Cc("readOnly"), end], out _));
+        Assert.IsTrue(Compile([call, Cc("readOnly") with { AwaitActivityNodeKeys = ["call"] }, end], out _));
+    }
+
     [TestMethod]
     public void A_result_consumer_requires_an_explicit_causal_dependency()
     {
@@ -74,6 +98,35 @@ public sealed class WorkflowAsyncDefinitionPlanTests
         var nodes = new[] { Node("choose", "gateway.exclusive", new { nextNodeKeys = new[] { "call", "skip" } }), Producer("call", "consumer"),
             Node("skip", "control.empty", new { nextNodeKeys = new[] { "consumer" } }), Mutation("consumer", "count", "end") with { AwaitActivityNodeKeys = ["call"] }, Node("end", "end", new { }) };
         Assert.IsFalse(Compile(nodes, out _));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void A_dynamic_route_cannot_bypass_a_declared_async_dependency(bool bypassesProducer)
+    {
+        var nodes = new[]
+        {
+            Node("start", "start", new { nextNodeKeys = new[] { "route" } }),
+            Node("route", "control.route", new { nextNodeKeys = new[] { "call" }, routePolicy = new
+            {
+                modeKey = "rules",
+                targets = new[] { new
+                {
+                    targetKey = "direct", nodeKey = bypassesProducer ? "consumer" : "call",
+                    regionKey = "forward", maximumIterations = 1,
+                    condition = new { fieldKey = "title", @operator = "equals", value = "selected" }
+                } }
+            } }),
+            Producer("call", "consumer"),
+            Mutation("consumer", "count", "end") with { AwaitActivityNodeKeys = ["call"] },
+            Node("end", "end", new { })
+        };
+        var draft = new WorkflowDefinitionDraft(1, nodes, "automation");
+        var result = WorkflowDefinitionCompiler.Compile(draft);
+        Assert.AreEqual(!bypassesProducer, result.IsSuccess);
+        Assert.AreEqual(!bypassesProducer, WorkflowRuntimePlan.TryCreate(draft, out _));
+        if (bypassesProducer) Assert.AreEqual(WorkflowErrorCodes.DefinitionAsyncDependencyInvalid, result.ErrorCode);
     }
 
     [TestMethod]

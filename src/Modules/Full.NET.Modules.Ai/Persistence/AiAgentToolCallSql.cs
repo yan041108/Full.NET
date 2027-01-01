@@ -24,9 +24,8 @@ internal static class AiAgentToolCallSql
                   auditRow.CreatedAtUtc
         """;
 
-    private const string ScopeClause = """
-        (@ScopeTenantId IS NULL OR auditRow.TenantId = @ScopeTenantId)
-          AND (@FilterTenantId IS NULL OR auditRow.TenantId = @FilterTenantId)
+    private const string Filters = """
+        (@FilterTenantId IS NULL OR auditRow.TenantId = @FilterTenantId)
           AND (@ToolName IS NULL OR auditRow.ToolName = @ToolName)
           AND (@StatusKey IS NULL OR auditRow.StatusKey = @StatusKey)
         """;
@@ -45,31 +44,19 @@ internal static class AiAgentToolCallSql
         """,
         SqlDataScope.Global);
 
-    public static readonly string ListCallsSqlServer = $"""
-        SELECT {Columns}
-        FROM fn_ai_agent_tool_call AS auditRow
-        WHERE {ScopeClause}
-        ORDER BY auditRow.CreatedAtUtc DESC, auditRow.Id DESC
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        """;
+    // Host 审计允许按租户筛选，租户页还须由执行器强制注入自身 TenantId。
+    private const string HostCalls = " FROM fn_ai_agent_tool_call AS auditRow WHERE " + Filters;
+    private const string TenantCalls = " FROM fn_ai_agent_tool_call AS auditRow WHERE auditRow.TenantId = @TenantId AND " + Filters;
+    private const string Order = " ORDER BY auditRow.CreatedAtUtc DESC, auditRow.Id DESC";
+    private const string ServerPage = " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
+    private const string MySqlPage = " LIMIT @PageSize OFFSET @Offset";
+    private const string HostBatch = "SELECT COUNT(1)" + HostCalls + ";\nSELECT " + Columns + HostCalls + Order;
+    private const string TenantBatch = "SELECT COUNT(1)" + TenantCalls + ";\nSELECT " + Columns + TenantCalls + Order;
 
-    public static readonly string CountCallsSqlServer = $"""
-        SELECT COUNT(1)
-        FROM fn_ai_agent_tool_call AS auditRow
-        WHERE {ScopeClause}
-        """;
-
-    public static readonly string ListCallsMySql = $"""
-        SELECT {Columns}
-        FROM fn_ai_agent_tool_call AS auditRow
-        WHERE {ScopeClause}
-        ORDER BY auditRow.CreatedAtUtc DESC, auditRow.Id DESC
-        LIMIT @PageSize OFFSET @Offset
-        """;
-
-    public static readonly string CountCallsMySql = $"""
-        SELECT COUNT(1)
-        FROM fn_ai_agent_tool_call AS auditRow
-        WHERE {ScopeClause}
-        """;
+    public static readonly SqlStatement HostSqlServer = new("ai.agent_calls.host.sql_server", HostBatch + ServerPage, SqlDataScope.HostOnly);
+    public static readonly SqlStatement HostMySql = new("ai.agent_calls.host.mysql", HostBatch + MySqlPage, SqlDataScope.HostOnly);
+    public static readonly SqlStatement TenantSqlServer = new("ai.agent_calls.tenant.sql_server", TenantBatch + ServerPage,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    public static readonly SqlStatement TenantMySql = new("ai.agent_calls.tenant.mysql", TenantBatch + MySqlPage,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 }

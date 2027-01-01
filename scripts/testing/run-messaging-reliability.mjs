@@ -1,19 +1,66 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir, mkdtemp, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { withTestRun, testRunEnvironment } from './test-run-context.mjs';
 import { summarizeTrxOutcomes } from './summarize-trx-outcomes.mjs';
-import { loadTestMatrix } from './run-dotnet-test-suite.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const digest = data => createHash('sha256').update(data).digest('hex');
+const alertShards = new Map([
+  ['alerts', 'messaging-live-alerts'],
+  ['control-alerts', 'messaging-control-alerts'],
+  ['component-alerts', 'messaging-live-alerts'],
+  ['component-time-alerts', 'messaging-time-alerts'],
+]);
+
+/** 告警验收只执行一个分片，筛选条件与验收指纹必须取自同一份配置。 */
+export function resolveAlertShard(matrix, stage) {
+  const name = alertShards.get(stage);
+  if (!name) return null;
+  const shard = matrix.integration.shards[name];
+  if (!shard?.filter || !shard.minimum || !shard.timeout) throw new Error(`告警分片缺失或不完整：${name}`);
+  return { name, shard, sha256: digest(JSON.stringify(shard)) };
+}
+const jitDualWorkerShards = new Map([
+  ['component-dual-worker-smoke', 'messaging-dual-worker-smoke'],
+  ['component-dual-worker-soak', 'messaging-dual-worker-soak'],
+  ['component-dual-worker-soak-30m', 'messaging-dual-worker-soak-30m'],
+]);
+
+/** JIT 预检和长稳冻结同一组三个分片，矩阵中其他任务的编辑不改变实际验收输入。 */
+export function jitDualWorkerMatrixIdentity(matrix) {
+  const shards = [...jitDualWorkerShards.values()].map(name => [name, matrix.integration.shards[name]]);
+  return digest(JSON.stringify(shards));
+}
+
+/** 故障恢复只执行这个双库分片，筛选、最低发现数和时限都必须计入验收指纹。 */
+export function processRecoveryMatrixIdentity(matrix) {
+  const shard = matrix.integration.shards['messaging-process-recovery'];
+  if (!shard) throw new Error('缺少 messaging-process-recovery 分片。');
+  return digest(JSON.stringify(shard));
+}
+
+/** 同一双库过滤条件可直接使用标准隔离构建，也可使用聚焦测试宿主。 */
+export function resolveReliabilityAssembly(buildRoot, selection, useStandardBuild) {
+  const assemblyName = `${selection.assembly}.dll`;
+  const standardAssembly = path.join(buildRoot, 'bin', selection.assembly, 'release', assemblyName);
+  return useStandardBuild && existsSync(standardAssembly)
+    ? standardAssembly
+    : path.join(buildRoot, 'bin', selection.project ?? selection.assembly, 'release', assemblyName);
+}
 
 /** 过滤插件是实际 Connect 运行闭包的一部分；不得只验证调用方传入的摘要文本。 */
 export async function streamFilterIdentity(environment = process.env, repositoryRoot = repository,
-  inspectImage = () => execFileSync('docker', ['image', 'inspect', 'quay.io/debezium/connect:3.4.3.Final', '--format', '{{.Id}}'], { encoding: 'utf8' }).trim()) {
+  inspectImage = () => {
+    // 显式 context 使 Docker CLI 使用目标引擎，保留 .NET Testcontainers 单独需要的 DOCKER_HOST。
+    const context = environment.DOCKER_CONTEXT ? ['--context', environment.DOCKER_CONTEXT] : [];
+    return execFileSync('docker', [...context, 'image', 'inspect', 'quay.io/debezium/connect:3.4.3.Final', '--format', '{{.Id}}'],
+      { encoding: 'utf8' }).trim();
+  }) {
   const jar = environment.FULLNET_KAFKA_STREAM_FILTER_JAR;
   const expected = environment.FULLNET_KAFKA_STREAM_FILTER_SHA256;
   if (!jar || !path.isAbsolute(jar) || !/^[a-f0-9]{64}$/iu.test(expected ?? ''))
@@ -175,7 +222,8 @@ export async function verifyDualWorkerSoakBaseline(output, assemblySha256, ident
 }
 
 export async function verifyDualWorkerStageAdmission(stage, output, assemblySha256, identities) {
-  if (stage === 'component-dual-worker-soak') return verifyDualWorkerSoakBaseline(output, assemblySha256, identities, 'jit');
+  if (stage === 'component-dual-worker-soak' || stage === 'component-dual-worker-soak-30m')
+    return verifyDualWorkerSoakBaseline(output, assemblySha256, identities, 'jit');
   if (stage === 'component-native-dual-worker-soak') return verifyDualWorkerSoakBaseline(output, assemblySha256, identities, 'native_linux');
   if (stage === 'component-native-prefetch8-soak') return verifyDualWorkerSoakBaseline(output, assemblySha256, identities, 'native_linux', 8);
   return null;
@@ -195,25 +243,58 @@ export function resolveCapacityPartitionBuffer(stage, requested) {
 
 // 编译由正式资源入口单独完成；此入口只执行明确选择，不自动构建、扩大套件或启动生产切流。
 export async function runMessagingReliability(args) {
-  // 脚本与机器矩阵在进程开始时加载；排队后不能给旧实现附上新文件的摘要。
-  const toolingFiles = ['scripts/testing/run-messaging-reliability.mjs', 'scripts/testing/test-run-context.mjs',
-    'scripts/testing/build-resource-pool.mjs', 'eng/testing/test-matrix.json'];
-  const startupTooling = await Promise.all(toolingFiles.map(async file => ({ file: `orchestration/${file}`,
-    sha256: digest(await readFile(path.join(repository, file))) })));
   const flags = Object.fromEntries(args.reduce((pairs, value, index) => index % 2 ? pairs : [...pairs, [value, args[index + 1]]], []));
   const stage = flags['--stage'];
   const partitionBuffer = resolveCapacityPartitionBuffer(stage, flags['--partition-buffer']);
   const prefetch8Soak = ['component-native-prefetch8-smoke', 'component-native-prefetch8-soak'].includes(stage);
   const automaticTtl = stage === 'component-native-auto-ttl-formal' ? 'formal' : stage === 'component-native-auto-ttl-retry' ? 'retry' : null;
+  const jitDualWorker = jitDualWorkerShards.has(stage);
+  const processRecovery = ['process', 'component-process', 'native-process', 'component-native-process'].includes(stage);
+  const matrixFile = 'eng/testing/test-matrix.json';
+  const matrixBytes = await readFile(path.join(repository, matrixFile));
+  const matrix = JSON.parse(matrixBytes);
+  const alert = resolveAlertShard(matrix, stage);
+  // 使用的矩阵和计入指纹的矩阵来自同一次读取。
+  async function readTooling(bytes) {
+    const files = ['scripts/testing/run-messaging-reliability.mjs', 'scripts/testing/test-run-context.mjs',
+      'scripts/testing/build-resource-pool.mjs'];
+    // Prometheus 直接挂载仓库中的规则，必须与测试程序集一起核对前后摘要。
+    if (alert) files.push('deploy/observability/prometheus-rules.yaml');
+    const tools = await Promise.all(files.map(async file => ({ file: `orchestration/${file}`,
+      sha256: digest(await readFile(path.join(repository, file))) })));
+    if (alert) {
+      const current = resolveAlertShard(JSON.parse(bytes), stage);
+      return [...tools, { file: `orchestration/${matrixFile}#${current.name}`, sha256: current.sha256 }];
+    }
+    const matrixScope = jitDualWorker ? '#jit-dual-worker' : processRecovery ? '#messaging-process-recovery' : '';
+    const matrixIdentity = jitDualWorker ? jitDualWorkerMatrixIdentity(JSON.parse(bytes))
+      : processRecovery ? processRecoveryMatrixIdentity(JSON.parse(bytes)) : digest(bytes);
+    return [...tools, { file: `orchestration/${matrixFile}${matrixScope}`, sha256: matrixIdentity }];
+  }
+  const startupTooling = await readTooling(matrixBytes);
+  const dualWorkerSeconds = {
+    'component-dual-worker-smoke': 60,
+    'component-dual-worker-soak-30m': 1800,
+    'component-dual-worker-soak': 3600,
+    'component-native-dual-worker-smoke': 60,
+    'component-native-dual-worker-soak': 3600,
+    'component-native-prefetch8-smoke': 60,
+    'component-native-prefetch8-soak': 3600,
+    'component-native-capacity-5': 60,
+    'component-native-capacity-10': 60,
+  }[stage];
   const nativeProcess = Boolean(automaticTtl) || prefetch8Soak || ['native-process', 'component-native-process', 'component-native-dual-worker-smoke', 'component-native-dual-worker-soak', 'component-native-capacity-5', 'component-native-capacity-10'].includes(stage);
-  const matrix = loadTestMatrix();
   const selections = {
     unit: { assembly: 'Full.NET.UnitTests', ...matrix.dotnetSuites.unit.selections['messaging-observability'], timeout: '5m' },
     platform: { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-platform-health'] },
     process: { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-process-recovery'] },
     'source-alerts': { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-source-window-alerts'] },
     quorum: { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-three-broker-recovery'] },
-    alerts: { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-live-alerts'] },
+    ...Object.fromEntries([...alertShards].map(([key, name]) => [key, {
+      assembly: 'Full.NET.IntegrationTests',
+      ...(key.startsWith('component-') && { project: 'MessagingPlatformFocused' }),
+      ...matrix.integration.shards[name],
+    }])),
     soak: { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-bounded-soak'] },
     'capacity-smoke': { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-owned-capacity-smoke'] },
     'native-api': { assembly: 'Full.NET.IntegrationTests', ...matrix.integration.shards['messaging-native-configuration'] },
@@ -231,13 +312,12 @@ export async function runMessagingReliability(args) {
     'component-unit': { assembly: 'Full.NET.UnitTests', project: 'MessagingFocused', ...matrix.dotnetSuites.unit.selections['messaging-observability-components'], timeout: '5m' },
     'component-platform': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingPlatformFocused', ...matrix.integration.shards['messaging-platform-health'] },
     'component-time': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingPlatformFocused', ...matrix.integration.shards['messaging-time-observability'] },
-    'component-time-alerts': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingPlatformFocused', ...matrix.integration.shards['messaging-time-alerts'] },
     'component-topology': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingPlatformFocused', ...matrix.integration.shards['messaging-rollback-topology'] },
     'component-process': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused', ...matrix.integration.shards['messaging-process-recovery'] },
     'component-dual-worker-smoke': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused', ...matrix.integration.shards['messaging-dual-worker-smoke'] },
     'component-dual-worker-soak': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused', ...matrix.integration.shards['messaging-dual-worker-soak'] },
+    'component-dual-worker-soak-30m': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused', ...matrix.integration.shards['messaging-dual-worker-soak-30m'] },
     'component-replay': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused', ...matrix.integration.shards['messaging-replay-retention'] },
-    'component-alerts': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingPlatformFocused', ...matrix.integration.shards['messaging-live-alerts'] },
     'component-quorum': { assembly: 'Full.NET.IntegrationTests', project: 'MessagingQuorumFocused', ...matrix.integration.shards['messaging-three-broker-recovery'] },
     'component-control': { assembly: 'Full.NET.UnitTests', project: 'MessagingControlFocused', ...matrix.dotnetSuites.unit.selections['messaging-control-components'], timeout: '5m' },
   };
@@ -253,17 +333,16 @@ export async function runMessagingReliability(args) {
   if (within(repository, output) || !within(os.tmpdir(), output))
     throw new Error('证据目录必须位于仓库外的系统临时目录。');
   const selection = selections[stage];
-  const assembly = path.join(buildRoot, 'bin', selection.project ?? selection.assembly, 'release', `${selection.assembly}.dll`);
+  const assembly = resolveReliabilityAssembly(buildRoot, selection, jitDualWorker || processRecovery || Boolean(automaticTtl || alert));
   async function runtimeIdentity() {
     const identities = (await binaryIdentity(path.dirname(assembly))).map(item => ({ ...item, file: `test/${item.file}` }));
-    const currentTooling = await Promise.all(toolingFiles.map(async file => ({ file: `orchestration/${file}`,
-      sha256: digest(await readFile(path.join(repository, file))) })));
-    if (JSON.stringify(startupTooling) !== JSON.stringify(currentTooling)) throw new Error('验收工具或矩阵在排队期间变化，禁止旧进程使用新摘要。');
+    const currentTooling = await readTooling(await readFile(path.join(repository, matrixFile)));
+    if (JSON.stringify(startupTooling) !== JSON.stringify(currentTooling)) throw new Error('验收工具或选定矩阵输入发生变化，禁止旧进程使用新摘要。');
     identities.push(...startupTooling);
     if (process.env.FULLNET_MESSAGING_SOURCE_MANIFEST)
       identities.push(...await focusedControllerSourceIdentity(process.env.FULLNET_MESSAGING_SOURCE_MANIFEST));
-    if (prefetch8Soak || automaticTtl) identities.push(await streamFilterIdentity());
-    if (['process', 'component-process', 'component-dual-worker-smoke', 'component-dual-worker-soak'].includes(stage))
+    if (dualWorkerSeconds || automaticTtl || processRecovery || stage === 'control-alerts') identities.push(await streamFilterIdentity());
+    if (jitDualWorker || ['process', 'component-process'].includes(stage))
       for (const role of ['Api', 'Worker'])
         for (const item of await binaryIdentity(path.join(buildRoot, 'bin', `Full.NET.Host.${role}`, 'release')))
           identities.push({ ...item, file: `${role}/${item.file}` });
@@ -280,7 +359,9 @@ export async function runMessagingReliability(args) {
   await readFile(assembly); await mkdir(output, { recursive: true });
   // 每轮独立报告目录；发现失败或进程未写 TRX 时，绝不能误用上次留下的通过报告。
   output = await mkdtemp(path.join(output, `${stage}-`));
-  const manifest = { stage, selection, head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
+  const manifest = { stage, selection, testAssembly: path.relative(buildRoot, assembly).split(path.sep).join('/'),
+    dualWorkerPlannedSeconds: dualWorkerSeconds ?? null,
+    head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     automaticTtlProfile: automaticTtl ? { target: automaticTtl, brokerCleanupIntervalMs: 1000, retentionMs: 2000, segmentMs: 1000, timestampType: 'LogAppendTime' } : null,
     capacityProfile: prefetch8Soak || ['component-native-capacity-5', 'component-native-capacity-10'].includes(stage)
       ? { partitionBufferHighWatermark: partitionBuffer, partitionBufferLowWatermark: 0, partitionKeyConcurrencySlots: 1, offsetCommitMode: 'PerMessage', proxyNoDelay: true, proxySingleWrite: true, prefetch8Soak } : null,
@@ -305,7 +386,7 @@ export async function runMessagingReliability(args) {
     const env = { ...testRunEnvironment(), FULLNET_TEST_REPOSITORY_ROOT: repository, FULLNET_MESSAGING_BUILD_ROOT: buildRoot,
       FULLNET_MESSAGING_EVIDENCE_DIR: output, FULLNET_TESTCONTAINERS_REUSE: '0', FULLNET_API_SCHEMA_TEMPLATE: '0',
       FULLNET_MESSAGING_SOAK_SECONDS: stage === 'soak' ? '3600' : '',
-      FULLNET_MESSAGING_DUAL_WORKER_SECONDS: ['component-dual-worker-soak', 'component-native-dual-worker-soak', 'component-native-prefetch8-soak'].includes(stage) ? '3600' : ['component-dual-worker-smoke', 'component-native-dual-worker-smoke', 'component-native-prefetch8-smoke', 'component-native-capacity-5', 'component-native-capacity-10'].includes(stage) ? '60' : '',
+      FULLNET_MESSAGING_DUAL_WORKER_SECONDS: dualWorkerSeconds?.toString() ?? '',
       FULLNET_MESSAGING_MESSAGES_PER_SECOND: stage === 'component-native-capacity-5' ? '5' : stage === 'component-native-capacity-10' ? '10' : '1',
       FULLNET_MESSAGING_CAPACITY_PARTITION_BUFFER: String(partitionBuffer),
       FULLNET_MESSAGING_PREFETCH8_SOAK: prefetch8Soak ? '1' : '',

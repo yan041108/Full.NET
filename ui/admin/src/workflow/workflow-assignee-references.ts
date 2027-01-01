@@ -1,5 +1,6 @@
-import type { WorkflowDefinitionDraft, WorkflowFormField } from '@fullnet/client-contracts';
-const human = new Set(['human.approval', 'human.group_approval', 'human.task', 'human.vote', 'human.claim']);
+import type { WorkflowFormField } from '@fullnet/client-contracts';
+import { connectorRouteKeys, maySkipConnectorOutput, designerActivities, designerRouteTargets, requiredDesignerPredecessors } from './workflow-designer-graph';
+import type { WorkflowVue3Node } from './workflow-vue3-adapter';
 const uuid = /^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -10,28 +11,25 @@ export function workflowAssigneeReferenceFields(fields: readonly WorkflowFormFie
     new Set(field.constraints.options.map(value => String(value).toLowerCase())).size === field.constraints.options.length);
 }
 
+/** 两类来源引用相同的必经活动，但运行时分别读取完成动作与实际待办。 */
+export function isPreviousActivitySource(kind: unknown): kind is 'previous_node_actors' | 'previous_node_participants' {
+  return kind === 'previous_node_actors' || kind === 'previous_node_participants';
+}
+
 /** 前序候选须支配目标；条件分支未选中也能到达目标时不能引用该分支的处理人。 */
-export function workflowPreviousActorNodes(draft: WorkflowDefinitionDraft, target: string): readonly { key: string; label: string }[] {
-  const start = draft.nodes.find(node => node.nodeTypeKey === 'start')?.nodeKey;
-  if (!start) return [];
-  const edges = new Map(draft.nodes.map(node => {
-    const config = object(node.config) ? node.config : {};
-    const next = Array.isArray(config.nextNodeKeys) ? config.nextNodeKeys.filter((key): key is string => typeof key === 'string') : [];
-    if (Array.isArray(config.branches)) for (const branch of config.branches) if (object(branch) && typeof branch.nextNodeKey === 'string') next.push(branch.nextNodeKey);
-    if (typeof config.defaultNextNodeKey === 'string') next.push(config.defaultNextNodeKey);
-    return [node.nodeKey, next] as const;
-  }));
-  function reaches(excluded?: string): boolean {
-    const seen = new Set<string>(); const pending = [start!];
-    while (pending.length) {
-      const key = pending.pop()!;
-      if (key === excluded || seen.has(key)) continue;
-      if (key === target) return true;
-      seen.add(key); pending.push(...edges.get(key) ?? []);
-    }
-    return false;
-  }
-  if (!reaches()) return [];
-  return draft.nodes.filter(node => human.has(node.nodeTypeKey) && node.nodeKey !== target && !reaches(node.nodeKey))
-    .map(node => ({ key: node.nodeKey, label: object(node.config) && typeof node.config.nodeName === 'string' ? node.config.nodeName : node.nodeKey }));
+export function workflowPreviousActorNodes(root: WorkflowVue3Node, target: string): readonly { key: string; label: string }[] {
+  return requiredDesignerPredecessors(root, target, [1, 21, 18, 19, 17])
+    .map(node => ({ key: node.id!, label: node.nodeName || node.id! }));
+}
+
+/** 远程人员必须由相邻同步触发器写入，动态跳转直接进入用人节点时不能保证回执来源。 */
+export function connectorPersonnelKeys(root: WorkflowVue3Node, target: string): string[] {
+  if (!target) return [];
+  const nodes = Array.from(designerActivities(root));
+  if (nodes.some(node => connectorRouteKeys(node).includes(target) || designerRouteTargets(node).some(route => route.nodeKey === target))) return [];
+  const producer = nodes.find(node => Number(node.type) === 6 && node.childNode?.id === target);
+  if (!producer || !object(producer.connectorPolicy) || maySkipConnectorOutput(producer.connectorPolicy) ||
+      !object(producer.connectorPolicy.outputFields) ||
+      !requiredDesignerPredecessors(root, target, [6]).some(node => node.id === producer.id)) return [];
+  return Object.keys(producer.connectorPolicy.outputFields);
 }

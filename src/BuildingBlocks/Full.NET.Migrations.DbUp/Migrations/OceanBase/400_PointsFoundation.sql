@@ -1,0 +1,88 @@
+-- 400：计划审批、钱包、唯一申请、奖励批次和追加流水由积分模块独占。
+CREATE TABLE fn_points_program (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    SlotId binary(16) NOT NULL COMMENT '生效或暂停时使用租户标识，其余使用计划标识',
+    RequestId binary(16) NOT NULL COMMENT '业务操作幂等键',
+    CreatedById binary(16) NOT NULL COMMENT '经办人账号',
+    ApprovedById binary(16) NULL COMMENT '独立复核人账号',
+    BudgetLimit bigint NOT NULL COMMENT '审批预算上限（分）',
+    Reserved bigint NOT NULL COMMENT '待复核预占积分',
+    Issued bigint NOT NULL COMMENT '已核销预算积分',
+    ValidDays int NOT NULL COMMENT '核准后的有效天数',
+    Status varchar(24) NOT NULL COMMENT '当前处理状态',
+    AdmissionVersion int NOT NULL COMMENT '受理时的产品授权版本',
+    Version int NOT NULL COMMENT '乐观并发版本',
+    CreatedAtUtc datetime(6) NOT NULL COMMENT '受理时间（UTC）',
+    CONSTRAINT PK_fn_points_program PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_points_program_TenantId_ProductCode_SlotId UNIQUE (TenantId, ProductCode, SlotId),
+    CONSTRAINT UX_fn_points_program_TenantId_ProductCode_RequestId UNIQUE (TenantId, ProductCode, RequestId)
+) COMMENT='计划及审批预算' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE fn_points_account (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    ProgramId binary(16) NOT NULL COMMENT '积分所属计划标识',
+    UserId binary(16) NOT NULL COMMENT '个人钱包所属账号',
+    Available bigint NOT NULL COMMENT '账面可用积分，消费前另扣未扫描到期额',
+    Pending bigint NOT NULL COMMENT '待复核积分',
+    SequenceNo bigint NOT NULL COMMENT '钱包内连续流水序号',
+    IsBlocked int NOT NULL COMMENT '账实差异冻结标志',
+    Version int NOT NULL COMMENT '乐观并发版本',
+    CONSTRAINT PK_fn_points_account PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_points_account_TenantId_ProgramId_UserId UNIQUE (TenantId, ProgramId, UserId)
+) COMMENT='个人积分钱包与对账状态' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE fn_points_grant_request (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    ProgramId binary(16) NOT NULL COMMENT '积分所属计划标识',
+    UserId binary(16) NOT NULL COMMENT '个人钱包所属账号',
+    RequestId binary(16) NOT NULL COMMENT '业务操作幂等键',
+    OperationKind varchar(24) NOT NULL COMMENT '发放或更正操作类型',
+    OriginalId binary(16) NULL COMMENT '纠正时关联原奖励',
+    Amount bigint NOT NULL COMMENT '申请积分值',
+    Reason varchar(160) NOT NULL COMMENT '业务凭证说明',
+    CreatedById binary(16) NOT NULL COMMENT '经办人账号',
+    ApprovedById binary(16) NULL COMMENT '独立复核人账号',
+    Status varchar(24) NOT NULL COMMENT '当前处理状态',
+    AdmissionVersion int NOT NULL COMMENT '受理时的产品授权版本',
+    CreatedAtUtc datetime(6) NOT NULL COMMENT '受理时间（UTC）',
+    DecisionAtUtc datetime(6) NULL COMMENT '审核时间（UTC）',
+    CONSTRAINT PK_fn_points_grant_request PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_points_grant_request_TenantId_ProgramId_RequestId UNIQUE (TenantId, ProgramId, RequestId),
+    INDEX IX_fn_points_grant_request_TenantId_ProgramId_Status_Cr_e51c4329 (TenantId, ProgramId, Status, CreatedAtUtc)
+) COMMENT='积分发放与更正的不可变申请及复核结论' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE fn_points_batch (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    ProgramId binary(16) NOT NULL COMMENT '积分所属计划标识',
+    UserId binary(16) NOT NULL COMMENT '个人钱包所属账号',
+    GrantId binary(16) NOT NULL COMMENT '关联奖励申请',
+    Remaining bigint NOT NULL COMMENT '批次未过期且未撤销的账面余量',
+    ExpiresAtUtc datetime(6) NOT NULL COMMENT '批次不可再使用的起始时间（UTC）',
+    CONSTRAINT PK_fn_points_batch PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_points_batch_TenantId_GrantId UNIQUE (TenantId, GrantId),
+    INDEX IX_fn_points_batch_TenantId_ProductCode_ExpiresAtUtc_Id (TenantId, ProductCode, ExpiresAtUtc, Id),
+    INDEX IX_fn_points_batch_TenantId_ProgramId_UserId_ExpiresAtUtc (TenantId, ProgramId, UserId, ExpiresAtUtc)
+) COMMENT='逐笔奖励到期与冲正分摊' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE fn_points_ledger (
+    Id binary(16) NOT NULL COMMENT '应用生成的逻辑主键',
+    TenantId binary(16) NOT NULL COMMENT '运营租户标识',
+    ProductCode varchar(48) NOT NULL COMMENT '可信产品稳定编码',
+    ProgramId binary(16) NOT NULL COMMENT '积分所属计划标识',
+    UserId binary(16) NOT NULL COMMENT '个人钱包所属账号',
+    AccountId binary(16) NOT NULL COMMENT '关联原钱包',
+    SequenceNo bigint NOT NULL COMMENT '钱包内连续流水序号',
+    ActionId binary(16) NOT NULL COMMENT '对应业务操作标识',
+    ActorId binary(16) NULL COMMENT '经办或复核人，系统到期为空',
+    EntryKind varchar(24) NOT NULL COMMENT '账本记账原因',
+    AvailableDelta bigint NOT NULL COMMENT '可用积分变动量',
+    PendingDelta bigint NOT NULL COMMENT '待生效积分变动量',
+    CreatedAtUtc datetime(6) NOT NULL COMMENT '受理时间（UTC）',
+    CONSTRAINT PK_fn_points_ledger PRIMARY KEY (Id),
+    CONSTRAINT UX_fn_points_ledger_TenantId_AccountId_SequenceNo UNIQUE (TenantId, AccountId, SequenceNo),
+    INDEX IX_fn_points_ledger_TenantId_ProgramId_UserId_SequenceNo (TenantId, ProgramId, UserId, SequenceNo)
+) COMMENT='按钱包序号重放的追加式积分流水' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

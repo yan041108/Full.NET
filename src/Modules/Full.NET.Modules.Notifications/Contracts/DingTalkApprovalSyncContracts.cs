@@ -6,8 +6,11 @@ public static class DingTalkApprovalSyncStatusKeys
     /// <summary>已登记，等待向钉钉发起审批实例。</summary>
     public const string PendingOutbound = "pending_outbound";
 
-    /// <summary>出站创建失败，可补偿重试。</summary>
+    /// <summary>出站准备失败，尚未调用创建接口，可在恢复配置后补偿重试。</summary>
     public const string OutboundFailed = "outbound_failed";
+
+    /// <summary>创建请求已占用或结果无法确认，需对账后才能处理。</summary>
+    public const string OutboundUnknown = "outbound_unknown";
 
     /// <summary>钉钉审批进行中。</summary>
     public const string Running = "running";
@@ -30,17 +33,20 @@ public static class DingTalkApprovalSyncPermissions
 
     /// <summary>对失败出站记录发起补偿重试。</summary>
     public const string Retry = "notifications.dingtalk_approval_sync.retry";
+
+    /// <summary>核对远端审批后回填待对账记录的实例标识。</summary>
+    public const string Reconcile = "notifications.dingtalk_approval_sync.reconcile";
 }
 
 /// <remarks>
 /// 机器码稳定性：字段顺序与权限码/错误码字符串发布后不可改名或删除，新增只能追加。
 /// </remarks>
-/// <summary>登记钉钉审批镜像同步请求；Full.NET Workflow 仍为流程权威。</summary>
+/// <summary>登记钉钉审批镜像同步请求；同一作用域内按工作流实例复用内容一致的登记。</summary>
 /// <param name="WorkflowInstanceId">本地工作流实例标识。</param>
 /// <param name="OriginatorUserId">钉钉发起人 userId。</param>
 /// <param name="DeptId">钉钉部门标识。</param>
 /// <param name="Title">审批标题，映射为表单组件值。</param>
-/// <param name="Summary">审批摘要，可选。</param>
+/// <param name="Summary">审批摘要，可选；仅含空白时按未填写处理。</param>
 public sealed record CreateDingTalkApprovalSyncRequest(
     Guid WorkflowInstanceId,
     string OriginatorUserId,
@@ -68,6 +74,7 @@ public sealed record CreateDingTalkApprovalSyncRequest(
 /// <param name="LastSyncedAtUtc">最近成功同步时间（UTC）；尚未同步时为 <see langword="null"/>。</param>
 /// <param name="CreatedAtUtc">记录创建时间（UTC）。</param>
 /// <param name="UpdatedAtUtc">记录最近更新时间（UTC）。</param>
+/// <param name="CanReconcile">该记录已携带关联凭据，且当前可发起对账核验。</param>
 public sealed record DingTalkApprovalSyncResponse(
     Guid Id,
     Guid WorkflowInstanceId,
@@ -84,7 +91,13 @@ public sealed record DingTalkApprovalSyncResponse(
     string? LastErrorCode,
     DateTimeOffset? LastSyncedAtUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? UpdatedAtUtc);
+    DateTimeOffset? UpdatedAtUtc,
+    bool CanReconcile);
+
+/// <summary>回填已由钉钉创建的审批实例。回填请求不发起外部创建。</summary>
+/// <param name="ProcessInstanceId">待核验的钉钉审批实例标识。</param>
+/// <param name="EvidenceReference">核对工单等可审计的证据引用。</param>
+public sealed record ReconcileDingTalkApprovalSyncRequest(string ProcessInstanceId, string EvidenceReference);
 
 /// <summary>匿名回调受理响应；只确认镜像记录已更新。</summary>
 /// <param name="SyncRecordId">镜像记录标识；与请求登记的记录对应。</param>

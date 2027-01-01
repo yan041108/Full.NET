@@ -33,12 +33,9 @@ internal sealed class AiKnowledgeBaseService(IQueryExecutor query, ICommandExecu
         var parameters = await access.ParametersAsync(owner, token).ConfigureAwait(false);
         parameters.Add("Offset", offset);
         parameters.Add("PageSize", pageSize);
-        var list = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => isTenant ? AiKnowledgeSql.ListSqlServerTenant : AiKnowledgeSql.ListSqlServerHost,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => isTenant ? AiKnowledgeSql.ListMySqlTenant : AiKnowledgeSql.ListMySqlHost,
-            _ => throw new InvalidOperationException("Unsupported knowledge database provider."),
-        };
+        var list = SqlStatementSelector.SelectReference(database.Value.Provider,
+            isTenant ? AiKnowledgeSql.ListSqlServerTenant : AiKnowledgeSql.ListSqlServerHost,
+            isTenant ? AiKnowledgeSql.ListMySqlTenant : AiKnowledgeSql.ListMySqlHost);
         var total = await query.QuerySingleOrDefaultAsync<long>(AiKnowledgeSql.CountFor(database.Value.Provider, isTenant), parameters, token).ConfigureAwait(false);
         var rows = await query.QueryAsync<AiKnowledgeBaseRecord>(list, parameters, token).ConfigureAwait(false);
         return Result<PagedResult<AiKnowledgeBaseResponse>>.Success(new(rows.Select(Map).ToArray(), page, pageSize, total));

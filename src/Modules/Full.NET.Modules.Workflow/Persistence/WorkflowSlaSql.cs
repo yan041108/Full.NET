@@ -72,4 +72,4 @@ internal static class WorkflowSlaSql
 internal sealed record WorkflowSlaRecord(Guid Id, Guid InstanceId, string TenantScopeKey, string ActionKey, string PauseModeKey,
     DateTimeOffset DueAtUtc, long? RemainingMilliseconds, DateTimeOffset? PausedAtUtc, string StatusKey, long Revision,
     DateTimeOffset CreatedAtUtc, DateTimeOffset? CompletedAtUtc, string NodeKey, string NodeTypeKey, long StepRevision,
-    Guid? ParallelJoinId, string? ParallelBranchKey, string StepStatusKey);
+    Guid? ParallelJoinId, string? ParallelBranchKey, string StepStatusKey) : IWorkflowDeadlineRow;

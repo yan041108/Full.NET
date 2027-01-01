@@ -1,10 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { workflowListMyCc, workflowMarkCcRead } from '@fullnet/client-contracts';
-import { listMyWorkflowCc, markWorkflowCcRead } from './workflow-cc';
+import { workflowGetMyCcDetail, workflowListMyCc, workflowMarkCcRead } from '@fullnet/client-contracts';
+import { getMyWorkflowCcDetail, listMyWorkflowCc, markWorkflowCcRead } from './workflow-cc';
 import { workflowCcRecord as row, workflowCcReceipt as receipt } from '../test/workflow-cc-fixtures';
-vi.mock('@fullnet/client-contracts', async original => ({ ...await original<typeof import('@fullnet/client-contracts')>(), workflowListMyCc: vi.fn(), workflowMarkCcRead: vi.fn() }));
+vi.mock('@fullnet/client-contracts', async original => ({ ...await original<typeof import('@fullnet/client-contracts')>(), workflowGetMyCcDetail: vi.fn(), workflowListMyCc: vi.fn(), workflowMarkCcRead: vi.fn() }));
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(workflowListMyCc).mockResolvedValue([row]); vi.mocked(workflowMarkCcRead).mockResolvedValue(receipt); });
 describe('本人抄送客户端契约与资源归属', () => {
+  it('详情绑定原记录，拒绝其他步骤、写入型字段和非法明细', async () => {
+    const detail = { id: row.id, instanceId: row.instanceId, stepId: row.stepId, nodeKey: row.nodeKey,
+      fields: [{ fieldKey: 'title', fieldTypeKey: 'text', value: 'request' },
+        { fieldKey: 'large', fieldTypeKey: 'integer', value: '9223372036854775807' }] };
+    vi.mocked(workflowGetMyCcDetail).mockResolvedValueOnce(detail);
+    await expect(getMyWorkflowCcDetail(row)).resolves.toEqual(detail);
+    for (const patch of [
+      { instanceId: row.id }, { stepId: row.instanceId }, { nodeKey: 'other' }, { id: row.instanceId },
+      { fields: [...detail.fields, ...detail.fields] },
+      { fields: [{ fieldKey: 'large', fieldTypeKey: 'integer', value: '9223372036854775808' }] },
+      { fields: [{ fieldKey: 'files', fieldTypeKey: 'attachment', value: [row.id] }] },
+      { fields: [{ fieldKey: 'rows', fieldTypeKey: 'subtable', value: [{ bad: {} }] }] }
+    ]) {
+      vi.mocked(workflowGetMyCcDetail).mockResolvedValueOnce({ ...detail, ...patch });
+      await expect(getMyWorkflowCcDetail(row)).rejects.toThrow('client.invalid_workflow_cc_detail');
+    }
+  });
   it('沿用生成客户端并传递取消信号', async () => { const signal = new AbortController().signal; await listMyWorkflowCc(signal); await markWorkflowCcRead(row.id, signal); expect(workflowListMyCc).toHaveBeenCalledWith(expect.anything(), {}, signal); expect(workflowMarkCcRead).toHaveBeenCalledWith(expect.anything(), { ccId: row.id }, signal); });
   it.each(['bad', '', '00000000-0000-0000-0000-000000000000'])('非法标识在 HTTP 前拒绝 %s', async id => { await expect(markWorkflowCcRead(id)).rejects.toThrow(); expect(workflowMarkCcRead).not.toHaveBeenCalled(); });
   it('拒绝错误资源的已读回执', async () => { vi.mocked(workflowMarkCcRead).mockResolvedValueOnce({ ...receipt, id: row.instanceId }); await expect(markWorkflowCcRead(row.id)).rejects.toThrow(); });

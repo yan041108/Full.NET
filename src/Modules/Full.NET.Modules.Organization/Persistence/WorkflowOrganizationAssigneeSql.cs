@@ -5,6 +5,33 @@ namespace Full.NET.Modules.Organization.Persistence;
 /// <summary>Workflow 机构负责人解析使用的只读 SQL 集合。</summary>
 internal static class WorkflowOrganizationAssigneeSql
 {
+    /// <summary>按稳定标识复核职级引用，避免名称或排序调整改变分流结果。</summary>
+    public static readonly SqlStatement CountActivePositionLevels = new("organization.workflow.count_active_position_levels", """
+        SELECT COUNT(1) FROM fn_organization_position_level
+        WHERE TenantId=@TenantId AND Id IN @LevelIds AND IsActive=1
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    /// <summary>仅主岗位可贡献一个职级，附属岗位不参与判断，所有关联都须在当前租户下有效。</summary>
+    public static readonly SqlStatement FindPrimaryPositionLevel = new("organization.workflow.find_primary_position_level", """
+        SELECT grade.Id
+        FROM fn_organization_user_position AS membership
+        INNER JOIN fn_organization_position AS positionObject ON positionObject.Id=membership.PositionId AND positionObject.TenantId=membership.TenantId AND positionObject.IsActive=1
+        INNER JOIN fn_organization_position_level AS grade ON grade.Id=positionObject.PositionLevelId AND grade.TenantId=membership.TenantId AND grade.IsActive=1
+        LEFT JOIN fn_organization_unit AS unit ON unit.Id=positionObject.UnitId AND unit.TenantId=membership.TenantId AND unit.IsActive=1
+        WHERE membership.TenantId=@TenantId AND membership.UserId=@UserId AND membership.IsActive=1 AND membership.IsPrimary=1
+          AND (positionObject.UnitId IS NULL OR unit.Id IS NOT NULL)
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    /// <summary>职称属于任职者，不要求其主岗位同时具有职级。</summary>
+    public static readonly SqlStatement FindPrimaryProfessionalTitle = new("organization.workflow.find_primary_professional_title", """
+        SELECT membership.ProfessionalTitle
+        FROM fn_organization_user_position AS membership
+        INNER JOIN fn_organization_position AS positionObject ON positionObject.Id=membership.PositionId AND positionObject.TenantId=membership.TenantId AND positionObject.IsActive=1
+        LEFT JOIN fn_organization_unit AS unit ON unit.Id=positionObject.UnitId AND unit.TenantId=membership.TenantId AND unit.IsActive=1
+        WHERE membership.TenantId=@TenantId AND membership.UserId=@UserId AND membership.IsActive=1 AND membership.IsPrimary=1
+          AND (positionObject.UnitId IS NULL OR unit.Id IS NOT NULL)
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
     public static readonly SqlStatement IsPositionMember = new("organization.workflow.is_position_member", """
         SELECT COUNT(1) FROM fn_organization_user_position AS membership
         INNER JOIN fn_organization_position AS positionObject ON positionObject.Id=membership.PositionId AND positionObject.TenantId=membership.TenantId AND positionObject.IsActive=1

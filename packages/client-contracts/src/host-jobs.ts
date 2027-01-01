@@ -1,4 +1,15 @@
-export interface HostJobDefinition {
+/** 空值沿用 Worker 策略。重试次数不包含首次执行。 */
+export interface HostJobExecutionPolicy {
+  retryCount?: number | null;
+  retryDelaySeconds?: number | null;
+  executionTimeoutSeconds?: number | null;
+}
+
+export interface HostJobDefinitionPolicy extends HostJobExecutionPolicy {
+  maxConcurrentExecutions?: number | null;
+}
+
+export interface HostJobDefinition extends HostJobDefinitionPolicy {
   id: string;
   jobKey: string;
   handlerKind: string;
@@ -20,8 +31,32 @@ export interface HostJobDefinitionPage {
   total: number;
 }
 
+export interface HostJobChainStep {
+  jobDefinitionId: string;
+  executionId: string | null;
+  status: HostJobExecution['status'] | 'waiting' | 'skipped' | 'unavailable';
+  attemptCount: number | null;
+}
+
+export interface HostJobAttempt {
+  number: number;
+  startedAtUtc: string;
+  finishedAtUtc: string;
+  status: 'succeeded' | 'failed' | 'cancelled' | 'retry_scheduled';
+  errorCode: string | null;
+  nextAttemptAtUtc: string | null;
+}
+
 export interface HostJobExecution {
+  attempts?: HostJobAttempt[] | null;
+  restartExecutionId?: string | null;
   id: string;
+  chainRootId?: string | null;
+  chainStep?: number | null;
+  chainLength?: number | null;
+  previousExecutionId?: string | null;
+  nextExecutionId?: string | null;
+  chainSteps?: HostJobChainStep[] | null;
   jobDefinitionId: string;
   jobScheduleId: string | null;
   status: 'pending' | 'running' | 'cancelling' | 'cancelled' | 'succeeded' | 'failed';
@@ -52,7 +87,7 @@ export interface HostJobExecutionPage {
   total: number;
 }
 
-export interface CreateHostJobDefinitionRequest {
+export interface CreateHostJobDefinitionRequest extends HostJobDefinitionPolicy {
   jobKey: string;
   handlerKind: string;
   args?: HttpJobArgs | null;
@@ -62,7 +97,7 @@ export interface CreateHostJobDefinitionRequest {
   allowConcurrentExecutions?: boolean;
 }
 
-export interface UpdateHostJobDefinitionRequest {
+export interface UpdateHostJobDefinitionRequest extends HostJobDefinitionPolicy {
   displayName: string;
   description?: string | null;
   groupName?: string | null;
@@ -73,6 +108,10 @@ export interface UpdateHostJobDefinitionRequest {
 }
 
 export interface DisableHostJobDefinitionRequest {
+  version: number;
+}
+
+export interface EnableHostJobDefinitionRequest {
   version: number;
 }
 
@@ -120,7 +159,20 @@ export const JOB_MISFIRE_POLICIES = {
   fireOnce: 'fire_once'
 } as const;
 
+export interface HostJobSchedulePolicy extends HostJobExecutionPolicy {
+  maxRuns?: number | null;
+  maxConsecutiveFailures?: number | null;
+  maxTotalFailures?: number | null;
+  maxCatchUpRuns?: number | null;
+  excludedDates?: string[] | null;
+  runOnStart?: boolean;
+}
+
 export interface HostJobSchedule {
+  description?: string | null;
+  failureStreak?: number;
+  successorIds?: string[] | null;
+  policy?: HostJobSchedulePolicy | null;
   id: string;
   jobDefinitionId: string;
   jobDefinitionJobKey: string;
@@ -152,6 +204,10 @@ export interface HostJobSchedulePage {
 }
 
 export interface CreateHostJobScheduleRequest {
+  description?: string | null;
+  startPaused?: boolean;
+  successorIds?: string[] | null;
+  policy?: HostJobSchedulePolicy | null;
   jobDefinitionId: string;
   triggerKind: string;
   cronExpression?: string | null;
@@ -164,6 +220,10 @@ export interface CreateHostJobScheduleRequest {
 }
 
 export interface UpdateHostJobScheduleRequest {
+  description?: string | null;
+  /** 未传时保持原有后继，显式空数组清除。 */
+  successorIds?: string[] | null;
+  policy?: HostJobSchedulePolicy | null;
   triggerKind: string;
   cronExpression?: string | null;
   timeZoneId: string;
@@ -208,16 +268,63 @@ export interface HostJobWorkerInstance {
   isStale: boolean;
 }
 
+export interface HostJobControl {
+  dispatchMode: 'running' | 'paused' | 'stopped';
+  version: number;
+}
+
 export interface HostJobHealth {
+  control?: HostJobControl | null;
   registeredHandlers: string[];
   backlog: HostJobHealthBacklog;
   workers: HostJobWorkerInstance[];
+}
+
+function validScheduleDescription(value: unknown): boolean {
+  return value == null || (typeof value === 'string' && value.trim().length <= 500 && !value.includes('\0'));
+}
+
+export const MAX_JOB_EXCLUDED_DATES = 50;
+
+export function isJobExcludedDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validSchedulePolicy(value: unknown, trigger: unknown, misfire: unknown): boolean {
+  if (value == null) return true;
+  const range = (n: unknown, min: number, max: number) =>
+    n == null || (typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max);
+  return isRecord(value) && range(value.maxRuns, 1, 2147483647) && range(value.maxConsecutiveFailures, 1, 2147483647)
+    && (value.maxCatchUpRuns == null || (trigger === JOB_TRIGGER_KINDS.cron
+      && misfire === JOB_MISFIRE_POLICIES.fireOnce && range(value.maxCatchUpRuns, 2, 10)))
+    && (value.excludedDates == null || (Array.isArray(value.excludedDates)
+      && value.excludedDates.length <= MAX_JOB_EXCLUDED_DATES
+      && (trigger === JOB_TRIGGER_KINDS.cron || value.excludedDates.length === 0)
+      && value.excludedDates.every(isJobExcludedDate)
+      && new Set(value.excludedDates).size === value.excludedDates.length))
+    && range(value.maxTotalFailures, 1, 2147483647)
+    && range(value.retryCount, 0, 9) && range(value.retryDelaySeconds, 1, 86400)
+    && range(value.executionTimeoutSeconds, 1, 86400)
+    && (value.runOnStart === undefined || typeof value.runOnStart === 'boolean');
+}
+
+function validSuccessors(ids: unknown, first?: string): boolean {
+  if (ids == null) return true;
+  if (!Array.isArray(ids) || ids.length > 9 || !ids.every(isGuid)) return false;
+  const unique = new Set(ids.map(id => id.toLowerCase()));
+  return unique.size === ids.length && !unique.has('00000000-0000-0000-0000-000000000000')
+    && (!first || !unique.has(first.toLowerCase()));
 }
 
 export function isHostJobSchedule(value: unknown): value is HostJobSchedule {
   return isRecord(value)
     && isGuid(value.id)
     && isGuid(value.jobDefinitionId)
+    && validScheduleDescription(value.description)
+    && validSchedulePolicy(value.policy, value.triggerKind, value.misfirePolicy)
+    && validSuccessors(value.successorIds, value.jobDefinitionId)
     && isNonEmptyString(value.jobDefinitionJobKey)
     && isNonEmptyString(value.jobDefinitionDisplayName)
     && isNonEmptyString(value.triggerKind)
@@ -229,6 +336,7 @@ export function isHostJobSchedule(value: unknown): value is HostJobSchedule {
     && (value.nextExecutionAtUtc === null || typeof value.nextExecutionAtUtc === 'string')
     && (value.lastExecutionAtUtc === null || typeof value.lastExecutionAtUtc === 'string')
     && (value.completedAtUtc === null || typeof value.completedAtUtc === 'string')
+    && (value.failureStreak === undefined || Number.isInteger(value.failureStreak))
     && Number.isInteger(value.numberOfRuns)
     && Number.isInteger(value.numberOfErrors)
     && (value.startTime === null || typeof value.startTime === 'string')
@@ -255,6 +363,9 @@ export function isCreateHostJobScheduleRequest(
 ): value is CreateHostJobScheduleRequest {
   return isRecord(value)
     && isGuid(value.jobDefinitionId)
+    && validScheduleDescription(value.description)
+    && validSchedulePolicy(value.policy, value.triggerKind, value.misfirePolicy)
+    && validSuccessors(value.successorIds, value.jobDefinitionId)
     && isNonEmptyString(value.triggerKind)
     && isNonEmptyString(value.timeZoneId)
     && isNonEmptyString(value.misfirePolicy)
@@ -279,6 +390,9 @@ export function isUpdateHostJobScheduleRequest(
   value: unknown
 ): value is UpdateHostJobScheduleRequest {
   return isRecord(value)
+    && validScheduleDescription(value.description)
+    && validSchedulePolicy(value.policy, value.triggerKind, value.misfirePolicy)
+    && validSuccessors(value.successorIds)
     && isNonEmptyString(value.triggerKind)
     && isNonEmptyString(value.timeZoneId)
     && isNonEmptyString(value.misfirePolicy)
@@ -357,6 +471,9 @@ export function isHostJobScheduleCronPreview(
 
 export function isHostJobHealth(value: unknown): value is HostJobHealth {
   return isRecord(value)
+    && (value.control == null || (isRecord(value.control)
+      && typeof value.control.dispatchMode === 'string' && ['running', 'paused', 'stopped'].includes(value.control.dispatchMode)
+      && typeof value.control.version === 'number' && Number.isSafeInteger(value.control.version) && value.control.version > 0))
     && Array.isArray(value.registeredHandlers)
     && value.registeredHandlers.every(item => typeof item === 'string')
     && isRecord(value.backlog)
@@ -382,8 +499,24 @@ function isHostJobWorkerInstance(value: unknown): value is HostJobWorkerInstance
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function hasValidExecutionPolicy(value: Record<string, unknown>): boolean {
+  const within = (n: unknown, min: number, max: number) => n == null ||
+    (typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max);
+  return within(value.retryCount, 0, 9) && within(value.retryDelaySeconds, 1, 86400) &&
+    within(value.executionTimeoutSeconds, 1, 86400) &&
+    (value.retryDelaySeconds == null || (typeof value.retryCount === 'number' && value.retryCount > 0));
+}
+
+function hasValidConcurrencyLimit(value: Record<string, unknown>): boolean {
+  const limit = value.maxConcurrentExecutions;
+  return limit == null || (value.allowConcurrentExecutions === true && typeof limit === 'number' &&
+    Number.isInteger(limit) && limit >= 2 && limit <= 64);
+}
+
 export function isHostJobDefinition(value: unknown): value is HostJobDefinition {
   return isRecord(value)
+    && hasValidExecutionPolicy(value)
+    && hasValidConcurrencyLimit(value)
     && isGuid(value.id)
     && isNonEmptyString(value.jobKey)
     && isNonEmptyString(value.handlerKind)
@@ -409,17 +542,66 @@ export function isHostJobDefinitionPage(
     && Number.isInteger(value.total);
 }
 
+function executionStatus(value: unknown): boolean {
+  return value === 'pending' || value === 'running' || value === 'cancelling'
+    || value === 'cancelled' || value === 'succeeded' || value === 'failed';
+}
+
+// 总览允许跨步跳转。只接受与详情、相邻链接及根执行一致的步骤，不为缺失记录生成入口。
+function validSteps(value: Record<string, unknown>, step: number, length: number): boolean {
+  const steps = value.chainSteps;
+  if (steps == null) return true;
+  if (!Array.isArray(steps) || steps.length !== length) return false;
+  const jobs = new Set<string>();
+  const runs = new Set<string>();
+  for (const [index, item] of steps.entries()) {
+    if (!isRecord(item) || !isGuid(item.jobDefinitionId) || jobs.has(item.jobDefinitionId)) return false;
+    jobs.add(item.jobDefinitionId);
+    if (index === step - 1 && (item.executionId !== value.id || item.jobDefinitionId !== value.jobDefinitionId
+        || item.status !== value.status || item.attemptCount !== value.attemptCount)) return false;
+    if (item.executionId === null) {
+      if (item.attemptCount !== null ||
+          !(item.status === 'unavailable' || item.status === 'waiting' || item.status === 'skipped')) return false;
+      continue;
+    }
+    if (!isGuid(item.executionId) || runs.has(item.executionId) || !executionStatus(item.status) ||
+        typeof item.attemptCount !== 'number' || !Number.isInteger(item.attemptCount) || item.attemptCount < 0 ||
+        (index === 0 && item.executionId !== value.chainRootId) ||
+        (index === step - 2 && item.executionId !== value.previousExecutionId) ||
+        (index === step && item.executionId !== value.nextExecutionId)) return false;
+    runs.add(item.executionId);
+  }
+  return true;
+}
+
+function validChain(value: Record<string, unknown>): boolean {
+  if (value.chainRootId == null) {
+    return value.chainStep == null && value.chainLength == null &&
+      value.previousExecutionId == null && value.nextExecutionId == null && value.chainSteps == null;
+  }
+  const { chainStep: step, chainLength: length, previousExecutionId: previous, nextExecutionId: next } = value;
+  return isGuid(value.chainRootId) && typeof step === 'number' && Number.isInteger(step)
+    && typeof length === 'number' && Number.isInteger(length) && length >= 2 && length <= 10
+    && step >= 1 && step <= length
+    && (step === 1 ? previous == null && value.chainRootId === value.id : isGuid(previous) && previous !== value.id)
+    && (next == null || (step < length && value.status === 'succeeded' && isGuid(next) && next !== value.id))
+    && validSteps(value, step, length);
+}
+
 export function isHostJobExecution(value: unknown): value is HostJobExecution {
   return isRecord(value)
+    && validChain(value)
+    && (value.restartExecutionId == null || isGuid(value.restartExecutionId))
+    && (value.attempts == null || (Array.isArray(value.attempts) && value.attempts.length <= 32
+      && value.attempts.every(a => isRecord(a) && Number.isInteger(a.number)
+        && typeof a.startedAtUtc === 'string' && typeof a.finishedAtUtc === 'string'
+        && (a.status === 'succeeded' || a.status === 'failed' || a.status === 'cancelled' || a.status === 'retry_scheduled')
+        && (a.nextAttemptAtUtc === null || typeof a.nextAttemptAtUtc === 'string')
+        && (a.errorCode === null || (typeof a.errorCode === 'string' && /^jobs\.[a-z0-9_.]{1,91}$/i.test(a.errorCode))))))
     && isGuid(value.id)
     && isGuid(value.jobDefinitionId)
     && (value.jobScheduleId === null || isGuid(value.jobScheduleId))
-    && (value.status === 'pending'
-      || value.status === 'running'
-      || value.status === 'cancelling'
-      || value.status === 'cancelled'
-      || value.status === 'succeeded'
-      || value.status === 'failed')
+    && executionStatus(value.status)
     && isNonEmptyString(value.triggerKind)
     && (value.scheduledForUtc === null || typeof value.scheduledForUtc === 'string')
     && (value.errorMessage === null || typeof value.errorMessage === 'string')
@@ -459,6 +641,8 @@ export function isCreateHostJobDefinitionRequest(
   value: unknown
 ): value is CreateHostJobDefinitionRequest {
   return isRecord(value)
+    && hasValidExecutionPolicy(value)
+    && hasValidConcurrencyLimit(value)
     && isNonEmptyString(value.jobKey)
     && isNonEmptyString(value.handlerKind)
     && (value.args === undefined || value.args === null || isHttpJobArgs(value.args))
@@ -477,6 +661,8 @@ export function isUpdateHostJobDefinitionRequest(
   value: unknown
 ): value is UpdateHostJobDefinitionRequest {
   return isRecord(value)
+    && hasValidExecutionPolicy(value)
+    && hasValidConcurrencyLimit(value)
     && isNonEmptyString(value.displayName)
     && isNonEmptyString(value.handlerKind)
     && (value.args === undefined || value.args === null || isHttpJobArgs(value.args))
@@ -493,6 +679,12 @@ export function isUpdateHostJobDefinitionRequest(
 export function isDisableHostJobDefinitionRequest(
   value: unknown
 ): value is DisableHostJobDefinitionRequest {
+  return isRecord(value) && Number.isInteger(value.version);
+}
+
+export function isEnableHostJobDefinitionRequest(
+  value: unknown
+): value is EnableHostJobDefinitionRequest {
   return isRecord(value) && Number.isInteger(value.version);
 }
 

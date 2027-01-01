@@ -54,7 +54,40 @@ public sealed class CachePolicyRegistry : ICachePolicyRegistry
             policies[name] = policy;
         }
 
+        foreach (var policy in policies.Values)
+        {
+            ValidateBuiltInPolicy(policy);
+        }
+
         return new CachePolicyRegistry(policies, options.RedisOperationTimeout);
+    }
+
+    private static void ValidateBuiltInPolicy(CacheEntryPolicy policy)
+    {
+        var owner = policy.EntryName switch
+        {
+            CacheEntryNames.TenantResolution => "tenancy",
+            CacheEntryNames.DiagnosticPolicy or CacheEntryNames.GridPreference => "settings",
+            _ => null,
+        };
+        if (owner is not null && !string.Equals(owner, policy.OwnerModule, StringComparison.OrdinalIgnoreCase))
+            throw new OptionsValidationException(CacheOptions.SectionName, typeof(CacheOptions),
+                [$"Cache:Entries:{policy.EntryName}:OwnerModule must be {owner}."]);
+
+        if (policy.EntryName != CacheEntryNames.GridPreference)
+            return;
+
+        // 丢通知后已存在的本机副本受 L1 + 抖动约束。晚回填按新的写入时刻另计 L2。
+        var localLimit = TimeSpan.FromMinutes(2);
+        var sharedLimit = TimeSpan.FromMinutes(30);
+        if (policy.ConsistencyClass != CacheConsistencyClass.DegradableDisplay
+            || policy.Jitter < TimeSpan.Zero || policy.Jitter > localLimit
+            || policy.L1Duration > localLimit - policy.Jitter
+            || policy.L2Duration > sharedLimit
+            || policy.NegativeDuration > localLimit - policy.Jitter
+            || policy.FailSafeEnabled)
+            throw new OptionsValidationException(CacheOptions.SectionName, typeof(CacheOptions),
+                [$"Cache:Entries:{policy.EntryName} requires S2, local TTL including jitter <= 2m, shared TTL <= 30m and no stale fallback."]);
     }
 
     /// <inheritdoc />

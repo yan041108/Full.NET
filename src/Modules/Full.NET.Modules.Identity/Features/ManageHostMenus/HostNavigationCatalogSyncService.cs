@@ -80,6 +80,13 @@ internal sealed class HostNavigationCatalogSyncService(
             AND RouteName='module-ai' AND Path='/modules/ai' AND RequiredPermission LIKE 'ai.%'
         """, SqlDataScope.HostOnly);
 
+    // 审计目录只负责分组，认证事件读取不应依赖日志时间线权限。
+    internal static readonly SqlStatement RepairAuditingDirectoryPermission = new("identity.navigation.repair_auditing_directory_permission", """
+        UPDATE fn_identity_navigation SET RequiredPermission=@RequiredPermission, UpdatedAtUtc=@Now, Version=Version+1
+        WHERE ScopeKey='host' AND TenantId IS NULL AND IsSystem=1 AND MenuType='directory'
+            AND RouteName='module-auditing' AND Path='/modules/auditing' AND RequiredPermission='auditing.timeline.read'
+        """, SqlDataScope.HostOnly);
+
     // 站内信支持租户会话，容器不能继承 Host 公告管理权限并隐藏已授权收件箱。
     internal static readonly SqlStatement RepairNotificationsDirectoryPermission = new("identity.navigation.repair_notifications_directory_permission", """
         UPDATE fn_identity_navigation SET RequiredPermission=@RequiredPermission, UpdatedAtUtc=@Now, Version=Version+1
@@ -111,6 +118,8 @@ internal sealed class HostNavigationCatalogSyncService(
         permissionUpdated += await commandExecutor.ExecuteAsync(RepairWorkflowDirectoryPermission,
             new Dictionary<string, object?> { ["RequiredPermission"] = IdentityAuthorizationContributor.NavigationRead, ["Now"] = clock.UtcNow }, cancellationToken).ConfigureAwait(false);
         permissionUpdated += await commandExecutor.ExecuteAsync(RepairAiDirectoryPermission,
+            new Dictionary<string, object?> { ["RequiredPermission"] = IdentityAuthorizationContributor.NavigationRead, ["Now"] = clock.UtcNow }, cancellationToken).ConfigureAwait(false);
+        permissionUpdated += await commandExecutor.ExecuteAsync(RepairAuditingDirectoryPermission,
             new Dictionary<string, object?> { ["RequiredPermission"] = IdentityAuthorizationContributor.NavigationRead, ["Now"] = clock.UtcNow }, cancellationToken).ConfigureAwait(false);
         permissionUpdated += await commandExecutor.ExecuteAsync(RepairNotificationsDirectoryPermission,
             new Dictionary<string, object?> { ["RequiredPermission"] = IdentityAuthorizationContributor.NavigationRead, ["Now"] = clock.UtcNow }, cancellationToken).ConfigureAwait(false);
@@ -591,7 +600,7 @@ internal sealed class HostNavigationCatalogSyncService(
     {
         if (moduleKey == "workflow") return IdentityAuthorizationContributor.NavigationRead;
         if (moduleKey == "ai") return IdentityAuthorizationContributor.NavigationRead;
-        if (moduleKey is "notifications" or "reporting" or "platform" or "printing" or "payments") return IdentityAuthorizationContributor.NavigationRead;
+        if (moduleKey is "auditing" or "notifications" or "reporting" or "platform" or "printing" or "payments") return IdentityAuthorizationContributor.NavigationRead;
         foreach (var navigation in authorizationCatalog.Navigation)
         {
             if (authorizationCatalog.NavigationModuleKeys.TryGetValue(navigation.Id, out var mappedModuleKey)

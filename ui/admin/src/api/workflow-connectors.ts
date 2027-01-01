@@ -20,7 +20,9 @@ export async function listWorkflowConnectors(signal?: AbortSignal): Promise<Work
   if (!object(value) || !Array.isArray(value.items) || value.items.length > 64) return invalid();
   const seen = new Set<string>();
   for (const entry of value.items) {
-    if (!object(entry) || !key(entry.connectorKey) || !integer(entry.connectorVersion) || typeof entry.supportsIdempotency !== 'boolean') return invalid();
+    if (!object(entry) || !key(entry.connectorKey) || !integer(entry.connectorVersion) || typeof entry.supportsIdempotency !== 'boolean' ||
+      typeof entry.allowNewBindings !== 'boolean' || !integer(entry.timeoutSeconds) || Number(entry.timeoutSeconds) > 120 ||
+      !integer(entry.maximumAttempts) || Number(entry.maximumAttempts) > 5) return invalid();
     const identity = `${entry.connectorKey}@${entry.connectorVersion}`; if (seen.has(identity)) return invalid(); seen.add(identity);
     for (const parameters of [entry.inputParameters, entry.outputParameters]) {
       if (!Array.isArray(parameters) || parameters.length > 512) return invalid();

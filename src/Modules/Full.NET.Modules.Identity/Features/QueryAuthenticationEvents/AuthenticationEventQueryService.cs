@@ -66,12 +66,9 @@ internal sealed class AuthenticationEventQueryService(
             ("EventType", normalizedEventType), ("Succeeded", succeeded),
             ("CursorOccurredAtUtc", cursorTime), ("CursorId", cursorId),
             ("FetchSize", pageSize + 1));
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AuthenticationEventSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AuthenticationEventSql.ListMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AuthenticationEventSql.ListSqlServer, AuthenticationEventSql.ListMySql,
+            distributedReference: AuthenticationEventSql.ListMySql);
         var rows = await queryExecutor.QueryAsync<AuthenticationEventResponse>(
             statement, parameters, cancellationToken).ConfigureAwait(false);
         var items = rows.Take(pageSize).ToArray();

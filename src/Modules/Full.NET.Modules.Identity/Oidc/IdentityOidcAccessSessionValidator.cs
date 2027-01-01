@@ -88,7 +88,8 @@ internal sealed class IdentityOidcAccessSessionValidator(
         }
         catch (Exception)
         {
-            return false;
+            // 无权威结果时中止请求，保留 finally 中的租户上下文恢复。
+            throw new ServiceDependencyUnavailableException();
         }
         finally
         {

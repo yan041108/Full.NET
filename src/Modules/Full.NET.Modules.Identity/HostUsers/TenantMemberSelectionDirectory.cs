@@ -38,20 +38,16 @@ internal sealed class TenantMemberSelectionDirectory(
         pageSize = Math.Clamp(pageSize, 1, 100);
         var parameters = IdentitySqlParameters.Create(
             ("ActiveStatus", TenantMemberStatuses.Active),
-            ("Offset", (page - 1) * pageSize),
+            ("Offset", ((long)page - 1) * pageSize),
             ("PageSize", pageSize));
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 TenantMembershipSql.CountActiveMemberSelections,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantMembershipSql.ListActiveMemberSelectionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListActiveMemberSelectionsMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantMembershipSql.ListActiveMemberSelectionsSqlServer, TenantMembershipSql.ListActiveMemberSelectionsMySql,
+            distributedReference: TenantMembershipSql.ListActiveMemberSelectionsMySql);
         var records = await queryExecutor.QueryAsync<HostUserDirectoryRecord>(
                 statement,
                 parameters,

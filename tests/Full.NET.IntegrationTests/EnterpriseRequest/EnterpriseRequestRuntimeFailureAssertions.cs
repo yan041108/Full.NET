@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Dapper;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
@@ -115,7 +116,8 @@ internal static partial class EnterpriseRequestAssertions
                 ["Workflow:RecoveryWorker:BatchSize"] = "10", ["Workflow:RecoveryWorker:PollMilliseconds"] = "100",
                 ["Workflow:RecoveryWorker:MaxAttempts"] = "1", ["Workflow:RecoveryWorker:RetryDelaySeconds"] = "1",
                 ["Workflow:RecoveryWorker:RetryBackoffMode"] = "fixed", ["Workflow:RecoveryWorker:RetryMaxDelaySeconds"] = "1",
-            }, "Full.NET.IntegrationTests.EnterpriseRuntimeFailure.Worker", "WorkflowRecoveryHostedProcessor");
+            }, "Full.NET.IntegrationTests.EnterpriseRuntimeFailure.Worker", "WorkflowRecoveryHostedProcessor",
+            applicationModules: [new EnterpriseRequestModule()]);
         await worker.StartAsync(ct);
         try
         {
@@ -146,8 +148,10 @@ internal static partial class EnterpriseRequestAssertions
                    token, new { expectedRevision = revision, reason = "缺少活动待办时禁止假恢复", idempotencyKey = "runtime-missing-todo" }))
         using (var response = await client.SendAsync(recover, ct))
         {
-            Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
-            StringAssert.Contains(await response.Content.ReadAsStringAsync(ct), "workflow.todo.not_active");
+            var body = await response.Content.ReadAsStringAsync(ct);
+            Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode, body);
+            using var problem = JsonDocument.Parse(body);
+            Assert.AreEqual(WorkflowErrorCodes.InvalidTransition, problem.RootElement.GetProperty("code").GetString());
         }
         await AssertUnfinalized();
         using (var staleCancel = AuthorizedRuntimeRequest(HttpMethod.Post, $"/api/v1/workflow/instances/{binding.WorkflowInstanceId:D}/cancel",

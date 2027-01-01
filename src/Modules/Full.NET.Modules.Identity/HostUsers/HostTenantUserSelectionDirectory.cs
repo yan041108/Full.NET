@@ -54,7 +54,7 @@ internal sealed class HostTenantUserSelectionDirectory(
         var parameters = IdentitySqlParameters.Create(
             ("TenantId", tenantId),
             ("TenantScopeKey", scopeKey),
-            ("Offset", (page - 1) * pageSize),
+            ("Offset", ((long)page - 1) * pageSize),
             ("PageSize", pageSize));
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
@@ -76,26 +76,14 @@ internal sealed class HostTenantUserSelectionDirectory(
 
     private SqlStatement ResolveListStatement(bool administratorsOnly)
     {
-        if (administratorsOnly)
-        {
-            return databaseOptions.Value.Provider switch
-            {
-                DatabaseProvider.SqlServer =>
-                    IdentitySql.ListHostTenantAdministratorSelectionsSqlServer,
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                    IdentitySql.ListHostTenantAdministratorSelectionsMySql,
-                _ => throw new InvalidOperationException(
-                    "The configured database provider is not supported."),
-            };
-        }
-
-        return databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.ListHostTenantUserSelectionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostTenantUserSelectionsMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var sqlServer = administratorsOnly
+            ? IdentitySql.ListHostTenantAdministratorSelectionsSqlServer
+            : IdentitySql.ListHostTenantUserSelectionsSqlServer;
+        var reference = administratorsOnly
+            ? IdentitySql.ListHostTenantAdministratorSelectionsMySql
+            : IdentitySql.ListHostTenantUserSelectionsMySql;
+        return SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, sqlServer, reference,
+            distributedReference: reference);
     }
 
     private static HostTenantUserDirectoryEntry Map(HostTenantUserDirectoryRecord record) =>

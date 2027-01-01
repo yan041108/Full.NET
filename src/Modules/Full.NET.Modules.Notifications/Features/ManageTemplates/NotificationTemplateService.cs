@@ -33,14 +33,17 @@ internal sealed class NotificationTemplateService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListForScopeSqlServer, NotificationPlatformSql.ListForScopeMySql,
+            distributedReference: NotificationPlatformSql.ListForScopeMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
         var rows = await queryExecutor.QueryAsync<NotificationTemplateListRecord>(
-                ResolveListStatement(),
+                statement,
                 NotificationPlatformSqlParameters.Create(
                     ("TenantScopeKey", scope.TenantScopeKey),
                     ("Offset", offset),
@@ -431,15 +434,6 @@ internal sealed class NotificationTemplateService(
             record.UpdatedAtUtc,
             record.Version);
     }
-
-    private SqlStatement ResolveListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => NotificationPlatformSql.ListForScopeSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationPlatformSql.ListForScopeMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
 
     private static NotificationTemplateParameterSchema DeserializeSchema(string json)
     {

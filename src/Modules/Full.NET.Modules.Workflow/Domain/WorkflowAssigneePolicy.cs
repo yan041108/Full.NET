@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Full.NET.Modules.Organization.Contracts;
 
 namespace Full.NET.Modules.Workflow.Domain;
 
@@ -10,8 +11,9 @@ namespace Full.NET.Modules.Workflow.Domain;
 /// <param name="AncestorLevel">指定上级机构的层级，或连续主管来源最多解析的级数。</param>
 /// <param name="PositionIds">岗位成员来源的明确岗位集合。</param>
 /// <param name="FieldKey">发布表单中承载稳定人员或部门标识的引用字段。</param>
-/// <param name="PreviousNodeKey">必经先行活动的节点键，用于读取真实处理人。</param>
+/// <param name="PreviousNodeKey">必经先行活动的节点键，用于读取实际办理人或待办参与人。</param>
 /// <param name="StarterSelection">发起人自选的固定模式、数量和范围。</param>
+/// <param name="TagName">当前租户任职标签的精确名称。</param>
 internal sealed record WorkflowAssigneeSource(
     string ResolverKindKey,
     IReadOnlyList<Guid> UserIds,
@@ -21,7 +23,8 @@ internal sealed record WorkflowAssigneeSource(
     IReadOnlyList<Guid>? PositionIds = null,
     string? FieldKey = null,
     string? PreviousNodeKey = null,
-    WorkflowStarterSelectionPolicy? StarterSelection = null);
+    WorkflowStarterSelectionPolicy? StarterSelection = null,
+    string? TagName = null);
 
 /// <summary>描述人工审批节点固化的办理人解析策略。</summary>
 /// <param name="Sources">按配置顺序排列的闭合解析来源。</param>
@@ -55,16 +58,22 @@ internal sealed record WorkflowAssigneePolicy(IReadOnlyList<WorkflowAssigneeSour
 
     /// <summary>活动岗位成员来源。</summary>
     public const string PositionMembers = "position_members";
+    /// <summary>按当前租户有效任职上的人员标签解析。</summary>
+    public const string TagMembers = "tag_members";
     /// <summary>活动机构成员来源。</summary>
     public const string OrganizationUnitMembers = "organization_unit_members";
     /// <summary>从发起人主部门开始的有界连续主管链。</summary>
     public const string InitiatorLeaderChain = "initiator_leader_chain";
     /// <summary>已发布表单的人员引用字段。</summary>
     public const string FormUsers = "form_users";
+    /// <summary>只认紧邻同步连接器本次已接纳的返回值，禁止回退到发起人提供的表单内容。</summary>
+    public const string ConnectorUsers = "connector_users";
     /// <summary>已发布表单的部门引用字段。</summary>
     public const string FormUnits = "form_units";
     /// <summary>支配当前节点的已完成活动实际处理人。</summary>
     public const string PreviousActors = "previous_node_actors";
+    /// <summary>必经先行活动中曾实际收到待办的成员，含转办前后的持有人。</summary>
+    public const string PreviousParticipants = "previous_node_participants";
     /// <summary>发起人在发布范围内提供的不可变启动选择。</summary>
     public const string StarterSelectedUsers = "starter_selected_users";
 
@@ -180,13 +189,21 @@ internal sealed record WorkflowAssigneePolicy(IReadOnlyList<WorkflowAssigneeSour
         }
 
         var resolverKindKey = kindElement.GetString();
+        if (resolverKindKey == TagMembers)
+        {
+            if (!HasExactProperties(element, "resolverKindKey", "tagName") ||
+                !element.TryGetProperty("tagName", out var tag) || tag.ValueKind != JsonValueKind.String ||
+                !OrganizationPersonnelTag.IsValid(tag.GetString())) return false;
+            source = new(TagMembers, [], [], null, null, TagName: tag.GetString());
+            return true;
+        }
         return resolverKindKey switch
         {
             StarterSelectedUsers => HasExactProperties(element, "resolverKindKey", "selectionPolicy") && element.TryGetProperty("selectionPolicy", out var selection) &&
                 WorkflowStarterSelectionPolicy.TryRead(selection, out var selected) && AssignSelection(out source, selected!),
-            FormUsers or FormUnits => TryReadKey(element, "fieldKey", out var fieldKey) && HasExactProperties(element, "resolverKindKey", "fieldKey") &&
+            FormUsers or ConnectorUsers or FormUnits => TryReadKey(element, "fieldKey", out var fieldKey) && HasExactProperties(element, "resolverKindKey", "fieldKey") &&
                 AssignDynamic(out source, resolverKindKey!, fieldKey, null),
-            PreviousActors => TryReadKey(element, "nodeKey", out var nodeKey) && HasExactProperties(element, "resolverKindKey", "nodeKey") &&
+            PreviousActors or PreviousParticipants => TryReadKey(element, "nodeKey", out var nodeKey) && HasExactProperties(element, "resolverKindKey", "nodeKey") &&
                 AssignDynamic(out source, resolverKindKey!, null, nodeKey),
             SpecifiedUsers => TryReadGuidArray(element, "userIds", 1, MaximumUserCount, out var userIds) &&
                 HasExactProperties(element, "resolverKindKey", "userIds") &&

@@ -25,7 +25,8 @@ internal sealed class WorkflowWorkCalendarService(IQueryExecutor query,ICommandE
         if(afterId==Guid.Empty)return Invalid<WorkflowWorkCalendarPageResponse>();
         var scope=WorkflowManagementScope.Resolve(tenants);WorkflowCalendarRecord? after=null;
         if(afterId is { } cursor){after=await FindAsync(cursor,scope,token).ConfigureAwait(false);if(after is null)return NotFound<WorkflowWorkCalendarPageResponse>();}
-        var sql=database.Value.Provider==DatabaseProvider.SqlServer?WorkflowCalendarSql.ListSqlServer:WorkflowCalendarSql.ListMySql;
+        var sql=SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowCalendarSql.ListSqlServer,
+            WorkflowCalendarSql.ListMySql, distributedReference: WorkflowCalendarSql.ListMySql);
         var rows=await query.QueryAsync<WorkflowCalendarSummaryRecord>(sql,Parameters(("TenantScopeKey",scope.TenantScopeKey),("Take",PageSize+1),
             ("HasAfter",after is null?0:1),("AfterCreatedAtUtc",after?.CreatedAtUtc??DateTimeOffset.UnixEpoch),("AfterId",after?.Id)),token).ConfigureAwait(false);
         var selected=rows.Take(PageSize).Select(row=>new WorkflowWorkCalendarSummary(row.Id,row.CalendarKey,row.DisplayName,row.Revision,row.LatestVersionNumber,row.LatestVersionId,row.TimeZoneKey,row.CreatedAtUtc,row.UpdatedAtUtc)).ToArray();
@@ -42,7 +43,8 @@ internal sealed class WorkflowWorkCalendarService(IQueryExecutor query,ICommandE
     {
         if(id==Guid.Empty || beforeVersion is <=0)return Invalid<WorkflowWorkCalendarVersionPageResponse>();
         var scope=WorkflowManagementScope.Resolve(tenants);if(await FindAsync(id,scope,token).ConfigureAwait(false) is null)return NotFound<WorkflowWorkCalendarVersionPageResponse>();
-        var sql=database.Value.Provider==DatabaseProvider.SqlServer?WorkflowCalendarSql.ListVersionsSqlServer:WorkflowCalendarSql.ListVersionsMySql;
+        var sql=SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowCalendarSql.ListVersionsSqlServer,
+            WorkflowCalendarSql.ListVersionsMySql, distributedReference: WorkflowCalendarSql.ListVersionsMySql);
         var rows=await query.QueryAsync<WorkflowCalendarVersionSummaryRecord>(sql,Parameters(("TenantScopeKey",scope.TenantScopeKey),("CalendarId",id),
             ("BeforeVersionNumber",beforeVersion??int.MaxValue),("Take",PageSize+1)),token).ConfigureAwait(false);
         var selected=rows.Take(PageSize).Select(row=>new WorkflowWorkCalendarVersionSummary(row.Id,row.CalendarId,row.VersionNumber,row.ContentHash,row.TimeZoneKey,row.PublishedAtUtc)).ToArray();

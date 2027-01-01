@@ -1,6 +1,8 @@
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Data.Abstractions;
+using Full.NET.Messaging.Abstractions;
+using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Modules.Workflow.Domain;
 using Full.NET.Modules.Workflow.Persistence;
 using NSubstitute;
@@ -82,12 +84,16 @@ public sealed class WorkflowApprovalActivationWriterTests
         var slot = new WorkflowPendingApprovalSlotRecord(Guid.CreateVersion7(), Guid.CreateVersion7(), 2, 1);
         var values = new Dictionary<string, System.Text.Json.JsonElement> { ["first"] = System.Text.Json.JsonSerializer.SerializeToElement("after-first") };
         var result = await new WorkflowHumanActivityActivationWriter(command, ids, new WorkflowNotificationOutboxPublisher(outbox))
-            .ActivateSequentialAsync(slot, previous, instance, "host", null, values, now, default);
+            .ActivateSequentialAsync(slot, previous, instance, "host", null, values, now, [new("next", "assigned"), new("start", "created")], default);
         Assert.AreEqual(affected == 1, result.IsSuccess);
         if (affected == 1) Assert.AreEqual(newTodo, result.Value);
         await command.Received(affected).ExecuteAsync(WorkflowTodoViewSql.Capture,
             Arg.Is<object?>(p => HasValue(p, "Id", newTodo) && HasValue(p, "InputJson", "{\"first\":\"after-first\"}")), Arg.Any<CancellationToken>());
-        Assert.AreEqual(affected, outbox.ReceivedCalls().Count());
+        Assert.AreEqual(2 * affected, outbox.ReceivedCalls().Count());
+        await outbox.Received(affected).AddAsync(WorkflowNotificationIntegrationEventTypes.AssignmentListenerRequested, 1,
+            Arg.Is<WorkflowAssignmentListenerRequestedIntegrationEvent>(item =>
+                item != null && item.AssignmentId == newTodo && item.Listener.ListenerKey == "next" && item.Listener.StepId == previous.StepId),
+            Arg.Any<IntegrationEventMetadata>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

@@ -41,7 +41,8 @@ public sealed class ReportingExportColumnAuthorityTests
             ActorPermissionCodesJson = ReportingExportTaskMapper.SerializePermissionCodes(permissions) };
         var validSession = new ValidSession(); var queries = new RejectQueries();
         var options = Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer });
-        var catalog = new ReportingExecutionCatalog(queries, new ReportingDefinitionQueryService(queries, Substitute.For<IMultiResultQueryExecutor>(), options), current, options);
+        var multiResultQueries = Substitute.For<IMultiResultQueryExecutor>();
+        var catalog = new ReportingExecutionCatalog(queries, multiResultQueries, new ReportingDefinitionQueryService(queries, multiResultQueries, options), current, options);
         var sessions = new BackgroundSessionAuthorization(validSession, new CurrentPermissions());
         var denied = await new ReportingExportTaskAuthority(sessions, catalog, current).ValidateAsync(task, default);
         Assert.AreEqual(ReportingErrorCodes.ExportAuthorityDenied, denied?.Code); Assert.AreEqual(1, validSession.Calls);

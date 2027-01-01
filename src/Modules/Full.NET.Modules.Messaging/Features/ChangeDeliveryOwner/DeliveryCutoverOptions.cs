@@ -1,3 +1,5 @@
+using Full.NET.Data.Abstractions;
+
 namespace Full.NET.Modules.Messaging.Features.ChangeDeliveryOwner;
 
 /// <summary>
@@ -9,4 +11,8 @@ internal sealed class DeliveryCutoverOptions
     public const string SectionName = "Messaging:DeliveryCutover";
 
     public bool Enabled { get; set; }
+
+    /// <summary>运维开关不能为未经验证的提供程序开放切流，查询与命令共用同一判断。</summary>
+    internal bool IsEnabledFor(DatabaseProvider provider) => Enabled && provider is
+        DatabaseProvider.SqlServer or DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
 }

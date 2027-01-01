@@ -42,5 +42,34 @@ public sealed class WorkflowResultCallbackPolicyTests
         using var document = JsonDocument.Parse(json);
         Assert.IsFalse(WorkflowResultCallbackPolicy.TryRead("human.approval", document.RootElement, Schema("switch"), out _));
     }
+    [TestMethod]
+    [DataRow("human.approval", "radio")]
+    [DataRow("human.group_approval", "select")]
+    public void Approval_uses_explicit_option_values_from_the_published_form(string kind, string type)
+    {
+        var schema = new WorkflowFormSchema(1, 1, [new("main", [new("decision", type, false, new Dictionary<string, JsonElement>
+        {
+            ["options"] = JsonSerializer.SerializeToElement(new[] { "deny", "allow" })
+        })])]);
+        JsonElement Config(string yes, string no) => JsonSerializer.SerializeToElement(new
+        {
+            resultCallbackFieldKey = "decision", fieldPolicies = new { decision = "editable" },
+            resultCallbackOptions = new { accepted = yes, rejected = no }
+        });
+        var config = Config("allow", "deny");
+        Assert.IsTrue(WorkflowResultCallbackPolicy.TryRead(kind, config, schema, out var policy));
+        var original = new Dictionary<string, JsonElement>();
+        Assert.AreEqual("allow", policy!.Apply(original, true)["decision"].GetString());
+        Assert.AreEqual("deny", policy.Apply(original, false)["decision"].GetString());
+        Assert.IsEmpty(original);
+        Assert.IsFalse(WorkflowResultCallbackPolicy.TryRead(kind, Config("allow", "allow"), schema, out _));
+        Assert.IsFalse(WorkflowResultCallbackPolicy.TryRead(kind, Config("unknown", "deny"), schema, out _));
+        Assert.IsFalse(WorkflowResultCallbackPolicy.TryRead("human.task", config, schema, out _));
+        Assert.IsFalse(WorkflowResultCallbackPolicy.TryRead(kind, JsonSerializer.SerializeToElement(new
+        {
+            resultCallbackOptions = new { accepted = "allow", rejected = "deny" }
+        }), null, out _));
+    }
+
     private static WorkflowFormSchema Schema(string fieldType) => new(1, 1, [new("main", [new("accepted", fieldType, false, new Dictionary<string, JsonElement>())])]);
 }

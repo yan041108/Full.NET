@@ -66,12 +66,15 @@ test('最小目录按需加载，未知创建核对后只解锁人工提交', as
 
 test('取消先核对详情版本，确认取消后旧列表不能恢复排队状态', async ({ page }) => {
   await boot(page); let reads = 0, writes = 0;
+  let detail = { ...task, version: 7, parameters: [], outputFileId: null };
   await page.route('**/api/v1/reporting/export-tasks/' + id, route => {
-    reads++; return json(route, { ...task, version: 7, parameters: [], outputFileId: null });
+    reads++; return json(route, detail);
   });
   await page.route('**/api/v1/reporting/export-tasks/' + id + '/cancel', route => {
     writes++; expect(route.request().postDataJSON()).toEqual({ version: 7 });
-    return json(route, { ...task, statusKey: 'canceled', version: 8, parameters: [], outputFileId: null });
+    // 列表保持旧快照，权威详情随写入推进到新的终态版本。
+    detail = { ...detail, statusKey: 'canceled', version: 8, completedAtUtc: '2026-10-07T00:01:00Z' };
+    return json(route, detail);
   });
   await page.getByTestId('reporting-export-cancel').click();
   await dialogFits(page); expect(reads).toBe(0); expect(writes).toBe(0);
@@ -81,6 +84,7 @@ test('取消先核对详情版本，确认取消后旧列表不能恢复排队�
   expect(reads).toBe(1); expect(writes).toBe(1);
   await page.getByTestId('reporting-export-detail').click();
   await expect(page.getByRole('dialog')).toContainText('任务已取消');
+  expect(reads).toBe(2); expect(writes).toBe(1);
   await dialogFits(page);
   await expect.poll(async () => (await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations.map(item => item.id)).toEqual([]);
 });

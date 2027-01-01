@@ -17,6 +17,33 @@ internal sealed class WorkflowAssigneePublishValidator(
     IIdentityRoleMemberDirectory roleMemberDirectory,
     IWorkflowOrganizationAssigneeDirectory unitLeaderDirectory)
 {
+    /// <summary>职级只属于租户。发布和发起时复核整个序列，包括当前比较未命中的级别。</summary>
+    internal Task<bool> ValidateInitiatorAsync(WorkflowInitiatorCondition condition, WorkflowManagementScope scope, CancellationToken token)
+    {
+        if (condition.Title is not null) return Task.FromResult(scope.TenantId.HasValue);
+        if (condition.Level is not { } level) return ValidateStartAsync(condition.Sources, scope, token);
+        return scope.TenantId.HasValue
+            ? unitLeaderDirectory.ArePositionLevelsActiveAsync(level.LevelIds, token)
+            : Task.FromResult(false);
+    }
+
+    /// <summary>只校验发起范围引用，角色和组织成员数量不受单个审批节点人数上限约束。</summary>
+    internal async Task<bool> ValidateStartAsync(IReadOnlyList<WorkflowAssigneeSource> sources, WorkflowManagementScope scope, CancellationToken token)
+    {
+        var users = sources.SelectMany(source => source.UserIds).Distinct().ToArray();
+        if (users.Length != 0 && !await ValidateUsersAsync(users, scope, token).ConfigureAwait(false)) return false;
+        foreach (var source in sources)
+        {
+            if (!IsScopeCompatible(source.ResolverKindKey, scope)) return false;
+            if (source.RoleIds.Count > 0 && (await roleMemberDirectory.FindActiveRolesAsync(source.RoleIds, token).ConfigureAwait(false)).Count != source.RoleIds.Count) return false;
+            if (source.UnitId is { } unit && (!scope.TenantId.HasValue ||
+                !(await unitLeaderDirectory.FindActiveUnitsAsync([unit], token).ConfigureAwait(false)).ContainsKey(unit))) return false;
+            if (source.PositionIds is { Count: > 0 } positions && (!scope.TenantId.HasValue ||
+                (await unitLeaderDirectory.FindActivePositionsAsync(positions, token).ConfigureAwait(false)).Count != positions.Count)) return false;
+        }
+        return true;
+    }
+
     /// <summary>显式无人策略允许活动空来源；替补逐级检查来源有效性，不要求每一级当前都有成员。</summary>
     /// <param name="policy">节点的主来源与替补策略。</param>
     /// <param name="scope">当前可信发布作用域。</param>
@@ -62,11 +89,13 @@ internal sealed class WorkflowAssigneePublishValidator(
                     "role_members" => await ValidateRolesAsync(selection.Range.RoleIds, scope, cancellationToken).ConfigureAwait(false),
                     _ => false,
                 });
+            case WorkflowAssigneePolicy.ConnectorUsers:
             case WorkflowAssigneePolicy.FormUsers:
                 return source.FieldKey is not null;
             case WorkflowAssigneePolicy.FormUnits:
                 return scope.TenantId.HasValue && source.FieldKey is not null;
             case WorkflowAssigneePolicy.PreviousActors:
+            case WorkflowAssigneePolicy.PreviousParticipants:
                 return source.PreviousNodeKey is not null;
             case WorkflowAssigneePolicy.SpecifiedUsers:
                 return await ValidateUsersAsync(source.UserIds, scope, cancellationToken)
@@ -77,6 +106,13 @@ internal sealed class WorkflowAssigneePublishValidator(
             case WorkflowAssigneePolicy.InitiatorAncestorUnitLeader:
             case WorkflowAssigneePolicy.InitiatorLeaderChain:
                 return scope.TenantId.HasValue || source.ResolverKindKey == WorkflowAssigneePolicy.Initiator;
+            case WorkflowAssigneePolicy.TagMembers:
+            {
+                if (!scope.TenantId.HasValue || source.TagName is not { } tagName) return false;
+                // 标签由任职关系定义，发布时必须存在，避免拼写错误静默进入无人策略。
+                var users = await unitLeaderDirectory.FindActiveTagMembersAsync(tagName, cancellationToken).ConfigureAwait(false);
+                return await ValidateUsersAsync(users, scope, cancellationToken).ConfigureAwait(false);
+            }
             case WorkflowAssigneePolicy.PositionMembers:
             {
                 if (!scope.TenantId.HasValue || source.PositionIds is not { Count: >= 1 and <= 5 } positions) return false;
@@ -110,7 +146,7 @@ internal sealed class WorkflowAssigneePublishValidator(
         resolverKindKey is WorkflowAssigneePolicy.SpecifiedUsers
             or WorkflowAssigneePolicy.FlowAdministrators
             or WorkflowAssigneePolicy.RoleMembers
-            or WorkflowAssigneePolicy.Initiator or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.StarterSelectedUsers;
+            or WorkflowAssigneePolicy.Initiator or WorkflowAssigneePolicy.ConnectorUsers or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.PreviousParticipants or WorkflowAssigneePolicy.StarterSelectedUsers;
 
     /// <summary>批量校验指定用户是否仍处于活动状态。</summary>
     /// <param name="userIds">用户标识集合。</param>

@@ -29,6 +29,8 @@ internal static class WorkflowParallelWritePolicy
                         writes.UnionWith(mutation!.WrittenFields);
                     if(node.NodeTypeKey is "integration.trigger" or "integration.async_trigger" && WorkflowConnectorPolicy.TryRead(node.Config,null,out var connector))
                         writes.UnionWith(connector!.OutputFields.Keys);
+                    if (node.NodeTypeKey == WorkflowSubprocessPolicy.NodeType && WorkflowSubprocessPolicy.TryRead(node.Config, null, out var subprocess))
+                        writes.UnionWith(subprocess.MappedFields);
                     if (WorkflowResultCallbackPolicy.TryRead(node.NodeTypeKey, node.Config, null, out var callback) && callback is not null)
                         writes.Add(callback.FieldKey);
                     foreach(var next in edges[key])pending.Push(next);

@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { observePageExperience, recordPageExperience } from './support/page-observations.mjs';
 
-const id = suffix => '01912345-6789-7abc-8def-0123456789a' + suffix;
+const id = suffix => '01912345-6789-7abc-8def-0123456789a' + suffix.toString(16);
 const createdAtUtc = '2026-12-12T00:00:00Z';
 const base = '/api/v1/notifications/my-inbox-messages';
 const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
 for (const width of [1440, 390]) {
-  test('消息中心批量归档和租户发送回执核对 ' + width, async ({ page }) => {
+  test('消息中心批量归档和租户发送回执核对 ' + width, async ({ page }, testInfo) => {
+    await observePageExperience(page);
     const tenantId = width === 390 ? id(2) : null;
     const writes = [];
     const errors = [];
@@ -35,6 +37,7 @@ for (const width of [1440, 390]) {
     await page.route('**/api/v1/tenancy/available', route => json(route, []));
     const message = { id: id(4), title: '需要归档', content: '只归档本页选中的消息', createdAtUtc,
       status: 'unread', readAtUtc: null, createdByUserId: id(1) };
+    const cursorReads = [];
     await page.route('**/api/v1/notifications/my-inbox-messages**', route => {
       const url = new URL(route.request().url());
       if (url.pathname === base + '/unread-count') return json(route, { unreadCount: writes.length ? 0 : 1 });
@@ -44,6 +47,15 @@ for (const width of [1440, 390]) {
       }
       const archived = url.searchParams.get('archived') === 'true';
       const items = archived === Boolean(writes.length) ? [{ ...message, archivedAtUtc: archived ? createdAtUtc : null }] : [];
+      if (url.pathname === base + '/cursor') {
+        const position = url.searchParams.get('cursor');
+        cursorReads.push({ position, archived, offset: url.searchParams.has('page') });
+        if (position === 'next') return json(route, {
+          items: [{ ...message, id: id(10), title: '上一条消息' }], nextCursor: null, hasMore: false
+        });
+        const hasMore = !archived && !writes.length;
+        return json(route, { items, nextCursor: hasMore ? 'next' : null, hasMore });
+      }
       return json(route, { page: 1, pageSize: 20, total: items.length, items });
     });
     const sends = [];
@@ -60,12 +72,22 @@ for (const width of [1440, 390]) {
     });
     await page.goto('/#/notifications/inbox-messages');
     const row = page.locator('.inbox-messages-view .el-table__row').filter({ hasText: message.title });
+    await expect(row).toBeVisible();
+    const pager = page.locator('.inbox-messages-view .el-pagination:visible');
+    await pager.locator('.btn-next').click();
+    await expect(page.getByText('上一条消息', { exact: true }).first()).toBeVisible();
+    await expect(pager.locator('.btn-next')).toBeDisabled();
+    await pager.locator('.btn-prev').click();
+    await expect(row).toBeVisible();
+    expect(cursorReads.slice(-2).map(read => read.position)).toEqual(['next', null]);
+    expect(cursorReads.every(read => !read.offset)).toBe(true);
     await row.locator('.el-checkbox').click();
     await page.getByTestId('inbox-messages-archive-batch').click();
     await expect(row).toHaveCount(0);
     expect(writes).toEqual([{ messageIds: [message.id] }]);
     await page.getByTestId('inbox-toggle-archive').click();
     await expect(row).toBeVisible();
+    expect(cursorReads.at(-1)).toMatchObject({ archived: true, position: null });
     await expect(row.getByTestId('inbox-messages-mark-read')).toHaveCount(0);
     await expect(page.getByTestId('inbox-messages-mark-all-read')).toHaveCount(0);
     if (tenantId) {
@@ -93,5 +115,6 @@ for (const width of [1440, 390]) {
       await expect(page.getByTestId('inbox-messages-nav-compose')).toHaveCount(0);
     }
     expect(errors).toEqual([]);
+    await recordPageExperience(page, testInfo, width);
   });
 }

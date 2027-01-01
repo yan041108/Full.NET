@@ -37,6 +37,8 @@ internal sealed class AuditDetailsRetentionRunner(
                     nowUtc, options.BatchSize, cancellationToken).ConfigureAwait(false),
                 DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => await ClearMySqlBatchAsync(
                     nowUtc, options.BatchSize, cancellationToken).ConfigureAwait(false),
+                DatabaseProvider.TiDb or DatabaseProvider.OceanBase => await ClearDistributedBatchAsync(
+                    nowUtc, options.BatchSize, cancellationToken).ConfigureAwait(false),
                 _ => throw new NotSupportedException($"Unsupported database provider '{_provider}'."),
             };
             cleared += affected;
@@ -70,6 +72,21 @@ internal sealed class AuditDetailsRetentionRunner(
 
         return affected;
     }
+
+    private Task<int> ClearDistributedBatchAsync(DateTimeOffset nowUtc, int batchSize, CancellationToken cancellationToken) =>
+        commandTransaction.ExecuteAsync(async token =>
+        {
+            var ids = await AuditingRetentionClaims.LockAsync(_provider, queryExecutor,
+                AuditDetailsRetentionSql.CandidatesDistributed, AuditDetailsRetentionSql.LockDistributed,
+                nowUtc, batchSize, token).ConfigureAwait(false);
+            if (ids.Length == 0) return 0;
+
+            var affected = await commandExecutor.ExecuteAsync(AuditDetailsRetentionSql.ClearClaimedMySql,
+                AuditingSqlParameters.Create(("Ids", ids), ("NowUtc", nowUtc)), token).ConfigureAwait(false);
+            if (affected != ids.Length)
+                throw new InvalidOperationException("Audit details cleanup did not clear every claimed row.");
+            return affected;
+        }, cancellationToken);
 
     private Task<int> ClearMySqlBatchAsync(
         DateTimeOffset nowUtc,

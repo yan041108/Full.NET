@@ -22,7 +22,8 @@ internal sealed class HostDashboardWorkflowEntryReader(
 
         var scope = WorkflowManagementScope.Resolve(currentTenant);
         var pendingTodoCount = await CountAsync("pending", actorUserId,
-                database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSql.CountPendingTodosFilteredSqlServer : WorkflowSql.CountPendingTodosFilteredMySql,
+                SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSql.CountPendingTodosFilteredSqlServer,
+                    WorkflowSql.CountPendingTodosFilteredMySql, distributedReference: WorkflowSql.CountPendingTodosFilteredDistributed),
                 WorkflowSqlParameters.Create(
                     ("TenantScopeKey", scope.TenantScopeKey),
                     ("AssigneeUserId", actorUserId),
@@ -36,7 +37,8 @@ internal sealed class HostDashboardWorkflowEntryReader(
                 cancellationToken)
             .ConfigureAwait(false);
         var myActiveInstanceCount = await CountAsync("instance", actorUserId,
-                database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowSql.CountInstancesFilteredSqlServer : WorkflowSql.CountInstancesFilteredMySql,
+                SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowSql.CountInstancesFilteredSqlServer,
+                    WorkflowSql.CountInstancesFilteredMySql, distributedReference: WorkflowSql.CountInstancesFilteredDistributed),
                 WorkflowSqlParameters.Create(
                     ("TenantScopeKey", scope.TenantScopeKey),
                     ("StartedById", actorUserId),

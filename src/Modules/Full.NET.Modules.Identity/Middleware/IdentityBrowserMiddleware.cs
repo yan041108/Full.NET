@@ -30,6 +30,7 @@ internal sealed class IdentityBrowserMiddleware(RequestDelegate next)
         if ((unsafeMethod || context.WebSockets.IsWebSocketRequest || context.Request.Headers.ContainsKey("Origin"))
             && !IsSameOrigin(context, options.Value.PublicOrigin))
         { await RejectAsync(context, 403, IdentityErrorCodes.BrowserOriginRejected).ConfigureAwait(false); return; }
+        var dispatched = false;
         try
         {
             await session.LoadAsync(handle, context.RequestAborted, allowRefresh: !unsafeMethod).ConfigureAwait(false);
@@ -48,18 +49,31 @@ internal sealed class IdentityBrowserMiddleware(RequestDelegate next)
             if (path.Equals("/api/v1/me/password") || path.StartsWithSegments("/api/v1/auth"))
             { await RejectAsync(context, 400, IdentityErrorCodes.BrowserEndpointRequired).ConfigureAwait(false); return; }
             context.Request.Headers.Authorization = "Bearer " + session.Ticket!.AccessToken;
+            dispatched = true;
             try { await next(context).ConfigureAwait(false); }
             finally { context.Request.Headers.Remove("Authorization"); }
         }
         catch (IdentityBrowserSessionUnavailableException error)
-        { await RejectAsync(context, error.IsBusy ? 503 : 401, IdentityErrorCodes.BrowserSessionUnavailable).ConfigureAwait(false); }
+        {
+            await RejectSessionAsync(error.IsTemporary).ConfigureAwait(false);
+        }
         catch (OpenIddictExceptions.ProtocolException)
-        { await RejectAsync(context, 401, IdentityErrorCodes.BrowserSessionUnavailable).ConfigureAwait(false); }
-        catch (HttpRequestException)
+        { await RejectSessionAsync(false).ConfigureAwait(false); }
+        // 业务端点自身的网络故障不能让浏览器清除有效身份。凭据保存失败已清空本次请求的身份。
+        catch (HttpRequestException) when (!dispatched || !session.IsActive)
         { await RejectAsync(context, 503, IdentityErrorCodes.BrowserSessionUnavailable).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+        catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested && (!dispatched || !session.IsActive))
         { await RejectAsync(context, 503, IdentityErrorCodes.BrowserSessionUnavailable).ConfigureAwait(false); }
         finally { await session.ReleaseAsync(CancellationToken.None).ConfigureAwait(false); }
+
+        Task RejectSessionAsync(bool temporary)
+        {
+            // 会话检查确认票据失效或续期被拒绝时清除句柄，临时故障时保留原 Cookie 供重连。
+            if (!dispatched && !temporary && HttpMethods.IsGet(context.Request.Method)
+                && path.Equals("/api/v1/identity/browser/session"))
+                session.ClearCookie(context);
+            return RejectAsync(context, temporary ? 503 : 401, IdentityErrorCodes.BrowserSessionUnavailable);
+        }
     }
 
     internal static bool IsSameOrigin(HttpContext context, string configuredOrigin)

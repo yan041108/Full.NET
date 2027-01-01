@@ -11,11 +11,12 @@ internal static class JobsRetryDelayCalculator
     public static int CalculateSeconds(
         JobsWorkerOptions options,
         int attemptCount,
-        double unitIntervalSample)
+        double unitIntervalSample,
+        int? retryDelaySeconds = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        long delaySeconds = options.RetryDelaySeconds;
+        long delaySeconds = retryDelaySeconds ?? options.RetryDelaySeconds;
         if (string.Equals(
                 options.RetryBackoffMode,
                 "exponential",

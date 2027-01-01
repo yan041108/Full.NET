@@ -7,6 +7,9 @@ namespace Full.NET.IntegrationTests.NativeAot;
 public sealed class NativeKnowledgeFaqLifecycleE2ETests
 {
     [TestMethod] [DataRow(DatabaseProvider.SqlServer)] [DataRow(DatabaseProvider.MySql)]
+#if FULLNET_TEST_ORACLE_NATIVE
+    [DataRow(DatabaseProvider.Oracle)]
+#endif
     public Task Native_faq_revision_index_review_publish_and_revoke_preserve_provenance(DatabaseProvider provider) =>
         NativeHumanKnowledgePublicationE2ETests.VerifyAsync(provider, true, verifyFaqLifecycle: true);
 }

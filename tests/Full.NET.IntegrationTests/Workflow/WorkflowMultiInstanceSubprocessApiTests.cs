@@ -45,15 +45,15 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
         var childVersion = await PublishNodesAsync(client, childForm, [Node("start", "start", new { nextNodeKeys = new[] { "approve" } }),
             Node("approve", "human.approval", new { nextNodeKeys = new[] { "end" }, fieldPolicies = new { subject = "readOnly", member = "readOnly", score = "editable" },
                 assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor.UserId } } } } }), Node("end", "end", new { })]);
-        var parentForm = await Form([Field("title", "text"), Field("result", "integer"), Field("count", "integer"), Field("members", "checkbox", new { options = new[] { "b", "a", "c" } })]);
+        var parentForm = await Form([Field("title", "text"), Field("result", "integer"), Field("accepted", "switch"), Field("count", "integer"), Field("members", "checkbox", new { options = new[] { "b", "a", "c" } })]);
         async Task<Guid> Publish(object source, string mode = "parallel", int percentage = 100, string empty = "reject") => await PublishNodesAsync(client, parentForm,
             [Node("start", "start", new { nextNodeKeys = new[] { "children" } }), Node("children", "process.subprocess", new {
-                nextNodeKeys = new[] { "end" }, fieldPolicies = new { title = "readOnly", result = "editable", count = "readOnly", members = "readOnly" },
+                nextNodeKeys = new[] { "end" }, resultCallbackFieldKey = "accepted", fieldPolicies = new { title = "readOnly", result = "editable", accepted = "editable", count = "readOnly", members = "readOnly" },
                 subprocessPolicy = new { definitionVersionId = childVersion, inputFields = new { subject = "title" }, outputFields = new { result = "score" } },
                 multiInstancePolicy = new { modeKey = mode, source, requiredPercentage = percentage, emptyModeKey = empty, outputReducers = new { result = "sum" } } }), Node("end", "end", new { })]);
         async Task<Guid> Start(Guid version, int count = 2, string[]? members = null) => (await PostAsync(client, "/api/v1/workflow/instances", new {
             definitionVersionId = version, businessType = "multi.test", businessId = Guid.NewGuid().ToString("N"),
-            initialValues = new { title = "frozen", result = 0, count, members = members ?? new[] { "b", "a" } }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            initialValues = new { title = "frozen", result = 0, accepted = count == 0, count, members = members ?? new[] { "b", "a" } }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
         async Task Tick(bool work = false)
         {
             await using var scope = factory.Services.CreateAsyncScope();
@@ -79,6 +79,8 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
                 expectedRevision = detail.GetProperty("revision").GetInt64(), expectedFormRevision = detail.GetProperty("submissionRevision").GetInt64(),
                 fieldPatch = new { score }, comment = "实际处理", idempotencyKey = Guid.NewGuid().ToString("N") });
         }
+        async Task<bool> Accepted(Guid id) => JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>(
+            "SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id }))!).GetProperty("accepted").GetBoolean();
         async Task<int> Result(Guid id) => JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@id", new { id }))!).GetProperty("result").GetInt32();
 
         var serial = await Start(await Publish(new { kindKey = "fixed_count", count = 2 }, "serial"));
@@ -88,7 +90,7 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
         for (var i = 0; i < 3; i++) await Tick(); Assert.AreEqual(1, await Linked(serial));
         await Complete(await Child(serial, 1), 3); await Until(async () => await Linked(serial) == 2, "串行第二项未启动");
         await Complete(await Child(serial, 2), 7); await Until(async () => await RootStatus(serial) == "completed", "串行未归约完成");
-        Assert.AreEqual(10, await Result(serial));
+        Assert.AreEqual(10, await Result(serial)); Assert.IsTrue(await Accepted(serial));
         Assert.AreEqual(2, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_choice WHERE InstanceId=@id", new { id = serial }));
         Assert.IsTrue(await db.ExecuteScalarAsync<int>("SELECT Reserved FROM fn_workflow_exec_budget WHERE InstanceId=@id", new { id = serial }) < 4096);
 
@@ -104,7 +106,7 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
         Assert.AreEqual("cancelled", await RootStatus(remainder)); Assert.AreEqual("suspended", await RootStatus(parallel)); Assert.AreEqual(0, await Result(parallel));
         Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_choice WHERE InstanceId=@id", new { id = parallel }));
         Assert.AreEqual(selectedHash, await db.ExecuteScalarAsync<string>("SELECT SelectionHash FROM fn_workflow_subprocess_set WHERE InstanceId=@id", new { id = parallel }));
-        await Action(parallel, "resume"); await Until(async () => await RootStatus(parallel) == "completed", "并行结果未回写"); Assert.AreEqual(11, await Result(parallel));
+        await Action(parallel, "resume"); await Until(async () => await RootStatus(parallel) == "completed", "并行结果未回写"); Assert.AreEqual(11, await Result(parallel)); Assert.IsTrue(await Accepted(parallel));
         Assert.IsNull(await db.ExecuteScalarAsync<Guid?>("SELECT CancelledById FROM fn_workflow_instance WHERE Id=@id", new { id = remainder }));
 
         var collection = await Start(await Publish(new { kindKey = "collection_field", fieldKey = "members", itemFieldKey = "member", maximumCount = 3 }, "serial"));
@@ -116,13 +118,14 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
 
         var empty = await Start(await Publish(new { kindKey = "number_field", fieldKey = "count", maximumCount = 2 }, empty: "skip"), count: 0);
         await Until(async () => await RootStatus(empty) == "completed", "显式空集合跳过未完成"); Assert.AreEqual(0, await Linked(empty)); Assert.AreEqual(0, await Result(empty));
+        Assert.IsFalse(await Accepted(empty));
         var invalid = await Start(await Publish(new { kindKey = "number_field", fieldKey = "count", maximumCount = 2 }), count: 3);
         await Until(async () => await RootStatus(invalid) == "suspended", "超限来源没有失败关闭"); Assert.AreEqual(0, await Linked(invalid)); await Action(invalid, "cancel");
 
         var rejected = await Start(await Publish(new { kindKey = "fixed_count", count = 2 }));
         await Until(async () => await Linked(rejected) == 2, "拒绝场景未启动"); await Complete(await Child(rejected, 1), 0, reject: true);
         await Until(async () => await RootStatus(rejected) == "suspended" && await RootStatus(await Child(rejected, 2)) == "cancelled", "不可能达标时未停止剩余子根");
-        Assert.AreEqual(0, await Result(rejected)); await Action(rejected, "cancel");
+        Assert.AreEqual(0, await Result(rejected)); Assert.IsFalse(await Accepted(rejected)); await Action(rejected, "cancel");
         Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_domain_audit WHERE InstanceId=@id AND OperationKey='activity.execute' AND OutcomeKey='failed'", new { id = rejected }));
 
         var before = await Start(await Publish(new { kindKey = "fixed_count", count = 2 })); await Action(before, "cancel");
@@ -138,7 +141,7 @@ public sealed class WorkflowMultiInstanceSubprocessApiTests
             SELECT @role,TenantId,ScopeKey,@code,Name,IsSystem,IsActive,IsSuperAdministrator,DataScopeKind,CreatedAtUtc,Version FROM fn_identity_role WHERE Id=@sourceRole
             """, new { role, sourceRole, code = "multi-" + role.ToString("N") });
         await db.ExecuteAsync("INSERT INTO fn_identity_user_role (UserId,RoleId) VALUES (@user,@role)", new { user = actor.UserId, role });
-        var roles = await Start(await Publish(new { kindKey = "role_members", roleId = role, itemFieldKey = "member", maximumCount = 2 }));
+        var roles = await Start(await Publish(new { kindKey = "role_members", roleIds = new[] { role, sourceRole }, itemFieldKey = "member", maximumCount = 32 }));
         await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@id", new { id = roles }) == 1, "角色来源未固化");
         await db.ExecuteAsync("DELETE FROM fn_identity_user_role WHERE UserId=@user AND RoleId=@role", new { user = actor.UserId, role });
         await Until(async () => await Linked(roles) == 1, "固化角色项未启动"); await Complete(await Child(roles, 1), 5);

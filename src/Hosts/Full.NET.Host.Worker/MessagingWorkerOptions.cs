@@ -1,3 +1,6 @@
+using Full.NET.Data.Abstractions;
+using Full.NET.Messaging.Abstractions;
+using Full.NET.Messaging.Kafka;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -18,7 +21,7 @@ public sealed class MessagingWorkerOptions
     public MessagingWorkerMode Mode { get; set; } = MessagingWorkerMode.LegacyPolling;
 }
 
-internal sealed class MessagingWorkerOptionsValidator(IConfiguration configuration)
+internal sealed class MessagingWorkerOptionsValidator(IConfiguration configuration, IOptions<DatabaseOptions> database)
     : IValidateOptions<MessagingWorkerOptions>
 {
     public ValidateOptionsResult Validate(string? name, MessagingWorkerOptions options)
@@ -26,6 +29,19 @@ internal sealed class MessagingWorkerOptionsValidator(IConfiguration configurati
         var failures = new List<string>();
         var kafkaEnabled = configuration.GetValue<bool>(KafkaMessagingSection.EnabledPath);
         var shadowEnabled = configuration.GetValue<bool>(ShadowComparisonSection.EnabledPath);
+
+        // 以已绑定的主库提供程序判定能力，不能从协议、连接串或 Kafka 开关推断可切流。
+        if (database.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            if (options.Mode != MessagingWorkerMode.LegacyPolling)
+                failures.Add("Messaging:Worker:Mode must be LegacyPolling for TiDB and OceanBase.");
+            foreach (var section in new[] { KafkaCdcMonitoringOptions.SectionName, ShadowCaptureOptions.SectionName,
+                         "Messaging:DeliveryCutover" })
+            {
+                if (configuration.GetValue<bool>($"{section}:Enabled"))
+                    failures.Add($"{section}:Enabled must be false for TiDB and OceanBase.");
+            }
+        }
 
         switch (options.Mode)
         {

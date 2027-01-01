@@ -11,12 +11,8 @@ internal sealed class DocumentItemCategoryReferenceService(IQueryExecutor querie
     {
         if (categoryId is null) return true;
         if (categoryId == Guid.Empty) return false;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentCategorySql.LockActiveByIdSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentCategorySql.LockActiveByIdMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentCategorySql.LockActiveByIdSqlServer, DocumentCategorySql.LockActiveByIdMySql, distributedReference: DocumentCategorySql.LockActiveByIdMySql);
         var category = await queries.QuerySingleOrDefaultAsync<DocumentCategoryRecord>(statement,
             DocumentSqlParameters.Create(("Id", categoryId.Value)), cancellationToken).ConfigureAwait(false);
         return category is not null;

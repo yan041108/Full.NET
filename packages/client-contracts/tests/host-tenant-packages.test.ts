@@ -19,6 +19,14 @@ describe('Host 租户套餐契约', () => {
     assignedTenantCount: 0
   };
 
+  it('创建与更新允许省略请求标识，指定时必须是非空 UUID', () => {
+    for (const requestId of [undefined, null, packageId, 'bad', '00000000-0000-0000-0000-000000000000']) {
+      const valid = requestId == null || requestId === packageId;
+      expect(isCreateHostTenantPackageRequest({ code: 'pro', name: '专业版', requestId })).toBe(valid);
+      expect(isUpdateHostTenantPackageRequest({ name: '专业版', version: 1, requestId })).toBe(valid);
+    }
+  });
+
   it('校验套餐详情、分页与写请求', () => {
     expect(isHostTenantPackage(tenantPackage)).toBe(true);
     expect(isHostTenantPackagePage({

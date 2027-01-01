@@ -25,12 +25,13 @@ internal sealed class NoIdentityBrowserSession : IIdentityBrowserSession
         => throw new InvalidOperationException("No browser session is active.");
 }
 
-internal sealed class IdentityBrowserSessionUnavailableException(bool busy) : Exception
+internal sealed class IdentityBrowserSessionUnavailableException(bool temporary, Exception? cause = null)
+    : Exception("The browser session is unavailable.", cause)
 {
-    public bool IsBusy { get; } = busy;
+    public bool IsTemporary { get; } = temporary;
 }
 
-/// <summary>随机浏览器票据与共享刷新租约；不确定刷新结果只允许重新登录，绝不重放旧 refresh。</summary>
+/// <summary>随机浏览器票据与共享刷新租约。只允许恢复已提交的新票据，绝不重放旧 refresh。</summary>
 internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExecutor commands,
     ICurrentTenantContextWriter tenant, IClock clock, IDataProtectionProvider protection,
     OpenIddictClientService protocol, IOptions<IdentityBrowserOptions> options,
@@ -70,14 +71,21 @@ internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExe
         var hash = Hash(handle);
         for (var attempt = 0; attempt < 30; attempt++)
         {
-            _row = await FindAsync(hash, cancellationToken).ConfigureAwait(false);
+            // 只有读取权威票据失败才在此映射为暂不可用。没有查到票据仍拒绝认证，不重试任何凭据兑换。
+            try { _row = await FindAsync(hash, cancellationToken).ConfigureAwait(false); }
+            catch (Exception error) when (IsTicketStorageFailure(error, cancellationToken))
+            {
+                throw new IdentityBrowserSessionUnavailableException(temporary: true, error);
+            }
             if (_row is null) throw new IdentityBrowserSessionUnavailableException(false);
             if (_row.RefreshLeaseId.HasValue)
             {
                 if (_row.RefreshLeaseUntilUtc <= clock.UtcNow)
                 {
-                    // 租约拥有者可能已换得新 refresh 却在落库前崩溃；不能重用旧令牌。
-                    await DeleteAsync(cancellationToken).ConfigureAwait(false);
+                    // 租约到期后仍可能与原持有者的提交竞争。若行已变化，重新读取权威票据。
+                    if (await DiscardLeasedAsync(_row, _row.RefreshLeaseId.Value, cancellationToken)
+                        .ConfigureAwait(false) == 0) continue;
+                    Ticket = null; _row = null;
                     throw new IdentityBrowserSessionUnavailableException(false);
                 }
                 await Task.Delay(Math.Min(500, 50 + attempt * 50), cancellationToken).ConfigureAwait(false);
@@ -131,7 +139,7 @@ internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExe
             await DeleteAsync(ct).ConfigureAwait(false);
             return true;
         }, token)).ConfigureAwait(false);
-        context.Response.Cookies.Delete(CookieName, Cookie(clock.UtcNow));
+        ClearCookie(context);
     }
 
     private async Task<bool> AcquireAsync(CancellationToken cancellationToken)
@@ -162,12 +170,30 @@ internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExe
         }
     }
 
+    private static bool IsTicketStorageFailure(Exception error, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested) return false;
+        // Dapper 在提交与回滚均失败时按顺序保留两个异常。只按原始失败分类，避免回滚异常掩盖业务错误。
+        if (error is AggregateException { InnerExceptions: [var primary, _] }) error = primary;
+        return DataCommandException.IsProviderException(error) || error is TimeoutException or DataCommandException
+            { Kind: DataCommandFailureKind.Deadlock or DataCommandFailureKind.LockWaitExpired };
+    }
+
     private async Task SaveAsync(IdentityBrowserTicket ticket, CancellationToken cancellationToken)
     {
         var ciphertext = Protect(ticket);
-        var count = await InHostAsync(() => commands.ExecuteAsync(IdentityBrowserSessionSql.Replace,
-            IdentitySqlParameters.Create(("Id", _row!.Id), ("Version", _row.Version), ("LeaseId", _leaseId),
-                ("Ciphertext", ciphertext), ("Now", clock.UtcNow)), cancellationToken)).ConfigureAwait(false);
+        int count;
+        try
+        {
+            count = await InHostAsync(() => commands.ExecuteAsync(IdentityBrowserSessionSql.Replace,
+                IdentitySqlParameters.Create(("Id", _row!.Id), ("Version", _row.Version), ("LeaseId", _leaseId),
+                    ("Ciphertext", ciphertext), ("Now", clock.UtcNow)), cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception error) when (IsTicketStorageFailure(error, cancellationToken))
+        {
+            // 保存可能已提交。调用方只作废仍持有原租约的旧版本，绝不重试保存或兑换。
+            throw new IdentityBrowserSessionUnavailableException(temporary: true, error);
+        }
         if (count != 1) throw new IdentityBrowserSessionUnavailableException(false);
         _row = _row! with { Ciphertext = ciphertext, Version = _row.Version + 1, RefreshLeaseId = null,
             RefreshLeaseUntilUtc = null };
@@ -183,9 +209,18 @@ internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExe
         _leaseId = null;
     }
 
+    private Task<int> DiscardLeasedAsync(IdentityBrowserSessionRow row, Guid lease, CancellationToken token) =>
+        InHostAsync(() => commands.ExecuteAsync(IdentityBrowserSessionSql.DiscardLeased,
+            IdentitySqlParameters.Create(("Id", row.Id), ("Version", row.Version), ("LeaseId", lease)), token));
+
     private async Task InvalidateAfterCredentialFailureAsync()
     {
-        try { await DeleteAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+        try
+        {
+            if (_row is { } row && _leaseId is Guid lease)
+                await DiscardLeasedAsync(row, lease, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch { }
         // 删除也失败时保留数据库租约；finally 不得释放它，否则旧 refresh 会重新变成可领取。
         // 另一节点只能等待该租约，过期后关闭票据，不能接管并重放旧凭据。
         Ticket = null; _row = null; _leaseId = null;
@@ -196,8 +231,11 @@ internal sealed class IdentityBrowserSession(IQueryExecutor queries, ICommandExe
         var handle = context.Request.Cookies[CookieName];
         if (_row is null && handle?.Length == 43) _row = await FindAsync(Hash(handle), cancellationToken).ConfigureAwait(false);
         await DeleteAsync(cancellationToken).ConfigureAwait(false);
-        if (clearCookie) context.Response.Cookies.Delete(CookieName, Cookie(clock.UtcNow));
+        if (clearCookie) ClearCookie(context);
     }
+
+    // 已确认票据失效时只清除客户端句柄，避免在拒绝响应中再次查询或删除数据库记录。
+    public void ClearCookie(HttpContext context) => context.Response.Cookies.Delete(CookieName, Cookie(clock.UtcNow));
 
     public async Task DeleteAsync(CancellationToken cancellationToken)
     {

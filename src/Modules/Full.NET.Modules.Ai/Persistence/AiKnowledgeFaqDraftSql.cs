@@ -41,7 +41,7 @@ internal static class AiKnowledgeFaqDraftSql
     internal static SqlStatement BoundDocumentsFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? BoundDocumentsMySqlTenant : BoundDocumentsMySqlHost : tenant ? BoundDocumentsSqlServerTenant : BoundDocumentsSqlServerHost;
 
     // 最终单条查询同时绑定 FAQ 根、当前所有者与全部叶来源，避免跨异步等待沿用旧资格。
-    private static string Current(bool mysql, bool scoped)
+    private static string Current(bool mysql, bool scoped, bool postgresql = false)
     {
         var keys = mysql ? "JSON_TABLE(@FaqBindingsJson,'$[*]' COLUMNS (Id CHAR(36) PATH '$.id',SourceHash VARCHAR(64) PATH '$.sourceHash',HeadRevisionId CHAR(36) PATH '$.headRevisionId',HeadVersion INT PATH '$.headVersion')) AS expected"
             : "OPENJSON(@FaqBindingsJson) WITH (Id uniqueidentifier '$.id',SourceHash varchar(64) '$.sourceHash',HeadRevisionId uniqueidentifier '$.headRevisionId',HeadVersion int '$.headVersion') AS expected";
@@ -49,12 +49,12 @@ internal static class AiKnowledgeFaqDraftSql
         return "SELECT f.Id FROM fn_ai_knowledge_faq AS f INNER JOIN fn_ai_knowledge_base AS k ON k.Id=f.KnowledgeBaseId INNER JOIN " + keys
             + " ON f.Id=" + Id("expected.Id") + " AND f.SourceHash=expected.SourceHash AND f.HeadRevisionId=" + Id("expected.HeadRevisionId") + " AND f.HeadVersion=expected.HeadVersion"
             + " WHERE f.KnowledgeBaseId=@KnowledgeBaseId AND k.OwnerUserId=@OwnerUserId AND k.IsEnabled=1 AND " + (scoped ? "f.TenantId=@TenantId AND k.TenantId=@TenantId" : "f.TenantId IS NULL AND k.TenantId IS NULL")
-            + " AND " + ReadableLeaves(mysql, scoped) + " AND " + AiKnowledgeFaqParentSql.Current(mysql, scoped)
+            + " AND " + ReadableLeaves(mysql, scoped, postgresql) + " AND " + AiKnowledgeFaqParentSql.Current(mysql, scoped, postgresql)
             + " AND " + AiKnowledgeFaqFeedbackSql.Current(mysql, scoped, "f.SourceJson", "f.OriginKey", "k.DataClassification");
     }
 
     /// <summary>FAQ 最后资源查询和草稿门禁共用完整叶身份/权限谓词；不读取或返回叶正文。</summary>
-    internal static string ReadableLeaves(bool mysql, bool scoped)
+    internal static string ReadableLeaves(bool mysql, bool scoped, bool postgresql = false)
     {
         var fields = new[] { "KnowledgeBaseId", "DocumentId", "VersionId", "FileId", "TaskId", "PublicationId" };
         var definitions = fields.Select(field => mysql ? field + " CHAR(36) PATH '$." + char.ToLowerInvariant(field[0]) + field[1..] + "'" : field + " uniqueidentifier '$." + char.ToLowerInvariant(field[0]) + field[1..] + "'").ToList();
@@ -71,25 +71,47 @@ internal static class AiKnowledgeFaqDraftSql
             + " AND source.ActiveReceiptHash=dependency.ReceiptHash AND source.ActiveManifestHash=dependency.ManifestHash AND source.ActivePlanHash=dependency.PlanHash"
             + " AND source.IsDeleted=0 AND source.CleanupPending=0 AND source.IsCurrent=1 AND source.StateKey='completed' AND source.HasDerivedData=1";
         var sources = AiKnowledgePublishedSourceSql.Readable(mysql, scoped);
-        return "NOT EXISTS (SELECT 1 FROM " + dependencies + " WHERE NOT EXISTS (SELECT 1 FROM (" + sources + ") AS source WHERE " + matches + "))";
+        var sourceFrom = postgresql ? AiKnowledgePublishedSourceSql.KeyedPostgreSqlSource(sources, "dependency") : "(" + sources + ")";
+        return "NOT EXISTS (SELECT 1 FROM " + dependencies + " WHERE NOT EXISTS (SELECT 1 FROM " + sourceFrom + " AS source WHERE " + matches + "))";
     }
     private static readonly SqlStatement CurrentSqlServerHost = new("ai.knowledge_faq.current_sqlserver_host", Current(false, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement CurrentSqlServerTenant = new("ai.knowledge_faq.current_sqlserver_tenant", Current(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement CurrentMySqlHost = new("ai.knowledge_faq.current_mysql_host", Current(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement CurrentMySqlTenant = new("ai.knowledge_faq.current_mysql_tenant", Current(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? tenant ? CurrentMySqlTenant : CurrentMySqlHost : tenant ? CurrentSqlServerTenant : CurrentSqlServerHost;
+    private static readonly SqlStatement CurrentPostgreSqlHost = new("ai.knowledge_faq.current_postgresql_host", Current(true, false, postgresql: true), SqlDataScope.HostOnly);
+    private static readonly SqlStatement CurrentPostgreSqlTenant = new("ai.knowledge_faq.current_postgresql_tenant", Current(true, true, postgresql: true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    internal static SqlStatement CurrentFor(DatabaseProvider provider, bool tenant) => provider switch
+    {
+        DatabaseProvider.PostgreSql => tenant ? CurrentPostgreSqlTenant : CurrentPostgreSqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.Oracle => tenant ? CurrentMySqlTenant : CurrentMySqlHost,
+        _ => tenant ? CurrentSqlServerTenant : CurrentSqlServerHost
+    };
     // 导出还冻结根分类版本，防止完整载荷等待期间切换为宿主禁止导出的分类。
-    private static string ExportCurrent(bool mysql, bool scoped) => Current(mysql, scoped) + " AND k.Version=@TransferKnowledgeVersion AND k.DataClassification=@TransferClassification";
+    private static string ExportCurrent(bool mysql, bool scoped, bool postgresql = false) => Current(mysql, scoped, postgresql) + " AND k.Version=@TransferKnowledgeVersion AND k.DataClassification=@TransferClassification";
     private static readonly SqlStatement ExportCurrentSqlServerHost = new("ai.knowledge_faq.export_current_sqlserver_host", ExportCurrent(false, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement ExportCurrentSqlServerTenant = new("ai.knowledge_faq.export_current_sqlserver_tenant", ExportCurrent(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement ExportCurrentMySqlHost = new("ai.knowledge_faq.export_current_mysql_host", ExportCurrent(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement ExportCurrentMySqlTenant = new("ai.knowledge_faq.export_current_mysql_tenant", ExportCurrent(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement ExportCurrentFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? ExportCurrentMySqlTenant : ExportCurrentMySqlHost : scoped ? ExportCurrentSqlServerTenant : ExportCurrentSqlServerHost;
+    private static readonly SqlStatement ExportCurrentPostgreSqlHost = new("ai.knowledge_faq.export_current_postgresql_host", ExportCurrent(true, false, postgresql: true), SqlDataScope.HostOnly);
+    private static readonly SqlStatement ExportCurrentPostgreSqlTenant = new("ai.knowledge_faq.export_current_postgresql_tenant", ExportCurrent(true, true, postgresql: true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    internal static SqlStatement ExportCurrentFor(DatabaseProvider provider, bool scoped) => provider switch
+    {
+        DatabaseProvider.PostgreSql => scoped ? ExportCurrentPostgreSqlTenant : ExportCurrentPostgreSqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.Oracle => scoped ? ExportCurrentMySqlTenant : ExportCurrentMySqlHost,
+        _ => scoped ? ExportCurrentSqlServerTenant : ExportCurrentSqlServerHost
+    };
 
-    private static string SharedCurrent(bool mysql, bool scoped) => Current(mysql, scoped).Replace("k.OwnerUserId=@OwnerUserId", AiKnowledgeFaqReadSql.AudienceForRoot(mysql, scoped), StringComparison.Ordinal);
+    private static string SharedCurrent(bool mysql, bool scoped, bool postgresql = false) => Current(mysql, scoped, postgresql).Replace("k.OwnerUserId=@OwnerUserId", AiKnowledgeFaqReadSql.AudienceForRoot(mysql, scoped), StringComparison.Ordinal);
     private static readonly SqlStatement SharedCurrentSqlServerHost = new("ai.knowledge_faq.shared_current_sqlserver_host", SharedCurrent(false, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement SharedCurrentSqlServerTenant = new("ai.knowledge_faq.shared_current_sqlserver_tenant", SharedCurrent(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement SharedCurrentMySqlHost = new("ai.knowledge_faq.shared_current_mysql_host", SharedCurrent(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement SharedCurrentMySqlTenant = new("ai.knowledge_faq.shared_current_mysql_tenant", SharedCurrent(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement SharedCurrentFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? SharedCurrentMySqlTenant : SharedCurrentMySqlHost : scoped ? SharedCurrentSqlServerTenant : SharedCurrentSqlServerHost;
+    private static readonly SqlStatement SharedCurrentPostgreSqlHost = new("ai.knowledge_faq.shared_current_postgresql_host", SharedCurrent(true, false, postgresql: true), SqlDataScope.HostOnly);
+    private static readonly SqlStatement SharedCurrentPostgreSqlTenant = new("ai.knowledge_faq.shared_current_postgresql_tenant", SharedCurrent(true, true, postgresql: true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    internal static SqlStatement SharedCurrentFor(DatabaseProvider provider, bool scoped) => provider switch
+    {
+        DatabaseProvider.PostgreSql => scoped ? SharedCurrentPostgreSqlTenant : SharedCurrentPostgreSqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.Oracle => scoped ? SharedCurrentMySqlTenant : SharedCurrentMySqlHost,
+        _ => scoped ? SharedCurrentSqlServerTenant : SharedCurrentSqlServerHost
+    };
 }

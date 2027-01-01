@@ -1,5 +1,4 @@
 using Full.NET.Abstractions.Results;
-using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Persistence;
@@ -21,24 +20,20 @@ internal sealed class HostApiKeyQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("UserId", userId),
             ("IsActive", isActive),
             ("DisplayNameContains", NormalizeFilter(displayNameContains)),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                ApiKeySql.CountHostApiKeysSqlServer,
-                ApiKeySql.ListHostApiKeysSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                ApiKeySql.CountHostApiKeysMySql,
-                ApiKeySql.ListHostApiKeysMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            ApiKeySql.CountHostApiKeysSqlServer, ApiKeySql.CountHostApiKeysMySql,
+            distributedReference: ApiKeySql.CountHostApiKeysMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            ApiKeySql.ListHostApiKeysSqlServer, ApiKeySql.ListHostApiKeysMySql,
+            distributedReference: ApiKeySql.ListHostApiKeysMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,

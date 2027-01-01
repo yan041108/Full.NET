@@ -138,13 +138,12 @@ internal sealed class WorkflowTodoQueryService(
         if (!proof.IsSuccess) return Result<PagedResult<WorkflowTodoListItemResponse>>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
 
-        var pageStatement = (databaseOptions.Value.Provider == DatabaseProvider.SqlServer, isHistory) switch
-        {
-            (true, true) => WorkflowSql.PageHistoryTodosWithCountSqlServer,
-            (false, true) => WorkflowSql.PageHistoryTodosWithCountMySql,
-            (true, false) => WorkflowSql.PagePendingTodosWithCountSqlServer,
-            _ => WorkflowSql.PagePendingTodosWithCountMySql
-        };
+        var provider = databaseOptions.Value.Provider;
+        var pageStatement = isHistory
+            ? SqlStatementSelector.SelectReference(provider, WorkflowSql.PageHistoryTodosWithCountSqlServer,
+                WorkflowSql.PageHistoryTodosWithCountMySql, distributedReference: WorkflowSql.PageHistoryTodosWithCountDistributed)
+            : SqlStatementSelector.SelectReference(provider, WorkflowSql.PagePendingTodosWithCountSqlServer,
+                WorkflowSql.PagePendingTodosWithCountMySql, distributedReference: WorkflowSql.PagePendingTodosWithCountDistributed);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 pageStatement,
                 parameters,

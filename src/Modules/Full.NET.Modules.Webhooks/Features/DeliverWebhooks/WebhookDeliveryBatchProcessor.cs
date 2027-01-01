@@ -7,6 +7,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Webhooks.Contracts;
 using Full.NET.Modules.Webhooks.Delivery;
 using Full.NET.Modules.Webhooks.Features.DeliverWebhooks.Persistence;
@@ -43,14 +44,14 @@ internal sealed class WebhookDeliveryBatchProcessor(
 
     private readonly WebhookDeliveryWorkerOptions _options = workerOptions.Value;
 
-    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
+    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken, DistributedQueueScanState? scan = null)
     {
         var processed = 0;
         // 只有实际执行槽空闲才领取下一条，慢目标不会消耗尚未开始记录的租约。
         for (var index = 0; index < Math.Clamp(_options.BatchSize, 1, 50); index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var items = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+            var items = await ClaimAsync(cancellationToken, scan).ConfigureAwait(false);
             if (items.Count == 0) break;
             await DeliverOneAsync(items[0], cancellationToken).ConfigureAwait(false);
             processed++;
@@ -59,18 +60,20 @@ internal sealed class WebhookDeliveryBatchProcessor(
     }
 
     internal async Task<IReadOnlyList<WebhookDeliveryWorkItem>> ClaimAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, DistributedQueueScanState? scan = null)
     {
         var now = clock.UtcNow;
         var parameters = WebhookSqlParameters.Create(
             ("BatchSize", 1), ("Now", now),
             ("ExpiredBefore", now.AddSeconds(-LeaseSeconds)), ("PendingStatus", WebhookDeliveryStatuses.Pending));
-        return await transaction.ExecuteAsync(async token =>
+        var provider = databaseOptions.Value.Provider;
+        var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+        var (items, next) = await transaction.ExecuteAsync<(IReadOnlyList<WebhookDeliveryWorkItem>, DistributedQueuePosition?)>(async token =>
         {
-            var rows = await queryExecutor.QueryAsync<WebhookDeliveryWorkItem>(
-                databaseOptions.Value.Provider == DatabaseProvider.SqlServer
-                    ? WebhookDeliverySql.ClaimPendingSqlServer : WebhookDeliverySql.ClaimPendingMySql,
-                parameters, token).ConfigureAwait(false);
+            (IReadOnlyList<WebhookDeliveryWorkItem> rows, DistributedQueuePosition? resume) = distributed
+                ? await SelectDistributedAsync(provider, scan?.Position, parameters, token).ConfigureAwait(false)
+                : (await queryExecutor.QueryAsync<WebhookDeliveryWorkItem>(SqlStatementSelector.SelectReference(provider,
+                    WebhookDeliverySql.ClaimPendingSqlServer, WebhookDeliverySql.ClaimPendingMySql), parameters, token).ConfigureAwait(false), null);
             var claimed = new List<WebhookDeliveryWorkItem>();
             foreach (var row in rows)
             {
@@ -88,9 +91,36 @@ internal sealed class WebhookDeliveryBatchProcessor(
                     if (recorded != 1) throw new InvalidOperationException("The claim has no matching attempt start.");
                     claimed.Add(row with { Version = row.Version + 1, AttemptId = attemptId });
                 }
+                else if (distributed)
+                    throw new InvalidOperationException("The locked Webhook delivery did not receive its claim.");
             }
-            return (IReadOnlyList<WebhookDeliveryWorkItem>)claimed;
+            return (claimed, resume);
         }, cancellationToken).ConfigureAwait(false);
+        if (scan is not null) scan.Position = next;
+        return items;
+    }
+
+    private async Task<(IReadOnlyList<WebhookDeliveryWorkItem> Rows, DistributedQueuePosition? Next)> SelectDistributedAsync(
+        DatabaseProvider provider, DistributedQueuePosition? position, Dictionary<string, object?> parameters, CancellationToken token)
+    {
+        const int limit = 16;
+        parameters["Limit"] = limit;
+        parameters["AfterId"] = position?.Id;
+        parameters["AfterCreatedAtUtc"] = position?.CreatedAtUtc;
+        var candidates = await queryExecutor.QueryAsync<DistributedQueuePosition>(
+            WebhookDeliverySql.SelectPendingDistributed, parameters, token).ConfigureAwait(false);
+        foreach (var candidate in candidates)
+        {
+            parameters["DeliveryId"] = candidate.Id;
+            var locked = await DistributedQueueLocks.TryLockAsync(provider, queryExecutor,
+                WebhookDeliverySql.LockPendingDistributed, parameters, token).ConfigureAwait(false);
+            if (locked != candidate.Id) continue;
+            var row = await queryExecutor.QuerySingleOrDefaultAsync<WebhookDeliveryWorkItem>(
+                WebhookDeliverySql.ReadLockedDeliveryDistributed, parameters, token).ConfigureAwait(false);
+            if (row is not null) return ([row], null);
+        }
+        // 首屏冲突或订阅已停用时，提交后继续向后扫描。末页回到队首补领已释放记录。
+        return ([], candidates.Count == limit ? candidates[^1] : null);
     }
 
     private int LeaseSeconds => Math.Clamp(_options.LeaseSeconds, 60, 3600);

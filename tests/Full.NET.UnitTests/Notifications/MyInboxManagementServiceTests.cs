@@ -22,11 +22,6 @@ public sealed class MyInboxManagementServiceTests
     {
         var fixture = CreateFixture();
         var messageId = Guid.CreateVersion7();
-        var unread = CreateRecord(
-            messageId,
-            fixture.RecipientUserId,
-            InboxMessageStatuses.Unread,
-            readAtUtc: null);
         var read = CreateRecord(
             messageId,
             fixture.RecipientUserId,
@@ -36,7 +31,7 @@ public sealed class MyInboxManagementServiceTests
                 InboxMessageSql.FindForRecipientById,
                 Arg.Any<object?>(),
                 Arg.Any<CancellationToken>())
-            .Returns(unread, read);
+            .Returns(read);
         fixture.Command.ExecuteAsync(
                 InboxMessageSql.MarkRead,
                 Arg.Any<object?>(),
@@ -49,6 +44,9 @@ public sealed class MyInboxManagementServiceTests
             messageId);
 
         Assert.IsTrue(result.IsSuccess);
+        Assert.AreEqual(InboxMessageStatuses.Read, result.Value!.Status);
+        await fixture.Query.Received(1).QuerySingleOrDefaultAsync<InboxMessageRecord>(
+            InboxMessageSql.FindForRecipientById, Arg.Any<object?>(), Arg.Any<CancellationToken>());
         await fixture.OutboxWriter.Received(1).AddAsync(
             NotificationRealtimeEventTypes.InboxReadStateChanged,
             1,
@@ -79,11 +77,29 @@ public sealed class MyInboxManagementServiceTests
             messageId);
 
         Assert.IsTrue(result.IsSuccess);
+        Assert.AreEqual(fixture.Now, result.Value!.ReadAtUtc);
+        await fixture.Query.DidNotReceive().QuerySingleOrDefaultAsync<long>(
+            InboxMessageSql.CountUnreadForRecipient, Arg.Any<object?>(), Arg.Any<CancellationToken>());
         await fixture.OutboxWriter.DidNotReceive().AddAsync(
             NotificationRealtimeEventTypes.InboxReadStateChanged,
             1,
             Arg.Any<InboxReadStateChangedIntegrationEvent>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task Missing_or_inaccessible_message_never_enqueues_or_publishes_count()
+    {
+        var fixture = CreateFixture();
+        var result = await fixture.Service.MarkReadAsync(fixture.RecipientUserId, Guid.CreateVersion7());
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(NotificationsErrorCodes.InboxMessageNotFound, result.Error!.Code);
+        await fixture.Query.Received(1).QuerySingleOrDefaultAsync<InboxMessageRecord>(
+            InboxMessageSql.FindForRecipientById, Arg.Any<object?>(), Arg.Any<CancellationToken>());
+        await fixture.Query.DidNotReceive().QuerySingleOrDefaultAsync<long>(
+            InboxMessageSql.CountUnreadForRecipient, Arg.Any<object?>(), Arg.Any<CancellationToken>());
+        Assert.IsEmpty(fixture.OutboxWriter.ReceivedCalls());
     }
 
     [TestMethod]

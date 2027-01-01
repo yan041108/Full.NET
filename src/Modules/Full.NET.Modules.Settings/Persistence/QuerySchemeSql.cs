@@ -2,7 +2,7 @@ using Full.NET.Data.Abstractions;
 
 namespace Full.NET.Modules.Settings.Persistence;
 
-/// <summary>Host/Tenant 与两个提供程序均为显式静态声明，便于授权、架构扫描及 AOT 审核。</summary>
+/// <summary>Host 与租户分别使用静态语句组，按已验证的提供程序选择方言并保留租户绑定。</summary>
 internal static class QuerySchemeSql
 {
     internal static readonly SqlStatement HostSqlServerEnsureDefault = new(
@@ -488,9 +488,11 @@ internal static class QuerySchemeSql
     internal static QuerySchemeStatements For(bool host, DatabaseProvider provider) => (host, provider) switch
     {
         (true, DatabaseProvider.SqlServer) => HostSqlServer,
-        (true, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => HostMySql,
+        (true, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            or DatabaseProvider.TiDb or DatabaseProvider.OceanBase) => HostMySql,
         (false, DatabaseProvider.SqlServer) => TenantSqlServer,
-        (false, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) => TenantMySql,
+        (false, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            or DatabaseProvider.TiDb or DatabaseProvider.OceanBase) => TenantMySql,
         _ => throw new InvalidOperationException("查询方案不支持当前数据库提供程序。"),
     };
 }

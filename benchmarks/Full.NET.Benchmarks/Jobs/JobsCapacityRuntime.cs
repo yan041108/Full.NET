@@ -175,10 +175,7 @@ public static class JobsCapacityRuntime
         {
             var handlerIndex = index;
             var fails = handlerIndex < options.FailingHandlerKeyCount;
-            var jobKey = fails
-                ? $"jobs.benchmark.capacity.failure.{handlerIndex}"
-                : "jobs.benchmark.capacity.success."
-                    + $"{handlerIndex - options.FailingHandlerKeyCount}";
+            var jobKey = JobsCapacityDatabase.CreateJobKey(handlerIndex, options.FailingHandlerKeyCount);
             services.AddScoped<IJobHandlerExecutor>(serviceProvider =>
                 new JobsCapacityHandler(
                     jobKey,

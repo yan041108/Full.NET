@@ -3,6 +3,7 @@ using Full.NET.Hosting.Api;
 using Full.NET.Modularity.Modules;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Workflow.Resources;
+using Full.NET.Modules.Workflow.Persistence;
 using Full.NET.Modules.Workflow.Serialization;
 using FormEndpoint = Full.NET.Modules.Workflow.Features.ManageForms.Endpoint;
 using Full.NET.Modules.Workflow.Features.ManageForms;
@@ -41,6 +42,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Workflow;
@@ -60,9 +62,9 @@ public sealed class WorkflowModule : IFullNetModule
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(WorkflowConnectorCatalog.FromConfiguration(configuration));
+        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         RegisterConnectorTransport(services);
         Persistence.WorkflowLogTimelineSources.Register(services);
-        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IAuthorizationCatalogContributor,
             WorkflowAuthorizationContributor>());
@@ -90,6 +92,7 @@ public sealed class WorkflowModule : IFullNetModule
             WorkflowFormSubmissionAttachmentProbe>());
         services.AddScoped<WorkflowCcManagementService>();
         services.AddScoped<WorkflowStarterSelectionQueryService>();
+        services.AddScoped<WorkflowPendingStartService>();
         // 草稿仿真只服务 HTTP 定义端点，依赖启动选择查询，不进入 Worker 恢复闭包。
         services.AddScoped<WorkflowSimulationService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
@@ -105,6 +108,7 @@ public sealed class WorkflowModule : IFullNetModule
     /// <summary>Worker 恢复、超时与 DataApproval 跨模块启动共享的运行时闭包。</summary>
     private static void RegisterWorkerRuntimeClosure(IServiceCollection services)
     {
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IIntegrationEventHandler, WorkflowActivityWebhookRequestedHandler>());
         WorkflowCollaborationKafkaRegistration.Register(services);
         services.AddSingleton(new WorkflowBusinessTypeOwnership(WorkflowChildStartContext.BusinessType, "workflow"));
         services.AddSingleton(new WorkflowBusinessTypeOwnership(WorkflowCollaborationStartContext.BusinessType, "workflow"));
@@ -174,7 +178,9 @@ public sealed class WorkflowModule : IFullNetModule
         services.AddScoped<WorkflowActivityScheduler>();
         services.AddScoped<WorkflowDelayProcessor>();
         services.AddScoped<WorkflowSlaProcessor>();
-        services.AddSingleton<WorkflowSlaScanCursor>();
+        services.AddSingleton<WorkflowDeadlineScan<WorkflowSlaRecord>>();
+        services.AddSingleton<WorkflowDeadlineScan<WorkflowDelayRecord>>();
+        services.AddSingleton<WorkflowDeadlineScan<WorkflowDueVoteRecord>>();
         services.AddScoped<WorkflowConnectorProcessor>();
         services.AddScoped<WorkflowAsyncBarrierProcessor>();
         services.AddScoped<WorkflowBranchStateCoordinator>();
@@ -193,6 +199,7 @@ public sealed class WorkflowModule : IFullNetModule
         services.AddScoped<IWorkflowBusinessStartProofDirectory, WorkflowBusinessStartProofDirectoryAdapter>();
         services.AddScoped<IWorkflowInstanceStarter, WorkflowInstanceStarterAdapter>();
         services.AddScoped<IWorkflowInstanceCanceller, WorkflowInstanceCancellerAdapter>();
+        services.AddScoped<IWorkflowInstanceReadAccess>(provider => provider.GetRequiredService<WorkflowInstanceManagementService>());
     }
 
     /// <summary>映射工作流表单、定义、实例、待办、抄送和恢复任务端点。</summary>
@@ -227,6 +234,7 @@ public sealed class WorkflowModule : IFullNetModule
     {
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddSingleton(WorkflowConnectorCatalog.FromConfiguration(configuration));
+        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         RegisterConnectorTransport(services);
 #if FULLNET_AOT_COMPILE
         new Persistence.WorkflowDapperAotMaterializerContributor()
@@ -234,7 +242,6 @@ public sealed class WorkflowModule : IFullNetModule
                 new global::Full.NET.Data.Dapper.DapperAotMaterializerRegistrar());
 #endif
         RegisterWorkerRuntimeClosure(services);
-        services.TryAddScoped<IWorkflowCompletionEvidence, Features.CrossModulePorts.WorkflowCompletionEvidence>();
         services.TryAddSingleton<IClock, SystemClock>();
         services.TryAddSingleton<IIdGenerator, GuidV7IdGenerator>();
         // BindConfiguration 使用配置绑定源生成器，避免 Worker Native AOT 在启动时反射扫描选项类型。
@@ -285,7 +292,17 @@ public sealed class WorkflowModule : IFullNetModule
     private static void RegisterConnectorTransport(IServiceCollection services)
     {
         services.AddHttpClient("fullnet.workflow.connector", client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(WorkflowConnectorHttpClient.CreateProtectedHandler);
+            .ConfigurePrimaryHttpMessageHandler(WorkflowConnectorHttpClient.CreateProtectedHandler)
+            .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) =>
+            {
+                // 每代租约只对应一次 HTTP 发送。超时和重试由连接器与数据库状态机控制。
+                for (var index = handlers.Count - 1; index >= 0; index--)
+                {
+                    if (handlers[index] is not ResilienceHandler handler) continue;
+                    handlers.RemoveAt(index);
+                    handler.Dispose();
+                }
+            });
         services.TryAddSingleton(provider => new WorkflowConnectorHttpClient(
             _ => provider.GetRequiredService<IHttpClientFactory>().CreateClient("fullnet.workflow.connector"),
             reference => reference.StartsWith("env:", StringComparison.Ordinal) ? Environment.GetEnvironmentVariable(reference[4..]) : null));

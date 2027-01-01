@@ -7,6 +7,21 @@
 - Secondary: Database On-call, Cache/Realtime Redis On-call, Observability On-call.
 - Capacity status until dedicated certification: `Capacity-not-verified`.
 
+### API error budget
+
+The application counts one outcome for each eligible dynamic `/api` request. Server errors, timeouts,
+concurrency rejection and over-budget successes consume the budget. A declared `ApiLatencyBudget`
+overrides the one-second default. Preflight, client cancellations, fixed-window quota rejections
+and other expected 4xx responses are excluded. Compare gateway-only failures separately and avoid
+counting the same request at both tiers. The application meter alone cannot certify gateway availability.
+
+Inspect `FullNetApiFastBudgetBurn` (5 minutes and 1 hour above 14.4×) first, then
+`FullNetApiSlowBudgetBurn` (30 minutes and 6 hours above 6×). Each needs at least 100 requests
+in its short window. Check the outcome breakdown, recent deployments, dependency health and pool
+admission before changing traffic. Investigate `FullNetApiAvailabilityMissing` as a telemetry incident.
+The rolling 30-day remaining fraction can become negative. Missing coverage or zero requests provide
+no budget estimate. Use complete calendar-month observations for the monthly report.
+
 ## Topology reminders
 
 - Three Helm releases: `fullnet-migrator` → `fullnet-worker` → `fullnet-api` (`eng/deploy/Invoke-FullNetRelease.ps1`).

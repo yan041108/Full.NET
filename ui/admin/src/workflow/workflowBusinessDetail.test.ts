@@ -15,6 +15,13 @@ describe('workflowBusinessDetail', () => {
       .toBe('purchase · PO-001');
   });
 
+  it.each(['enable', 'disable'])('规则 %s 只能在具备审批单读取权限时跳转', action => {
+    const type = 'data_approval.serial_rule.' + action;
+    expect(findWorkflowBusinessDetailRoute(type, permission => permission === 'data_approvals.requests.read'))
+      .toEqual({ routeName: 'data-approval-requests', idQueryKey: 'requestId' });
+    expect(findWorkflowBusinessDetailRoute(type, () => false)).toBeUndefined();
+  });
+
   it('resolves whitelisted business detail routes only', () => {
     expect(findWorkflowBusinessDetailRoute('data_approval.serial_rule.update', () => true)).toEqual({
       routeName: 'data-approval-requests',

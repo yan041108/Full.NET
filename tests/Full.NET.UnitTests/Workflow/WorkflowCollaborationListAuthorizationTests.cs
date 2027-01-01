@@ -48,17 +48,58 @@ public sealed class WorkflowCollaborationListAuthorizationTests
     }
 
     [TestMethod]
-    public async Task Overflow_does_not_truncate_permission_facts_or_read_foreign_directories()
+    [DataRow(4097)]
+    [DataRow(5000)]
+    public async Task Overflow_does_not_truncate_permission_facts_or_read_foreign_directories(int count)
     {
         var data = WorkflowCollaborationTargetTests.Fixture(); var tenant = new CurrentTenantAccessor(); tenant.SetHost();
         var query = Substitute.For<IQueryExecutor>(); var tenants = Substitute.For<IActiveTenantContextResolver>();
         query.QueryAsync<WorkflowCollaborationListCandidate>(WorkflowCollaborationListSql.CandidatesSqlServer, Arg.Any<object?>(), Arg.Any<CancellationToken>())
-            .Returns(Enumerable.Repeat(Header(data.Admission), WorkflowCollaborationListAuthorization.MaximumCalls + 1).ToArray());
+            .Returns(Enumerable.Repeat(Header(data.Admission), count).ToArray());
         var service = new WorkflowCollaborationListAuthorization(query, Substitute.For<IDataTransactionState>(), tenant, Substitute.For<IClock>(), tenants,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
         var result = await service.PrepareAsync("instance", Guid.CreateVersion7(), [], default);
         Assert.IsFalse(result.IsSuccess); Assert.AreEqual(WorkflowErrorCodes.CollaborationQueryTooBroad, result.Error?.Code);
         Assert.AreEqual(0, tenants.ReceivedCalls().Count());
+        Assert.AreEqual(1, query.ReceivedCalls().Count());
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(256)]
+    [DataRow(4096)]
+    public async Task Shared_grant_uses_one_batch_and_preserves_each_individual_proof(int count)
+    {
+        var data = WorkflowCollaborationTargetTests.Fixture();
+        var grant = data.Grant;
+        var tenant = new CurrentTenantAccessor();
+        tenant.SetTenant(new TenantContext(grant.TargetTenantId!.Value, "target", "目标"));
+        var rows = Enumerable.Range(0, count).Select(_ =>
+        {
+            var id = Guid.CreateVersion7();
+            var json = data.Admission.BindingJson.Replace(data.Admission.Id.ToString("D"), id.ToString("D"), StringComparison.Ordinal);
+            return Header(data.Admission) with { Id = id, BindingJson = json, BindingHash = WorkflowCollaborationCallPolicy.Hash(json) };
+        }).ToArray();
+        var query = Substitute.For<IQueryExecutor>();
+        query.QueryAsync<WorkflowCollaborationListCandidate>(WorkflowCollaborationListSql.CandidatesSqlServer,
+            Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(rows);
+        query.QueryAsync<WorkflowCollaborationGrantFact>(WorkflowCollaborationListSql.Grants,
+            Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns([grant]);
+        var tenants = Substitute.For<IActiveTenantContextResolver>();
+        var active = new[] { grant.SourceTenantId!.Value, grant.TargetTenantId.Value }
+            .ToDictionary(id => id, id => new TenantContext(id, "active", "活动"));
+        tenants.ResolveActiveByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(active);
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(data.Now);
+        var service = new WorkflowCollaborationListAuthorization(query, Substitute.For<IDataTransactionState>(), tenant,
+            clock, tenants, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
+        var result = await service.PrepareAsync("instance", data.Accepted.StarterUserId, [], default);
+        Assert.IsTrue(result.IsSuccess);
+        using var proof = JsonDocument.Parse(result.Value!);
+        CollectionAssert.AreEqual(rows.Select(row => row.Id).ToArray(),
+            proof.RootElement.EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ToArray());
+        Assert.AreEqual(count == 0 ? 1 : 2, query.ReceivedCalls().Count());
+        Assert.AreEqual(count == 0 ? 0 : 1, tenants.ReceivedCalls().Count());
     }
 
     [TestMethod]

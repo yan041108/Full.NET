@@ -11,7 +11,7 @@ export interface InboxMessage {
   revocationReason?: string | null;
   producerKey?: string | null;
   sceneKey?: string | null;
-  deepLink?: { resourceTypeKey: 'workflow_todo' | 'workflow_instance'; resourceId: string } | null;
+  deepLink?: { resourceTypeKey: 'workflow_todo' | 'workflow_instance' | 'job_execution'; resourceId: string } | null;
 }
 
 export interface InboxMessagePage {
@@ -61,7 +61,9 @@ export function isInboxMessage(value: unknown): value is InboxMessage {
     && (value.createdByUserId === null || isGuid(value.createdByUserId))
     && (value.deepLink === undefined || value.deepLink === null
       || (isRecord(value.deepLink) && isGuid(value.deepLink.resourceId)
-        && (value.deepLink.resourceTypeKey === 'workflow_todo' || value.deepLink.resourceTypeKey === 'workflow_instance')));
+        && (value.deepLink.resourceTypeKey === 'workflow_todo' || value.deepLink.resourceTypeKey === 'workflow_instance'
+          || (value.deepLink.resourceTypeKey === 'job_execution' && value.producerKey === 'jobs'
+            && value.sceneKey === 'jobs.execution_failed' && value.deepLink.resourceId !== '00000000-0000-0000-0000-000000000000'))));
 }
 
 export function isInboxMessagePage(value: unknown): value is InboxMessagePage {

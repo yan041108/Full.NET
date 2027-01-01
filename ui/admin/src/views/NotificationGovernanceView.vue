@@ -327,6 +327,7 @@ async function toggle(row: Row): Promise<void> {
           <ElFormItem :label="t('notificationGovernance.category')" required>
             <ElSelect v-model="form.category" data-testid="governance-category"><ElOption v-for="category in ['mandatory', 'transactional', 'informational', 'marketing']" :key="category" :value="category" :label="category" /></ElSelect>
           </ElFormItem>
+          <p v-if="form.key1 === 'workflow'">{{ t('notificationGovernance.workflowHint') }}</p>
           <ElFormItem :label="t('notificationGovernance.channels')" required><ElInput v-model="form.channels" data-testid="governance-channels" /></ElFormItem>
           <ElFormItem :label="t('notificationGovernance.emergency')"><ElSwitch v-model="form.emergency" data-testid="governance-emergency" /></ElFormItem>
         </template>

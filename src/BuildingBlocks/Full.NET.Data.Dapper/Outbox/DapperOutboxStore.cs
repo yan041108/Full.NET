@@ -28,13 +28,15 @@ namespace Full.NET.Data.Dapper.Outbox;
 /// 所有读取快照操作对 DATETIME 列统一做 DateTimeKind.Utc 标注。</para>
 /// <para><b>错误截断：</b>MarkFailed / MarkDeadLetter 写入的错误信息被截断至 2000 字符以内，防止列溢出。</para>
 /// </remarks>
-internal sealed class DapperOutboxStore(
+internal sealed partial class DapperOutboxStore(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
     IIdGenerator idGenerator,
     IClock clock,
-    IOptions<DatabaseOptions> databaseOptions)
+    IOptions<DatabaseOptions> databaseOptions,
+    IDbTransactionCoordinator transactionCoordinator)
     : IOutboxStore, IOutboxBacklogReader, IOutboxRetentionStore
 {
     private const int MaximumErrorLength = 2000;
@@ -208,6 +210,7 @@ internal sealed class DapperOutboxStore(
                 "The Outbox lease must be greater than zero.");
         }
 
+        if (Distributed) return AcquireDistributedAsync(batchSize, lease, cancellationToken);
         var now = clock.UtcNow;
         var parameters = new OutboxAcquireParameters(
             batchSize,
@@ -218,6 +221,9 @@ internal sealed class DapperOutboxStore(
         return _databaseOptions.Provider switch
         {
             DatabaseProvider.SqlServer => AcquireSqlServerAsync(
+                parameters,
+                cancellationToken),
+            DatabaseProvider.Oracle when !transactionCoordinator.HasTransaction => AcquireOracleAsync(
                 parameters,
                 cancellationToken),
             DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AcquireMySqlAsync(
@@ -294,7 +300,10 @@ internal sealed class DapperOutboxStore(
         }
 
         var distinctMessageIds = messageIds.Distinct().ToArray();
-        var affectedRows = await commandExecutor
+        var affectedRows = Distributed
+            ? await UpdateDistributedAsync(DistributedOutboxSql.Renew, distinctMessageIds, lockId,
+                DapperSqlParameters.Create(("LeaseMicros", LeaseMicroseconds(lease))), cancellationToken)
+            : await commandExecutor
             .ExecuteAsync(
                 OutboxSql.RenewLease,
                 DapperSqlParameters.Create(
@@ -321,8 +330,9 @@ internal sealed class DapperOutboxStore(
         Guid lockId,
         CancellationToken cancellationToken)
     {
-        var affectedRows = await commandExecutor
-            .ExecuteAsync(
+        var affectedRows = Distributed
+            ? await CompleteDistributedAsync(id, lockId, cancellationToken)
+            : await commandExecutor.ExecuteAsync(
                 OutboxSql.MarkProcessed,
                 DapperSqlParameters.Create(
                     ("Id", id),
@@ -353,8 +363,10 @@ internal sealed class DapperOutboxStore(
         var storedError = error.Length <= MaximumErrorLength
             ? error
             : error[..MaximumErrorLength];
-        var affectedRows = await commandExecutor
-            .ExecuteAsync(
+        var affectedRows = Distributed
+            ? await UpdateDistributedAsync(DistributedOutboxSql.Fail, [id], lockId,
+                DapperSqlParameters.Create(("Error", storedError), ("NextAttemptAt", nextAttemptAt)), cancellationToken)
+            : await commandExecutor.ExecuteAsync(
                 OutboxSql.MarkFailed,
                 DapperSqlParameters.Create(
                     ("Id", id),
@@ -389,8 +401,10 @@ internal sealed class DapperOutboxStore(
         var storedError = error.Length <= MaximumErrorLength
             ? error
             : error[..MaximumErrorLength];
-        var affectedRows = await commandExecutor
-            .ExecuteAsync(
+        var affectedRows = Distributed
+            ? await UpdateDistributedAsync(DistributedOutboxSql.DeadLetter, [id], lockId,
+                DapperSqlParameters.Create(("Error", storedError), ("DeadLetterReasonCode", deadLetterReasonCode)), cancellationToken)
+            : await commandExecutor.ExecuteAsync(
                 OutboxSql.MarkDeadLetter,
                 DapperSqlParameters.Create(
                     ("Id", id),
@@ -555,17 +569,51 @@ internal sealed class DapperOutboxStore(
             oldestUnprocessedOccurredAtUtc);
     }
 
+    private async Task<IReadOnlyList<OutboxEnvelope>> AcquireOracleAsync(
+        OutboxAcquireParameters parameters,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await AcquireMySqlAsync(parameters, cancellationToken, recoverOldestOracleRow: true)
+                .ConfigureAwait(false);
+        }
+        catch (DataCommandException failure) when (failure.Kind == DataCommandFailureKind.LockWaitExpired)
+        {
+            // 有限等锁发生争用时，先由事务边界回滚，再跳过被其他事务持有的行。
+            cancellationToken.ThrowIfCancellationRequested();
+            return await AcquireMySqlAsync(RefreshAcquireTime(parameters), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private OutboxAcquireParameters RefreshAcquireTime(OutboxAcquireParameters parameters)
+    {
+        var now = clock.UtcNow;
+        return parameters with { Now = now, LockedUntil = now.Add(parameters.LockedUntil - parameters.Now) };
+    }
+
     private Task<IReadOnlyList<OutboxEnvelope>> AcquireMySqlAsync(
         OutboxAcquireParameters parameters,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        bool recoverOldestOracleRow = false) =>
         transaction.ExecuteAsync<IReadOnlyList<OutboxEnvelope>>(
             async token =>
             {
+                var claim = parameters;
+                if (recoverOldestOracleRow)
+                {
+                    // 实例崩溃后跳锁会略过尚待清理的行，有限等锁允许 Oracle 按需恢复最早的候选。
+                    var oldest = await queryExecutor.QuerySingleOrDefaultAsync<Guid?>(
+                        OutboxSql.LockOldestOracle, parameters, token).ConfigureAwait(false);
+                    if (oldest is null) return Array.Empty<OutboxEnvelope>();
+                    claim = RefreshAcquireTime(parameters);
+                }
+
                 // 先跳过终态更新持有的行锁，再按已锁定主键领取，避免待处理索引上的长时间等待。
                 var ids = await queryExecutor
                     .QueryAsync<Guid>(
                         OutboxSql.SelectClaimableIdsMySql,
-                        parameters,
+                        claim,
                         token)
                     .ConfigureAwait(false);
                 if (ids.Count == 0)
@@ -578,14 +626,15 @@ internal sealed class DapperOutboxStore(
                         OutboxSql.ClaimByIdsMySql,
                         DapperSqlParameters.Create(
                             ("Ids", ids.ToArray()),
-                            ("LockId", parameters.LockId),
-                            ("LockedUntil", parameters.LockedUntil)),
+                            ("Now", claim.Now),
+                            ("LockId", claim.LockId),
+                            ("LockedUntil", claim.LockedUntil)),
                         token)
                     .ConfigureAwait(false);
                 var rows = await queryExecutor
                     .QueryAsync<MySqlOutboxRow>(
                         OutboxSql.SelectMySqlLease,
-                        parameters,
+                        claim,
                         token)
                     .ConfigureAwait(false);
                 return rows.Select(Map).ToArray();

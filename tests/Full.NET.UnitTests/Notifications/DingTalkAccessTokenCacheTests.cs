@@ -105,7 +105,7 @@ public sealed class DingTalkAccessTokenCacheTests
         public ValueTask<DingTalkProcessInstanceSnapshot> GetProcessInstanceAsync(
             string accessToken,
             string processInstanceId,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken, string? correlationFieldName = null) =>
             ValueTask.FromResult(new DingTalkProcessInstanceSnapshot(
                 processInstanceId,
                 "RUNNING",

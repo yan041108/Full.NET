@@ -15,6 +15,8 @@ import {
   submitSerialRuleDisableApproval,
   updateSerialNumberRule
 } from '../api/serial-number-rules';
+import { createDataApprovalRequest } from '../api/data-approval-requests';
+vi.mock('../api/data-approval-requests', () => ({ createDataApprovalRequest: vi.fn() }));
 import { listDataApprovalScenarios } from '../api/data-approval-scenarios';
 
 vi.mock('../api/serial-number-rules', () => ({
@@ -94,6 +96,25 @@ describe('Vue 流水号规则页', () => {
     vi.mocked(submitSerialRuleUpdateApproval).mockReset();
     vi.mocked(previewSerialRuleDisableApproval).mockReset();
     vi.mocked(submitSerialRuleDisableApproval).mockReset();
+  });
+
+  it('启用审批绑定后使用原版本提交审批请求，不能直接启用', async () => {
+    listMock.mockResolvedValue({ items: [{ ...rule, isEnabled: false }], page: 1, pageSize: 20, total: 1 });
+    vi.mocked(listDataApprovalScenarios).mockResolvedValue([{ scenarioKey: 'serial_numbers.host_rule.enable',
+      scopeKey: 'host', isRegistered: true, isEnabled: true, workflowDefinitionKey: 'enable',
+      workflowDefinitionVersionId: '0198f36e-f7a7-7c52-9cbb-774e67411208', version: 1 }]);
+    const wrapper = mountWithPermissions(['serial_numbers.rules.read', 'serial_numbers.rules.enable', 'data_approvals.requests.create']);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="serial-rule-load"]').trigger('click');
+      expect(wrapper.find('[data-testid="serial-rule-enable"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="serial-rule-submit-enable-approval"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-testid="serial-rule-enable-approval-confirm"]').trigger('click');
+      expect(createDataApprovalRequest).toHaveBeenCalledWith({ scenarioKey: 'serial_numbers.host_rule.enable',
+        targetEntityId: rule.id, proposedChangeJson: '{"version":1}', idempotencyKey: expect.any(String) });
+      expect(enableSerialNumberRule).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
   });
 
   it('禁用审批策略启用时显示提交禁用审批按钮而非直接禁用', async () => {

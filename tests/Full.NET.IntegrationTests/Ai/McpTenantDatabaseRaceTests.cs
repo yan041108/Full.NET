@@ -49,6 +49,8 @@ public sealed class McpTenantDatabaseRaceTests
             await admin.OpenAsync();
             Assert.AreEqual(0, await admin.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM sys.databases WHERE name=@Name", new { Name = database }));
             await admin.ExecuteAsync($"CREATE DATABASE [{database}]");
+            // 本用例通过阻塞读构造确定性窗口，隔离库不沿用 model 的行版本读取设置。
+            await admin.ExecuteAsync($"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT OFF");
             connection = new SqlConnectionStringBuilder(master) { InitialCatalog = database, Pooling = false }.ConnectionString;
         }
         else
@@ -140,7 +142,8 @@ public sealed class McpTenantDatabaseRaceTests
         await using var transaction = provider == DatabaseProvider.SqlServer ? await blocker.BeginTransactionAsync() : null;
         var blockerId = provider == DatabaseProvider.SqlServer ? await blocker.ExecuteScalarAsync<int>("SELECT @@SPID", transaction: transaction) : 0;
         if (provider == DatabaseProvider.SqlServer)
-            await blocker.QuerySingleAsync<Guid>("SELECT Id FROM fn_tenancy_tenant WITH (XLOCK, HOLDLOCK, ROWLOCK) WHERE Id=@Id", new { Id = tenantId }, transaction);
+            // 表级锁覆盖优化器可能选择的所有索引，只阻塞本用例隔离库的租户表。
+            await blocker.QuerySingleAsync<Guid>("SELECT Id FROM fn_tenancy_tenant WITH (TABLOCKX, HOLDLOCK) WHERE Id=@Id", new { Id = tenantId }, transaction);
         else
             await blocker.ExecuteAsync("LOCK TABLES fn_tenancy_tenant WRITE");
         var submission = browser.PostAsync("/connect/authorize", new FormUrlEncodedContent(consent));
@@ -148,7 +151,7 @@ public sealed class McpTenantDatabaseRaceTests
         {
             var observed = false;
             var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
-            while (DateTimeOffset.UtcNow < deadline)
+            while (!submission.IsCompleted && DateTimeOffset.UtcNow < deadline)
             {
                 var waiting = provider == DatabaseProvider.SqlServer
                     ? await observer.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE database_id=DB_ID(@Database) AND blocking_session_id=@Blocker", new { Database = database, Blocker = blockerId })
@@ -156,7 +159,12 @@ public sealed class McpTenantDatabaseRaceTests
                 if (waiting > 0) { observed = true; break; }
                 await Task.Delay(100);
             }
-            Assert.IsTrue(observed, "必须观察到隔离库的租户读取被本测试阻塞，不能用延时冒充竞态。 ");
+            if (!observed && submission.IsCompletedSuccessfully)
+            {
+                using var early = await submission;
+                Assert.Fail($"在观察到租户读取锁等待之前，同意请求已返回 {early.StatusCode}。");
+            }
+            Assert.IsTrue(observed, "必须观察到隔离库的租户读取被本测试阻塞。");
             await using System.Data.Common.DbConnection db = provider == DatabaseProvider.SqlServer
                 ? new SqlConnection(connection) : new MySqlConnection(connection);
             await db.OpenAsync();

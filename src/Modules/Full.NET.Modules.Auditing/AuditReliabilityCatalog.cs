@@ -28,6 +28,30 @@ public sealed class AuditReliabilityCatalog
     /// Full.NET 官方模块当前已知的 Endpoint/ActionKey 可靠性分类清单。
     /// 新增依赖本目录的审计写入路径时必须在此登记对应条目，否则查询会立即失败。
     /// </summary>
+    private static readonly Dictionary<string, string> HttpOperations = new(StringComparer.Ordinal)
+    {
+        ["identityReplaceHostRolePermissions"] = "identity.host_role.replace_permissions",
+        ["identityReplaceHostRoleMembers"] = "identity.host_role.replace_members",
+        ["identityUpdateHostRoleDataScope"] = "identity.host_role.update_data_scope",
+        ["identityDisableHostRole"] = "identity.host_role.disable",
+        ["identityDeleteHostRole"] = "identity.host_role.delete",
+        ["paymentsCreateOrder"] = "payments.order.create",
+        ["paymentsReconcileOrder"] = "payments.order.reconcile",
+        ["paymentsCreateRefund"] = "payments.refund.create",
+        ["paymentsCheckoutSubscription"] = "payments.subscription.checkout",
+        ["paymentsRetrySubscriptionFulfillment"] = "payments.subscription.retry_fulfillment",
+        ["paymentsCreateMerchantConfig"] = "payments.merchant_config.create",
+        ["paymentsUpdateMerchantConfig"] = "payments.merchant_config.update",
+        ["paymentsDisableMerchantConfig"] = "payments.merchant_config.disable",
+        ["auditingExportHostAccessLogs"] = "auditing.access_log.export",
+        ["auditingExportHostOperationLogs"] = "auditing.operation_log.export",
+        ["auditingExportHostExceptionLogs"] = "auditing.exception_log.export",
+    };
+
+    // HTTP 操作记录属于 B1。即使同一请求触发 B0，HTTP 记录也不能证明领域事务已提交。
+    internal static string? ResolveHttpAction(string? endpointName) =>
+        endpointName is null ? null : HttpOperations.GetValueOrDefault(endpointName);
+
     private static readonly AuditReliabilityCatalogEntry[] WellKnownEntries =
     [
         new("tenancy.host_tenant.disable", AuditReliabilityClass.DomainTransactional),
@@ -39,6 +63,25 @@ public sealed class AuditReliabilityCatalog
         new("settings.logging-diagnostic-policy.updated", AuditReliabilityClass.DomainTransactional),
         new("messaging.dead_letter.replay", AuditReliabilityClass.DomainTransactional),
         new("messaging.delivery.cutover", AuditReliabilityClass.DomainTransactional),
+        new("messaging.kafka.range_replay", AuditReliabilityClass.DomainTransactional),
+        new("messaging.delivery.rollback", AuditReliabilityClass.DomainTransactional),
+        new("messaging.delivery.rollback_recovery", AuditReliabilityClass.DomainTransactional),
+        new("messaging.shadow_capture.control", AuditReliabilityClass.DomainTransactional),
+        new("workflow.activity.execute", AuditReliabilityClass.DomainTransactional),
+        new("workflow.definition.publish", AuditReliabilityClass.DomainTransactional),
+        new("workflow.form.publish", AuditReliabilityClass.DomainTransactional),
+        new("workflow.instance.cancel", AuditReliabilityClass.DomainTransactional),
+        new("workflow.instance.reassign", AuditReliabilityClass.DomainTransactional),
+        new("workflow.instance.remind", AuditReliabilityClass.DomainTransactional),
+        new("workflow.instance.start", AuditReliabilityClass.DomainTransactional),
+        new("workflow.instance.withdraw", AuditReliabilityClass.DomainTransactional),
+        new("workflow.route.reconcile", AuditReliabilityClass.DomainTransactional),
+        new("workflow.todo.complete", AuditReliabilityClass.DomainTransactional),
+        new("workflow.todo.delegate_recall", AuditReliabilityClass.DomainTransactional),
+        new("workflow.todo.return", AuditReliabilityClass.DomainTransactional),
+        new("workflow.todo.vote", AuditReliabilityClass.DomainTransactional),
+        new("workflow.connector.reconcile", AuditReliabilityClass.DomainTransactional),
+        .. HttpOperations.Values.Select(key => new AuditReliabilityCatalogEntry(key, AuditReliabilityClass.ImportantHttp)),
         new("auditing.operation_log.write", AuditReliabilityClass.ImportantHttp),
         new("auditing.access_log.write", AuditReliabilityClass.BestEffort),
     ];
@@ -53,6 +96,9 @@ public sealed class AuditReliabilityCatalog
         var map = new Dictionary<string, AuditReliabilityClass>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(entry.ActionKey);
+            if (!Enum.IsDefined(entry.ReliabilityClass))
+                throw new ArgumentOutOfRangeException(nameof(entries), "Unknown audit reliability class.");
             if (!map.TryAdd(entry.ActionKey, entry.ReliabilityClass))
             {
                 throw new InvalidOperationException(

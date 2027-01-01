@@ -1,4 +1,4 @@
-import type { WorkflowCcReadResponse, WorkflowCcResponse } from '@fullnet/client-contracts';
+import type { WorkflowCcDetailResponse, WorkflowCcReadResponse, WorkflowCcResponse } from '@fullnet/client-contracts';
 import { workflowFormIdValid, workflowFormValueKey } from './workflow-form-guards';
 /** 保留 .NET 的七位秒小数，避免 Date.parse 截断到毫秒后误判首次时间。 */
 export function workflowCcTimestampTicks(value: unknown): bigint | undefined {
@@ -25,6 +25,38 @@ export function validWorkflowCc(value: unknown): value is WorkflowCcResponse {
 export function validWorkflowCcList(value: unknown): value is WorkflowCcResponse[] {
   return Array.isArray(value) && value.length <= 100 && value.every(validWorkflowCc) && new Set(value.map(row => row.id.toLowerCase())).size === value.length;
 }
+const fieldKey = (key: string) => typeof key === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/u.test(key) &&
+  !['constructor', 'prototype', '__proto__'].includes(key.toLowerCase());
+const strings = (value: unknown) => Array.isArray(value) && value.every(entry => typeof entry === 'string');
+const scalar = (value: unknown) => value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isSafeInteger(value);
+function validValue(kind: string, value: unknown): boolean {
+  switch (kind) {
+    case 'switch': return value === null || typeof value === 'boolean';
+    case 'integer': {
+      if (value === null || Number.isSafeInteger(value)) return true;
+      if (typeof value !== 'string' || !/^-?[1-9]\d{15,18}$/u.test(value)) return false;
+      const number = BigInt(value);
+      return number >= -9223372036854775808n && number <= 9223372036854775807n &&
+        (number < BigInt(Number.MIN_SAFE_INTEGER) || number > BigInt(Number.MAX_SAFE_INTEGER));
+    }
+    case 'checkbox': return value === null || strings(value);
+    case 'subtable': return value === null || Array.isArray(value) && value.length <= 20 && value.every(row =>
+      row && typeof row === 'object' && !Array.isArray(row) && Object.keys(row).length <= 16 &&
+      Object.entries(row).every(([key, cell]) => fieldKey(key) && (scalar(cell) || strings(cell))));
+    case 'text': case 'textarea': case 'decimal': case 'money': case 'date': case 'time': case 'datetime':
+    case 'select': case 'radio': return value === null || typeof value === 'string';
+    default: return false;
+  }
+}
+
+/** 校验原抄送的全部资源标识，避免串行切换详情时旧步骤内容出现在新记录中。 */
+export function validWorkflowCcDetail(detail: WorkflowCcDetailResponse, row: WorkflowCcResponse): boolean {
+  return !!detail && detail.id === row.id && detail.instanceId === row.instanceId && detail.stepId === row.stepId &&
+    detail.nodeKey === row.nodeKey && Array.isArray(detail.fields) && detail.fields.length <= 256 &&
+    detail.fields.every(field => field && fieldKey(field.fieldKey) && validValue(field.fieldTypeKey, field.value)) &&
+    new Set(detail.fields.map(field => field.fieldKey)).size === detail.fields.length;
+}
+
 export function validWorkflowCcReceipt(value: unknown, id: string): value is WorkflowCcReadResponse {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false; const row = value as Record<string, unknown>;
   return workflowFormIdValid(row.id) && row.id.toLowerCase() === id.toLowerCase() && timestamp(row.readAtUtc);

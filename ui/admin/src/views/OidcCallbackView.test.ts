@@ -19,12 +19,10 @@ vi.mock('../config/identity-auth', () => ({
 vi.mock('../auth/oidc-center-login', () => ({
   adminBrowserSession: undefined,
   clearAdminOidcSessionCredentials: vi.fn(),
-  readAdminBrowserCsrfToken: () => undefined,
-  completeAdminOidcCallback: vi.fn()
+  readAdminBrowserCsrfToken: () => undefined
 }));
 
 import OidcCallbackView from './OidcCallbackView.vue';
-import { completeAdminOidcCallback } from '../auth/oidc-center-login';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import { rememberLoginDestination, takeLoginDestination } from '../auth/login-destination';
@@ -36,8 +34,6 @@ describe('OidcCallbackView', () => {
     localStorage.clear();
     useAdminI18n().setLocale('zh-CN');
     replaceMock.mockClear();
-    vi.mocked(completeAdminOidcCallback).mockReset();
-    vi.mocked(completeAdminOidcCallback).mockResolvedValue(undefined);
     vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }));
     vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }));
   });
@@ -61,15 +57,15 @@ describe('OidcCallbackView', () => {
   });
   it('认证失败不使用邀请接续目标，也不残留给下次回调', async () => {
     const pinia = createPinia(); setActivePinia(pinia);
-    vi.mocked(completeAdminOidcCallback).mockRejectedValue(new Error('oidc_invalid_state'));
+    vi.spyOn(useSessionStore(), 'restore').mockResolvedValue(false);
     rememberLoginDestination('/tenant-context'); const wrapper = mount(OidcCallbackView, { global: { plugins: [pinia] } }); await flushPromises();
     expect(replaceMock).toHaveBeenCalledExactlyOnceWith('/'); expect(takeLoginDestination()).toBeUndefined(); wrapper.unmount();
   });
   it('关闭旧回调页面后晚结果不导航或提示成功', async () => {
-    let release!: () => void; vi.mocked(completeAdminOidcCallback).mockReturnValue(new Promise<void>(resolve => { release = resolve; }));
-    const pinia = createPinia(); setActivePinia(pinia); const restore = vi.spyOn(useSessionStore(), 'restore');
-    const wrapper = mount(OidcCallbackView, { global: { plugins: [pinia] } }); wrapper.unmount(); release(); await flushPromises();
-    expect(restore).not.toHaveBeenCalled(); expect(replaceMock).not.toHaveBeenCalled(); expect(ElMessage.success).not.toHaveBeenCalled();
+    let release!: (result: boolean) => void;
+    const pinia = createPinia(); setActivePinia(pinia); const restore = vi.spyOn(useSessionStore(), 'restore').mockReturnValue(new Promise<boolean>(resolve => { release = resolve; }));
+    const wrapper = mount(OidcCallbackView, { global: { plugins: [pinia] } }); wrapper.unmount(); release(true); await flushPromises();
+    expect(restore).toHaveBeenCalledOnce(); expect(replaceMock).not.toHaveBeenCalled(); expect(ElMessage.success).not.toHaveBeenCalled();
   });
 
   it('legacy 模式仅重定向首页', async () => {
@@ -81,7 +77,6 @@ describe('OidcCallbackView', () => {
     mount(OidcCallbackView, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    expect(completeAdminOidcCallback).not.toHaveBeenCalled();
     expect(completeSpy).not.toHaveBeenCalled();
     expect(replaceMock).toHaveBeenCalledWith('/');
   });
@@ -95,7 +90,6 @@ describe('OidcCallbackView', () => {
     const wrapper = mount(OidcCallbackView, { global: { plugins: [pinia] } });
     await flushPromises();
 
-    expect(completeAdminOidcCallback).toHaveBeenCalledOnce();
     expect(completeSpy).toHaveBeenCalledWith();
     expect(ElMessage.success).toHaveBeenCalledWith('身份中心登录成功');
     expect(replaceMock).toHaveBeenCalledWith('/');
@@ -103,9 +97,9 @@ describe('OidcCallbackView', () => {
   });
 
   it('oidc-center 失败时展示翻译后的错误并返回首页', async () => {
-    vi.mocked(completeAdminOidcCallback).mockRejectedValueOnce(new Error('oidc_invalid_state'));
     const pinia = createPinia();
     setActivePinia(pinia);
+    vi.spyOn(useSessionStore(), 'restore').mockRejectedValueOnce(new Error('oidc_invalid_state'));
 
     mount(OidcCallbackView, { global: { plugins: [pinia] } });
     await flushPromises();

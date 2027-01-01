@@ -139,7 +139,8 @@ internal static class JobsExecutionCancelAssertions
         CancellationToken cancellationToken,
         string handlerKind = JobHandlerKinds.Ping,
         string status = JobExecutionStatuses.Pending,
-        DateTimeOffset? finishedAtUtc = null)
+        DateTimeOffset? finishedAtUtc = null,
+        string? argsJson = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var currentTenant = scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>();
@@ -157,7 +158,7 @@ internal static class JobsExecutionCancelAssertions
                          GroupName, IsEnabled, AllowConcurrentExecutions,
                          CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version)
                     VALUES
-                        (@Id, NULL, @JobKey, @HandlerKind, NULL, @DisplayName, NULL,
+                        (@Id, NULL, @JobKey, @HandlerKind, @ArgsJson, @DisplayName, NULL,
                          NULL, 1, 1,
                          @CreatedAtUtc, NULL, @CreatedByUserId, NULL, 1)
                     """,
@@ -167,6 +168,7 @@ internal static class JobsExecutionCancelAssertions
                     Id = definitionId,
                     JobKey = $"jobs.cancel.{definitionId:D}",
                     HandlerKind = handlerKind,
+                    ArgsJson = argsJson,
                     DisplayName = "Cancel test job",
                     CreatedAtUtc = now,
                     CreatedByUserId = Guid.CreateVersion7(),

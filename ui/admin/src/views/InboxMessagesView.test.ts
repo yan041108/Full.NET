@@ -8,19 +8,20 @@ import InboxMessagesView from './InboxMessagesView.vue';
 import { useSessionStore } from '../auth/session';
 import {
   getInboxUnreadCount,
-  listInboxMessages,
   markAllInboxMessagesRead,
   markInboxMessageRead,
   sendHostInboxMessage,
   sendTenantInboxMessage,
   archiveInboxMessages
 } from '../api/inbox-messages';
+import { listInboxMessagesCursor } from '../api/inbox-message-cursor';
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
 
+vi.mock('../api/inbox-message-cursor', () => ({ listInboxMessagesCursor: vi.fn() }));
 vi.mock('../api/inbox-messages', () => ({
   getInboxUnreadCount: vi.fn(),
-  listInboxMessages: vi.fn(),
   markAllInboxMessagesRead: vi.fn(),
   markInboxMessageRead: vi.fn(),
   sendHostInboxMessage: vi.fn(),
@@ -57,7 +58,7 @@ vi.mock('../notifications/realtime', () => ({
   })
 }));
 
-const listMock = vi.mocked(listInboxMessages);
+const listMock = vi.mocked(listInboxMessagesCursor);
 const unreadMock = vi.mocked(getInboxUnreadCount);
 
 const unreadMessage = {
@@ -112,11 +113,111 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
     vi.mocked(markInboxMessageRead).mockResolvedValue(readReceipt);
     listMock.mockReset().mockResolvedValue({
       items: [unreadMessage],
-      page: 1,
-      pageSize: 20,
-      total: 1
+      nextCursor: null, hasMore: false
     });
     unreadMock.mockReset().mockResolvedValue({ unreadCount: 1 });
+  });
+
+  it('下一页失败时保留当前页码和边界，允许原位重试', async () => {
+    listMock.mockResolvedValueOnce({ items: [unreadMessage], hasMore: true, nextCursor: 'cursor-a' })
+      .mockRejectedValueOnce(new Error('transport'))
+      .mockResolvedValueOnce({ items: [], hasMore: false, nextCursor: null });
+    const wrapper = mountWithPermissions(['notifications.inbox.read']);
+    try {
+      await flushPromises();
+      const pager = wrapper.getComponent({ name: 'ElPagination' });
+      pager.vm.$emit('update:current-page', 2);
+      await flushPromises();
+      expect(pager.props('currentPage')).toBe(1);
+      expect(wrapper.text()).toContain(unreadMessage.title);
+      pager.vm.$emit('update:current-page', 2);
+      await flushPromises();
+      expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-a' }), expect.any(AbortSignal));
+      expect(pager.props('currentPage')).toBe(2);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('顺序浏览沿用上一页的边界，切换页大小重新开始', async () => {
+    listMock.mockResolvedValueOnce({ items: [unreadMessage], hasMore: true, nextCursor: 'cursor-a' });
+    const wrapper = mountWithPermissions(['notifications.inbox.read']);
+    try {
+      await flushPromises();
+      const pager = wrapper.getComponent({ name: 'ElPagination' });
+      pager.vm.$emit('update:current-page', 2);
+      await flushPromises();
+      expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-a' }), expect.any(AbortSignal));
+      pager.vm.$emit('update:page-size', 50);
+      await flushPromises();
+      expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 50, cursor: undefined }), expect.any(AbortSignal));
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each([
+    ['host', true, false, true], ['host', false, false, false],
+    ['host', true, true, false], ['tenant', true, false, false]
+  ] as const)('任务失败通知按工作区、读取权限和撤回状态显示入口 %s %s %s', async (scope, allowed, revoked, visible) => {
+    const resourceId = '01912345-6789-7abc-8def-0123456789ad';
+    const message = { ...unreadMessage, producerKey: 'jobs', sceneKey: 'jobs.execution_failed',
+      revokedAtUtc: revoked ? '2026-12-29T10:20:00Z' : null,
+      deepLink: { resourceTypeKey: 'job_execution' as const, resourceId } };
+    listMock.mockResolvedValue({ items: [message], nextCursor: null, hasMore: false });
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'workflow.instances.read',
+      ...(allowed ? ['jobs.executions.read'] : [])], scope === 'tenant' ? unreadMessage.id : null);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', message);
+      await flushPromises();
+      const action = wrapper.getComponent({ name: 'ElDrawer' }).find('[data-testid="inbox-open-resource"]');
+      expect(action.exists()).toBe(visible);
+      if (visible) {
+        await action.trigger('click');
+        expect(push).toHaveBeenCalledWith({ name: 'host-job-executions', query: { executionId: resourceId } });
+      } else expect(push).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
+
+  it.each([
+    ['reminder', true, false, 'workflow_todo', true],
+    ['manual_reminder', true, false, 'workflow_todo', true],
+    ['escalation', true, false, 'workflow_todo', true],
+    ['escalation', false, false, 'workflow_todo', false],
+    ['escalation', true, false, 'workflow_instance', false],
+    ['reminder', true, true, 'workflow_todo', false]
+  ] as const)('催办和升级消息按待办权限、资源类型和撤回状态跳转 %s %s %s %s', async (scene, allowed, revoked, resourceTypeKey, visible) => {
+    const resourceId = '01912345-6789-7abc-8def-0123456789ad';
+    const message = { ...unreadMessage, producerKey: 'workflow', sceneKey: 'workflow.todo.' + scene,
+      revokedAtUtc: revoked ? '2026-12-29T10:20:00Z' : null, deepLink: { resourceTypeKey, resourceId } };
+    listMock.mockResolvedValue({ items: [message], nextCursor: null, hasMore: false });
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'workflow.instances.read', ...(allowed ? ['workflow.todos.read'] : [])]);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', message);
+      await flushPromises();
+      const drawer = wrapper.getComponent({ name: 'ElDrawer' });
+      const action = drawer.find('[data-testid="inbox-open-resource"]');
+      expect(action.exists()).toBe(visible);
+      if (scene === 'escalation') expect(drawer.text()).toContain('升级通知不会转交待办');
+      if (visible) {
+        expect(action.text()).toBe('查看待办');
+        await action.trigger('click');
+        expect(push).toHaveBeenCalledWith({ name: 'workflow-todos', query: { resourceId } });
+      } else expect(push).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
+
+  it('抄送深链按抄送权限进入本人对应实例，无需流程实例列表权限', async () => {
+    const resourceId = '01912345-6789-7abc-8def-0123456789ad';
+    const message = { ...unreadMessage, producerKey: 'workflow', sceneKey: 'workflow.cc.assigned',
+      deepLink: { resourceTypeKey: 'workflow_instance' as const, resourceId } };
+    listMock.mockResolvedValue({ items: [message], nextCursor: null, hasMore: false });
+    const wrapper = mountWithPermissions(['notifications.inbox.read', 'workflow.cc.read']);
+    try {
+      await flushPromises();
+      wrapper.getComponent({ name: 'ElTable' }).vm.$emit('row-click', message);
+      await flushPromises();
+      await wrapper.getComponent({ name: 'ElDrawer' }).get('[data-testid="inbox-open-resource"]').trigger('click');
+      expect(push).toHaveBeenCalledWith({ name: 'workflow-cc', query: { instanceId: resourceId } });
+    } finally { wrapper.unmount(); }
   });
 
   it('租户成员收信后标记已读、归档并按服务端回执刷新未读数', async () => {
@@ -126,12 +227,12 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
     expect(wrapper.get('.inbox-inbox-pane__count').text()).toBe('(1)');
     unreadMock.mockResolvedValue({ unreadCount: 0 });
     listMock.mockResolvedValue({ items: [{ ...unreadMessage, status: 'read', readAtUtc: '2026-07-27T00:00:00Z' }],
-      page: 1, pageSize: 20, total: 1 });
+      nextCursor: null, hasMore: false });
     await wrapper.get('[data-testid="inbox-messages-mark-read"]').trigger('click');
     await flushPromises();
     expect(markInboxMessageRead).toHaveBeenCalledWith(unreadMessage.id, expect.any(AbortSignal));
     expect(wrapper.get('.inbox-inbox-pane__count').text()).toBe('(0)');
-    listMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+    listMock.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
     await wrapper.get('[data-testid="inbox-messages-archive"]').trigger('click');
     await flushPromises();
     expect(archiveInboxMessages).toHaveBeenCalledWith([unreadMessage.id], false, expect.any(AbortSignal));
@@ -176,7 +277,7 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
       await flushPromises();
       const readAtUtc = '2026-07-27T00:00:00Z';
       vi.mocked(markInboxMessageRead).mockResolvedValueOnce({ ...unreadMessage, status: 'read', readAtUtc });
-      listMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+      listMock.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
       const drawer = wrapper.getComponent({ name: 'ElDrawer' });
       await drawer.get('[data-testid="inbox-messages-detail-mark-read"]').trigger('click');
       await flushPromises();
@@ -281,8 +382,8 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
   });
 
   it('切换会话不等待旧列表，迟到的旧消息不能回填', async () => {
-    const pending = Promise.withResolvers<Awaited<ReturnType<typeof listInboxMessages>>>();
-    listMock.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ page: 1, pageSize: 20, total: 0, items: [] });
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof listInboxMessagesCursor>>>();
+    listMock.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ nextCursor: null, hasMore: false, items: [] });
     const wrapper = mountWithPermissions(['notifications.inbox.read']);
     await flushPromises();
     const session = useSessionStore();
@@ -290,7 +391,7 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
     expect(listMock.mock.calls[0]![1]?.aborted).toBe(true);
     await flushPromises();
     expect(listMock).toHaveBeenCalledTimes(2);
-    pending.resolve({ page: 1, pageSize: 20, total: 1, items: [unreadMessage] });
+    pending.resolve({ nextCursor: null, hasMore: false, items: [unreadMessage] });
     await flushPromises();
     expect(wrapper.text()).not.toContain(unreadMessage.title);
     wrapper.unmount();
@@ -333,7 +434,7 @@ describe('Vue Host \u6d88\u606f\u4e2d\u5fc3\u9875', () => {
     await flushPromises();
     expect(listMock).toHaveBeenCalledTimes(1);
     listMock.mockResolvedValueOnce({ items: [{ ...unreadMessage, revokedAtUtc: readReceipt.readAtUtc, content: '已撤回' }],
-      page: 1, pageSize: 20, total: 1 });
+      nextCursor: null, hasMore: false });
     await drawer.get('[data-testid="inbox-messages-detail-mark-read"]').trigger('click');
     await flushPromises();
     expect(drawer.text()).not.toContain(unreadMessage.content);

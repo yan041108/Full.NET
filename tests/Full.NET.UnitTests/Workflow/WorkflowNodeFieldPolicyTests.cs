@@ -8,6 +8,45 @@ namespace Full.NET.UnitTests.Workflow;
 public sealed class WorkflowNodeFieldPolicyTests
 {
     [TestMethod]
+    public void Draft_inheritance_is_frozen_per_node_and_does_not_share_human_fields_with_cc()
+    {
+        var draft = new WorkflowDefinitionDraft(1, [
+            Node("start", "start", """{"nextNodeKeys":["review"],"humanFieldDefaults":{"reason":"readOnly","secret":"hidden","decision":"required"},"ccFieldDefaults":{"reason":"readOnly","decision":"readOnly"}}"""),
+            Node("review", "human.approval", """{"nextNodeKeys":["copy"],"fieldPolicies":{"reason":"editable"}}"""),
+            Node("copy", "notify.cc", """{"nextNodeKeys":["end"],"recipientPolicy":{"sources":[{"resolverKindKey":"initiator"}]},"fieldPolicies":{"decision":"hidden"}}"""),
+            Node("end", "end", "{}")]);
+        var schema = Schema();
+        var compiled = WorkflowDefinitionCompiler.Compile(draft, schema);
+        Assert.IsTrue(compiled.IsSuccess, compiled.ErrorCode);
+        var json = compiled.Value!.CanonicalJson;
+        Assert.IsFalse(json.Contains("FieldDefaults", StringComparison.Ordinal));
+        Assert.IsTrue(draft.Nodes[0].Config.TryGetProperty("humanFieldDefaults", out _));
+        Assert.IsTrue(WorkflowNodeFieldPolicy.TryResolve(json, "review", schema, out var policy));
+        var values = ParseObject("""{"secret":"private"}""");
+        Assert.IsFalse(policy!.IsVisible("secret"));
+        Assert.IsFalse(policy.TryApplyPatch(schema, values, ParseElement("{}"), out _));
+        Assert.IsFalse(policy.TryApplyPatch(schema, values, ParseElement("""{"secret":"x","decision":"yes"}"""), out _));
+        Assert.IsTrue(policy.TryApplyPatch(schema, values, ParseElement("""{"reason":"changed","decision":"yes"}"""), out _));
+        var copy = ParseElement(json).GetProperty("nodes").EnumerateArray().Single(n => n.GetProperty("nodeKey").GetString() == "copy");
+        CollectionAssert.AreEquivalent(new[] { "reason" }, WorkflowCcVisibility.ReadableFields(copy.GetProperty("config")).ToArray());
+    }
+
+    [TestMethod]
+    public void Invalid_defaults_are_rejected_even_if_no_node_uses_the_setting()
+    {
+        foreach (var field in new[] { """ "humanFieldDefaults":{"unknown":"hidden"}""", """ "humanFieldDefaults":{"reason":"write"}""",
+            """ "humanFieldDefaults":{"reason":"hidden","reason":"editable"}""", """ "ccFieldDefaults":{"reason":"editable"}""",
+            """ "ccFieldDefaults":{"unknown":"readOnly"}""", """ "ccFieldDefaults":null""" })
+        {
+            var draft = new WorkflowDefinitionDraft(1, [
+                Node("start", "start", "{\"nextNodeKeys\":[\"review\"]," + field + "}"),
+                Node("review", "human.approval", """{"nextNodeKeys":["end"],"fieldPolicies":{"reason":"readOnly"}}"""),
+                Node("end", "end", "{}")]);
+            Assert.IsFalse(WorkflowDefinitionCompiler.Compile(draft, Schema()).IsSuccess, field);
+        }
+    }
+
+    [TestMethod]
     public void CreateView_removes_hidden_fields_from_schema_submission_and_visible_policies()
     {
         var schema = Schema();

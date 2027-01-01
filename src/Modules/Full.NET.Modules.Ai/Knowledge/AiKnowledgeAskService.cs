@@ -12,6 +12,7 @@ using Full.NET.Modules.Ai.Features.ManageChatSessions;
 using Full.NET.Modules.Ai.Persistence;
 using Full.NET.Modules.Ai.Streaming;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Ai.Knowledge;
 
@@ -19,7 +20,8 @@ namespace Full.NET.Modules.Ai.Knowledge;
 internal sealed class AiKnowledgeAskService(IQueryExecutor query, ICommandExecutor commands, ICommandTransaction transaction, IDataTransactionState transactions,
     AiChatSessionQueryService sessions, AiKnowledgePaidAnswerService paid, AiKnowledgeAnswerStore store,
     AiKnowledgeAnswerHistoryGuard history, AiKnowledgePermissionGuard permissions, AiChatGenerationRegistry registry,
-    AiChatGenerationLeaseMonitor leases, AiChatCleanupScope cleanup, ICurrentTenant tenant, IClock clock, IIdGenerator ids)
+    AiChatGenerationLeaseMonitor leases, AiChatCleanupScope cleanup, ICurrentTenant tenant, IClock clock, IIdGenerator ids,
+    IOptions<DatabaseOptions> database)
 {
     /// <summary>权限集合与索引读取保持一致，不能只凭 Chat.Send 执行来源推理。</summary>
     internal static readonly IReadOnlyList<string> RequiredPermissions = Array.AsReadOnly(new[] { AiChatPermissions.Send,
@@ -84,7 +86,7 @@ internal sealed class AiKnowledgeAskService(IQueryExecutor query, ICommandExecut
                 RequireOne(await commands.ExecuteAsync(AiChatSql.InsertMessage, AiSqlParameters.Create(("Id", userMessage),
                     ("SessionId", sessionId), ("RoleKey", AiChatMessageRoleKeys.User), ("Content", question),
                     ("StatusKey", AiChatMessageStatusKeys.Completed), ("PromptTokens", null), ("CompletionTokens", null), ("CreatedAtUtc", now)), work).ConfigureAwait(false));
-                RequireOne(await commands.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(scope.TenantId.HasValue), Parameters(), work).ConfigureAwait(false));
+                RequireOne(await commands.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(scope.TenantId.HasValue, database.Value.Provider), Parameters(), work).ConfigureAwait(false));
                 var values = Parameters(); values["MessageDelta"] = 2; values["LastMessageAtUtc"] = now;
                 values["UpdatedAtUtc"] = now; values["ReplaceTitle"] = session.MessageCount == 0 && session.Title == AiChatContentPolicy.DefaultSessionTitle ? 1 : 0;
                 values["Title"] = AiChatContentPolicy.BuildTitleFromMessage(question);
@@ -134,7 +136,7 @@ internal sealed class AiKnowledgeAskService(IQueryExecutor query, ICommandExecut
                     cleaned &= await cleanup.RunAsync(originalTenant, async (services, work) =>
                     {
                         var values = Parameters(); values["StatusKey"] = status;
-                        await services.GetRequiredService<ICommandExecutor>().ExecuteAsync(AiKnowledgeAnswerSql.FailFor(scope.TenantId.HasValue), values, work).ConfigureAwait(false);
+                        await services.GetRequiredService<ICommandExecutor>().ExecuteAsync(AiKnowledgeAnswerSql.FailFor(scope.TenantId.HasValue, database.Value.Provider), values, work).ConfigureAwait(false);
                     }).ConfigureAwait(false);
                 cleaned &= await cleanup.RunAsync(originalTenant, async (services, work) =>
                 {

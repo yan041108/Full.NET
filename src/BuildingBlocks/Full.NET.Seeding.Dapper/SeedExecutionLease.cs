@@ -21,10 +21,9 @@ internal sealed class SeedExecutionLease(
     /// <exception cref="SeedExecutionException">未能取得独占锁。</exception>
     public async Task<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken)
     {
-        var connection = SeedDbConnectionFactory.Create(_databaseOptions);
+        var connection = await SeedDbConnectionFactory.OpenAsync(_databaseOptions, cancellationToken);
         try
         {
-            await connection.OpenAsync(cancellationToken);
             var acquired = await AcquireProviderLockAsync(connection, cancellationToken);
             if (!acquired)
             {

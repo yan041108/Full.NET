@@ -74,13 +74,12 @@ public sealed class HostAnnouncementManagementServiceTests
                 Assert.IsTrue(transaction.IsActive);
                 return Task.CompletedTask;
             });
-        var queries = new HostAnnouncementQueryService(
-            query,
-            Options.Create(new DatabaseOptions
-            {
-                Provider = DatabaseProvider.SqlServer,
-                ConnectionString = "Server=(local);Database=unused",
-            }));
+        var options = Options.Create(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.SqlServer,
+            ConnectionString = "Server=(local);Database=unused",
+        });
+        var queries = new HostAnnouncementQueryService(query, options);
         var service = new HostAnnouncementManagementService(
             query,
             command,
@@ -91,7 +90,8 @@ public sealed class HostAnnouncementManagementServiceTests
             new NotificationRealtimeDelivery(query, publisher),
             clock,
             idGenerator,
-            NullLogger<HostAnnouncementManagementService>.Instance);
+            NullLogger<HostAnnouncementManagementService>.Instance,
+            options);
 
         var result = await service.PublishAsync(
             actorUserId,
@@ -134,13 +134,12 @@ public sealed class HostAnnouncementManagementServiceTests
                 Arg.Any<object?>(),
                 Arg.Any<CancellationToken>())
             .Returns(published);
-        var queries = new HostAnnouncementQueryService(
-            query,
-            Options.Create(new DatabaseOptions
-            {
-                Provider = DatabaseProvider.SqlServer,
-                ConnectionString = "Server=(local);Database=unused",
-            }));
+        var options = Options.Create(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.SqlServer,
+            ConnectionString = "Server=(local);Database=unused",
+        });
+        var queries = new HostAnnouncementQueryService(query, options);
         var service = new HostAnnouncementManagementService(
             query,
             command,
@@ -151,7 +150,8 @@ public sealed class HostAnnouncementManagementServiceTests
             new NotificationRealtimeDelivery(query, Substitute.For<IRealtimePublisher>()),
             Substitute.For<IClock>(),
             Substitute.For<IIdGenerator>(),
-            NullLogger<HostAnnouncementManagementService>.Instance);
+            NullLogger<HostAnnouncementManagementService>.Instance,
+            options);
 
         var result = await service.PublishAsync(actorUserId, announcementId, 2);
 
@@ -184,13 +184,12 @@ public sealed class HostAnnouncementManagementServiceTests
                 Arg.Any<object?>(),
                 Arg.Any<CancellationToken>())
             .Returns(retracted);
-        var queries = new HostAnnouncementQueryService(
-            query,
-            Options.Create(new DatabaseOptions
-            {
-                Provider = DatabaseProvider.SqlServer,
-                ConnectionString = "Server=(local);Database=unused",
-            }));
+        var options = Options.Create(new DatabaseOptions
+        {
+            Provider = DatabaseProvider.SqlServer,
+            ConnectionString = "Server=(local);Database=unused",
+        });
+        var queries = new HostAnnouncementQueryService(query, options);
         var service = new HostAnnouncementManagementService(
             query,
             command,
@@ -201,7 +200,8 @@ public sealed class HostAnnouncementManagementServiceTests
             new NotificationRealtimeDelivery(query, Substitute.For<IRealtimePublisher>()),
             Substitute.For<IClock>(),
             Substitute.For<IIdGenerator>(),
-            NullLogger<HostAnnouncementManagementService>.Instance);
+            NullLogger<HostAnnouncementManagementService>.Instance,
+            options);
 
         var result = await service.RetractAsync(actorUserId, announcementId, 3);
 

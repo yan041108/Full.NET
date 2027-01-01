@@ -5,7 +5,7 @@ import type { WorkflowFormField } from '@fullnet/client-contracts';
 import { listWorkflowRecipientCandidates } from '../api/workflow-definitions';
 import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
-import { readWorkflowSubprocessStarter, type WorkflowMultiInstancePolicy, type WorkflowSubprocessStarterPolicy } from './workflow-subprocess';
+import { supportsMultiSource, readWorkflowSubprocessStarter, type WorkflowMultiInstancePolicy, type WorkflowSubprocessStarterPolicy } from './workflow-subprocess';
 
 const props = defineProps<{ modelValue?: unknown; fields: readonly WorkflowFormField[]; outputKeys: readonly string[]; multi?: WorkflowMultiInstancePolicy; multiple: boolean; disabled: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: WorkflowSubprocessStarterPolicy | null | undefined] }>();
@@ -14,7 +14,8 @@ const kind = ref('parent'); const userId = ref(''); const fieldKey = ref(''); co
 const users = ref<{ id: string; name: string }[]>([]); const page = ref(0); const more = ref(true); const loading = ref(false); const failed = ref(false);
 let generation = 0; let controller: AbortController | undefined;
 const uuid = (value: unknown) => typeof value === 'string' && /^(?!00000000-0000-0000-0000-000000000000$)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value);
-const sourceFields = computed(() => props.fields.filter(field => ['select', 'radio'].includes(field.fieldTypeKey) && Array.isArray(field.constraints.options) && field.constraints.options.length > 0 && field.constraints.options.every(uuid)));
+const sourceFields = computed(() => props.fields.filter(field => kind.value === 'item_field_user'
+  ? supportsMultiSource(field, 'collection_field', 'user') : ['select', 'radio'].includes(field.fieldTypeKey) && Array.isArray(field.constraints.options) && field.constraints.options.length > 0 && field.constraints.options.every(uuid)));
 const resultFields = computed(() => props.fields.filter(field => field.fieldTypeKey === (props.multiple ? 'checkbox' : 'text') && !props.outputKeys.includes(field.fieldKey) &&
   (!props.multiple || Array.isArray(field.constraints.options) && field.constraints.options.length > 0 && field.constraints.options.every(option => uuid(option) && option === String(option).toLowerCase()))));
 watch(() => JSON.stringify(props.modelValue), () => {
@@ -27,9 +28,9 @@ const value = computed(() => {
   if (session.switching) return null;
   if (kind.value === 'parent' && !resultFieldKey.value) return undefined;
   if (kind.value === 'specified_user' && (failed.value || !users.value.some(user => user.id === userId.value)) ||
-      kind.value === 'field_user' && !sourceFields.value.some(field => field.fieldKey === fieldKey.value) ||
+      ['field_user', 'item_field_user'].includes(kind.value) && !sourceFields.value.some(field => field.fieldKey === fieldKey.value) ||
       resultFieldKey.value && !resultFields.value.some(field => field.fieldKey === resultFieldKey.value)) return null;
-  const source = kind.value === 'specified_user' ? { kindKey: kind.value, userId: userId.value } : kind.value === 'field_user' ? { kindKey: kind.value, fieldKey: fieldKey.value } : { kindKey: kind.value };
+  const source = kind.value === 'specified_user' ? { kindKey: kind.value, userId: userId.value } : ['field_user', 'item_field_user'].includes(kind.value) ? { kindKey: kind.value, fieldKey: fieldKey.value } : { kindKey: kind.value };
   try { return readWorkflowSubprocessStarter({ source, ...(resultFieldKey.value ? { resultFieldKey: resultFieldKey.value } : {}) }, props.multi); } catch { return null; }
 });
 watch(value, next => { if (JSON.stringify(next) !== JSON.stringify(props.modelValue)) emit('update:modelValue', next); }, { immediate: true });
@@ -51,14 +52,14 @@ onBeforeUnmount(() => { generation++; controller?.abort(); });
     <legend>{{ t('workflowDesigner.childStarter.title') }}</legend>
     <p>{{ t('workflowDesigner.childStarter.help') }}</p>
     <label>{{ t('workflowDesigner.childStarter.source') }}<ElSelect v-model="kind" data-testid="subprocess-starter-source" :disabled="disabled" :aria-label="t('workflowDesigner.childStarter.source')">
-      <ElOption v-for="option in ['parent', 'specified_user', 'field_user', 'item_user']" :key="option" :value="option" :disabled="option === 'item_user' && multi?.source.kindKey !== 'role_members'" :label="t(`workflowDesigner.childStarter.${option}`)" />
+      <ElOption v-for="option in ['parent', 'specified_user', 'field_user', 'item_user', 'item_field_user']" :key="option" :value="option" :disabled="option === 'item_field_user' && !multi || option === 'item_user' && multi?.source.kindKey !== 'role_members' && multi?.source.itemTypeKey !== 'user'" :label="t(`workflowDesigner.childStarter.${option}`)" />
     </ElSelect></label>
     <template v-if="kind === 'specified_user'">
       <label>{{ t('workflowDesigner.childStarter.user') }}<ElSelect v-model="userId" :disabled="disabled || loading" filterable :aria-label="t('workflowDesigner.childStarter.user')"><ElOption v-for="user in users" :key="user.id" :value="user.id" :label="user.name" /></ElSelect></label>
       <ElButton v-if="more || failed" :disabled="disabled || loading" @click="loadUsers">{{ t(failed ? 'workflowDesigner.subprocess.refresh' : 'workflowDesigner.childStarter.more') }}</ElButton>
       <p v-if="failed" role="alert">{{ t('workflowDesigner.subprocess.loadFailed') }}</p>
     </template>
-    <label v-if="kind === 'field_user'">{{ t('workflowDesigner.childStarter.field') }}<ElSelect v-model="fieldKey" :disabled="disabled" :aria-label="t('workflowDesigner.childStarter.field')"><ElOption v-for="field in sourceFields" :key="field.fieldKey" :value="field.fieldKey" :label="field.fieldKey" /></ElSelect></label>
+    <label v-if="kind === 'field_user' || kind === 'item_field_user'">{{ t('workflowDesigner.childStarter.field') }}<ElSelect v-model="fieldKey" :disabled="disabled" :aria-label="t('workflowDesigner.childStarter.field')"><ElOption v-for="field in sourceFields" :key="field.fieldKey" :value="field.fieldKey" :label="field.fieldKey" /></ElSelect></label>
     <label>{{ t('workflowDesigner.childStarter.result') }}<ElSelect v-model="resultFieldKey" data-testid="subprocess-starter-result" :disabled="disabled" clearable :aria-label="t('workflowDesigner.childStarter.result')"><ElOption v-for="field in resultFields" :key="field.fieldKey" :value="field.fieldKey" :label="field.fieldKey" /></ElSelect></label>
   </fieldset>
 </template>

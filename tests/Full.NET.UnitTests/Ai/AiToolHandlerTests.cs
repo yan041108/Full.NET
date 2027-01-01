@@ -1,14 +1,12 @@
 using System.Text.Json;
 using Full.NET.AI.Abstractions.Tools;
 using Full.NET.Abstractions.Tenancy;
-using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Ai.Features.ManageAgentTools.Handlers;
 using Full.NET.Modules.Ai.Features.ManageChatSessions;
 using Full.NET.Modules.Ai.Persistence;
 using Microsoft.Extensions.Options;
 using NSubstitute;
-using NSubstitute.Extensions;
 
 namespace Full.NET.UnitTests.Ai;
 
@@ -46,21 +44,29 @@ public sealed class AiToolHandlerTests
         var actor = new ToolActor(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var tenant = new CurrentTenantAccessor();
         tenant.SetTenant(new TenantContext(actor.TenantId!.Value, "tenant", "租户"));
-        var queries = Substitute.For<IQueryExecutor>();
-        queries.ReturnsForAll<Task<IReadOnlyList<AiChatSessionRecord>>>(Task.FromResult<IReadOnlyList<AiChatSessionRecord>>([]));
-        var handler = new ListChatSessionsToolHandler(new AiChatSessionQueryService(queries, tenant,
-            Options.Create(new DatabaseOptions()), Substitute.For<IClock>()), tenant);
+        var queries = Substitute.For<IMultiResultQueryExecutor>();
+        queries.QueryMultipleAsync(Arg.Any<SqlStatement>(), Arg.Any<object?>(),
+            Arg.Any<Func<IMultiResultReader, CancellationToken, Task<(long, IReadOnlyList<AiChatSessionRecord>)>>>(),
+            Arg.Any<CancellationToken>()).Returns(Task.FromResult<(long, IReadOnlyList<AiChatSessionRecord>)>((0, [])));
+        var handler = new ListChatSessionsToolHandler(new AiChatSessionListQueryService(queries, tenant,
+            Options.Create(new DatabaseOptions())), tenant);
         using var document = JsonDocument.Parse("{}");
         var invocation = new ToolInvocation(Guid.CreateVersion7(), null, "ai.chat.sessions.list", 1, document.RootElement);
         var result = await handler.ExecuteAsync(invocation, actor, default);
         Assert.IsTrue(result.TryGetProperty("items", out var items));
         Assert.AreEqual(JsonValueKind.Array, items.ValueKind);
-        var call = queries.ReceivedCalls().Single(item => item.GetMethodInfo().Name == "QueryAsync");
+        var call = queries.ReceivedCalls().Single(item => item.GetMethodInfo().Name == "QueryMultipleAsync");
         var parameters = (IReadOnlyDictionary<string, object?>)call.GetArguments()[1]!;
         Assert.AreEqual(actor.UserId, parameters["OwnerUserId"]);
-        Assert.AreEqual(actor.TenantId, parameters["ScopeTenantId"]);
+        var statement = (SqlStatement)call.GetArguments()[0]!;
+        Full.NET.Data.Dapper.SqlScopeGuard.Validate(statement, tenant);
+        Assert.AreEqual(2, statement.Text.Split("session.TenantId = @TenantId").Length - 1);
+        Assert.AreEqual(SqlDataScope.TenantRequired, statement.Scope);
+        Assert.AreEqual(SqlTenantBinding.CurrentTenantId, statement.TenantBinding);
+        Assert.IsFalse(parameters.ContainsKey("ScopeTenantId"));
+        Assert.IsFalse(parameters.ContainsKey("TenantId"));
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await handler.ExecuteAsync(invocation, actor with { TenantId = Guid.NewGuid() }, default));
-        Assert.AreEqual(1, queries.ReceivedCalls().Count(item => item.GetMethodInfo().Name == "QueryAsync"));
+        Assert.AreEqual(1, queries.ReceivedCalls().Count(item => item.GetMethodInfo().Name == "QueryMultipleAsync"));
     }
 }

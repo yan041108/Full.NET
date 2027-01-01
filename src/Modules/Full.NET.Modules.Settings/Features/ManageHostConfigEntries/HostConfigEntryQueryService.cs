@@ -40,13 +40,9 @@ internal sealed class HostConfigEntryQueryService(
                 parameters,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => ConfigEntrySql.ListHostConfigEntriesSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ConfigEntrySql.ListHostConfigEntriesMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ConfigEntrySql.ListHostConfigEntriesSqlServerFiltered, ConfigEntrySql.ListHostConfigEntriesMySqlFiltered,
+            distributedReference: ConfigEntrySql.ListHostConfigEntriesMySqlFiltered);
         var rows = await queryExecutor.QueryAsync<ConfigEntryRecord>(
                 statement,
                 parameters,

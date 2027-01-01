@@ -20,6 +20,7 @@ using Full.NET.Messaging.Kafka;
 using Full.NET.Modules.Identity;
 using Full.NET.Modules.Messaging.Auditing;
 using Full.NET.Modules.Messaging.Contracts;
+using Full.NET.Modules.Messaging.Features.ChangeDeliveryOwner;
 using Full.NET.Modules.Messaging.Persistence;
 using Full.NET.Modules.Organization.Contracts;
 using Microsoft.Data.SqlClient;
@@ -180,6 +181,8 @@ public sealed class MessagingCutoverRollbackDebeziumTests
             });
         Step(options, "initialize HTTP and genuine consumers");
         await factory.InitializeAsync(useSchemaTemplate: false);
+        var cutoverOptions = factory.Services.GetRequiredService<IOptions<DeliveryCutoverOptions>>().Value;
+        Assert.IsFalse(cutoverOptions.Enabled);
         using var client = factory.CreateClientForHost("localhost"); client.Timeout = TimeSpan.FromMinutes(10);
         var token = await FullNetApiFactoryLogin.LoginAsHostAdminAsync(client, default);
         client.DefaultRequestHeaders.Authorization = new("Bearer", token);
@@ -202,12 +205,21 @@ public sealed class MessagingCutoverRollbackDebeziumTests
         await legacy.StartAsync(default); await kafkaWorker.StartAsync(default);
         try
         {
-            var formal = oracle is null ? await ConnectorAsync(options, pipeline, useFormal: true)
-                : await OracleConnectorAsync(oracle, pipeline, useFormal: true);
-            formal["transforms.outbox.route.topic.replacement"] = Topic;
-            var diagnostic = oracle is null ? await ConnectorAsync(options, pipeline, useFormal: false)
-                : await OracleConnectorAsync(oracle, pipeline, useFormal: false);
+            var (formal, diagnostic) = await RenderedCdcConnectorTestSupport.RenderAsync(
+                options, pipeline, oracle, source, name, shadowName, EventType, Topic, Shadow);
+            Assert.AreEqual(Topic, formal["transforms.outbox.route.topic.replacement"]);
             Assert.AreEqual(Shadow, diagnostic["transforms.outbox.route.topic.replacement"]);
+            if (options.Provider != DatabaseProvider.PostgreSql)
+            {
+                // 与目标部署做法一致，按生成的资源名预建独立的单分区历史 Topic。
+                await broker.CreateTopicsAsync(new[] { formal, diagnostic }.Select(config => new TopicSpecification
+                {
+                    Name = config["schema.history.internal.kafka.topic"],
+                    NumPartitions = 1,
+                    ReplicationFactor = 1,
+                    Configs = new Dictionary<string, string> { ["retention.ms"] = "-1" }
+                }));
+            }
             var heartbeatBefore = oracle is null ? (DateTime?)null : await ReadOracleHeartbeatAsync();
             Step(options, "register real formal and shadow connectors");
             await RegisterAsync(name, formal); await RegisterAsync(shadowName, diagnostic);
@@ -224,6 +236,8 @@ public sealed class MessagingCutoverRollbackDebeziumTests
                 Assert.AreEqual(HttpStatusCode.Unauthorized, denied.StatusCode);
             using (var denied = await business.PostAsJsonAsync("/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka)))
                 Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
+            // 在隔离进程内切换已绑定的选项，覆盖开关生效后的行为。
+            cutoverOptions.Enabled = true;
             using (var noEvidence = await client.PostAsJsonAsync("/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka)))
             {
                 var body = await noEvidence.Content.ReadAsStringAsync();
@@ -231,6 +245,7 @@ public sealed class MessagingCutoverRollbackDebeziumTests
                 using var problem = JsonDocument.Parse(body);
                 Assert.AreEqual(MessagingErrorCodes.CutoverPreconditionFailed, problem.RootElement.GetProperty("code").GetString());
             }
+            cutoverOptions.Enabled = false;
 
             Step(options, "capture genuine business HTTP Legacy sample");
             var formalBeforeCapture = await FormalBrokerEndAsync();
@@ -243,12 +258,19 @@ public sealed class MessagingCutoverRollbackDebeziumTests
             Assert.AreEqual(0, await FormalCountAsync());
             Assert.AreEqual(formalBeforeCapture, await FormalBrokerEndAsync(), "Legacy 影子样本不能进入正式 Broker Topic。");
             await PostAsync<CutoverEvidenceResponse>(client, "/api/v1/messaging/delivery/cutover-evidence", new VerifyCutoverRequest(EventType, 1, "real connector and worker proof"));
+            using (var disabled = await client.PostAsJsonAsync("/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka)))
+                Assert.AreEqual(HttpStatusCode.UnprocessableEntity, disabled.StatusCode, await disabled.Content.ReadAsStringAsync());
+            Assert.AreEqual(0, await OwnerAsync(), "取得影子证明后，关闭切流仍须保持 Legacy 所有权。");
+
             Step(options, "HTTP cutover and real CDC/Inbox business delivery");
+            cutoverOptions.Enabled = true;
             var cutover = await PostAsync<DeliveryCutoverResponse>(client, "/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka));
             Assert.IsTrue(cutover.OwnershipPersisted); Assert.AreEqual(sample, cutover.CutoffEventId);
             Assert.AreEqual(2, await OwnerAsync());
             using (var duplicate = await client.PostAsJsonAsync("/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka)))
                 Assert.AreEqual(HttpStatusCode.UnprocessableEntity, duplicate.StatusCode, await duplicate.Content.ReadAsStringAsync());
+            cutoverOptions.Enabled = false;
+            Assert.AreEqual(2, await OwnerAsync(), "关闭切流入口后，已经持久化的 CDC 所有权必须保留。");
             var during = await CreateUnitAsync("cdc-after"); await WaitProjectionAsync(during);
             Assert.AreEqual(1, await FormalCountAsync());
             Assert.AreEqual(1, await InboxCountAsync());
@@ -312,30 +334,7 @@ public sealed class MessagingCutoverRollbackDebeziumTests
 
         async Task RegisterAsync(string connector, Dictionary<string, string> config)
         {
-            // 正式/影子 Connector 并存时，测试内部 schema history 也按资源所有者隔离。
-            if (config.TryGetValue("schema.history.internal.kafka.topic", out var history))
-                config["schema.history.internal.kafka.topic"] = history + "." + connector;
-            var isolated = new Dictionary<string, string>(
-                CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connector, config), StringComparer.Ordinal);
-            if (options.Provider == DatabaseProvider.PostgreSql)
-            {
-                isolated["transforms.fullnet_filter.source.topic"] = isolated["topic.prefix"] + "." + isolated["table.include.list"].Split(',')[0];
-                isolated["transforms.fullnet_filter.heartbeat.source.topic"] = isolated["topic.prefix"] + ".public.fn_messaging_cdc_heartbeat";
-            }
-            else if (oracle is not null)
-            {
-                isolated["transforms.fullnet_filter.source.topic"] = isolated["topic.prefix"] + "." + isolated["table.include.list"].Split(',')[0];
-                isolated["transforms.fullnet_filter.heartbeat.source.topic"] = isolated["topic.prefix"] + "."
-                    + isolated["schema.include.list"] + ".FN_MESSAGING_CDC_HEARTBEAT";
-            }
-            if (options.Provider is DatabaseProvider.MySql or DatabaseProvider.SqlServer)
-            {
-                // 测试的正式流和影子流都使用生产门禁要求的事件、版本及源 Topic。
-                var formalStream = connector == name;
-                MessagingMultiProcessRecoveryTests.ConfigureDedicatedStream(
-                    isolated, options.Provider, source, EventType, 1, formalStream ? Topic : Shadow, formalStream);
-            }
-            await connect.RegisterConnectorAsync(connector, isolated);
+            await connect.RegisterConnectorAsync(connector, config);
             Assert.IsTrue(await connect.WaitForConnectorHealthyAsync(connector, TimeSpan.FromSeconds(120)), "真实 Connector 必须健康，不以环境跳过替代失败。");
             await WaitAsync(async () =>
             {
@@ -417,42 +416,11 @@ public sealed class MessagingCutoverRollbackDebeziumTests
                 config["transforms.outbox.table.fields.additional.placement"].Replace(",capturegeneration:header:capture_generation", "", StringComparison.Ordinal);
         return config;
     }
-    private static async Task<Dictionary<string, string>> OracleConnectorAsync(OracleLogMinerCutoverFixture oracle,
-        CdcDebeziumPipelineEnvironment pipeline, bool useFormal)
-    {
-        var connection = new OracleConnectionStringBuilder(oracle.ConnectionString);
-        var endpoint = new Uri("tcp://" + connection.DataSource);
-        var template = Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "deploy/messaging/connectors/oracle-outbox-shadow.json");
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(template));
-        var config = document.RootElement.GetProperty("config").EnumerateObject()
-            .ToDictionary(property => property.Name, property => property.Value.GetString()!, StringComparer.Ordinal);
-        config["database.hostname"] = pipeline.HostGateway;
-        config["database.port"] = endpoint.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        config["database.user"] = OracleLogMinerCutoverFixture.CaptureUser;
-        config["database.password"] = oracle.CapturePassword;
-        config["database.dbname"] = OracleLogMinerCutoverFixture.ContainerDatabase;
-        config["database.pdb.name"] = OracleLogMinerCutoverFixture.PluggableDatabase;
-        config["schema.include.list"] = connection.UserID;
-        config["schema.history.internal.kafka.bootstrap.servers"] = pipeline.InternalKafkaBootstrapServers;
-        config["table.include.list"] = connection.UserID + (useFormal ? ".FN_MESSAGING_OUTBOX_EVENT" : ".FN_MESSAGING_SHADOW_EVENT")
-            + "," + connection.UserID + ".FN_MESSAGING_CDC_HEARTBEAT";
-        config["heartbeat.action.query"] = $"UPDATE {connection.UserID}.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')";
-        config["transforms"] = "fullnet_filter,outbox";
-        config["transforms.fullnet_filter.type"] = "net.full.connect.FullNetOutboxStreamFilter";
-        config["transforms.fullnet_filter.event.type"] = EventType;
-        config["transforms.fullnet_filter.schema.version"] = "1";
-        config["transforms.outbox.route.topic.replacement"] = useFormal ? Topic : Shadow;
-        if (useFormal)
-            config["transforms.outbox.table.fields.additional.placement"] =
-                config["transforms.outbox.table.fields.additional.placement"].Replace(",CAPTUREGENERATION:header:capture_generation", "", StringComparison.Ordinal);
-        return config;
-    }
-
     internal static Dictionary<string, string?> Settings(CdcDebeziumPipelineEnvironment pipeline, string source, string formal, string shadow, string worker) => new()
     {
         // 控制端与租户业务端各持有真实会话；第二次登录不能按默认单会话策略撤销第一个令牌。
         ["Identity:SessionLoginPolicy"] = "AllowMultiple",
-        ["Messaging:DeliveryCutover:Enabled"] = "true", ["Messaging:ShadowCapture:Enabled"] = "true", ["Messaging:ShadowCapture:EventType"] = EventType,
+        ["Messaging:DeliveryCutover:Enabled"] = "false", ["Messaging:ShadowCapture:Enabled"] = "true", ["Messaging:ShadowCapture:EventType"] = EventType,
         ["Messaging:Kafka:Enabled"] = "true", ["Messaging:Kafka:BootstrapServers"] = pipeline.BootstrapServers,
         ["Messaging:Kafka:ClientId"] = "fullnet.real-control.api", ["Messaging:Kafka:ConsumerInstanceId"] = "",
         ["Messaging:KafkaConnectRollback:Enabled"] = "true", ["Messaging:KafkaConnectRollback:ConnectBaseUri"] = pipeline.ConnectBaseUri.AbsoluteUri,

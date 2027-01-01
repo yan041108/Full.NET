@@ -25,7 +25,8 @@ public sealed class ReservedDiagnosticPolicyConfigTests
             new InlineTransaction(),
             reads,
             Substitute.For<IClock>(),
-            Substitute.For<IIdGenerator>());
+            Substitute.For<IIdGenerator>(),
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
         var created = await management.CreateAsync(
             new CreateConfigEntryRequest(
@@ -65,7 +66,8 @@ public sealed class ReservedDiagnosticPolicyConfigTests
             new InlineTransaction(),
             reads,
             Substitute.For<IClock>(),
-            Substitute.For<IIdGenerator>());
+            Substitute.For<IIdGenerator>(),
+            Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
         Assert.IsFalse((await reads.GetByIdAsync(id)).IsSuccess);
         Assert.IsFalse((await reads.GetByKeyAsync("ordinary.config")).IsSuccess);

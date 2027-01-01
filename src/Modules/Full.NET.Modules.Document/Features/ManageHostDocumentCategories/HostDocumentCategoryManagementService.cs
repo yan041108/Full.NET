@@ -4,6 +4,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Document.Contracts;
+using Full.NET.Modules.Document.Features.ManageHostDocumentItems;
 using Full.NET.Modules.Document.Persistence;
 
 namespace Full.NET.Modules.Document.Features.ManageHostDocumentCategories;
@@ -21,7 +22,8 @@ internal sealed class HostDocumentCategoryManagementService(
     HostDocumentCategoryQueryService queries,
     IClock clock,
     IIdGenerator idGenerator,
-    DocumentCategoryGuard categoryGuard)
+    DocumentCategoryGuard categoryGuard,
+    DocumentItemCategoryReferenceService categoryReferences)
 {
     public Task<Result<HostDocumentCategoryResponse>> CreateAsync(
         CreateHostDocumentCategoryRequest request,
@@ -169,7 +171,8 @@ internal sealed class HostDocumentCategoryManagementService(
         CancellationToken cancellationToken)
     {
         await categoryGuard.LockAsync(cancellationToken).ConfigureAwait(false);
-        if (await queries.GetByIdAsync(categoryId, cancellationToken).ConfigureAwait(false) is { IsSuccess: false })
+        // 必须先等待分类行上的既有事务提交，再读取最新的子分类和文档引用。
+        if (!await categoryReferences.LockActiveAsync(categoryId, cancellationToken).ConfigureAwait(false))
         {
             return Result<bool>.Failure(NotFoundError());
         }

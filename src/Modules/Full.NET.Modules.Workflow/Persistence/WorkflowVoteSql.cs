@@ -224,10 +224,11 @@ internal static class WorkflowVoteSql
         FROM fn_workflow_vote AS vote
         INNER JOIN fn_workflow_instance AS instance ON instance.Id=vote.InstanceId
         WHERE vote.StatusKey='active' AND vote.ClosesAtUtc IS NOT NULL AND vote.ClosesAtUtc<=@Now AND instance.StatusKey='active'
+          AND (@HasAfter=0 OR vote.ClosesAtUtc>@AfterDueAtUtc OR (vote.ClosesAtUtc=@AfterDueAtUtc AND vote.Id>@AfterId))
         ORDER BY vote.ClosesAtUtc, vote.Id
         """;
-    public static readonly SqlStatement FindDueSqlServer = new("workflow.vote.find_due.sqlserver", "SELECT TOP (@BatchSize) vote.Id, vote.InstanceId, instance.TenantScopeKey " + DueSource, SqlDataScope.Global);
-    public static readonly SqlStatement FindDueMySql = new("workflow.vote.find_due.mysql", "SELECT vote.Id, vote.InstanceId, instance.TenantScopeKey " + DueSource + " LIMIT @BatchSize", SqlDataScope.Global);
+    public static readonly SqlStatement FindDueSqlServer = new("workflow.vote.find_due.sqlserver", "SELECT TOP (@BatchSize) vote.Id, vote.InstanceId, instance.TenantScopeKey, vote.ClosesAtUtc AS DueAtUtc " + DueSource, SqlDataScope.Global);
+    public static readonly SqlStatement FindDueMySql = new("workflow.vote.find_due.mysql", "SELECT vote.Id, vote.InstanceId, instance.TenantScopeKey, vote.ClosesAtUtc AS DueAtUtc " + DueSource + " LIMIT @BatchSize", SqlDataScope.Global);
 }
 
 /// <summary>独立表单绑定与架构摘要来自同一不可变发布版本。</summary>
@@ -244,6 +245,6 @@ internal sealed record WorkflowVoteBallotRecord(Guid Id, Guid VoteId, Guid TodoI
 /// <summary>数据库投影显式转为有符号长整数，避免MySQL的SUM decimal推断。</summary>
 internal sealed record WorkflowVoteCountsRecord(long YesCount, long NoCount, long AbstainCount, long PendingCount, long CancelledCount);
 /// <summary>后台只以持久事实中的可信作用域派发截止处理，不接受请求传入租户。</summary>
-internal sealed record WorkflowDueVoteRecord(Guid Id, Guid InstanceId, string TenantScopeKey);
+internal sealed record WorkflowDueVoteRecord(Guid Id, Guid InstanceId, string TenantScopeKey, DateTimeOffset DueAtUtc) : IWorkflowDeadlineRow;
 /// <summary>后台定位既有活动上下文，不作为投票执行人或新选票来源。</summary>
 internal sealed record WorkflowVoteDeadlineMemberRecord(Guid TodoId, Guid AssigneeUserId);

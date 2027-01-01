@@ -11,6 +11,16 @@ import {
 } from '../../features/identity/application-session';
 import { createInboxMessagesClient } from '../../features/notifications/inbox-messages-client';
 
+// #ifdef MP-WEIXIN
+import WeChatSubscriptionPanel from '../../features/notifications/WeChatSubscriptionPanel.vue';
+import { readWeChatSubscriptionConfig } from '../../features/notifications/wechat-subscription';
+
+const wechatSubscription = readWeChatSubscriptionConfig(
+  import.meta.env.VITE_WECHAT_SUBSCRIPTION_PROFILE_KEY,
+  import.meta.env.VITE_WECHAT_SUBSCRIPTION_TEMPLATE_ID
+);
+// #endif
+
 const inboxClient = createInboxMessagesClient(httpClient);
 const { t } = useI18n();
 const items = ref<readonly InboxMessage[]>([]);
@@ -91,6 +101,9 @@ function openMessage(messageId: string): void {
         <button class="refresh" :loading="loading" :disabled="loading" @click="load">{{ t('notifications.inbox.refresh') }}</button>
       </view>
     </header>
+    <!-- #ifdef MP-WEIXIN -->
+    <WeChatSubscriptionPanel v-if="wechatSubscription" :config="wechatSubscription" />
+    <!-- #endif -->
     <text v-if="loading" class="state">{{ t('notifications.inbox.loading') }}</text>
     <text v-else-if="status === 'denied'" class="state error">{{ t('notifications.inbox.denied') }}</text>
     <text v-else-if="status === 'failed'" class="state error">{{ t('notifications.inbox.failed') }}</text>

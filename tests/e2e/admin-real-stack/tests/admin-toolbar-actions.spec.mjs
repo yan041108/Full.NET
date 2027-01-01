@@ -3,9 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
 import { loginAsHostAdmin } from './support/real-stack-auth.mjs';
 
-test('Host 使用恢复的后台操作入口并完成大屏草稿发布预览', async ({ page }) => {
+test('Host 使用恢复的后台操作入口并完成大屏草稿发布预览', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const evidence = process.env.FULLNET_ADMIN_TOOLBAR_UI_EVIDENCE;
+  const screenshotPath = name => evidence ? path.join(evidence, name) : testInfo.outputPath(name);
   const pageErrors = []; page.on('pageerror', error => pageErrors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await loginAsHostAdmin(page);
@@ -50,11 +51,11 @@ test('Host 使用恢复的后台操作入口并完成大屏草稿发布预览', 
   await expect(page.locator('.el-message')).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page }).include('.art-table-header').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations.filter(v => ['critical', 'serious'].includes(v.impact))).toEqual([]);
-  await page.screenshot({ path: path.join(evidence, 'toolbar-desktop.png'), animations: 'disabled' });
+  await page.screenshot({ path: screenshotPath('toolbar-desktop.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const id of ['goview-editor-save', 'goview-editor-publish', 'goview-editor-open-preview']) await expect(page.getByTestId(id)).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await page.screenshot({ path: path.join(evidence, 'toolbar-mobile.png'), animations: 'disabled' });
+  await page.screenshot({ path: screenshotPath('toolbar-mobile.png'), animations: 'disabled' });
   await page.getByTestId('goview-editor-open-preview').click(); await expect(page.getByTestId('goview-preview-stage')).toContainText('Toolbar published dashboard');
   const reload = page.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/goview/projects/${project.id}/preview` && r.request().method() === 'POST');
   await page.getByTestId('goview-preview-reload').click(); const reloaded = await reload; expect(reloaded.ok(), await reloaded.text()).toBe(true);

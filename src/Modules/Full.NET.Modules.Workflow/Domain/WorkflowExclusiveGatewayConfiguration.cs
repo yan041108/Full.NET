@@ -19,7 +19,8 @@ internal static class WorkflowExclusiveGatewayConfiguration
     {
         definition = null;
         if (config.ValueKind != JsonValueKind.Object ||
-            !HasOnlyProperties(config, "nodeName", "nextNodeKeys", "branches", "defaultNextNodeKey") ||
+            !HasOnlyProperties(config, "nodeName", "nextNodeKeys", "branches", "defaultNextNodeKey", "defaultBranchName") ||
+            !WorkflowGatewayLimits.HasValidOptionalBranchName(config, "defaultBranchName") ||
             !TryReadOptionalNodeName(config) ||
             !TryReadStableKey(config, "defaultNextNodeKey", out var defaultNextNodeKey) ||
             !TryReadKeyArray(config, "nextNodeKeys", out var nextNodeKeys) ||
@@ -95,11 +96,12 @@ internal static class WorkflowExclusiveGatewayConfiguration
     {
         branch = null;
         if (element.ValueKind != JsonValueKind.Object ||
-            !HasOnlyProperties(element, "branchKey", "nextNodeKey", "condition") ||
+            !HasOnlyProperties(element, "branchKey", "nextNodeKey", "condition", "branchName") ||
+            !WorkflowGatewayLimits.HasValidOptionalBranchName(element, "branchName") ||
             !TryReadStableKey(element, "branchKey", out var branchKey) ||
             !TryReadStableKey(element, "nextNodeKey", out var nextNodeKey) ||
             !element.TryGetProperty("condition", out var conditionElement) ||
-            !TryReadCondition(conditionElement, fields, out var condition))
+            !TryReadCondition(conditionElement, fields, out var condition, allowInitiator: true))
         {
             return false;
         }
@@ -116,16 +118,16 @@ internal static class WorkflowExclusiveGatewayConfiguration
     internal static bool TryReadCondition(
         JsonElement element,
         IReadOnlyDictionary<string, WorkflowFormField>? fields,
-        out WorkflowExclusiveGatewayCondition? condition)
+        out WorkflowExclusiveGatewayCondition? condition, bool allowInitiator = false)
     {
         var remaining = 64;
-        return TryReadCondition(element, fields, 0, ref remaining, out condition);
+        return TryReadCondition(element, fields, 0, ref remaining, out condition, allowInitiator);
     }
 
     // 所有递归共享节点预算，在递归前检查深度和形状，拒绝无限或空的组合表达式。
     private static bool TryReadCondition(JsonElement element,
         IReadOnlyDictionary<string, WorkflowFormField>? fields, int depth, ref int remaining,
-        out WorkflowExclusiveGatewayCondition? condition)
+        out WorkflowExclusiveGatewayCondition? condition, bool allowInitiator)
     {
         condition = null;
         if (depth >= 8 || --remaining < 0 || element.ValueKind != JsonValueKind.Object) return false;
@@ -138,10 +140,33 @@ internal static class WorkflowExclusiveGatewayConfiguration
             var parsed = new List<WorkflowExclusiveGatewayCondition>();
             foreach (var child in children.EnumerateArray())
             {
-                if (!TryReadCondition(child, fields, depth + 1, ref remaining, out var item)) return false;
+                if (!TryReadCondition(child, fields, depth + 1, ref remaining, out var item, allowInitiator)) return false;
                 parsed.Add(item!);
             }
+            if (logical.GetString() == "and" && parsed.Count == 2 && !WorkflowExclusiveGatewayCondition.IsValidRange(parsed[0], parsed[1])) return false;
             condition = new("", default, null, null) { LogicalOperator = logical.GetString(), Conditions = parsed };
+            return true;
+        }
+        if (allowInitiator && element.TryGetProperty("initiatorTitle", out var titleConfig))
+        {
+            if (!HasOnlyProperties(element, "operator", "initiatorTitle") || logical.ValueKind != JsonValueKind.String ||
+                !WorkflowInitiatorTitle.TryRead(titleConfig, logical.GetString(), out var title)) return false;
+            condition = new("", WorkflowExclusiveGatewayOperator.In, null, null) { Initiator = new([], title: title) };
+            return true;
+        }
+        if (allowInitiator && element.TryGetProperty("initiatorLevel", out var levelConfig))
+        {
+            if (!HasOnlyProperties(element, "operator", "initiatorLevel") || logical.ValueKind != JsonValueKind.String ||
+                !WorkflowInitiatorLevel.TryRead(levelConfig, logical.GetString(), out var level)) return false;
+            condition = new("", WorkflowExclusiveGatewayOperator.In, null, null) { Initiator = new([], level) };
+            return true;
+        }
+        if (allowInitiator && element.TryGetProperty("initiatorScope", out var scope))
+        {
+            if (!HasOnlyProperties(element, "operator", "initiatorScope") ||
+                !TryReadOperator(element, out var op) || op is not (WorkflowExclusiveGatewayOperator.In or WorkflowExclusiveGatewayOperator.NotIn) ||
+                !WorkflowStartAccess.TryReadScope(scope, out var sources, allowPrimaryLeader: true)) return false;
+            condition = new("", op, null, null) { Initiator = new(sources) };
             return true;
         }
         if (element.ValueKind != JsonValueKind.Object ||
@@ -432,6 +457,10 @@ internal sealed record WorkflowExclusiveGatewayCondition(
     JsonElement? ExpectedValue,
     WorkflowFormField? Field)
 {
+    public WorkflowInitiatorCondition? Initiator { get; init; }
+    public IEnumerable<WorkflowInitiatorCondition> InitiatorLeaves() =>
+        Initiator is { } leaf ? [leaf] : Conditions.SelectMany(child => child.InitiatorLeaves());
+
     public string? LogicalOperator { get; init; }
     public IReadOnlyList<WorkflowExclusiveGatewayCondition> Conditions { get; init; } = [];
     /// <summary>使用严格字段类型比较条件，禁止字符串与数字间隐式转换。</summary>
@@ -441,6 +470,13 @@ internal sealed record WorkflowExclusiveGatewayCondition(
     public bool TryEvaluate(IReadOnlyDictionary<string, JsonElement> values, out bool matched)
     {
         matched = false;
+        if (Initiator is { } initiator)
+        {
+            // 缺失身份不能当作“不属于”或走默认分支。
+            if (initiator.Member is not { } member) return false;
+            matched = Operator == WorkflowExclusiveGatewayOperator.In ? member : !member;
+            return true;
+        }
         if (LogicalOperator is "and" or "or")
         {
             matched = LogicalOperator == "and";
@@ -508,6 +544,19 @@ internal sealed record WorkflowExclusiveGatewayCondition(
             _ => false,
         };
         return true;
+    }
+
+    /// <summary>同一字段上下界同时出现时，发布阶段按绑定类型排除倒置区间及空的单点区间。</summary>
+    internal static bool IsValidRange(WorkflowExclusiveGatewayCondition first, WorkflowExclusiveGatewayCondition second)
+    {
+        if (first.Field is null || first.FieldKey != second.FieldKey) return true;
+        var (lower, upper) = first.Operator is WorkflowExclusiveGatewayOperator.LessThan or WorkflowExclusiveGatewayOperator.LessThanOrEqual
+            ? (second, first) : (first, second);
+        if (lower.Operator is not (WorkflowExclusiveGatewayOperator.GreaterThan or WorkflowExclusiveGatewayOperator.GreaterThanOrEqual) ||
+            upper.Operator is not (WorkflowExclusiveGatewayOperator.LessThan or WorkflowExclusiveGatewayOperator.LessThanOrEqual)) return true;
+        var order = Compare(lower.ExpectedValue!.Value, upper.ExpectedValue!.Value, first.Field);
+        return order < 0 || order == 0 && lower.Operator == WorkflowExclusiveGatewayOperator.GreaterThanOrEqual &&
+            upper.Operator == WorkflowExclusiveGatewayOperator.LessThanOrEqual;
     }
 
     /// <summary>按字段协议转换为可排序值并比较。</summary>

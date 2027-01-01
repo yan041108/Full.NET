@@ -30,7 +30,7 @@ public sealed class PrintingTemplateConfigurationTests
         var directoryVersion = await database.ExecuteScalarAsync<long>("SELECT Version FROM fn_identity_navigation WHERE " + directory);
         await Send(host, HttpMethod.Post, "/api/v1/identity/menus/sync-catalog", null, HttpStatusCode.OK);
         Assert.AreEqual("printing.templates.preview", await database.ExecuteScalarAsync<string>("SELECT RequiredPermission FROM fn_identity_navigation WHERE " + leaf));
-        Assert.AreEqual("printing.templates.read", await database.ExecuteScalarAsync<string>("SELECT RequiredPermission FROM fn_identity_navigation WHERE " + directory));
+        Assert.AreEqual("identity.navigation.read", await database.ExecuteScalarAsync<string>("SELECT RequiredPermission FROM fn_identity_navigation WHERE " + directory));
         await database.ExecuteAsync("UPDATE fn_identity_navigation SET IsSystem=1 WHERE " + leaf);
         await Send(host, HttpMethod.Post, "/api/v1/identity/menus/sync-catalog", null, HttpStatusCode.OK);
         await Send(host, HttpMethod.Post, "/api/v1/identity/menus/sync-catalog", null, HttpStatusCode.OK);

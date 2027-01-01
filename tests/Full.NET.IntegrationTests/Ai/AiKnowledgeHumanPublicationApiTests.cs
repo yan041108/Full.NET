@@ -11,6 +11,8 @@ public sealed class AiKnowledgeHumanPublicationApiTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public Task Human_generation_publication_and_v4_history_preserve_complete_provenance(DatabaseProvider provider) =>
         NativeHumanKnowledgePublicationE2ETests.VerifyAsync(provider, false);
 }

@@ -68,22 +68,12 @@ internal sealed class MyReleaseNoteQueryService(
     }
 
     private SqlStatement ResolveListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => ReleaseNoteSql.ListPublishedForUserSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReleaseNoteSql.ListPublishedForUserMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ReleaseNoteSql.ListPublishedForUserSqlServer, ReleaseNoteSql.ListPublishedForUserMySql);
 
     private SqlStatement ResolveLatestUnreadStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => ReleaseNoteSql.FindLatestUnreadForUser,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ReleaseNoteSql.FindLatestUnreadForUserMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ReleaseNoteSql.FindLatestUnreadForUser, ReleaseNoteSql.FindLatestUnreadForUserMySql);
 
     internal static MyReleaseNoteResponse Map(MyReleaseNoteRecord record) =>
         new(

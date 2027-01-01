@@ -6,20 +6,84 @@ using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Data;
+using Full.NET.Modules.Identity.Configuration;
+using Full.NET.Modules.Identity.Contracts;
+using Full.NET.Modules.Identity.Middleware;
 using Full.NET.Modules.Identity.Oidc;
 using Full.NET.Modules.Identity.Persistence;
 using Full.NET.Modules.Identity.Serialization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Full.NET.IntegrationTests.Identity;
 
-/// <summary>共享数据库、真实 OpenIddict RP 和 Cookie-only 业务访问的双库回归。</summary>
+/// <summary>共享数据库、真实 OpenIddict RP 和 Cookie-only 业务访问的回归。</summary>
 [TestClass]
-public sealed class IdentityBrowserSessionIntegrationTests
+public sealed partial class IdentityBrowserSessionIntegrationTests
 {
+    /// <summary>票据暂时不可读时拒绝请求，恢复后原 Cookie 可用，业务下游超时不冒充票据故障。</summary>
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Browser_ticket_read_outage_preserves_cookie_and_does_not_mask_endpoint_errors(DatabaseProvider provider)
+    {
+        var transport = new IdentityBrowserTestTransport();
+        var outage = false;
+        using var factory = new FullNetApiFactory(provider, await IdentityBrowserTestSupport.DatabaseAsync(provider),
+            IdentityBrowserTestSupport.Settings(), configureTestServices: services =>
+            {
+                services.AddSingleton<IHttpMessageHandlerBuilderFilter>(transport);
+                var original = services.Last(item => item.ServiceType == typeof(IQueryExecutor));
+                services.Replace(ServiceDescriptor.Scoped<IQueryExecutor>(sp =>
+                    new TicketReadFault((IQueryExecutor)original.ImplementationFactory!(sp), () => outage)));
+            });
+        transport.Factory = factory;
+        await factory.InitializeAsync();
+        using var browser = IdentityBrowserTestSupport.Browser(factory);
+        using var login = await browser.GetAsync(await IdentityBrowserTestSupport.BeginBrowserLoginAsync(browser));
+        Assert.AreEqual(HttpStatusCode.Redirect, login.StatusCode);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith(
+            IdentityBrowserSession.CookieName + "=", StringComparison.Ordinal)).Split(';')[0];
+        var exchanges = transport.TokenRequests;
+        outage = true;
+        using var failed = await browser.GetAsync("/api/v1/me");
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        var problem = await failed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual(IdentityErrorCodes.BrowserSessionUnavailable, problem.GetProperty("code").GetString());
+        Assert.AreEqual(503, problem.GetProperty("status").GetInt32());
+        outage = false;
+        using var restored = await browser.GetAsync("/api/v1/me");
+        Assert.AreEqual(HttpStatusCode.OK, restored.StatusCode);
+        Assert.AreEqual(exchanges, transport.TokenRequests);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Headers.Cookie = cookie;
+        context.Request.Method = HttpMethods.Get;
+        context.Request.Path = "/api/v1/me";
+        var middleware = new IdentityBrowserMiddleware(_ => throw new HttpRequestException("Business upstream failed."));
+        await Assert.ThrowsAsync<HttpRequestException>(() => middleware.InvokeAsync(context,
+            scope.ServiceProvider.GetRequiredService<IOptions<IdentityBrowserOptions>>()));
+        Assert.IsFalse(context.Request.Headers.ContainsKey("Authorization"));
+    }
+
+    private sealed class TicketReadFault(IQueryExecutor inner, Func<bool> outage) : IQueryExecutor
+    {
+        public Task<T?> QuerySingleOrDefaultAsync<T>(SqlStatement statement, object? parameters = null,
+            CancellationToken cancellationToken = default) =>
+            statement.Name == IdentityBrowserSessionSql.Find.Name && outage()
+                ? throw new TimeoutException("Simulated ticket read timeout.")
+                : inner.QuerySingleOrDefaultAsync<T>(statement, parameters, cancellationToken);
+
+        public Task<IReadOnlyList<T>> QueryAsync<T>(SqlStatement statement, object? parameters = null,
+            CancellationToken cancellationToken = default) => inner.QueryAsync<T>(statement, parameters, cancellationToken);
+    }
+
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
@@ -122,15 +186,22 @@ public sealed class IdentityBrowserSessionIntegrationTests
             """, SqlDataScope.HostOnly), IdentitySqlParameters.Create(("Lease", Guid.CreateVersion7()), ("Before", DateTimeOffset.UtcNow.AddMinutes(-1))));
         before = transport.TokenRequests;
         using var expired = await browser.GetAsync("/api/v1/identity/browser/session"); Assert.AreEqual(HttpStatusCode.Unauthorized, expired.StatusCode);
+        Assert.IsTrue(expired.Headers.GetValues("Set-Cookie").Any(value =>
+            value.StartsWith(IdentityBrowserSession.CookieName + "=;", StringComparison.Ordinal)));
+        using var branding = await browser.GetAsync("/api/v1/tenancy/branding/current");
+        Assert.AreEqual(HttpStatusCode.OK, branding.StatusCode);
         Assert.AreEqual(before, transport.TokenRequests);
     }
 
     [TestMethod]
-    [DataRow(DatabaseProvider.SqlServer, false)]
-    [DataRow(DatabaseProvider.MySql, false)]
-    [DataRow(DatabaseProvider.SqlServer, true)]
-    [DataRow(DatabaseProvider.MySql, true)]
-    public async Task Context_ticket_save_failure_discards_old_refresh_instead_of_releasing_it_for_replay(DatabaseProvider provider, bool failDelete)
+    [DataRow(DatabaseProvider.SqlServer, false, false)]
+    [DataRow(DatabaseProvider.MySql, false, false)]
+    [DataRow(DatabaseProvider.SqlServer, true, false)]
+    [DataRow(DatabaseProvider.MySql, true, false)]
+    [DataRow(DatabaseProvider.SqlServer, true, true)]
+    [DataRow(DatabaseProvider.MySql, true, true)]
+    public async Task Context_ticket_save_failure_discards_old_refresh_instead_of_releasing_it_for_replay(
+        DatabaseProvider provider, bool failDelete, bool timeout)
     {
         var transport = new IdentityBrowserTestTransport();
         var rejectSave = false;
@@ -141,7 +212,7 @@ public sealed class IdentityBrowserSessionIntegrationTests
                 services.AddSingleton<IHttpMessageHandlerBuilderFilter>(transport);
                 var original = services.Last(item => item.ServiceType == typeof(ICommandExecutor));
                 services.Replace(ServiceDescriptor.Scoped<ICommandExecutor>(sp =>
-                    new RejectTicketSave((ICommandExecutor)original.ImplementationFactory!(sp), () => rejectSave, () => rejectDelete)));
+                    new RejectTicketSave((ICommandExecutor)original.ImplementationFactory!(sp), () => rejectSave, () => rejectDelete, timeout)));
             });
         transport.Factory = factory; await factory.InitializeAsync();
         using var browser = IdentityBrowserTestSupport.Browser(factory);
@@ -154,6 +225,8 @@ public sealed class IdentityBrowserSessionIntegrationTests
         change.Content = JsonContent.Create(new { tenantId = (Guid?)null });
         using var failed = await browser.SendAsync(change);
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        var problem = await failed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual(IdentityErrorCodes.BrowserSessionUnavailable, problem.GetProperty("code").GetString());
         var before = transport.TokenRequests;
         await using var scope = factory.Services.CreateAsyncScope(); scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
         if (failDelete)
@@ -173,16 +246,92 @@ public sealed class IdentityBrowserSessionIntegrationTests
             new SqlStatement("test.no_browser_ticket_after_context_failure", "SELECT COUNT(*) FROM fn_identity_browser_session", SqlDataScope.HostOnly)));
     }
 
-    private sealed class RejectTicketSave(ICommandExecutor inner, Func<bool> reject, Func<bool> rejectDelete) : ICommandExecutor
+    private static async Task<AdditionalDatabaseFixture> CreateBrowserDatabaseAsync(DatabaseProvider provider, CancellationToken token) =>
+        provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? await AdditionalDatabaseFixture.StartAsync(provider, token)
+            : new AdditionalDatabaseFixture(null, await IdentityBrowserTestSupport.DatabaseAsync(provider));
+
+    /// <summary>真实写入成功后模拟应答丢失。重连使用新票据，撤销应用会话后新凭据也不能续期。</summary>
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
+    public async Task Committed_ticket_survives_reply_loss_and_respects_application_revocation(DatabaseProvider provider)
     {
-        public Task<int> ExecuteAsync(SqlStatement statement, object? parameters = null, CancellationToken cancellationToken = default) =>
-            statement.Name == IdentityBrowserSessionSql.Replace.Name && reject()
-                || statement.Name == IdentityBrowserSessionSql.Delete.Name && reject() && rejectDelete()
-                ? throw new HttpRequestException("Simulated ticket storage failure after context rotation.")
-                : inner.ExecuteAsync(statement, parameters, cancellationToken);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        await using var database = await CreateBrowserDatabaseAsync(provider, deadline.Token);
+        var transport = new IdentityBrowserTestTransport();
+        using var factory = new FullNetApiFactory(provider, database.ConnectionString, IdentityBrowserTestSupport.Settings(),
+            configureTestServices: services =>
+            {
+                services.AddSingleton<IHttpMessageHandlerBuilderFilter>(transport);
+                var original = services.Last(item => item.ServiceType == typeof(ICommandExecutor));
+                services.Replace(ServiceDescriptor.Scoped<ICommandExecutor>(sp =>
+                    new LoseTicketReply((ICommandExecutor)original.ImplementationFactory!(sp))));
+            });
+        transport.Factory = factory;
+        await factory.InitializeAsync(deadline.Token, useSchemaTemplate: provider is DatabaseProvider.SqlServer or DatabaseProvider.MySql);
+        using var browser = IdentityBrowserTestSupport.Browser(factory);
+        await IdentityBrowserTestSupport.LoginBrowserAsync(browser);
+        var identity = await browser.GetFromJsonAsync<JsonElement>("/api/v1/me");
+        var sessionId = identity.GetProperty("sessionId").GetGuid();
+        var before = transport.TokenRequests;
+        await ExpireAccessScheduleAsync(factory);
+        using var lost = await browser.GetAsync("/api/v1/me");
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, lost.StatusCode);
+        var problem = await lost.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.AreEqual(IdentityErrorCodes.BrowserSessionUnavailable, problem.GetProperty("code").GetString());
+        using var restored = await browser.GetAsync("/api/v1/identity/browser/session");
+        Assert.AreEqual(HttpStatusCode.OK, restored.StatusCode);
+        var current = await browser.GetFromJsonAsync<JsonElement>("/api/v1/me");
+        Assert.AreEqual(sessionId, current.GetProperty("sessionId").GetGuid());
+        Assert.AreEqual(before + 1, transport.TokenRequests);
+
+        // 只撤销当前应用会话，保留浏览器票据以便验证真实令牌端点会拒绝新签发的 refresh。
+        await using var scope = factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
+        Assert.IsTrue(await scope.ServiceProvider.GetRequiredService<IdentityOidcSessionService>()
+            .RevokeApplicationSessionAsync(sessionId, deadline.Token));
+        await ExpireAccessScheduleAsync(factory);
+        using var revoked = await browser.GetAsync("/api/v1/identity/browser/session");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, revoked.StatusCode);
+        Assert.IsTrue(revoked.Headers.GetValues("Set-Cookie").Any(value =>
+            value.StartsWith(IdentityBrowserSession.CookieName + "=;", StringComparison.Ordinal)));
+        using var branding = await browser.GetAsync("/api/v1/tenancy/branding/current");
+        Assert.AreEqual(HttpStatusCode.OK, branding.StatusCode);
+        using var denied = await browser.GetAsync("/api/v1/me");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.AreEqual(before + 2, transport.TokenRequests);
     }
 
-    private static async Task ExpireAccessScheduleAsync(FullNetApiFactory factory)
+    private sealed class LoseTicketReply(ICommandExecutor inner) : ICommandExecutor
+    {
+        public async Task<int> ExecuteAsync(SqlStatement statement, object? parameters = null,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await inner.ExecuteAsync(statement, parameters, cancellationToken);
+            if (statement.Name == IdentityBrowserSessionSql.Replace.Name && rows == 1)
+                throw new TimeoutException("Simulated lost reply after ticket update.");
+            return rows;
+        }
+    }
+
+    private sealed class RejectTicketSave(ICommandExecutor inner, Func<bool> reject, Func<bool> rejectDelete, bool timeout) : ICommandExecutor
+    {
+        public Task<int> ExecuteAsync(SqlStatement statement, object? parameters = null, CancellationToken cancellationToken = default)
+        {
+            if (reject() && (statement.Name == IdentityBrowserSessionSql.Replace.Name
+                || statement.Name == IdentityBrowserSessionSql.DiscardLeased.Name && rejectDelete()))
+            {
+                if (timeout) throw new TimeoutException("Simulated ticket storage timeout after context rotation.");
+                throw new HttpRequestException("Simulated ticket storage failure after context rotation.");
+            }
+            return inner.ExecuteAsync(statement, parameters, cancellationToken);
+        }
+    }
+
+    internal static async Task ExpireAccessScheduleAsync(FullNetApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope(); scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().SetHost();
         var row = (await scope.ServiceProvider.GetRequiredService<IQueryExecutor>().QueryAsync<IdentityBrowserSessionRow>(

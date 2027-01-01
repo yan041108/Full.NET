@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { mockAuthenticatedRefresh, setMockSessionCookie } from '../support/authenticated-session.mjs';
 
 const id = '01936c8a-7b3e-7c5d-9f2a-1b2c3d4e5f60';
@@ -13,6 +14,52 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/auth/refresh', route => json(route, { status: 401, code: 'identity.refresh_missing', title: 'No session' }, 401));
   await page.route('**/api/v1/identity/oauth/providers', route => json(route, []));
 });
+
+for (const mode of ['legacy', 'oidc-center']) {
+  test(`临时 401 后重新验证会话并恢复工作台 ${mode}`, async ({ page, baseURL }) => {
+    const browserSession = mode === 'oidc-center';
+    const origin = new URL(baseURL);
+    if (browserSession) {
+      origin.port = process.env.FULLNET_PARITY_BFF_PORT ?? '15178';
+      await page.setViewportSize({ width: 375, height: 812 });
+    } else {
+      await setMockSessionCookie(page.context());
+    }
+
+    let refreshes = 0;
+    let dashboardReads = 0;
+    const sessionPath = browserSession ? 'identity/browser/session' : 'auth/refresh';
+    await page.route('**/api/v1/' + sessionPath, route => {
+      refreshes++;
+      if (refreshes === 2) return json(route, { status: 503, code: 'http.unavailable' }, 503);
+      return json(route, browserSession ? { csrfToken: 'c'.repeat(43), expiresAtUtc: token.expiresAtUtc }
+        : { ...token, accessToken: 'fixture-' + refreshes });
+    });
+    await page.route('**/api/v1/me', route => json(route, user));
+    await page.route('**/api/v1/navigation', route => json(route, navigation));
+    await page.route('**/api/v1/platform/host-dashboard-summary', route => {
+      dashboardReads++;
+      if (dashboardReads === 1) return route.fulfill({ status: 401 });
+      return json(route, { activeTenantCount: 1, onlineSessionCount: 1, todayRequestCount: 1,
+        todayErrorRate: 0, recentActivities: [], accessTrafficTrend: null, businessEntries: [] });
+    });
+    await page.goto(new URL('/#/', origin).href);
+    const reconnect = page.getByRole('button', { name: '重新连接', exact: true });
+    await expect(reconnect).toBeVisible();
+    await expect(page.locator('.art-admin-shell')).toHaveCount(0);
+    await expect(page.locator('input[name="password"]')).toHaveCount(0);
+    expect(dashboardReads).toBe(1);
+    expect(refreshes).toBe(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const audit = await new AxeBuilder({ page }).include('.session-recovery').analyze();
+    expect(audit.violations.map(issue => issue.id)).toEqual([]);
+    await reconnect.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.art-admin-shell')).toBeVisible();
+    await expect.poll(() => dashboardReads).toBe(2);
+    expect(refreshes).toBe(3);
+  });
+}
 
 test('OAuth 成功标记不能代替实际认证恢复', async ({ page }) => {
   await page.goto('/#/oauth/callback?oauth=success');

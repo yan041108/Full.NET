@@ -89,7 +89,7 @@ internal static class AnnouncementReadReceiptSql
                  WHERE targetOrganization.AnnouncementId = announcement.Id
         """;
 
-    // 成员关系由 Organization 权威端口解析，以单个 JSON 参数传入，避免集合参数上限与跨模块 JOIN。
+    // 成员关系由 Organization 权威端口解析，以单个参数传入，避免集合参数上限与跨模块 JOIN。
     private const string MembershipSqlServer = """
                  AND EXISTS (SELECT 1 FROM OPENJSON(@Memberships) WITH (
                      TenantId uniqueidentifier '$.tenantId', OrganizationUnitId uniqueidentifier '$.organizationUnitId') membership
@@ -102,6 +102,30 @@ internal static class AnnouncementReadReceiptSql
                      WHERE UNHEX(REPLACE(membership.TenantId, '-', '')) = targetOrganization.TenantId
                        AND UNHEX(REPLACE(membership.OrganizationUnitId, '-', '')) = targetOrganization.OrganizationUnitId))))
         """;
+
+    // 两个固定宽度的 UUID 组成一个完整成员键，不能分别匹配不同隶属关系中的租户和机构。
+    private const string DistributedReceivedFrom = $"""
+        FROM fn_notifications_announcement announcement
+        LEFT JOIN fn_notifications_announcement_read_receipt receipt
+          ON receipt.AnnouncementId = announcement.Id AND receipt.UserId = @UserId
+        WHERE {PublishedHostWhereClause}
+        {ReceivedFilter}
+                 AND FIND_IN_SET(CONCAT(HEX(targetOrganization.TenantId), HEX(targetOrganization.OrganizationUnitId)),
+                                 @Memberships) > 0)))
+        """;
+
+    public static readonly SqlStatement CountReceivedDistributed = new(
+        "notifications.announcement_received.count.distributed",
+        $"SELECT COUNT(1) {DistributedReceivedFrom}", SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement ListReceivedDistributed = new(
+        "notifications.announcement_received.list.distributed",
+        $"""
+        SELECT announcement.Id, announcement.Title, '' AS Content, announcement.Kind, announcement.AudienceKind,
+               announcement.PublishedAtUtc, announcement.PublishedByUserId, receipt.ReadAtUtc
+        {DistributedReceivedFrom}
+        ORDER BY announcement.PublishedAtUtc DESC, announcement.Id LIMIT @PageSize OFFSET @Offset
+        """, SqlDataScope.HostOnly);
 
     public static readonly SqlStatement ListReceivedSqlServer = new(
         "notifications.announcement_received.list.sqlserver",

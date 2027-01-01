@@ -1,7 +1,14 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+
+// 固定质量等级，按实际静态资源逐个压缩，不能合并后利用跨文件字典降低统计值。
+function brotliSize(content) {
+  return brotliCompressSync(content, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 6 }
+  }).byteLength;
+}
 
 const staticImportPatterns = [
   /\bimport\s*["']([^"']+)["']/g,
@@ -26,7 +33,8 @@ export async function measureJavaScriptAsset(distRoot, definition) {
   return {
     files: [file],
     minifiedBytes: content.byteLength,
-    gzipBytes: gzipSync(content).byteLength
+    gzipBytes: gzipSync(content).byteLength,
+    brotliBytes: brotliSize(content)
   };
 }
 
@@ -50,6 +58,7 @@ export async function measureStaticJavaScriptGraph(distRoot, definition) {
   const visited = new Set();
   let minifiedBytes = 0;
   let gzipBytes = 0;
+  let brotliBytes = 0;
 
   while (queue.length > 0) {
     const file = path.resolve(queue.shift());
@@ -63,6 +72,7 @@ export async function measureStaticJavaScriptGraph(distRoot, definition) {
     const content = await readFile(file);
     minifiedBytes += content.byteLength;
     gzipBytes += gzipSync(content).byteLength;
+    brotliBytes += brotliSize(content);
 
     if (!definition.followStaticImports) {
       continue;
@@ -83,15 +93,20 @@ export async function measureStaticJavaScriptGraph(distRoot, definition) {
     }
   }
 
-  return { files, minifiedBytes, gzipBytes };
+  return { files, minifiedBytes, gzipBytes, brotliBytes };
 }
 
 export function evaluateBudget(name, actual, budget) {
   const metrics = [
     ['minified', actual.minifiedBytes, budget.minifiedBytes],
-    ['gzip', actual.gzipBytes, budget.gzipBytes]
+    ['gzip', actual.gzipBytes, budget.gzipBytes],
+    ['brotli', actual.brotliBytes, budget.brotliBytes]
   ];
   for (const [metric, value, baseline] of metrics) {
+    if (!Number.isSafeInteger(value) || value <= 0 || !Number.isSafeInteger(baseline) || baseline <= 0
+        || !Number.isFinite(budget.maxRegressionPercent) || budget.maxRegressionPercent < 0) {
+      throw new Error(`${name} ${metric} requires a positive byte count and a valid regression budget.`);
+    }
     const maximum = baseline * (1 + budget.maxRegressionPercent / 100);
     if (value > maximum) {
       throw new Error(
@@ -133,7 +148,8 @@ async function run(configPath) {
     console.log(
       `PASS ${target.name}: ${assetDescription}, `
       + `minified ${actual.minifiedBytes} bytes (${minifiedDelta}), `
-      + `gzip ${actual.gzipBytes} bytes (${gzipDelta})`
+      + `gzip ${actual.gzipBytes} bytes (${gzipDelta}), `
+      + `brotli ${actual.brotliBytes} bytes (${toPercent(actual.brotliBytes, target.budget.brotliBytes)})`
     );
   }
 }

@@ -8,6 +8,8 @@ const i18nAlias = { find: /^vue-i18n$/, replacement: require.resolve('vue-i18n/d
 
 export default defineConfig(({ mode }) => ({
   // 小程序插件内置旧版 i18n；显式使用同一已修复发行，避免其 runtime 与新 core 混用。
+  // 工作区契约随功能同步变更，开发服务器必须读取最新导出，避免分包加载旧的预构建快照。
+  optimizeDeps: { exclude: ['@fullnet/client-contracts'] },
   resolve: {
     alias: [i18nAlias]
   },

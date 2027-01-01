@@ -10,6 +10,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ZiggyCreatures.Caching.Fusion;
 
+// 诊断由其他进程消费，不能依赖宿主终端的代码页。标准输出与标准错误均采用无 BOM 的 UTF-8。
+Console.OutputEncoding = new UTF8Encoding(false);
+
 // 仅由运维显式启动：两个独立进程复用正式注册和通道，所有写入限定在随机验收键，不访问业务库。
 if (args.Length != 2 || !Guid.TryParseExact(args[0], "N", out _) || args[1] is not ("a" or "b" or "cleanup")) return 2;
 try

@@ -355,6 +355,23 @@ test('Oracle 选装发布契约使用独立证据目录并开启 FullNetOracleNa
   assert.doesNotMatch(defaultContract.outputRelativeDir, /oracle/u);
 });
 
+test('Oracle 文件钱包的数组元数据仅保留在选装原生发布', async () => {
+  const host = 'src/Hosts/Full.NET.Host.Api';
+  const project = await read(`${host}/Full.NET.Host.Api.csproj`);
+  const nativeItems = project.match(/<ItemGroup Condition="'\$\(FullNetPublishMode\)' == 'NativeAot'">([\s\S]*?)<\/ItemGroup>/u);
+  assert.ok(nativeItems);
+  assert.match(nativeItems[1], /<RdXmlFile Include="OracleNativeAotRoots\.xml" Condition="'\$\(FullNetOracleNative\)' == 'true'"\s*\/>/u);
+  assert.equal([...project.matchAll(/OracleNativeAotRoots\.xml/gu)].length, 1);
+
+  const roots = await read(`${host}/OracleNativeAotRoots.xml`);
+  assert.deepEqual([...roots.matchAll(/<Assembly([^>]+)>/gu)].map(match => match[1]), [
+    ' Name="System.Security.Cryptography"',
+  ]);
+  assert.deepEqual([...roots.matchAll(/<Type([^>]+)>/gu)].map(match => match[1].trimEnd()), [
+    ' Name="System.Security.Cryptography.X509Certificates.X509KeyStorageFlags[]" Dynamic="Required All" /',
+  ]);
+});
+
 test('Docker publish 将 bin 与 obj 隔离在容器临时目录', async () => {
   const script = await read('scripts/testing/run-api-aot-publish-linux.mjs');
   assert.match(script, /UseArtifactsOutput=true/);

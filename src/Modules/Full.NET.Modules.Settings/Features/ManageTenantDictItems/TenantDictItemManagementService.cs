@@ -157,13 +157,9 @@ internal sealed partial class TenantDictItemManagementService(
         }
 
         var now = clock.UtcNow;
-        var updateStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantDictItemSql.UpdateTenantDictItem,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.UpdateTenantDictItemMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var updateStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantDictItemSql.UpdateTenantDictItem, TenantDictItemSql.UpdateTenantDictItemMySql,
+            distributedReference: TenantDictItemSql.UpdateTenantDictItemMySql);
         var affectedRows = await commandExecutor.ExecuteAsync(
                 updateStatement,
                 SettingsSqlParameters.Create(
@@ -208,13 +204,9 @@ internal sealed partial class TenantDictItemManagementService(
         }
 
         var now = clock.UtcNow;
-        var disableStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantDictItemSql.DisableTenantDictItem,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantDictItemSql.DisableTenantDictItemMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var disableStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantDictItemSql.DisableTenantDictItem, TenantDictItemSql.DisableTenantDictItemMySql,
+            distributedReference: TenantDictItemSql.DisableTenantDictItemMySql);
         var affectedRows = await commandExecutor.ExecuteAsync(
                 disableStatement,
                 SettingsSqlParameters.Create(

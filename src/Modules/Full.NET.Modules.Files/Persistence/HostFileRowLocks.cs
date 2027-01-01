@@ -14,7 +14,7 @@ internal static class HostFileRowLocks
         var statement = provider switch
         {
             DatabaseProvider.SqlServer => HostFileSql.LockHostFileRowSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileSql.LockHostFileRowMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => HostFileSql.LockHostFileRowMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

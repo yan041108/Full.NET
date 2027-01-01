@@ -65,12 +65,8 @@ internal sealed partial class WorkflowFormAttachmentAccessService(
         }
         if (!allowed)
         {
-            var statement = databaseOptions.Value.Provider switch
-            {
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowFormSubmissionAttachmentSql.ReadViewsMySql,
-                DatabaseProvider.SqlServer => WorkflowFormSubmissionAttachmentSql.ReadViewsSqlServer,
-                _ => throw new InvalidOperationException("Unsupported workflow database provider."),
-            };
+            var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowFormSubmissionAttachmentSql.ReadViewsSqlServer,
+                WorkflowFormSubmissionAttachmentSql.ReadViewsMySql, distributedReference: WorkflowFormSubmissionAttachmentSql.ReadViewsMySql);
             var views = await queryExecutor.QueryAsync<WorkflowAttachmentReadViewRecord>(statement,
                 WorkflowSqlParameters.Create(("InstanceId", instanceId), ("TenantScopeKey", tenantScopeKey), ("ActorUserId", actorUserId)), cancellationToken).ConfigureAwait(false);
             allowed = views.Any(view => WorkflowNodeFieldPolicy.TryResolve(asset.CanonicalJson, view.NodeKey, schema, out var policy) &&

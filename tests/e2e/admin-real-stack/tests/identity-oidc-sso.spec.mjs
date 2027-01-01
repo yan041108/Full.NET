@@ -19,6 +19,7 @@ import {
   listAvailableTenants,
   decodeJwtClaim,
   readAccessTokenFingerprint,
+  readCenterSessionCookie,
   resolveApiBase,
   resolveRpUrl,
   requestAuthorizationCodeViaRequest,
@@ -120,10 +121,10 @@ test.describe('Identity OIDC browser SSO', () => {
       password,
       expectLoginForm: true
     });
-    const cookies = await context.cookies(apiBase);
-    const centerCookie = cookies.find(cookie => cookie.name === CENTER_COOKIE_NAME);
+    const centerCookie = await readCenterSessionCookie(context, apiBase);
     expect(centerCookie).toBeTruthy();
     expect(centerCookie.httpOnly).toBeTruthy();
+    expect(centerCookie.secure).toBeTruthy();
     expect(centerCookie.sameSite).toBe('Lax');
   });
 

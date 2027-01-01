@@ -40,8 +40,10 @@ public sealed class WorkflowAsyncConnectorApiTests
         using var factory=new FullNetApiFactory(provider,connection,configureTestServices:services=>{
             services.Replace(ServiceDescriptor.Singleton<IClock>(clock));
             // 注册表在首次使用时冻结，租户标识由正式登录获取，不伪造可信上下文。
-            services.Replace(ServiceDescriptor.Singleton(_=>new WorkflowConnectorCatalog([new WorkflowHttpConnectorRegistration(
-                "async.check",1,new Uri("https://connector.example.org/check"),allowed,Schema("subject","text"),Schema("score","integer"),true,2,3,null)])));
+            services.Replace(ServiceDescriptor.Singleton(_ => new WorkflowConnectorCatalog([
+                new("async.check", 1, new Uri("https://connector.example.org/check"), allowed, Schema("subject","text"), Schema("score","integer"), true, 2, 3, null),
+                new("async.once", 1, new Uri("https://connector.example.org/once"), allowed, Schema("subject","text"), Schema("score","integer"), false, 2, 3, null)
+            ])));
             services.Replace(ServiceDescriptor.Singleton(new WorkflowConnectorHttpClient(_=>new HttpClient(transport,false),_=>null)));
         });
         await factory.InitializeAsync(useSchemaTemplate:false); clock.UtcNow=DateTimeOffset.UtcNow;
@@ -56,10 +58,10 @@ public sealed class WorkflowAsyncConnectorApiTests
         var identity=await factory.CreateHostIdentityAsync("async-"+Guid.NewGuid().ToString("N"),[
             WorkflowPermissions.FormsCreate,WorkflowPermissions.FormsPublish,WorkflowPermissions.DefinitionsCreate,WorkflowPermissions.DefinitionsPublish,
             WorkflowPermissions.InstancesStart,WorkflowPermissions.InstancesRead,WorkflowPermissions.InstancesPause,WorkflowPermissions.InstancesResume,
-            WorkflowPermissions.InstancesCancel,WorkflowPermissions.ConnectorCallsRead]);
+            WorkflowPermissions.InstancesCancel,WorkflowPermissions.ConnectorCallsRead,WorkflowPermissions.ConnectorCallsReconcile]);
         client.DefaultRequestHeaders.Authorization=new("Bearer",identity.AccessToken);
 
-        async Task<Guid> Version(HttpClient owner,bool independent,bool mapped=true,bool chain=false)
+        async Task<Guid> Version(HttpClient owner,bool independent,bool mapped=true,bool chain=false,string connectorKey="async.check", bool bypassDependency=false)
         {
             var form=await PostAsync(owner,"/api/v1/workflow/forms",new{formKey="async."+Guid.NewGuid().ToString("N"),draft=new{
                 schemaVersion=1,adapterVersion=1,sections=new[]{new{sectionKey="main",fields=new object[]{
@@ -67,15 +69,42 @@ public sealed class WorkflowAsyncConnectorApiTests
             var formVersion=(await PostAsync(owner,$"/api/v1/workflow/forms/{form.GetProperty("id").GetGuid():D}/publish",new{expectedRevision=1})).GetProperty("id").GetGuid();
             var nodes=new List<object>{Node("start","start",new{nextNodeKeys=new[]{"call"}}),
                 Node("call","integration.async_trigger",new{nextNodeKeys=new[]{chain?"second":independent?"modify":"end"},fieldPolicies=new{title="readOnly",count="editable"},
-                    connectorPolicy=new{connectorKey="async.check",connectorVersion=1,inputFields=new{subject="title"},outputFields=mapped?new Dictionary<string,string>{{"count","score"}}:new Dictionary<string,string>()}})};
+                    connectorPolicy=new{connectorKey,connectorVersion=1,inputFields=new{subject="title"},outputFields=mapped?new Dictionary<string,string>{{"count","score"}}:new Dictionary<string,string>()}})};
             if(chain) nodes.Add(Node("second","integration.async_trigger",new{nextNodeKeys=new[]{"end"},fieldPolicies=new{title="readOnly",count="editable"},
-                connectorPolicy=new{connectorKey="async.check",connectorVersion=1,inputFields=new{subject="title"},outputFields=new Dictionary<string,string>{{"count","score"}}}},["call"]));
+                connectorPolicy=new{connectorKey,connectorVersion=1,inputFields=new{subject="title"},outputFields=new Dictionary<string,string>{{"count","score"}}}},["call"]));
             if(independent)nodes.AddRange([
                 Node("modify","data.modify",new{nextNodeKeys=new[]{"consumer"},fieldPolicies=new{title="editable"},mutationPolicy=new{
                     assignments=new[]{new{fieldKey="title",value="independent"}}}}),
                 Node("consumer","gateway.exclusive",new{nextNodeKeys=new[]{"yes","no"},branches=new[]{new{branchKey="yes",nextNodeKey="yes",condition=new{fieldKey="count",@operator="equals",value=7}}},defaultNextNodeKey="no"},["call"]),
                 Node("yes","control.empty",new{nextNodeKeys=new[]{"end"}}),Node("no","control.empty",new{nextNodeKeys=new[]{"end"}})]);
-            nodes.Add(Node("end","end",new{})); return await PublishNodesAsync(owner,formVersion,nodes.ToArray());
+            nodes.Add(Node("end","end",new{}));
+            if (bypassDependency)
+            {
+                nodes[0] = Node("start", "start", new { nextNodeKeys = new[] { "route" } });
+                nodes.Insert(1, Node("route", "control.route", new
+                {
+                    nextNodeKeys = new[] { "call" },
+                    routePolicy = new
+                    {
+                        modeKey = "rules",
+                        targets = new[] { new
+                        {
+                            targetKey = "direct", nodeKey = "consumer", regionKey = "forward", maximumIterations = 1,
+                            condition = new { fieldKey = "title", @operator = "equals", value = "original" }
+                        } }
+                    }
+                }));
+                var definition = await PostAsync(owner, "/api/v1/workflow/definitions", new
+                {
+                    definitionKey = "async." + Guid.NewGuid().ToString("N"),
+                    draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes }
+                }, HttpStatusCode.Created);
+                var problem = await PostAsync(owner, $"/api/v1/workflow/definitions/{definition.GetProperty("id").GetGuid():D}/publish",
+                    new { expectedRevision = 1, formVersionId = formVersion }, HttpStatusCode.BadRequest);
+                Assert.AreEqual(WorkflowErrorCodes.DefinitionAsyncDependencyInvalid, problem.GetProperty("code").GetString());
+                return Guid.Empty;
+            }
+            return await PublishNodesAsync(owner,formVersion,nodes.ToArray());
         }
         async Task<Guid> Start(HttpClient owner,Guid version)=>(await PostAsync(owner,"/api/v1/workflow/instances",new{
             definitionVersionId=version,businessType="async",businessId=Guid.NewGuid().ToString("N"),initialValues=new{title="original",count=1},idempotencyKey=Guid.NewGuid().ToString("N")},HttpStatusCode.Created)).GetProperty("id").GetGuid();
@@ -84,6 +113,7 @@ public sealed class WorkflowAsyncConnectorApiTests
             expectedRevision=await db.ExecuteScalarAsync<long>("SELECT Revision FROM fn_workflow_instance WHERE Id=@id",new{id}),idempotencyKey=Guid.NewGuid().ToString("N")});
         async Task DrainWork(){for(var index=0;index<8;index++)if(await Work(factory)==0)return;Assert.Fail("续办未在有界次数内收敛");}
 
+        await Version(client, true, bypassDependency: true);
         var version=await Version(client,true); var id=await Start(client,version); await DrainWork();
         Assert.AreEqual("active",await Status(id));
         Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_async_barrier WHERE InstanceId=@id AND NodeKey='consumer' AND StatusKey='pending'",new{id}));
@@ -107,6 +137,78 @@ public sealed class WorkflowAsyncConnectorApiTests
         var cancelled=await Start(client,terminalVersion); await DrainWork(); transport.OnSend=()=>Operate(cancelled,"cancel"); Assert.AreEqual(1,await Connector(factory)); transport.OnSend=null;
         Assert.AreEqual("cancelled",await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_async_barrier WHERE InstanceId=@cancelled",new{cancelled}));
         Assert.AreEqual(0,await Connector(factory)); Assert.AreEqual(0,await Barrier(factory));
+
+        async Task<long> Revision(Guid id) => await db.ExecuteScalarAsync<long>(
+            "SELECT Revision FROM fn_workflow_instance WHERE Id=@id", new { id });
+        async Task<JsonElement> ReadCall(Guid id)
+        {
+            var page = await client.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/instances/{id:D}/connector-calls");
+            return page.GetProperty("items").EnumerateArray().Single();
+        }
+        string ReconcilePath(Guid instance, JsonElement call) =>
+            $"/api/v1/workflow/instances/{instance:D}/connector-calls/{call.GetProperty("id").GetGuid():D}/reconcile";
+
+        var once = await Version(client, true, connectorKey: "async.once");
+        var late = await Start(client, once);
+        await DrainWork();
+        var sent = transport.Bodies.Count;
+        transport.OnSend = async () =>
+        {
+            // 原调用仍在 HTTP 边界等待，另一作用域的处理器接手过期租约。
+            clock.UtcNow = clock.UtcNow.AddSeconds(121);
+            Assert.AreEqual(1, await Connector(factory));
+            Assert.AreEqual(0, await Connector(factory));
+        };
+        Assert.AreEqual(1, await Connector(factory));
+        transport.OnSend = null;
+        Assert.AreEqual(sent + 1, transport.Bodies.Count);
+        Assert.AreEqual("suspended", await Status(late));
+        var unresolved = await ReadCall(late);
+        Assert.AreEqual("outcome_unknown", unresolved.GetProperty("statusKey").GetString());
+        var proof = unresolved.GetProperty("attempts").EnumerateArray().Single();
+        Assert.AreEqual("succeeded", proof.GetProperty("outcomeKey").GetString());
+        var revision = await Revision(late);
+        await PostAsync(client, $"/api/v1/workflow/instances/{late:D}/resume",
+            new { expectedRevision = revision, idempotencyKey = "resume-before-reconcile" }, HttpStatusCode.Conflict);
+        Assert.AreEqual(0, await Barrier(factory));
+        var acceptance = new
+        {
+            expectedInstanceRevision = revision, expectedRevision = unresolved.GetProperty("revision").GetInt64(),
+            actionKey = "accept_result", attemptId = proof.GetProperty("id").GetGuid(),
+            reason = "verified original response", evidenceReference = "ticket:async-late", idempotencyKey = "accept-async-late"
+        };
+        var accepted = await PostAsync(client, ReconcilePath(late, unresolved), acceptance);
+        Assert.AreEqual(accepted.GetRawText(), (await PostAsync(client, ReconcilePath(late, unresolved), acceptance)).GetRawText());
+        Assert.AreEqual("suspended", await Status(late));
+        await Operate(late, "resume");
+        clock.UtcNow = clock.UtcNow.AddSeconds(2);
+        Assert.AreEqual(1, (await Task.WhenAll(Barrier(factory), Barrier(factory))).Sum());
+        await DrainWork();
+        Assert.AreEqual("completed", await Status(late));
+        Assert.AreEqual(sent + 1, transport.Bodies.Count);
+        Assert.AreEqual(1, await db.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@late AND NodeKey='yes'", new { late }));
+        Assert.AreEqual(0, await db.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@late AND NodeKey='no'", new { late }));
+
+        var broken = await Start(client, once);
+        await DrainWork();
+        transport.ReturnInvalidUtf8 = true;
+        Assert.AreEqual(1, await Connector(factory));
+        transport.ReturnInvalidUtf8 = false;
+        Assert.AreEqual("suspended", await Status(broken));
+        await Operate(broken, "cancel");
+        var cancelledBroken = await ReadCall(broken);
+        Assert.AreEqual(200, cancelledBroken.GetProperty("attempts")[0].GetProperty("httpStatusCode").GetInt32());
+        Assert.IsTrue(cancelledBroken.GetProperty("requiresReconciliation").GetBoolean());
+        await PostAsync(client, ReconcilePath(broken, cancelledBroken), new
+        {
+            expectedInstanceRevision = await Revision(broken), expectedRevision = cancelledBroken.GetProperty("revision").GetInt64(),
+            actionKey = "confirm_no_effect", reason = "verify evidence check", evidenceReference = "ticket:invalid-body",
+            idempotencyKey = "confirm-async-invalid-body"
+        }, HttpStatusCode.Conflict);
+        Assert.AreEqual(sent + 2, transport.Bodies.Count);
+        Assert.AreEqual(0, await Barrier(factory));
 
         // 模拟结果已事务接纳、屏障尚未释放时进程退出；恢复时损坏的当前表单必须明确挂起。
         var damaged=await Start(client,terminalVersion); await DrainWork(); Assert.AreEqual(1,await Connector(factory));
@@ -180,7 +282,8 @@ public sealed class WorkflowAsyncConnectorApiTests
     private sealed class Transport:HttpMessageHandler
     {
         public List<string> Bodies{get;}=[]; public Func<Task>? OnSend{get;set;}
+        public bool ReturnInvalidUtf8 { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
-        {Bodies.Add(await request.Content!.ReadAsStringAsync(token));if(OnSend is not null)await OnSend();return new(HttpStatusCode.OK){Content=new StringContent("{\"score\":7}",Encoding.UTF8,"application/json")};}
+        {Bodies.Add(await request.Content!.ReadAsStringAsync(token));if(OnSend is not null)await OnSend();return new(HttpStatusCode.OK){Content = ReturnInvalidUtf8 ? new ByteArrayContent([0xff]) : new StringContent("{\"score\":7}", Encoding.UTF8, "application/json")};}
     }
 }

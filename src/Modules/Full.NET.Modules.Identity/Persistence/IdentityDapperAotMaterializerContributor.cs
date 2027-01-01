@@ -95,7 +95,9 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         registrar.Register<AccountChallengeRecord>(ReadAccountChallengeRecord);
         registrar.Register<RegistrationInvitationRecord>(ReadRegistrationInvitationRecord);
         registrar.Register<RegistrationWayRecord>(ReadRegistrationWayRecord);
+        registrar.Register<LdapConnectionRow>(ReadLdapConnectionRow<LdapConnectionRow>);
         registrar.Register<LdapConnectionRecord>(ReadLdapConnectionRecord);
+        registrar.Register<OAuthProviderRow>(ReadOAuthProviderRow<OAuthProviderRow>);
         registrar.Register<OAuthProviderRecord>(ReadOAuthProviderRecord);
         registrar.Register<OAuthPublicProviderRecord>(ReadOAuthPublicProviderRecord);
         registrar.Register<OAuthUserLinkRecord>(ReadOAuthUserLinkRecord);
@@ -109,6 +111,7 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         registrar.Register<SuperAdministratorResponse>(ReadSuperAdministratorResponse);
         registrar.Register<SuperAdministratorAuditResponse>(ReadSuperAdministratorAuditResponse);
         registrar.Register<IdentityOidcApplicationRow>(ReadIdentityOidcApplicationRow);
+        registrar.Register<IdentityOidcClientSummaryRow>(ReadIdentityOidcClientSummaryRow);
         registrar.Register<IdentityOidcAuthorizationRow>(ReadIdentityOidcAuthorizationRow);
         registrar.Register<IdentityOidcAuthorizationDetailRow>(ReadIdentityOidcAuthorizationDetailRow);
         registrar.Register<IdentityOidcScopeRow>(ReadIdentityOidcScopeRow);
@@ -127,6 +130,10 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             reader.GetString(4), reader.GetInt32(5), AotDataReaderExtensions.ReadDateTimeOffset(reader, 6), AotDataReaderExtensions.ReadDateTimeOffset(reader, 7)));
         registrar.Register<IdentityOidcLogoutTargetRow>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
             reader.IsDBNull(3) ? null : reader.GetString(3)));
+        registrar.Register<Features.ManageOidcLogoutDeliveries.IdentityOidcLogoutDeliveryResponse>(reader => new(
+            reader.GetGuid(0), reader.GetString(1), reader.GetString(2), AotDataReaderExtensions.ReadInt32(reader, 3),
+            AotDataReaderExtensions.ReadDateTimeOffset(reader, 4), AotDataReaderExtensions.ReadNullableString(reader, 5),
+            AotDataReaderExtensions.ReadDateTimeOffset(reader, 6), AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 7)));
         registrar.Register<IdentityOidcLogoutDeliveryRow>(reader => new(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2),
             reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetInt32(6),
             AotDataReaderExtensions.ReadDateTimeOffset(reader, 7), AotDataReaderExtensions.ReadNullableGuid(reader, 8),
@@ -721,7 +728,14 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         return parameters;
     }
 
-    private static LdapConnectionRecord ReadLdapConnectionRecord(DbDataReader reader) =>
+    private static LdapConnectionRecord ReadLdapConnectionRecord(DbDataReader reader)
+    {
+        var row = ReadLdapConnectionRow<LdapConnectionRecord>(reader);
+        row.BindPasswordProtected = reader.GetString(17);
+        return row;
+    }
+
+    private static T ReadLdapConnectionRow<T>(DbDataReader reader) where T : LdapConnectionRow, new() =>
         new()
         {
             Id = reader.GetGuid(0),
@@ -732,16 +746,15 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             UseTls = AotDataReaderExtensions.ReadBoolean(reader, 5),
             BaseDn = reader.GetString(6),
             BindDn = reader.GetString(7),
-            BindPasswordProtected = reader.GetString(8),
-            UserSearchFilter = reader.GetString(9),
-            UserAccountAttribute = reader.GetString(10),
-            EmployeeIdAttribute = AotDataReaderExtensions.ReadNullableString(reader, 11),
-            DepartmentCodeAttribute = AotDataReaderExtensions.ReadNullableString(reader, 12),
-            SyncSearchBaseDn = reader.GetString(13),
-            IsEnabled = AotDataReaderExtensions.ReadBoolean(reader, 14),
-            CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 15),
-            UpdatedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 16),
-            Version = AotDataReaderExtensions.ReadInt32(reader, 17),
+            UserSearchFilter = reader.GetString(8),
+            UserAccountAttribute = reader.GetString(9),
+            EmployeeIdAttribute = AotDataReaderExtensions.ReadNullableString(reader, 10),
+            DepartmentCodeAttribute = AotDataReaderExtensions.ReadNullableString(reader, 11),
+            SyncSearchBaseDn = reader.GetString(12),
+            IsEnabled = AotDataReaderExtensions.ReadBoolean(reader, 13),
+            CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 14),
+            UpdatedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 15),
+            Version = AotDataReaderExtensions.ReadInt32(reader, 16),
         };
 
     /// <summary>显式绑定 LdapConnectionRecord，通过自有参数注册表保持 AOT 静态闭包。</summary>
@@ -779,7 +792,14 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         return parameters;
     }
 
-    private static OAuthProviderRecord ReadOAuthProviderRecord(DbDataReader reader) =>
+    private static OAuthProviderRecord ReadOAuthProviderRecord(DbDataReader reader)
+    {
+        var row = ReadOAuthProviderRow<OAuthProviderRecord>(reader);
+        row.ClientSecretProtected = reader.GetString(11);
+        return row;
+    }
+
+    private static T ReadOAuthProviderRow<T>(DbDataReader reader) where T : OAuthProviderRow, new() =>
         new()
         {
             Id = reader.GetGuid(0),
@@ -787,13 +807,12 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             DisplayName = reader.GetString(2),
             Authority = reader.GetString(3),
             ClientId = reader.GetString(4),
-            ClientSecretProtected = reader.GetString(5),
-            Scopes = reader.GetString(6),
-            RedirectPath = reader.GetString(7),
-            IsEnabled = AotDataReaderExtensions.ReadBoolean(reader, 8),
-            CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 9),
-            UpdatedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 10),
-            Version = AotDataReaderExtensions.ReadInt32(reader, 11),
+            Scopes = reader.GetString(5),
+            RedirectPath = reader.GetString(6),
+            IsEnabled = AotDataReaderExtensions.ReadBoolean(reader, 7),
+            CreatedAtUtc = AotDataReaderExtensions.ReadDateTimeOffset(reader, 8),
+            UpdatedAtUtc = AotDataReaderExtensions.ReadNullableDateTimeOffset(reader, 9),
+            Version = AotDataReaderExtensions.ReadInt32(reader, 10),
         };
 
     /// <summary>显式绑定 OAuthProviderRecord，通过自有参数注册表保持 AOT 静态闭包。</summary>
@@ -931,19 +950,30 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
             ReadDateTimeOffsetByName(reader, "CreatedAtUtc"),
             ReadDateTimeOffsetByName(reader, "UpdatedAtUtc"));
 
+    private static IdentityOidcClientSummaryRow ReadIdentityOidcClientSummaryRow(DbDataReader reader) =>
+        new(
+            ReadGuidByName(reader, "Id"),
+            ReadOptionalStringByName(reader, "ClientId"),
+            ReadOptionalStringByName(reader, "DisplayName"),
+            ReadOptionalStringByName(reader, "PermissionsJson"),
+            ReadOptionalStringByName(reader, "PostLogoutRedirectUrisJson"),
+            ReadOptionalStringByName(reader, "PropertiesJson"),
+            ReadOptionalStringByName(reader, "RedirectUrisJson"),
+            ReadOptionalStringByName(reader, "ClientType"),
+            AotDataReaderExtensions.ReadInt64(reader, RequiredOrdinal(reader, "Version")),
+            ReadDateTimeOffsetByName(reader, "CreatedAtUtc"));
+
     private static IdentityOidcAuthorizationDetailRow ReadIdentityOidcAuthorizationDetailRow(DbDataReader reader) =>
         new(
             ReadGuidByName(reader, "Id"),
             ReadOptionalGuidByName(reader, "ApplicationId"),
             ReadNullableDateTimeOffsetByName(reader, "CreationDateUtc"),
-            ReadOptionalStringByName(reader, "PropertiesJson"),
             ReadOptionalStringByName(reader, "ScopesJson"),
             ReadOptionalStringByName(reader, "Status"),
             ReadOptionalStringByName(reader, "Subject"),
             ReadOptionalStringByName(reader, "Type"),
             AotDataReaderExtensions.ReadInt64(reader, RequiredOrdinal(reader, "Version")),
             ReadDateTimeOffsetByName(reader, "CreatedAtUtc"),
-            ReadDateTimeOffsetByName(reader, "UpdatedAtUtc"),
             ReadOptionalStringByName(reader, "ClientId"));
 
     private static IdentityOidcScopeRow ReadIdentityOidcScopeRow(DbDataReader reader) =>
@@ -1203,6 +1233,7 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
         parameters.Add("Id", session.Id);
         parameters.Add("UserId", session.UserId);
         parameters.Add("FamilyId", session.FamilyId);
+        parameters.Add("InteractiveLoginId", session.InteractiveLoginId);
         parameters.Add("ClientId", session.ClientId);
         parameters.Add("TokenHash", session.TokenHash);
         parameters.Add("ExpiresAtUtc", session.ExpiresAtUtc);
@@ -1233,7 +1264,6 @@ internal sealed partial class IdentityDapperAotMaterializerContributor : IDapper
     private static DynamicParameters BindOidcApplicationSessionContextUpdate(
         Features.ChangeSessionContext.OidcApplicationSessionContextUpdate update)
     {
-        parameters.Add("InteractiveLoginId", session.InteractiveLoginId);
         var parameters = new DynamicParameters();
         parameters.Add("ApplicationSessionId", update.ApplicationSessionId);
         parameters.Add("UserId", update.UserId);

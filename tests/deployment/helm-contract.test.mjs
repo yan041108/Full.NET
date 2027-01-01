@@ -158,7 +158,7 @@ test('values encode production replica, HPA, MaxConcurrency and budget keys', as
   const values = await read('deploy/helm/fullnet/values.yaml');
   assert.match(values, /replicaCount:\s*3/);
   assert.match(values, /minReplicas:\s*3/);
-  assert.match(values, /maxReplicas:\s*12/);
+  assert.match(values, /maxReplicas:\s*9/);
   assert.match(values, /replicaCount:\s*2/);
   assert.match(values, /minReplicas:\s*2/);
   assert.match(values, /maxReplicas:\s*8/);
@@ -317,9 +317,37 @@ test('rendered API manifest keeps Capacity-not-verified marker', () => {
   assert.doesNotMatch(rendered.stdout, /kind:\s*StatefulSet/);
 });
 
+test('cluster pool budget includes rollout, draining, migration and operations for each role', () => {
+  const render = (role, ...settings) => renderHelm(['template', 'pool-budget', chartDir,
+    '-f', path.join(chartDir, 'ci/values-role-' + role + '.yaml'),
+    '-f', path.join(chartDir, 'ci/values-provider-sqlserver.yaml'),
+    '--show-only', 'templates/configmap.yaml', ...settings.flatMap(value => ['--set', value])]);
+  for (const role of ['api', 'worker', 'migrator']) {
+    const exact = render(role, 'databaseConnectionBudget.total=580');
+    assert.equal(exact.status, 0, exact.stderr);
+    assert.match(exact.stdout, /DatabaseCapacity__ApiMaxReplicas:\s*"11"/);
+    assert.match(exact.stdout, /DatabaseCapacity__WorkerMaxReplicas:\s*"10"/);
+    assert.match(exact.stdout, /DatabaseCapacity__OperationsReserve:\s*"20"/);
+    assert.match(render(role, 'databaseConnectionBudget.total=579').stderr, /need 580 but total=579/);
+  }
+  assert.match(render('api', 'databaseConnectionBudget.apiDrainingReplicas=2').stderr, /need 620/);
+  assert.match(render('api', 'api.hpa.maxReplicas=12').stderr, /need 700/);
+  assert.match(render('api', 'api.hpa.maxReplicas=2').stderr, /must cover minReplicas/);
+  assert.notEqual(render('api', 'databaseConnectionBudget.workerDrainingReplicas=0').status, 0);
+  const fixed = render('api', 'api.hpa.enabled=false', 'worker.hpa.enabled=false',
+    'api.replicaCount=4', 'worker.replicaCount=3', 'databaseConnectionBudget.total=330');
+  assert.equal(fixed.status, 0, fixed.stderr);
+  assert.match(fixed.stdout, /DatabaseCapacity__ApiMaxReplicas:\s*"6"/);
+  assert.match(fixed.stdout, /DatabaseCapacity__WorkerMaxReplicas:\s*"5"/);
+});
+
 test('API authorization reserve cannot be negative or overdraw the process pool', () => {
   for (const [setting, expected] of [
     ['databaseConnectionBudget.apiAuthorizationReadReserve=-1', /minimum|greater than or equal to 0|must not be negative/],
+    ['databaseConnectionBudget.apiTenantPermitLimit=37', /apiTenantPermitLimit must leave/],
+    ['databaseConnectionBudget.apiBulkPermitLimit=38', /apiBulkPermitLimit must leave/],
+    ['databaseConnectionBudget.workerBulkPermitLimit=7', /workerBulkPermitLimit must leave/],
+    ['databaseConnectionBudget.workerTenantPermitLimit=8', /workerTenantPermitLimit must leave/],
     ['databaseConnectionBudget.apiPermitLimit=38', /requires 41 connections but apiMaxPoolSize=40/],
   ]) {
     const args = ['template', 'fullnet-api-reserve-check', chartDir,

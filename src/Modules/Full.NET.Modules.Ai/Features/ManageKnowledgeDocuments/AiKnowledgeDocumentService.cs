@@ -43,12 +43,9 @@ internal sealed class AiKnowledgeDocumentService(IQueryExecutor query, ICommandE
             return Failure<PagedResult<AiKnowledgeDocumentResponse>>(AiKnowledgeErrorCodes.PageInvalid, "Page size must be 1..100 and offset must not exceed 100000.", ErrorType.Validation);
         parameters.Add("Offset", offset);
         parameters.Add("PageSize", pageSize);
-        var list = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IsTenant ? AiKnowledgeDocumentSql.ListSqlServerTenant : AiKnowledgeDocumentSql.ListSqlServerHost,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IsTenant ? AiKnowledgeDocumentSql.ListMySqlTenant : AiKnowledgeDocumentSql.ListMySqlHost,
-            _ => throw new InvalidOperationException("Unsupported knowledge database provider."),
-        };
+        var list = SqlStatementSelector.SelectReference(database.Value.Provider,
+            IsTenant ? AiKnowledgeDocumentSql.ListSqlServerTenant : AiKnowledgeDocumentSql.ListSqlServerHost,
+            IsTenant ? AiKnowledgeDocumentSql.ListMySqlTenant : AiKnowledgeDocumentSql.ListMySqlHost);
         var count = await query.QuerySingleOrDefaultAsync<long>(AiKnowledgeDocumentSql.CountFor(database.Value.Provider, IsTenant), parameters, token).ConfigureAwait(false);
         var rows = await query.QueryAsync<AiKnowledgeDocumentRecord>(list, parameters, token).ConfigureAwait(false);
         return Result<PagedResult<AiKnowledgeDocumentResponse>>.Success(new(rows.Select(Map).ToArray(), page, pageSize, count));

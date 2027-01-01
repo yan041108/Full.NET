@@ -51,24 +51,20 @@ internal sealed class OpenAccessClientQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("UserId", userId),
             ("UsernameContains", NormalizeFilter(usernameContains)),
             ("NameContains", NormalizeFilter(nameContains)),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                OpenAccessClientSql.CountSqlServer,
-                OpenAccessClientSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                OpenAccessClientSql.CountMySql,
-                OpenAccessClientSql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            OpenAccessClientSql.CountSqlServer, OpenAccessClientSql.CountMySql,
+            distributedReference: OpenAccessClientSql.CountMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            OpenAccessClientSql.ListSqlServer, OpenAccessClientSql.ListMySql,
+            distributedReference: OpenAccessClientSql.ListMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,

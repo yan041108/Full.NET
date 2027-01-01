@@ -12,6 +12,7 @@ public sealed class WorkflowAssigneePolicyTests
     {
         var id = Guid.CreateVersion7();
         foreach (var source in new object[] {
+            new { resolverKindKey = "tag_members", tagName = "审查组-A_1" },
             new { resolverKindKey = "position_members", positionIds = new[] { id } },
             new { resolverKindKey = "organization_unit_members", unitId = id },
             new { resolverKindKey = "initiator_leader_chain", maximumLevels = 3 },
@@ -22,6 +23,10 @@ public sealed class WorkflowAssigneePolicyTests
             Assert.IsTrue(WorkflowAssigneePolicy.TryRead(config, out var policy)); Assert.AreEqual(1, policy.Sources.Count);
         }
         foreach (var source in new object[] {
+            new { resolverKindKey = "tag_members", tagName = " QA" },
+            new { resolverKindKey = "tag_members", tagName = new string('a', 33) },
+            new { resolverKindKey = "tag_members", tagName = "QA", userIds = new[] { id } },
+            new { resolverKindKey = "tag_members", tagName = 123 },
             new { resolverKindKey = "position_members", positionIds = new[] { id, id } },
             new { resolverKindKey = "position_members", positionIds = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray() },
             new { resolverKindKey = "organization_unit_members", unitId = Guid.Empty },

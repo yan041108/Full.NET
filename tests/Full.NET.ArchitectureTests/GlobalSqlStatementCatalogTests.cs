@@ -40,8 +40,8 @@ public sealed class GlobalSqlStatementCatalogTests
         "Full.NET.Modules.Identity.Persistence.IdentitySql.BuildProjectedHostUserProfilesByIds",
         "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.CreatePageRulesMySql",
         "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.CreatePageRulesSqlServer",
-        "Full.NET.Modules.Document.Persistence.DocumentShareSql.BuildPageMySql",
-        "Full.NET.Modules.Document.Persistence.DocumentShareSql.BuildPageSqlServer",
+        "Full.NET.Modules.Webhooks.Features.DeliverWebhooks.Persistence.WebhookDeliveryBatchInsertSql.BuildDistributed",
+        "Full.NET.Modules.Document.Persistence.DocumentShareSql.BuildPage",
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -73,6 +73,22 @@ public sealed class GlobalSqlStatementCatalogTests
             .OrderBy(value => value, StringComparer.Ordinal)
             .ToArray();
 
+        Assert.HasCount(0, violations, string.Join(Environment.NewLine, violations));
+    }
+
+    /// <summary>锁定分享分页模板的 Host 作用域和仅替换排序列的构造边界。</summary>
+    [TestMethod]
+    public void Document_share_page_sql_preserves_host_scope_and_registered_construction()
+    {
+        var type = typeof(global::Full.NET.Modules.Document.DocumentModule).Assembly
+            .GetType("Full.NET.Modules.Document.Persistence.DocumentShareSql", throwOnError: true)!;
+        var statements = ReadSqlStatements(FindRepositoryRoot(), type)
+            .Where(item => item.Statement.Name.StartsWith("document.host_share.page.", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.HasCount(3, statements);
+        Assert.IsTrue(statements.All(item => item.Statement.Scope == SqlDataScope.HostOnly));
+        var violations = SqlStatementConstructionScanner.FindViolations([type], AllowedRuntimeCloneMethods);
         Assert.HasCount(0, violations, string.Join(Environment.NewLine, violations));
     }
 
@@ -130,11 +146,13 @@ public sealed class GlobalSqlStatementCatalogTests
     {
         const string file = "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs";
         var root = FindRepositoryRoot();
-        var declarations = ReadProductionGlobalStatements(root).Where(item => item.File == file).ToArray();
+        var type = typeof(global::Full.NET.Modules.Workflow.WorkflowModule).Assembly
+            .GetType("Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql", throwOnError: true)!;
+        var declarations = ReadSqlStatements(root, type).Where(item => item.Statement.Scope == SqlDataScope.Global).ToArray();
         var document = JsonSerializer.Deserialize<GlobalSqlCatalogDocument>(File.ReadAllText(Path.Combine(root,
             "contracts", "architecture", "global-sql-statements.json")), JsonOptions)!;
         var entries = document.Entries!.Where(item => item.File == file).ToArray();
-        Assert.HasCount(8, declarations); Assert.HasCount(8, entries);
+        Assert.HasCount(12, declarations); Assert.HasCount(12, entries);
         var violations = Analyze(declarations, entries).ToArray();
         Assert.HasCount(0, violations, string.Join(Environment.NewLine, violations));
     }
@@ -200,10 +218,10 @@ public sealed class GlobalSqlStatementCatalogTests
 
     [TestMethod]
     [DataRow("Workflow", "WorkflowCollaborationListSql", "", 3)]
-    [DataRow("Workflow", "WorkflowSql", "filtered", 12)]
-    [DataRow("Workflow", "WorkflowSql", "with_count", 6)]
-    [DataRow("Workflow", "WorkflowClaimSql", "mine", 6)]
-    [DataRow("Workflow", "WorkflowRecoverySql", "for_scope", 4)]
+    [DataRow("Workflow", "WorkflowSql", "filtered", 18)]
+    [DataRow("Workflow", "WorkflowSql", "with_count", 9)]
+    [DataRow("Workflow", "WorkflowClaimSql", "mine", 9)]
+    [DataRow("Workflow", "WorkflowRecoverySql", "for_scope", 6)]
     [DataRow("Tenancy", "TenantSql", "find_active_by_explicit_ids", 1)]
     public void Collaboration_pagination_and_tenant_batch_sql_is_exactly_cataloged(string module, string name, string part, int count)
     {
@@ -223,6 +241,12 @@ public sealed class GlobalSqlStatementCatalogTests
     [DataRow("system_audit", 1)][DataRow("has_durable_wait", 2)]
     public void Workflow_recovery_worker_sql_is_exactly_cataloged(string part, int count) =>
         Collaboration_pagination_and_tenant_batch_sql_is_exactly_cataloged("Workflow", "WorkflowRecoverySql", part, count);
+
+    [TestMethod]
+    [DataRow("WorkflowDelaySql", "workflow.delay.due.")]
+    [DataRow("WorkflowVoteSql", "workflow.vote.find_due.")]
+    public void Workflow_deadline_pages_are_exactly_cataloged(string name, string part) =>
+        Collaboration_pagination_and_tenant_batch_sql_is_exactly_cataloged("Workflow", name, part, 2);
 
     [TestMethod]
     public void Workflow_visible_attachment_names_sql_is_exactly_cataloged() =>
@@ -262,6 +286,13 @@ public sealed class GlobalSqlStatementCatalogTests
             ["TenantId IS NULL"]);
 
         Assert.HasCount(0, Analyze([declaration], [entry]));
+        var draft = JsonSerializer.Deserialize<GlobalSqlCatalogEntry>(CreateDraft(declaration), JsonOptions)!;
+        Assert.AreEqual(entry.StatementName, draft.StatementName);
+        Assert.AreEqual(entry.Declaration, draft.Declaration);
+        Assert.AreEqual(entry.File, draft.File);
+        var missingPolicy = Analyze([declaration], [draft]);
+        Assert.HasCount(3, missingPolicy);
+        Assert.IsTrue(missingPolicy.Any(message => message.Contains("Security reason is required", StringComparison.Ordinal)));
         Assert.IsTrue(
             Analyze([declaration], [])
                 .Any(value => value.Contains("Unregistered global statement", StringComparison.Ordinal)));
@@ -328,8 +359,8 @@ public sealed class GlobalSqlStatementCatalogTests
         IReadOnlyCollection<GlobalSqlCatalogEntry> entries)
     {
         var violations = new List<string>();
-        var acceptedEntries = new List<GlobalSqlCatalogEntry>();
-        var catalogKeys = new HashSet<string>(StringComparer.Ordinal);
+        // 按精确三元组索引，避免每条语句重复遍历全部目录并拼接大量临时字符串。
+        var catalog = new Dictionary<(string Name, string Declaration, string File), GlobalSqlCatalogEntry>();
         var statementNames = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var entry in entries)
@@ -351,7 +382,7 @@ public sealed class GlobalSqlStatementCatalogTests
             }
 
             var key = Key(entry.StatementName, entry.Declaration, entry.File);
-            if (!catalogKeys.Add(key))
+            if (!catalog.TryAdd(key, entry))
             {
                 violations.Add($"Duplicate global statement catalog entry: {Format(entry)}");
                 continue;
@@ -379,7 +410,6 @@ public sealed class GlobalSqlStatementCatalogTests
                 violations.Add($"Required SQL fragments are missing: {Format(entry)}");
             }
 
-            acceptedEntries.Add(entry);
         }
 
         var actualKeys = declarations
@@ -387,7 +417,7 @@ public sealed class GlobalSqlStatementCatalogTests
                 item.Statement.Name,
                 item.Declaration,
                 item.File))
-            .ToHashSet(StringComparer.Ordinal);
+            .ToHashSet();
 
         foreach (var declaration in declarations)
         {
@@ -395,14 +425,9 @@ public sealed class GlobalSqlStatementCatalogTests
                 declaration.Statement.Name,
                 declaration.Declaration,
                 declaration.File);
-            var entry = acceptedEntries.FirstOrDefault(candidate =>
-                string.Equals(
-                    Key(candidate.StatementName!, candidate.Declaration!, candidate.File!),
-                    key,
-                    StringComparison.Ordinal));
-            if (entry is null)
+            if (!catalog.TryGetValue(key, out var entry))
             {
-                violations.Add($"Unregistered global statement: {Format(declaration)}");
+                violations.Add($"Unregistered global statement: {Format(declaration)}. Draft: {CreateDraft(declaration)}");
                 continue;
             }
 
@@ -424,13 +449,10 @@ public sealed class GlobalSqlStatementCatalogTests
             }
         }
 
-        foreach (var entry in acceptedEntries.Where(entry =>
-                     !actualKeys.Contains(Key(
-                         entry.StatementName!,
-                         entry.Declaration!,
-                         entry.File!))))
+        foreach (var (key, entry) in catalog)
         {
-            violations.Add($"Stale global statement catalog entry: {Format(entry)}");
+            if (!actualKeys.Contains(key))
+                violations.Add($"Stale global statement catalog entry: {Format(entry)}");
         }
 
         return violations
@@ -509,6 +531,16 @@ public sealed class GlobalSqlStatementCatalogTests
     // 同一 SQL 类型的各字段共享来源；按仓库和类型缓存，避免每条声明重复遍历大型输出树。
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, Type Type), string> SourceFiles = new();
 
+    // 一个冻结工作区只枚举一次源码。多个模块允许同名文件，用命名空间和实际声明消歧。
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<ILookup<string, string>>> SourceIndex = new(StringComparer.Ordinal);
+
+    private static ILookup<string, string> IndexSourceFiles(string root) =>
+        SourceIndex.GetOrAdd(root, static path => new Lazy<ILookup<string, string>>(() =>
+            GetProductionSourceRoots(path)
+                .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+                .Where(file => !IsBuildOutputPath(file))
+                .ToLookup(file => Path.GetFileName(file), StringComparer.Ordinal))).Value;
+
     /// <summary>解析真实类型声明所在文件，支持切片文件内的多个 SQL 类型并拒绝歧义。</summary>
     /// <param name="root">仓库根目录。</param>
     /// <param name="type">需要定位的声明类型。</param>
@@ -523,33 +555,21 @@ public sealed class GlobalSqlStatementCatalogTests
         }
 
         var expectedFileName = $"{type.Name}.cs";
-        var sourceRoots = GetProductionSourceRoots(root);
-        var candidates = sourceRoots
-            .SelectMany(sourceRoot => Directory.EnumerateFiles(
-                sourceRoot,
-                expectedFileName,
-                SearchOption.AllDirectories))
-            .Where(path => !IsBuildOutputPath(path))
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .ToArray();
-
-        if (candidates.Length == 0)
+        var files = IndexSourceFiles(root);
+        var namespacePattern = new Regex(@"(?m)^\s*namespace\s+" + Regex.Escape(type.Namespace!) + @"\s*[;{]");
+        var declarationPattern = new Regex(@"(?m)^\s*(?:(?:internal|public|static|sealed|partial|abstract)\s+)*class\s+"
+            + Regex.Escape(type.Name) + @"\b");
+        bool Matches(string path)
         {
-            // 同一切片可把多个 SQL 类型放入同一源文件；按声明解析，不能假定文件名等于类型名。
-            var namespacePattern = new Regex(@"(?m)^\s*namespace\s+" + Regex.Escape(type.Namespace!) + @"\s*[;{]");
-            var declarationPattern = new Regex(@"(?m)^\s*(?:(?:internal|public|static|sealed|partial|abstract)\s+)*class\s+"
-                + Regex.Escape(type.Name) + @"\b");
-            candidates = sourceRoots
-                .SelectMany(sourceRoot => Directory.EnumerateFiles(sourceRoot, "*.cs", SearchOption.AllDirectories))
-                .Where(path => !IsBuildOutputPath(path))
-                .Where(path =>
-                {
-                    var source = File.ReadAllText(path);
-                    return namespacePattern.IsMatch(source) && declarationPattern.IsMatch(source);
-                })
-                .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-                .ToArray();
+            var source = File.ReadAllText(path);
+            return namespacePattern.IsMatch(source) && declarationPattern.IsMatch(source);
         }
+
+        var matches = files[expectedFileName].Where(Matches).ToArray();
+        // 同一切片可把多个 SQL 类型放入同一源文件；无同名声明时再搜索其他文件。
+        if (matches.Length == 0)
+            matches = files.SelectMany(group => group).Where(Matches).ToArray();
+        var candidates = matches.Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).ToArray();
 
         return candidates.Length switch
         {
@@ -599,8 +619,20 @@ public sealed class GlobalSqlStatementCatalogTests
             $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
             StringComparison.OrdinalIgnoreCase);
 
-    private static string Key(string statementName, string declaration, string file) =>
-        $"{statementName}|{declaration}|{file.Replace('\\', '/')}";
+    private static (string Name, string Declaration, string File) Key(string statementName, string declaration, string file) =>
+        (statementName, declaration, file.Replace('\\', '/'));
+
+    // 仅生成实际声明中可确定的身份字段。安全分类、理由和关键片段须经人工评审，空草稿不能通过。
+    private static string CreateDraft(SqlStatementDeclaration declaration) =>
+        JsonSerializer.Serialize(new
+        {
+            statementName = declaration.Statement.Name,
+            declaration = declaration.Declaration,
+            file = declaration.File.Replace('\\', '/'),
+            category = string.Empty,
+            reason = string.Empty,
+            requiredSqlFragments = Array.Empty<string>()
+        });
 
     private static string Format(SqlStatementDeclaration declaration) =>
         $"{declaration.Statement.Name} @ {declaration.Declaration} ({declaration.File})";

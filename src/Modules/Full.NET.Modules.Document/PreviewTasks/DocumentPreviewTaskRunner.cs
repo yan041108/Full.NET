@@ -3,6 +3,7 @@ using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Document.Configuration;
 using Full.NET.Modules.Document.Contracts;
 using Full.NET.Modules.Document.Features;
@@ -187,20 +188,47 @@ internal sealed class DocumentPreviewTaskRunner(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var parameters = DocumentSqlParameters.Create(("BatchSize", batchSize), ("Now", now),
-            ("ExpiredBefore", now.AddSeconds(-LeaseSeconds)), ("LeaseExpiresAtUtc", now.AddSeconds(LeaseSeconds)));
+        var leaseSeconds = LeaseSeconds;
+        var expiredBefore = now.AddSeconds(-leaseSeconds);
+        var leaseExpiresAt = now.AddSeconds(leaseSeconds);
+        var parameters = DocumentSqlParameters.Create(("BatchSize", batchSize), ("CandidateLimit", Math.Clamp(batchSize * 2, 16, 100)), ("Now", now),
+            ("ExpiredBefore", expiredBefore), ("LeaseExpiresAtUtc", leaseExpiresAt));
         return await transaction.ExecuteAsync(async token =>
         {
+            var provider = databaseOptions.Value.Provider;
             IReadOnlyList<DocumentPreviewTaskRecord> tasks;
-            if (databaseOptions.Value.Provider == DatabaseProvider.SqlServer)
+            if (provider == DatabaseProvider.SqlServer)
                 tasks = await queryExecutor.QueryAsync<DocumentPreviewTaskRecord>(DocumentPreviewTaskSql.ClaimPendingSqlServer, parameters, token).ConfigureAwait(false);
             else
             {
-                var ids = await queryExecutor.QueryAsync<Guid>(DocumentPreviewTaskSql.SelectClaimableIdsMySql, parameters, token).ConfigureAwait(false);
+                var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+                var statement = SqlStatementSelector.SelectReference(provider, DocumentPreviewTaskSql.ClaimPendingSqlServer,
+                    DocumentPreviewTaskSql.SelectClaimableIdsMySql, distributedReference: DocumentPreviewTaskSql.ClaimCandidatesDistributed);
+                var candidates = await queryExecutor.QueryAsync<Guid>(statement, parameters, token).ConfigureAwait(false);
+                IReadOnlyList<Guid> ids = candidates;
+                if (distributed)
+                {
+                    var lockedIds = new List<Guid>();
+                    foreach (var id in candidates)
+                    {
+                        var locked = await DistributedQueueLocks.TryLockAsync(provider, queryExecutor,
+                            DocumentPreviewTaskSql.LockClaimCandidateDistributed,
+                            DocumentSqlParameters.Create(("Id", id), ("Now", now), ("ExpiredBefore", expiredBefore)),
+                            token).ConfigureAwait(false);
+                        if (locked == id) lockedIds.Add(id);
+                        if (lockedIds.Count == batchSize) break;
+                    }
+                    ids = lockedIds;
+                }
                 if (ids.Count == 0) return Array.Empty<DocumentPreviewTaskRecord>();
-                await commandExecutor.ExecuteAsync(DocumentPreviewTaskSql.ClaimByIdsMySql,
-                    DocumentSqlParameters.Create(("Ids", ids.ToArray()), ("Now", now), ("ExpiredBefore", now.AddSeconds(-LeaseSeconds)), ("LeaseExpiresAtUtc", now.AddSeconds(LeaseSeconds))), token).ConfigureAwait(false);
-                tasks = await queryExecutor.QueryAsync<DocumentPreviewTaskRecord>(DocumentPreviewTaskSql.SelectByIds, DocumentSqlParameters.Create(("Ids", ids.ToArray())), token).ConfigureAwait(false);
+                var claimedIds = ids.ToArray();
+                var changed = await commandExecutor.ExecuteAsync(DocumentPreviewTaskSql.ClaimByIdsMySql,
+                    DocumentSqlParameters.Create(("Ids", claimedIds), ("Now", now), ("ExpiredBefore", expiredBefore),
+                        ("LeaseExpiresAtUtc", leaseExpiresAt)), token).ConfigureAwait(false);
+                tasks = await queryExecutor.QueryAsync<DocumentPreviewTaskRecord>(DocumentPreviewTaskSql.SelectByIds,
+                    DocumentSqlParameters.Create(("Ids", claimedIds)), token).ConfigureAwait(false);
+                if (distributed && (changed != ids.Count || !ids.ToHashSet().SetEquals(tasks.Select(task => task.Id))))
+                    throw new InvalidOperationException("预览领取结果与已锁定候选不一致。");
             }
             foreach (var claimed in tasks)
             {

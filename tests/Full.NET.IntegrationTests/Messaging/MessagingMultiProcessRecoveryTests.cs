@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Dapper;
@@ -81,9 +82,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
     private async Task VerifyAsync(DatabaseOptions database, bool soak, string databaseId)
     {
         var automaticTtlTarget = AutomaticTtlTarget(soak);
-        if ((soak || automaticTtlTarget is not null)
-            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FULLNET_KAFKA_STREAM_FILTER_JAR")))
-            throw new InvalidOperationException("Native 长稳和 TTL 必须加载经摘要校验的真实流过滤插件。");
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FULLNET_KAFKA_STREAM_FILTER_JAR")))
+            throw new InvalidOperationException("真实多进程 CDC 验收必须加载经摘要校验的专用流过滤插件。");
         Step(database, "bootstrap isolated database");
         await using var bootstrap = new FullNetApiFactory(database.Provider, database.ConnectionString,
             new Dictionary<string, string?> { ["Identity:SessionLoginPolicy"] = "AllowMultiple" });
@@ -98,7 +98,9 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             await connection.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(FullNetApiFactory.FindRepositoryRoot(), "deploy/messaging/sqlserver/enable-shadow-cdc.sql")));
         }
         await using var wire = new MessagingKafkaFaultProxy(MessagingTestProcess.NativeEnabled);
-        await using var pipeline = await CdcDebeziumPipelineEnvironment.StartAsync(wire.Port, MessagingTestProcess.NativeEnabled, automaticTtl: automaticTtlTarget is not null);
+        var isolateHostObserver = !MessagingTestProcess.NativeEnabled && !soak && automaticTtlTarget is null;
+        await using var pipeline = await CdcDebeziumPipelineEnvironment.StartAsync(wire.Port, MessagingTestProcess.NativeEnabled,
+            automaticTtl: automaticTtlTarget is not null, isolateHostObserver: isolateHostObserver);
         wire.UpstreamPort = pipeline.KafkaMappedPort;
         using var realConnect = pipeline.CreateConnectAdminClient();
         await using var control = await MessagingHttpFaultProxy.StartAsync(pipeline.ConnectBaseUri, MessagingTestProcess.NativeEnabled);
@@ -108,6 +110,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             ? new SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog : new MySqlConnectionStringBuilder(database.ConnectionString).Database;
         var settings = MessagingCutoverRollbackDebeziumTests.Settings(pipeline, source, name, shadowName, "fullnet.multiprocess.worker");
         if (MessagingTestProcess.NativeEnabled) settings["Messaging:Kafka:BootstrapServers"] = pipeline.ContainerClientBootstrapServers;
+        else if (isolateHostObserver) settings["Messaging:Kafka:BootstrapServers"] = $"127.0.0.1:{wire.Port}";
         var sqlEndpoint = database.Provider == DatabaseProvider.SqlServer ? new SqlConnectionStringBuilder(database.ConnectionString) : null;
         var mysqlEndpoint = database.Provider == DatabaseProvider.MySql ? new MySqlConnectionStringBuilder(database.ConnectionString) : null;
         var databasePort = sqlEndpoint is not null
@@ -147,12 +150,9 @@ public sealed partial class MessagingMultiProcessRecoveryTests
                         ["segment.ms"] = "1000", ["segment.jitter.ms"] = "0", ["message.timestamp.type"] = "LogAppendTime" } : [] }]);
         await RegisterAsync(name, true); await RegisterAsync(shadowName, false);
         await using var apiB = await MessagingTestProcess.StartAsync("Api", "b", database, settings);
-        await using var apiA = await MessagingTestProcess.StartAsync("Api", "a", database, settings);
         await using var workerB = await WorkerAsync("b");
         await using var workerA = await WorkerAsync("a");
-        Assert.AreEqual(4, new[] { apiA.Id, apiB.Id, workerA.Id, workerB.Id }.Distinct().Count());
-        using var clientA = apiA.Client(); using var clientB = apiB.Client(); using var business = apiB.Client();
-        clientA.DefaultRequestHeaders.Authorization = new("Bearer", await FullNetApiFactoryLogin.LoginAsHostAdminAsync(clientA, default));
+        using var clientB = apiB.Client(); using var business = apiB.Client();
         clientB.DefaultRequestHeaders.Authorization = new("Bearer", await FullNetApiFactoryLogin.LoginAsHostAdminAsync(clientB, default));
         var hostToken = await FullNetApiFactoryLogin.LoginAsHostAdminAsync(business, default);
         var tenant = await FullNetApiFactoryLogin.EnterAcmeTenantAsync(business, hostToken, default);
@@ -161,23 +161,26 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         Step(database, "two real Worker members and genuine Legacy shadow capture");
         var requiredAssignments = new[] { Topic }.Concat(kafka.RetryStages.Select(stage => KafkaTopicNames.GetRetryTopic(Topic, stage)))
             .Select(topic => new TopicPartition(topic, 0)).ToHashSet();
-        // 成员数先于 rebalance 完成可见；必须等正式和重试的完整分配稳定，才能申请真实切流证明。
-        await WaitAsync(async () =>
-        {
-            var group = (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single();
-            var assigned = group.Members.SelectMany(member => member.Assignment.TopicPartitions).ToArray();
-            return group.State == ConsumerGroupState.Stable && group.Members.Count == 2
-                && requiredAssignments.SetEquals(assigned) && assigned.Distinct().Count() == assigned.Length;
-        }, "两个真实 Worker 的正式/重试分配稳定");
         await PostAsync<ShadowCaptureResponse>(clientB, "/api/v1/messaging/delivery/shadow-captures/",
             new StartShadowCaptureRequest(Guid.CreateVersion7(), null, EventType, 1, 1, 300, "process recovery shadow"));
         await CreateAsync("legacy");
         await WaitAsync(async () => await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_messaging_shadow_capture WHERE State='closed'") == 1, "影子采集关闭");
         var sampleId = await connection.QuerySingleAsync<Guid>("SELECT Id FROM fn_messaging_shadow_event WHERE MessageType=@EventType", new { EventType });
         Assert.IsNotNull(await CdcDebeziumE2ESupport.TryConsumeShadowEventAsync(pipeline, Shadow, sampleId, TimeSpan.FromSeconds(120)));
+        CutoverEvidenceResponse proof;
         try
         {
-            await PostAsync<CutoverEvidenceResponse>(clientB, "/api/v1/messaging/delivery/cutover-evidence", new VerifyCutoverRequest(EventType, 1, "actual process members"));
+            // 影子采集期间仍可能发生再平衡。申请证明前检查本轮两个 Worker 的实际订阅分配和 Connector 状态。
+            await WaitAsync(async () =>
+            {
+                var group = (await broker.DescribeConsumerGroupsAsync([Group])).ConsumerGroupDescriptions.Single();
+                var assigned = group.Members.SelectMany(member => member.Assignment.TopicPartitions).ToArray();
+                return group.State == ConsumerGroupState.Stable && group.Members.Count == 2
+                    && requiredAssignments.SetEquals(assigned) && assigned.Distinct().Count() == assigned.Length
+                    && await realConnect.WaitForConnectorHealthyAsync(name, TimeSpan.FromSeconds(1))
+                    && await realConnect.WaitForConnectorHealthyAsync(shadowName, TimeSpan.FromSeconds(1));
+            }, "两个真实 Worker 的正式/重试分配与 Connector 稳定");
+            proof = await PostAsync<CutoverEvidenceResponse>(clientB, "/api/v1/messaging/delivery/cutover-evidence", new VerifyCutoverRequest(EventType, 1, "actual process members"));
         }
         catch
         {
@@ -193,20 +196,53 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             catch (Exception diagnostic) { TestContext.WriteLine("切流诊断失败：" + diagnostic.GetType().Name); }
             throw;
         }
-        await PostAsync<DeliveryCutoverResponse>(clientB, "/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka));
+        // 证明由关闭入口的常驻 API 签发。仅在有效期内启动受理切流的实例，不修改 Worker 或其他 API 的配置。
+        await AssertDeliveryStatusAsync(clientB, false, EventDeliveryOwner.LegacyPolling);
+        using (var denied = await clientB.PostAsJsonAsync("/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka)))
+        {
+            Assert.AreEqual(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+            using var problem = JsonDocument.Parse(await denied.Content.ReadAsStringAsync());
+            Assert.AreEqual(MessagingErrorCodes.CutoverPreconditionFailed, problem.RootElement.GetProperty("code").GetString());
+        }
+        Step(database, "closed API rejected cutover with valid shadow evidence");
+        var windowSettings = new Dictionary<string, string?>(settings) { ["Messaging:DeliveryCutover:Enabled"] = "true" };
+        await using (var window = await MessagingTestProcess.StartAsync("Api", "a-window", database, windowSettings))
+        {
+            using var authorized = window.Client();
+            authorized.DefaultRequestHeaders.Authorization = new("Bearer", await FullNetApiFactoryLogin.LoginAsHostAdminAsync(authorized, default));
+            await AssertDeliveryStatusAsync(authorized, true, EventDeliveryOwner.LegacyPolling);
+            await AssertDeliveryStatusAsync(clientB, false, EventDeliveryOwner.LegacyPolling);
+            Assert.IsTrue(DateTimeOffset.UtcNow < proof.ExpiresAtUtc, "配置发布期间影子证明已过期，不能继续切流。");
+            var cutover = await PostAsync<DeliveryCutoverResponse>(authorized, "/api/v1/messaging/delivery/cutover", Change(EventDeliveryOwner.CdcKafka));
+            Assert.IsTrue(cutover.OwnershipPersisted);
+            Assert.AreEqual(sampleId, cutover.CutoffEventId);
+            Step(database, $"dedicated API committed cutover; evidence age {(DateTimeOffset.UtcNow - proof.VerifiedAtUtc).TotalSeconds:F2}s");
+        }
+        // 重新发布为关闭状态后，两台 API 都必须读到同一个持久所有者，后续投递和回退不能依赖开启入口。
+        await using var apiA = await MessagingTestProcess.StartAsync("Api", "a", database, settings);
+        Assert.AreEqual(4, new[] { apiA.Id, apiB.Id, workerA.Id, workerB.Id }.Distinct().Count());
+        using var clientA = apiA.Client();
+        clientA.DefaultRequestHeaders.Authorization = new("Bearer", await FullNetApiFactoryLogin.LoginAsHostAdminAsync(clientA, default));
+        await AssertDeliveryStatusAsync(clientA, false, EventDeliveryOwner.CdcKafka);
+        await AssertDeliveryStatusAsync(clientB, false, EventDeliveryOwner.CdcKafka);
+        Step(database, "both APIs closed after replacement; persisted owner CdcKafka");
         var topologyJson = await connection.QuerySingleAsync<string>("SELECT CdcKafkaBindingJson FROM fn_messaging_stream_ownership WHERE MessageType=@EventType AND SchemaVersion=1", new { EventType });
         Assert.IsTrue(CdcKafkaDeliveryBinding.TryParse(topologyJson, out var topology));
         Assert.AreEqual(Topic, topology!.TopicName);
         Assert.AreEqual(name, topology.ConnectorName);
         Assert.AreEqual(4, topology.Topics.Length, "正式 Topic 和实际配置的三个重试阶段必须全部持久保存。");
-        if (MessagingTestProcess.NativeEnabled)
+        if (MessagingTestProcess.NativeEnabled || isolateHostObserver)
         {
             var observedCluster = await broker.DescribeClusterAsync(new DescribeClusterOptions { RequestTimeout = TimeSpan.FromSeconds(10) });
-            Assert.AreEqual(topology.KafkaClusterId, observedCluster.ClusterId, "观察端与 Native 控制端必须访问同一实际 Broker。");
-            await File.AppendAllTextAsync(Path.Combine(Environment.GetEnvironmentVariable("FULLNET_MESSAGING_EVIDENCE_DIR")!, "native-routing.ndjson"),
-                System.Text.Json.JsonSerializer.Serialize(new { Provider = database.Provider.ToString(), ObserverBootstrap = pipeline.BootstrapServers,
-                    NativeBootstrap = pipeline.ContainerClientBootstrapServers, ProxyUpstreamPort = pipeline.KafkaMappedPort,
-                    ClusterId = observedCluster.ClusterId, NativeBindingClusterId = topology.KafkaClusterId }) + Environment.NewLine);
+            Assert.AreEqual(topology.KafkaClusterId, observedCluster.ClusterId, "观察端与控制端必须访问同一实际 Broker。");
+            Assert.AreNotEqual(pipeline.BootstrapServers, settings["Messaging:Kafka:BootstrapServers"]);
+            if (MessagingTestProcess.NativeEnabled)
+            {
+                await File.AppendAllTextAsync(Path.Combine(Environment.GetEnvironmentVariable("FULLNET_MESSAGING_EVIDENCE_DIR")!, "native-routing.ndjson"),
+                    System.Text.Json.JsonSerializer.Serialize(new { Provider = database.Provider.ToString(), ObserverBootstrap = pipeline.BootstrapServers,
+                        NativeBootstrap = pipeline.ContainerClientBootstrapServers, ProxyUpstreamPort = pipeline.KafkaMappedPort,
+                        ClusterId = observedCluster.ClusterId, NativeBindingClusterId = topology.KafkaClusterId }) + Environment.NewLine);
+            }
         }
         var migrations = typeof(Full.NET.Migrations.DbUp.DbUpMigrationRunner).Assembly;
         var providerSegment = database.Provider == DatabaseProvider.SqlServer ? ".SqlServer." : ".MySql.";
@@ -356,6 +392,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         await CreateAsync("after-recovery");
 
         Step(database, "real Worker Kafka network interruption and backlog recovery");
+        var endBeforeOutage = await BrokerEndAsync();
         wire.SetDisconnected(true);
         OrganizationUnitResponse disconnectedUnit;
         try
@@ -363,6 +400,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             disconnectedUnit = await FullNetApiFactoryOrganization.CreateUnitAsync(business, tenant.AccessToken,
                 "process-network-" + Guid.NewGuid().ToString("N"), "broker-disconnected", default);
             units.Add(disconnectedUnit);
+            // Connect 仍在工作；必须先看到真实消息入队，才能用投影缺失证明 Worker 断网。
+            await WaitAsync(async () => await BrokerEndAsync() == endBeforeOutage + 1, "Worker 断网时正式 Topic 新增一条真实业务事件");
             await Task.Delay(TimeSpan.FromSeconds(2));
             Assert.IsFalse(await ProjectionAsync(disconnectedUnit), "隔离期间不得凭旧数据宣称新消息已完成。");
         }
@@ -376,8 +415,8 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             using var unavailable = await clientB.GetAsync($"/api/v1/messaging/delivery/rollback-operations?eventType={EventType}&schemaVersion=1", timeout.Token);
-            // JWT 会话的权威数据库不可读时，现有认证边界返回 401；不能把合法的失败关闭误当成控制面缓存成功。
-            Assert.AreEqual(HttpStatusCode.Unauthorized, unavailable.StatusCode,
+            // 会话源故障期间拒绝控制面操作，避免有效令牌被误判成已失效。
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode,
                 "会话无法验证时不得执行受保护操作：" + await unavailable.Content.ReadAsStringAsync());
             Assert.AreEqual((int)operationBeforeDatabaseOutage.Phase,
                 await connection.ExecuteScalarAsync<int>("SELECT Phase FROM fn_messaging_rollback_operation WHERE Id=@Id", new { Id = operationBeforeDatabaseOutage.Generation }));
@@ -522,6 +561,7 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         await RecoverAsync(completed.Generation); await RecoverAsync(completed.Generation);
         Assert.AreEqual(resumes, control.ResumeCount, "Completed 的重试绝不恢复旧 Connector。");
         Assert.IsTrue(await realConnect.IsConnectorPausedAsync(name)); Assert.AreEqual(0, await FenceAsync());
+        await AssertDeliveryStatusAsync(clientB, false, EventDeliveryOwner.LegacyPolling);
         var end = await BrokerEndAsync(); await CreateAsync("legacy-after");
         Assert.AreEqual(end, await BrokerEndAsync());
         Assert.AreEqual(units.Count, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_identity_organization_unit_projection WHERE TenantId=@Tenant AND UnitId IN @Ids", new { Tenant = tenant.TenantId, Ids = units.Select(item => item.Id).ToArray() }));
@@ -543,14 +583,11 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             config["schema.history.internal.kafka.topic"] += "." + connectorName;
             if (formal)
             {
-                config["transforms.outbox.route.topic.replacement"] = Topic;
                 config["database.port"] = connectorDatabaseWire.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             var isolated = new Dictionary<string, string>(CdcDebeziumConnectorTestSupport.CreateIsolatedConnectorConfig(connectorName, config), StringComparer.Ordinal);
-            if (soak || automaticTtlTarget is not null)
-            {
-                ConfigureDedicatedStream(isolated, database.Provider, source, EventType, 1, formal ? Topic : Shadow, formal);
-            }
+            // 故障恢复与长稳都通过相同的切流证明，正式和影子 Connector 必须绑定各自的源表和事件版本。
+            ConfigureDedicatedStream(isolated, database.Provider, source, EventType, 1, formal ? Topic : Shadow, formal);
             await realConnect.RegisterConnectorAsync(connectorName, isolated);
             Assert.IsTrue(await realConnect.WaitForConnectorHealthyAsync(connectorName, TimeSpan.FromSeconds(120)));
         }
@@ -584,6 +621,17 @@ public sealed partial class MessagingMultiProcessRecoveryTests
         }
         async Task<long> BrokerEndAsync() => (await broker.ListOffsetsAsync([new TopicPartitionOffsetSpec { TopicPartition = new(Topic, 0), OffsetSpec = OffsetSpec.Latest() }])).ResultInfos.Single().TopicPartitionOffsetError.Offset.Value;
         async Task<long> GroupOffsetAsync() => (await broker.ListConsumerGroupOffsetsAsync([new ConsumerGroupTopicPartitions(Group, [new TopicPartition(Topic, 0)])])).Single().Partitions.Single().Offset.Value;
+    }
+
+    private static async Task AssertDeliveryStatusAsync(HttpClient client, bool enabled, EventDeliveryOwner owner, string eventType = EventType)
+    {
+        var status = await client.GetFromJsonAsync<DeliveryStatusResponse>("/api/v1/messaging/delivery-status");
+        Assert.IsNotNull(status);
+        Assert.AreEqual(enabled, status.CutoverEnabled);
+        Assert.IsTrue(status.ControlAdapterConfigured);
+        var stream = status.Streams.Single(item => item.EventType == eventType && item.SchemaVersion == 1);
+        Assert.AreEqual(owner, stream.DeliveryOwner);
+        Assert.AreEqual(!enabled, stream.BlockingReasons.Contains("cutover_disabled"));
     }
 
     private static ChangeDeliveryOwnerRequest Change(EventDeliveryOwner owner) => new(EventType, 1, owner, "real multi-process verification");
@@ -623,17 +671,6 @@ public sealed partial class MessagingMultiProcessRecoveryTests
             ? await connection.QuerySingleAsync<int>("SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type='APPLICATION' AND request_owner_type='SESSION' AND resource_database_id=DB_ID() AND resource_description LIKE '%messaging.delivery_control%'")
             : await connection.QuerySingleAsync<int>("SELECT IS_USED_LOCK('messaging.delivery_control')");
         Assert.IsGreaterThan(0, id);
-    private static async Task AssertDeliveryStatusAsync(HttpClient client, bool enabled, EventDeliveryOwner owner, string eventType = EventType)
-    {
-        var status = await client.GetFromJsonAsync<DeliveryStatusResponse>("/api/v1/messaging/delivery-status");
-        Assert.IsNotNull(status);
-        Assert.AreEqual(enabled, status.CutoverEnabled);
-        Assert.IsTrue(status.ControlAdapterConfigured);
-        var stream = status.Streams.Single(item => item.EventType == eventType && item.SchemaVersion == 1);
-        Assert.AreEqual(owner, stream.DeliveryOwner);
-        Assert.AreEqual(!enabled, stream.BlockingReasons.Contains("cutover_disabled"));
-    }
-
         // 会话 ID 来自独享数据库的持锁查询；只杀该锁连接，API 与其余数据库连接保持运行。
         await connection.ExecuteAsync("KILL " + id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

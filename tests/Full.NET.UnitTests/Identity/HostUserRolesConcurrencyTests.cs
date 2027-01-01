@@ -18,6 +18,8 @@ public sealed class HostUserRolesConcurrencyTests
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
     public async Task User_assignment_invalidates_old_role_candidate_version(DatabaseProvider provider)
     {
         var userId=Guid.CreateVersion7(); var roleId=Guid.CreateVersion7(); var version=3;

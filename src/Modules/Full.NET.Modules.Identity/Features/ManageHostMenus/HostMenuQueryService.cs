@@ -20,17 +20,13 @@ internal sealed class HostMenuQueryService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var offset = (page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(
+            databaseOptions.Value.Provider, IdentitySql.ListHostMenusSqlServer, IdentitySql.ListHostMenusMySql,
+            distributedReference: IdentitySql.ListHostMenusMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 IdentitySql.CountHostMenus,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.ListHostMenusSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostMenusMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
         var rows = await queryExecutor.QueryAsync<HostMenuListRow>(
                 statement,
                 IdentitySqlParameters.Create(("Offset", offset), ("PageSize", pageSize)),

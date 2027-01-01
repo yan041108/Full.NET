@@ -15,7 +15,7 @@ internal sealed record SerialRuleCommandSnapshot(string InputHash, long Expected
         snapshot = null;
         if (command.CommandId == Guid.Empty || command.ApprovalRequestId == Guid.Empty || command.TargetEntityId == Guid.Empty ||
             command.RequestedByUserId == Guid.Empty || command.SnapshotJson is null || Encoding.UTF8.GetByteCount(command.SnapshotJson) > 32768 ||
-            command.ScenarioKey is not (DataApprovalScenarioKeys.SerialRuleHostUpdate or DataApprovalScenarioKeys.SerialRuleHostDisable)) return false;
+            command.ScenarioKey is not (DataApprovalScenarioKeys.SerialRuleHostUpdate or DataApprovalScenarioKeys.SerialRuleHostDisable or DataApprovalScenarioKeys.SerialRuleHostEnable)) return false;
         try
         {
             using var document = JsonDocument.Parse(command.SnapshotJson);
@@ -37,10 +37,10 @@ internal sealed record SerialRuleCommandSnapshot(string InputHash, long Expected
             else
             {
                 if (properties.Length != 1 || properties[0].Name != "version") return false;
-                var disable = JsonSerializer.Deserialize(command.SnapshotJson, SerialNumbersJsonSerializerContext.Default.ChangeSerialNumberRuleStatusRequest);
-                if (disable is null) return false;
-                version = disable.Version;
-                canonical = JsonSerializer.Serialize(disable, SerialNumbersJsonSerializerContext.Default.ChangeSerialNumberRuleStatusRequest);
+                var status = JsonSerializer.Deserialize(command.SnapshotJson, SerialNumbersJsonSerializerContext.Default.ChangeSerialNumberRuleStatusRequest);
+                if (status is null) return false;
+                version = status.Version;
+                canonical = JsonSerializer.Serialize(status, SerialNumbersJsonSerializerContext.Default.ChangeSerialNumberRuleStatusRequest);
             }
             if (version < 1 || version > long.MaxValue - 2) return false;
             var fingerprint = $"{command.ApprovalRequestId:N}\n{command.ScenarioKey}\n{command.TargetEntityId:N}\n{command.RequestedByUserId:N}\n{canonical}";

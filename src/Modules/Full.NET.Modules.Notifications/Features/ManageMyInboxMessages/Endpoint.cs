@@ -68,6 +68,24 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(InboxPermissions.Read));
 
+        group.MapGet("/cursor", async (
+            int? pageSize, string? cursor, string? title, string? status, bool? archived,
+            string? producerKey, string? sceneKey, DateTimeOffset? fromUtc, DateTimeOffset? toUtc,
+            MyInboxQueryService queries, IApiResultMapper mapper, HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var userId)) return Results.Unauthorized();
+            var result = await queries.ListCursorAsync(userId, pageSize ?? 20, cursor,
+                new InboxMessageListFilter(title, status, archived ?? false, producerKey, sceneKey, fromUtc, toUtc),
+                cancellationToken).ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithName("notificationsListMyInboxMessagesCursor")
+        .Produces<CursorPage<InboxMessageResponse>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .RequireAuthorization(FullNetPermissionPolicies.For(InboxPermissions.Read));
+
         group.MapGet("/sent", async (
             int? page,
             int? pageSize,

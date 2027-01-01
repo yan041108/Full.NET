@@ -283,12 +283,10 @@ internal sealed class RecipientEndpointVerificationService(
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
         return await queryExecutor.QuerySingleOrDefaultAsync<NotificationRecipientEndpointProtectedRecord>(
-                databaseOptions.Value.Provider switch
-                {
-                    DatabaseProvider.SqlServer => NotificationRecipientEndpointSql.FindOwnedPendingProtected,
-                    DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointSql.FindOwnedPendingProtectedMySql,
-                    _ => throw new NotSupportedException("Unsupported notification database provider."),
-                },
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    NotificationRecipientEndpointSql.FindOwnedPendingProtected,
+                    NotificationRecipientEndpointSql.FindOwnedPendingProtectedMySql,
+                    distributedReference: NotificationRecipientEndpointSql.FindOwnedPendingProtectedMySql),
                 NotificationPlatformSqlParameters.Create(
                     ("Id", endpointId),
                     ("TenantScopeKey", scope.TenantScopeKey),
@@ -314,22 +312,16 @@ internal sealed class RecipientEndpointVerificationService(
             .ConfigureAwait(false);
 
     private SqlStatement SelectActiveChallengeStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => NotificationRecipientEndpointChallengeSql.FindActiveByEndpoint,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => NotificationRecipientEndpointChallengeSql.FindActiveByEndpointMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationRecipientEndpointChallengeSql.FindActiveByEndpoint,
+            NotificationRecipientEndpointChallengeSql.FindActiveByEndpointMySql,
+            distributedReference: NotificationRecipientEndpointChallengeSql.FindActiveByEndpointMySql);
 
     private SqlStatement SelectLatestCreatedStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer =>
-                NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpoint,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpointMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpoint,
+            NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpointMySql,
+            distributedReference: NotificationRecipientEndpointChallengeSql.FindLatestCreatedAtByEndpointMySql);
 
     private static string GenerateCode() =>
         RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);

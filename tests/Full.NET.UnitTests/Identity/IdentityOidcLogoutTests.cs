@@ -48,7 +48,7 @@ public sealed class IdentityOidcLogoutTests
             new IdentityOidcGrantRevocationService(query, command, clock),
             null!, null!, null!, null!, query, clock,
             Options.Create(new IdentityOptions()), Options.Create(new IdentityOidcOptions()),
-            new CurrentTenantAccessor());
+            new CurrentTenantAccessor(), Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
         await service.SignOutCenterAsync(context, owner);
 
@@ -88,7 +88,7 @@ public sealed class IdentityOidcLogoutTests
             new IdentityOidcGrantRevocationService(query, command, clock),
             null!, null!, null!, null!, query, clock,
             Options.Create(new IdentityOptions()), Options.Create(new IdentityOidcOptions()),
-            tenant);
+            tenant, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
 
         await service.SignOutCenterAsync(context, Guid.NewGuid());
 

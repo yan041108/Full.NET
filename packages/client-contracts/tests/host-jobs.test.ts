@@ -4,6 +4,7 @@ import {
   isCreateHostJobDefinitionRequest,
   isCreateHostJobScheduleRequest,
   isDisableHostJobDefinitionRequest,
+  isEnableHostJobDefinitionRequest,
   isHostJobDefinition,
   isHostJobDefinitionPage,
   isHostJobExecution,
@@ -55,8 +56,43 @@ describe('host-jobs contracts', () => {
     createdAtUtc: '2026-07-26T00:00:00Z'
   };
 
+  it('校验任务链步号、根执行与后继链接', () => {
+    const row = { ...execution, chainRootId: execution.id, chainStep: 1, chainLength: 3,
+      nextExecutionId: '01912345-6789-7abc-8def-0123456789ad' };
+    expect(isHostJobExecution(row)).toBe(true);
+    expect(isHostJobExecution({ ...row, status: 'failed' })).toBe(false);
+    expect(isHostJobExecution({ ...row, chainStep: 0 })).toBe(false);
+    expect(isHostJobExecution({ ...row, chainLength: 11 })).toBe(false);
+    expect(isHostJobExecution({ ...row, nextExecutionId: row.id })).toBe(false);
+    expect(isHostJobExecution({ ...row, chainRootId: null })).toBe(false);
+  });
+
+  it('拒绝总览与当前记录不符、预分配标识泄露或跨链跳转', () => {
+    const root = { jobDefinitionId: definition.id, executionId: execution.id, status: 'succeeded', attemptCount: 1 };
+    const next = { jobDefinitionId: '01912345-6789-7abc-8def-0123456789ae',
+      executionId: '01912345-6789-7abc-8def-0123456789ad', status: 'pending', attemptCount: 0 };
+    const waiting = { jobDefinitionId: '01912345-6789-7abc-8def-0123456789af', executionId: null, status: 'waiting', attemptCount: null };
+    const detail = { ...execution, chainRootId: execution.id, chainStep: 1, chainLength: 3,
+      nextExecutionId: next.executionId, chainSteps: [root, next, waiting] };
+    expect(isHostJobExecution(detail)).toBe(true);
+    expect(isHostJobExecution({ ...detail, chainSteps: [root, next] })).toBe(false);
+    expect(isHostJobExecution({ ...detail, chainSteps: [root, next, next] })).toBe(false);
+    expect(isHostJobExecution({ ...detail, chainSteps: [root, next, { ...waiting, executionId: definition.id }] })).toBe(false);
+    expect(isHostJobExecution({ ...detail, chainSteps: [{ ...root, status: 'failed' }, next, waiting] })).toBe(false);
+    expect(isHostJobExecution({ ...detail, nextExecutionId: definition.id })).toBe(false);
+    expect(isHostJobExecution({ ...execution, chainSteps: detail.chainSteps })).toBe(false);
+  });
+
   it('accepts valid host job payloads', () => {
     expect(isHostJobDefinition(definition)).toBe(true);
+    expect(isHostJobDefinition({ ...definition, allowConcurrentExecutions: true, maxConcurrentExecutions: 2 })).toBe(true);
+    expect(isHostJobDefinition({ ...definition, allowConcurrentExecutions: true, maxConcurrentExecutions: 65 })).toBe(false);
+    expect(isHostJobDefinition({ ...definition, allowConcurrentExecutions: false, maxConcurrentExecutions: 2 })).toBe(false);
+    expect(isHostJobDefinition({ ...definition, retryCount: 2, retryDelaySeconds: 5, executionTimeoutSeconds: 60 })).toBe(true);
+    expect(isHostJobDefinition({ ...definition, retryCount: 0 })).toBe(true);
+    expect(isHostJobDefinition({ ...definition, retryCount: 10 })).toBe(false);
+    expect(isHostJobDefinition({ ...definition, executionTimeoutSeconds: 0 })).toBe(false);
+    expect(isHostJobDefinition({ ...definition, retryCount: 0, retryDelaySeconds: 3 })).toBe(false);
     expect(isHostJobDefinitionPage({
       items: [definition],
       page: 1,
@@ -82,6 +118,8 @@ describe('host-jobs contracts', () => {
       version: 1
     })).toBe(true);
     expect(isDisableHostJobDefinitionRequest({ version: 1 })).toBe(true);
+    expect(isEnableHostJobDefinitionRequest({ version: 1 })).toBe(true);
+    expect(isEnableHostJobDefinitionRequest({ version: 1.5 })).toBe(false);
     expect(isHostJobExecution({ ...execution, status: 'cancelling' })).toBe(true);
     expect(isHostJobExecution({ ...execution, status: 'cancelled' })).toBe(true);
     expect(isHostJobExecutionCancellable('running')).toBe(true);
@@ -121,6 +159,41 @@ describe('host-jobs contracts', () => {
     };
 
     expect(isHostJobSchedule(schedule)).toBe(true);
+    for (const description of [null, '中'.repeat(500), '多行\n说明']) {
+      expect(isHostJobSchedule({ ...schedule, description })).toBe(true);
+    }
+    for (const description of [123, 'x'.repeat(501), 'a\0b']) {
+      expect(isHostJobSchedule({ ...schedule, description })).toBe(false);
+    }
+    const catchUp = { ...schedule, misfirePolicy: 'fire_once' };
+    for (const maxCatchUpRuns of [null, 2, 10]) {
+      expect(isHostJobSchedule({ ...catchUp, policy: { maxCatchUpRuns } })).toBe(true);
+    }
+    for (const maxCatchUpRuns of [1, 2.5, 11, '3']) {
+      expect(isHostJobSchedule({ ...catchUp, policy: { maxCatchUpRuns } })).toBe(false);
+    }
+    expect(isHostJobSchedule({ ...schedule, policy: { maxCatchUpRuns: 3 } })).toBe(false);
+    expect(isHostJobSchedule({ ...catchUp, triggerKind: 'one_time', policy: { maxCatchUpRuns: 3 } })).toBe(false);
+    expect(isHostJobSchedule({ ...schedule, policy: { excludedDates: ['2028-02-29'] } })).toBe(true);
+    expect(isHostJobSchedule({ ...schedule, policy: { excludedDates: ['2026-02-29'] } })).toBe(false);
+    expect(isHostJobSchedule({ ...schedule, policy: { excludedDates: ['2028-02-29', '2028-02-29'] } })).toBe(false);
+    expect(isHostJobSchedule({ ...schedule, triggerKind: 'one_time', policy: { excludedDates: ['2028-02-29'] } })).toBe(false);
+    for (const maxTotalFailures of [null, 1, 2147483647]) {
+      expect(isHostJobSchedule({ ...schedule, policy: { maxTotalFailures } })).toBe(true);
+    }
+    for (const maxTotalFailures of [0, 1.5, 2147483648, '30']) {
+      expect(isHostJobSchedule({ ...schedule, policy: { maxTotalFailures } })).toBe(false);
+    }
+    for (const executionTimeoutSeconds of [null, 1, 86400]) {
+      expect(isHostJobSchedule({ ...schedule, policy: { executionTimeoutSeconds } })).toBe(true);
+    }
+    for (const executionTimeoutSeconds of [0, 1.5, 86401, '30']) {
+      expect(isHostJobSchedule({ ...schedule, policy: { executionTimeoutSeconds } })).toBe(false);
+    }
+    expect(isHostJobSchedule({ ...schedule, successorIds: [execution.id] })).toBe(true);
+    expect(isHostJobSchedule({ ...schedule, successorIds: [schedule.jobDefinitionId] })).toBe(false);
+    expect(isHostJobSchedule({ ...schedule, successorIds: [execution.id, execution.id.toUpperCase()] })).toBe(false);
+    expect(isHostJobSchedule({ ...schedule, successorIds: ['invalid'] })).toBe(false);
     expect(isHostJobSchedulePage({
       items: [schedule],
       page: 1,

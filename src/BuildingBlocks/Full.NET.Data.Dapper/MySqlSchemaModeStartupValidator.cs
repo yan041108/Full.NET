@@ -26,6 +26,7 @@ internal sealed class MySqlSchemaModeStartupValidator(
                 options.MySqlGuidStorageMode,
                 allowUserVariables: false));
         await connection.OpenAsync(cancellationToken);
+        await MySqlServerIdentity.EnsureMySqlAsync(connection, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText =
             """

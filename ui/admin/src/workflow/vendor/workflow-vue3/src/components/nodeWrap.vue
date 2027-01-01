@@ -6,7 +6,7 @@
 -->
 <template>
   <div class="node-wrap" v-if="isCardNode">
-    <div class="node-wrap-box" :class="(nodeConfig.type == NodeType.Starter ? 'start-node ' : '') +(isTried && nodeConfig.error ? 'active error' : '')" @click="setPerson">
+    <div class="node-wrap-box" :data-node-key="nodeConfig.id" :data-node-type="nodeConfig.type" :class="(nodeConfig.type == NodeType.Starter ? 'start-node ' : '') +(isTried && nodeConfig.error ? 'active error' : '')" @click="setPerson">
         <div class="title" :style="`background: rgb(${bgColors[nodeTypeMeta.bgIndex]});`">
           <span v-if="nodeConfig.type == NodeType.Starter">{{ nodeConfig.nodeName }}</span>
           <template v-else>
@@ -23,10 +23,14 @@
               :placeholder="defaultText"
             />
             <span v-else class="editable-title" @click.stop="clickEvent()">{{ nodeConfig.nodeName }}</span>
-            <i class="anticon anticon-close close" @click.stop="delNode"></i>
+            <button v-if="fullnetRemove && !canvasReadOnly" type="button" class="delete-node"
+              :aria-label="deleteNodeLabel" :title="deleteNodeLabel" @click.stop="delNode">
+              <i class="anticon anticon-close" aria-hidden="true"></i>
+            </button>
           </template>
         </div>
-        <div class="content" :class="{ 'content-error': isTried && nodeConfig.error && isApproverLike(nodeConfig.type) }">
+        <div class="content" role="button" tabindex="0" :aria-label="nodeConfig.nodeName || defaultText"
+          @keydown.enter.prevent.stop="setPerson" @keydown.space.prevent.stop="setPerson" :class="{ 'content-error': isTried && nodeConfig.error && isApproverLike(nodeConfig.type) }">
           <div class="text">
               <i class="anticon anticon-exclamation-circle warn-icon" v-if="isTried && nodeConfig.error && isApproverLike(nodeConfig.type)"></i>
               <span class="placeholder" :class="{ 'placeholder-error': isTried && nodeConfig.error && isApproverLike(nodeConfig.type) }" v-if="!showText">请选择{{defaultText}}</span>
@@ -41,33 +45,42 @@
     <button v-if="fullnetDependencies && dependencyTypes.has('integration.async_trigger') && nodeConfig.type !== NodeType.Starter" type="button" data-testid="workflow-edit-dependencies" @click.stop="editDependencies">{{ dependencyLabel }}</button>
     <addNode v-model:childNodeP="nodeConfig.childNode" />
   </div>
-  <div class="branch-wrap" v-if="isRouteNode">
+  <div class="branch-wrap" v-if="isRouteNode" :data-node-type="nodeConfig.type">
     <button v-if="fullnetDependencies && dependencyTypes.has('integration.async_trigger')" type="button" data-testid="workflow-edit-dependencies" @click.stop="editDependencies">{{ dependencyLabel }}</button>
     <div class="branch-box-wrap">
       <div class="branch-box">
         <button class="add-branch" :disabled="branchLimitReached" @click="addTerm">添加条件</button>
-        <div class="col-box" v-for="(item, index) in nodeConfig.conditionNodes" :key="index">
+        <div class="col-box" v-for="(item, index) in nodeConfig.conditionNodes" :key="item.id ?? index">
           <div class="condition-node">
             <div class="condition-node-box">
               <div class="auto-judge" :class="(isTried || item.localTried) && item.error ? 'error active' : ''">
-                <div class="sort-left" v-if="index != 0 && !item.isDefault" @click="arrTransfer(index, -1)">&lt;</div>
+                <button v-if="canMoveBranch(index, -1)" type="button" class="sort-left"
+                  :aria-label="branchOrderLabels.earlier" :title="branchOrderLabels.earlier" @click.stop="moveBranch(index, -1)">
+                  <span aria-hidden="true">&lt;</span>
+                </button>
                 <div class="title-wrapper">
                   <input
-                    v-if="isInputList[index]"
+                    v-if="editingBranchKey === branchEditorKey(item, index)"
                     type="text"
                     class="ant-input editable-title-input"
-                    @blur="blurEvent(index)"
+                    @blur="finishBranchTitle(item, index)"
                     @focus="$event.currentTarget.select()"
                     v-focus
                     v-model="item.nodeName"
+                    :maxlength="maximumGatewayBranchNameLength"
                   />
-                  <span v-else class="editable-title" @click="clickEvent(index)">{{ item.nodeName }}</span>
-                  <span class="priority-title" @click="setPerson(item.priorityLevel)">优先级{{ item.priorityLevel }}</span>
-                  <button v-if="!item.isDefault" type="button" class="copy-branch" :disabled="branchLimitReached" @click.stop="copyTerm(index)">复制</button>
-                  <i v-if="!item.isDefault" class="anticon anticon-close close" @click="delTerm(index)"></i>
+                  <span v-else class="editable-title" :title="item.nodeName" @click="beginBranchTitle(item, index)">{{ item.nodeName }}</span>
+                  <span class="priority-title" @click="setPerson(item.priorityLevel)">{{ branchOrderLabel(item, index) }}</span>
+                  <button v-if="fullnetCopyBranch && !item.isDefault && !canvasReadOnly" type="button" class="copy-branch" :disabled="branchLimitReached" @click.stop="copyTerm(index)">复制</button>
+                  <button v-if="fullnetRemove && !item.isDefault && !canvasReadOnly" type="button" class="delete-branch" :aria-label="deleteBranchLabel" :title="deleteBranchLabel" @click.stop="delTerm(index)">
+                    <i class="anticon anticon-close" aria-hidden="true"></i>
+                  </button>
                 </div>
-                <div class="sort-right" v-if="index < nodeConfig.conditionNodes.length - 2 && !item.isDefault" @click="arrTransfer(index)">&gt;</div>
-                <div class="content" @click="setPerson(item.priorityLevel)">{{ $func.conditionStr(nodeConfig, index) }}</div>
+                <button v-if="canMoveBranch(index, 1)" type="button" class="sort-right"
+                  :aria-label="branchOrderLabels.later" :title="branchOrderLabels.later" @click.stop="moveBranch(index, 1)">
+                  <span aria-hidden="true">&gt;</span>
+                </button>
+                <div class="content" @click="setPerson(item.priorityLevel)">{{ conditionPresentation?.(item.condition) || $func.conditionStr(nodeConfig, index) }}</div>
                 <div class="error_tip" v-if="(isTried || item.localTried) && item.error">
                     <i class="anticon anticon-exclamation-circle"></i>
                 </div>
@@ -111,14 +124,15 @@
   </el-drawer>
 </template>
 <script setup>
-import { ref, watch, watchEffect, getCurrentInstance, computed, inject } from "vue";
+import { ref, watch, watchEffect, getCurrentInstance, computed, inject, unref } from "vue";
 import { ElButton, ElDrawer, ElInput, ElMessage } from "element-plus";
 import $func from "../utils/index.js";
 import { useStore } from '../stores/index.js'
 import { bgColors, placeholderList, NodeType, getNodeTypeMeta } from '../utils/const.js'
 import addNode from './addNode.vue'
-import { maximumDesignerGatewayBranches } from '../../../../workflow-gateway-limits'
+import { maximumDesignerGatewayBranches, maximumGatewayBranchNameLength } from '../../../../workflow-gateway-limits'
 // Full.NET 由同一份闭合配置提供摘要与校验，不把原版临时选人数组当作权威配置。
+const starterLabel = inject('fullnetWorkflowStarterLabel', undefined)
 const fullnetApprovalPresentation = inject('fullnetWorkflowApprovalPresentation', undefined)
 const fullnetCcPresentation = inject('fullnetWorkflowCcPresentation', undefined)
 const fullnetDelayPresentation = inject('fullnetWorkflowDelayPresentation', undefined)
@@ -131,6 +145,19 @@ const fullnetEditCollaboration = inject('fullnetWorkflowEditCollaboration', unde
 const fullnetDependencies = inject('fullnetWorkflowEditDependencies', undefined)
 const dependencyTypes = inject('fullnetWorkflowEnabledNodeTypes', computed(() => new Set()))
 const dependencyLabel = inject('fullnetWorkflowDependencyLabel', '')
+const conditionPresentation = inject('fullnetWorkflowConditionPresentation', undefined)
+const deleteBranchLabel = inject('fullnetWorkflowDeleteBranchLabel', '删除分支')
+const canvasReadOnly = inject('fullnetWorkflowCanvasReadOnly', false)
+const fullnetCopyBranch = inject('fullnetWorkflowCopyBranch', undefined)
+const fullnetRemove = inject('fullnetWorkflowRemove', undefined)
+const deleteNodeLabel = inject('fullnetWorkflowDeleteNodeLabel', '删除节点')
+const branchOrderLabels = inject('fullnetWorkflowBranchOrderLabels', {
+    earlier: '前移分支',
+    later: '后移分支',
+    fallback: '默认',
+    priority: position => `优先级 ${position}`,
+    position: position => `分支 ${position}`
+})
 const editDependencies = () => fullnetDependencies?.(props.nodeConfig, value => emits('update:nodeConfig', value))
 const store = useStore();
 let _uid = getCurrentInstance().uid;
@@ -387,14 +414,21 @@ let showText = computed(() => {
     if ([NodeType.ModifyData, NodeType.DeleteData].includes(normalizeType(props.nodeConfig.type)) && fullnetFieldPresentation) return fullnetFieldPresentation(props.nodeConfig).text
     if ([NodeType.Trigger, NodeType.AsyncTrigger, NodeType.BusinessCommand].includes(normalizeType(props.nodeConfig.type)) && fullnetConnectorPresentation) return fullnetConnectorPresentation(props.nodeConfig).text
     if (props.nodeConfig.placeHolder) return props.nodeConfig.placeHolder
-    if (normalizeType(props.nodeConfig.type) == NodeType.Starter) return $func.arrToStr(props.flowPermission) || '所有人'
+    if (normalizeType(props.nodeConfig.type) == NodeType.Starter) return starterLabel?.(props.nodeConfig) || $func.arrToStr(props.flowPermission) || '所有人'
     if (isApproverLike(props.nodeConfig.type)) return $func.setApproverStr(props.nodeConfig)
     if (normalizeType(props.nodeConfig.type) == NodeType.Copyer) return $func.copyerStr(props.nodeConfig)
     return ''
 });
 
-let isInputList = ref([]);
+const editingBranchKey = ref();
 let isInput = ref(false);
+const branchOrderLabel = (branch, index) => {
+    if (branch.isDefault) return branchOrderLabels.fallback
+    const type = normalizeType(props.nodeConfig.type)
+    return type === NodeType.Route || type === NodeType.RouteLegacy
+        ? branchOrderLabels.priority(index + 1)
+        : branchOrderLabels.position(index + 1)
+}
 const getConditionPrefix = () => {
     const normalizedType = normalizeType(props.nodeConfig?.type)
     if (normalizedType === NodeType.ParallelRoute) return '并行条件'
@@ -908,25 +942,36 @@ watch(subProcessConfig1, (subProcess) => {
     }
 });
 
-const clickEvent = (index) => {
-    if (index || index === 0) {
-        isInputList.value[index] = true;
-    } else {
-        isInput.value = true;
-    }
-};
-const blurEvent = (index) => {
-    if (index || index === 0) {
-        isInputList.value[index] = false;
-        props.nodeConfig.conditionNodes[index].nodeName = props.nodeConfig.conditionNodes[index].nodeName || getConditionDefaultName(index);
-    } else {
-        isInput.value = false;
-        props.nodeConfig.nodeName = props.nodeConfig.nodeName || defaultText
-    }
-};
+const clickEvent = () => {
+    isInput.value = true
+}
+
+const blurEvent = () => {
+    isInput.value = false
+    props.nodeConfig.nodeName = props.nodeConfig.nodeName || defaultText
+}
+
+// 保存草稿时父组件会重建节点对象，编辑状态随稳定分支键保留。
+const branchEditorKey = (branch, index) => branch.id ?? branch.branchKey ?? index
+const beginBranchTitle = (branch, index) => {
+    editingBranchKey.value = branchEditorKey(branch, index)
+}
+const finishBranchTitle = (branch, index) => {
+    if (editingBranchKey.value !== branchEditorKey(branch, index)) return
+    editingBranchKey.value = undefined
+    branch.nodeName = branch.nodeName?.trim() || getConditionDefaultName(index)
+}
 const delNode = () => {
-    emits("update:nodeConfig", props.nodeConfig.childNode);
-};
+    if (!unref(canvasReadOnly) && props.nodeConfig.id) {
+        fullnetRemove?.({ kind: 'node', nodeId: props.nodeConfig.id })
+    }
+}
+// 优先级随顺序重排；分支标题由设计者维护。
+const refreshBranchPriorities = () => {
+    props.nodeConfig.conditionNodes.forEach((item, index) => {
+        item.priorityLevel = index + 1
+    })
+}
 const addTerm = () => {
     if (branchLimitReached.value) return
     let len = props.nodeConfig.conditionNodes.length + 1;
@@ -962,7 +1007,7 @@ const addTerm = () => {
     }
     const defaultIndex = props.nodeConfig.conditionNodes.findIndex(item => item.isDefault)
     props.nodeConfig.conditionNodes.splice(defaultIndex < 0 ? props.nodeConfig.conditionNodes.length : defaultIndex, 0, branch);
-    props.nodeConfig.conditionNodes.forEach((item, index) => { item.priorityLevel = index + 1 })
+    refreshBranchPriorities()
     resetConditionNodesErr()
     emits("update:nodeConfig", props.nodeConfig);
 };
@@ -970,59 +1015,15 @@ const genNodeId = () => {
     if (typeof globalThis.crypto?.randomUUID === 'function') return `node-${globalThis.crypto.randomUUID()}`
     return `node-${Date.now()}-${_uid}`
 }
-const resetNodeIds = (node) => {
-    if (!node) return
-    node.id = genNodeId()
-    if (node.branchKey) node.branchKey = node.id
-    if (Array.isArray(node.conditionNodes)) {
-        node.conditionNodes.forEach((item) => {
-            resetNodeIds(item)
-        })
-    }
-    if (node.childNode) resetNodeIds(node.childNode)
-}
 const copyTerm = (index) => {
-    if (branchLimitReached.value) return
-    const source = props.nodeConfig.conditionNodes[index]
-    if (!source) return
-    const cloned = JSON.parse(JSON.stringify(source))
-    resetNodeIds(cloned)
-    props.nodeConfig.conditionNodes.splice(index + 1, 0, cloned)
-    const prefix = getConditionPrefix()
-    props.nodeConfig.conditionNodes.map((item, idx) => {
-        item.priorityLevel = idx + 1
-        item.nodeName = `${prefix}${idx + 1}`
-    })
-    resetConditionNodesErr()
-    emits("update:nodeConfig", props.nodeConfig);
+    if (branchLimitReached.value || unref(canvasReadOnly)) return
+    if (props.nodeConfig.id) fullnetCopyBranch?.(props.nodeConfig.id, index)
 }
 const delTerm = (index) => {
-    props.nodeConfig.conditionNodes.splice(index, 1);
-    const prefix = getConditionPrefix()
-    props.nodeConfig.conditionNodes.map((item, index) => {
-        item.priorityLevel = index + 1;
-        item.nodeName = `${prefix}${index + 1}`;
-    });
-    resetConditionNodesErr()
-    emits("update:nodeConfig", props.nodeConfig);
-    if (props.nodeConfig.conditionNodes.length == 1) {
-        if (props.nodeConfig.childNode) {
-            if (props.nodeConfig.conditionNodes[0].childNode) {
-                reData(props.nodeConfig.conditionNodes[0].childNode, props.nodeConfig.childNode);
-            } else {
-                props.nodeConfig.conditionNodes[0].childNode = props.nodeConfig.childNode;
-            }
-        }
-        emits("update:nodeConfig", props.nodeConfig.conditionNodes[0].childNode);
+    if (!unref(canvasReadOnly) && props.nodeConfig.id) {
+        fullnetRemove?.({ kind: 'branch', gatewayId: props.nodeConfig.id, index })
     }
-};
-const reData = (data, addData) => {
-    if (!data.childNode) {
-        data.childNode = addData;
-    } else {
-        reData(data.childNode, addData);
-    }
-};
+}
 const setPerson = (priorityLevel) => {
     const normalizedType = normalizeType(props.nodeConfig?.type)
     if (normalizedType === NodeType.CrossTenantApprover) {
@@ -1111,19 +1112,25 @@ const setPerson = (priorityLevel) => {
         openJsonDrawer()
     }
 };
-const arrTransfer = (index, type = 1) => {
-    //向左-1,向右1
-    props.nodeConfig.conditionNodes[index] = props.nodeConfig.conditionNodes.splice(
-        index + type,
-        1,
-        props.nodeConfig.conditionNodes[index]
-    )[0];
-    props.nodeConfig.conditionNodes.map((item, index) => {
-        item.priorityLevel = index + 1;
-    });
+const canMoveBranch = (index, offset) => {
+    if (unref(canvasReadOnly)) return false
+    const current = props.nodeConfig.conditionNodes[index]
+    const adjacent = props.nodeConfig.conditionNodes[index + offset]
+    return Boolean(current && adjacent && !current.isDefault && !adjacent.isDefault)
+}
+
+const moveBranch = (index, offset) => {
+    if (!canMoveBranch(index, offset)) return
+    const branches = props.nodeConfig.conditionNodes
+    const target = index + offset
+    // 保留同一分支对象及其条件、标题和子图，默认出口始终留在末尾。
+    const current = branches[index]
+    branches[index] = branches[target]
+    branches[target] = current
+    refreshBranchPriorities()
     resetConditionNodesErr()
-    emits("update:nodeConfig", props.nodeConfig);
-};
+    emits("update:nodeConfig", props.nodeConfig)
+}
 
 let jsonDrawerVisible = ref(false)
 let jsonDrawerText = ref('')
@@ -1157,6 +1164,11 @@ const saveJsonDrawer = () => {
 }
 </script>
 <style>
+.node-wrap-box > .content:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: -2px;
+}
+
 .error_tip {
     position: absolute;
     top: 0px;
@@ -1165,8 +1177,9 @@ const saveJsonDrawer = () => {
     font-size: 24px;
 }
 
-.copy-branch {
-    margin-left: 8px;
+.copy-branch,
+.delete-branch {
+    flex: none;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1174,6 +1187,11 @@ const saveJsonDrawer = () => {
     font-size: 12px;
     color: #409eff;
     cursor: pointer;
+}
+
+.delete-branch {
+    min-width: 18px;
+    color: var(--el-color-danger);
 }
 
 .copy-branch:disabled,

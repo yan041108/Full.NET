@@ -64,7 +64,7 @@ public sealed class AiTaskRouteReplayTests
         queries.QuerySingleOrDefaultAsync<AiChatSessionRecord>(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>())
             .Returns(new AiChatSessionRecord { Id = request.TargetChatSessionId!.Value, OwnerUserId = binding.UserId, Title = "Original", Version = 1 });
         var targets = new AiWorkflowTargetAdmission(authorization, new(queries, tenant, database, clock), tenant);
-        var service = new AiAgentRunManagementService(store, new(queries, clock, runtime, heartbeat), null!, new(queries, database),
+        var service = new AiAgentRunManagementService(store, new(queries, clock, runtime, heartbeat), null!, new(queries, Substitute.For<IMultiResultQueryExecutor>(), database),
             null!, null!, budget, tenant, clock, ids, runtime, transaction, targets);
         var result = await service.CreateRoutedAsync(request, binding);
         Assert.AreEqual(fault == "valid", result.IsSuccess);

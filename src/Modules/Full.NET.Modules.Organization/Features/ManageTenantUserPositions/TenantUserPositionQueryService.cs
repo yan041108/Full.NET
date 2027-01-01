@@ -26,7 +26,7 @@ internal sealed class TenantUserPositionQueryService(
                 cancellationToken)
             .ConfigureAwait(false);
         return users.TryGetValue(row.UserId, out var user)
-            ? Result<OrganizationUserPositionResponse>.Success(Map(row, user))
+            ? Result<OrganizationUserPositionResponse>.Success((await WithTagsAsync(queryExecutor, [Map(row, user)], cancellationToken).ConfigureAwait(false))[0])
             : NotFound();
     }
 
@@ -36,7 +36,7 @@ internal sealed class TenantUserPositionQueryService(
     {
         var row = await FindRowAsync(assignmentId, cancellationToken).ConfigureAwait(false);
         return row is not null && row.UserId == user.Id
-            ? Result<OrganizationUserPositionResponse>.Success(Map(row, user))
+            ? Result<OrganizationUserPositionResponse>.Success((await WithTagsAsync(queryExecutor, [Map(row, user)], cancellationToken).ConfigureAwait(false))[0])
             : NotFound();
     }
 
@@ -46,6 +46,17 @@ internal sealed class TenantUserPositionQueryService(
             OrganizationSql.FindUserPositionById,
             OrganizationSqlParameters.Create(("AssignmentId", assignmentId)),
             cancellationToken);
+
+    /// <summary>仅按已授权的当前页任职批量补充标签，保留列表排序和分页计数。</summary>
+    internal static async Task<OrganizationUserPositionResponse[]> WithTagsAsync(IQueryExecutor query,
+        IReadOnlyList<OrganizationUserPositionResponse> items, CancellationToken token)
+    {
+        if (items.Count == 0) return [];
+        var rows = await query.QueryAsync<OrganizationPositionTagRow>(OrganizationPositionTagSql.List,
+            OrganizationSqlParameters.Create(("AssignmentIds", items.Select(item => item.Id).ToArray())), token).ConfigureAwait(false);
+        var tags = rows.ToLookup(row => row.AssignmentId, row => row.TagName);
+        return items.Select(item => item with { PersonnelTags = tags[item.Id].Order(StringComparer.Ordinal).ToArray() }).ToArray();
+    }
 
     internal static OrganizationUserPositionResponse Map(
         OrganizationUserPositionListRow row,
@@ -62,7 +73,8 @@ internal sealed class TenantUserPositionQueryService(
             row.IsActive,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            row.Version);
+            row.Version,
+            row.ProfessionalTitle);
 
     private static Result<OrganizationUserPositionResponse> NotFound() =>
         Result<OrganizationUserPositionResponse>.Failure(new Error(

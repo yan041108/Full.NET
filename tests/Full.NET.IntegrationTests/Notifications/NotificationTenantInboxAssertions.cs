@@ -185,6 +185,16 @@ internal static class NotificationTenantInboxAssertions
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadFromJsonAsync<PagedInboxMessageResponses>(cancellationToken);
         Assert.IsNotNull(page);
+        // 两种分页入口必须按同一作用域选出相同消息，包含另一租户的空页。
+        using var cursorRequest = new HttpRequestMessage(HttpMethod.Get,
+            "/api/v1/notifications/my-inbox-messages/cursor?pageSize=100");
+        cursorRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var cursorResponse = await client.SendAsync(cursorRequest, cancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, cursorResponse.StatusCode);
+        var cursor = await cursorResponse.Content.ReadFromJsonAsync<CursorPage<InboxMessageResponse>>(cancellationToken);
+        Assert.IsNotNull(cursor);
+        CollectionAssert.AreEqual(page.Items.Select(item => item.Id).ToArray(),
+            cursor.Items.Select(item => item.Id).ToArray());
         return page;
     }
 

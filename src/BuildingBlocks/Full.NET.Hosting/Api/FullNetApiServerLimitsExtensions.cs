@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
@@ -18,7 +19,7 @@ public static class FullNetApiServerLimitsExtensions
     /// </summary>
     public const int ListenBacklog = 4096;
 
-    /// <summary>单实例并发连接上限，给 2000 在途目标和健康检查留出余量。</summary>
+    /// <summary>单实例默认并发连接上限，给 2000 在途目标和健康检查留出余量。</summary>
     public const int MaxConcurrentConnections = 4096;
 
     /// <summary>升级连接（如 SignalR）上限，避免与普通 HTTP 争用同一默认无限值。</summary>
@@ -29,13 +30,25 @@ public static class FullNetApiServerLimitsExtensions
     /// </summary>
     /// <param name="builder">API 宿主构建器。</param>
     /// <returns>当前宿主构建器。</returns>
+    /// <exception cref="InvalidOperationException">显式配置的套接字连接上限不是正整数。</exception>
     public static WebApplicationBuilder AddFullNetApiServerLimits(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        const string connectionLimitKey = "ApiServerLimits:MaxConcurrentConnections";
+        var configuredLimit = builder.Configuration[connectionLimitKey];
+        var connectionLimit = MaxConcurrentConnections;
+        if (configuredLimit is not null
+            && (!int.TryParse(configuredLimit, NumberStyles.None, CultureInfo.InvariantCulture, out connectionLimit)
+                || connectionLimit <= 0))
+        {
+            throw new InvalidOperationException($"{connectionLimitKey} must be a positive integer.");
+        }
+
+        // 空闲长连接也占用此额度，应用层动态请求仍由独立的在途限流保护。
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Limits.MaxConcurrentConnections = MaxConcurrentConnections;
+            options.Limits.MaxConcurrentConnections = connectionLimit;
             options.Limits.MaxConcurrentUpgradedConnections = MaxConcurrentUpgradedConnections;
         });
         // 积压队列属于套接字传输，不在 ListenOptions 上；只改 Limits 不会扩大默认 512 的 accept 队列。

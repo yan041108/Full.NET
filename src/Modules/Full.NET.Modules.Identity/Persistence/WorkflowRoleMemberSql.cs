@@ -22,7 +22,7 @@ internal static class WorkflowRoleMemberSql
         INNER JOIN fn_identity_user AS identityUser ON identityUser.Id=userRole.UserId
         INNER JOIN fn_identity_tenant_member AS member ON member.UserId=identityUser.Id AND member.TenantId=@TenantId AND member.Status='Active'
         WHERE userRole.UserId IN @UserIds AND userRole.RoleId IN @RoleIds
-          AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0
+          AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0 AND roleObject.IsSystem=0
           AND identityUser.IsActive=1 AND ((identityUser.TenantId=@TenantId AND identityUser.ScopeKey=@TenantScopeKey)
             OR (identityUser.TenantId IS NULL AND identityUser.ScopeKey='host'))
         ORDER BY userRole.RoleId, userRole.UserId
@@ -44,7 +44,7 @@ internal static class WorkflowRoleMemberSql
             INNER JOIN fn_identity_user AS identityUser ON identityUser.Id=userRole.UserId
             INNER JOIN fn_identity_tenant_member AS member ON member.UserId=identityUser.Id AND member.TenantId=@TenantId AND member.Status='Active'
             WHERE userRole.UserId=@UserId AND userRole.RoleId IN @RoleIds
-              AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0
+              AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0 AND roleObject.IsSystem=0
               AND identityUser.IsActive=1 AND ((identityUser.TenantId=@TenantId AND identityUser.ScopeKey=@TenantScopeKey)
                 OR (identityUser.TenantId IS NULL AND identityUser.ScopeKey='host'))
         ) THEN 1 ELSE 0 END
@@ -208,6 +208,7 @@ internal static class WorkflowRoleMemberSql
         """,
         SqlDataScope.Global);
 
+    // 先筛选当前租户的有效成员，再按角色限量，防止残留授权占用办理人名额。
     public static readonly SqlStatement ListActiveTenantRoleMembersByRoleIds = new(
         "identity.workflow.list_active_tenant_role_members_by_role_ids",
         """
@@ -217,8 +218,11 @@ internal static class WorkflowRoleMemberSql
             ON roleObject.Id = userRole.RoleId
         INNER JOIN fn_identity_user AS identityUser
             ON identityUser.Id = userRole.UserId
+        INNER JOIN fn_identity_tenant_member AS tenantMember
+            ON tenantMember.UserId = identityUser.Id AND tenantMember.TenantId = @TenantId AND tenantMember.Status = 'Active'
         WHERE userRole.RoleId IN @RoleIds
           AND roleObject.TenantId = @TenantId
+          AND roleObject.IsSystem = 0
           AND roleObject.ScopeKey = @TenantScopeKey
           AND roleObject.IsActive = 1
           AND roleObject.IsSuperAdministrator = 0
@@ -247,8 +251,11 @@ internal static class WorkflowRoleMemberSql
             ON roleObject.Id = userRole.RoleId
         INNER JOIN fn_identity_user AS identityUser
             ON identityUser.Id = userRole.UserId
+        INNER JOIN fn_identity_tenant_member AS tenantMember
+            ON tenantMember.UserId = identityUser.Id AND tenantMember.TenantId = @TenantId AND tenantMember.Status = 'Active'
         WHERE userRole.RoleId IN @RoleIds
           AND roleObject.TenantId = @TenantId
+          AND roleObject.IsSystem = 0
           AND roleObject.ScopeKey = @TenantScopeKey
           AND roleObject.IsActive = 1
           AND roleObject.IsSuperAdministrator = 0

@@ -36,7 +36,7 @@ public sealed class WorkflowConnectorTenantGateTests
         var active = Substitute.For<IActiveTenantContextResolver>();
         var processor = new WorkflowConnectorProcessor(queries, commands, transaction, clock, Substitute.For<IIdGenerator>(), tenants,
             Options.Create(new DatabaseOptions { Provider = provider }), Options.Create(new WorkflowRecoveryWorkerOptions()),
-            null!, null!, null!, null!, active);
+            null!, null!, null!, null!, active, null!);
         Assert.AreEqual(0, await processor.ProcessPendingAsync(default));
         await commands.Received(1).ExecuteAsync(WorkflowConnectorSql.DeferInactiveTenant,
             Arg.Is<object?>(value => ((IReadOnlyDictionary<string, object?>)value!)["DueAtUtc"]!.Equals(now.AddSeconds(30))), Arg.Any<CancellationToken>());

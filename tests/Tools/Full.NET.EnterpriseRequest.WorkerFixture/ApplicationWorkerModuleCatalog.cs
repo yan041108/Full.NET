@@ -15,8 +15,10 @@ internal static class ApplicationWorkerModuleCatalog
     {
         var existing = services.Where(d => d.ServiceType == typeof(IHostedService)).ToHashSet();
         services.AddFullNetApplicationModules(configuration, FullNetHostProfile.Worker, [new EnterpriseRequestModule()]);
+        if (WorkflowConnectorRecoveryFixture.TryRegister(services, configuration, existing)) return;
         if (NotificationSmtpRecoveryFixture.TryRegister(services, configuration, existing)) return;
         if (AdmissionPressureFixture.TryRegister(services, configuration, existing)) return;
+        if (JobsLeaseRecoveryFixture.TryRegister(services, configuration, existing)) return;
         if (ReportingRecoveryFixture.TryRegister(services, configuration, existing)) return;
         if (ImportCheckpointRecoveryFixture.TryRegister(services, configuration, existing)) return;
         if (OfficePreviewRecoveryFixture.TryRegister(services, configuration, existing)) return;

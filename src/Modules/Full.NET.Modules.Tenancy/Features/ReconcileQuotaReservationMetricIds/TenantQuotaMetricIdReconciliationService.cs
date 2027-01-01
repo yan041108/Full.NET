@@ -12,7 +12,7 @@ namespace Full.NET.Modules.Tenancy.Features.ReconcileQuotaReservationMetricIds;
 internal sealed class TenantQuotaMetricIdReconciliationService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
-    IClock clock, IOptions<DatabaseOptions>? databaseOptions = null)
+    IClock clock, IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>扫描历史预留，并在写入模式下仅修复指标标识仍为空且版本未变的行。</summary>
     /// <param name="request">指定试运行或写入；试运行只检查是否存在匹配指标。</param>
@@ -23,6 +23,9 @@ internal sealed class TenantQuotaMetricIdReconciliationService(
         ReconcileTenantQuotaMetricIdsRequest request,
         CancellationToken cancellationToken = default)
     {
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantQuotaSql.ListReservationsWithNullMetricId, TenantQuotaSql.ListReservationsWithNullMetricIdMySql,
+            distributedReference: TenantQuotaSql.ListReservationsWithNullMetricIdMySql);
         var dryRun = request.DryRun;
         var repaired = 0;
         var skipped = 0;
@@ -31,53 +34,52 @@ internal sealed class TenantQuotaMetricIdReconciliationService(
         while (true)
         {
             var outstanding = await queryExecutor.QueryAsync<OutstandingReservationRow>(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? TenantQuotaSql.ListReservationsWithNullMetricIdMySql : TenantQuotaSql.ListReservationsWithNullMetricId,
+                statement,
                 TenancySqlParameters.Create(("AfterId", afterId)), cancellationToken).ConfigureAwait(false);
             scanned += outstanding.Count;
             if (outstanding.Count == 0) break;
             // 同一批次内同租户同指标只解析一次；缓存只活在这次有界修复页内。
             var metrics = new Dictionary<(Guid TenantId, string MetricCode), TenantQuotaMetricRecord?>();
-        foreach (var row in outstanding)
-        {
-            if (!metrics.TryGetValue((row.TenantId, row.MetricCode), out var metric))
+            foreach (var row in outstanding)
             {
-                metric = await queryExecutor.QuerySingleOrDefaultAsync<TenantQuotaMetricRecord>(
-                    TenantQuotaSql.FindMetric,
-                    TenancySqlParameters.Create(
-                        ("TenantId", row.TenantId),
-                        ("MetricCode", row.MetricCode),
-                        ("PeriodKey", TenantQuotaDefaults.PeriodKey)),
-                    cancellationToken)
-                .ConfigureAwait(false);
-                metrics[(row.TenantId, row.MetricCode)] = metric;
-            }
-            if (metric is null)
-            {
-                skipped++;
-                continue;
-            }
-
-            if (!dryRun)
-            {
-                var affected = await commandExecutor.ExecuteAsync(
-                        TenantQuotaSql.UpdateReservationMetricId,
+                if (!metrics.TryGetValue((row.TenantId, row.MetricCode), out var metric))
+                {
+                    metric = await queryExecutor.QuerySingleOrDefaultAsync<TenantQuotaMetricRecord>(
+                        TenantQuotaSql.FindMetric,
                         TenancySqlParameters.Create(
-                            ("ReservationId", row.Id),
-                            ("MetricId", metric.Id),
-                            ("UpdatedAtUtc", clock.UtcNow),
-                            ("Version", row.Version)),
+                            ("TenantId", row.TenantId),
+                            ("MetricCode", row.MetricCode),
+                            ("PeriodKey", TenantQuotaDefaults.PeriodKey)),
                         cancellationToken)
                     .ConfigureAwait(false);
-                if (affected != 1)
+                    metrics[(row.TenantId, row.MetricCode)] = metric;
+                }
+                if (metric is null)
                 {
                     skipped++;
                     continue;
                 }
-            }
 
-            repaired++;
-        }
+                if (!dryRun)
+                {
+                    var affected = await commandExecutor.ExecuteAsync(
+                            TenantQuotaSql.UpdateReservationMetricId,
+                            TenancySqlParameters.Create(
+                                ("ReservationId", row.Id),
+                                ("MetricId", metric.Id),
+                                ("UpdatedAtUtc", clock.UtcNow),
+                                ("Version", row.Version)),
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                    if (affected != 1)
+                    {
+                        skipped++;
+                        continue;
+                    }
+                }
+
+                repaired++;
+            }
 
             afterId = outstanding[^1].Id;
             if (outstanding.Count < 500) break;

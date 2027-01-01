@@ -249,6 +249,57 @@ internal static class InboxMessageSql
             """,
             SqlDataScope.Global);
 
+    private const string CursorColumns = """
+        Id, TenantId, RecipientUserId, Title, Content, Status, ReadAtUtc, CreatedAtUtc, CreatedByUserId,
+        ScopeKey, TenantScopeKey, IntentId, ArchivedAtUtc, RevokedAtUtc, RevocationReason, DeepLinkJson, ProducerKey, SceneKey
+        FROM fn_notifications_inbox_message
+        """;
+    private const string HostPredicate = " WHERE TenantId IS NULL AND " + RecipientWhereClause;
+    private const string TenantPredicate = " WHERE TenantId = @TenantId AND " + RecipientWhereClause;
+    // 按时间倒序、Id 升序严格越过上页边界，避免同时间记录跨页重复。
+    private const string Seek = " AND (CreatedAtUtc < @BeforeUtc OR (CreatedAtUtc = @BeforeUtc AND Id > @AfterId))";
+    private const string CursorOrder = " ORDER BY CreatedAtUtc DESC, Id ASC";
+
+    public static readonly SqlStatement HostFirstSqlServer = new(
+        "notifications.inbox.host.first.sql_server",
+        "SELECT TOP (@PageSize) " + CursorColumns + HostPredicate + CursorOrder,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement HostFirstMySql = new(
+        "notifications.inbox.host.first.mysql",
+        "SELECT " + CursorColumns + HostPredicate + CursorOrder + " LIMIT @PageSize",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement HostAfterSqlServer = new(
+        "notifications.inbox.host.after.sql_server",
+        "SELECT TOP (@PageSize) " + CursorColumns + HostPredicate + Seek + CursorOrder,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement HostAfterMySql = new(
+        "notifications.inbox.host.after.mysql",
+        "SELECT " + CursorColumns + HostPredicate + Seek + CursorOrder + " LIMIT @PageSize",
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement TenantFirstSqlServer = new(
+        "notifications.inbox.tenant.first.sql_server",
+        "SELECT TOP (@PageSize) " + CursorColumns + TenantPredicate + CursorOrder,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    public static readonly SqlStatement TenantFirstMySql = new(
+        "notifications.inbox.tenant.first.mysql",
+        "SELECT " + CursorColumns + TenantPredicate + CursorOrder + " LIMIT @PageSize",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    public static readonly SqlStatement TenantAfterSqlServer = new(
+        "notifications.inbox.tenant.after.sql_server",
+        "SELECT TOP (@PageSize) " + CursorColumns + TenantPredicate + Seek + CursorOrder,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    public static readonly SqlStatement TenantAfterMySql = new(
+        "notifications.inbox.tenant.after.mysql",
+        "SELECT " + CursorColumns + TenantPredicate + Seek + CursorOrder + " LIMIT @PageSize",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
     private const string RecipientWhereClause =
         """
         RecipientUserId = @RecipientUserId

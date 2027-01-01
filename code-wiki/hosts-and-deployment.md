@@ -321,33 +321,18 @@ keywords: [fullnet, modular-monolith]
 home: https://github.com/full-net/Full.NET
 ```
 
-> `values.schema.json` 对所有键做 JSON Schema 校验；`ci/` 下为契约测试 values 文件。
+> `values.schema.json` 定义 Chart 的配置约束，`ci/` 包含角色与数据库配置示例。
 
 ### 3.2 生产角色分离（三 Release）
 
-> 生产 `production=true` 时禁止同一 Release 同时启用多个角色。
+生产环境每个 Release 启用一个角色。发布脚本按顺序部署 Migrator、Worker 和 API，三者复用同一个数据库配置文件，并可引用各自的数据库 Secret。
 
-```bash
-# Release 1: Migrator（先运行，Job 成功后再升级 API/Worker）
-helm upgrade --install fullnet-migrator deploy/helm/fullnet \
-  --set production=true \
-  --set roles.migrator=true \
-  --set database.provider=SqlServer \
-  --values deploy/helm/fullnet/ci/values-role-migrator.yaml
-
-# Release 2: API
-helm upgrade --install fullnet-api deploy/helm/fullnet \
-  --set production=true \
-  --set roles.api=true \
-  --set api.replicaCount=3 \
-  --values deploy/helm/fullnet/ci/values-role-api.yaml
-
-# Release 3: Worker
-helm upgrade --install fullnet-worker deploy/helm/fullnet \
-  --set production=true \
-  --set roles.worker=true \
-  --values deploy/helm/fullnet/ci/values-role-worker.yaml
+```powershell
+./eng/deploy/Invoke-FullNetRelease.ps1 -Namespace 'fullnet' -ImageTag '1.0.0' `
+  -ProviderValuesFile './deploy/helm/fullnet/ci/values-provider-postgresql.yaml'
 ```
+
+Oracle 部署选用 JIT 镜像，并把数据库配置文件改为 `values-provider-oracle.yaml`。
 
 ### 3.3 发布顺序
 
@@ -367,7 +352,7 @@ helm upgrade --install fullnet-worker deploy/helm/fullnet \
 
 ### 3.4 关键 values.yaml 配置
 
-> 文件：[`deploy/helm/fullnet/values.yaml`](file:///G:/wwwroot/github_fork/Full.NET/deploy/helm/fullnet/values.yaml)。下表为节选；完整键以 `values.schema.json` 为权威来源。
+下列配置节选自 [Chart 默认值](../deploy/helm/fullnet/values.yaml)。
 
 ```yaml
 production: true                  # 默认开启；与 roles 三选一构成生产唯一角色门禁
@@ -392,7 +377,7 @@ containerSecurityContext:
   seccompProfile: { type: RuntimeDefault }
 
 database:
-  provider: SqlServer            # SqlServer | MySql
+  provider: SqlServer            # SqlServer | MySql | PostgreSql | Oracle
   connectionSecretName: fullnet-database
   connectionSecretKey: connectionString
 
@@ -507,6 +492,8 @@ codeGeneration:                  # Host 代码生成 Apply/Rollback 工作区
     existingClaimName: ""
     persistence: { create: false, size: 5Gi }
 ```
+
+API、Worker 和 Migrator 显式引用 Chart ConfigMap 的 `Database__Provider`，并从配置的数据库 Secret 读取连接串。这两个变量优先于 `runtime.configMapName` 和 `runtime.secretName` 带入的同名变量。发布时通过 `database.provider` 选择提供程序，连接串通过 `database.connectionSecretName` 和 `database.connectionSecretKey` 引用。[Kubernetes 容器环境变量规则](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#container-v1-core)
 
 ### 3.5 数据库连接预算
 

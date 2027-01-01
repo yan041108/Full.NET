@@ -390,6 +390,10 @@ public sealed class WorkflowTodoCountersignServiceTests
         query.QueryAsync<WorkflowCountersignItemRecord>(
                 WorkflowSql.ListCountersignItemsByChain, Arg.Any<object?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<WorkflowCountersignItemRecord>>([]));
+        query.QuerySingleOrDefaultAsync<WorkflowRuntimeAssetRecord>(WorkflowSql.FindRuntimeAsset,
+            Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(new WorkflowRuntimeAssetRecord(definitionVersionId, formVersionId,
+                """{"schemaVersion":1,"nodes":[{"nodeKey":"finance","nodeTypeKey":"human.approval","nodeSchemaVersion":1,"config":{}}]}""",
+                "{}", null, "active"));
         query.QuerySingleOrDefaultAsync<WorkflowFormSubmissionRecord>(WorkflowSql.FindFormSubmissionByInstance,
             Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(new WorkflowFormSubmissionRecord(
                 Guid.CreateVersion7(), instanceId, formVersionId, "{}", "none", 1, resolvedActorId, now));

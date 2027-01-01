@@ -80,7 +80,7 @@ public sealed class AiTenantQuotaTransactionTests
                 store,
                 store,
                 transaction,
-                new AiTenantQuotaQueryService(store, options),
+                new AiTenantQuotaQueryService(store, Substitute.For<IMultiResultQueryExecutor>(), options),
                 tenants,
                 clock,
                 ids));

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { isWorkflowFormSchema, isWorkflowTodoDetail, readWorkflowSignatureUpload } from '../src/workflow-todos';
+import { workflowActionCaption, isWorkflowFormSchema, isWorkflowTodoDetail, readWorkflowSignatureUpload } from '../src/workflow-todos';
 import goldenFixture from '../src/fixtures/workflow-form-schema-v1.json';
+
+it('自定义名称保持真实动作可见，未获准的名称和危险字符拒绝展示', () => {
+  expect(workflowActionCaption('确认归档', '完成')).toBe('确认归档 · 完成');
+  expect(workflowActionCaption('完成', '完成')).toBe('完成');
+  expect(workflowActionCaption(undefined, '完成')).toBe('完成');
+  expect(isWorkflowTodoDetail({ ...validDetail, actionLabels: { approve: '确认归档' } })).toBe(true);
+  for (const actionLabels of [[], { delegate: '委托' }, { abstain: '弃权' }, { approve: '<b>' }, { approve: 'a\u202eb' }, { approve: 1 }]) {
+    expect(isWorkflowTodoDetail({ ...validDetail, actionLabels })).toBe(false);
+  }
+});
 
 const validDetail = {
   id: '01912345-6789-7abc-8def-0123456789ab',

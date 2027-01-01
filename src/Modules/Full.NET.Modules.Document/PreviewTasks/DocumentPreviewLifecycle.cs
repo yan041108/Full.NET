@@ -160,8 +160,8 @@ internal sealed class DocumentPreviewLifecycle(
 
     internal async Task MaintainAsync(CancellationToken token)
     {
-        var due = await queries.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? DocumentPreviewReferenceSql.DueMySql : DocumentPreviewReferenceSql.DueSqlServer,
+        var due = await queries.QueryAsync<DocumentPreviewReferenceRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, DocumentPreviewReferenceSql.DueSqlServer,
+            DocumentPreviewReferenceSql.DueMySql, distributedReference: DocumentPreviewReferenceSql.DueMySql),
             DocumentSqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         foreach (var reference in due)
             await transaction.ExecuteAsync(async ct =>
@@ -171,8 +171,8 @@ internal sealed class DocumentPreviewLifecycle(
                 if (changed == 1) await releases.PublishAsync(reference.Id, reference.FileId, ct, true).ConfigureAwait(false);
                 return true;
             }, token).ConfigureAwait(false);
-        var tasks = await queries.QueryAsync<DocumentPreviewTaskRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? DocumentPreviewTaskSql.MaintenanceMySql : DocumentPreviewTaskSql.MaintenanceSqlServer, null, token).ConfigureAwait(false);
+        var tasks = await queries.QueryAsync<DocumentPreviewTaskRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, DocumentPreviewTaskSql.MaintenanceSqlServer,
+            DocumentPreviewTaskSql.MaintenanceMySql, distributedReference: DocumentPreviewTaskSql.MaintenanceMySql), null, token).ConfigureAwait(false);
         foreach (var task in tasks)
         {
             if (task.StatusKey == "preparing") await PrepareAsync(task, token).ConfigureAwait(false);
@@ -186,7 +186,8 @@ internal sealed class DocumentPreviewLifecycle(
         }
         await transaction.ExecuteAsync(async ct =>
         {
-            await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentDeletionFactSql.CleanMySql : DocumentDeletionFactSql.CleanSqlServer,
+            await commands.ExecuteAsync(SqlStatementSelector.SelectReference(database.Value.Provider, DocumentDeletionFactSql.CleanSqlServer,
+                DocumentDeletionFactSql.CleanMySql, distributedReference: DocumentDeletionFactSql.CleanMySql),
                 DocumentSqlParameters.Create(("Now", clock.UtcNow)), ct).ConfigureAwait(false);
             return true;
         }, token).ConfigureAwait(false);

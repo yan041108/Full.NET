@@ -30,7 +30,7 @@ internal static class AiKnowledgeAnswerStoreAssertions
             await db.ExecuteAsync("INSERT INTO fn_ai_chat_session (Id,TenantId,OwnerUserId,ModelConfigId,ModelName,Title,IsGenerating,GenerationId,GenerationExpiresAtUtc,GenerationCancellationRequested,CreatedAtUtc) VALUES (@SessionId,@TenantId,@Actor,@ModelConfigId,'model','答案落库',1,@MessageId,@Expiry,0,@Now)",
                 new { SessionId = sessionId, MessageId = messageId, TenantId = tenant.Id, Actor = actor, ModelConfigId = prepared.Retrieval.Model.Id, Expiry = expiry, Now = now });
             var parameters = new Dictionary<string, object?> { ["SessionId"] = sessionId, ["MessageId"] = messageId, ["OwnerUserId"] = actor, ["Now"] = now };
-            Assert.AreEqual(1, await commands.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(tenant.Id.HasValue), parameters));
+            Assert.AreEqual(1, await commands.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(tenant.Id.HasValue, database.Value.Provider), parameters));
             var executed = new AiKnowledgeExecutedAnswer(prepared, accepted, Guid.CreateVersion7(), Guid.CreateVersion7());
             if (!waitPastExpiry)
             {

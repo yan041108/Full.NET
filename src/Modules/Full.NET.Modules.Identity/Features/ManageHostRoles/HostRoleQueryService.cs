@@ -32,13 +32,9 @@ internal sealed class HostRoleQueryService(
                 IdentitySql.CountHostRolesFiltered,
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.ListHostRolesSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListHostRolesMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentitySql.ListHostRolesSqlServerFiltered, IdentitySql.ListHostRolesMySqlFiltered,
+            distributedReference: IdentitySql.ListHostRolesMySqlFiltered);
         var rows = (await queryExecutor.QueryAsync<HostRoleListRow>(
                 statement,
                 parameters,

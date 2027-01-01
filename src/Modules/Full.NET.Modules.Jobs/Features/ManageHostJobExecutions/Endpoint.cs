@@ -54,7 +54,7 @@ internal static class Endpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var result = await queries.GetByIdAsync(executionId, cancellationToken)
+            var result = await queries.GetByIdAsync(executionId, includeChain: true, cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
@@ -90,6 +90,23 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status404NotFound)
         .RequireAuthorization(
             FullNetPermissionPolicies.For(HostJobPermissions.ExecutionsClear));
+
+        group.MapPost("/{executionId:guid}/restart", async (
+            Guid executionId, HostJobTriggerService service, IApiResultMapper mapper,
+            HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            var result = await service.RestartAsync(executionId, cancellationToken).ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithName("jobsRestartHostJobExecution")
+        .Produces<HostJobExecutionResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.ExecutionsRead),
+            FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsTrigger));
 
         group.MapPost("/{executionId:guid}/cancel", async (
             Guid executionId,

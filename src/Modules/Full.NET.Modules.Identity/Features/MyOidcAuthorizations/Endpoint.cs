@@ -21,19 +21,7 @@ internal static class Endpoint
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/me/oidc-authorizations").RequireAuthorization();
-        group.MapGet("/", async (HttpContext context, IQueryExecutor queries, IOptions<DatabaseOptions> database,
-            ICurrentTenantContextWriter tenant, CancellationToken token) =>
-        {
-            if (!Guid.TryParse(context.User.FindFirstValue("sub"), out var user)) return Results.Unauthorized();
-            return await InHostAsync(tenant, async () =>
-            {
-                var rows = await queries.QueryAsync<IdentityOidcAuthorizationDetailRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? IdentityOidcSql.ListOwnPermanentMySql : IdentityOidcSql.ListOwnPermanentSqlServer,
-                    IdentitySqlParameters.Create(("Subject", user.ToString("D"))), token).ConfigureAwait(false);
-                context.Response.Headers.CacheControl = "no-store";
-                return Results.Ok(rows.Select(OidcAuthorizationQueryService.Map).ToArray());
-            }).ConfigureAwait(false);
-        }).WithName("identityListMyOidcAuthorizations").Produces<OidcAuthorizationResponse[]>();
+        group.MapGet("/", ListAsync).WithName("identityListMyOidcAuthorizations").Produces<OidcAuthorizationResponse[]>();
         group.MapPost("/{id:guid}/revoke", async (Guid id, HttpContext context, ICurrentTenantContextWriter tenant,
             OidcAuthorizationManagementService management, IApiResultMapper mapper, CancellationToken token) =>
         {
@@ -45,6 +33,22 @@ internal static class Endpoint
             }).ConfigureAwait(false);
         }).WithName("identityRevokeMyOidcAuthorization").Produces(StatusCodes.Status204NoContent)
             .RequireRateLimiting(IdentityModule.SessionMutationRateLimitPolicy);
+    }
+
+    internal static async Task<IResult> ListAsync(HttpContext context, IQueryExecutor queries,
+        IOptions<DatabaseOptions> database, ICurrentTenantContextWriter tenant, CancellationToken token)
+    {
+        if (!Guid.TryParse(context.User.FindFirstValue("sub"), out var user)) return Results.Unauthorized();
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            IdentityOidcSql.ListOwnPermanentSqlServer, IdentityOidcSql.ListOwnPermanentMySql,
+            distributedReference: IdentityOidcSql.ListOwnPermanentMySql);
+        return await InHostAsync(tenant, async () =>
+        {
+            var rows = await queries.QueryAsync<IdentityOidcAuthorizationDetailRow>(statement,
+                IdentitySqlParameters.Create(("Subject", user.ToString("D"))), token).ConfigureAwait(false);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(rows.Select(OidcAuthorizationQueryService.Map).ToArray());
+        }).ConfigureAwait(false);
     }
 
     private static async Task<T> InHostAsync<T>(ICurrentTenantContextWriter tenant, Func<Task<T>> action)

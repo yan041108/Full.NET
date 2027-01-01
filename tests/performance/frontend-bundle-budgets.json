@@ -12,6 +12,7 @@
       "budget": {
         "minifiedBytes": 64447,
         "gzipBytes": 16206,
+        "brotliBytes": 15485,
         "maxRegressionPercent": 5
       }
     },
@@ -27,6 +28,7 @@
       "budget": {
         "minifiedBytes": 1426485,
         "gzipBytes": 376928,
+        "brotliBytes": 349346,
         "maxRegressionPercent": 5
       }
     },
@@ -43,6 +45,7 @@
       "budget": {
         "minifiedBytes": 1417326,
         "gzipBytes": 414620,
+        "brotliBytes": 420717,
         "maxRegressionPercent": 5
       }
     },
@@ -57,6 +60,7 @@
       "budget": {
         "minifiedBytes": 496501,
         "gzipBytes": 166669,
+        "brotliBytes": 155921,
         "maxRegressionPercent": 5
       }
     },
@@ -71,6 +75,7 @@
       "budget": {
         "minifiedBytes": 199604,
         "gzipBytes": 44237,
+        "brotliBytes": 57015,
         "maxRegressionPercent": 5
       }
     },
@@ -85,6 +90,7 @@
       "budget": {
         "minifiedBytes": 54809,
         "gzipBytes": 12355,
+        "brotliBytes": 13207,
         "maxRegressionPercent": 5
       }
     },
@@ -99,6 +105,7 @@
       "budget": {
         "minifiedBytes": 3248876,
         "gzipBytes": 873815,
+        "brotliBytes": 777533,
         "maxRegressionPercent": 5
       }
     },
@@ -113,6 +120,7 @@
       "budget": {
         "minifiedBytes": 483244,
         "gzipBytes": 63048,
+        "brotliBytes": 52204,
         "maxRegressionPercent": 5
       }
     }

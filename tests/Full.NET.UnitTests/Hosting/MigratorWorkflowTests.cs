@@ -1,4 +1,6 @@
 using Full.NET.Abstractions.Results;
+using Full.NET.Data.Abstractions;
+using Microsoft.Extensions.Options;
 using Full.NET.Hosting.Migrator;
 using Full.NET.Migrations.DbUp;
 using Full.NET.Seeding.Abstractions;
@@ -10,6 +12,19 @@ namespace Full.NET.UnitTests.Hosting;
 [TestClass]
 public sealed class MigratorWorkflowTests
 {
+    [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_seed_request_stops_before_migration(DatabaseProvider provider)
+    {
+        var (_, migration, orchestrator) = CreateWorkflow();
+        var workflow = new MigratorWorkflow(migration, orchestrator, Options.Create(new DatabaseOptions { Provider = provider }));
+        var error = await Assert.ThrowsExactlyAsync<MigratorWorkflowException>(() => workflow.RunAsync(["--seed", "baseline"]));
+        Assert.AreEqual("migrator.seed.unsupported_provider", error.Code);
+        await migration.DidNotReceive().MigrateAsync(Arg.Any<CancellationToken>());
+        await orchestrator.DidNotReceive().RunAsync(Arg.Any<SeedProfile>(), Arg.Any<CancellationToken>());
+    }
+
     [TestMethod]
     public async Task Missing_seed_argument_runs_migration_only()
     {
@@ -66,7 +81,7 @@ public sealed class MigratorWorkflowTests
         migration.MigrateAsync(Arg.Any<CancellationToken>())
             .Returns<Task<MigrationResult>>(_ => throw new InvalidOperationException("database details"));
         var orchestrator = Substitute.For<ISeedOrchestrator>();
-        var workflow = new MigratorWorkflow(migration, orchestrator);
+        var workflow = new MigratorWorkflow(migration, orchestrator, Options.Create(new DatabaseOptions()));
 
         var exception = await Assert.ThrowsExactlyAsync<MigratorWorkflowException>(
             () => workflow.RunAsync(["--seed", "baseline"]));
@@ -129,6 +144,6 @@ public sealed class MigratorWorkflowTests
                 1,
                 0,
                 0)));
-        return (new MigratorWorkflow(migration, orchestrator), migration, orchestrator);
+        return (new MigratorWorkflow(migration, orchestrator, Options.Create(new DatabaseOptions())), migration, orchestrator);
     }
 }

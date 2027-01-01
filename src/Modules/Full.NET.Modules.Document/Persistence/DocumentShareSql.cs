@@ -14,24 +14,14 @@ internal static class DocumentShareSql
         PasswordHash, MaxAccessCount, AccessCount, IsEnabled, Version, PolicyRevision
         """;
 
-    private static readonly string PageFilterWhere = $$"""
-        WHERE TenantId IS NULL
-          AND {{DocumentPermissionSql.RelatedReadPredicate("fn_document_share.DocumentId")}}
-          AND (@IsEnabled IS NULL OR IsEnabled = @IsEnabled)
-          AND (@ShareCodePattern IS NULL OR ShareCode LIKE @ShareCodePattern)
-          AND (@DocumentIdPattern IS NULL OR CAST(DocumentId AS VARCHAR(36)) LIKE @DocumentIdPattern)
-          AND (@ApplyExpiredOnly = 0 OR ExpireTime < @Now)
-          AND (@ApplyActiveOnly = 0 OR (ExpireTime >= @Now AND IsEnabled = 1))
-          AND (@MinAccessCount IS NULL OR AccessCount >= @MinAccessCount)
-          AND (@MaxAccessCount IS NULL OR AccessCount <= @MaxAccessCount)
-        """;
+    private static readonly string PageFilterWhere = PageFilter("CAST(DocumentId AS VARCHAR(36)) LIKE @DocumentIdPattern");
 
-    private static readonly string PageFilterWhereMySql = $$"""
+    private static string PageFilter(string documentIdMatch) => $$"""
         WHERE TenantId IS NULL
           AND {{DocumentPermissionSql.RelatedReadPredicate("fn_document_share.DocumentId")}}
           AND (@IsEnabled IS NULL OR IsEnabled = @IsEnabled)
           AND (@ShareCodePattern IS NULL OR ShareCode LIKE @ShareCodePattern)
-          AND (@DocumentIdPattern IS NULL OR CAST(DocumentId AS CHAR(36)) LIKE @DocumentIdPattern)
+          AND (@DocumentIdPattern IS NULL OR {{documentIdMatch}})
           AND (@ApplyExpiredOnly = 0 OR ExpireTime < @Now)
           AND (@ApplyActiveOnly = 0 OR (ExpireTime >= @Now AND IsEnabled = 1))
           AND (@MinAccessCount IS NULL OR AccessCount >= @MinAccessCount)
@@ -55,41 +45,41 @@ internal static class DocumentShareSql
 
     private static readonly SqlStatement PageMySqlTemplate = new(
         "document.host_share.page.my_sql",
-        $"""
+        LimitPageText(PageFilter("CAST(DocumentId AS CHAR(36)) LIKE @DocumentIdPattern")),
+        SqlDataScope.HostOnly);
+
+    // 两库以标准 Binary16 保存 UUID；生成带连字符的文本以保留部分匹配语义。
+    private static readonly SqlStatement PageDistributedTemplate = new(
+        "document.host_share.page.distributed",
+        LimitPageText(PageFilter("""
+            LOWER(CONCAT_WS('-', SUBSTRING(HEX(DocumentId), 1, 8), SUBSTRING(HEX(DocumentId), 9, 4),
+                SUBSTRING(HEX(DocumentId), 13, 4), SUBSTRING(HEX(DocumentId), 17, 4),
+                SUBSTRING(HEX(DocumentId), 21, 12))) LIKE LOWER(@DocumentIdPattern)
+            """)),
+        SqlDataScope.HostOnly);
+
+    private static string LimitPageText(string where) => $"""
         SELECT COUNT(1)
         FROM fn_document_share
-        {PageFilterWhereMySql};
+        {where};
 
         SELECT {Projection}
         FROM fn_document_share
-        {PageFilterWhereMySql}
+        {where}
         ORDER BY __ORDER_BY__
         LIMIT @PageSize OFFSET @Offset
-        """,
-        SqlDataScope.HostOnly);
+        """;
 
-    /// <summary>
-    /// 分享分页（SQL Server）：可选筛选 + 白名单排序列，先 COUNT 再分页。
-    /// <paramref name="orderBySql"/> 必须由调用方通过 <see cref="ResolvePageOrderBy"/> 生成。
-    /// </summary>
-    public static SqlStatement BuildPageSqlServer(string orderBySql) =>
-        PageSqlServerTemplate with
+    /// <summary>按提供程序选择分享分页模板，并应用固定列生成的排序表达式。</summary>
+    internal static SqlStatement BuildPage(DatabaseProvider provider, string orderBySql)
+    {
+        var template = SqlStatementSelector.SelectReference(provider, PageSqlServerTemplate, PageMySqlTemplate,
+            distributedReference: PageDistributedTemplate);
+        return template with
         {
-            Text = PageSqlServerTemplate.Text.Replace(
-                "__ORDER_BY__",
-                orderBySql,
-                StringComparison.Ordinal),
+            Text = template.Text.Replace("__ORDER_BY__", orderBySql, StringComparison.Ordinal),
         };
-
-    /// <summary>分享分页（MySQL）：与 SQL Server 版本语义等价。</summary>
-    public static SqlStatement BuildPageMySql(string orderBySql) =>
-        PageMySqlTemplate with
-        {
-            Text = PageMySqlTemplate.Text.Replace(
-                "__ORDER_BY__",
-                orderBySql,
-                StringComparison.Ordinal),
-        };
+    }
 
     /// <summary>将 API sortBy/sortDir 解析为 SQL ORDER BY 片段（仅允许固定列名）。</summary>
     public static string ResolvePageOrderBy(string? sortBy, string? sortDir)

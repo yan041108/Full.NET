@@ -36,7 +36,8 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         var proof = await vectors.ReadWholePlanProofAsync(binding, taskId, leaseToken, bounded).ConfigureAwait(false);
         if (proof is null || !ValidReceipts(proof.Receipts, proof.Preparation.Plan)
             || await planning.ReadCurrentModelAsync(binding, taskId, leaseToken, proof.Preparation, bounded).ConfigureAwait(false) is null) return false;
-        var prepared = proof.Preparation; var p = Fill(binding, taskId, leaseToken, prepared.Session, prepared.Plan, prepared.ManifestHash, proof.Receipts, bounded);
+        var prepared = proof.Preparation;
+        var p = Fill(binding, taskId, leaseToken, prepared.Session, prepared.Plan, prepared.Source.ContentHash, prepared.ManifestHash, proof.Receipts, bounded);
         p["Completed"] = 0; p["Id"] = ids.NewId();
         try
         {
@@ -118,7 +119,7 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         if (plan.PlanHash != pointer.PlanHash || !ValidReceipts(receipts, plan) || !ValidBinding(binding, plan)
             || expected is not null && (expected.CorrectionRevisionId != plan.Snapshot.Identity.RevisionId
                 || expected.ActivePlanHash != pointer.PlanHash || expected.ActiveManifestHash != pointer.ManifestHash || expected.ActiveReceiptHash != pointer.ReceiptHash)) return false;
-        p = Fill(binding, taskId, leaseToken, session, plan, row.PayloadHash, receipts!, bounded); p["Completed"] = 1;
+        p = Fill(binding, taskId, leaseToken, session, plan, metadata.ContentHash, row.PayloadHash, receipts!, bounded); p["Completed"] = 1;
         if ((string)p["ReceiptHash"]! != pointer.ReceiptHash) return false;
         // 已完成内容不能通过声明摘要蒙混过去，事务前仍逐批解析原字节并重算原请求指纹。
         foreach (var receipt in receipts!)
@@ -157,12 +158,28 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
         Dictionary<string, object?> parameters, CancellationToken token)
     {
         Check(token);
-        return await proofTransactions.ExecuteAsync<AiKnowledgeIndexVectorRecord?>(async ct =>
+        var provider = database.Value.Provider;
+        var rootLock = AiKnowledgePublicationSql.ReadLockFor(provider, tasks.IsTenant);
+        if (provider != DatabaseProvider.Oracle) return await ReadOnceAsync(token).ConfigureAwait(false);
+        using var deadline = Deadline(token);
+        while (true)
         {
-            if (await query.QuerySingleOrDefaultAsync<Guid>(AiKnowledgePublicationSql.LockFor(database.Value.Provider, tasks.IsTenant), parameters, ct).ConfigureAwait(false) != binding.DocumentId)
-                return null;
-            return await query.QuerySingleOrDefaultAsync<AiKnowledgeIndexVectorRecord>(PayloadStatement, parameters, ct).ConfigureAwait(false);
-        }, token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+            try { return await ReadOnceAsync(deadline.Token).ConfigureAwait(false); }
+            catch (DataCommandException error) when (error.Kind == DataCommandFailureKind.LockWaitExpired)
+            {
+                // 事务已回滚，等待期间可能拿到的行锁已释放。重新从根开始，且遵守同一个调用预算。
+                await Task.Delay(TimeSpan.FromMilliseconds(50), deadline.Token).ConfigureAwait(false);
+            }
+        }
+
+        Task<AiKnowledgeIndexVectorRecord?> ReadOnceAsync(CancellationToken cancellationToken) =>
+            proofTransactions.ExecuteAsync<AiKnowledgeIndexVectorRecord?>(async ct =>
+            {
+                if (await query.QuerySingleOrDefaultAsync<Guid>(rootLock, parameters, ct).ConfigureAwait(false) != binding.DocumentId)
+                    return null;
+                return await query.QuerySingleOrDefaultAsync<AiKnowledgeIndexVectorRecord>(PayloadStatement, parameters, ct).ConfigureAwait(false);
+            }, cancellationToken);
     }
 
     private async Task<bool> VisibleAsync(AiKnowledgeIndexStatusRecord expected, Dictionary<string, object?> readParameters, CancellationToken token)
@@ -247,13 +264,14 @@ internal sealed class AiKnowledgeCorrectionActivationStore(IQueryExecutor query,
     }
 
     private Dictionary<string, object?> Fill(AiKnowledgeIndexTaskBinding binding, Guid taskId, Guid leaseToken, SessionBindingSnapshot session,
-        AiKnowledgeCorrectionIndexPlan plan, string manifestHash, IReadOnlyList<AiKnowledgeIndexVectorReceiptRecord> receipts, CancellationToken token)
+        AiKnowledgeCorrectionIndexPlan plan, string versionContentHash, string manifestHash, IReadOnlyList<AiKnowledgeIndexVectorReceiptRecord> receipts, CancellationToken token)
     {
         if (!ValidBinding(binding, plan) || !ValidReceipts(receipts, plan)) throw new InvalidDataException("Invalid correction generation proof.");
         var p = tasks.HeldParameters(binding, taskId, leaseToken, token); var model = plan.Model; var source = plan.Snapshot.Document.Source; var identity = plan.Snapshot.Identity;
         p["SessionId"] = session.SessionId; p["SessionKind"] = session.SessionKind; p["SecurityStamp"] = session.SecurityStamp; p["ActorScope"] = session.ActorScope; p["EffectiveScope"] = session.EffectiveScope;
         p["ModelConfigId"] = model.ModelConfigId; p["ModelConfigVersion"] = model.ModelConfigVersion; p["ProviderKey"] = model.ProviderKey; p["ModelId"] = model.ModelId;
-        p["ContentHash"] = source.ContentHash; p["ContentType"] = AiKnowledgeDocumentFormats.ContentType(source); p["ParsingPolicyKey"] = AiKnowledgeDocumentFormats.PolicyKey(source); p["SizeBytes"] = source.SizeBytes;
+        // 按数据库中的版本原值绑定 SQL；锁内仍核对该摘要与解析来源表示的是同一内容。
+        p["ContentHash"] = versionContentHash; p["ContentType"] = AiKnowledgeDocumentFormats.ContentType(source); p["ParsingPolicyKey"] = AiKnowledgeDocumentFormats.PolicyKey(source); p["SizeBytes"] = source.SizeBytes;
         p["CorrectionSourceId"] = identity.SourceId; p["CorrectionRevisionId"] = identity.RevisionId; p["CorrectionHeadVersion"] = identity.HeadVersion; p["CorrectionSourceHash"] = identity.SourceHash; p["CorrectionPayloadHash"] = identity.PayloadHash;
         p["ParserRuntimeId"] = plan.Snapshot.ParserRuntimeId; p["PlanHash"] = plan.PlanHash; p["ManifestHash"] = manifestHash; p["ScopeKey"] = session.TenantId?.ToString("N") ?? "host";
         var original = AiKnowledgeParsedWireCodec.Encode(source, token);

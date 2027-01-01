@@ -3,8 +3,35 @@ using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
-var redis = builder.AddRedis("redis");
 var useMySql = builder.Configuration.GetValue<bool>("UseMySql");
+var provider = builder.Configuration["Database:Provider"] ?? (useMySql ? "MySql" : "SqlServer");
+
+if (provider is "TiDb" or "OceanBase")
+{
+    // 候选库只运行无播种迁移。由 Aspire 引用注入连接串，避免直配项覆盖外部连接资源。
+    var tenant = builder.Configuration["Database:OceanBaseTenant"];
+    if (provider == "OceanBase" &&
+        (string.IsNullOrWhiteSpace(tenant) || tenant != tenant.Trim() || tenant.Equals("sys", StringComparison.OrdinalIgnoreCase)))
+        throw new InvalidOperationException("Database:OceanBaseTenant 必须指定非 sys 的业务租户。");
+    if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("fullnet")))
+        throw new InvalidOperationException("分布式数据库迁移需要通过 ConnectionStrings:fullnet 配置外部连接。");
+
+    var external = builder.AddConnectionString("fullnet");
+    var migration = builder.AddProject<Projects.Full_NET_Host_Migrator>("migrator")
+        .WithReference(external)
+        .WithEnvironment("DOTNET_ENVIRONMENT", "Development")
+        .WithEnvironment("Database__Provider", provider)
+        .WithEnvironment("Database__MySqlGuidStorageMode", "Binary16")
+        .WithEnvironment("Database__ConnectionString", string.Empty)
+        .WithEnvironment("Database__ConnectionName", "fullnet")
+        .WaitFor(external);
+    if (provider == "OceanBase")
+        migration.WithEnvironment("Database__OceanBaseTenant", tenant!);
+    builder.Build().Run();
+    return;
+}
+
+var redis = builder.AddRedis("redis");
 var bootstrapUsername = builder.AddParameter("identity-bootstrap-username");
 var bootstrapPassword = builder.AddParameter(
     "identity-bootstrap-password",
@@ -29,7 +56,6 @@ var namingContractApprovalId = builder.AddParameter(
     "pre-v1-naming-contract-ddl-approval-id");
 
 // PostgreSQL 和 Oracle 使用外部专用库，连接串由 Aspire 配置或 Secret 提供。
-var provider = builder.Configuration["Database:Provider"] ?? (useMySql ? "MySql" : "SqlServer");
 IResourceBuilder<IResourceWithConnectionString> database = provider switch
 {
     "SqlServer" => builder.AddSqlServer("sql").AddDatabase("fullnet"),

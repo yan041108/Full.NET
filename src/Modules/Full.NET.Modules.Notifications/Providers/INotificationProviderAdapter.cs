@@ -54,4 +54,5 @@ internal sealed record NotificationProviderResult(
     bool Accepted,
     string ResultCategory,
     string? ProviderMessageId,
-    TimeSpan? RetryAfter);
+    TimeSpan? RetryAfter,
+    bool SubscriptionRejected = false);

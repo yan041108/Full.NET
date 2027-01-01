@@ -488,6 +488,8 @@
         "instance.TenantScopeKey=delay.TenantScopeKey",
         "instance.StatusKey='active'",
         "delay.PausedAtUtc IS NULL",
+        "delay.DueAtUtc>@AfterDueAtUtc",
+        "delay.DueAtUtc=@AfterDueAtUtc AND delay.Id>@AfterId",
         "ORDER BY delay.DueAtUtc, delay.Id"
       ]
     },
@@ -502,6 +504,8 @@
         "instance.TenantScopeKey=delay.TenantScopeKey",
         "instance.StatusKey='active'",
         "delay.PausedAtUtc IS NULL",
+        "delay.DueAtUtc>@AfterDueAtUtc",
+        "delay.DueAtUtc=@AfterDueAtUtc AND delay.Id>@AfterId",
         "ORDER BY delay.DueAtUtc, delay.Id"
       ]
     },
@@ -3172,6 +3176,20 @@
       ]
     },
     {
+      "statementName": "calendar.list_personal_schedules.tidb",
+      "declaration": "Full.NET.Modules.Calendar.Persistence.PersonalScheduleSql.ListPageTiDb",
+      "file": "src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "TiDB 的列表和计数共用借池及同一组所有者和作用域参数，Host 行要求 TenantId 为空。",
+      "requiredSqlFragments": [
+        "fn_calendar_personal_schedule",
+        "OwnerUserId = @OwnerUserId",
+        "@ScopeTenantId IS NULL",
+        "SELECT COUNT(*)",
+        "ORDER BY StartAtUtc ASC, Id"
+      ]
+    },
+    {
       "statementName": "calendar.set_personal_schedule_status",
       "declaration": "Full.NET.Modules.Calendar.Persistence.PersonalScheduleSql.SetStatusForOwner",
       "file": "src/Modules/Full.NET.Modules.Calendar/Persistence/PersonalScheduleSql.cs",
@@ -3645,6 +3663,32 @@
         "FROM fn_identity_open_access_client AS client",
         "INNER JOIN fn_identity_api_key AS apiKey ON apiKey.Id = client.ApiKeyId",
         "client.ApiKeyId = @ApiKeyId"
+      ]
+    },
+    {
+      "statementName": "identity.find_interactive_login",
+      "declaration": "Full.NET.Modules.Identity.Features.Login.InteractiveLoginEvidence.Find",
+      "file": "src/Modules/Full.NET.Modules.Identity/Features/Login/InteractiveLoginEvidence.cs",
+      "category": "verified_identity",
+      "reason": "登录证据保存在 Host 会话表。先核对已认证主体和当前活动租户，再按会话、用户、租户与客户端核对未失效的近期登录记录。",
+      "requiredSqlFragments": [
+        "FROM fn_identity_refresh_session",
+        "Id = @SessionId AND UserId = @UserId AND ActiveTenantId = @ActiveTenantId",
+        "ClientId = @ClientId AND ExpiresAtUtc > @NowUtc",
+        "ConsumedAtUtc IS NULL AND RevokedAtUtc IS NULL AND InteractiveLoginId IS NOT NULL",
+        "CreatedAtUtc >= @FromUtc AND CreatedAtUtc <= @NowUtc"
+      ]
+    },
+    {
+      "statementName": "identity.find_current_user_access_session_by_id",
+      "declaration": "Full.NET.Modules.Identity.Persistence.IdentitySql.FindCurrentUserAccessSessionById",
+      "file": "src/Modules/Full.NET.Modules.Identity/Persistence/IdentitySql.cs",
+      "category": "verified_identity",
+      "reason": "当前用户端点按已签名会话标识一并读取资料，只有同一请求内账号、会话、安全戳和作用域均通过校验才使用资料。",
+      "requiredSqlFragments": [
+        "FROM fn_identity_refresh_session AS session",
+        "INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = session.UserId",
+        "session.Id = @SessionId"
       ]
     },
     {
@@ -4514,6 +4558,28 @@
       ]
     },
     {
+      "statementName": "messaging.stream_ownership_gate.producer.distributed",
+      "declaration": "Full.NET.Data.Dapper.Outbox.DapperEventStreamOwnershipGate.DistributedProducer",
+      "file": "src/BuildingBlocks/Full.NET.Data.Dapper/Outbox/DapperEventStreamOwnershipGate.cs",
+      "category": "host_catalog",
+      "reason": "TiDB 在业务事务内按消息类型和版本锁定全局事件流所有权行。",
+      "requiredSqlFragments": [
+        "FROM fn_messaging_stream_ownership",
+        "WHERE MessageType = @MessageType AND SchemaVersion = @SchemaVersion",
+        "FOR UPDATE"
+      ]
+    },
+    {
+      "statementName": "messaging.stream_ownership_gate.producer.ocean_base",
+      "declaration": "Full.NET.Data.Dapper.Outbox.DapperEventStreamOwnershipGate.OceanBaseProducer",
+      "file": "src/BuildingBlocks/Full.NET.Data.Dapper/Outbox/DapperEventStreamOwnershipGate.cs",
+      "category": "host_catalog",
+      "reason": "OceanBase 通过受限过程按消息类型和版本锁定全局事件流所有权行。",
+      "requiredSqlFragments": [
+        "CALL fn_messaging_lock_producer(@MessageType, @SchemaVersion)"
+      ]
+    },
+    {
       "statementName": "messaging.stream_ownership_gate.producer.my_sql",
       "declaration": "Full.NET.Data.Dapper.Outbox.DapperEventStreamOwnershipGate.ProducerMySql",
       "file": "src/BuildingBlocks/Full.NET.Data.Dapper/Outbox/DapperEventStreamOwnershipGate.cs",
@@ -4745,14 +4811,43 @@
       ]
     },
     {
+      "statementName": "notifications.dingtalk_approval_sync.record_mirror_poll_failure",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.DingTalkApprovalSyncSql.RecordMirrorPollFailure",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/DingTalkApprovalSyncSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "租户作用域、远端实例号与进行中状态共同限制轮询诊断写入，终态记录不再变更。",
+      "requiredSqlFragments": [
+        "fn_notifications_dingtalk_approval_sync",
+        "TenantScopeKey = @TenantScopeKey",
+        "DingTalkProcessInstanceId = @DingTalkProcessInstanceId",
+        "StatusKey = @Running"
+      ]
+    },
+    {
       "statementName": "notifications.dingtalk_approval_sync.update_mirror_state",
       "declaration": "Full.NET.Modules.Notifications.Persistence.DingTalkApprovalSyncSql.UpdateMirrorState",
       "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/DingTalkApprovalSyncSql.cs",
       "category": "explicit_tenant_anchor",
-      "reason": "更新钉钉审批镜像必须匹配 TenantScopeKey。",
+      "reason": "按租户作用域、绑定实例号与进行中状态推进镜像终态，排除迟到更新。",
       "requiredSqlFragments": [
         "fn_notifications_dingtalk_approval_sync",
-        "TenantScopeKey = @TenantScopeKey"
+        "TenantScopeKey = @TenantScopeKey",
+        "DingTalkProcessInstanceId = @DingTalkProcessInstanceId",
+        "StatusKey = @Running"
+      ]
+    },
+    {
+      "statementName": "notifications.dingtalk_approval_sync.update_outbound_state",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.DingTalkApprovalSyncSql.UpdateOutboundState",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/DingTalkApprovalSyncSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "同一租户作用域内按出站状态和错误码原子占用审批镜像，避免重复发起外部创建。",
+      "requiredSqlFragments": [
+        "fn_notifications_dingtalk_approval_sync",
+        "TenantScopeKey = @TenantScopeKey",
+        "DingTalkProcessInstanceId IS NULL",
+        "StatusKey = @ExpectedStatusKey",
+        "LastErrorCode = @ExpectedErrorCode"
       ]
     },
     {
@@ -5340,6 +5435,76 @@
       ]
     },
     {
+      "statementName": "notifications.platform.delivery.select_candidates.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.SelectDistributedDeliveryCandidates",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 按稳定顺序跨作用域续扫有界的到期队列候选。",
+      "requiredSqlFragments": [
+        "fn_notifications_delivery",
+        "UTC_TIMESTAMP(6)",
+        "@Limit",
+        "@AfterId",
+        "@AfterNextAttemptAtUtc",
+        "@AfterCreatedAtUtc"
+      ]
+    },
+    {
+      "statementName": "notifications.platform.delivery.lock_candidate.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.LockDistributedDeliveryCandidate",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 按候选主键尝试取得行锁，并重新检查可领取状态。",
+      "requiredSqlFragments": [
+        "fn_notifications_delivery",
+        "@Id",
+        "UTC_TIMESTAMP(6)",
+        "FOR UPDATE NOWAIT"
+      ]
+    },
+    {
+      "statementName": "notifications.platform.delivery.lock_generation.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.LockDistributedDeliveryGeneration",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 只锁定内部领取结果所指向的投递及其租约世代。",
+      "requiredSqlFragments": [
+        "fn_notifications_delivery",
+        "Id = @Id",
+        "LeaseGeneration = @LeaseGeneration",
+        "LeaseOwnerKey IS NOT NULL",
+        "FOR UPDATE"
+      ]
+    },
+    {
+      "statementName": "notifications.platform.delivery.read_held_utc.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.ReadHeldDistributedDeliveryUtc",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 对当前事务已锁定的投递世代重新取数据库时间并核对租约有效期。",
+      "requiredSqlFragments": [
+        "fn_notifications_delivery",
+        "Id = @Id",
+        "LeaseGeneration = @LeaseGeneration",
+        "LeaseOwnerKey IS NOT NULL",
+        "LeaseExpiresAtUtc > UTC_TIMESTAMP(6)"
+      ]
+    },
+    {
+      "statementName": "notifications.platform.delivery.claim_by_ids.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.ClaimDistributedDeliveryIds",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 只领取同一事务已锁定的主键，并根据数据库时钟记录租约。",
+      "requiredSqlFragments": [
+        "fn_notifications_delivery",
+        "@Ids",
+        "@LeaseOwnerKey",
+        "@LeaseSeconds",
+        "UTC_TIMESTAMP(6)"
+      ]
+    },
+    {
       "statementName": "notifications.platform.delivery.select_claimable_ids.mysql",
       "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.SelectClaimableDeliveryIdsMySql",
       "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
@@ -5736,6 +5901,18 @@
       ]
     },
     {
+      "statementName": "notifications.recipient_endpoint_challenge.delete_owned_by_endpoint",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationRecipientEndpointChallengeSql.DeleteOwnedByEndpoint",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationRecipientEndpointChallengeSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "仅删除由当前用户及受信作用域锁定端点的验证挑战。",
+      "requiredSqlFragments": [
+        "RecipientEndpointId = @RecipientEndpointId",
+        "TenantScopeKey = @TenantScopeKey",
+        "UserId = @UserId"
+      ]
+    },
+    {
       "statementName": "notifications.recipient_endpoint_challenge.find_active",
       "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationRecipientEndpointChallengeSql.FindActiveByEndpoint",
       "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationRecipientEndpointChallengeSql.cs",
@@ -5969,6 +6146,32 @@
         "UserId = @UserId",
         "ProviderProfileVersionId = @ProviderProfileVersionId",
         "EndpointKindKey = @EndpointKindKey"
+      ]
+    },
+    {
+      "statementName": "notifications.recipient_endpoint.lock_owned.for_update",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationRecipientEndpointSql.LockOwnedForUpdate",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationRecipientEndpointSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "按当前用户及受信作用域锁定待删除端点，串行化验证码事务。",
+      "requiredSqlFragments": [
+        "Id = @Id",
+        "TenantScopeKey = @TenantScopeKey",
+        "UserId = @UserId",
+        "FOR UPDATE"
+      ]
+    },
+    {
+      "statementName": "notifications.recipient_endpoint.lock_owned.sqlserver",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationRecipientEndpointSql.LockOwnedSqlServer",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationRecipientEndpointSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "按当前用户及受信作用域锁定待删除端点，串行化验证码事务。",
+      "requiredSqlFragments": [
+        "Id = @Id",
+        "TenantScopeKey = @TenantScopeKey",
+        "UserId = @UserId",
+        "UPDLOCK, HOLDLOCK"
       ]
     },
     {
@@ -6402,6 +6605,20 @@
       ]
     },
     {
+      "statementName": "serial_numbers.allocation.find_host_idempotency.distributed",
+      "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.FindHostAllocationDistributed",
+      "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
+      "category": "host_catalog",
+      "reason": "分布式库锁定规则时按现有幂等唯一键直接重放 Host 流水，且固定查询为空租户分支。",
+      "requiredSqlFragments": [
+        "FROM fn_serialnumbers_allocation",
+        "ScopeTenantKey = X'00000000000000000000000000000000'",
+        "RuleId = @RuleId",
+        "TenantId IS NULL",
+        "IdempotencyKey = @IdempotencyKey"
+      ]
+    },
+    {
       "statementName": "serial_numbers.allocation.insert_host",
       "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.InsertHostAllocation",
       "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
@@ -6411,6 +6628,21 @@
         "INSERT INTO fn_serialnumbers_allocation",
         "@RuleId, NULL, @RuleKey",
         "@IdempotencyKey"
+      ]
+    },
+    {
+      "statementName": "serial_numbers.counter.advance_host.distributed",
+      "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.AdvanceHostCounter",
+      "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
+      "category": "host_catalog",
+      "reason": "分布式库可由可信租户业务取 Host 流水号，计数只推进锁定的空租户规则和重置桶并检查上限。",
+      "requiredSqlFragments": [
+        "UPDATE fn_serialnumbers_counter",
+        "ScopeTenantKey = X'00000000000000000000000000000000'",
+        "RuleId = @RuleId",
+        "TenantId IS NULL",
+        "ResetBucket = @ResetBucket",
+        "LastValue < @MaximumValue"
       ]
     },
     {
@@ -6440,6 +6672,32 @@
       ]
     },
     {
+      "statementName": "serial_numbers.counter.insert_host.distributed",
+      "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.InsertHostCounter",
+      "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
+      "category": "host_catalog",
+      "reason": "分布式库在规则事务锁内初始化 Host 桶，写入规则、桶边界和空租户。",
+      "requiredSqlFragments": [
+        "INSERT INTO fn_serialnumbers_counter",
+        "@RuleId, NULL, @ResetBucket, @MinimumValue"
+      ]
+    },
+    {
+      "statementName": "serial_numbers.counter.lock_host.distributed",
+      "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.LockHostCounter",
+      "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
+      "category": "host_catalog",
+      "reason": "读取 Host 计数边界时明确锁定当前规则和空租户桶。",
+      "requiredSqlFragments": [
+        "FROM fn_serialnumbers_counter",
+        "ScopeTenantKey = X'00000000000000000000000000000000'",
+        "RuleId = @RuleId",
+        "TenantId IS NULL",
+        "ResetBucket = @ResetBucket",
+        "FOR UPDATE"
+      ]
+    },
+    {
       "statementName": "serial_numbers.rule.find_by_key",
       "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.FindRuleByKey",
       "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
@@ -6448,6 +6706,18 @@
       "requiredSqlFragments": [
         "FROM fn_serialnumbers_rule",
         "RuleKey = @RuleKey"
+      ]
+    },
+    {
+      "statementName": "serial_numbers.rule.lock_for_allocation.distributed",
+      "declaration": "Full.NET.Modules.SerialNumbers.Persistence.SerialNumberSql.LockRuleForAllocationDistributed",
+      "file": "src/Modules/Full.NET.Modules.SerialNumbers/Persistence/SerialNumberSql.cs",
+      "category": "host_catalog",
+      "reason": "可信 Host 或租户按规则键锁定共享规则目录，使初始化、重放及规则变更按同一行串行化。",
+      "requiredSqlFragments": [
+        "FROM fn_serialnumbers_rule",
+        "RuleKey = @RuleKey",
+        "FOR UPDATE"
       ]
     },
     {
@@ -6812,6 +7082,20 @@
       "requiredSqlFragments": [
         "fn_workflow_cc",
         "TenantScopeKey = @TenantScopeKey"
+      ]
+    },
+    {
+      "statementName": "workflow.cc.find_own_snapshot",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.FindOwnCcSnapshot",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "按可信租户和当前收件人限制抄送记录，只读取同一实例首次知会的已完成抄送步骤快照。",
+      "requiredSqlFragments": [
+        "fn_workflow_cc",
+        "instance.TenantScopeKey = @TenantScopeKey",
+        "cc.RecipientUserId = @RecipientUserId",
+        "step.InstanceId = cc.InstanceId",
+        "step.NodeTypeKey = 'notify.cc'"
       ]
     },
     {
@@ -7916,6 +8200,88 @@
       ]
     },
     {
+      "statementName": "workflow.recovery.lock_held.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.LockHeldDistributedTask",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 处理前锁定持有的恢复任务，避免与接管者并行修改流程。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "@Id",
+        "@LeaseOwnerKey",
+        "@LeaseGeneration",
+        "FOR UPDATE"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.renew_lease.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.RenewDistributedTaskLease",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 在持有行锁后按数据库时间续租，过期租约不得续期。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "@LeaseGeneration",
+        "@LeaseSeconds",
+        "UTC_TIMESTAMP(6)"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.complete.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.CompleteDistributedTask",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 只允许仍持有有效租约的世代写入恢复结果。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "@LeaseOwnerKey",
+        "@LeaseGeneration",
+        "UTC_TIMESTAMP(6)"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.select_candidates.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.SelectDistributedTaskCandidates",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 按稳定顺序跨作用域续扫有界的到期队列候选。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "UTC_TIMESTAMP(6)",
+        "@Limit",
+        "@AfterId",
+        "@AfterNextAttemptAtUtc",
+        "@AfterCreatedAtUtc"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.lock_candidate.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.LockDistributedTaskCandidate",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 按候选主键尝试取得行锁，并重新检查可领取状态。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "@Id",
+        "UTC_TIMESTAMP(6)",
+        "FOR UPDATE NOWAIT"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.claim_by_ids.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.ClaimDistributedTaskIds",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 只领取同一事务已锁定的主键，并根据数据库时钟记录租约。",
+      "requiredSqlFragments": [
+        "fn_workflow_recovery_task",
+        "@Ids",
+        "@LeaseOwnerKey",
+        "@LeaseSeconds",
+        "UTC_TIMESTAMP(6)"
+      ]
+    },
+    {
       "statementName": "workflow.recovery.select_claimable_ids.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.SelectClaimableTaskIdsMySql",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
@@ -8549,6 +8915,21 @@
       ]
     },
     {
+      "statementName": "organization.membership.count_distinct_active_users.distributed",
+      "declaration": "Full.NET.Modules.Organization.Persistence.OrganizationMembershipSql.CountDistinctActiveUsersDistributed",
+      "file": "src/Modules/Full.NET.Modules.Organization/Persistence/OrganizationMembershipSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Host 公告接收范围校验只聚合已验证且最多100个租户/机构目标；在 Organization 自有表按完整租户机构键匹配并去重活动用户，不跨模块读表。",
+      "requiredSqlFragments": [
+        "COUNT(DISTINCT membership.UserId)",
+        "membership.IsActive = 1",
+        "@Targets",
+        "membership.TenantId IN @TenantIds",
+        "membership.UnitId IN @UnitIds",
+        "FIND_IN_SET(CONCAT(HEX(membership.TenantId), HEX(membership.UnitId)), @Targets) > 0"
+      ]
+    },
+    {
       "statementName": "organization.units.count_active_targets.sqlserver",
       "declaration": "Full.NET.Modules.Organization.Persistence.OrganizationMembershipSql.CountActiveTargetUnitsSqlServer",
       "file": "src/Modules/Full.NET.Modules.Organization/Persistence/OrganizationMembershipSql.cs",
@@ -8572,6 +8953,21 @@
         "unitObject.IsActive = 1",
         "@Targets",
         "UNHEX(REPLACE(target.TenantId, '-', '')) = unitObject.TenantId"
+      ]
+    },
+    {
+      "statementName": "organization.units.count_active_targets.distributed",
+      "declaration": "Full.NET.Modules.Organization.Persistence.OrganizationMembershipSql.CountActiveTargetUnitsDistributed",
+      "file": "src/Modules/Full.NET.Modules.Organization/Persistence/OrganizationMembershipSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Host 公告仅批量校验已验证且最多100个租户/机构目标的活动机构；匹配租户与机构完整键，数量不符则拒绝发布。",
+      "requiredSqlFragments": [
+        "fn_organization_unit",
+        "unitObject.IsActive = 1",
+        "@Targets",
+        "unitObject.TenantId IN @TenantIds",
+        "unitObject.Id IN @UnitIds",
+        "FIND_IN_SET(CONCAT(HEX(unitObject.TenantId), HEX(unitObject.Id)), @Targets) > 0"
       ]
     },
     {
@@ -8675,6 +9071,16 @@
       ]
     },
     {
+      "statementName": "notifications.lifecycle.lock_intent.oceanbase",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationLifecycleSql.LockIntentOceanBase",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationLifecycleSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "OceanBase Worker 按可信意图标识和租户调用固定过程，只在调用事务内取得外发行锁。",
+      "requiredSqlFragments": [
+        "CALL fn_notifications_lock_send_intent(@Id, @TenantScopeKey)"
+      ]
+    },
+    {
       "statementName": "notifications.lifecycle.enter_send_boundary",
       "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationLifecycleSql.EnterSendBoundary",
       "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationLifecycleSql.cs",
@@ -8767,6 +9173,16 @@
       ]
     },
     {
+      "statementName": "notifications.subscription_grant.lock_binding.oceanbase",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationSubscriptionGrantSql.LockBindingOceanBase",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationSubscriptionGrantSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "Worker 通过固定过程按投递的可信作用域、收件人和小程序锁定唯一绑定，账号不能改写绑定。",
+      "requiredSqlFragments": [
+        "CALL fn_notifications_lock_wechat_binding(@TenantScopeKey, @UserId, @AppId)"
+      ]
+    },
+    {
       "statementName": "notifications.subscription_grant.find_available.sql_server",
       "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationSubscriptionGrantSql.FindAvailableSqlServer",
       "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationSubscriptionGrantSql.cs",
@@ -8784,6 +9200,17 @@
       "reason": "操作仅访问通知自有表；会话入口先验证可信作用域与当前用户，Worker 先取得租约及固定业务锚点。撤回与外发以意图行锁排序，授权台账以已验证绑定串行，所有外部调用在事务外。",
       "requiredSqlFragments": [
         "WHERE b.TenantScopeKey = @TenantScopeKey AND b.UserId = @UserId AND b.AppId = @AppId"
+      ]
+    },
+    {
+      "statementName": "notifications.subscription_grant.find_available.distributed",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationSubscriptionGrantSql.FindAvailableDistributed",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationSubscriptionGrantSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "持有当前作用域、收件人和小程序的绑定锁后，按渠道版本与模板读取一份可用授权，随后按主键和状态条件预留。",
+      "requiredSqlFragments": [
+        "WHERE b.TenantScopeKey = @TenantScopeKey AND b.UserId = @UserId AND b.AppId = @AppId",
+        "AND b.ProviderProfileVersionId = @ProfileVersionId AND b.VerificationStatusKey = 'verified'"
       ]
     },
     {
@@ -9143,6 +9570,16 @@
       "reason": "Worker 先验证有效投递租约并从可信意图解析生效政策；在本地事务内按固定政策/窗口/投递世代锚点预留或 CAS 收敛，不向管理请求开放无作用域操作。",
       "requiredSqlFragments": [
         "WHERE Id = @Id"
+      ]
+    },
+    {
+      "statementName": "notifications.platform.quota_policy.lock.oceanbase",
+      "declaration": "Full.NET.Modules.Notifications.Persistence.NotificationPlatformSql.LockQuotaPolicyOceanBase",
+      "file": "src/Modules/Full.NET.Modules.Notifications/Persistence/NotificationPlatformSql.cs",
+      "category": "reliable_event_sink",
+      "reason": "OceanBase Worker 在确认投递租约和可信作用域后，通过固定过程锁定本租户或 Host 的生效配额政策。",
+      "requiredSqlFragments": [
+        "CALL fn_notifications_lock_quota_policy(@Id, @TenantScopeKey)"
       ]
     },
     {
@@ -10128,6 +10565,8 @@
         "TOP (@BatchSize)",
         "instance.StatusKey='active'",
         "vote.ClosesAtUtc<=@Now",
+        "vote.ClosesAtUtc>@AfterDueAtUtc",
+        "vote.ClosesAtUtc=@AfterDueAtUtc AND vote.Id>@AfterId",
         "ORDER BY vote.ClosesAtUtc, vote.Id"
       ]
     },
@@ -10141,6 +10580,8 @@
         "LIMIT @BatchSize",
         "instance.StatusKey='active'",
         "vote.ClosesAtUtc<=@Now",
+        "vote.ClosesAtUtc>@AfterDueAtUtc",
+        "vote.ClosesAtUtc=@AfterDueAtUtc AND vote.Id>@AfterId",
         "ORDER BY vote.ClosesAtUtc, vote.Id"
       ]
     },
@@ -10539,6 +10980,23 @@
         "fn_workflow_instance",
         "fn_workflow_activation_binding",
         "binding.StepId",
+        "@InstanceId",
+        "@TenantScopeKey",
+        "@ExecutionEpochId"
+      ]
+    },
+    {
+      "statementName": "workflow.dynamic_assignee.list_previous_participants",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowDynamicAssigneeSql.ListPreviousParticipants",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowDynamicAssigneeSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "参与人只来自可信实例当前执行代次明确绑定的已完成步骤及该步骤实际生成的待办。",
+      "requiredSqlFragments": [
+        "fn_workflow_instance",
+        "fn_workflow_activation_binding",
+        "binding.StepId",
+        "fn_workflow_todo",
+        "todo.StepId",
         "@InstanceId",
         "@TenantScopeKey",
         "@ExecutionEpochId"
@@ -11450,6 +11908,17 @@
       "reason": "父子创建与关联只访问Workflow表，同作用域父锁裁决启动和取消；子额度由父根一次预留，真实外部端口在事务外准备。",
       "requiredSqlFragments": [
         "@TenantScopeKey"
+      ]
+    },
+    {
+      "statementName": "workflow.subprocess_item.list_my_pending_starts",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSubprocessSql.ListMyPendingStarts",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSubprocessSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "子流程发起项只向可信租户内的指定本人开放，所有父活动、集合和超时关联均按同一实例限定。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@ActorUserId"
       ]
     },
     {
@@ -13394,6 +13863,17 @@
       ]
     },
     {
+      "statementName": "workflow.instance.count_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountInstancesFilteredDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.instance.page_filtered.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageInstancesFilteredSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
@@ -13407,6 +13887,17 @@
     {
       "statementName": "workflow.instance.page_filtered.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageInstancesFilteredMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.instance.page_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageInstancesFilteredDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
@@ -13438,6 +13929,17 @@
       ]
     },
     {
+      "statementName": "workflow.instance.page_with_count.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageInstancesWithCountDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "同一往返返回实例总数与当前页；COUNT 和分页复核相同当前授权。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.todo.count_pending_filtered.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountPendingTodosFilteredSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
@@ -13451,6 +13953,17 @@
     {
       "statementName": "workflow.todo.count_pending_filtered.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountPendingTodosFilteredMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.todo.count_pending_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountPendingTodosFilteredDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
@@ -13482,6 +13995,17 @@
       ]
     },
     {
+      "statementName": "workflow.todo.page_pending_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PagePendingTodosFilteredDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.todo.count_history_filtered.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountHistoryTodosFilteredSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
@@ -13495,6 +14019,17 @@
     {
       "statementName": "workflow.todo.count_history_filtered.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountHistoryTodosFilteredMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.todo.count_history_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.CountHistoryTodosFilteredDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
@@ -13526,6 +14061,17 @@
       ]
     },
     {
+      "statementName": "workflow.todo.page_history_filtered.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageHistoryTodosFilteredDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.todo.page_pending_with_count.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PagePendingTodosWithCountSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
@@ -13539,6 +14085,17 @@
     {
       "statementName": "workflow.todo.page_pending_with_count.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PagePendingTodosWithCountMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "同一往返返回待办总数与当前页；COUNT 和分页复核相同当前授权。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.todo.page_pending_with_count.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PagePendingTodosWithCountDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "同一往返返回待办总数与当前页；COUNT 和分页复核相同当前授权。",
@@ -13570,6 +14127,17 @@
       ]
     },
     {
+      "statementName": "workflow.todo.page_history_with_count.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowSql.PageHistoryTodosWithCountDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "同一往返返回已办总数与当前页；COUNT 和分页复核相同当前授权。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.claim.count_mine.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.CountMineSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
@@ -13583,6 +14151,17 @@
     {
       "statementName": "workflow.claim.count_mine.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.CountMineMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.claim.count_mine.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.CountMineDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
@@ -13614,6 +14193,17 @@
       ]
     },
     {
+      "statementName": "workflow.claim.list_mine.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.ListMineDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.claim.page_mine.sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.PageMineSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
@@ -13627,6 +14217,17 @@
     {
       "statementName": "workflow.claim.page_mine.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.PageMineMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "同一往返返回领取池总数与当前页；COUNT 和分页复核相同当前授权。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.claim.page_mine.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowClaimSql.PageMineDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowClaimSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "同一往返返回领取池总数与当前页；COUNT 和分页复核相同当前授权。",
@@ -13658,6 +14259,17 @@
       ]
     },
     {
+      "statementName": "workflow.recovery.count_for_scope.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.CountTasksForScopeDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
       "statementName": "workflow.recovery.list_for_scope.sql_server",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.ListTasksForScopeSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
@@ -13671,6 +14283,17 @@
     {
       "statementName": "workflow.recovery.list_for_scope.mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.ListTasksForScopeMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
+      "requiredSqlFragments": [
+        "@TenantScopeKey",
+        "@CollaborationProofs"
+      ]
+    },
+    {
+      "statementName": "workflow.recovery.list_for_scope.distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowRecoverySql.ListTasksForScopeDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowRecoverySql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "有界准备当前参与方、固定成员及双方活动状态证明；COUNT和分页复核相同当前授权，不能以分页后过滤隐藏无权行。",
@@ -13800,6 +14423,19 @@
       ]
     },
     {
+      "statementName": "workflow.operations.count_steps_distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.CountStepsDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",
+      "requiredSqlFragments": [
+        "instance.TenantScopeKey=@TenantScopeKey",
+        "@DefinitionVersionId",
+        "@CollaborationProofs",
+        "fn_workflow_collaboration_origin"
+      ]
+    },
+    {
       "statementName": "workflow.operations.page_steps_sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageStepsSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
@@ -13815,6 +14451,19 @@
     {
       "statementName": "workflow.operations.page_steps_mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageStepsMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",
+      "requiredSqlFragments": [
+        "instance.TenantScopeKey=@TenantScopeKey",
+        "@DefinitionVersionId",
+        "@CollaborationProofs",
+        "fn_workflow_collaboration_origin"
+      ]
+    },
+    {
+      "statementName": "workflow.operations.page_steps_distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageStepsDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",
@@ -13852,6 +14501,19 @@
       ]
     },
     {
+      "statementName": "workflow.operations.count_backlog_distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.CountBacklogDistributed",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",
+      "requiredSqlFragments": [
+        "instance.TenantScopeKey=@TenantScopeKey",
+        "@DefinitionVersionId",
+        "@CollaborationProofs",
+        "fn_workflow_collaboration_origin"
+      ]
+    },
+    {
       "statementName": "workflow.operations.page_backlog_sqlserver",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageBacklogSqlServer",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
@@ -13867,6 +14529,19 @@
     {
       "statementName": "workflow.operations.page_backlog_mysql",
       "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageBacklogMySql",
+      "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
+      "category": "explicit_tenant_anchor",
+      "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",
+      "requiredSqlFragments": [
+        "instance.TenantScopeKey=@TenantScopeKey",
+        "@DefinitionVersionId",
+        "@CollaborationProofs",
+        "fn_workflow_collaboration_origin"
+      ]
+    },
+    {
+      "statementName": "workflow.operations.page_backlog_distributed",
+      "declaration": "Full.NET.Modules.Workflow.Persistence.WorkflowOperationsSql.PageBacklogDistributed",
       "file": "src/Modules/Full.NET.Modules.Workflow/Persistence/WorkflowOperationsSql.cs",
       "category": "explicit_tenant_anchor",
       "reason": "运营查询只读Workflow自有当前激活/SLA/耐久工作，COUNT和分页包含可信实例作用域与实时协作授权，不提取业务输入。",

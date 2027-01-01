@@ -44,7 +44,7 @@ internal sealed class OpenAccessClientObservabilityService(
 
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var parameters = IdentitySqlParameters.Create(
             ("AccessKeyFingerprint", OpenAccessClientAccessSupport.ComputeAccessKeyFingerprint(
                 accessKey.AccessKeyId)),
@@ -53,17 +53,13 @@ internal sealed class OpenAccessClientObservabilityService(
             ("ToUtc", toUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                OpenAccessClientObservabilitySql.CountAccessLogsSqlServer,
-                OpenAccessClientObservabilitySql.ListAccessLogsSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                OpenAccessClientObservabilitySql.CountAccessLogsMySql,
-                OpenAccessClientObservabilitySql.ListAccessLogsMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            OpenAccessClientObservabilitySql.CountAccessLogsSqlServer, OpenAccessClientObservabilitySql.CountAccessLogsMySql,
+            distributedReference: OpenAccessClientObservabilitySql.CountAccessLogsMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            OpenAccessClientObservabilitySql.ListAccessLogsSqlServer, OpenAccessClientObservabilitySql.ListAccessLogsMySql,
+            distributedReference: OpenAccessClientObservabilitySql.ListAccessLogsMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 parameters,

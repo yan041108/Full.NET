@@ -75,9 +75,7 @@ internal sealed class OutboxProcessor(
             try
             {
                 var store = services.GetRequiredService<IOutboxStore>();
-                var backlogReader =
-                    services.GetRequiredService<IOutboxBacklogReader>();
-                await RecordBacklogAsync(backlogReader, cancellationToken)
+                await RecordBacklogAsync(services, cancellationToken)
                     .ConfigureAwait(false);
                 messages = await store
                     .AcquireAsync(
@@ -86,6 +84,9 @@ internal sealed class OutboxProcessor(
                         cancellationToken)
                     .ConfigureAwait(false);
                 OutboxProcessorLog.MessagesLeased(logger, messages.Count);
+
+                // 空轮询不应构造所有模块的投递处理器或解析投递所有权。
+                if (messages.Count == 0) return 0;
 
                 if (_options.MaxConcurrency == 1)
                 {
@@ -184,7 +185,7 @@ internal sealed class OutboxProcessor(
             _options.DatabaseCapacityBackoffMilliseconds);
 
     private async Task RecordBacklogAsync(
-        IOutboxBacklogReader backlogReader,
+        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var observedAtUtc = clock.UtcNow;
@@ -193,6 +194,7 @@ internal sealed class OutboxProcessor(
             return;
         }
 
+        var backlogReader = services.GetRequiredService<IOutboxBacklogReader>();
         // 先推进下一采样点，避免数据库或指标平台故障时每个轮询周期重复施压。
         _nextBacklogSampleAtUtc = observedAtUtc.AddSeconds(
             _options.BacklogSampleSeconds);

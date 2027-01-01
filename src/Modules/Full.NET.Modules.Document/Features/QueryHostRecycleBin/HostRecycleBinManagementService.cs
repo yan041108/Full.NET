@@ -111,8 +111,8 @@ internal sealed class HostRecycleBinManagementService(
         await commandExecutor.ExecuteAsync(DocumentDeletionFactSql.Insert, DocumentSqlParameters.Create(("Id", idGenerator.NewId()),
             ("DocumentId", itemId), ("ActorUserId", accessPolicy.ActorUserId), ("Now", clock.UtcNow),
             ("RetainUntilUtc", clock.UtcNow.AddDays(previewOptions.CurrentValue.DeletionFactRetentionDays))), cancellationToken).ConfigureAwait(false);
-        var references = await queryExecutor.QueryAsync<DocumentPreviewReferenceRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? DocumentPreviewReferenceSql.ByDocumentMySql : DocumentPreviewReferenceSql.ByDocumentSqlServer,
+        var references = await queryExecutor.QueryAsync<DocumentPreviewReferenceRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, DocumentPreviewReferenceSql.ByDocumentSqlServer,
+            DocumentPreviewReferenceSql.ByDocumentMySql, distributedReference: DocumentPreviewReferenceSql.ByDocumentMySql),
             DocumentSqlParameters.Create(("DocumentId", itemId)), cancellationToken).ConfigureAwait(false);
         var leaseEnd = await queryExecutor.QuerySingleOrDefaultAsync<DateTimeOffset?>(DocumentPreviewReferenceSql.DocumentLeaseEnd,
             DocumentSqlParameters.Create(("DocumentId", itemId)), cancellationToken).ConfigureAwait(false) ?? clock.UtcNow;
@@ -121,7 +121,8 @@ internal sealed class HostRecycleBinManagementService(
         if (references.Count == 100) return Result<bool>.Success(false);
         // 每批独立提交释放意图，宕机后仍可按文档标记继续，不持有无界事务。
         var versions = await queryExecutor.QueryAsync<DocumentVersionRecord>(
-            database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentItemSql.PurgeVersionsMySql : DocumentItemSql.PurgeVersionsSqlServer,
+            SqlStatementSelector.SelectReference(database.Value.Provider, DocumentItemSql.PurgeVersionsSqlServer,
+                DocumentItemSql.PurgeVersionsMySql, distributedReference: DocumentItemSql.PurgeVersionsMySql),
             DocumentSqlParameters.Create(("DocumentItemId", itemId)), cancellationToken).ConfigureAwait(false);
         foreach (var version in versions)
         {
@@ -131,7 +132,7 @@ internal sealed class HostRecycleBinManagementService(
         }
         if (versions.Count == 100) return Result<bool>.Success(false);
         var remaining = false;
-        foreach (var statement in database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? DocumentPurgeSql.MySql : DocumentPurgeSql.SqlServer)
+        foreach (var statement in DocumentPurgeSql.Select(database.Value.Provider))
         {
             var removed = await commandExecutor.ExecuteAsync(statement,
                 DocumentSqlParameters.Create(("DocumentItemId", itemId), ("ActorUserId", accessPolicy.ActorUserId)), cancellationToken).ConfigureAwait(false);

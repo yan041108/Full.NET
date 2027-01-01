@@ -46,10 +46,11 @@ test('静态依赖图计入同步 import 并排除动态 import', async () => {
 test('预算只允许配置比例内的相对退化', () => {
   assert.doesNotThrow(() => evaluateBudget(
     'Vue initial JS',
-    { minifiedBytes: 1049, gzipBytes: 524 },
+    { minifiedBytes: 1049, gzipBytes: 524, brotliBytes: 420 },
     {
       minifiedBytes: 1000,
       gzipBytes: 500,
+      brotliBytes: 400,
       maxRegressionPercent: 5
     }
   ));
@@ -57,10 +58,11 @@ test('预算只允许配置比例内的相对退化', () => {
   assert.throws(
     () => evaluateBudget(
       'Vue initial JS',
-      { minifiedBytes: 1051, gzipBytes: 500 },
+      { minifiedBytes: 1051, gzipBytes: 500, brotliBytes: 400 },
       {
         minifiedBytes: 1000,
         gzipBytes: 500,
+        brotliBytes: 400,
         maxRegressionPercent: 5
       }
     ),
@@ -105,7 +107,16 @@ test('延迟加载资产可以按稳定前缀纳入独立预算', async () => {
     );
     assert.equal(result.minifiedBytes, 26);
     assert.ok(result.gzipBytes > 0);
+    assert.ok(result.brotliBytes > 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('Brotli 预算独立阻止越界，遗漏基线或统计值也无法通过', () => {
+  const baseline = { minifiedBytes: 1000, gzipBytes: 500, brotliBytes: 400, maxRegressionPercent: 5 };
+  for (const value of [undefined, 421, Number.NaN, -1]) {
+    assert.throws(() => evaluateBudget('entry', { ...baseline, brotliBytes: value }, baseline), /brotli/);
+  }
+  assert.throws(() => evaluateBudget('entry', baseline, { ...baseline, brotliBytes: undefined }), /brotli/);
 });

@@ -33,7 +33,7 @@ internal sealed partial class WorkflowSubprocessProcessor
             try { if (set.OutputJson is not null && set.OutputHash == WorkflowSubprocessBindings.Hash(set.OutputJson))
                 patch = JsonSerializer.Deserialize(set.OutputJson, WorkflowJsonSerializerContext.Default.DictionaryStringJsonElement); }
             catch (JsonException) { }
-            var expectedFields = set.ItemCount == 0 ? context.Policy.Starter?.ResultFieldKey is { } result ? new[] { result } : Array.Empty<string>() : context.Policy.WrittenFields;
+            var expectedFields = set.ItemCount == 0 ? context.Policy.Starter?.ResultFieldKey is { } result ? new[] { result } : Array.Empty<string>() : context.Policy.MappedFields;
             if (patch is null || !patch.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(expectedFields)) return await MultiFaultAsync(context, "workflow.subprocess.output_invalid", token).ConfigureAwait(false);
             return await ApplyPatchAsync(context, patch, set, token).ConfigureAwait(false);
         }
@@ -49,7 +49,7 @@ internal sealed partial class WorkflowSubprocessProcessor
             if (child is null) return await MultiFaultAsync(context, "workflow.subprocess.binding_invalid", token).ConfigureAwait(false);
             if (child.StatusKey is not ("active" or "suspended")) return await CaptureMultiChildAsync(context, item, child, token).ConfigureAwait(false);
         }
-        if (parent.StatusKey != "active" || policy.ModeKey == "serial" && context.Items.Any(item => item.StatusKey == "running")) return false;
+        if (context.Policy.ManualStart || parent.StatusKey != "active" || policy.ModeKey == "serial" && context.Items.Any(item => item.StatusKey == "running")) return false;
         var pending = context.Items.FirstOrDefault(item => item.StatusKey == "pending");
         if (pending is null) return false;
         var active = parent.TenantId is null

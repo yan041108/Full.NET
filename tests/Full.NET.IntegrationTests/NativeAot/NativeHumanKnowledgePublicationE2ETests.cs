@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -9,8 +10,10 @@ using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Ai;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Data;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Modules.Ai;
 using Full.NET.Modules.Ai.Contracts;
@@ -30,9 +33,19 @@ namespace Full.NET.IntegrationTests.NativeAot;
 [DoNotParallelize]
 public sealed class NativeHumanKnowledgePublicationE2ETests
 {
+    internal static DbConnection CreateConnection(DatabaseProvider provider, string connection) => provider switch
+    {
+        DatabaseProvider.SqlServer or DatabaseProvider.MySql =>
+            Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection),
+        _ => RelationalProvider.Create(provider, connection),
+    };
+
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
     [DataRow(DatabaseProvider.MySql)]
+#if FULLNET_TEST_ORACLE_NATIVE
+    [DataRow(DatabaseProvider.Oracle)]
+#endif
     public Task Native_human_generation_publication_and_v4_history_preserve_complete_provenance(DatabaseProvider provider) => VerifyAsync(provider, true);
 
     [TestMethod]
@@ -51,7 +64,15 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             ? Environment.GetEnvironmentVariable("FULLNET_K06_FAQ_BROWSER_BRIDGE") : null;
         var browserBridge = native && provider == DatabaseProvider.MySql ? verifyFaqFeedback ? Environment.GetEnvironmentVariable("FULLNET_K04_FEEDBACK_BROWSER_BRIDGE") : verifyFaqParents ? Environment.GetEnvironmentVariable("FULLNET_K04_PARENTS_BROWSER_BRIDGE") : verifyFaqTransfer ? Environment.GetEnvironmentVariable("FULLNET_K04_TRANSFER_BROWSER_BRIDGE") : verifyFaqSearch ? Environment.GetEnvironmentVariable("FULLNET_K04_SEARCH_BROWSER_BRIDGE") : verifyFaqLifecycle ? Environment.GetEnvironmentVariable("FULLNET_K04_LIFECYCLE_BROWSER_BRIDGE") : verifyFaqDraft ? Environment.GetEnvironmentVariable("FULLNET_K04_DRAFT_BROWSER_BRIDGE") : verifyRefinement ? Environment.GetEnvironmentVariable("FULLNET_K03_REFINE_BROWSER_BRIDGE") : verifyRelations ? Environment.GetEnvironmentVariable("FULLNET_K03_RELATIONS_BROWSER_BRIDGE") : verifyComparison ? Environment.GetEnvironmentVariable("FULLNET_K03_COMPARE_BROWSER_BRIDGE") : verifySearchAnswer ? Environment.GetEnvironmentVariable("FULLNET_K03_ANSWER_BROWSER_BRIDGE") : verifyContext ? Environment.GetEnvironmentVariable("FULLNET_K03_CONTEXT_BROWSER_BRIDGE")
             : verifySearch && !searchPolicyOnly ? Environment.GetEnvironmentVariable("FULLNET_K03_BROWSER_BRIDGE") : null : null;
-        var connection = provider == DatabaseProvider.SqlServer ? await SharedDatabaseFixture.CreateSqlServerDatabaseAsync() : await SharedDatabaseFixture.CreateMySqlDatabaseAsync();
+        using var databaseDeadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        await using var database = provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            ? await AdditionalDatabaseFixture.StartAsync(provider, databaseDeadline.Token) : null;
+        var connection = provider switch
+        {
+            DatabaseProvider.SqlServer => await SharedDatabaseFixture.CreateSqlServerDatabaseAsync(),
+            DatabaseProvider.MySql => await SharedDatabaseFixture.CreateMySqlDatabaseAsync(),
+            _ => database!.ConnectionString,
+        };
         var settings = new Dictionary<string, string?>
         {
             ["DataProtection:KeyRingPath"] = Path.Combine(Path.GetTempPath(), "fullnet-human-native-keys", Guid.CreateVersion7().ToString("N")),
@@ -60,13 +81,13 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
         };
         if (verifyPersonalScheduleFeedback && Environment.GetEnvironmentVariable("FULLNET_K06_FEEDBACK_DATABASE_REGISTRY") is { Length: > 0 } businessFeedbackRegistry)
         {
-            await using var registered = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
+            await using var registered = CreateConnection(provider, connection);
             await File.AppendAllTextAsync(businessFeedbackRegistry, JsonSerializer.Serialize(new { provider = provider.ToString(), database = registered.Database,
                 native, filesRoot = settings["Files:Local:RootPath"], keysRoot = settings["DataProtection:KeyRingPath"] }) + "\n");
         }
         if (verifyPersonalScheduleFaq && Environment.GetEnvironmentVariable("FULLNET_K06_FAQ_DATABASE_REGISTRY") is { Length: > 0 } faqRegistry)
         {
-            await using var registered = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
+            await using var registered = CreateConnection(provider, connection);
             await File.AppendAllTextAsync(faqRegistry, JsonSerializer.Serialize(new { provider = provider.ToString(), database = registered.Database,
                 native, filesRoot = settings["Files:Local:RootPath"], keysRoot = settings["DataProtection:KeyRingPath"] }) + "\n");
         }
@@ -74,7 +95,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
         if (businessFaqBridge is not null) { settings["Identity:AllowedOrigins:1"] = "http://localhost:34492"; settings["Tenancy:HostDomains:1"] = "127.0.0.1"; }
         if (verifyPersonalScheduleAnswer && Environment.GetEnvironmentVariable("FULLNET_K06_ANSWER_DATABASE_REGISTRY") is { Length: > 0 } scheduleRegistry)
         {
-            await using var registered = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
+            await using var registered = CreateConnection(provider, connection);
             await File.AppendAllTextAsync(scheduleRegistry, JsonSerializer.Serialize(new { provider = provider.ToString(), database = registered.Database,
                 native, filesRoot = settings["Files:Local:RootPath"], keysRoot = settings["DataProtection:KeyRingPath"] }) + "\n");
         }
@@ -83,13 +104,13 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             settings["Identity:AllowedOrigins:1"]="http://localhost:34492";settings["Tenancy:HostDomains:1"]="127.0.0.1";
             if(Environment.GetEnvironmentVariable("FULLNET_K05_EVALUATION_DATABASE_REGISTRY") is {Length:>0} runRegistry)
             {
-                await using var owned=Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider==DatabaseProvider.SqlServer,connection);
+                await using var owned = CreateConnection(provider, connection);
                 await File.AppendAllTextAsync(runRegistry,JsonSerializer.Serialize(new{provider=provider.ToString(),database=owned.Database,native,filesRoot=settings["Files:Local:RootPath"],keysRoot=settings["DataProtection:KeyRingPath"]})+"\n");
             }
         }
         if ((verifyFaqDraft || verifyFaqOrdinaryBoundary || verifyFaqLifecycle || verifyFaqTransfer) && Environment.GetEnvironmentVariable(verifyEvaluationSources ? "FULLNET_K05_EVALUATION_DATABASE_REGISTRY" : verifyFaqFeedback ? "FULLNET_K04_FEEDBACK_DATABASE_REGISTRY" : verifyFaqParents ? "FULLNET_K04_PARENTS_DATABASE_REGISTRY" : verifyFaqTransfer ? "FULLNET_K04_TRANSFER_DATABASE_REGISTRY" : verifyFaqLifecycle ? "FULLNET_K04_LIFECYCLE_DATABASE_REGISTRY" : "FULLNET_K04_DRAFT_DATABASE_REGISTRY") is { Length: > 0 } registry)
         {
-            await using var ownedDatabase = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
+            await using var ownedDatabase = CreateConnection(provider, connection);
             await File.AppendAllTextAsync(registry, JsonSerializer.Serialize(new { provider = provider.ToString(), database = ownedDatabase.Database, native,
                 filesRoot = settings["Files:Local:RootPath"], keysRoot = settings["DataProtection:KeyRingPath"] }) + "\n");
         }
@@ -110,7 +131,8 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             Assert.IsFalse(string.IsNullOrWhiteSpace(fixtures), "先运行限定的 K02 来源生成器。");
             sourceBytes = await File.ReadAllBytesAsync(Path.Combine(fixtures!, fileName));
             settings["FullNet:Ai:KnowledgeDocuments:Enabled"] = "true";
-            settings["FullNet:Ai:KnowledgeDocuments:NodeExecutablePath"] = "/usr/local/bin/node";
+            settings["FullNet:Ai:KnowledgeDocuments:NodeExecutablePath"] =
+                Environment.GetEnvironmentVariable("FULLNET_K02_NODE_EXECUTABLE") ?? "/usr/local/bin/node";
             settings["FullNet:Ai:KnowledgeDocuments:CliScriptPath"] = Path.Combine(
                 FullNetApiFactory.FindRepositoryRoot(), "scripts", "ai", "document-sandbox-cli.mjs");
             settings["FullNet:Ai:KnowledgeDocuments:ImageId"] = image;
@@ -123,7 +145,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             if(verifyFaqTransfer) { services.RemoveAll<AiDataProcessingPolicy>(); services.AddSingleton(new AiDataProcessingPolicy(new Dictionary<string,IReadOnlyList<string>> { ["export"] = ["public","internal"] })); }
             if(verifyFaqLifecycle)services.Insert(0,new ServiceDescriptor(typeof(Microsoft.AspNetCore.Diagnostics.IExceptionHandler),typeof(FaqLifecycleDiagnostic),ServiceLifetime.Singleton));
             new AiModule().AddBackgroundServices(services, new ConfigurationBuilder().Build());
-            if (verifyFaqFeedback || verifyEvaluationSources || verifyPersonalScheduleFaq) FaqLifecycleQueryTrace.Attach(services);
+            FaqLifecycleQueryTrace.Attach(services);
             services.RemoveAll<IAiModelClientFactory>(); services.AddSingleton<IAiModelClientFactory>(verifyRefinement || verifyFaqSearch || verifyEvaluationRuns ? refinementModel : verifySearchAnswer ? new SearchAnswerFactory(model) : model);
             if (searchPolicyOnly)
             {
@@ -235,7 +257,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             new CreateAiModelConfigRequest(null, "人工原生向量", "openai_compatible", "https://api.openai.com/v1", "text-embedding-3-small", "native-test-placeholder", null, false, true), HttpStatusCode.Created);
         var generation = await Send<AiModelConfigResponse>(HttpMethod.Post, "/api/v1/ai/model-configs", owner,
             new CreateAiModelConfigRequest(null, "人工原生历史", "openai_compatible", "https://api.openai.com/v1", "gpt-4.1-mini", "native-test-placeholder", null, false, true), HttpStatusCode.Created);
-        await using var db = Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider == DatabaseProvider.SqlServer, connection);
+        await using var db = CreateConnection(provider, connection);
         AiKnowledgeFaqTransferPackage? hostTransferPackage = null;
         foreach (var tenant in verifySearchAnswer && !verifyPersonalScheduleAnswer ? new[] { false } : new[] { false, true })
         {
@@ -286,7 +308,8 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
             {
                 [$"{AiKnowledgeIndexWorkerOptions.SectionName}:CorrectionPreparationEnabled"] = "true",
                 [$"{AiKnowledgeIndexWorkerOptions.SectionName}:PollMilliseconds"] = "250"
-            }, "NativeHumanSource", nameof(AiKnowledgeIndexHostedProcessor), settings["Files:Local:RootPath"]))
+            }, "NativeHumanSource", nameof(AiKnowledgeIndexHostedProcessor), settings["Files:Local:RootPath"],
+                configureServices: FaqLifecycleQueryTrace.Attach))
             {
                 await worker.StartAsync();
                 try
@@ -300,7 +323,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
                         await Task.Delay(100, deadline.Token);
                     }
                 }
-                finally { await worker.StopAsync(); }
+                finally { await worker.StopAsync(); FaqLifecycleQueryTrace.Save(); }
             }
             var current = await Workspace();
             var relationChildren = new HashSet<int>();
@@ -658,7 +681,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
                         async Task Corrupt()
                         {
                             // 回调与状态轮询在不同异步执行链，不能并发复用同一 MySQL 连接。
-                            await using var faultConnection=Migration246AiKnowledgeIndexTaskRecoveryTests.Connection(provider==DatabaseProvider.SqlServer,connection);
+                            await using var faultConnection = CreateConnection(provider, connection);
                             injected=true;await faultConnection.ExecuteAsync("UPDATE fn_ai_knowledge_document_manifest SET Payload=@Payload WHERE Id=@Id",new{Id=sourceSelection.Sources.Single().GenerationId,Payload=damaged});
                         }
                         model.Create=afterDispatch?null:Corrupt;model.Generate=afterDispatch?Corrupt:null;model.InputTokens=afterDispatch?null:7;
@@ -1349,7 +1372,9 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
                     }
                     await Expect(HttpMethod.Post, publications, owner, new RequestAiKnowledgePublication(Guid.CreateVersion7(), version, 0, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1)), HttpStatusCode.Conflict);
                 }
-                Assert.IsTrue(await execution.ExecuteGenerationAsync(binding, taskId, held.LeaseToken.Value, default));
+                var generated = await execution.ExecuteGenerationAsync(binding, taskId, held.LeaseToken.Value, default);
+                if (!generated) FaqLifecycleQueryTrace.Save();
+                Assert.IsTrue(generated);
                 var beforeReplay = model.Calls; Assert.IsTrue(await execution.ExecuteGenerationAsync(binding, taskId, held.LeaseToken.Value, default)); Assert.AreEqual(beforeReplay, model.Calls);
                 Assert.AreEqual("ready", (await Send<AiKnowledgeIndexStatusResponse>(HttpMethod.Get, indexing, owner)).State);
                 Assert.AreEqual(verifyPersonalScheduleAnswer ? 1 : 2, await db.QuerySingleAsync<int>("SELECT COUNT(*) FROM fn_ai_knowledge_index_batch AS batch INNER JOIN fn_ai_operation_budget AS ledger ON ledger.Id=batch.Id WHERE batch.IndexTaskId=@Id AND ledger.Outcome='succeeded' AND ledger.SettledAtUtc IS NOT NULL", new { Id = taskId }));
@@ -1386,7 +1411,7 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
                     await db.ExecuteAsync("INSERT INTO fn_ai_chat_session (Id,TenantId,OwnerUserId,ModelConfigId,ModelName,Title,IsGenerating,GenerationId,GenerationExpiresAtUtc,GenerationCancellationRequested,CreatedAtUtc) VALUES (@Id,@Tenant,@Actor,@Model,'gpt-4.1-mini','原生人工历史',1,@Message,@Expiry,0,@Now)",
                         new { Id = sessionId, Tenant = tenantId, Actor = reader.UserId, Model = generation.Id, Message = messageId, Expiry = now.AddMinutes(2), Now = now });
                     var command = sp.GetRequiredService<ICommandExecutor>();
-                    Assert.AreEqual(1, await command.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(tenant), AiSqlParameters.Create(("SessionId", sessionId), ("MessageId", messageId), ("OwnerUserId", reader.UserId), ("Now", now))));
+                    Assert.AreEqual(1, await command.ExecuteAsync(AiKnowledgeAnswerSql.InsertFor(tenant, provider), AiSqlParameters.Create(("SessionId", sessionId), ("MessageId", messageId), ("OwnerUserId", reader.UserId), ("Now", now))));
                     // 生成答案与操作 ID 为受控夹具；Host 走生产落库，租户只种入历史，不扩大现有聊天写入边界。
                     var executed = new AiKnowledgeExecutedAnswer(preparedAnswer, accepted, Guid.CreateVersion7(), Guid.CreateVersion7());
                     if (tenant)
@@ -1394,7 +1419,12 @@ public sealed class NativeHumanKnowledgePublicationE2ETests
                         {
                             Content = accepted.Text, Lineage = AiKnowledgeAnswerLineageCodec.Encode(AiKnowledgeAnswerLineageCodec.Create(executed, messageId, sessionId)), Id = messageId, Session = sessionId
                         }));
-                    else Assert.IsTrue(await sp.GetRequiredService<AiKnowledgeAnswerStore>().CompleteAsync(executed, messageId, sessionId, reader.UserId, default));
+                    else
+                    {
+                        var completed = await sp.GetRequiredService<AiKnowledgeAnswerStore>().CompleteAsync(executed, messageId, sessionId, reader.UserId, default);
+                        if (!completed) FaqLifecycleQueryTrace.Save();
+                        Assert.IsTrue(completed);
+                    }
                     return (sessionId, messageId);
                 }
                 finally { accessor.HttpContext = previous; }

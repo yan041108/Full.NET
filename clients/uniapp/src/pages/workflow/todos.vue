@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import {
   httpClient,
   identitySession,
+  loginEntryReporter,
   isBusinessRuntimeAvailable,
   restoreIdentitySession
 } from '../../features/identity/application-session';
@@ -61,6 +62,7 @@ async function load(): Promise<void> {
     } else {
       const result = await todoClient.listMine(); if (current === epoch) items.value = result;
     }
+    if (current === epoch) loginEntryReporter.productOpened();
   } catch {
     status.value = 'failed';
   } finally {
@@ -97,12 +99,12 @@ function openTodo(todoId: string): void {
   void uni.navigateTo({ url: `/pages/workflow/todo-detail?id=${encodeURIComponent(todoId)}` });
 }
 
-function openInbox(): void {
-  void uni.navigateTo({ url: '/pages/notifications/inbox' });
 function openWallet(): void {
   void uni.navigateTo({ url: '/pages/points/wallet' });
 }
 
+function openInbox(): void {
+  void uni.navigateTo({ url: '/pages/notifications/inbox' });
 }
 </script>
 
@@ -111,9 +113,9 @@ function openWallet(): void {
     <header class="header">
       <view><text class="eyebrow">WORK QUEUE</text><text class="title">{{ t('workflow.todos.title') }}</text></view>
       <view class="header-actions">
+        <button v-if="identitySession.can('points.wallets.read')" class="link" @click="openWallet">{{ t('points.title') }}</button>
         <button
           v-if="identitySession.can('notifications.inbox.read')"
-        <button v-if="identitySession.can('points.wallets.read')" class="link" @click="openWallet">{{ t('points.title') }}</button>
           class="link"
           data-testid="workflow-open-inbox"
           @click="openInbox"

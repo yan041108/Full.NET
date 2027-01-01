@@ -28,6 +28,8 @@ internal static class DapperAotInfrastructureRegistration
                 new InboxClaimRow(
                     reader.GetString(0),
                     reader.GetFieldValue<byte[]>(1)));
+            DapperAotMaterializerRegistry.Register<DistributedQueuePosition>(reader => new(
+                reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetDateTime(1), reader.GetDateTime(2)));
             DapperAotMaterializerRegistry.Register<OutboxDeadLetter>(reader => new(
                 reader.GetGuid(0), reader.GetString(1), AotDataReaderExtensions.ReadInt32(reader, 2),
                 AotDataReaderExtensions.ReadNullableGuid(reader, 3), AotDataReaderExtensions.ReadInt32(reader, 4),

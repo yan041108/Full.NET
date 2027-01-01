@@ -584,7 +584,7 @@ internal static class WorkflowSql
     public static readonly SqlStatement ListMyCcSqlServer = new(
         "workflow.cc.list_mine.sqlserver",
         """
-        SELECT TOP (@Take) cc.Id, cc.InstanceId, cc.StepId, step.NodeKey,
+        SELECT cc.Id, cc.InstanceId, cc.StepId, step.NodeKey,
                cc.RecipientUserId, instance.BusinessType, instance.BusinessId,
                instance.BusinessTitle, cc.CreatedAtUtc, cc.ReadAtUtc
         FROM fn_workflow_cc AS cc
@@ -592,7 +592,9 @@ internal static class WorkflowSql
         LEFT JOIN fn_workflow_step AS step ON step.Id = cc.StepId
         WHERE instance.TenantScopeKey = @TenantScopeKey
           AND cc.RecipientUserId = @RecipientUserId
+          AND (@FilterInstance = 0 OR cc.InstanceId = @InstanceId)
         ORDER BY cc.CreatedAtUtc DESC, cc.Id DESC
+        OFFSET @Offset ROWS FETCH NEXT @Take ROWS ONLY
         """,
         SqlDataScope.Global);
 
@@ -608,8 +610,9 @@ internal static class WorkflowSql
         LEFT JOIN fn_workflow_step AS step ON step.Id = cc.StepId
         WHERE instance.TenantScopeKey = @TenantScopeKey
           AND cc.RecipientUserId = @RecipientUserId
+          AND (@FilterInstance = 0 OR cc.InstanceId = @InstanceId)
         ORDER BY cc.CreatedAtUtc DESC, cc.Id DESC
-        LIMIT @Take
+        LIMIT @Take OFFSET @Offset
         """,
         SqlDataScope.Global);
 
@@ -628,6 +631,17 @@ internal static class WorkflowSql
           AND instance.TenantScopeKey = @TenantScopeKey
         """,
         SqlDataScope.Global);
+
+    /// <summary>读取首次知会的接收人快照，排除其他实例、办理节点和已回退的步骤。</summary>
+    public static readonly SqlStatement FindOwnCcSnapshot = new("workflow.cc.find_own_snapshot", """
+        SELECT step.AssigneeSnapshotJson, step.AssigneeSnapshotHash
+        FROM fn_workflow_cc AS cc
+        INNER JOIN fn_workflow_instance AS instance ON instance.Id = cc.InstanceId
+        INNER JOIN fn_workflow_step AS step ON step.Id = cc.StepId AND step.InstanceId = cc.InstanceId
+        WHERE cc.Id = @Id AND cc.RecipientUserId = @RecipientUserId AND cc.InstanceId = @InstanceId
+          AND instance.TenantScopeKey = @TenantScopeKey AND step.NodeTypeKey = 'notify.cc'
+          AND step.StatusKey = 'completed' AND step.AssigneeSnapshotJson IS NOT NULL AND step.AssigneeSnapshotHash IS NOT NULL
+        """, SqlDataScope.Global);
 
     /// <summary>仅为当前用户尚未阅读的租户内抄送记录写入首次已读时间。</summary>
     public static readonly SqlStatement MarkOwnCcRead = new(
@@ -1831,6 +1845,9 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement CountInstancesFilteredDistributed = new("workflow.instance.count_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountInstancesFilteredMySql.Text), SqlDataScope.Global);
+
     /// <summary>分页查询当前作用域内满足筛选条件的实例（SQL Server）。</summary>
     public static readonly SqlStatement PageInstancesFilteredSqlServer = new(
         "workflow.instance.page_filtered.sqlserver",
@@ -1857,6 +1874,9 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement PageInstancesFilteredDistributed = new("workflow.instance.page_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageInstancesFilteredMySql.Text), SqlDataScope.Global);
+
     /// <summary>同一往返返回实例总数与当前页。</summary>
     public static readonly SqlStatement PageInstancesWithCountSqlServer = new(
         "workflow.instance.page_with_count.sqlserver",
@@ -1868,6 +1888,9 @@ internal static class WorkflowSql
         "workflow.instance.page_with_count.mysql",
         CountInstancesFilteredMySql.Text.TrimEnd() + ";\n" + PageInstancesFilteredMySql.Text,
         SqlDataScope.Global);
+
+    internal static readonly SqlStatement PageInstancesWithCountDistributed = new("workflow.instance.page_with_count.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageInstancesWithCountMySql.Text), SqlDataScope.Global);
 
     private const string TodoListSelectColumns = """
         todo.Id,
@@ -1933,6 +1956,9 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement CountPendingTodosFilteredDistributed = new("workflow.todo.count_pending_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountPendingTodosFilteredMySql.Text), SqlDataScope.Global);
+
     /// <summary>分页查询当前用户待办（SQL Server）。</summary>
     public static readonly SqlStatement PagePendingTodosFilteredSqlServer = new(
         "workflow.todo.page_pending_filtered.sqlserver",
@@ -1967,6 +1993,9 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement PagePendingTodosFilteredDistributed = new("workflow.todo.page_pending_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PagePendingTodosFilteredMySql.Text), SqlDataScope.Global);
+
     /// <summary>统计当前用户已办数量。</summary>
     public static readonly SqlStatement CountHistoryTodosFilteredSqlServer = new(
         "workflow.todo.count_history_filtered.sqlserver",
@@ -1995,6 +2024,9 @@ internal static class WorkflowSql
           AND {WorkflowCollaborationListSql.AllowsMySql}
         """,
         SqlDataScope.Global);
+
+    internal static readonly SqlStatement CountHistoryTodosFilteredDistributed = new("workflow.todo.count_history_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(CountHistoryTodosFilteredMySql.Text), SqlDataScope.Global);
 
     /// <summary>分页查询当前用户已办（SQL Server）。</summary>
     public static readonly SqlStatement PageHistoryTodosFilteredSqlServer = new(
@@ -2030,6 +2062,9 @@ internal static class WorkflowSql
         """,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement PageHistoryTodosFilteredDistributed = new("workflow.todo.page_history_filtered.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageHistoryTodosFilteredMySql.Text), SqlDataScope.Global);
+
     /// <summary>同一往返返回待办总数与当前页。</summary>
     public static readonly SqlStatement PagePendingTodosWithCountSqlServer = new(
         "workflow.todo.page_pending_with_count.sqlserver",
@@ -2042,6 +2077,9 @@ internal static class WorkflowSql
         CountPendingTodosFilteredMySql.Text.TrimEnd() + ";\n" + PagePendingTodosFilteredMySql.Text,
         SqlDataScope.Global);
 
+    internal static readonly SqlStatement PagePendingTodosWithCountDistributed = new("workflow.todo.page_pending_with_count.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PagePendingTodosWithCountMySql.Text), SqlDataScope.Global);
+
     /// <summary>同一往返返回已办总数与当前页。</summary>
     public static readonly SqlStatement PageHistoryTodosWithCountSqlServer = new(
         "workflow.todo.page_history_with_count.sqlserver",
@@ -2053,4 +2091,7 @@ internal static class WorkflowSql
         "workflow.todo.page_history_with_count.mysql",
         CountHistoryTodosFilteredMySql.Text.TrimEnd() + ";\n" + PageHistoryTodosFilteredMySql.Text,
         SqlDataScope.Global);
+
+    internal static readonly SqlStatement PageHistoryTodosWithCountDistributed = new("workflow.todo.page_history_with_count.distributed",
+        WorkflowCollaborationListSql.UseDistributedProof(PageHistoryTodosWithCountMySql.Text), SqlDataScope.Global);
 }

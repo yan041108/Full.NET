@@ -16,6 +16,12 @@ internal static partial class AiKnowledgePublicationSql
     internal static SqlStatement LockFor(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
         ? scoped ? LockMySqlTenant : LockMySqlHost : scoped ? LockSqlServerTenant : LockSqlServerHost;
 
+    // Oracle 行锁等待可能延迟接收驱动取消，短服务端等待让预读能在调用预算内结束当前事务。
+    private static readonly SqlStatement ReadLockOracleHost = new("ai.knowledge_publication.read_lock_oracle_host", Locked(true, false) + " WAIT 1", SqlDataScope.HostOnly);
+    private static readonly SqlStatement ReadLockOracleTenant = new("ai.knowledge_publication.read_lock_oracle_tenant", Locked(true, true) + " WAIT 1", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    internal static SqlStatement ReadLockFor(DatabaseProvider provider, bool scoped) => provider == DatabaseProvider.Oracle
+        ? scoped ? ReadLockOracleTenant : ReadLockOracleHost : LockFor(provider, scoped);
+
     private const string Archive = "INSERT INTO fn_ai_knowledge_generation (Id,DocumentId,VersionId,PlanHash,ManifestHash,ReceiptHash,ReceiptJson,LeaseToken,ActivatedAtUtc,CleanupState) SELECT active.IndexTaskId,active.DocumentId,active.VersionId,active.PlanHash,active.ManifestHash,active.ReceiptHash,active.ReceiptJson,active.LeaseToken,active.ActivatedAtUtc,0 FROM fn_ai_knowledge_active_generation AS active INNER JOIN fn_ai_knowledge_document AS document ON document.Id=active.DocumentId INNER JOIN fn_ai_knowledge_base AS knowledge ON knowledge.Id=document.KnowledgeBaseId WHERE document.Id=@DocumentId AND knowledge.Id=@KnowledgeBaseId AND knowledge.OwnerUserId=@OwnerUserId AND active.IndexTaskId=@TaskId AND NOT EXISTS (SELECT 1 FROM fn_ai_knowledge_generation WHERE Id=@TaskId)";
     internal static readonly SqlStatement ArchiveHost = new("ai.knowledge_publication.archive_host", Archive + Host, SqlDataScope.HostOnly);
     internal static readonly SqlStatement ArchiveTenant = new("ai.knowledge_publication.archive_tenant", Archive + Tenant, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);

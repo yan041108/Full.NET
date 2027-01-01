@@ -2229,6 +2229,7 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
   const operations = [];
   const messageId = '01912345-6789-7abc-8def-0123456789b2';
   const recipientUserId = '01912345-6789-7abc-8def-0123456789ac';
+  const senderUserId = currentUserResponse().id;
   const state = { hasItem: false, unread: 0 };
 
   await page.route('**/api/v1/identity/users?*', route => route.fulfill({
@@ -2260,7 +2261,7 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
         status: state.unread > 0 ? 'unread' : 'read',
         readAtUtc: state.unread > 0 ? null : '2026-07-26T00:00:00Z',
         createdAtUtc: '2026-07-26T00:00:00Z',
-        createdByUserId: '01912345-6789-7abc-8def-0123456789ac'
+        createdByUserId: senderUserId
       }]
       : [],
     page: 1,
@@ -2302,7 +2303,7 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
           status: 'unread',
           readAtUtc: null,
           createdAtUtc: '2026-07-26T00:00:00Z',
-          createdByUserId: '01912345-6789-7abc-8def-0123456789ac'
+          createdByUserId: senderUserId
         })
       });
       return;
@@ -2321,7 +2322,7 @@ test('消息中心列表与发信在两端保持一致', async ({ page }, testIn
           status: 'read',
           readAtUtc: '2026-07-26T00:00:00Z',
           createdAtUtc: '2026-07-26T00:00:00Z',
-          createdByUserId: '01912345-6789-7abc-8def-0123456789ac'
+          createdByUserId: senderUserId
         })
       });
       return;

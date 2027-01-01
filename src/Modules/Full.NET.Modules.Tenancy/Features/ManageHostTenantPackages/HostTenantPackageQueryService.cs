@@ -30,13 +30,9 @@ internal sealed class HostTenantPackageQueryService(
                 TenantPackageSql.CountHostPackagesFiltered,
                 parameters, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantPackageSql.ListHostPackagesSqlServerFiltered,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantPackageSql.ListHostPackagesMySqlFiltered,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantPackageSql.ListHostPackagesSqlServerFiltered, TenantPackageSql.ListHostPackagesMySqlFiltered,
+            distributedReference: TenantPackageSql.ListHostPackagesMySqlFiltered);
         var rows = await queryExecutor.QueryAsync<TenantPackageRecord>(
                 statement,
                 parameters,
@@ -51,13 +47,9 @@ internal sealed class HostTenantPackageQueryService(
         Guid packageId,
         CancellationToken cancellationToken = default)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantPackageSql.FindByIdSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantPackageSql.FindByIdMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantPackageSql.FindByIdSqlServer, TenantPackageSql.FindByIdMySql,
+            distributedReference: TenantPackageSql.FindByIdMySql);
         var record = await queryExecutor.QuerySingleOrDefaultAsync<TenantPackageRecord>(
                 statement,
                 TenancySqlParameters.Create(("PackageId", packageId)),
@@ -71,7 +63,7 @@ internal sealed class HostTenantPackageQueryService(
         return Result<TenantPackageSummary>.Success(Map(record));
     }
 
-    private static TenantPackageSummary Map(TenantPackageRecord record) =>
+    internal static TenantPackageSummary Map(TenantPackageRecord record) =>
         new(
             record.Id,
             record.Code,

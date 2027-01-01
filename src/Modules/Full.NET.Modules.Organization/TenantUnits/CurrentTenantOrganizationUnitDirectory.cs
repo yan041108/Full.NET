@@ -56,7 +56,7 @@ internal sealed class CurrentTenantOrganizationUnitDirectory(IQueryExecutor quer
         var statement = database.Value.Provider switch
         {
             DatabaseProvider.SqlServer => CurrentTenantOrganizationUnitDirectorySql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => CurrentTenantOrganizationUnitDirectorySql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => CurrentTenantOrganizationUnitDirectorySql.ListMySql,
             _ => throw new InvalidOperationException("Unsupported organization directory database provider."),
         };
         var total = await query.QuerySingleOrDefaultAsync<long>(CurrentTenantOrganizationUnitDirectorySql.Count, parameters, cancellationToken).ConfigureAwait(false);

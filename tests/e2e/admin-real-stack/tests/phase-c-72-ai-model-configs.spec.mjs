@@ -26,6 +26,26 @@ test('API：模型配置脱敏、拒绝虚假供应商与租户配额（清单 7
   const clientKind = testInfo.project.metadata.clientKind;
   requireVue(clientKind);
 
+  const suffix = randomUUID().slice(0, 8);
+  const apiOrigin = new URL(process.env.FULLNET_E2E_API_URL ?? 'http://localhost:5149');
+  let fixtureId;
+  if (['localhost', '127.0.0.1', '[::1]'].includes(apiOrigin.hostname)) {
+    // 在本地栈登记禁用配置，确保空库也会验证一条实际存储密钥的记录。
+    const { response } = await createAiModelConfigViaApi(request, clientKind, {
+      tenantId: null,
+      name: `e2e-masking-${suffix}`,
+      providerKey: 'openai_compatible',
+      endpointBaseUrl: 'https://provider.test/v1',
+      modelId: 'metadata-only',
+      organizationId: null,
+      apiKey: `e2e-placeholder-${suffix}`,
+      isDefault: false,
+      isEnabled: false
+    });
+    expect(response.status()).toBe(201);
+    fixtureId = (await response.json()).id;
+  }
+
   const { response: listResponse } = await listAiModelConfigsViaApi(request, clientKind);
   expect(listResponse.ok()).toBeTruthy();
   const pageResult = await listResponse.json();
@@ -33,18 +53,23 @@ test('API：模型配置脱敏、拒绝虚假供应商与租户配额（清单 7
   for (const item of pageResult.items) {
     expectAiModelConfigListItemMasked(item);
   }
+  if (fixtureId) {
+    expect(pageResult.items).toContainEqual(expect.objectContaining({ id: fixtureId, hasApiKey: true }));
+  }
 
-  if (pageResult.items.length > 0) {
+  const modelId = fixtureId ?? pageResult.items[0]?.id;
+  if (modelId) {
     const { response: detailResponse } = await getAiModelConfigViaApi(
       request,
       clientKind,
-      pageResult.items[0].id
+      modelId
     );
     expect(detailResponse.ok()).toBeTruthy();
-    expectAiModelConfigDetailSafe(await detailResponse.json());
+    const detail = await detailResponse.json();
+    expectAiModelConfigDetailSafe(detail);
+    if (fixtureId) expect(detail.hasApiKey).toBe(true);
   }
 
-  const suffix = randomUUID().slice(0, 8);
   const { response: invalidCreate } = await createAiModelConfigViaApi(request, clientKind, {
     tenantId: null,
     name: `e2e-fake-provider-${suffix}`,

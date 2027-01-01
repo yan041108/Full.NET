@@ -37,6 +37,7 @@ import {
   type SerialNumberRuleSortDirection,
   type SerialRuleFieldChange
 } from '../api/serial-number-rules';
+import { createDataApprovalRequest } from '../api/data-approval-requests';
 import { listDataApprovalScenarios } from '../api/data-approval-scenarios';
 
 const session = useSessionStore();
@@ -75,6 +76,9 @@ const changing = ref(false);
 const problem = ref<FullNetProblemDetails>();
 const updateApprovalRequired = ref(false);
 const disableApprovalRequired = ref(false);
+const enableApprovalRequired = ref(false);
+const enableApproval = ref<{ id: string; version: number; ruleKey: string; key: string }>();
+const canRequestEnable = computed(() => enableApprovalRequired.value && session.can('data_approvals.requests.create'));
 const approvalDialogVisible = ref(false);
 const disableApprovalDialogVisible = ref(false);
 const approvalChanges = ref<SerialRuleFieldChange[]>([]);
@@ -89,7 +93,7 @@ const selectedRule = computed(() =>
   rules.value.find(item => item.id === selectedRuleId.value)
 );
 const showForm = computed(() =>
-  selectedRule.value ? (canUpdate.value || canEnable.value || canDisable.value) : canCreate.value
+  selectedRule.value ? (canUpdate.value || canEnable.value || canDisable.value || canRequestEnable.value) : canCreate.value
 );
 
 onMounted(load);
@@ -101,6 +105,9 @@ async function load(): Promise<void> {
     const scenarios = await listDataApprovalScenarios();
     updateApprovalRequired.value = scenarios.some(
       item => item.scenarioKey === 'serial_numbers.host_rule.update' && item.isEnabled
+    );
+    enableApprovalRequired.value = scenarios.some(
+      item => item.scenarioKey === 'serial_numbers.host_rule.enable' && item.isEnabled
     );
     disableApprovalRequired.value = scenarios.some(
       item => item.scenarioKey === 'serial_numbers.host_rule.disable' && item.isEnabled
@@ -234,7 +241,7 @@ async function toggleEnabled(enable: boolean): Promise<void> {
   if (!selected || changing.value) {
     return;
   }
-  if (enable && !canEnable.value) {
+  if (enable && (!canEnable.value || enableApprovalRequired.value)) {
     return;
   }
   if (!enable && !canDisable.value) {
@@ -257,6 +264,28 @@ async function toggleEnabled(enable: boolean): Promise<void> {
   } finally {
     changing.value = false;
   }
+}
+
+function requestEnable(): void {
+  const selected = selectedRule.value;
+  if (!selected || selected.isEnabled || !canRequestEnable.value || changing.value) return;
+  enableApproval.value = { id: selected.id, version: selected.version, ruleKey: selected.ruleKey, key: crypto.randomUUID() };
+}
+
+async function submitEnableApproval(): Promise<void> {
+  const pending = enableApproval.value;
+  if (!pending || !canRequestEnable.value || changing.value || selectedRule.value?.id !== pending.id ||
+      selectedRule.value.version !== pending.version || selectedRule.value.isEnabled) return;
+  changing.value = true; problem.value = undefined;
+  try {
+    // 复用审批请求契约，失败重试仍使用用户确认时的目标版本和幂等键。
+    const result = await createDataApprovalRequest({ scenarioKey: 'serial_numbers.host_rule.enable',
+      targetEntityId: pending.id, proposedChangeJson: JSON.stringify({ version: pending.version }), idempotencyKey: pending.key });
+    enableApproval.value = undefined;
+    ElMessage.success(t('serialNumberRules.enableApprovalSubmitSuccess'));
+    if (session.can('data_approvals.requests.read')) await router.push({ name: 'data-approval-requests', query: { requestId: result.id } });
+  } catch (error) { problem.value = toProblem(error); }
+  finally { changing.value = false; }
 }
 
 async function openDisableApprovalDialog(): Promise<void> {
@@ -500,9 +529,13 @@ function toProblem(
             </ElButton>
           </PermissionGate>
           <PermissionGate code="serial_numbers.rules.enable">
-            <ElButton v-if="selectedRule && !selectedRule.isEnabled" data-testid="serial-rule-enable" :disabled="changing" @click="toggleEnabled(true)">
+            <ElButton v-if="selectedRule && !selectedRule.isEnabled && !enableApprovalRequired" data-testid="serial-rule-enable" :disabled="changing" @click="toggleEnabled(true)">
               {{ t('serialNumberRules.enable') }}
             </ElButton>
+          </PermissionGate>
+          <PermissionGate code="data_approvals.requests.create">
+            <ElButton v-if="selectedRule && !selectedRule.isEnabled && canRequestEnable" data-testid="serial-rule-submit-enable-approval"
+              :disabled="changing" @click="requestEnable">{{ t('serialNumberRules.submitEnableApproval') }}</ElButton>
           </PermissionGate>
           <PermissionGate code="serial_numbers.rules.disable">
             <ElButton
@@ -555,6 +588,17 @@ function toProblem(
       <template #footer>
         <ElButton @click="approvalDialogVisible = false">{{ t('serialNumberRules.approvalCancel') }}</ElButton>
         <ElButton type="primary" data-testid="serial-rule-approval-confirm" :loading="changing" @click="submitApproval">
+          {{ t('serialNumberRules.approvalConfirm') }}
+        </ElButton>
+      </template>
+    </ElDialog>
+
+    <ElDialog :model-value="!!enableApproval" :title="t('serialNumberRules.enableApprovalDialogTitle')" width="min(480px, 96vw)"
+      :show-close="!changing" :close-on-click-modal="!changing" :close-on-press-escape="!changing" @close="enableApproval = undefined">
+      <p>{{ t('serialNumberRules.enableApprovalDialogDescription', { rule: enableApproval?.ruleKey ?? '' }) }}</p>
+      <template #footer>
+        <ElButton :disabled="changing" @click="enableApproval = undefined">{{ t('serialNumberRules.approvalCancel') }}</ElButton>
+        <ElButton type="primary" data-testid="serial-rule-enable-approval-confirm" :loading="changing" @click="submitEnableApproval">
           {{ t('serialNumberRules.approvalConfirm') }}
         </ElButton>
       </template>

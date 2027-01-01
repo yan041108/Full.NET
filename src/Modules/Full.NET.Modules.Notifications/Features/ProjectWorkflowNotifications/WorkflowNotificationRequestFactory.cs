@@ -13,15 +13,39 @@ internal static class WorkflowNotificationRequestFactory
     /// <summary>监听器仅接受闭合动作与阶段，幂等键绑定实际步骤和监听器，重投新消息标识也不重复通知。</summary>
     public static CreateNotificationIntentRequest Create(Guid messageId, WorkflowActivityListenerRequestedIntegrationEvent value)
     {
+        if (value is { ActionKey: "notify.cc", ActionVersion: 1, EventKey: "assigned" } &&
+            value.InstanceId != Guid.Empty && value.StepId != Guid.Empty && value.RecipientUserId != Guid.Empty &&
+            Guid.TryParseExact(value.ListenerKey, "N", out var ccId) && ccId != Guid.Empty)
+            return CreateCore(messageId, "workflow.cc.assigned", value.RecipientUserId, value.InstanceId,
+                "workflow", value.InstanceId.ToString("D"), todoId: null) with { IdempotencyKey = $"workflow-cc-{ccId:N}" };
+        if (value.EventKey is not ("created" or "completed" or "rejected"))
+            throw new InvalidOperationException("notifications.workflow_listener_invalid");
+        return CreateListener(messageId, value, null);
+    }
+
+    /// <summary>相同步骤多次转办或领取各有独立待办，重复投递同一待办只通知一次。</summary>
+    public static CreateNotificationIntentRequest Create(Guid messageId, WorkflowAssignmentListenerRequestedIntegrationEvent value)
+    {
+        if (value.AssignmentId == Guid.Empty || value.Listener is not { EventKey: "assigned" })
+            throw new InvalidOperationException("notifications.workflow_listener_invalid");
+        return CreateListener(messageId, value.Listener, value.AssignmentId);
+    }
+
+    private static CreateNotificationIntentRequest CreateListener(Guid messageId,
+        WorkflowActivityListenerRequestedIntegrationEvent value, Guid? assignmentId)
+    {
         if (value.InstanceId == Guid.Empty || value.StepId == Guid.Empty || value.RecipientUserId == Guid.Empty ||
-            value.ActionKey != "notify.initiator" || value.ActionVersion != 1 || value.EventKey is not ("completed" or "rejected") ||
+            value.ActionKey is not ("notify.initiator" or "notify.initiator.email" or "notify.initiator.sms"
+                or "notify.initiator.dingtalk" or "notify.initiator.wecom" or "notify.initiator.wechat_miniprogram") || value.ActionVersion != 1 ||
             string.IsNullOrWhiteSpace(value.NodeKey) || value.NodeKey.Length > 128 ||
             string.IsNullOrWhiteSpace(value.ListenerKey) || value.ListenerKey.Length > 64)
             throw new InvalidOperationException("notifications.workflow_listener_invalid");
+        var identity = $"{value.StepId:N}|{value.ListenerKey}|{value.EventKey}";
+        if (assignmentId.HasValue) identity += $"|{assignmentId:N}";
         return CreateCore(messageId, "workflow.activity." + value.EventKey, value.RecipientUserId, value.InstanceId,
             value.BusinessType, value.BusinessId, todoId: null) with {
                 IdempotencyKey = "workflow-listener-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes($"{value.StepId:N}|{value.ListenerKey}|{value.EventKey}")))
+                    System.Text.Encoding.UTF8.GetBytes(identity)))
             };
     }
 

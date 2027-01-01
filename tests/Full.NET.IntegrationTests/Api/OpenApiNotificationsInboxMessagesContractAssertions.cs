@@ -85,6 +85,14 @@ internal static class OpenApiNotificationsInboxMessagesContractAssertions
             "application/json");
         OpenApiPilotContractAssertions.AssertOperation(
             document,
+            "/api/v1/notifications/my-inbox-messages/cursor",
+            HttpMethod.Get,
+            "notificationsListMyInboxMessagesCursor",
+            myTag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
             "/api/v1/notifications/my-inbox-messages/sent",
             HttpMethod.Get,
             "notificationsListMySentInboxMessages",
@@ -226,7 +234,7 @@ internal static class OpenApiNotificationsInboxMessagesContractAssertions
     private static async Task<JsonDocument> LoadContractDocumentAsync(
         CancellationToken cancellationToken)
     {
-        var repositoryRoot = FindRepositoryRoot();
+        var repositoryRoot = FullNetApiFactory.FindRepositoryRoot();
         var contractPath = Path.Combine(
             repositoryRoot,
             "contracts",
@@ -234,21 +242,5 @@ internal static class OpenApiNotificationsInboxMessagesContractAssertions
             "notifications-inbox-messages-v1.json");
         await using var stream = File.OpenRead(contractPath);
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Full.NET.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
     }
 }

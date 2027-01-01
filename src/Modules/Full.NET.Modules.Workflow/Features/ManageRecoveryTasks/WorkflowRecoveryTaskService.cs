@@ -52,13 +52,13 @@ internal sealed class WorkflowRecoveryTaskService(
         if (!proof.IsSuccess) return Result<PagedResult<WorkflowRecoveryTaskResponse>>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                databaseOptions.Value.Provider == DatabaseProvider.SqlServer ? WorkflowRecoverySql.CountTasksForScopeSqlServer : WorkflowRecoverySql.CountTasksForScopeMySql,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowRecoverySql.CountTasksForScopeSqlServer,
+                    WorkflowRecoverySql.CountTasksForScopeMySql, distributedReference: WorkflowRecoverySql.CountTasksForScopeDistributed),
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? WorkflowRecoverySql.ListTasksForScopeMySql
-            : WorkflowRecoverySql.ListTasksForScopeSqlServer;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowRecoverySql.ListTasksForScopeSqlServer,
+            WorkflowRecoverySql.ListTasksForScopeMySql, distributedReference: WorkflowRecoverySql.ListTasksForScopeDistributed);
         var rows = await queryExecutor.QueryAsync<WorkflowRecoveryTaskRecord>(
                 statement,
                 parameters,

@@ -219,7 +219,9 @@ test('application template package includes framework sources and root manifest'
     assert.match(configuredDiagnosis.stdout, /DIAG_SECRETS_OK ok/u);
     assert.match(configuredDiagnosis.stdout, /DIAG_IDENTITY_TOKEN_ENDPOINTS_DISABLED ok/u);
     assert.match(configuredDiagnosis.stdout, /DIAG_OIDC_DISABLED ok/u);
-    assert.match(configuredDiagnosis.stdout, /DIAG_SDK_OK ok 检测到 \.NET SDK 10\.0\./u);
+    const expectedSdkLine = JSON.parse(readFileSync(join(appRoot, 'global.json'), 'utf8')).sdk.version.split('.').slice(0, 2).join('.');
+    const selectedSdkLine = configuredDiagnosis.stdout.match(/DIAG_SDK_OK ok 检测到 \.NET SDK (\d+\.\d+)\./u)?.[1];
+    assert.equal(selectedSdkLine, expectedSdkLine);
     assert.doesNotMatch(configuredDiagnosis.stdout + configuredDiagnosis.stderr, /credential-probe/u);
     const productionSettings = join(appRoot, 'src/Demo.Host.Api/appsettings.Production.json');
     const rootProductionSettings = join(appRoot, 'appsettings.Production.json');
@@ -601,7 +603,7 @@ test('application template package includes framework sources and root manifest'
       assert.equal(invalidProviderDiagnosis.status, 1);
       assert.match(invalidProviderDiagnosis.stdout, /DIAG_DATABASE_PROVIDER_INVALID error/u);
       assert.doesNotMatch(invalidProviderDiagnosis.stdout + invalidProviderDiagnosis.stderr, /credential-probe/u);
-      const undefinedProviderDiagnosis = runProfileDiagnosis({ Database__Provider: '2' });
+      const undefinedProviderDiagnosis = runProfileDiagnosis({ Database__Provider: '99' });
       assert.equal(undefinedProviderDiagnosis.status, 1);
       assert.match(undefinedProviderDiagnosis.stdout, /DIAG_DATABASE_PROVIDER_INVALID error/u);
       const invalidTimeoutDiagnosis = runProfileDiagnosis({ Database__CommandTimeoutSeconds: '0' });

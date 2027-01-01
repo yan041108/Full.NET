@@ -5,7 +5,7 @@ using Full.NET.Modules.Workflow.Serialization;
 
 namespace Full.NET.UnitTests.Workflow;
 
-/// <summary>发起人来源不可用任意数组或空UUID冒充，集合项只有角色身份来源可用于逐项委托。</summary>
+/// <summary>发起人来源不可用任意数组或空UUID冒充，逐项委托必须绑定受控身份来源。</summary>
 [TestClass]
 public sealed class WorkflowSubprocessStarterPolicyTests
 {
@@ -21,11 +21,11 @@ public sealed class WorkflowSubprocessStarterPolicyTests
         Assert.IsFalse(WorkflowSubprocessStarterPolicy.TryRead(value, Schema(id.ToString("D").ToUpperInvariant()), multi, out _));
     }
     [TestMethod]
-    public void Item_user_requires_role_items_and_rejects_untrusted_shapes()
+    public void Item_user_accepts_role_items_and_rejects_untrusted_shapes()
     {
         var json = JsonSerializer.SerializeToElement(new { source = new { kindKey = "item_user" } });
         Assert.IsFalse(WorkflowSubprocessStarterPolicy.TryRead(json, null, null, out _));
-        var multi = new WorkflowMultiInstancePolicy("serial", "role_members", 2, null, null, Guid.CreateVersion7(), "member", 100, "reject", new Dictionary<string, string>());
+        var multi = new WorkflowMultiInstancePolicy("serial", "role_members", 2, null, null, [Guid.CreateVersion7()], "member", 100, "reject", new Dictionary<string, string>());
         Assert.IsTrue(WorkflowSubprocessStarterPolicy.TryRead(json, null, multi, out var policy));
         var user = Guid.CreateVersion7(); Assert.IsTrue(policy!.TryResolve(Guid.CreateVersion7(), new Dictionary<string, JsonElement>(), new("item-0001", 1, JsonSerializer.Serialize(user)), out var starter)); Assert.AreEqual(user, starter);
         Assert.IsFalse(policy.TryResolve(user, new Dictionary<string, JsonElement>(), new("item-0001", 1, "[\"" + user.ToString("D") + "\"]"), out _));

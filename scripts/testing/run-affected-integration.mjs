@@ -19,6 +19,8 @@ const execFileAsync = promisify(execFile);
 const testMatrix = loadTestMatrix();
 const assembly = testMatrix.integration.assembly;
 const migrationSelections = testMatrix.integration.migrationSelections ?? {};
+const additionalMigrationSelections = testMatrix.integration.additionalMigrationSelections;
+const additionalMigrationProviders = ['PostgreSql', 'Oracle'];
 const smokeFilter = testMatrix.integration.shards.smoke.filter;
 const nativeAotIntegrationFilter =
   testMatrix.nativeAotIntegration?.filter
@@ -62,11 +64,11 @@ const focusedModules = new Set([
   'DataApproval',
   'Document',
   'Files',
-  'ImportExport',
-  'Jobs',
   'Growth',
   'Mall',
   'Points',
+  'ImportExport',
+  'Jobs',
   'Notifications',
   'ObservabilityAdmin',
   'Organization',
@@ -119,11 +121,11 @@ const immediateTargetNames = new Set([
   'Caching',
   'CodeGeneration',
   'Data',
-  'Identity',
-  'Outbox',
   'Growth',
   'Mall',
   'Points',
+  'Identity',
+  'Outbox',
   'logging-kafka',
   'logging-request-kafka',
   'logging-route-comparison',
@@ -227,8 +229,6 @@ function addTarget(targets, target) {
 }
 
 function addModuleTarget(targets, moduleName) {
-  if (moduleName === 'EnterpriseRequest') {
-    addTarget(targets, filterTarget(moduleName, testMatrix.integration.shards['enterprise-sample'].filter));
   if (moduleName === 'Mall') {
     addTarget(targets, filterTarget('Mall', 'FullyQualifiedName~Full.NET.IntegrationTests.Mall.'));
     return;
@@ -242,6 +242,8 @@ function addModuleTarget(targets, moduleName) {
     addTarget(targets, filterTarget(moduleName, filter));
     return;
   }
+  if (moduleName === 'EnterpriseRequest') {
+    addTarget(targets, filterTarget(moduleName, testMatrix.integration.shards['enterprise-sample'].filter));
     return;
   }
   if (moduleName === 'DataApproval') {
@@ -302,6 +304,12 @@ function applyInnerProviderFilter(filter) {
 }
 
 function narrowToInnerProvider(target) {
+  if (target.provider) return target;
+  // 这些测试的提供程序来自 MSTest DataRow，显示名含提供程序，方法全名不含。
+  if (['Growth', 'Points', 'migration-400', 'migration-401', 'migration-402', 'migration-403', 'migration-404', 'migration-405', 'migration-406', 'migration-407', 'migration-408', 'migration-409', 'migration-410', 'migration-411', 'migration-412', 'migration-413', 'migration-414', 'migration-415', 'migration-416', 'migration-418', 'migration-419', 'migration-420', 'migration-421', 'migration-422', 'migration-423', 'migration-424', 'migration-425', 'migration-426', 'migration-427', 'migration-428', 'migration-429', 'migration-430', 'migration-431', 'migration-432', 'migration-433', 'migration-434', 'migration-436', 'migration-437', 'migration-438', 'Mall'].includes(target.name)) {
+    return { ...target, filter: `(${target.filter})&Name~MySql` };
+  }
+
   if (target.kind === 'shard' && target.name === 'smoke') {
     return filterTarget('smoke', applyInnerProviderFilter(smokeFilter));
   }
@@ -318,18 +326,30 @@ function narrowToInnerProvider(target) {
 
 function migrationDetails(filePath) {
   const match =
-    /^src\/BuildingBlocks\/Full\.NET\.Migrations\.DbUp\/Migrations\/(?:MySql|SqlServer)\/(\d+)_([A-Za-z0-9]+)\.sql$/i
+    /^src\/BuildingBlocks\/Full\.NET\.Migrations\.DbUp\/Migrations\/(MySql|SqlServer|PostgreSql|Oracle)\/(\d+)_([A-Za-z0-9]+)\.sql$/i
       .exec(filePath);
   if (!match) {
     return null;
   }
 
-  const [, number, name] = match;
+  const [, provider, number, name] = match;
   return {
+    provider: additionalMigrationProviders.find(value => value.toLowerCase() === provider.toLowerCase()),
     moduleName: integrationModules.find(module => name.startsWith(module))
       ?? null,
     number
   };
+}
+
+function additionalMigrationTarget(filePath, migration) {
+  const baseline = /^src\/BuildingBlocks\/Full\.NET\.Migrations\.DbUp\/(?:Baselines\/(PostgreSql|Oracle)\.sql|BaselineRepairs\/(PostgreSql|Oracle)\/(\d+)_\w+\.sql)$/u.exec(filePath);
+  const provider = migration?.provider ?? baseline?.[1] ?? baseline?.[2];
+  if (!provider) return null;
+
+  const key = migration?.number ?? (baseline[3] ? `${provider}/${baseline[3]}` : 'baseline');
+  // 新库从冻结基线启动。未登记专项时，完整初始化用例负责执行当前增量并检查重跑。
+  const filter = migrationSelections[key]?.filter ?? additionalMigrationSelections[key] ?? additionalMigrationSelections.baseline;
+  return { ...filterTarget(`migration-${key.replace(`${provider}/`, 'repair-')}-${provider}`, `(${filter})&Name~${provider}`), provider };
 }
 
 function classifyBuildingBlock(filePath, targets) {
@@ -341,6 +361,11 @@ function classifyBuildingBlock(filePath, targets) {
     return '宿主日志指标与共享注册';
   }
   const migration = migrationDetails(filePath);
+  const additionalTarget = additionalMigrationTarget(filePath, migration);
+  if (additionalTarget) {
+    addTarget(targets, additionalTarget);
+    return `新增数据库提供程序迁移 ${additionalTarget.name}`;
+  }
   if (migration) {
     const registered = migrationSelections[migration.number];
     if (registered?.filter) {
@@ -719,7 +744,7 @@ export function classifyChangedPaths(paths) {
   };
 }
 
-export function verifyFocusedDiscovery(tests, { phase = 'slice' } = {}) {
+export function verifyFocusedDiscovery(tests, { phase = 'slice', provider } = {}) {
   if (tests.length === 0) {
     throw new Error('聚焦过滤器没有发现任何 Integration 测试。');
   }
@@ -727,6 +752,12 @@ export function verifyFocusedDiscovery(tests, { phase = 'slice' } = {}) {
   const identities = tests.map(test =>
     `${test.type?.typeName ?? ''} ${test.displayName ?? ''}`
   );
+  if (provider) {
+    if (identities.some(identity => !identity.toLowerCase().includes(provider.toLowerCase()))) {
+      throw new Error(`聚焦测试发现了目标 ${provider} 之外的 Provider 用例。`);
+    }
+    return;
+  }
   const requireSqlServer = phase !== 'inner';
   if (
     requireSqlServer
@@ -781,7 +812,7 @@ export function targetsForPhase(
       : target;
     addTarget(selected, mergeTarget);
   }
-  if ([...selected.values()].some(target => target.kind !== 'tooling')) {
+  if ([...selected.values()].some(target => target.kind !== 'tooling' && !target.provider)) {
     addTarget(selected, filterTarget('smoke', smokeFilter));
   }
   return [...selected.values()];
@@ -803,7 +834,7 @@ export function estimateSelectionSeconds(targets) {
 
 // CI 将迁移恢复与模块验收分开运行；两个互补迁移分组覆盖原集合，保留每组双库发现门禁。
 export function targetsForExecutionGroup(targets, group = 'all') {
-  const isMigration = target => target.name === 'migrations' || /^migration-\d+$/.test(target.name);
+  const isMigration = target => target.provider || target.name === 'migrations' || /^migration-\d+$/.test(target.name);
   if (group === 'all') return targets;
   // 普通模块 CI 没有原生产物；Native 由 API/Worker 专用发布工作流验收，不能混入后以跳过冒充通过。
   if (group === 'modules') return targets.filter(target => !isMigration(target) && target.name !== 'native-aot');
@@ -812,6 +843,7 @@ export function targetsForExecutionGroup(targets, group = 'all') {
   }
   const isLegacy = group === 'migrations-legacy';
   return targets.filter(isMigration).flatMap(target => {
+    if (target.provider) return isLegacy ? [] : [target];
     if (target.name === 'migrations') {
       return [{
         kind: 'filter',
@@ -849,7 +881,7 @@ export function combineFilterTargets(targets, discoveries, { phase = 'slice' } =
   const uniqueTests = new Map();
   for (const target of filterTargets) {
     const tests = discoveries.get(target.name) ?? [];
-    verifyFocusedDiscovery(tests, { phase });
+    verifyFocusedDiscovery(tests, { phase, provider: target.provider });
     for (const test of tests) {
       uniqueTests.set(testIdentity(test), test);
     }
@@ -1413,9 +1445,7 @@ async function runCli(args, cwd = process.cwd()) {
       new Map(discoveredEntries),
       { phase }
     );
-    const providerNote = phase === 'inner'
-      ? '已确认 MySQL Provider（inner 不要求 SQL Server）。'
-      : '已确认各目标双 Provider。';
+    const providerNote = '已确认各目标要求的 Provider。';
     process.stdout.write(
       `${combined.targetNames.join(', ')} 聚焦发现：`
       + `${combined.discoveredCount} 项（UID 去重），${providerNote}\n`

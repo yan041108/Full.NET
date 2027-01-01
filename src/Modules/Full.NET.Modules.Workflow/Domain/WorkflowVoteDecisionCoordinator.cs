@@ -20,8 +20,8 @@ internal sealed class WorkflowVoteDecisionCoordinator(IQueryExecutor query, ICom
             round.FinalYesCount is not null || round.FinalNoCount is not null || round.FinalAbstainCount is not null || round.FinalUnsubmittedCount is not null)
             return Invalid();
         if (closeForDeadline && (round.ClosesAtUtc is null || round.ClosesAtUtc>now)) return Conflict();
-        var counts = await query.QuerySingleOrDefaultAsync<WorkflowVoteCountsRecord>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowVoteSql.TallySqlServer : WorkflowVoteSql.TallyMySql,
+        var counts = await query.QuerySingleOrDefaultAsync<WorkflowVoteCountsRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowVoteSql.TallySqlServer,
+            WorkflowVoteSql.TallyMySql, distributedReference: WorkflowVoteSql.TallyMySql),
             P(("VoteId", round.Id), ("InstanceId", round.InstanceId)), token).ConfigureAwait(false);
         if (counts is null || counts.YesCount is < 0 or > 20 || counts.NoCount is < 0 or > 20 || counts.AbstainCount is < 0 or > 20 ||
             counts.PendingCount is < 0 or > 20 || counts.CancelledCount != 0 ||

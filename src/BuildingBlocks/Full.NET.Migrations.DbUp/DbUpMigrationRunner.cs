@@ -128,6 +128,9 @@ public sealed class DbUpMigrationRunner : IDatabaseMigrationRunner
         var allowedScripts = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(_manifestOptions);
         FrameworkManifestMigrationScope.ValidateEmbeddedScriptNames(allowedScripts, MigrationAssembly.Value.GetManifestResourceNames());
         var options = _databaseOptions.Value;
+        if (options.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            return await DistributedBaseline.ApplyAsync(options, allowedScripts, cancellationToken);
+
         var (builder, providerSegment) = CreateBuilder(options);
         if (options.Provider == DatabaseProvider.MySql)
         {
@@ -256,12 +259,17 @@ public sealed class DbUpMigrationRunner : IDatabaseMigrationRunner
                     ".Migrations.SqlServer.");
 
             case DatabaseProvider.MySql:
+                var connectionString = MySqlConnectionStringPolicy.Create(
+                    options.ConnectionString,
+                    options.MySqlGuidStorageMode,
+                    allowUserVariables: true);
+                // 自定义连接管理器不会推断库名，必须限制记账表探测范围，避免同实例其他库干扰空库安装。
+                var database = new MySqlConnectionStringBuilder(connectionString).Database;
+                if (string.IsNullOrWhiteSpace(database))
+                    throw new InvalidOperationException("MySQL 迁移连接必须指定目标数据库。");
                 return (
-                    DeployChanges.To.MySqlDatabase(
-                        MySqlConnectionStringPolicy.Create(
-                            options.ConnectionString,
-                            options.MySqlGuidStorageMode,
-                            allowUserVariables: true)),
+                    MySqlExtensions.MySqlDatabase(
+                        new VerifiedMySqlMigrationConnectionManager(connectionString), database),
                     ".Migrations.MySql.");
 
             default:

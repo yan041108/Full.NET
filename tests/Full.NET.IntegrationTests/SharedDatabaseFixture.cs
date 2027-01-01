@@ -236,10 +236,17 @@ public static class SharedDatabaseFixture
     }
 
     /// <summary>
-    /// 返回共享 Redis 容器的连接串，供需要 Backplane/分布式缓存的测试宿主复用。
+    /// 为 Backplane 和分布式缓存测试提供 Redis。显式指定端口时使用调用方启动的环回隔离实例。
     /// </summary>
     public static async Task<string> GetRedisConnectionStringAsync()
     {
+        if (Environment.GetEnvironmentVariable("FULLNET_TEST_REDIS_PORT") is { } localPort)
+        {
+            if (!int.TryParse(localPort, out var port) || port is < 1 or > 65535)
+                throw new InvalidOperationException("本机 Redis 测试端口必须在 1 到 65535 之间。");
+            return $"127.0.0.1:{port}";
+        }
+
         var container = await GetOrStartRedisAsync();
         return container.GetConnectionString();
     }

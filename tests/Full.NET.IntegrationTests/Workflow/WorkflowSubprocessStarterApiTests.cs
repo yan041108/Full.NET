@@ -6,6 +6,7 @@ using Dapper;
 using Full.NET.Data.Abstractions;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.IntegrationTests.Migrations;
+using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Workflow.Contracts;
 using Full.NET.Modules.Workflow.Execution;
 using Microsoft.Data.SqlClient;
@@ -69,12 +70,27 @@ public sealed class WorkflowSubprocessStarterApiTests
         var childForm = await Form([new { fieldKey = "note", fieldTypeKey = "text", required = false, constraints = new { } }, new { fieldKey = "member", fieldTypeKey = "text", required = false, constraints = new { } }]);
         var childVersion = await PublishNodesAsync(owner, childForm, [Node("start", "start", new { nextNodeKeys = new[] { "approve" } }), Node("approve", "human.approval", new {
             nextNodeKeys = new[] { "end" }, fieldPolicies = new { note = "editable", member = "readOnly" }, assigneePolicy = new { sources = new[] { new { resolverKindKey = "initiator" } } } }), Node("end", "end", new { })]);
+        // 组织数据由独立的租户管理员创建，不给业务发起人或办理人附加组织管理权限。
+        async Task<Guid[]> CreateUnitsAsync(Guid tenant)
+        {
+            using var admin = factory.CreateClientForHost("localhost");
+            admin.DefaultRequestHeaders.Add("Origin", "http://localhost");
+            var login = await PostAsync(admin, "/api/v1/auth/login", new LoginRequest("admin", FullNetApiFactory.TestPassword));
+            var token = login.GetProperty("accessToken").GetString()!;
+            admin.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(admin, token, tenant));
+            async Task<Guid> Unit(int order) => (await PostAsync(admin, "/api/v1/organization/units", new { parentId = (Guid?)null,
+                code = "wf-" + Guid.NewGuid().ToString("N")[..12], name = "子流程部门" + order, displayOrder = order }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            return [await Unit(2), await Unit(1)];
+        }
+        var units = tenantId.HasValue ? await CreateUnitsAsync(tenantId.Value) : new[] { Guid.CreateVersion7(), Guid.CreateVersion7() };
         var choices = new[] { ownerId, first, second }.Concat(foreign is { } id ? [id] : Array.Empty<Guid>()).Select(id => id.ToString("D")).ToArray();
-        var form = await Form([new { fieldKey = "selectedUser", fieldTypeKey = "select", required = false, constraints = new { options = choices } },
+        var form = await Form([new { fieldKey = "units", fieldTypeKey = "checkbox", required = false, constraints = new { options = units } },
+            new { fieldKey = "users", fieldTypeKey = "checkbox", required = false, constraints = new { options = choices } },
+            new { fieldKey = "selectedUser", fieldTypeKey = "select", required = false, constraints = new { options = choices } },
             new { fieldKey = "actor", fieldTypeKey = "text", required = false, constraints = new { } }, new { fieldKey = "actors", fieldTypeKey = "checkbox", required = false, constraints = new { options = choices } }]);
         async Task<Guid> Publish(object source, object? multi = null, bool denied = false)
         {
-            var config = new Dictionary<string, object> { ["nextNodeKeys"] = new[] { "end" }, ["fieldPolicies"] = new { selectedUser = "readOnly", actor = "editable", actors = "editable" },
+            var config = new Dictionary<string, object> { ["nextNodeKeys"] = new[] { "end" }, ["fieldPolicies"] = new { units = "readOnly", users = "readOnly", selectedUser = "readOnly", actor = "editable", actors = "editable" },
                 ["subprocessPolicy"] = new { definitionVersionId = childVersion, inputFields = new { }, outputFields = new { } }, ["starterPolicy"] = new { source, resultFieldKey = multi is null ? "actor" : "actors" } };
             if (multi is not null) config["multiInstancePolicy"] = multi;
             var draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes = new[] { Node("start", "start", new { nextNodeKeys = new[] { "child" } }), Node("child", "process.subprocess", config), Node("end", "end", new { }) } };
@@ -83,7 +99,7 @@ public sealed class WorkflowSubprocessStarterApiTests
             return denied ? Guid.Empty : published.GetProperty("id").GetGuid();
         }
         async Task<Guid> Start(Guid version, Guid? selected = null) => (await PostAsync(owner, "/api/v1/workflow/instances", new { definitionVersionId = version, businessType = "starter.test", businessId = Guid.NewGuid().ToString("N"),
-            initialValues = new { selectedUser = (selected ?? second).ToString("D"), actor = "before", actors = Array.Empty<string>() }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            initialValues = new { units, users = new[] { selected ?? second, first }, selectedUser = (selected ?? second).ToString("D"), actor = "before", actors = Array.Empty<string>() }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
         async Task Tick()
         { await using var scope = factory.Services.CreateAsyncScope(); await scope.ServiceProvider.GetRequiredService<WorkflowSubprocessProcessor>().ProcessPendingAsync(default); await scope.ServiceProvider.GetRequiredService<WorkflowActivityWorkProcessor>().ProcessPendingAsync(default); }
         async Task Until(Func<Task<bool>> condition, string failure)
@@ -115,7 +131,7 @@ public sealed class WorkflowSubprocessStarterApiTests
             SELECT @role,TenantId,ScopeKey,@code,Name,IsSystem,IsActive,IsSuperAdministrator,DataScopeKind,CreatedAtUtc,Version FROM fn_identity_role WHERE Id=@template
             """, new { role, code = "starter-source-" + role.ToString("N"), template });
         foreach (var user in new[] { first, second }) await db.ExecuteAsync("INSERT INTO fn_identity_user_role (UserId,RoleId) VALUES (@user,@role)", new { user, role });
-        var parallel = await Start(await Publish(new { kindKey = "item_user" }, new { modeKey = "parallel", source = new { kindKey = "role_members", roleId = role, itemFieldKey = "member", maximumCount = 2 }, requiredPercentage = 50, emptyModeKey = "reject", outputReducers = new { } }));
+        var parallel = await Start(await Publish(new { kindKey = "item_user" }, new { modeKey = "parallel", source = new { kindKey = "role_members", roleIds = new[] { role }, itemFieldKey = "member", maximumCount = 2 }, requiredPercentage = 50, emptyModeKey = "reject", outputReducers = new { } }));
         await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@parallel AND ChildInstanceId IS NOT NULL", new { parallel }) == 2, "角色项委托没有创建两名真实业务发起人");
         var children = (await db.QueryAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@parallel ORDER BY SequenceNo", new { parallel })).ToArray();
         var chosen = await db.ExecuteScalarAsync<Guid>("SELECT StartedById FROM fn_workflow_instance WHERE Id=@id", new { id = children[0] }); await Complete(children[0]);
@@ -123,6 +139,43 @@ public sealed class WorkflowSubprocessStarterApiTests
         var merged = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@parallel", new { parallel }))!);
         CollectionAssert.AreEqual(new[] { chosen.ToString("D") }, merged.GetProperty("actors").EnumerateArray().Select(item => item.GetString()).ToArray());
         Assert.AreEqual("cancelled", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@id", new { id = children[1] }));
+        // 人员来源和独立的发起人字段均按父表单的顺序配对，反序完成仍按项序回填。
+        var byUsers = new { kindKey = "collection_field", fieldKey = "users", itemTypeKey = "user", itemFieldKey = "member", maximumCount = 2 };
+        object Multi(object source) => new { modeKey = "parallel", source, requiredPercentage = 100, emptyModeKey = "reject", outputReducers = new { } };
+        var userVersion = await Publish(new { kindKey = "item_user" }, Multi(byUsers));
+        var mappedVersion = await Publish(new { kindKey = "item_field_user", fieldKey = "users" },
+            Multi(new { kindKey = "fixed_count", count = 2, itemSourceFieldKey = "users", itemFieldKey = "member" }));
+        var departmentVersion = await Publish(new { kindKey = "item_field_user", fieldKey = "users" }, Multi(new {
+            kindKey = "collection_field", fieldKey = "units", itemTypeKey = "department", itemFieldKey = "member", maximumCount = 2 }), denied: tenantId is null);
+        foreach (var version in new[] { userVersion, mappedVersion, departmentVersion }.Where(id => id != Guid.Empty))
+        {
+            var root = await Start(version);
+            await Until(async () => await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@root AND ChildInstanceId IS NOT NULL", new { root }) == 2, "人员集合未启动");
+            var ids = (await db.QueryAsync<Guid>("SELECT ChildInstanceId FROM fn_workflow_subprocess_item WHERE InstanceId=@root ORDER BY SequenceNo", new { root })).ToArray();
+            var expected = new[] { second, first };
+            for (var i = 1; i >= 0; i--)
+            {
+                var child = ids[i];
+                Assert.AreEqual(expected[i], await db.ExecuteScalarAsync<Guid>("SELECT StartedById FROM fn_workflow_instance WHERE Id=@child", new { child }));
+                var values = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@child", new { child }))!);
+                Assert.AreEqual(version == departmentVersion ? units[i] : expected[i], values.GetProperty("member").GetGuid());
+                await Complete(child);
+            }
+            await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@root", new { root }) == "completed", "人员集合没有回填");
+            var output = JsonSerializer.Deserialize<JsonElement>((await db.ExecuteScalarAsync<string>("SELECT SubmissionJson FROM fn_workflow_form_submission WHERE InstanceId=@root", new { root }))!);
+            CollectionAssert.AreEqual(expected, output.GetProperty("actors").EnumerateArray().Select(item => item.GetGuid()).ToArray());
+        }
+        async Task VerifyBlocked(Guid root)
+        {
+            await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@root", new { root }) == "suspended", "无效集合未阻断");
+            Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_subprocess_item WHERE InstanceId=@root", new { root }));
+        }
+        await VerifyBlocked(await Start(await Publish(new { kindKey = "item_field_user", fieldKey = "users" }, Multi(new { kindKey = "fixed_count", count = 1 }))));
+        if (foreign is { } outside)
+        {
+            await VerifyBlocked(await Start(userVersion, outside));
+            await VerifyBlocked(await Start(mappedVersion, outside));
+        }
         var inactiveVersion = await Publish(new { kindKey = "specified_user", userId = second });
         await db.ExecuteAsync("UPDATE fn_identity_user SET IsActive=0 WHERE Id=@second", new { second });
         var blocked = await Start(inactiveVersion); await Until(async () => await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_instance WHERE Id=@blocked", new { blocked }) == "suspended", "停用身份仍创建子根");

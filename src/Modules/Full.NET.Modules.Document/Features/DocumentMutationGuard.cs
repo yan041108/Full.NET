@@ -11,8 +11,8 @@ internal sealed class DocumentMutationGuard(IQueryExecutor queries, IOptions<Dat
     internal async Task<DocumentItemDetailRecord?> LockAsync(Guid id, CancellationToken token)
     {
         // 锁定读取直接返回最新根快照；MySQL 普通 SELECT 可能仍看到本事务先前的一致性快照。
-        return await queries.QuerySingleOrDefaultAsync<DocumentItemDetailRecord>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? DocumentItemSql.LockMySql : DocumentItemSql.LockSqlServer,
+        return await queries.QuerySingleOrDefaultAsync<DocumentItemDetailRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, DocumentItemSql.LockSqlServer,
+            DocumentItemSql.LockMySql, distributedReference: DocumentItemSql.LockMySql),
             DocumentSqlParameters.Create(("Id", id)), token).ConfigureAwait(false);
     }
 }

@@ -39,8 +39,8 @@ internal sealed record WorkflowAssigneeHandlingPolicy(WorkflowAssigneeHandlingAc
                 // 替补只引用当前权威目录；不引入另一份启动选择、可变表单或尚未完成的前序依赖。
                 if (fallback.ValueKind != JsonValueKind.Object || fallback.EnumerateObject().Count() != 1 ||
                     !fallback.TryGetProperty("sources", out _) || !WorkflowAssigneePolicy.TryReadPolicy(fallback, out var parsed) ||
-                    parsed.Sources.Any(source => source.ResolverKindKey is WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits
-                        or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.StarterSelectedUsers)) return false;
+                    parsed.Sources.Any(source => source.ResolverKindKey is WorkflowAssigneePolicy.ConnectorUsers or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits
+                        or WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.PreviousParticipants or WorkflowAssigneePolicy.StarterSelectedUsers)) return false;
                 fallbacks.Add(parsed);
             }
         }

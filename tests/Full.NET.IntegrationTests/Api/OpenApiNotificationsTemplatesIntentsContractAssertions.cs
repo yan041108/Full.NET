@@ -184,22 +184,8 @@ internal static class OpenApiNotificationsTemplatesIntentsContractAssertions
     private static async Task<JsonDocument> LoadContractDocumentAsync(
         CancellationToken cancellationToken)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Full.NET.slnx")))
-            {
-                await using var stream = File.OpenRead(Path.Combine(
-                    directory.FullName,
-                    "contracts",
-                    "openapi",
-                    "notifications-templates-intents-v1.json"));
-                return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
+        await using var stream = File.OpenRead(Path.Combine(
+            FullNetApiFactory.FindRepositoryRoot(), "contracts", "openapi", "notifications-templates-intents-v1.json"));
+        return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     }
 }

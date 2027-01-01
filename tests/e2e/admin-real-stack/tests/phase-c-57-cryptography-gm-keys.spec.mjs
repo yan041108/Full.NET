@@ -51,7 +51,7 @@ test('API：国密密钥目录与 SM2 受控签验（无通用解密）（清单
       signatureHex: '00'.repeat(64)
     }
   });
-  expect(invalidVerify.status()).toBe(422);
+  expect(invalidVerify.status()).toBe(400);
   const invalidProblem = await invalidVerify.json();
   expect(invalidProblem.code).toBe('cryptography.sm2.signature_invalid');
 

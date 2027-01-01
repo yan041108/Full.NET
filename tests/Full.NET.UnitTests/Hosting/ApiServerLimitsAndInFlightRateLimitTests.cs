@@ -38,6 +38,36 @@ public sealed class ApiServerLimitsAndInFlightRateLimitTests
     }
 
     [TestMethod]
+    public void Configured_connection_limit_only_changes_the_kestrel_socket_budget()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["ApiServerLimits:MaxConcurrentConnections"] = "6144";
+        builder.AddFullNetApiServerLimits();
+        using var app = builder.Build();
+
+        var limits = app.Services.GetRequiredService<IOptions<KestrelServerOptions>>().Value.Limits;
+        Assert.AreEqual(6144L, limits.MaxConcurrentConnections);
+        Assert.AreEqual(FullNetApiServerLimitsExtensions.MaxConcurrentUpgradedConnections,
+            limits.MaxConcurrentUpgradedConnections);
+        Assert.AreEqual(FullNetApiServerLimitsExtensions.ListenBacklog,
+            app.Services.GetRequiredService<IOptions<SocketTransportOptions>>().Value.Backlog);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("")]
+    [DataRow("invalid")]
+    [DataRow("2147483648")]
+    public void Invalid_configured_connection_limit_fails_during_host_configuration(string limit)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["ApiServerLimits:MaxConcurrentConnections"] = limit;
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.AddFullNetApiServerLimits());
+    }
+
+    [TestMethod]
     public void Rate_limiting_options_default_in_flight_limit_matches_design_target()
     {
         var options = new RateLimitingOptions();
@@ -68,9 +98,11 @@ public sealed class ApiServerLimitsAndInFlightRateLimitTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["ApiServerLimits:MaxConcurrentConnections"] = "6144",
             ["RateLimiting:EnableGlobalApiLimit"] = "false",
             ["RateLimiting:MaxConcurrentInFlightRequests"] = "1",
         });
+        builder.AddFullNetApiServerLimits();
         builder.Services.AddSingleton<IApiResultMapper, RejectedRequestMapper>();
         builder.Services.AddFullNetRateLimiter(builder.Configuration);
         builder.WebHost.UseSetting("urls", "http://127.0.0.1:0");

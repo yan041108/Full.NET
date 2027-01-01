@@ -85,15 +85,16 @@ public sealed class DatabaseBatchCliIntegrationTests
             var previewActions = output.ToString().Split(
                 Environment.NewLine,
                 StringSplitOptions.RemoveEmptyEntries);
-            Assert.HasCount(28, previewActions);
+            const int artifactCount = 32;
+            Assert.HasCount(artifactCount, previewActions);
             Assert.IsTrue(previewActions.All(line =>
                 line.StartsWith("Create ", StringComparison.Ordinal)));
             CollectionAssert.Contains(
                 previewActions,
-                "Create backend/ProductContracts.g.cs");
+                "Create generated/acme/catalog/product/backend/ProductContracts.g.cs");
             CollectionAssert.Contains(
                 previewActions,
-                "Create backend/OrderContracts.g.cs");
+                "Create generated/acme/sales/order/backend/OrderContracts.g.cs");
             Assert.AreEqual(string.Empty, error.ToString());
             Assert.AreEqual(
                 0,
@@ -123,9 +124,11 @@ public sealed class DatabaseBatchCliIntegrationTests
             var applyActions = applyOutput.ToString().Split(
                 Environment.NewLine,
                 StringSplitOptions.RemoveEmptyEntries);
-            Assert.HasCount(28, applyActions);
-            Assert.IsTrue(applyActions.All(line =>
-                line.StartsWith("Create ", StringComparison.Ordinal)));
+            const string operationPrefix = "Applied Operation ";
+            Assert.HasCount(artifactCount + 1, applyActions);
+            Assert.StartsWith(operationPrefix, applyActions[0]);
+            Assert.IsTrue(Guid.TryParseExact(applyActions[0][operationPrefix.Length..], "D", out var operationId));
+            CollectionAssert.AreEqual(previewActions, applyActions[1..]);
             Assert.AreEqual(string.Empty, applyError.ToString());
             var manifest = GenerationManifest.Parse(File.ReadAllText(
                 Path.Combine(
@@ -134,13 +137,15 @@ public sealed class DatabaseBatchCliIntegrationTests
                         '/',
                         Path.DirectorySeparatorChar)),
                 new UTF8Encoding(false, true)));
-            Assert.HasCount(28, manifest.Artifacts);
-            Assert.AreEqual(
-                29,
-                Directory.GetFiles(
-                    workspacePath,
-                    "*",
-                    SearchOption.AllDirectories).Length);
+            Assert.HasCount(artifactCount, manifest.Artifacts);
+            var generatedPath = Path.Combine(workspacePath, "generated");
+            Assert.HasCount(artifactCount, Directory.GetFiles(generatedPath, "*", SearchOption.AllDirectories));
+            await using (var lease = await GenerationWorkspaceLease.TryAcquireAsync(workspacePath))
+            {
+                Assert.IsNotNull(lease);
+                Assert.IsNotNull(await GenerationWorkspaceJournal.ReadOperationAsync(lease, operationId));
+                Assert.IsNull(await GenerationWorkspaceJournal.ReadPendingAsync(lease));
+            }
 
             using var repeatOutput = new StringWriter();
             using var repeatError = new StringWriter();
@@ -161,7 +166,7 @@ public sealed class DatabaseBatchCliIntegrationTests
 
             Assert.AreEqual(0, repeatExitCode, repeatError.ToString());
             Assert.AreEqual(
-                28,
+                artifactCount,
                 repeatOutput.ToString().Split(
                     Environment.NewLine,
                     StringSplitOptions.RemoveEmptyEntries).Count(line =>

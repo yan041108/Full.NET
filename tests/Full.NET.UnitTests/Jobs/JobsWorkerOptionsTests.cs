@@ -20,6 +20,7 @@ public sealed class JobsWorkerOptionsTests
             .GetRequiredService<Microsoft.Extensions.Options.IOptions<JobsWorkerOptions>>()
             .Value;
         Assert.AreEqual(10, defaultOptions.BatchSize);
+        Assert.AreEqual(0, defaultOptions.HistoryRetentionDays);
         Assert.AreEqual(2000, defaultOptions.PollMilliseconds);
         Assert.AreEqual(1, defaultOptions.MaxConcurrency);
         Assert.AreEqual(1, defaultOptions.MaxAttempts);
@@ -33,6 +34,7 @@ public sealed class JobsWorkerOptionsTests
             new Dictionary<string, string?>
             {
                 ["Jobs:Worker:BatchSize"] = "0",
+                ["Jobs:Worker:HistoryRetentionDays"] = "-1",
                 ["Jobs:Worker:PollMilliseconds"] = "99",
                 ["Jobs:Worker:MaxConcurrency"] = "17",
                 ["Jobs:Worker:MaxAttempts"] = "0",
@@ -48,6 +50,9 @@ public sealed class JobsWorkerOptionsTests
             Microsoft.Extensions.Options.OptionsValidationException>(() =>
             startupValidator.ValidateAsync());
 
+        CollectionAssert.Contains(
+            exception.Failures.ToArray(),
+            "Jobs:Worker:HistoryRetentionDays must be between 0 and 3650.");
         CollectionAssert.Contains(
             exception.Failures.ToArray(),
             "Jobs:Worker:BatchSize must be between 1 and 50.");

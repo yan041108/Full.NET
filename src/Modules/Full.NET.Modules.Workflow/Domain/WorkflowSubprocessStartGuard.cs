@@ -10,7 +10,7 @@ using Full.NET.Modules.Workflow.Serialization;
 namespace Full.NET.Modules.Workflow.Domain;
 
 /// <summary>内部子根身份不接受公共启动请求；真实关联只能在子根创建事务内提交。</summary>
-internal sealed record WorkflowChildStartContext(Guid ParentInstanceId, Guid CallId, Guid ItemId, string InputHash)
+internal sealed record WorkflowChildStartContext(Guid ParentInstanceId, Guid CallId, Guid ItemId, string InputHash, long? ConfirmationRevision = null)
 {
     internal const string BusinessType = "workflow.child";
 }
@@ -56,7 +56,17 @@ internal static class WorkflowSubprocessStartGuard
             !node.Config.TryGetProperty("boundSubprocess", out var boundJson) || !WorkflowBoundSubprocess.TryRead(boundJson, childAsset.DefinitionVersionId, out var bound) ||
             bound!.FormVersionId != childAsset.FormVersionId || bound.DefinitionHash != call.DefinitionHash || bound.FormHash != call.FormHash || bound.ActivityBudget != call.ChildActivityBudget ||
             call.Depth + bound.MaximumDepth - 1 > WorkflowSubprocessPolicy.MaximumDepth ||
-            !policy!.MatchesSchemas(parentSchema, childSchema)) return Invalid();
+            policy.ManualStart != context.ConfirmationRevision.HasValue ||
+            context.ConfirmationRevision is { } expected && expected != item.Revision ||
+            !policy.MatchesSchemas(parentSchema, childSchema)) return Invalid();
+        // 等待到期后即使扫描尚未执行，也不能抢在超时收敛之前人为创建子根。
+        if (policy.ManualStart && policy.Timeout is { } timeout)
+        {
+            var deadline = await query.QuerySingleOrDefaultAsync<WorkflowSubprocessTimeoutRecord>(WorkflowSubprocessTimeoutSql.Find,
+                WorkflowSqlParameters.Create(("CallId", call.Id), ("InstanceId", root.Id), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+            if (deadline is not { StatusKey: "waiting", PausedAtUtc: null } || deadline.PauseModeKey != timeout.PauseModeKey || deadline.DueAtUtc <= now)
+                return Invalid();
+        }
         if (policy.ExecutionSet is { } multi)
         {
             var set = await query.QuerySingleOrDefaultAsync<WorkflowMultiInstanceSetRecord>(WorkflowMultiInstanceSql.Find,

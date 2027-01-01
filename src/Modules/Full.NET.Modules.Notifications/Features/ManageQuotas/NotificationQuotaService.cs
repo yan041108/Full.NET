@@ -34,15 +34,15 @@ internal sealed class NotificationQuotaService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListQuotaPoliciesSqlServer, NotificationPlatformSql.ListQuotaPoliciesMySql,
+            distributedReference: NotificationPlatformSql.ListQuotaPoliciesMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountQuotaPoliciesForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListQuotaPoliciesMySql
-            : NotificationPlatformSql.ListQuotaPoliciesSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationQuotaPolicyRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(
@@ -82,9 +82,10 @@ internal sealed class NotificationQuotaService(
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
         var rows = await queryExecutor.QueryAsync<NotificationQuotaOutstandingRecord>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? NotificationPlatformSql.CountQuotaOutstandingByScope
-                    : NotificationPlatformSql.CountQuotaOutstandingByScopeSqlServer,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    NotificationPlatformSql.CountQuotaOutstandingByScopeSqlServer,
+                    NotificationPlatformSql.CountQuotaOutstandingByScope,
+                    distributedReference: NotificationPlatformSql.CountQuotaOutstandingByScope),
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);

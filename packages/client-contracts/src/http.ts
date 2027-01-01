@@ -8,9 +8,13 @@ export class FullNetNetworkError extends TypeError {
 }
 
 export interface AuthenticationBridge {
+  /** 会话清理或重新登录后，旧请求不得借用新身份刷新和重放。 */
+  getSessionGeneration?: () => number;
   getAccessToken: () => string | undefined;
   refresh: () => Promise<boolean>;
   getCsrfToken?: () => string | undefined;
+  /** 仅 Cookie 会话启用。票据暂时不可读时通知界面，不发起刷新或重试。 */
+  onBrowserSessionUnavailable?: () => void;
 }
 
 export interface RequestOptions {
@@ -47,7 +51,7 @@ export interface HttpClient {
 /** 创建携带凭据的 Full.NET 浏览器 HTTP 客户端；各管理端只注入 API 基址。 */
 export function createHttpClient(apiBaseUrl = ''): HttpClient {
   let authentication: AuthenticationBridge | undefined;
-  let refreshInFlight: Promise<boolean> | undefined;
+  let refreshInFlight: { generation?: number; result: Promise<boolean> } | undefined;
   let requestLocale: (() => string) | undefined;
 
   function configureAuthentication(bridge?: AuthenticationBridge): void {
@@ -65,22 +69,7 @@ export function createHttpClient(apiBaseUrl = ''): HttpClient {
     signal?: AbortSignal,
     options: RequestOptions = {}
   ): Promise<T> {
-    const response = await send(path, init, signal, options);
-    const authenticationBridge = authentication;
-    const shouldRetry = options.retryUnauthorized !== false
-      && response.status === 401
-      && authenticationBridge !== undefined;
-    if (shouldRetry) {
-      refreshInFlight ??= authenticationBridge.refresh().finally(() => {
-        refreshInFlight = undefined;
-      });
-      if (await refreshInFlight) {
-        return await request<T>(path, init, signal, {
-          ...options,
-          retryUnauthorized: false
-        });
-      }
-    }
+    const response = await sendWithRefresh(path, init, signal, options);
 
     if (!response.ok) {
       throw await readProblemDetails(response);
@@ -99,22 +88,7 @@ export function createHttpClient(apiBaseUrl = ''): HttpClient {
     signal?: AbortSignal,
     options: RequestOptions = {}
   ): Promise<Blob> {
-    const response = await send(path, init, signal, options);
-    const authenticationBridge = authentication;
-    const shouldRetry = options.retryUnauthorized !== false
-      && response.status === 401
-      && authenticationBridge !== undefined;
-    if (shouldRetry) {
-      refreshInFlight ??= authenticationBridge.refresh().finally(() => {
-        refreshInFlight = undefined;
-      });
-      if (await refreshInFlight) {
-        return await requestBlob(path, init, signal, {
-          ...options,
-          retryUnauthorized: false
-        });
-      }
-    }
+    const response = await sendWithRefresh(path, init, signal, options);
 
     if (!response.ok) {
       throw await readProblemDetails(response);
@@ -129,24 +103,44 @@ export function createHttpClient(apiBaseUrl = ''): HttpClient {
     signal?: AbortSignal,
     options: RequestOptions = {}
   ): Promise<Response> {
-    const response = await send(path, init, signal, options);
-    const authenticationBridge = authentication;
-    const shouldRetry = options.retryUnauthorized !== false
-      && response.status === 401
-      && authenticationBridge !== undefined;
-    if (shouldRetry) {
-      refreshInFlight ??= authenticationBridge.refresh().finally(() => {
-        refreshInFlight = undefined;
-      });
-      if (await refreshInFlight) {
-        return await requestResponse(path, init, signal, {
-          ...options,
-          retryUnauthorized: false
-        });
+    return sendWithRefresh(path, init, signal, options);
+  }
+
+  /** JSON、下载与流式请求共用一次刷新。等待期间的退出或重新认证会使本次请求失效。 */
+  async function sendWithRefresh(
+    path: string,
+    init: RequestInit,
+    signal: AbortSignal | undefined,
+    options: RequestOptions
+  ): Promise<Response> {
+    const bridge = authentication;
+    const generation = bridge?.getSessionGeneration?.();
+    const isCurrent = () => authentication === bridge && bridge?.getSessionGeneration?.() === generation;
+    const attempt = async () => {
+      const result = await send(path, init, signal, options);
+      if (result.status === 503 && !options.skipAuthentication && bridge?.onBrowserSessionUnavailable) {
+        // 同时核实 HTTP 状态和机器码，普通服务过载不改变会话。读取响应副本期间可能已重新登录。
+        const problem = await readProblemDetails(result);
+        if (problem.status === 503 && problem.code === 'identity.browser.session_unavailable' && isCurrent()) {
+          bridge.onBrowserSessionUnavailable();
+        }
       }
+      return result;
+    };
+    const response = await attempt();
+    if (response.status !== 401 || options.retryUnauthorized === false || options.skipAuthentication || !bridge) {
+      return response;
     }
 
-    return response;
+    if (!isCurrent()) return response;
+    if (!refreshInFlight || refreshInFlight.generation !== generation) {
+      const operation = { generation, result: bridge.refresh().finally(() => {
+        if (refreshInFlight === operation) refreshInFlight = undefined;
+      }) };
+      refreshInFlight = operation;
+    }
+    if (!await refreshInFlight.result || !isCurrent()) return response;
+    return attempt();
   }
 
   async function send(

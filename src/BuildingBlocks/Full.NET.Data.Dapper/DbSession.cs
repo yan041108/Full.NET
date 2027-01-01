@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
 
 namespace Full.NET.Data.Dapper;
@@ -18,14 +19,17 @@ namespace Full.NET.Data.Dapper;
 /// <param name="telemetry">连接指标。</param>
 /// <param name="admissionPriority">当前准入优先级。</param>
 /// <param name="authorizationRead">独立权威读取范围，默认不使用授权预留。</param>
+/// <param name="currentTenant">请求作用域的可信租户，未解析和 Host 不建立虚构租户分区。</param>
 internal sealed class DbSession(
     IDbConnectionFactory connectionFactory,
     DatabaseAdmissionGate admissionGate,
     DatabaseConnectionTelemetry telemetry,
-    DatabaseAdmissionPriorityScope admissionPriority, DatabaseAuthorizationReadScope? authorizationRead = null)
+    DatabaseAdmissionPriorityScope admissionPriority, DatabaseAuthorizationReadScope? authorizationRead = null,
+    ICurrentTenant? currentTenant = null)
     : IAsyncDisposable, IDbTransactionCoordinator, IDataTransactionState
 {
     private DbTransaction? _transaction;
+    private long _transactionStartedAt;
     private DbSessionConnectionLease? _transactionConnectionLease;
     private DbSessionConnectionLease? _pinnedConnectionLease;
 
@@ -85,6 +89,7 @@ internal sealed class DbSession(
             var transaction = await connectionLease.Connection
                 .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
                 .ConfigureAwait(false);
+            _transactionStartedAt = Stopwatch.GetTimestamp();
             connectionLease.Transaction = transaction;
             _transactionConnectionLease = connectionLease;
             _transaction = transaction;
@@ -215,7 +220,9 @@ internal sealed class DbSession(
                     ? await admissionGate.AcquireAuthorizationAsync(cancellationToken).ConfigureAwait(false)
                     : accessMode == DatabaseConnectionAccessMode.Critical
                     ? await admissionGate.AcquireCriticalAsync(cancellationToken).ConfigureAwait(false)
-                    : await admissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+                    : await admissionGate.AcquireOrdinaryAsync(
+                        currentTenant is { IsAvailable: true, IsHost: false } ? currentTenant.Id : null,
+                        admissionPriority.IsBulk, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -227,6 +234,7 @@ internal sealed class DbSession(
             try
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await connectionFactory.VerifySessionAsync(connection, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
@@ -282,9 +290,17 @@ internal sealed class DbSession(
     {
         var connectionLease = _transactionConnectionLease;
         _transactionConnectionLease = null;
-        if (connectionLease is not null)
+        if (connectionLease is null) return;
+
+        // 提交、回滚与作用域兜底都收敛到这里。先截断事务计时，再释放连接和准入许可。
+        var held = Stopwatch.GetElapsedTime(_transactionStartedAt);
+        try
         {
             await connectionLease.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            telemetry.RecordTransactionHold(held);
         }
     }
 }

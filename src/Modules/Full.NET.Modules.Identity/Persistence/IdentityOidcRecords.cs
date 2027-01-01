@@ -202,10 +202,14 @@ internal sealed record IdentityOidcAuthorizationRow(
     string? ScopesJson, string? Status, string? Subject, string? Type, long Version,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc);
 
+/// <summary>管理端只读客户端摘要，协议存储仍使用完整的应用记录。</summary>
+internal sealed record IdentityOidcClientSummaryRow(
+    Guid Id, string? ClientId, string? DisplayName, string? PermissionsJson, string? PostLogoutRedirectUrisJson,
+    string? PropertiesJson, string? RedirectUrisJson, string? ClientType, long Version, DateTimeOffset CreatedAtUtc);
+
 internal sealed record IdentityOidcAuthorizationDetailRow(
-    Guid Id, Guid? ApplicationId, DateTimeOffset? CreationDateUtc, string? PropertiesJson,
-    string? ScopesJson, string? Status, string? Subject, string? Type, long Version,
-    DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string? ClientId);
+    Guid Id, Guid? ApplicationId, DateTimeOffset? CreationDateUtc, string? ScopesJson,
+    string? Status, string? Subject, string? Type, long Version, DateTimeOffset CreatedAtUtc, string? ClientId);
 
 internal sealed record IdentityOidcScopeRow(
     Guid Id, string? Name, string? Description, string? DescriptionsJson, string? DisplayName,

@@ -6,7 +6,8 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed record WorkflowAssigneeResolutionSnapshot(int SchemaVersion, Guid InitiatorUserId,
     IReadOnlyList<Guid> MemberUserIds, IReadOnlyList<WorkflowAssigneeSourceResolution> Sources,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WorkflowAssigneeGroupResolution>? Groups = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowAssigneeHandlingDisposition? Handling = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowAssigneeHandlingDisposition? Handling = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowCcDelivery? CcDelivery = null);
 
 /// <summary>每组保存各自的真实来源依据，不能把相同人员跨组重叠后当成两票。</summary>
 internal sealed record WorkflowAssigneeGroupResolution(string GroupKey, string? GroupName, WorkflowAssigneeResolutionSnapshot Resolution);

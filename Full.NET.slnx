@@ -96,7 +96,6 @@
     <Project Path="src/Modules/Full.NET.Modules.Points.Contracts/Full.NET.Modules.Points.Contracts.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Organization.Contracts/Full.NET.Modules.Organization.Contracts.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Organization/Full.NET.Modules.Organization.csproj" />
-    <Project Path="src/Modules/Full.NET.Modules.Payments.Contracts/Full.NET.Modules.Payments.Contracts.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Payments/Full.NET.Modules.Payments.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Platform/Full.NET.Modules.Platform.csproj" />
     <Project Path="src/Modules/Full.NET.Modules.Printing.Contracts/Full.NET.Modules.Printing.Contracts.csproj" />

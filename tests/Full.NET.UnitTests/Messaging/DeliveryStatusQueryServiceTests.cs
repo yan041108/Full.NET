@@ -12,6 +12,16 @@ namespace Full.NET.UnitTests.Messaging;
 public sealed class DeliveryStatusQueryServiceTests
 {
     [TestMethod]
+    [DataRow(DatabaseProvider.TiDb)]
+    [DataRow(DatabaseProvider.OceanBase)]
+    public async Task Distributed_databases_do_not_advertise_cutover_when_configured(DatabaseProvider provider)
+    {
+        var result = (await new Fixture(provider, true).Service.GetAsync(default)).Value!;
+        Assert.IsFalse(result.CutoverEnabled);
+        CollectionAssert.Contains(result.Streams.Single().BlockingReasons.ToArray(), "cutover_disabled");
+    }
+
+    [TestMethod]
     public async Task Complete_empty_query_confirms_zero_but_never_claims_runtime_ready()
     {
         var f = new Fixture(); var result = (await f.Service.GetAsync(default)).Value!;
@@ -57,14 +67,15 @@ public sealed class DeliveryStatusQueryServiceTests
         public readonly IOutboxBacklogReader Backlog = Substitute.For<IOutboxBacklogReader>();
         public readonly ObservationQuery Query = new();
         public readonly DeliveryStatusQueryService Service;
-        public Fixture()
+        public Fixture(DatabaseProvider provider = DatabaseProvider.SqlServer, bool cutover = false)
         {
             var topic = IntegrationEventTopicDefinition.Create("messaging.test.v1", "fullnet.messaging.test.event", 1, EventDeliveryOwner.LegacyPolling);
             Backlog.ReadBacklogAsync(Arg.Any<CancellationToken>()).Returns(new OutboxBacklogSnapshot(0, null));
             Backlog.ReadStreamBacklogsAsync(512, Arg.Any<CancellationToken>()).Returns(Array.Empty<OutboxStreamBacklogSnapshot>());
             var owners = Substitute.For<IEffectiveEventDeliveryOwnerResolver>();
             owners.GetDeliveryOwnersAsync(Arg.Any<IReadOnlyCollection<IntegrationEventTopicDefinition>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<(string, int), EventDeliveryOwner> { [(topic.EventType, 1)] = EventDeliveryOwner.LegacyPolling });
-            Service = new(Backlog, owners, [topic], Query, Options.Create(new DatabaseOptions()), Options.Create(new DeliveryCutoverOptions()),
+            Service = new(Backlog, owners, [topic], Query, Options.Create(new DatabaseOptions { Provider = provider }),
+                Options.Create(new DeliveryCutoverOptions { Enabled = cutover }),
                 new(false, 100, TimeSpan.FromSeconds(30)), new FailClosedEventDeliveryRollbackReadinessReader(), Substitute.For<IIntegrationEventSubscriptionCatalog>(), Options.Create(new ShadowCaptureOptions()));
         }
     }

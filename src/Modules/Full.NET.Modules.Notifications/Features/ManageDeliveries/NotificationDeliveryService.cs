@@ -84,8 +84,11 @@ internal sealed class NotificationDeliveryService(
         Providers.INotificationProviderTypeCatalog catalog, CancellationToken cancellationToken)
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationLifecycleSql.SummarySqlServer, NotificationLifecycleSql.Summary,
+            distributedReference: NotificationLifecycleSql.Summary);
         var rows = await queryExecutor.QueryAsync<NotificationDeliverySummaryRecord>(
-            databaseOptions.Value.Provider == DatabaseProvider.SqlServer ? NotificationLifecycleSql.SummarySqlServer : NotificationLifecycleSql.Summary,
+            statement,
             NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)), cancellationToken).ConfigureAwait(false);
         return Result<IReadOnlyList<NotificationDeliverySummaryResponse>>.Success(rows.Select(row =>
             new NotificationDeliverySummaryResponse(row.ChannelKey, row.ProviderTypeKey, row.StatusKey, row.Count,
@@ -125,15 +128,15 @@ internal sealed class NotificationDeliveryService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListDeliveriesForScopeSqlServer, NotificationPlatformSql.ListDeliveriesForScopeMySql,
+            distributedReference: NotificationPlatformSql.ListDeliveriesForScopeMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountDeliveriesForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListDeliveriesForScopeMySql
-            : NotificationPlatformSql.ListDeliveriesForScopeSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationDeliveryRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(

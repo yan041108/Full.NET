@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { workflowActionCaption } from '@fullnet/client-contracts';
 import type { DelegateWorkflowTodoRequest, RecallWorkflowTodoDelegationRequest, WorkflowTodoDelegation,
   WorkflowTodoDetail, WorkflowRecipientCandidateResponse } from '@fullnet/client-contracts';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -106,7 +107,7 @@ onBeforeUnmount(() => { epoch++; pending = undefined; });
       </view>
       <text v-if="unsaved" role="alert">{{ t('workflow.todo.handoffUnsaved') }}</text>
       <button v-if="candidateFailed" :disabled="disabled || working" @click="loadCandidates(page)">{{ t('workflow.todo.reloadCandidates') }}</button>
-      <button :disabled="!ready" data-testid="workflow-delegation-submit" @click="execute('delegate')">{{ t('workflow.todo.delegate') }}</button>
+      <button :disabled="!ready" data-testid="workflow-delegation-submit" @click="execute('delegate')">{{ workflowActionCaption(detail.actionLabels?.delegate, t('workflow.todo.delegate')) }}</button>
     </view>
     <view v-if="grant" data-testid="workflow-delegation-state">
       <text>{{ t(`workflow.todo.delegationStatus.${grant.statusKey}`) }}</text>

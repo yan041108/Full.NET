@@ -19,7 +19,6 @@ import 'element-plus/theme-chalk/el-alert.css';
 import { useAuthorizedViewScope } from '../composables/useAuthorizedViewScope';
 import {
   isGuid,
-  type NotificationProviderProfileResponse,
   type RecipientEndpointResponse
 } from '@fullnet/client-contracts';
 import { useSessionStore } from '../auth/session';
@@ -28,7 +27,7 @@ import {
   createMyRecipientEndpoint,
   deleteMyRecipientEndpoint,
   listMyRecipientEndpoints,
-  listNotificationProviderProfiles,
+  listMyRegistrationProfiles,
   sendMyRecipientEndpointVerification,
   verifyMyRecipientEndpoint
 } from '../api/notification-platform';
@@ -40,7 +39,7 @@ defineOptions({ name: 'NotificationPreferencesView' });
 /** 收件端点登记与发送偏好分开建模；此页只承担地址验证和删除。 */
 const session = useSessionStore();
 const { t } = useAdminI18n();
-const profiles = ref<NotificationProviderProfileResponse[]>([]);
+const profiles = ref<Awaited<ReturnType<typeof listMyRegistrationProfiles>>['items']>([]);
 const profilePageSize = 100;
 const nextProfilePage = ref<number>();
 const loadingProfiles = ref(false);
@@ -76,7 +75,6 @@ const publishedProfiles = computed(() => profiles.value.filter(profile =>
     || profile.providerTypeKey === 'sms.aliyun'
     || profile.providerTypeKey === 'im.dingtalk'
     || profile.providerTypeKey === 'im.wecom')
-  && profile.isEnabled
   && isGuid(profile.latestPublishedVersionId)
 ));
 const availableProfiles = computed(() => {
@@ -215,7 +213,7 @@ function isOwned(row: RecipientEndpointResponse): boolean {
 }
 
 /** 渠道目录按需续取。分页期间目录发生移动时拒绝重复行，不覆盖正在编辑的地址。 */
-function appendProfiles(page: Awaited<ReturnType<typeof listNotificationProviderProfiles>>, target: number): void {
+function appendProfiles(page: Awaited<ReturnType<typeof listMyRegistrationProfiles>>, target: number): void {
   const combined = [...profiles.value, ...page.items];
   if (page.page !== target || page.pageSize !== profilePageSize
     || new Set(combined.map(item => item.id)).size !== combined.length
@@ -230,12 +228,12 @@ function appendProfiles(page: Awaited<ReturnType<typeof listNotificationProvider
 async function loadMoreProfiles(): Promise<void> {
   const target = nextProfilePage.value;
   if (!target || busy.value || !canUpdate.value) return;
-  const request = scope.begin('notifications.provider_profiles.read');
+  const request = scope.begin('notifications.preferences.read');
   if (!request) return;
   pendingDeleteId.value = undefined;
   loadingProfiles.value = true;
   try {
-    const page = await listNotificationProviderProfiles(target, profilePageSize, request.signal);
+    const page = await listMyRegistrationProfiles(target, profilePageSize, request.signal);
     if (request.current()) appendProfiles(page, target);
   } catch (error) {
     if (request.current()) showProblem(error, t('notificationPreferences.loadProfilesFailed'));
@@ -258,9 +256,7 @@ async function load(): Promise<void> {
   endpoints.value = [];
   try {
     const [page, items] = await Promise.all([
-      session.can('notifications.provider_profiles.read')
-        ? listNotificationProviderProfiles(1, profilePageSize, request.signal)
-        : undefined,
+      listMyRegistrationProfiles(1, profilePageSize, request.signal),
       listMyRecipientEndpoints(request.signal)
     ]);
     if (!request.current()) return;

@@ -33,9 +33,10 @@ function mountPanel(api, overrides = {}) {
 describe('uni-app delegation component', () => {
   it('原生选择器使用空占位，首项可选，跨页保留选择并在暂时失败后复用幂等键', async () => {
     const api = client(); vi.mocked(api.delegate).mockRejectedValueOnce(new HttpProblem({ status: 503, code: 'unavailable' })).mockResolvedValueOnce(receipt);
-    const wrapper = mountPanel(api);
+    const wrapper = mountPanel(api, { detail: { ...detail, actionLabels: { delegate: '委托复核' } } });
     try {
       await flushPromises(); const submit = wrapper.get('[data-testid="workflow-delegation-submit"]');
+      expect(submit.text()).toBe('委托复核 · workflow.todo.delegate');
       expect(submit.attributes('disabled')).toBeDefined(); expect(wrapper.findAll('option').some(option => option.text() === 'Self')).toBe(false);
       await wrapper.get('select').setValue('1'); await flushPromises(); expect(submit.attributes('disabled')).toBeUndefined();
       await wrapper.findAll('button').find(button => button.text() === 'workflow.todo.nextPage').trigger('click'); await flushPromises();

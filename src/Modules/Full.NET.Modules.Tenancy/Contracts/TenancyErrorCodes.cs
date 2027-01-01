@@ -43,6 +43,9 @@ public static class TenancyErrorCodes
     /// <summary>租户套餐记录版本冲突。</summary>
     public const string PackageVersionConflict = "tenancy.tenant_package.version_conflict";
 
+    /// <summary>同一操作人将套餐请求标识用于另一项操作。</summary>
+    public const string PackageRequestConflict = "tenancy.tenant_package.request_conflict";
+
     /// <summary>不能为租户分配已禁用的套餐。</summary>
     public const string PackageInactive = "tenancy.tenant_package.inactive";
 
@@ -131,6 +134,7 @@ public static class TenancyErrorCodes
         PackageNotFound,
         PackageCodeExists,
         PackageVersionConflict,
+        PackageRequestConflict,
         PackageInactive,
         PackageInUse,
         BrandingInvalid,

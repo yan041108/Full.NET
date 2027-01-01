@@ -3,6 +3,129 @@
   "entries": [
     {
       "clientContractModules": [
+        "packages/client-contracts/src/growth.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-merge-cases-v1.json",
+      "apiModule": "ui/admin/src/api/growth-merge-cases.ts",
+      "routePrefixes": [
+        "/api/v1/growth/merge-cases"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/growth.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-rewards-v1.json",
+      "apiModule": "ui/admin/src/api/growth-rewards.ts",
+      "routePrefixes": [
+        "/api/v1/growth/rewards"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/growth.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-campaigns-v1.json",
+      "apiModule": "ui/admin/src/api/growth-campaigns.ts",
+      "routePrefixes": [
+        "/api/v1/growth/campaigns"
+      ]
+    },
+      {
+        "clientContractModules": [
+          "packages/client-contracts/src/promoters.ts"
+        ],
+        "openApiFixture": "contracts/openapi/growth-promoters-v1.json",
+        "apiModule": "ui/admin/src/api/growth-promoters.ts",
+        "routePrefixes": [
+          "/api/v1/growth/promoter-applications"
+        ]
+      },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/promoters.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-referral-budgets-v1.json",
+      "apiModule": "ui/admin/src/api/growth-referral-budgets.ts",
+      "routePrefixes": [
+        "/api/v1/growth/referral-budget-commitments"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/promoters.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-referral-channels-v1.json",
+      "apiModule": "ui/admin/src/api/growth-referral-channels.ts",
+      "routePrefixes": [
+        "/api/v1/growth/referral-channels"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/promoters.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-referral-observations-v1.json",
+      "apiModule": "ui/admin/src/api/growth-referral-observations.ts",
+      "routePrefixes": [
+        "/api/v1/growth/referral-observations"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/promoters.ts"
+      ],
+      "openApiFixture": "contracts/openapi/growth-referral-cases-v1.json",
+      "apiModule": "ui/admin/src/api/growth-referral-cases.ts",
+      "routePrefixes": [
+        "/api/v1/growth/referrals",
+        "/api/v1/growth/referral-appeals"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/promoters.ts"
+      ],
+      "openApiFixture": "contracts/openapi/points-referral-appeal-funds-v1.json",
+      "apiModule": "ui/admin/src/api/points-referral-appeal-funds.ts",
+      "routePrefixes": [
+        "/api/v1/points/programs"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/mall-physical.ts"
+      ],
+      "openApiFixture": "contracts/openapi/mall-physical-v1.json",
+      "apiModule": "ui/admin/src/api/mall-physical.ts",
+      "routePrefixes": [
+        "/api/v1/mall/physical"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/mall.ts"
+      ],
+      "openApiFixture": "contracts/openapi/mall-redemptions-v1.json",
+      "apiModule": "ui/admin/src/api/mall.ts",
+      "routePrefixes": [
+        "/api/v1/mall/inventory",
+        "/api/v1/mall/appeals",
+        "/api/v1/mall/operations/orders"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/points.ts"
+      ],
+      "openApiFixture": "contracts/openapi/points-programs-v1.json",
+      "apiModule": "ui/admin/src/api/points.ts",
+      "routePrefixes": [
+        "/api/v1/points/programs"
+      ]
+    },
+    {
+      "clientContractModules": [
         "packages/client-contracts/src/generated/index.generated.ts"
       ],
       "openApiFixture": "contracts/openapi/fullnet-client-v1.openapi.json",
@@ -499,6 +622,26 @@
       "routePrefixes": [
         "/api/v1/notifications/my-inbox-messages",
         "/api/v1/notifications/host-inbox-messages"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/generated/index.generated.ts"
+      ],
+      "openApiFixture": "contracts/openapi/fullnet-client-v1.openapi.json",
+      "apiModule": "ui/admin/src/api/inbox-message-cursor.ts",
+      "routePrefixes": [
+        "/api/v1/notifications/my-inbox-messages/cursor"
+      ]
+    },
+    {
+      "clientContractModules": [
+        "packages/client-contracts/src/generated/index.generated.ts"
+      ],
+      "openApiFixture": "contracts/openapi/fullnet-client-v1.openapi.json",
+      "apiModule": "ui/admin/src/api/workflow-subprocess-starts.ts",
+      "routePrefixes": [
+        "/api/v1/workflow/subprocess-starts"
       ]
     },
     {
@@ -1757,135 +1900,98 @@
         "/api/v1/workflow/definitions/{definitionId}/versions",
         "/api/v1/workflow/form-versions/{versionId}"
       ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/growth.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-merge-cases-v1.json",
-      "apiModule": "ui/admin/src/api/growth-merge-cases.ts",
-      "routePrefixes": [
-        "/api/v1/growth/merge-cases"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/growth.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-rewards-v1.json",
-      "apiModule": "ui/admin/src/api/growth-rewards.ts",
-      "routePrefixes": [
-        "/api/v1/growth/rewards"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/growth.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-campaigns-v1.json",
-      "apiModule": "ui/admin/src/api/growth-campaigns.ts",
-      "routePrefixes": [
-        "/api/v1/growth/campaigns"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-promoters-v1.json",
-      "apiModule": "ui/admin/src/api/growth-promoters.ts",
-      "routePrefixes": [
-        "/api/v1/growth/promoter-applications"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-referral-budgets-v1.json",
-      "apiModule": "ui/admin/src/api/growth-referral-budgets.ts",
-      "routePrefixes": [
-        "/api/v1/growth/referral-budget-commitments"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-referral-channels-v1.json",
-      "apiModule": "ui/admin/src/api/growth-referral-channels.ts",
-      "routePrefixes": [
-        "/api/v1/growth/referral-channels"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-referral-observations-v1.json",
-      "apiModule": "ui/admin/src/api/growth-referral-observations.ts",
-      "routePrefixes": [
-        "/api/v1/growth/referral-observations"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/growth-referral-cases-v1.json",
-      "apiModule": "ui/admin/src/api/growth-referral-cases.ts",
-      "routePrefixes": [
-        "/api/v1/growth/referrals",
-        "/api/v1/growth/referral-appeals"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/promoters.ts"
-      ],
-      "openApiFixture": "contracts/openapi/points-referral-appeal-funds-v1.json",
-      "apiModule": "ui/admin/src/api/points-referral-appeal-funds.ts",
-      "routePrefixes": [
-        "/api/v1/points/programs"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/mall-physical.ts"
-      ],
-      "openApiFixture": "contracts/openapi/mall-physical-v1.json",
-      "apiModule": "ui/admin/src/api/mall-physical.ts",
-      "routePrefixes": [
-        "/api/v1/mall/physical"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/mall.ts"
-      ],
-      "openApiFixture": "contracts/openapi/mall-redemptions-v1.json",
-      "apiModule": "ui/admin/src/api/mall.ts",
-      "routePrefixes": [
-        "/api/v1/mall/inventory",
-        "/api/v1/mall/appeals",
-        "/api/v1/mall/operations/orders"
-      ]
-    },
-    {
-      "clientContractModules": [
-        "packages/client-contracts/src/points.ts"
-      ],
-      "openApiFixture": "contracts/openapi/points-programs-v1.json",
-      "apiModule": "ui/admin/src/api/points.ts",
-      "routePrefixes": [
-        "/api/v1/points/programs"
-      ]
     }
   ],
   "infrastructureModules": [
     "ui/admin/src/preferences/grid-preferences.ts"
   ],
   "consumerModules": [
+    {
+      "apiModule": "ui/admin/src/api/inbox-message-cursor.ts",
+      "consumers": [
+        "ui/admin/src/views/InboxMessagesView.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/workflow-subprocess-starts.ts",
+      "consumers": [
+        "ui/admin/src/workflow/WorkflowPendingStarts.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-merge-cases.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthMergeCases.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-rewards.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthRewards.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-campaigns.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthCampaigns.vue"
+      ]
+    },
+      {
+        "apiModule": "ui/admin/src/api/growth-promoters.ts",
+        "consumers": [
+          "ui/admin/src/views/GrowthPromoters.vue"
+        ]
+      },
+    {
+      "apiModule": "ui/admin/src/api/growth-referral-budgets.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthReferralBudgets.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-referral-channels.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthReferralChannels.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-referral-observations.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthReferralObservation.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/growth-referral-cases.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthReferralCases.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/points-referral-appeal-funds.ts",
+      "consumers": [
+        "ui/admin/src/views/GrowthReferralCases.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/mall-physical.ts",
+      "consumers": [
+        "ui/admin/src/views/PhysicalMallDesk.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/mall.ts",
+      "consumers": [
+        "ui/admin/src/views/MallInventory.vue",
+        "ui/admin/src/views/MallAppeals.vue",
+        "ui/admin/src/views/MallRecovery.vue"
+      ]
+    },
+    {
+      "apiModule": "ui/admin/src/api/points.ts",
+      "consumers": [
+        "ui/admin/src/views/PointsProgramsView.vue"
+      ]
+    },
     {
       "apiModule": "ui/admin/src/api/my-tasks.ts",
       "consumers": [
@@ -2946,80 +3052,6 @@
       "consumers": [
         "ui/admin/src/components/AiKnowledgeFaqLifecycleDialog.vue",
         "ui/admin/src/components/AiKnowledgeFaqSourcePreview.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-merge-cases.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthMergeCases.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-rewards.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthRewards.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-campaigns.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthCampaigns.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-promoters.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthPromoters.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-referral-budgets.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthReferralBudgets.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-referral-channels.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthReferralChannels.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-referral-observations.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthReferralObservation.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/growth-referral-cases.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthReferralCases.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/points-referral-appeal-funds.ts",
-      "consumers": [
-        "ui/admin/src/views/GrowthReferralCases.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/mall-physical.ts",
-      "consumers": [
-        "ui/admin/src/views/PhysicalMallDesk.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/mall.ts",
-      "consumers": [
-        "ui/admin/src/views/MallInventory.vue",
-        "ui/admin/src/views/MallAppeals.vue",
-        "ui/admin/src/views/MallRecovery.vue"
-      ]
-    },
-    {
-      "apiModule": "ui/admin/src/api/points.ts",
-      "consumers": [
-        "ui/admin/src/views/PointsProgramsView.vue"
       ]
     }
   ]

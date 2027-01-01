@@ -88,6 +88,7 @@ public sealed class WebhooksModule : IFullNetModule
         services.AddScoped<WebhookDeliveryBatchProcessor>();
         services.TryAddScoped<WebhookEventEnqueueService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowInstanceCompletedSink,WorkflowInstanceCompletedWebhookSink>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowActivityWebhookSink, WorkflowInstanceCompletedWebhookSink>());
     }
 
     private static SocketsHttpHandler CreateDeliveryHandler()

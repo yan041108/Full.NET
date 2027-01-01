@@ -39,58 +39,12 @@ internal sealed class IdentityOidcAuthorizationService(
     IOptions<IdentityOptions> identityOptions,
     IOptions<IdentityOidcOptions> oidcOptions,
     ICurrentTenantContextWriter tenantContextWriter,
-    IActiveTenantContextResolver? activeTenants = null,
-    IOptions<DatabaseOptions>? databaseOptions = null)
+    IOptions<DatabaseOptions> databaseOptions,
+    IActiveTenantContextResolver? activeTenants = null)
 {
     private const string HostScope = "host";
-    private static readonly SqlStatement LockMembershipSqlServer = new("identity.oidc.lock_tenant_membership.sql_server", """
-        SELECT 1 FROM fn_identity_tenant_member AS membership WITH (UPDLOCK, HOLDLOCK)
-        INNER JOIN fn_identity_user AS actor WITH (UPDLOCK, HOLDLOCK) ON actor.Id = membership.UserId
-        WHERE membership.UserId = @UserId AND membership.TenantId = @TenantId AND membership.Status = 'Active'
-          AND actor.IsActive = 1 AND actor.ScopeKey = 'host' AND actor.TenantId IS NULL
-        """, SqlDataScope.HostOnly);
-    private static readonly SqlStatement LockMembershipMySql = new("identity.oidc.lock_tenant_membership.mysql", """
-        SELECT 1 FROM fn_identity_tenant_member AS membership
-        INNER JOIN fn_identity_user AS actor ON actor.Id = membership.UserId
-        WHERE membership.UserId = @UserId AND membership.TenantId = @TenantId AND membership.Status = 'Active'
-          AND actor.IsActive = 1 AND actor.ScopeKey = 'host' AND actor.TenantId IS NULL FOR UPDATE
-        """, SqlDataScope.HostOnly);
-    private static readonly SqlStatement LockHostAuthorizationSqlServer = new(
-        "identity.oidc.lock_host_authorization.sql_server",
-        """
-        SELECT permission.PermissionCode, roleObject.IsSuperAdministrator,
-               identityUser.ScopeKey AS AccountScopeKey, identityUser.TenantId AS AccountTenantId, identityUser.AccountType
-        FROM fn_identity_user_role AS userRole WITH (UPDLOCK, HOLDLOCK)
-        INNER JOIN fn_identity_role AS roleObject WITH (UPDLOCK, HOLDLOCK) ON roleObject.Id = userRole.RoleId
-        INNER JOIN fn_identity_user AS identityUser WITH (UPDLOCK, HOLDLOCK) ON identityUser.Id = userRole.UserId
-        LEFT JOIN fn_identity_role_permission AS permission WITH (UPDLOCK, HOLDLOCK) ON permission.RoleId = roleObject.Id
-        WHERE userRole.UserId = @UserId AND identityUser.ScopeKey = 'host'
-          AND identityUser.TenantId IS NULL AND identityUser.IsActive = 1 AND roleObject.ScopeKey = 'host'
-          AND roleObject.TenantId IS NULL AND roleObject.IsActive = 1
-        ORDER BY roleObject.Id, permission.PermissionCode
-        """, SqlDataScope.HostOnly);
-    private static readonly SqlStatement LockHostAuthorizationMySql = new(
-        "identity.oidc.lock_host_authorization.mysql",
-        """
-        SELECT permission.PermissionCode, roleObject.IsSuperAdministrator,
-               identityUser.ScopeKey AS AccountScopeKey, identityUser.TenantId AS AccountTenantId, identityUser.AccountType
-        FROM fn_identity_user_role AS userRole
-        INNER JOIN fn_identity_role AS roleObject ON roleObject.Id = userRole.RoleId
-        INNER JOIN fn_identity_user AS identityUser ON identityUser.Id = userRole.UserId
-        LEFT JOIN fn_identity_role_permission AS permission ON permission.RoleId = roleObject.Id
-        WHERE userRole.UserId = @UserId AND identityUser.ScopeKey = 'host'
-          AND identityUser.TenantId IS NULL AND identityUser.IsActive = 1 AND roleObject.ScopeKey = 'host'
-          AND roleObject.TenantId IS NULL AND roleObject.IsActive = 1
-        ORDER BY roleObject.Id, permission.PermissionCode FOR UPDATE
-        """, SqlDataScope.HostOnly);
-    private static readonly SqlStatement LockCenterSessionSqlServer = new(
-        "identity.oidc.lock_center.sql_server",
-        "SELECT Id, UserId, SecurityStamp, CreatedAtUtc, ExpiresAtUtc, RevokedAtUtc, Version, UpdatedAtUtc FROM fn_identity_oidc_center_session WITH (UPDLOCK, HOLDLOCK) WHERE Id = @Id",
-        SqlDataScope.HostOnly);
-    private static readonly SqlStatement LockCenterSessionMySql = new(
-        "identity.oidc.lock_center.mysql",
-        "SELECT Id, UserId, SecurityStamp, CreatedAtUtc, ExpiresAtUtc, RevokedAtUtc, Version, UpdatedAtUtc FROM fn_identity_oidc_center_session WHERE Id = @Id FOR UPDATE",
-        SqlDataScope.HostOnly);
+    private readonly IdentityOidcTenantAuthorization _tenantAuthorization =
+        new(queryExecutor, clock, identityOptions.Value, databaseOptions.Value.Provider);
     private readonly IdentityOptions _identityOptions = identityOptions.Value;
     private readonly IdentityOidcOptions _oidcOptions = oidcOptions.Value;
 
@@ -197,7 +151,7 @@ internal sealed class IdentityOidcAuthorizationService(
             {
                 var session = await sessionService.FindActiveCenterSessionAsync(sessionId, ct).ConfigureAwait(false);
                 return session is not null && session.UserId == userId && session.SecurityStamp == stamp
-                    && await IsUserEligibleForAuthorizationAsync(userId, stamp, ct).ConfigureAwait(false);
+                    && await _tenantAuthorization.IsUserEligibleForAuthorizationAsync(userId, stamp, ct).ConfigureAwait(false);
             }, token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not ServiceCapacityExceededException && !token.IsCancellationRequested)
@@ -271,7 +225,7 @@ internal sealed class IdentityOidcAuthorizationService(
             return null;
         }
 
-        if (!await IsUserEligibleForAuthorizationAsync(userId, centerSession.SecurityStamp, cancellationToken)
+        if (!await _tenantAuthorization.IsUserEligibleForAuthorizationAsync(userId, centerSession.SecurityStamp, cancellationToken)
                 .ConfigureAwait(false))
         {
             return null;
@@ -321,34 +275,9 @@ internal sealed class IdentityOidcAuthorizationService(
                 userId, HostScope, approvedTenantId, cancellationToken).ConfigureAwait(false);
         var applicationSession = await transaction.ExecuteAsync<IdentityOidcApplicationSession?>(async token =>
         {
-            if (approvedTenantId is not null)
-            {
-                // 角色和权限行保持锁定至会话提交，避免撤权在快照读取后先于发行提交。
-                var lockedAuthorization = await queryExecutor.QueryAsync<IdentityAuthorizationRow>(
-                    databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? LockHostAuthorizationMySql : LockHostAuthorizationSqlServer,
-                    IdentitySqlParameters.Create(("UserId", userId)), token).ConfigureAwait(false);
-                if (!lockedAuthorization.Any(row => row.IsSuperAdministrator
-                    || string.Equals(row.PermissionCode, "tenancy.tenants.switch", StringComparison.Ordinal)))
-                {
-                    // 默认自助能力必须持有活动成员行；锁定至发行提交，避免接受同意期间成员被移除。
-                    var member = await queryExecutor.QuerySingleOrDefaultAsync<int>(
-                        databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? LockMembershipMySql : LockMembershipSqlServer,
-                        IdentitySqlParameters.Create(("UserId", userId), ("TenantId", approvedTenantId.Value)), token).ConfigureAwait(false);
-                    if (member != 1) return null;
-                }
-
-                // 与中心会话撤销串行化，并在持锁后再次检查用户安全状态。
-                var lockedCenter = await queryExecutor.QuerySingleOrDefaultAsync<IdentityOidcCenterSessionRow>(
-                    databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? LockCenterSessionMySql : LockCenterSessionSqlServer,
-                    IdentitySqlParameters.Create(("Id", centerSessionId)), token).ConfigureAwait(false);
-                if (lockedCenter is null || lockedCenter.UserId != userId || lockedCenter.RevokedAtUtc.HasValue
-                    || lockedCenter.ExpiresAtUtc <= clock.UtcNow
-                    || !string.Equals(lockedCenter.SecurityStamp, securityStamp, StringComparison.Ordinal)
-                    || !await IsUserEligibleForAuthorizationAsync(userId, securityStamp, token).ConfigureAwait(false))
-                    return null;
-            }
+            if (approvedTenantId is { } target && !await _tenantAuthorization.LockAsync(
+                    userId, target, centerSessionId, securityStamp, token).ConfigureAwait(false))
+                return null;
             var session = await sessionService.CreateApplicationSessionAsync(
                     centerSessionId,
                     applicationId,
@@ -597,26 +526,6 @@ internal sealed class IdentityOidcAuthorizationService(
         }
     }
 
-    private async Task<bool> IsUserEligibleForAuthorizationAsync(
-        Guid userId,
-        string centerSessionSecurityStamp,
-        CancellationToken cancellationToken)
-    {
-        var user = await queryExecutor.QuerySingleOrDefaultAsync<IdentityUserRecord>(
-                IdentitySql.FindHostUserById,
-                IdentitySqlParameters.Create(("UserId", userId)),
-                cancellationToken)
-            .ConfigureAwait(false);
-        return user is not null
-            && user.IsActive
-            && !(user.LockoutEndUtc > clock.UtcNow)
-            && string.Equals(user.SecurityStamp, centerSessionSecurityStamp, StringComparison.Ordinal)
-            && !PasswordChangeRequirementEvaluator.IsRequired(
-                user.MustChangePassword,
-                user.PasswordChangedAtUtc,
-                clock.UtcNow,
-                _identityOptions.PasswordExpirationDays);
-    }
 
     private static bool TryReadCenterClaims(
         ClaimsPrincipal principal,

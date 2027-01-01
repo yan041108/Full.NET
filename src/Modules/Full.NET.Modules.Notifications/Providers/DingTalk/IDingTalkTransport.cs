@@ -34,10 +34,12 @@ internal interface IDingTalkTransport
     /// <param name="accessToken">当前有效的 access_token。</param>
     /// <param name="processInstanceId">钉钉审批实例标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="correlationFieldName">对账需要验证的模板文本字段名称；普通轮询无需读取。</param>
     ValueTask<DingTalkProcessInstanceSnapshot> GetProcessInstanceAsync(
         string accessToken,
         string processInstanceId,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? correlationFieldName = null);
 }
 
 /// <summary>钉钉 access_token 及其绝对过期时间。</summary>
@@ -60,14 +62,18 @@ internal sealed record DingTalkCreateProcessInstanceCommand(
     long AgentId,
     string Title,
     string? Summary,
-    string RequestId);
+    string RequestId,
+    string? CorrelationFieldName = null,
+    string? CorrelationValue = null);
 
 /// <summary>钉钉审批实例查询投影；只保留镜像同步所需字段。</summary>
 internal sealed record DingTalkProcessInstanceSnapshot(
     string ProcessInstanceId,
     string Status,
     string? Result,
-    string? BusinessId);
+    string? BusinessId,
+    string? OriginatorUserId = null,
+    string? CorrelationValue = null);
 
 /// <summary>钉钉传输失败分类；Adapter 映射为 Worker 重试语义。</summary>
 internal enum DingTalkTransportFailureKind

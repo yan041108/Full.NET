@@ -91,4 +91,11 @@ internal static class AiTenantQuotaSql
         ORDER BY quota.TenantId, quota.Id
         LIMIT @PageSize OFFSET @Offset
         """;
+
+    // 保持 COUNT 与分页条件相同，先读总数，越界空页仍能返回真实总数。
+    public static readonly SqlStatement PageSqlServer = new(
+        "ai.page_tenant_quotas.sql_server", CountSqlServer.TrimEnd() + ";\n" + ListSqlServer, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement PageMySql = new(
+        "ai.page_tenant_quotas.mysql", CountMySql.TrimEnd() + ";\n" + ListMySql, SqlDataScope.HostOnly);
 }

@@ -60,11 +60,11 @@ internal static partial class EnterpriseRequestAssertions
                     "enterprise_request.test_insert_line",
                     """
                     INSERT INTO demo_enterprise_request_enterprise_request_line
-                    (Id, TenantId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount,
+                    (Id, TenantId, OrganizationUnitId, RequestId, LineNumber, ItemDescription, Quantity, UnitPrice, LineAmount,
                      Version, CreatedAtUtc, CreatedById, IsDeleted)
-                    VALUES (@Id, @TenantId, @RequestId, 1, 'Rollback probe', 1, 1, 1, 1, @CreatedAtUtc, @CreatedById, 0)
+                    VALUES (@Id, @TenantId, @OrganizationUnitId, @RequestId, 1, 'Rollback probe', 1, 1, 1, 1, @CreatedAtUtc, @CreatedById, 0)
                     """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId),
-                    new { Id = lineId, RequestId = created.Id, CreatedAtUtc = DateTimeOffset.UtcNow, CreatedById = created.CreatedById });
+                    new { Id = lineId, created.OrganizationUnitId, RequestId = created.Id, CreatedAtUtc = DateTimeOffset.UtcNow, created.CreatedById });
             }
             finally { tenant.Clear(); }
         }
@@ -90,10 +90,12 @@ internal static partial class EnterpriseRequestAssertions
         }
         using (var deniedDelete = await Send(HttpMethod.Post, $"{path}/delete", new DeleteEnterpriseRequestRequest(submitted.Version)))
             await AssertDenied(deniedDelete, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
+        var removeLine = new UpdateEnterpriseRequestAggregateRequest(
+            edit with { Version = submitted.Version, TotalAmount = 0m }, [], [], [new(lineId, 1)]);
+        using (var deniedLines = await Send(HttpMethod.Put, $"{path}/aggregate", removeLine))
+            await AssertDenied(deniedLines, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
         Assert.AreEqual(submitted, await Read());
         Assert.AreEqual(1L, await LineCount());
-        using (var deniedLines = await Send(HttpMethod.Put, $"{path}/lines", new { version = submitted.Version.ToString(), items = Array.Empty<object>() }))
-            await AssertDenied(deniedLines, EnterpriseRequestWorkflowErrorCodes.InvalidStatus);
 
         async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? payload)
         {

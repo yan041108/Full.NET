@@ -153,7 +153,7 @@ internal static class WorkflowTodoManagementTestDependencies
                 return Task.FromResult<WorkflowExecutionEpochRecord?>(epoch == instance && instance != Guid.Empty
                     ? new(epoch, instance, (string)values["TenantScopeKey"]!, null, null, "root", 0, 0, "active", 1, DateTimeOffset.UtcNow, null) : null);
             });
-        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids);
+        var ccWriter = new WorkflowCcTransitionWriter(query, command, ids, outbox);
         var notificationPublisher = new WorkflowNotificationOutboxPublisher(outbox);
         var automaticTransitionWriter = new WorkflowAutomaticTransitionWriter(command, ids, ccWriter);
         var approvalActivationWriter = new WorkflowHumanActivityActivationWriter(command, ids, notificationPublisher);

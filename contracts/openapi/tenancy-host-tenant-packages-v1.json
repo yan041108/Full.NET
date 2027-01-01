@@ -67,14 +67,16 @@
       "properties": [
         "code",
         "name",
-        "description"
+        "description",
+        "requestId"
       ]
     },
     "UpdateHostTenantPackageRequest": {
       "properties": [
         "name",
         "description",
-        "version"
+        "version",
+        "requestId"
       ]
     },
     "TenantPackageSummaryPage": {

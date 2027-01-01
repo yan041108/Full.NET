@@ -24,7 +24,15 @@ internal sealed record WorkflowSubprocessStarterPolicy(string SourceKey, Guid? U
                 if (source.EnumerateObject().Count() != 2 || !source.TryGetProperty("userId", out var id) || !WorkflowSubprocessPolicy.ReadId(id, out var parsed)) return false;
                 user = parsed; break;
             case "item_user":
-                if (source.EnumerateObject().Count() != 1 || multi?.SourceKey != "role_members") return false;
+                if (source.EnumerateObject().Count() != 1 || multi?.IsUserSource != true) return false;
+                break;
+            case "item_field_user":
+                if (multi is null || source.EnumerateObject().Count() != 2 ||
+                    !source.TryGetProperty("fieldKey", out var collection) || collection.ValueKind != JsonValueKind.String ||
+                    !WorkflowSubprocessPolicy.Key(collection.GetString())) return false;
+                field = collection.GetString();
+                if (parent is not null && !WorkflowMultiInstancePolicy.IsIdentityField(parent.Sections.SelectMany(section => section.Fields)
+                    .SingleOrDefault(item => item.FieldKey == field))) return false;
                 break;
             case "field_user":
                 if (source.EnumerateObject().Count() != 2 || !source.TryGetProperty("fieldKey", out var fieldJson) || fieldJson.ValueKind != JsonValueKind.String ||
@@ -54,6 +62,10 @@ internal sealed record WorkflowSubprocessStarterPolicy(string SourceKey, Guid? U
         policy = new(sourceKey!, user, field, result); return true;
     }
 
+    public bool MatchesCount(IReadOnlyDictionary<string, JsonElement> input, int count) =>
+        SourceKey != "item_field_user" || FieldKey is not null && input.TryGetValue(FieldKey, out var collection) &&
+        WorkflowIdentifierCollection.TryRead(collection, out var users) && users.Length == count;
+
     public bool TryResolve(Guid parentStarter, IReadOnlyDictionary<string, JsonElement> input, WorkflowMultiInstanceSeed seed, out Guid starter)
     {
         starter = Guid.Empty;
@@ -62,6 +74,12 @@ internal sealed record WorkflowSubprocessStarterPolicy(string SourceKey, Guid? U
         else if (SourceKey == "field_user")
         {
             if (FieldKey is null || !input.TryGetValue(FieldKey, out var value) || value.ValueKind != JsonValueKind.String || !Guid.TryParseExact(value.GetString(), "D", out starter)) return false;
+        }
+        else if (SourceKey == "item_field_user")
+        {
+            if (FieldKey is null || !input.TryGetValue(FieldKey, out var users) || users.ValueKind != JsonValueKind.Array ||
+                seed.SequenceNo < 1 || seed.SequenceNo > users.GetArrayLength() ||
+                !WorkflowSubprocessPolicy.ReadId(users[seed.SequenceNo - 1], out starter)) return false;
         }
         else if (SourceKey == "item_user")
         {

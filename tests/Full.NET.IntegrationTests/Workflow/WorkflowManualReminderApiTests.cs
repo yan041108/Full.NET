@@ -42,7 +42,7 @@ public sealed class WorkflowManualReminderApiTests
             var draft = new { schemaVersion = 1, workflowKindKey = "automation", nodes = new[] {
                 Node("start", "start", new { nextNodeKeys = new[] { "task" }, withdrawalPolicy = new { modeKey = "before_any_human_action" } }),
                 Node("task", "human.task", new { nextNodeKeys = new[] { "end" }, taskPolicy = new { completionModeKey = "all" },
-                    operationPermissions = new { complete = true, remind = enabled },
+                    operationPermissions = new { complete = true, remind = enabled }, actionLabels = new { remind = "提醒归档" },
                     assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor.UserId, starter.UserId } } } } }),
                 Node("end", "end", new { }) } };
             var definition = await PostAsync(owner, "/api/v1/workflow/definitions", new { definitionKey = "remind." + Guid.NewGuid().ToString("N"), draft }, HttpStatusCode.Created);
@@ -57,6 +57,7 @@ public sealed class WorkflowManualReminderApiTests
             var targets = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/instances/{instance:D}/reminder-targets");
             Assert.AreEqual(enabled ? 1 : 0, targets.GetProperty("items").GetArrayLength());
             if (!enabled) { await PostAsync(owner, path, request, HttpStatusCode.Forbidden); continue; }
+            Assert.AreEqual("提醒归档", targets.GetProperty("items")[0].GetProperty("actionLabel").GetString());
             await PostAsync(owner, path, new { stepId = Guid.CreateVersion7(), expectedInstanceRevision = 1, expectedStepRevision = 1, idempotencyKey = "wrong-step" }, HttpStatusCode.Conflict);
             var first = await Task.WhenAll(PostAsync(owner, path, request), PostAsync(owner, path, request));
             Assert.AreEqual(first[0].GetRawText(), first[1].GetRawText()); Assert.AreEqual(2, first[0].GetProperty("recipientCount").GetInt32());

@@ -20,8 +20,22 @@ test('真实来源成员添加协作类型20、读取授权并保存发布', asy
   await expect(card).toHaveCount(1); await card.click();
   const editor = page.getByTestId('workflow-collaboration-editor'); await expect(editor).toBeVisible();
   await editor.getByRole('textbox').fill(grant);
-  const loaded = page.waitForResponse(response => response.url().endsWith(`/collaboration-grants/${grant}`) && response.request().method() === 'GET');
-  await editor.getByTestId('workflow-collaboration-load').click(); expect((await loaded).status()).toBe(200);
+  async function readPreview() {
+    const loaded = page.waitForResponse(response => response.url().endsWith(`/collaboration-grants/${grant}`) && response.request().method() === 'GET');
+    await editor.getByTestId('workflow-collaboration-load').click();
+    const response = await loaded;
+    expect(response.status()).toBe(200);
+    const policy = await response.json();
+    const preview = editor.getByTestId('workflow-collaboration-preview');
+    await expect(preview.getByTestId('workflow-collaboration-version')).toHaveText(policy.acceptance.targetDefinitionVersionId);
+    await expect(preview.getByTestId('workflow-collaboration-maximum')).toHaveText(String(policy.acceptance.maximumActivities));
+    await expect(preview.getByTestId('workflow-collaboration-inputFields')).toContainText('inputFiles → inputFiles');
+    await expect(preview.getByTestId('workflow-collaboration-outputFields')).toContainText('title → answer');
+    await expect(preview.getByTestId('workflow-collaboration-outputFields')).toContainText('rows → returnedRows');
+    await expect(preview).not.toContainText(policy.acceptance.starterUserId);
+    return policy.policyHash;
+  }
+  const policyHash = await readPreview();
   await page.setViewportSize({ width: 390, height: 844 });
   const saveGrant = editor.getByTestId('workflow-collaboration-save');
   await expect.poll(async () => { const box = await saveGrant.boundingBox(); return box !== null && box.x >= 0 && box.x + box.width <= 390; }).toBe(true);
@@ -30,6 +44,19 @@ test('真实来源成员添加协作类型20、读取授权并保存发布', asy
   await expect(card).toContainText(grant); await page.setViewportSize({ width: 1280, height: 900 });
   const saved = page.waitForResponse(response => response.url().endsWith(`/definitions/${definition}/draft`) && response.request().method() === 'PUT');
   await page.getByTestId('workflow-definition-save').click(); expect((await saved).status()).toBe(200);
+  const draft = (await saved).request().postDataJSON().draft;
+  const collaboration = draft.nodes.find(node => node.nodeTypeKey === 'process.collaboration');
+  expect(collaboration.config.collaborationPolicy).toEqual({ schemaVersion: 1, grantId: grant, grantRevision: 2, policyHash });
+  await page.getByTestId('workflow-definition-close-editor').click();
+  await row.getByTestId('workflow-definition-edit').click();
+  await page.getByTestId('workflow-definition-form-version').selectOption(form);
+  await expect(card).toContainText(grant);
+  await card.click();
+  await expect(editor.getByRole('textbox')).toHaveValue(grant);
+  await expect(editor.getByTestId('workflow-collaboration-preview')).toHaveCount(0);
+  expect(await readPreview()).toBe(policyHash);
+  await editor.getByTestId('workflow-collaboration-cancel').click();
+  await expect(editor).toHaveCount(0);
   const published = page.waitForResponse(response => response.url().endsWith(`/definitions/${definition}/publish`) && response.request().method() === 'POST');
   await page.getByTestId('workflow-definition-publish').click(); const response = await published;
   expect(response.status(), await response.text()).toBe(200); const version = await response.json();

@@ -39,6 +39,20 @@ test('document write guards follow the platform migration closure', () => {
   }
 });
 
+test('serial rule enable approval follows the owner receipt table in all presets', () => {
+  const original = '316_SerialRuleApprovalCommands.sql';
+  const name = '387_SerialRuleEnableApproval.sql';
+  assert.equal(inferMigrationModuleOwner(name), inferMigrationModuleOwner(original));
+  const entries = migrationEntries(name);
+  assert.equal(entries.length, 4);
+  const inventory = buildMigrationInventory(Object.fromEntries([...migrationEntries('001_Foundation.sql'), ...migrationEntries(original), ...entries]));
+  for (const preset of VALID_PRESETS) {
+    const modules = resolvePresetModules(preset);
+    const selected = buildPresetMigrationInventory(inventory, preset, modules);
+    assert.deepEqual(selected.scripts.slice(1).map(item => item.name), modules.includes('Platform') ? [original, name] : [], preset);
+  }
+});
+
 test('inferMigrationModuleOwner resolves every published script', () => {
   const names = readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql')).sort();
   for (const name of names) {

@@ -76,16 +76,21 @@ internal sealed class ProviderCommand(ProviderConnection owner, DbCommand inner)
         var oracle = _inner is not NpgsqlCommand;
         // 同一命令可能再次绑定；旧参数和 Oracle 输出参数不能带入下一次执行。
         _inner.Parameters.Clear();
-        var nullNames = oracle ? null : _parameters.Parameters
-            .Where(parameter => parameter.Value is null or DBNull)
-            .Select(parameter => parameter.ParameterName.TrimStart('@', ':'))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _inner.CommandText = ProviderSql.Render(CommandText, oracle, nullNames);
-        // Dapper 允许 SQL 分支共用一组参数，ODP.NET 拒绝没有占位符的多余绑定。
-        var names = oracle
-            ? System.Text.RegularExpressions.Regex.Matches(_inner.CommandText, @":p_(\w+)")
-                .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase)
-            : null;
+        IReadOnlySet<string>? names = null;
+        if (oracle)
+        {
+            var plan = ProviderSql.GetOraclePlan(CommandText);
+            _inner.CommandText = plan.Sql;
+            // Dapper 允许 SQL 分支共用一组参数，ODP.NET 拒绝没有占位符的多余绑定。
+            names = plan.ParameterNames;
+        }
+        else
+        {
+            var nullNames = _parameters.Parameters.Where(parameter => parameter.Value is null or DBNull)
+                .Select(parameter => parameter.ParameterName.TrimStart('@', ':'))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _inner.CommandText = ProviderSql.Render(CommandText, oracle: false, nullNames);
+        }
         foreach (NpgsqlParameter source in _parameters.Parameters)
         {
             var parameter = _inner.CreateParameter();

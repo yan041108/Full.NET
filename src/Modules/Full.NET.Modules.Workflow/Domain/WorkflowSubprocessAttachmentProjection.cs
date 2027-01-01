@@ -59,6 +59,16 @@ internal static class WorkflowSubprocessAttachmentProjection
                 if (!WorkflowFormAttachmentValueRules.TryReadFileIds(value, out var fileIds)) return null;
                 foreach (var file in fileIds) sources.TryAdd(file, new(parent.Id, mapping.Value));
             }
+            if (policy.Multi is { ItemFieldKey: { } target, MappedSource: { } field } && childFields[target].FieldTypeKey == "attachment")
+            {
+                if (seed is null || !original.TryGetValue(field, out var originalFiles) ||
+                    !WorkflowFormAttachmentValueRules.TryReadFileIds(originalFiles, out var files) ||
+                    seed.SequenceNo < 1 || seed.SequenceNo > files.Length ||
+                    !request.InitialValues.TryGetProperty(target, out var projected) ||
+                    !WorkflowFormAttachmentValueRules.TryReadFileIds(projected, out var selected) ||
+                    selected.Length != 1 || selected[0] != files[seed.SequenceNo - 1]) return null;
+                sources.TryAdd(selected[0], new(parent.Id, field));
+            }
             return sources;
         }
         catch (JsonException) { return null; }

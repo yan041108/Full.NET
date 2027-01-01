@@ -54,20 +54,13 @@ internal sealed class ActiveRoleDirectory(IQueryExecutor query, IOptions<Databas
         var offset = ((long)page - 1) * pageSize;
         if (page < 1 || pageSize is < 1 or > 100 || offset > 100_000)
             throw new ArgumentOutOfRangeException(nameof(page), "Invalid bounded role directory page.");
-        var parameters = IdentitySqlParameters.Create(("Offset", offset), ("PageSize", pageSize));
-        // 非 Host 上下文必须完整，不得在租户缺失时退回 Host 目录。
-        if (!tenant.IsHost)
-        {
-            if (!tenant.IsAvailable || tenant.Id is not { } tenantId || tenantId == Guid.Empty)
-                throw new TenantContextMissingException("identity.tenant_context_required");
-            parameters.Add("TenantScopeKey", $"tenant:{tenantId:N}");
-        }
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => tenant.IsHost ? ActiveRoleDirectorySql.ListSqlServerHost : ActiveRoleDirectorySql.ListSqlServerTenant,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => tenant.IsHost ? ActiveRoleDirectorySql.ListMySqlHost : ActiveRoleDirectorySql.ListMySqlTenant,
-            _ => throw new InvalidOperationException("Unsupported role directory database provider."),
-        };
+        var parameters = ScopeParameters();
+        parameters.Add("Offset", offset);
+        parameters.Add("PageSize", pageSize);
+        var sqlServer = tenant.IsHost ? ActiveRoleDirectorySql.ListSqlServerHost : ActiveRoleDirectorySql.ListSqlServerTenant;
+        var reference = tenant.IsHost ? ActiveRoleDirectorySql.ListMySqlHost : ActiveRoleDirectorySql.ListMySqlTenant;
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider, sqlServer, reference,
+            distributedReference: reference);
         var total = await query.QuerySingleOrDefaultAsync<long>(tenant.IsHost ? ActiveRoleDirectorySql.CountHost : ActiveRoleDirectorySql.CountTenant,
             parameters, cancellationToken).ConfigureAwait(false);
         var rows = await query.QueryAsync<ActiveRoleDirectoryRow>(statement, parameters, cancellationToken).ConfigureAwait(false);

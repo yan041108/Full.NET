@@ -20,6 +20,8 @@ internal sealed class DapperDatabaseSessionLock(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resource);
+        if (_provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            throw new NotSupportedException("分布式主库尚未开放命名会话锁。");
         var connection = connectionFactory.Create();
         try
         {
@@ -73,6 +75,8 @@ internal sealed class DapperDatabaseSessionLock(
         string resource,
         CancellationToken cancellationToken)
     {
+        if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            throw new NotSupportedException("分布式主库尚未开放事务绑定的命名会话锁。");
         if (provider == DatabaseProvider.SqlServer)
         {
             const string sql =

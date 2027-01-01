@@ -152,6 +152,8 @@ internal sealed class DapperEventStreamOwnershipGate(
         {
             (DatabaseProvider.SqlServer, false) => ProducerSqlServer,
             (DatabaseProvider.SqlServer, true) => OwnershipChangeSqlServer,
+            (DatabaseProvider.TiDb, false) => DistributedProducer,
+            (DatabaseProvider.OceanBase, false) => OceanBaseProducer,
             (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, false) => ProducerMySql,
             (DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle, true) => OwnershipChangeMySql,
             _ => throw new NotSupportedException(
@@ -165,6 +167,10 @@ internal sealed class DapperEventStreamOwnershipGate(
         {
             throw new EventDeliveryProducerFencedException(eventType, schemaVersion);
         }
+
+        if (databaseOptions.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase
+            && owner.HasValue && owner != (int)EventDeliveryOwner.LegacyPolling)
+            throw new NotSupportedException("分布式主库仅支持传统 Outbox 写入。");
 
         if (owner.HasValue && !Enum.IsDefined((EventDeliveryOwner)owner.Value))
         {
@@ -230,6 +236,23 @@ internal sealed class DapperEventStreamOwnershipGate(
         FROM fn_messaging_stream_ownership WITH (UPDLOCK, HOLDLOCK)
         WHERE MessageType = @MessageType AND SchemaVersion = @SchemaVersion
         """,
+        SqlDataScope.Global);
+
+    // 仅在受控迁移验证范围内使用已登记行的排他点锁，禁止沿用 MySQL 共享锁或开启切流。
+    private static readonly SqlStatement DistributedProducer = new(
+        "messaging.stream_ownership_gate.producer.distributed",
+        """
+        SELECT CASE WHEN RollbackState = 1 THEN -1 ELSE CurrentOwner END
+        FROM fn_messaging_stream_ownership
+        WHERE MessageType = @MessageType AND SchemaVersion = @SchemaVersion
+        FOR UPDATE
+        """,
+        SqlDataScope.Global);
+
+    // 运行账号只能执行锁定查询，不能直接修改事件流所有权。
+    private static readonly SqlStatement OceanBaseProducer = new(
+        "messaging.stream_ownership_gate.producer.ocean_base",
+        "CALL fn_messaging_lock_producer(@MessageType, @SchemaVersion)",
         SqlDataScope.Global);
 
     private static readonly SqlStatement ProducerMySql = new(

@@ -10,6 +10,7 @@ namespace Full.NET.Modules.Calendar.Features.ManageMyPersonalSchedules;
 /// <summary>当前用户个人日程分页查询；作用域只来自受信会话。</summary>
 internal sealed class PersonalScheduleQueryService(
     IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor multiResultQueryExecutor,
     ICurrentTenant currentTenant,
     IOptions<DatabaseOptions> databaseOptions)
 {
@@ -55,6 +56,20 @@ internal sealed class PersonalScheduleQueryService(
             ("FromUtc", rangeFrom),
             ("ToUtc", rangeTo));
 
+        if (databaseOptions.Value.Provider == DatabaseProvider.TiDb)
+        {
+            var result = await multiResultQueryExecutor.QueryMultipleAsync(
+                PersonalScheduleSql.ListPageTiDb,
+                parameters,
+                async (results, _) =>
+                {
+                    var pageTotal = await results.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+                    var pageRows = await results.ReadAsync<PersonalScheduleRecord>().ConfigureAwait(false);
+                    return (Rows: pageRows, Total: pageTotal);
+                }, cancellationToken).ConfigureAwait(false);
+            return MapPage(result.Rows, page, pageSize, result.Total);
+        }
+
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 PersonalScheduleSql.CountForOwner,
                 parameters,
@@ -66,13 +81,16 @@ internal sealed class PersonalScheduleQueryService(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return Result<PagedResult<PersonalScheduleResponse>>.Success(
-            new PagedResult<PersonalScheduleResponse>(
-                rows.Select(PersonalScheduleManagementService.Map).ToArray(),
-                page,
-                pageSize,
-                total));
+        return MapPage(rows, page, pageSize, total);
     }
+
+    private static Result<PagedResult<PersonalScheduleResponse>> MapPage(
+        IReadOnlyList<PersonalScheduleRecord> rows, int page, int pageSize, long total) =>
+        Result<PagedResult<PersonalScheduleResponse>>.Success(new PagedResult<PersonalScheduleResponse>(
+            rows.Select(PersonalScheduleManagementService.Map).ToArray(),
+            page,
+            pageSize,
+            total));
 
     /// <summary>
     /// 读取当前用户作用域内的单条个人日程详情。
@@ -104,7 +122,8 @@ internal sealed class PersonalScheduleQueryService(
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => PersonalScheduleSql.ListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PersonalScheduleSql.ListMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.OceanBase => PersonalScheduleSql.ListMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

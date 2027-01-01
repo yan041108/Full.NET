@@ -17,7 +17,7 @@ public sealed class HostUserDirectoryTests
     public async Task Tenant_member_batch_uses_membership_authority_and_one_query_for_distinct_users()
     {
         var user = Guid.CreateVersion7();
-        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql })
+        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql, DatabaseProvider.TiDb, DatabaseProvider.OceanBase })
         {
             var executor = new TenantSelectionQueryExecutor([new HostUserDirectoryRecord(user, "member", "成员", LocaleCatalog.English)]);
             var tenant = Substitute.For<ICurrentTenant>();
@@ -49,7 +49,7 @@ public sealed class HostUserDirectoryTests
         var tenantId = Guid.Parse("019bc2b1-2a40-7cc3-8992-a80de51bf293");
         var firstUserId = Guid.Parse("019bc2b1-2a40-7cc3-8992-a80de51bf294");
         var secondUserId = Guid.Parse("019bc2b1-2a40-7cc3-8992-a80de51bf295");
-        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql })
+        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql, DatabaseProvider.TiDb, DatabaseProvider.OceanBase })
         {
             var executor = new TenantSelectionQueryExecutor(
             [
@@ -116,7 +116,7 @@ public sealed class HostUserDirectoryTests
             new[] { firstUserId, secondUserId },
             ReadUserIds(queryExecutor.Parameters!));
 
-        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql })
+        foreach (var provider in new[] { DatabaseProvider.SqlServer, DatabaseProvider.MySql, DatabaseProvider.TiDb, DatabaseProvider.OceanBase })
         {
             var selectionExecutor = new SelectionQueryExecutor(
                 [
@@ -141,7 +141,7 @@ public sealed class HostUserDirectoryTests
                     ? "identity.list_active_host_user_selections.sql_server"
                     : "identity.list_active_host_user_selections.my_sql",
                 selectionExecutor.ListStatement?.Name);
-            Assert.AreEqual(0, ReadIntParameter(selectionExecutor.Parameters!, "Offset"));
+            Assert.AreEqual(0L, ReadSqlParameter<long>(selectionExecutor.Parameters!, "Offset"));
             Assert.AreEqual(100, ReadIntParameter(selectionExecutor.Parameters!, "PageSize"));
             Assert.AreEqual(
                 "identity.list_active_host_user_selections_by_ids",

@@ -9,6 +9,26 @@ namespace Full.NET.ArchitectureTests;
 [TestClass]
 public sealed class SqlDataScopeRulesTests
 {
+    [TestMethod]
+    public void Business_services_do_not_duplicate_the_four_provider_reference_switch()
+    {
+        var root = ArchitectureRepositoryRoot.Find();
+        // 只约束相同参考语句的选择。分布式数据库与按方言执行不同算法的清理任务另行判定。
+        var selector = new System.Text.RegularExpressions.Regex(
+            @"DatabaseProvider\.MySql\s+or\s+DatabaseProvider\.PostgreSql\s+or\s+DatabaseProvider\.Oracle\s*=>\s*(?:\(\s*)?(?:[\w.]+\s+(?:is\s+null\s+)?\?\s*)?\w+Sql\.",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
+        var offenders = Directory.EnumerateFiles(Path.Combine(root, "src", "Modules"), "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => !path.Contains("/obj/", StringComparison.Ordinal)
+                && !path.Contains("/bin/", StringComparison.Ordinal)
+                && !path.Contains("/Persistence/", StringComparison.Ordinal))
+            .Where(path => selector.IsMatch(File.ReadAllText(Path.Combine(root, path))))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.HasCount(0, offenders, "相同的参考 SQL 选择应使用 SqlStatementSelector。\n" + string.Join('\n', offenders));
+    }
+
     private static readonly Assembly[] SqlStatementAssemblies =
     [
         .. ProductionAssemblies.All,

@@ -31,28 +31,40 @@ internal sealed class NotificationProviderProfileService(
         return Result<IReadOnlyList<NotificationProviderTypeDescriptor>>.Success(catalog.All);
     }
 
+    /// <summary>可登记列表在分页前限定已启用的发布版本，响应只包含选取端点所需的字段。</summary>
+    internal async Task<Result<PagedResult<NotificationRegistrationProfileResponse>>> ListRegistrationAsync(
+        int page, int pageSize, CancellationToken token)
+    {
+        var result = await ListAsync(page, pageSize, token, registrationOnly: true).ConfigureAwait(false);
+        if (!result.IsSuccess) return Result<PagedResult<NotificationRegistrationProfileResponse>>.Failure(result.Error!);
+        var data = result.Value!;
+        var items = data.Items.Select(item => new NotificationRegistrationProfileResponse(
+            item.Id, item.ProfileKey, item.ProviderTypeKey, item.LatestPublishedVersionId!.Value)).ToArray();
+        return Result<PagedResult<NotificationRegistrationProfileResponse>>.Success(new(items, data.Page, data.PageSize, data.Total));
+    }
+
     public async Task<Result<PagedResult<NotificationProviderProfileResponse>>> ListAsync(
         int page,
         int pageSize,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool registrationOnly = false)
     {
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListProfilesSqlServer, NotificationPlatformSql.ListProfilesMySql,
+            distributedReference: NotificationPlatformSql.ListProfilesMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountProfilesForScope,
-                NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
+                NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey), ("RegistrationOnly", registrationOnly ? 1 : 0)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListProfilesMySql
-            : NotificationPlatformSql.ListProfilesSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationProviderProfileRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(
                     ("TenantScopeKey", scope.TenantScopeKey),
-                    ("Offset", offset),
+                    ("RegistrationOnly", registrationOnly ? 1 : 0), ("Offset", offset),
                     ("PageSize", pageSize)),
                 cancellationToken)
             .ConfigureAwait(false);

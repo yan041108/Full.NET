@@ -11,10 +11,15 @@ internal sealed partial class WorkflowCollaborationSourceProcessor
 {
     private async Task<bool> ApplyCompletionAsync(WorkflowCollaborationAdmissionRecord admission, CancellationToken token)
     {
-        var before = await ReadAsync(admission, "completed", token).ConfigureAwait(false);
+        var scope = WorkflowManagementScope.Resolve(tenant);
+        // 空轮询不占用实例写锁。收到结果后在短事务内按提交路径的顺序取快照，文件准备仍在事务外。
+        var receipt = await query.QuerySingleOrDefaultAsync<WorkflowCollaborationControlRecord>(WorkflowCollaborationControlSql.Find,
+            P(("Id", admission.Id), ("KindKey", "completed"), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
+        if (receipt is not { StatusKey: "received" }) return false;
+        var before = await transaction.ExecuteAsync(
+            inner => LockAndReadSourceAsync(admission, "completed", inner), token).ConfigureAwait(false);
         if (before is null || before.Root.StatusKey != "active" || before.Call.StatusKey != "accepted") return false;
         if (before.Body.OutcomeKey != "completed") return await DenyAsync(admission, "workflow.collaboration.target_" + before.Body.OutcomeKey, token).ConfigureAwait(false);
-        var scope = WorkflowManagementScope.Resolve(tenant);
         var grant = await query.QuerySingleOrDefaultAsync<WorkflowCollaborationGrantFact>(WorkflowCollaborationGrantSql.Find,
             P(("Id", before.Binding.GrantId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
         if (grant is null || grant.PolicyHash != before.Binding.PolicyHash || !WorkflowCollaborationGrantPolicy.TryAuthorize(grant,

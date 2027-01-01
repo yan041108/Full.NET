@@ -36,7 +36,7 @@ internal sealed class HostOnlineSessionQueryService(
             return Result<PagedResult<HostOnlineSessionResponse>>.Failure(timeRangeError);
         }
 
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("NowUtc", clock.UtcNow),
             ("UsernameContains", usernameFilter),
@@ -45,14 +45,10 @@ internal sealed class HostOnlineSessionQueryService(
             ("CreatedToUtc", effectiveToUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var pageStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentityOidcSessionSql.PageActiveHostSessionsCombinedSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
-                IdentityOidcSessionSql.PageActiveHostSessionsCombinedMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var pageStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentityOidcSessionSql.PageActiveHostSessionsCombinedSqlServer,
+            IdentityOidcSessionSql.PageActiveHostSessionsCombinedMySql,
+            distributedReference: IdentityOidcSessionSql.PageActiveHostSessionsCombinedMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 pageStatement,
                 filter,

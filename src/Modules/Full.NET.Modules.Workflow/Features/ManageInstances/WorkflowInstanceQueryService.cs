@@ -129,9 +129,8 @@ internal sealed class WorkflowInstanceQueryService(
         if (!proof.IsSuccess) return Result<PagedResult<WorkflowInstanceListItemResponse>>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value;
 
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? WorkflowSql.PageInstancesWithCountMySql
-            : WorkflowSql.PageInstancesWithCountSqlServer;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.PageInstancesWithCountSqlServer,
+            WorkflowSql.PageInstancesWithCountMySql, distributedReference: WorkflowSql.PageInstancesWithCountDistributed);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 parameters,

@@ -54,11 +54,13 @@ export async function createOrganizationUserPosition(
   userId: string,
   positionId: string,
   isPrimary = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  professionalTitle?: string,
+  personnelTags?: string[]
 ): Promise<OrganizationUserPosition> {
   const value = await organizationCreateTenantUserPosition(
     http,
-    { body: { userId, positionId, isPrimary } },
+    { body: { userId, positionId, isPrimary, ...(personnelTags?.length ? { personnelTags } : {}), ...(professionalTitle ? { professionalTitle } : {}) } },
     signal
   );
   if (!isOrganizationUserPosition(value)) {
@@ -68,16 +70,18 @@ export async function createOrganizationUserPosition(
   return value;
 }
 
-/** 更新用户岗位关系的主岗位标记，并携带版本号维持乐观并发。 */
+/** 更新主岗位标记及职称。省略职称保持原值，传入空字符串清除。 */
 export async function updateOrganizationUserPosition(
   id: string,
   isPrimary: boolean,
   version: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  professionalTitle?: string,
+  personnelTags?: string[]
 ): Promise<OrganizationUserPosition> {
   const value = await organizationUpdateTenantUserPosition(
     http,
-    { assignmentId: id, body: { isPrimary, version } },
+    { assignmentId: id, body: { isPrimary, version, ...(personnelTags === undefined ? {} : { personnelTags }), ...(professionalTitle === undefined ? {} : { professionalTitle }) } },
     signal
   );
   if (!isOrganizationUserPosition(value)) {

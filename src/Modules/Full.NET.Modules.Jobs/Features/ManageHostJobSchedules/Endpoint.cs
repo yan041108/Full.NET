@@ -3,6 +3,7 @@ using Full.NET.Hosting.Api;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Jobs.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -23,6 +24,7 @@ internal static class Endpoint
             string? search,
             bool? isEnabled,
             string? triggerKind,
+            string? state,
             HostJobScheduleService service,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -35,7 +37,7 @@ internal static class Endpoint
                     search,
                     isEnabled,
                     triggerKind,
-                    cancellationToken)
+                    cancellationToken, state)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
@@ -68,6 +70,9 @@ internal static class Endpoint
             string cronExpression,
             string timeZoneId,
             int? occurrenceCount,
+            DateTimeOffset? startTime,
+            DateTimeOffset? endTime,
+            string? excludedDates,
             HostJobScheduleService service,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -77,7 +82,7 @@ internal static class Endpoint
                     cronExpression,
                     timeZoneId,
                     Math.Clamp(occurrenceCount ?? 5, 1, 10),
-                    cancellationToken)
+                    cancellationToken, startTime, endTime, excludedDates)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
@@ -102,12 +107,17 @@ internal static class Endpoint
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
+        .WithName("jobsGetHostJobSchedule")
         .Produces<HostJobScheduleResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
         .RequireAuthorization(
             FullNetPermissionPolicies.For(HostJobPermissions.SchedulesRead));
 
         group.MapPost("/", async (
             CreateHostJobScheduleRequest request,
+            IAuthorizationService authorization,
             HostJobScheduleService service,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -118,6 +128,13 @@ internal static class Endpoint
                 return Results.Unauthorized();
             }
 
+            if (!string.IsNullOrWhiteSpace(request.Args) && !(await authorization.AuthorizeAsync(
+                    httpContext.User, httpContext, FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsUpdate))
+                    .ConfigureAwait(false)).Succeeded)
+            {
+                return mapper.Map(Result<HostJobScheduleResponse>.Failure(new Error("authorization.permission_denied",
+                    "Overriding arguments requires permission to update definitions.", ErrorType.Forbidden)), httpContext);
+            }
             var result = await service.CreateAsync(
                     userId,
                     request,
@@ -144,6 +161,7 @@ internal static class Endpoint
         group.MapPut("/{scheduleId:guid}", async (
             Guid scheduleId,
             UpdateHostJobScheduleRequest request,
+            IAuthorizationService authorization,
             HostJobScheduleService service,
             IApiResultMapper mapper,
             HttpContext httpContext,
@@ -154,10 +172,22 @@ internal static class Endpoint
                 return Results.Unauthorized();
             }
 
+            // 调整后继会把其他任务加入定时调度，必须同时具备创建计划的权限。
+            if (request.SuccessorIds is not null && !(await authorization.AuthorizeAsync(
+                    httpContext.User, httpContext, FullNetPermissionPolicies.For(HostJobPermissions.SchedulesCreate))
+                    .ConfigureAwait(false)).Succeeded)
+            {
+                return mapper.Map(Result<HostJobScheduleResponse>.Failure(new Error("authorization.permission_denied",
+                    "Scheduling successors requires permission to create schedules.", ErrorType.Forbidden)), httpContext);
+            }
+            var canOverrideArgs = (await authorization.AuthorizeAsync(
+                httpContext.User, httpContext, FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsUpdate))
+                .ConfigureAwait(false)).Succeeded;
             var result = await service.UpdateAsync(
                     userId,
                     scheduleId,
                     request,
+                    canOverrideArgs,
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
@@ -228,6 +258,45 @@ internal static class Endpoint
 
         MapStateChange(group, "pause", enable: false);
         MapStateChange(group, "resume", enable: true);
+
+        group.MapPost("/{scheduleId:guid}/trigger", async (
+            Guid scheduleId, Guid requestId, ChangeHostJobScheduleStateRequest request,
+            Features.ManageHostJobExecutions.HostJobTriggerService trigger,
+            IApiResultMapper mapper, HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var actorId)) return Results.Unauthorized();
+            var result = await trigger.TriggerScheduleAsync(scheduleId, request.Version, actorId, requestId, cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.IsSuccess) return mapper.Map(result, httpContext);
+            return Results.Created($"/api/v1/jobs/host-executions/{result.Value!.Id:D}", result.Value);
+        })
+        .WithName("jobsTriggerHostJobSchedule")
+        .Produces<HostJobExecutionResponse>(StatusCodes.Status201Created)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.SchedulesRead),
+            FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsTrigger));
+
+        group.MapPost("/{scheduleId:guid}/reset-counters", async (
+            Guid scheduleId, ChangeHostJobScheduleStateRequest request, HostJobScheduleService service,
+            IApiResultMapper mapper, HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var userId)) return Results.Unauthorized();
+            var result = await service.ResetCountersAsync(userId, scheduleId, request, cancellationToken)
+                .ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithName("jobsResetHostJobScheduleCounters")
+        .Produces<HostJobScheduleResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.SchedulesReset));
 
         // 硬删除任务计划，对应 Admin.NET DeleteJobTrigger；前置校验失败返回 ProblemDetails。
         group.MapPost("/{scheduleId:guid}/delete", async (
@@ -317,4 +386,5 @@ internal static class Endpoint
             httpContext.User.FindFirst("sub")?.Value,
             out userId);
     }
+
 }

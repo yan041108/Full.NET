@@ -12,6 +12,8 @@ internal sealed class BackupRunQueryService(
     IOptions<DatabaseOptions> databaseOptions,
     BackupExecutorStatusService statusService)
 {
+    private static readonly Guid UnusedTaskId = Guid.Parse("00000000-0000-7000-8000-000000000000");
+
     /// <summary>分页查询备份运行结果。</summary>
     /// <param name="page">页码，从 1 开始。</param>
     /// <param name="pageSize">每页条数。</param>
@@ -32,28 +34,29 @@ internal sealed class BackupRunQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        if (taskId == Guid.Empty)
+        {
+            return Result<PagedResult<BackupRunResponse>>.Success(new([], page, pageSize, 0));
+        }
+
+        var offset = ((long)page - 1) * pageSize;
+        var normalizedStatus = status?.Trim();
+        // 关闭筛选时仍绑定有效类型，避免驱动为 NULL 参数推断 UUID、RAW 或时间类型。
         var parameters = BackupExecutorSqlParameters.Create(
-            ("TaskId", taskId),
-            ("Status", string.IsNullOrWhiteSpace(status) ? null : status.Trim()),
-            ("FromUtc", fromUtc),
-            ("ToUtc", toUtc),
+            ("HasTaskId", taskId.HasValue ? 1 : 0),
+            ("TaskId", taskId ?? UnusedTaskId),
+            ("HasStatus", string.IsNullOrEmpty(normalizedStatus) ? 0 : 1),
+            ("Status", normalizedStatus ?? string.Empty),
+            ("HasFromUtc", fromUtc.HasValue ? 1 : 0),
+            ("FromUtc", fromUtc?.ToUniversalTime() ?? DateTimeOffset.UnixEpoch),
+            ("HasToUtc", toUtc.HasValue ? 1 : 0),
+            ("ToUtc", toUtc?.ToUniversalTime() ?? DateTimeOffset.UnixEpoch),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var countStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => BackupExecutorSql.CountRunsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => BackupExecutorSql.CountRunsMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
-        var listStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => BackupExecutorSql.ListRunsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => BackupExecutorSql.ListRunsMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        var countStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            BackupExecutorSql.CountRunsSqlServer, BackupExecutorSql.CountRunsMySql);
+        var listStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            BackupExecutorSql.ListRunsSqlServer, BackupExecutorSql.ListRunsMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 parameters,

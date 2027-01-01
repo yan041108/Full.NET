@@ -1,0 +1,8 @@
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="System.Security.Cryptography">
+      <!-- ODP.NET 通过反射枚举 X509KeyStorageFlags 来读取文件钱包。 -->
+      <Type Name="System.Security.Cryptography.X509Certificates.X509KeyStorageFlags[]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>

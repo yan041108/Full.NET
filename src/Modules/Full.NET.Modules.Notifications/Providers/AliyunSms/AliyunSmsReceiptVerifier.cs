@@ -70,8 +70,10 @@ internal sealed class AliyunSmsReceiptVerifier(IConfiguration configuration) : I
             var reportTime = report.TryGetProperty("report_time", out var reportTimeElement)
                 ? reportTimeElement.GetString()
                 : null;
-            var success = report.TryGetProperty("success", out var successElement)
-                && successElement.ValueKind == JsonValueKind.True;
+            // 只有厂商显式返回布尔结果时才能推进投递状态。
+            if (!report.TryGetProperty("success", out var successElement)
+                || successElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Invalid();
             var externalStatusKey = report.TryGetProperty("err_code", out var errCodeElement)
                 ? errCodeElement.GetString()
                 : null;
@@ -83,7 +85,7 @@ internal sealed class AliyunSmsReceiptVerifier(IConfiguration configuration) : I
                 return Invalid();
             }
 
-            var mappedStatusKey = success ? "delivered" : "failed";
+            var mappedStatusKey = successElement.GetBoolean() ? "delivered" : "failed";
             var idempotency = $"{providerMessageId}:{phone}:{reportTime}";
             var digest = Convert.ToHexString(SHA256.HashData(body.Span)).ToLowerInvariant();
             return Result<VerifiedNotificationReceipt>.Success(

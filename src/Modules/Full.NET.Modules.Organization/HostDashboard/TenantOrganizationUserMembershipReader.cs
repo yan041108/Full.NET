@@ -1,6 +1,4 @@
-using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Full.NET.Modules.Organization.Serialization;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Organization.Contracts;
 using Full.NET.Modules.Organization.Persistence;
@@ -55,11 +53,12 @@ internal sealed class TenantOrganizationUserMembershipReader(IQueryExecutor quer
         }
 
         var targets = organizationTargets.DistinctBy(item => (item.TenantId, item.OrganizationUnitId)).ToArray();
-        return await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? OrganizationMembershipSql.CountDistinctActiveUsersMySql : OrganizationMembershipSql.CountDistinctActiveUsersSqlServer,
-            OrganizationSqlParameters.Create(("Targets", JsonSerializer.Serialize(targets,
-                OrganizationJsonSerializerContext.Default.TenantOrganizationMembershipTargetArray))), cancellationToken).ConfigureAwait(false);
+        var provider = databaseOptions?.Value.Provider ?? DatabaseProvider.SqlServer;
+        var statement = SqlStatementSelector.SelectReference(provider,
+            OrganizationMembershipSql.CountDistinctActiveUsersSqlServer, OrganizationMembershipSql.CountDistinctActiveUsersMySql,
+            distributedReference: OrganizationMembershipSql.CountDistinctActiveUsersDistributed);
+        return await queryExecutor.QuerySingleOrDefaultAsync<long>(statement,
+            OrganizationMembershipSql.TargetParameters(targets, provider), cancellationToken).ConfigureAwait(false);
     }
 }
 

@@ -33,7 +33,7 @@ internal sealed class ReportingDefinitionQueryService(
         var name = NormalizeFilter(nameContains);
         var parameters = ReportingSqlParameters.Create(("GroupId", groupId),
             ("NameContains", name is null ? null : $"%{name}%"), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
-        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase
             ? ReportingDefinitionSql.PageSummariesMySql : ReportingDefinitionSql.PageSummariesSqlServer;
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
             pageStatement, parameters,
@@ -57,7 +57,7 @@ internal sealed class ReportingDefinitionQueryService(
             ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize));
         if (await queryExecutor.QuerySingleOrDefaultAsync<long>(ReportingDefinitionSql.DefinitionExists,
             parameters, cancellationToken).ConfigureAwait(false) == 0) return NotFoundVersions();
-        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+        var pageStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase
             ? ReportingDefinitionSql.PageVersionSummariesMySql : ReportingDefinitionSql.PageVersionSummariesSqlServer;
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
             pageStatement, parameters,

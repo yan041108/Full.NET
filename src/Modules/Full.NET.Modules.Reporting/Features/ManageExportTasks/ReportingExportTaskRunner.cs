@@ -8,6 +8,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Reporting.Configuration;
@@ -20,7 +21,7 @@ namespace Full.NET.Modules.Reporting.Features.ManageExportTasks;
 /// <summary>领取报表导出任务、绑定已上传文件并完成或失败，支持请求内执行与 Worker 崩溃恢复。</summary>
 /// <param name="queryExecutor">受租户守卫保护的读执行器。</param>
 /// <param name="commandExecutor">受租户守卫保护的写执行器。</param>
-/// <param name="transaction">MySQL 领取短事务。</param>
+/// <param name="transaction">领取短事务。</param>
 /// <param name="resourceFiles">租户资源文件存储。</param>
 /// <param name="pendingUploads">Files 持久化的待确认上传探测。</param>
 /// <param name="workbookSource">工作簿生成。</param>
@@ -30,6 +31,7 @@ namespace Full.NET.Modules.Reporting.Features.ManageExportTasks;
 /// <param name="idGenerator">租约 UUID。</param>
 /// <param name="databaseOptions">数据库提供程序。</param>
 /// <param name="options">导出 Worker 配置。</param>
+/// <param name="workload">限制普通批处理连接占用，独立的关键续租保留原有预算。</param>
 internal sealed class ReportingExportTaskRunner(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
@@ -45,7 +47,8 @@ internal sealed class ReportingExportTaskRunner(
     IOptions<DatabaseOptions> databaseOptions,
     IOptionsMonitor<ReportingExportOptions> options,
     PendingTenantScanState scanState,
-    IServiceScopeFactory scopeFactory)
+    IServiceScopeFactory scopeFactory,
+    IDatabaseBulkWorkload workload)
 {
     private const string WorkbookContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -59,6 +62,7 @@ internal sealed class ReportingExportTaskRunner(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
+        using var batch = workload.EnterBulk();
         var claimed = await ClaimByIdAsync(taskId, cancellationToken).ConfigureAwait(false);
         if (claimed is null)
         {
@@ -80,16 +84,21 @@ internal sealed class ReportingExportTaskRunner(
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
     {
+        using var batch = workload.EnterBulk();
         var batchSize = Math.Clamp(options.CurrentValue.BatchSize, 1, 200);
         var now = clock.UtcNow;
         var statement = databaseOptions.Value.Provider == DatabaseProvider.SqlServer
             ? ReportingExportTaskSql.ListPendingTenantIdsSqlServer : ReportingExportTaskSql.ListPendingTenantIdsMySql;
-        var afterTenantId = scanState.Read();
+        var (afterTenantId, position) = scanState.Read();
         var pendingTenantIds = await queryExecutor.QueryAsync<Guid>(statement,
             ReportingSqlParameters.Create(("BatchSize", batchSize), ("Now", now), ("AfterTenantId", afterTenantId)),
             cancellationToken).ConfigureAwait(false);
-        // 空尾页只回卷一次；不能因不可执行租户永远占据最早一页，也不能无限扫描空队列。
-        if (pendingTenantIds.Count == 0 && afterTenantId.HasValue)
+        // 先继续上轮遇到满屏锁冲突的租户；其余租户仍沿目录顺序推进。
+        if (position is not null && afterTenantId is { } suspendedTenantId)
+        {
+            pendingTenantIds = [suspendedTenantId, .. pendingTenantIds];
+        }
+        else if (pendingTenantIds.Count == 0 && afterTenantId.HasValue)
         {
             scanState.Advance(null);
             pendingTenantIds = await queryExecutor.QueryAsync<Guid>(statement,
@@ -105,29 +114,29 @@ internal sealed class ReportingExportTaskRunner(
                 break;
             }
 
-            // 即使租户停用也推进；实际领取仍由下面的新鲜活动租户解析保护。
-            scanState.Advance(tenantId);
+            var resume = tenantId == afterTenantId ? position : null;
+            scanState.Advance(tenantId, resume);
             try
             {
-                if (!await TrySetTenantScopeAsync(tenantId, cancellationToken).ConfigureAwait(false))
-                {
-                    continue;
-                }
-
                 while (processed < batchSize)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!await TrySetTenantScopeAsync(tenantId, cancellationToken).ConfigureAwait(false))
                     {
+                        scanState.Advance(tenantId);
                         break;
                     }
 
-                    var claimed = await ClaimNextAsync(cancellationToken).ConfigureAwait(false);
+                    var (claimed, next) = await ClaimCoreAsync(null, resume, cancellationToken).ConfigureAwait(false);
+                    // 领取事务提交后才推进；不可执行的租户和空尾页均会释放续扫位置。
+                    scanState.Advance(tenantId, next);
                     if (claimed is null)
                     {
+                        if (next is not null) return processed;
                         break;
                     }
 
+                    resume = null;
                     var principal = RebuildPrincipal(claimed);
                     await ExecuteClaimedAsync(claimed, principal, cancellationToken).ConfigureAwait(false);
                     processed++;
@@ -373,25 +382,26 @@ internal sealed class ReportingExportTaskRunner(
     /// <summary>领取指定排队任务，供创建请求避免与 Worker 双跑。</summary>
     /// <param name="taskId">任务标识。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    private Task<ReportingExportTaskRecord?> ClaimByIdAsync(Guid taskId, CancellationToken cancellationToken) =>
-        ClaimCoreAsync(taskId, cancellationToken);
+    private async Task<ReportingExportTaskRecord?> ClaimByIdAsync(Guid taskId, CancellationToken cancellationToken)
+    {
+        var (claimed, _) = await ClaimCoreAsync(taskId, null, cancellationToken).ConfigureAwait(false);
+        return claimed;
+    }
 
-    /// <summary>领取当前租户下一条可恢复任务。</summary>
-    /// <param name="cancellationToken">取消令牌。</param>
-    private Task<ReportingExportTaskRecord?> ClaimNextAsync(CancellationToken cancellationToken) =>
-        ClaimCoreAsync(null, cancellationToken);
-
-    /// <summary>写入新租约；SQL Server 用 OUTPUT，MySQL 用 SKIP LOCKED 短事务。</summary>
+    /// <summary>在当前租户内写入新租约，分布式库按主键跳过锁冲突。</summary>
     /// <param name="taskId">指定任务；空表示领取队列头部。</param>
+    /// <param name="position">分布式 Worker 上轮提交的候选位置。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    private async Task<ReportingExportTaskRecord?> ClaimCoreAsync(
+    private async Task<(ReportingExportTaskRecord? Task, DistributedQueuePosition? NextPosition)> ClaimCoreAsync(
         Guid? taskId,
+        DistributedQueuePosition? position,
         CancellationToken cancellationToken)
     {
+        var provider = databaseOptions.Value.Provider;
         var now = clock.UtcNow;
         var leaseId = idGenerator.NewId();
-        var leaseExpiresAt = now.AddSeconds(Math.Clamp(options.CurrentValue.LeaseSeconds, 30, 3600));
-        if (databaseOptions.Value.Provider == DatabaseProvider.SqlServer)
+        var leaseDuration = TimeSpan.FromSeconds(Math.Clamp(options.CurrentValue.LeaseSeconds, 30, 3600));
+        if (provider == DatabaseProvider.SqlServer)
         {
             var statement = taskId is null
                 ? ReportingExportTaskSql.ClaimQueuedSqlServer
@@ -402,46 +412,82 @@ internal sealed class ReportingExportTaskRunner(
                         ("Id", taskId),
                         ("Now", now),
                         ("LeaseId", leaseId),
-                        ("LeaseExpiresAtUtc", leaseExpiresAt)),
+                        ("LeaseExpiresAtUtc", now + leaseDuration)),
                     cancellationToken)
                 .ConfigureAwait(false);
-            return claimed.Count == 0 ? null : claimed[0];
+            return (claimed.Count == 0 ? null : claimed[0], null);
         }
 
-        return await transaction.ExecuteAsync(
+        return await transaction.ExecuteAsync<(ReportingExportTaskRecord?, DistributedQueuePosition?)>(
                 async token =>
                 {
-                    var select = taskId is null
-                        ? ReportingExportTaskSql.SelectClaimableIdsMySql
-                        : ReportingExportTaskSql.SelectClaimableIdByIdMySql;
-                    var ids = await queryExecutor.QueryAsync<Guid>(
-                            select,
-                            ReportingSqlParameters.Create(("Id", taskId), ("Now", now)),
-                            token)
-                        .ConfigureAwait(false);
+                    var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+                    IReadOnlyList<Guid> ids;
+                    if (distributed)
+                    {
+                        var (id, next) = await LockDistributedAsync(provider, taskId, position, now, token).ConfigureAwait(false);
+                        if (id is null) return (null, next);
+                        ids = [id.Value];
+                    }
+                    else
+                    {
+                        var select = taskId is null
+                            ? ReportingExportTaskSql.SelectClaimableIdsMySql
+                            : ReportingExportTaskSql.SelectClaimableIdByIdMySql;
+                        ids = await queryExecutor.QueryAsync<Guid>(select,
+                            ReportingSqlParameters.Create(("Id", taskId), ("Now", now)), token).ConfigureAwait(false);
+                    }
                     if (ids.Count == 0)
                     {
-                        return null;
+                        return (null, null);
                     }
 
-                    await commandExecutor.ExecuteAsync(
+                    var selected = ids.ToArray();
+                    // NOWAIT 成功后才起算新租约，读取候选的时间不占用处理预算。
+                    var claimedAt = distributed ? clock.UtcNow : now;
+                    var affected = await commandExecutor.ExecuteAsync(
                             ReportingExportTaskSql.ClaimByIdsMySql,
                             ReportingSqlParameters.Create(
-                                ("Ids", ids.ToArray()),
-                                ("Now", now),
+                                ("Ids", selected),
+                                ("Now", claimedAt),
                                 ("LeaseId", leaseId),
-                                ("LeaseExpiresAtUtc", leaseExpiresAt)),
+                                ("LeaseExpiresAtUtc", claimedAt + leaseDuration)),
                             token)
                         .ConfigureAwait(false);
                     var rows = await queryExecutor.QueryAsync<ReportingExportTaskRecord>(
-                            ReportingExportTaskSql.SelectByIdsFor(databaseOptions.Value.Provider),
-                            ReportingSqlParameters.Create(("Ids", ids.ToArray())),
+                            ReportingExportTaskSql.SelectByIdsFor(provider),
+                            ReportingSqlParameters.Create(("Ids", selected)),
                             token)
                         .ConfigureAwait(false);
-                    return rows.Count == 0 ? null : rows[0];
+                    if (distributed && (affected != 1 || rows.Count != 1 || rows[0].LeaseId != leaseId))
+                        throw new InvalidOperationException("The locked reporting export did not receive the requested lease.");
+                    return (rows.Count == 0 ? null : rows[0], null);
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private async Task<(Guid? Id, DistributedQueuePosition? Position)> LockDistributedAsync(
+        DatabaseProvider provider, Guid? taskId, DistributedQueuePosition? position,
+        DateTimeOffset now, CancellationToken token)
+    {
+        Task<Guid?> LockAsync(Guid id) => DistributedQueueLocks.TryLockAsync(provider, queryExecutor,
+            ReportingExportTaskSql.LockClaimableDistributed, ReportingSqlParameters.Create(("Id", id), ("Now", now)), token);
+
+        if (taskId is { } id) return (await LockAsync(id).ConfigureAwait(false), null);
+
+        const int limit = 16;
+        var candidates = await queryExecutor.QueryAsync<DistributedQueuePosition>(
+            ReportingExportTaskSql.SelectClaimableDistributed, ReportingSqlParameters.Create(
+                ("Now", now), ("Limit", limit), ("AfterId", position?.Id), ("AfterCreatedAtUtc", position?.CreatedAtUtc)),
+            token).ConfigureAwait(false);
+        foreach (var candidate in candidates)
+        {
+            var locked = await LockAsync(candidate.Id).ConfigureAwait(false);
+            if (locked == candidate.Id) return (locked, null);
+        }
+
+        return (null, candidates.Count == limit ? candidates[^1] : null);
     }
 
     /// <summary>使用创建时权限快照重建主体，避免 Worker 以空权限重跑改变导出列。</summary>

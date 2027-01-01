@@ -25,7 +25,7 @@ internal sealed class OrganizationUnitProjectionCatalog(
         var listStatement = databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => OrganizationSql.ListUnitSnapshotsKeysetSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OrganizationSql.ListUnitSnapshotsKeysetMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => OrganizationSql.ListUnitSnapshotsKeysetMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

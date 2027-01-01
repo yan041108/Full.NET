@@ -14,6 +14,38 @@ namespace Full.NET.UnitTests.Caching;
 public sealed class CachePolicyRegistryTests
 {
     [TestMethod]
+    [DataRow(90, 30, 1800, 90, "settings", false, true)]
+    [DataRow(91, 30, 1800, 90, "settings", false, false)]
+    [DataRow(90, 30, 1801, 90, "settings", false, false)]
+    [DataRow(90, 30, 1800, 91, "settings", false, false)]
+    [DataRow(90, 30, 1800, 90, "other", false, false)]
+    [DataRow(90, 30, 1800, 0, "settings", true, false)]
+    public void Grid_bounds_include_jitter_negative_entries_and_owner(int local, int jitter,
+        int shared, int negative, string owner, bool failSafe, bool allowed)
+    {
+        var options = new CacheOptions
+        {
+            Entries = { [CacheEntryNames.GridPreference] = new CacheEntryDefinitionOptions
+            {
+                OwnerModule = owner, ConsistencyClass = "S2",
+                L1Duration = TimeSpan.FromSeconds(local), L2Duration = TimeSpan.FromSeconds(shared),
+                Jitter = TimeSpan.FromSeconds(jitter),
+                NegativeDuration = negative == 0 ? null : TimeSpan.FromSeconds(negative),
+                FailSafeEnabled = failSafe,
+                FailSafeMaxDuration = failSafe ? TimeSpan.FromHours(1) : null,
+            } },
+        };
+        if (!allowed)
+        {
+            Assert.ThrowsExactly<OptionsValidationException>(() => CachePolicyRegistry.Create(options));
+            return;
+        }
+
+        var policy = CachePolicyRegistry.Create(options).GetRequired(CacheEntryNames.GridPreference);
+        Assert.AreEqual(TimeSpan.FromMinutes(2), policy.L1Duration + policy.Jitter);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void Explicit_zero_jitter_is_distinct_from_an_unspecified_override(bool explicitlyZero)

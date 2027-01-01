@@ -25,7 +25,7 @@ internal sealed class HostOperationLogQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (page - 1L) * pageSize;
         var filter = BuildFilter(fromUtc, toUtc, httpMethod, succeeded, pathContains);
         var timeRangeError = containsTimeRangePolicy.Validate(
             filter.FromUtc,
@@ -44,7 +44,8 @@ internal sealed class HostOperationLogQueryService(
                 filter.HttpMethod is not null,
                 filter.Succeeded is not null,
                 filter.PathContains is not null),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OperationLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => OperationLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
+using Full.NET.Data.Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ internal sealed class NotificationDeliveryHostedProcessor(
     ILogger<NotificationDeliveryHostedProcessor> logger) : BackgroundService
 {
     private readonly NotificationDeliveryWorkerOptions _options = options.Value;
+    private readonly DistributedQueueScanState _claimScan = new();
     private DateTimeOffset _nextBacklogSampleAtUtc = DateTimeOffset.MinValue;
 
     internal TimeSpan PollingDelay => TimeSpan.FromMilliseconds(_options.PollMilliseconds);
@@ -84,7 +86,7 @@ internal sealed class NotificationDeliveryHostedProcessor(
             }
         }
 
-        return await processor.ProcessPendingAsync(cancellationToken).ConfigureAwait(false);
+        return await processor.ProcessPendingAsync(cancellationToken, _claimScan).ConfigureAwait(false);
     }
 
     internal TimeSpan GetDelayAfterBatch(int processedCount) =>

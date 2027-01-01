@@ -198,6 +198,7 @@ import type {
   ChangeDeliveryOwnerRequest,
   ChangeHostAnnouncementArchiveRequest,
   ChangeHostDocumentStatusRequest,
+  ChangeHostJobControlRequest,
   ChangeHostJobScheduleStateRequest,
   ChangeKafkaReplayOperationRequest,
   ChangePasswordRequest,
@@ -245,6 +246,7 @@ import type {
   ConfigValueUpdate,
   ConfirmOcrIdCardTaskRequest,
   ConfirmTotpEnrollmentRequest,
+  ConfirmWorkflowSubprocessRequest,
   ContinueTenantRegistrationRequest,
   CopyAiKnowledgeEvaluationSet,
   CopyAiKnowledgeFaqDraft,
@@ -326,6 +328,7 @@ import type {
   CurrentUserResponse,
   CursorPageOfAiAgentRunResponse,
   CursorPageOfImportExportTaskResponse,
+  CursorPageOfInboxMessageResponse,
   CursorPageOfQuerySchemeSummary,
   CursorPageOfReportingExportTaskResponse,
   CutoverEvidenceResponse,
@@ -363,6 +366,7 @@ import type {
   DictTypeResponse,
   DisableHostJobDefinitionRequest,
   DocumentPreviewCapabilities,
+  EnableHostJobDefinitionRequest,
   EnterpriseRequestApprovalDeliveryState,
   EnterpriseRequestApprovalProgressResponse,
   EnterpriseRequestAttachmentResponse,
@@ -433,6 +437,8 @@ import type {
   HostFileResponse,
   HostFolderResponse,
   HostFolderTreeNode,
+  HostJobChainStepResponse,
+  HostJobControlResponse,
   HostJobDefinitionResponse,
   HostJobExecutionResponse,
   HostJobGroupResponse,
@@ -495,6 +501,8 @@ import type {
   InboxUnreadCountResponse,
   IndexAiKnowledgeFaqRevision,
   InitializeTenantIdentityRequest,
+  JobAttemptResponse,
+  JobSchedulePolicy,
   JsonElement,
   K3CloudConnectionConfigResponse,
   K3CloudDocumentSyncResponse,
@@ -533,6 +541,7 @@ import type {
   NotificationProviderTypeDescriptor,
   NotificationQuotaOutstandingResponse,
   NotificationQuotaPolicyResponse,
+  NotificationRegistrationProfileResponse,
   NotificationRevocationResponse,
   NotificationTemplateBody,
   NotificationTemplateParameterDefinition,
@@ -613,6 +622,7 @@ import type {
   PagedResultOfNotificationProducerSceneResponse,
   PagedResultOfNotificationProviderProfileResponse,
   PagedResultOfNotificationQuotaPolicyResponse,
+  PagedResultOfNotificationRegistrationProfileResponse,
   PagedResultOfNotificationTemplateResponse,
   PagedResultOfOcrIdCardTaskResponse,
   PagedResultOfOperationalDeadLetterResponse,
@@ -850,6 +860,7 @@ import type {
   TokenResponse,
   TotpEnrollmentStatusResponse,
   TransferWorkflowTodoRequest,
+  TriggerHostJobChainRequest,
   UpdateAdministrativeRegionRequest,
   UpdateAiChatSessionRequest,
   UpdateAiKnowledgeBaseRequest,
@@ -919,6 +930,8 @@ import type {
   WorkflowAssigneePreviewResponse,
   WorkflowBusinessActionCatalogItemResponse,
   WorkflowBusinessActionCatalogResponse,
+  WorkflowCcDetailResponse,
+  WorkflowCcFieldResponse,
   WorkflowCcReadResponse,
   WorkflowCcResponse,
   WorkflowClaimPoolPageResponse,
@@ -959,6 +972,8 @@ import type {
   WorkflowOperationsStepResponse,
   WorkflowOperationsStepsResponse,
   WorkflowOperationsWorkResponse,
+  WorkflowPendingStart,
+  WorkflowPendingStartPage,
   WorkflowPositionCandidatePageResponse,
   WorkflowPositionCandidateResponse,
   WorkflowRecipientCandidatePageResponse,
@@ -2723,6 +2738,15 @@ function isChangeHostDocumentStatusRequest(value: unknown): value is ChangeHostD
   return isRecord(value) && (Number.isSafeInteger(value["version"]));
 }
 
+export function readChangeHostJobControlRequest(value: unknown): ChangeHostJobControlRequest {
+  const normalizedValue = normalizeChangeHostJobControlRequestIntegerJson(value);
+  return requireValidResponse(normalizedValue, isChangeHostJobControlRequest(normalizedValue), 'change_host_job_control_request') as ChangeHostJobControlRequest;
+}
+
+function isChangeHostJobControlRequest(value: unknown): value is ChangeHostJobControlRequest {
+  return isRecord(value) && (typeof value["dispatchMode"] === 'string') && (Number.isSafeInteger(value["version"]));
+}
+
 export function readChangeHostJobScheduleStateRequest(value: unknown): ChangeHostJobScheduleStateRequest {
   const normalizedValue = normalizeChangeHostJobScheduleStateRequestIntegerJson(value);
   return requireValidResponse(normalizedValue, isChangeHostJobScheduleStateRequest(normalizedValue), 'change_host_job_schedule_state_request') as ChangeHostJobScheduleStateRequest;
@@ -3123,6 +3147,15 @@ function isConfirmTotpEnrollmentRequest(value: unknown): value is ConfirmTotpEnr
   return isRecord(value) && (typeof value["totpCode"] === 'string');
 }
 
+export function readConfirmWorkflowSubprocessRequest(value: unknown): ConfirmWorkflowSubprocessRequest {
+  const normalizedValue = normalizeConfirmWorkflowSubprocessRequestIntegerJson(value);
+  return requireValidResponse(normalizedValue, isConfirmWorkflowSubprocessRequest(normalizedValue), 'confirm_workflow_subprocess_request') as ConfirmWorkflowSubprocessRequest;
+}
+
+function isConfirmWorkflowSubprocessRequest(value: unknown): value is ConfirmWorkflowSubprocessRequest {
+  return isRecord(value) && (value["assigneeSelections"] === undefined || ((value["assigneeSelections"] === null) || (isRecord(value["assigneeSelections"])))) && (typeof value["callId"] === 'string' && guidPattern.test(value["callId"])) && (typeof value["definitionVersionId"] === 'string' && guidPattern.test(value["definitionVersionId"])) && (Number.isSafeInteger(value["expectedRevision"])) && (typeof value["parentInstanceId"] === 'string' && guidPattern.test(value["parentInstanceId"]));
+}
+
 export function readContinueTenantRegistrationRequest(value: unknown): ContinueTenantRegistrationRequest {
   const normalizedValue = normalizeContinueTenantRegistrationRequestIntegerJson(value);
   return requireValidResponse(normalizedValue, isContinueTenantRegistrationRequest(normalizedValue), 'continue_tenant_registration_request') as ContinueTenantRegistrationRequest;
@@ -3476,15 +3509,16 @@ export function readCreateHostJobDefinitionRequest(value: unknown): CreateHostJo
 }
 
 function isCreateHostJobDefinitionRequest(value: unknown): value is CreateHostJobDefinitionRequest {
-  return isRecord(value) && (value["allowConcurrentExecutions"] === undefined || (typeof value["allowConcurrentExecutions"] === 'boolean')) && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (typeof value["jobKey"] === 'string');
+  return isRecord(value) && (value["allowConcurrentExecutions"] === undefined || (typeof value["allowConcurrentExecutions"] === 'boolean')) && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && (value["executionTimeoutSeconds"] === undefined || ((value["executionTimeoutSeconds"] === null) || (Number.isSafeInteger(value["executionTimeoutSeconds"])))) && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (typeof value["jobKey"] === 'string') && (value["maxConcurrentExecutions"] === undefined || ((value["maxConcurrentExecutions"] === null) || (Number.isSafeInteger(value["maxConcurrentExecutions"])))) && (value["retryCount"] === undefined || ((value["retryCount"] === null) || (Number.isSafeInteger(value["retryCount"])))) && (value["retryDelaySeconds"] === undefined || ((value["retryDelaySeconds"] === null) || (Number.isSafeInteger(value["retryDelaySeconds"]))));
 }
 
 export function readCreateHostJobScheduleRequest(value: unknown): CreateHostJobScheduleRequest {
-  return requireValidResponse(value, isCreateHostJobScheduleRequest(value), 'create_host_job_schedule_request') as CreateHostJobScheduleRequest;
+  const normalizedValue = normalizeCreateHostJobScheduleRequestIntegerJson(value);
+  return requireValidResponse(normalizedValue, isCreateHostJobScheduleRequest(normalizedValue), 'create_host_job_schedule_request') as CreateHostJobScheduleRequest;
 }
 
 function isCreateHostJobScheduleRequest(value: unknown): value is CreateHostJobScheduleRequest {
-  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && (typeof value["misfirePolicy"] === 'string') && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string');
+  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && (value["description"] === undefined || ((value["description"] === null) || (typeof value["description"] === 'string'))) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && (typeof value["misfirePolicy"] === 'string') && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && (value["policy"] === undefined || ((value["policy"] === null) || (isJobSchedulePolicy(value["policy"])))) && (value["startPaused"] === undefined || (typeof value["startPaused"] === 'boolean')) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (value["successorIds"] === undefined || ((value["successorIds"] === null) || (Array.isArray(value["successorIds"]) && value["successorIds"].every(item21 => typeof item21 === 'string' && guidPattern.test(item21))))) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string');
 }
 
 export function readCreateHostMenuRequest(value: unknown): CreateHostMenuRequest {
@@ -3517,7 +3551,7 @@ export function readCreateHostTenantPackageRequest(value: unknown): CreateHostTe
 }
 
 function isCreateHostTenantPackageRequest(value: unknown): value is CreateHostTenantPackageRequest {
-  return isRecord(value) && (typeof value["code"] === 'string') && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["name"] === 'string');
+  return isRecord(value) && (typeof value["code"] === 'string') && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["name"] === 'string') && (value["requestId"] === undefined || ((value["requestId"] === null) || (typeof value["requestId"] === 'string' && guidPattern.test(value["requestId"]))));
 }
 
 export function readCreateHostUserRequest(value: unknown): CreateHostUserRequest {
@@ -3646,7 +3680,7 @@ export function readCreateOrganizationUserPositionRequest(value: unknown): Creat
 }
 
 function isCreateOrganizationUserPositionRequest(value: unknown): value is CreateOrganizationUserPositionRequest {
-  return isRecord(value) && (typeof value["isPrimary"] === 'boolean') && (typeof value["positionId"] === 'string' && guidPattern.test(value["positionId"])) && (typeof value["userId"] === 'string' && guidPattern.test(value["userId"]));
+  return isRecord(value) && (typeof value["isPrimary"] === 'boolean') && (value["personnelTags"] === undefined || ((value["personnelTags"] === null) || (Array.isArray(value["personnelTags"]) && value["personnelTags"].every(item22 => typeof item22 === 'string')))) && (typeof value["positionId"] === 'string' && guidPattern.test(value["positionId"])) && (value["professionalTitle"] === undefined || ((value["professionalTitle"] === null) || (typeof value["professionalTitle"] === 'string'))) && (typeof value["userId"] === 'string' && guidPattern.test(value["userId"]));
 }
 
 export function readCreateOrganizationUserUnitRequest(value: unknown): CreateOrganizationUserUnitRequest {
@@ -3811,6 +3845,14 @@ export function readCursorPageOfImportExportTaskResponse(value: unknown): Cursor
 
 function isCursorPageOfImportExportTaskResponse(value: unknown): value is CursorPageOfImportExportTaskResponse {
   return isRecord(value) && (typeof value["hasMore"] === 'boolean') && (Array.isArray(value["items"]) && value["items"].every(item14 => isImportExportTaskResponse(item14))) && ((value["nextCursor"] === null) || (typeof value["nextCursor"] === 'string'));
+}
+
+export function readCursorPageOfInboxMessageResponse(value: unknown): CursorPageOfInboxMessageResponse {
+  return requireValidResponse(value, isCursorPageOfInboxMessageResponse(value), 'cursor_page_of_inbox_message_response') as CursorPageOfInboxMessageResponse;
+}
+
+function isCursorPageOfInboxMessageResponse(value: unknown): value is CursorPageOfInboxMessageResponse {
+  return isRecord(value) && (typeof value["hasMore"] === 'boolean') && (Array.isArray(value["items"]) && value["items"].every(item14 => isInboxMessageResponse(item14))) && ((value["nextCursor"] === null) || (typeof value["nextCursor"] === 'string'));
 }
 
 export function readCursorPageOfQuerySchemeSummary(value: unknown): CursorPageOfQuerySchemeSummary {
@@ -4142,6 +4184,15 @@ export function readDocumentPreviewCapabilities(value: unknown): DocumentPreview
 
 function isDocumentPreviewCapabilities(value: unknown): value is DocumentPreviewCapabilities {
   return isRecord(value) && (Array.isArray(value["allowedMimeTypes"]) && value["allowedMimeTypes"].every(item25 => typeof item25 === 'string')) && (typeof value["enabled"] === 'boolean') && (Number.isSafeInteger(value["maxAttempts"])) && (Number.isSafeInteger(value["maxInputBytes"])) && (typeof value["providerKey"] === 'string');
+}
+
+export function readEnableHostJobDefinitionRequest(value: unknown): EnableHostJobDefinitionRequest {
+  const normalizedValue = normalizeEnableHostJobDefinitionRequestIntegerJson(value);
+  return requireValidResponse(normalizedValue, isEnableHostJobDefinitionRequest(normalizedValue), 'enable_host_job_definition_request') as EnableHostJobDefinitionRequest;
+}
+
+function isEnableHostJobDefinitionRequest(value: unknown): value is EnableHostJobDefinitionRequest {
+  return isRecord(value) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readEnterpriseRequestApprovalDeliveryState(value: unknown): EnterpriseRequestApprovalDeliveryState {
@@ -4747,13 +4798,31 @@ function isHostFolderTreeNode(value: unknown): value is HostFolderTreeNode {
   return isRecord(value) && (Number.isSafeInteger(value["displayOrder"])) && (typeof value["hasChildren"] === 'boolean') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["name"] === 'string') && ((value["parentId"] === null) || (typeof value["parentId"] === 'string' && guidPattern.test(value["parentId"]))) && (Number.isSafeInteger(value["revision"]));
 }
 
+export function readHostJobChainStepResponse(value: unknown): HostJobChainStepResponse {
+  const normalizedValue = normalizeHostJobChainStepResponseIntegerJson(value);
+  return requireValidResponse(normalizedValue, isHostJobChainStepResponse(normalizedValue), 'host_job_chain_step_response') as HostJobChainStepResponse;
+}
+
+function isHostJobChainStepResponse(value: unknown): value is HostJobChainStepResponse {
+  return isRecord(value) && ((value["attemptCount"] === null) || (Number.isSafeInteger(value["attemptCount"]))) && ((value["executionId"] === null) || (typeof value["executionId"] === 'string' && guidPattern.test(value["executionId"]))) && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && (typeof value["status"] === 'string');
+}
+
+export function readHostJobControlResponse(value: unknown): HostJobControlResponse {
+  const normalizedValue = normalizeHostJobControlResponseIntegerJson(value);
+  return requireValidResponse(normalizedValue, isHostJobControlResponse(normalizedValue), 'host_job_control_response') as HostJobControlResponse;
+}
+
+function isHostJobControlResponse(value: unknown): value is HostJobControlResponse {
+  return isRecord(value) && (typeof value["dispatchMode"] === 'string') && (Number.isSafeInteger(value["version"]));
+}
+
 export function readHostJobDefinitionResponse(value: unknown): HostJobDefinitionResponse {
   const normalizedValue = normalizeHostJobDefinitionResponseIntegerJson(value);
   return requireValidResponse(normalizedValue, isHostJobDefinitionResponse(normalizedValue), 'host_job_definition_response') as HostJobDefinitionResponse;
 }
 
 function isHostJobDefinitionResponse(value: unknown): value is HostJobDefinitionResponse {
-  return isRecord(value) && (typeof value["allowConcurrentExecutions"] === 'boolean') && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && (typeof value["createdAtUtc"] === 'string') && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isEnabled"] === 'boolean') && (typeof value["jobKey"] === 'string') && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && (typeof value["allowConcurrentExecutions"] === 'boolean') && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && (typeof value["createdAtUtc"] === 'string') && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && (value["executionTimeoutSeconds"] === undefined || ((value["executionTimeoutSeconds"] === null) || (Number.isSafeInteger(value["executionTimeoutSeconds"])))) && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isEnabled"] === 'boolean') && (typeof value["jobKey"] === 'string') && (value["maxConcurrentExecutions"] === undefined || ((value["maxConcurrentExecutions"] === null) || (Number.isSafeInteger(value["maxConcurrentExecutions"])))) && (value["retryCount"] === undefined || ((value["retryCount"] === null) || (Number.isSafeInteger(value["retryCount"])))) && (value["retryDelaySeconds"] === undefined || ((value["retryDelaySeconds"] === null) || (Number.isSafeInteger(value["retryDelaySeconds"])))) && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readHostJobExecutionResponse(value: unknown): HostJobExecutionResponse {
@@ -4762,7 +4831,7 @@ export function readHostJobExecutionResponse(value: unknown): HostJobExecutionRe
 }
 
 function isHostJobExecutionResponse(value: unknown): value is HostJobExecutionResponse {
-  return isRecord(value) && (Number.isSafeInteger(value["attemptCount"])) && (typeof value["createdAtUtc"] === 'string') && ((value["errorMessage"] === null) || (typeof value["errorMessage"] === 'string')) && ((value["finishedAtUtc"] === null) || (typeof value["finishedAtUtc"] === 'string')) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && ((value["jobScheduleId"] === null) || (typeof value["jobScheduleId"] === 'string' && guidPattern.test(value["jobScheduleId"]))) && ((value["nextAttemptAtUtc"] === null) || (typeof value["nextAttemptAtUtc"] === 'string')) && ((value["scheduledForUtc"] === null) || (typeof value["scheduledForUtc"] === 'string')) && ((value["startedAtUtc"] === null) || (typeof value["startedAtUtc"] === 'string')) && (typeof value["status"] === 'string') && (typeof value["triggerKind"] === 'string');
+  return isRecord(value) && (Number.isSafeInteger(value["attemptCount"])) && (value["attempts"] === undefined || ((value["attempts"] === null) || (Array.isArray(value["attempts"]) && value["attempts"].every(item17 => isJobAttemptResponse(item17))))) && (value["chainLength"] === undefined || ((value["chainLength"] === null) || (Number.isSafeInteger(value["chainLength"])))) && (value["chainRootId"] === undefined || ((value["chainRootId"] === null) || (typeof value["chainRootId"] === 'string' && guidPattern.test(value["chainRootId"])))) && (value["chainStep"] === undefined || ((value["chainStep"] === null) || (Number.isSafeInteger(value["chainStep"])))) && (value["chainSteps"] === undefined || ((value["chainSteps"] === null) || (Array.isArray(value["chainSteps"]) && value["chainSteps"].every(item19 => isHostJobChainStepResponse(item19))))) && (typeof value["createdAtUtc"] === 'string') && ((value["errorMessage"] === null) || (typeof value["errorMessage"] === 'string')) && ((value["finishedAtUtc"] === null) || (typeof value["finishedAtUtc"] === 'string')) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && ((value["jobScheduleId"] === null) || (typeof value["jobScheduleId"] === 'string' && guidPattern.test(value["jobScheduleId"]))) && ((value["nextAttemptAtUtc"] === null) || (typeof value["nextAttemptAtUtc"] === 'string')) && (value["nextExecutionId"] === undefined || ((value["nextExecutionId"] === null) || (typeof value["nextExecutionId"] === 'string' && guidPattern.test(value["nextExecutionId"])))) && (value["previousExecutionId"] === undefined || ((value["previousExecutionId"] === null) || (typeof value["previousExecutionId"] === 'string' && guidPattern.test(value["previousExecutionId"])))) && (value["restartExecutionId"] === undefined || ((value["restartExecutionId"] === null) || (typeof value["restartExecutionId"] === 'string' && guidPattern.test(value["restartExecutionId"])))) && ((value["scheduledForUtc"] === null) || (typeof value["scheduledForUtc"] === 'string')) && ((value["startedAtUtc"] === null) || (typeof value["startedAtUtc"] === 'string')) && (typeof value["status"] === 'string') && (typeof value["triggerKind"] === 'string');
 }
 
 export function readHostJobGroupResponse(value: unknown): HostJobGroupResponse {
@@ -4788,7 +4857,7 @@ export function readHostJobHealthResponse(value: unknown): HostJobHealthResponse
 }
 
 function isHostJobHealthResponse(value: unknown): value is HostJobHealthResponse {
-  return isRecord(value) && (isHostJobHealthBacklogSnapshot(value["backlog"])) && (Array.isArray(value["registeredHandlers"]) && value["registeredHandlers"].every(item27 => typeof item27 === 'string')) && (Array.isArray(value["workers"]) && value["workers"].every(item16 => isHostJobWorkerInstanceResponse(item16)));
+  return isRecord(value) && (isHostJobHealthBacklogSnapshot(value["backlog"])) && (value["control"] === undefined || ((value["control"] === null) || (isHostJobControlResponse(value["control"])))) && (Array.isArray(value["registeredHandlers"]) && value["registeredHandlers"].every(item27 => typeof item27 === 'string')) && (Array.isArray(value["workers"]) && value["workers"].every(item16 => isHostJobWorkerInstanceResponse(item16)));
 }
 
 export function readHostJobScheduleCronPreviewResponse(value: unknown): HostJobScheduleCronPreviewResponse {
@@ -4813,7 +4882,7 @@ export function readHostJobScheduleResponse(value: unknown): HostJobScheduleResp
 }
 
 function isHostJobScheduleResponse(value: unknown): value is HostJobScheduleResponse {
-  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["completedAtUtc"] === null) || (typeof value["completedAtUtc"] === 'string')) && (typeof value["createdAtUtc"] === 'string') && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isEnabled"] === 'boolean') && (typeof value["jobDefinitionDisplayName"] === 'string') && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && (typeof value["jobDefinitionJobKey"] === 'string') && ((value["lastExecutionAtUtc"] === null) || (typeof value["lastExecutionAtUtc"] === 'string')) && (typeof value["misfirePolicy"] === 'string') && ((value["nextExecutionAtUtc"] === null) || (typeof value["nextExecutionAtUtc"] === 'string')) && (Number.isSafeInteger(value["numberOfErrors"])) && (Number.isSafeInteger(value["numberOfRuns"])) && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string') && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["completedAtUtc"] === null) || (typeof value["completedAtUtc"] === 'string')) && (typeof value["createdAtUtc"] === 'string') && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && (value["description"] === undefined || ((value["description"] === null) || (typeof value["description"] === 'string'))) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (value["failureStreak"] === undefined || (Number.isSafeInteger(value["failureStreak"]))) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isEnabled"] === 'boolean') && (typeof value["jobDefinitionDisplayName"] === 'string') && (typeof value["jobDefinitionId"] === 'string' && guidPattern.test(value["jobDefinitionId"])) && (typeof value["jobDefinitionJobKey"] === 'string') && ((value["lastExecutionAtUtc"] === null) || (typeof value["lastExecutionAtUtc"] === 'string')) && (typeof value["misfirePolicy"] === 'string') && ((value["nextExecutionAtUtc"] === null) || (typeof value["nextExecutionAtUtc"] === 'string')) && (Number.isSafeInteger(value["numberOfErrors"])) && (Number.isSafeInteger(value["numberOfRuns"])) && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && (value["policy"] === undefined || ((value["policy"] === null) || (isJobSchedulePolicy(value["policy"])))) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (value["successorIds"] === undefined || ((value["successorIds"] === null) || (Array.isArray(value["successorIds"]) && value["successorIds"].every(item21 => typeof item21 === 'string' && guidPattern.test(item21))))) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string') && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readHostJobWorkerInstanceResponse(value: unknown): HostJobWorkerInstanceResponse {
@@ -5285,6 +5354,24 @@ function isInitializeTenantIdentityRequest(value: unknown): value is InitializeT
   return isRecord(value) && (value["admin"] === undefined || ((value["admin"] === null) || (isTenantInitialAccount(value["admin"])))) && (value["currentPassword"] === undefined || ((value["currentPassword"] === null) || (typeof value["currentPassword"] === 'string'))) && (value["member"] === undefined || ((value["member"] === null) || (isTenantInitialAccount(value["member"])))) && (value["owner"] === undefined || ((value["owner"] === null) || (isTenantInitialAccount(value["owner"])))) && (value["totpCode"] === undefined || ((value["totpCode"] === null) || (typeof value["totpCode"] === 'string')));
 }
 
+export function readJobAttemptResponse(value: unknown): JobAttemptResponse {
+  const normalizedValue = normalizeJobAttemptResponseIntegerJson(value);
+  return requireValidResponse(normalizedValue, isJobAttemptResponse(normalizedValue), 'job_attempt_response') as JobAttemptResponse;
+}
+
+function isJobAttemptResponse(value: unknown): value is JobAttemptResponse {
+  return isRecord(value) && ((value["errorCode"] === null) || (typeof value["errorCode"] === 'string')) && (typeof value["finishedAtUtc"] === 'string') && ((value["nextAttemptAtUtc"] === null) || (typeof value["nextAttemptAtUtc"] === 'string')) && (Number.isSafeInteger(value["number"])) && (typeof value["startedAtUtc"] === 'string') && (typeof value["status"] === 'string');
+}
+
+export function readJobSchedulePolicy(value: unknown): JobSchedulePolicy {
+  const normalizedValue = normalizeJobSchedulePolicyIntegerJson(value);
+  return requireValidResponse(normalizedValue, isJobSchedulePolicy(normalizedValue), 'job_schedule_policy') as JobSchedulePolicy;
+}
+
+function isJobSchedulePolicy(value: unknown): value is JobSchedulePolicy {
+  return isRecord(value) && (value["excludedDates"] === undefined || ((value["excludedDates"] === null) || (Array.isArray(value["excludedDates"]) && value["excludedDates"].every(item22 => typeof item22 === 'string')))) && (value["executionTimeoutSeconds"] === undefined || ((value["executionTimeoutSeconds"] === null) || (Number.isSafeInteger(value["executionTimeoutSeconds"])))) && (value["maxCatchUpRuns"] === undefined || ((value["maxCatchUpRuns"] === null) || (Number.isSafeInteger(value["maxCatchUpRuns"])))) && (value["maxConsecutiveFailures"] === undefined || ((value["maxConsecutiveFailures"] === null) || (Number.isSafeInteger(value["maxConsecutiveFailures"])))) && (value["maxRuns"] === undefined || ((value["maxRuns"] === null) || (Number.isSafeInteger(value["maxRuns"])))) && (value["maxTotalFailures"] === undefined || ((value["maxTotalFailures"] === null) || (Number.isSafeInteger(value["maxTotalFailures"])))) && (value["retryCount"] === undefined || ((value["retryCount"] === null) || (Number.isSafeInteger(value["retryCount"])))) && (value["retryDelaySeconds"] === undefined || ((value["retryDelaySeconds"] === null) || (Number.isSafeInteger(value["retryDelaySeconds"])))) && (value["runOnStart"] === undefined || (typeof value["runOnStart"] === 'boolean'));
+}
+
 export function readJsonElement(value: unknown): JsonElement {
   return requireValidResponse(value, isJsonElement(value), 'json_element') as JsonElement;
 }
@@ -5611,6 +5698,14 @@ function isNotificationQuotaPolicyResponse(value: unknown): value is Notificatio
   return isRecord(value) && (typeof value["createdAtUtc"] === 'string') && (typeof value["dimensionKey"] === 'string') && (typeof value["dimensionValue"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isEnabled"] === 'boolean') && (Number.isSafeInteger(value["maxCount"])) && (typeof value["updatedAtUtc"] === 'string') && (Number.isSafeInteger(value["version"])) && (Number.isSafeInteger(value["windowSeconds"]));
 }
 
+export function readNotificationRegistrationProfileResponse(value: unknown): NotificationRegistrationProfileResponse {
+  return requireValidResponse(value, isNotificationRegistrationProfileResponse(value), 'notification_registration_profile_response') as NotificationRegistrationProfileResponse;
+}
+
+function isNotificationRegistrationProfileResponse(value: unknown): value is NotificationRegistrationProfileResponse {
+  return isRecord(value) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["latestPublishedVersionId"] === 'string' && guidPattern.test(value["latestPublishedVersionId"])) && (typeof value["profileKey"] === 'string') && (typeof value["providerTypeKey"] === 'string');
+}
+
 export function readNotificationRevocationResponse(value: unknown): NotificationRevocationResponse {
   const normalizedValue = normalizeNotificationRevocationResponseIntegerJson(value);
   return requireValidResponse(normalizedValue, isNotificationRevocationResponse(normalizedValue), 'notification_revocation_response') as NotificationRevocationResponse;
@@ -5802,7 +5897,7 @@ export function readOrganizationUserPositionResponse(value: unknown): Organizati
 }
 
 function isOrganizationUserPositionResponse(value: unknown): value is OrganizationUserPositionResponse {
-  return isRecord(value) && (typeof value["createdAtUtc"] === 'string') && (typeof value["displayName"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isActive"] === 'boolean') && (typeof value["isPrimary"] === 'boolean') && (typeof value["positionCode"] === 'string') && (typeof value["positionId"] === 'string' && guidPattern.test(value["positionId"])) && (typeof value["positionName"] === 'string') && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (typeof value["userId"] === 'string' && guidPattern.test(value["userId"])) && (typeof value["username"] === 'string') && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && (typeof value["createdAtUtc"] === 'string') && (typeof value["displayName"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["isActive"] === 'boolean') && (typeof value["isPrimary"] === 'boolean') && (value["personnelTags"] === undefined || ((value["personnelTags"] === null) || (Array.isArray(value["personnelTags"]) && value["personnelTags"].every(item22 => typeof item22 === 'string')))) && (typeof value["positionCode"] === 'string') && (typeof value["positionId"] === 'string' && guidPattern.test(value["positionId"])) && (typeof value["positionName"] === 'string') && (value["professionalTitle"] === undefined || ((value["professionalTitle"] === null) || (typeof value["professionalTitle"] === 'string'))) && ((value["updatedAtUtc"] === null) || (typeof value["updatedAtUtc"] === 'string')) && (typeof value["userId"] === 'string' && guidPattern.test(value["userId"])) && (typeof value["username"] === 'string') && (Number.isSafeInteger(value["version"]));
 }
 
 export function readOrganizationUserUnitResponse(value: unknown): OrganizationUserUnitResponse {
@@ -6325,6 +6420,15 @@ export function readPagedResultOfNotificationQuotaPolicyResponse(value: unknown)
 
 function isPagedResultOfNotificationQuotaPolicyResponse(value: unknown): value is PagedResultOfNotificationQuotaPolicyResponse {
   return isRecord(value) && (Array.isArray(value["items"]) && value["items"].every(item14 => isNotificationQuotaPolicyResponse(item14))) && (Number.isSafeInteger(value["page"])) && (Number.isSafeInteger(value["pageSize"])) && (Number.isSafeInteger(value["total"]));
+}
+
+export function readPagedResultOfNotificationRegistrationProfileResponse(value: unknown): PagedResultOfNotificationRegistrationProfileResponse {
+  const normalizedValue = normalizePagedResultOfNotificationRegistrationProfileResponseIntegerJson(value);
+  return requireValidResponse(normalizedValue, isPagedResultOfNotificationRegistrationProfileResponse(normalizedValue), 'paged_result_of_notification_registration_profile_response') as PagedResultOfNotificationRegistrationProfileResponse;
+}
+
+function isPagedResultOfNotificationRegistrationProfileResponse(value: unknown): value is PagedResultOfNotificationRegistrationProfileResponse {
+  return isRecord(value) && (Array.isArray(value["items"]) && value["items"].every(item14 => isNotificationRegistrationProfileResponse(item14))) && (Number.isSafeInteger(value["page"])) && (Number.isSafeInteger(value["pageSize"])) && (Number.isSafeInteger(value["total"]));
 }
 
 export function readPagedResultOfNotificationTemplateResponse(value: unknown): PagedResultOfNotificationTemplateResponse {
@@ -8409,6 +8513,14 @@ function isTransferWorkflowTodoRequest(value: unknown): value is TransferWorkflo
   return isRecord(value) && (typeof value["assigneeUserId"] === 'string' && guidPattern.test(value["assigneeUserId"])) && ((value["comment"] === null) || (typeof value["comment"] === 'string')) && (Number.isSafeInteger(value["expectedFormRevision"])) && (Number.isSafeInteger(value["expectedRevision"])) && (typeof value["idempotencyKey"] === 'string') && (value["signatureFileId"] === undefined || ((value["signatureFileId"] === null) || (typeof value["signatureFileId"] === 'string' && guidPattern.test(value["signatureFileId"]))));
 }
 
+export function readTriggerHostJobChainRequest(value: unknown): TriggerHostJobChainRequest {
+  return requireValidResponse(value, isTriggerHostJobChainRequest(value), 'trigger_host_job_chain_request') as TriggerHostJobChainRequest;
+}
+
+function isTriggerHostJobChainRequest(value: unknown): value is TriggerHostJobChainRequest {
+  return isRecord(value) && (Array.isArray(value["successorIds"]) && value["successorIds"].every(item21 => typeof item21 === 'string' && guidPattern.test(item21)));
+}
+
 export function readUpdateAdministrativeRegionRequest(value: unknown): UpdateAdministrativeRegionRequest {
   const normalizedValue = normalizeUpdateAdministrativeRegionRequestIntegerJson(value);
   return requireValidResponse(normalizedValue, isUpdateAdministrativeRegionRequest(normalizedValue), 'update_administrative_region_request') as UpdateAdministrativeRegionRequest;
@@ -8630,7 +8742,7 @@ export function readUpdateHostJobDefinitionRequest(value: unknown): UpdateHostJo
 }
 
 function isUpdateHostJobDefinitionRequest(value: unknown): value is UpdateHostJobDefinitionRequest {
-  return isRecord(value) && (typeof value["allowConcurrentExecutions"] === 'boolean') && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && (typeof value["allowConcurrentExecutions"] === 'boolean') && ((value["args"] === null) || (isHttpJobArgs(value["args"]))) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["displayName"] === 'string') && (value["executionTimeoutSeconds"] === undefined || ((value["executionTimeoutSeconds"] === null) || (Number.isSafeInteger(value["executionTimeoutSeconds"])))) && ((value["groupName"] === null) || (typeof value["groupName"] === 'string')) && (typeof value["handlerKind"] === 'string') && (value["maxConcurrentExecutions"] === undefined || ((value["maxConcurrentExecutions"] === null) || (Number.isSafeInteger(value["maxConcurrentExecutions"])))) && (value["retryCount"] === undefined || ((value["retryCount"] === null) || (Number.isSafeInteger(value["retryCount"])))) && (value["retryDelaySeconds"] === undefined || ((value["retryDelaySeconds"] === null) || (Number.isSafeInteger(value["retryDelaySeconds"])))) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readUpdateHostJobScheduleRequest(value: unknown): UpdateHostJobScheduleRequest {
@@ -8639,7 +8751,7 @@ export function readUpdateHostJobScheduleRequest(value: unknown): UpdateHostJobS
 }
 
 function isUpdateHostJobScheduleRequest(value: unknown): value is UpdateHostJobScheduleRequest {
-  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (typeof value["misfirePolicy"] === 'string') && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string') && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && ((value["args"] === null) || (typeof value["args"] === 'string')) && ((value["cronExpression"] === null) || (typeof value["cronExpression"] === 'string')) && (value["description"] === undefined || ((value["description"] === null) || (typeof value["description"] === 'string'))) && ((value["endTime"] === null) || (typeof value["endTime"] === 'string')) && (typeof value["misfirePolicy"] === 'string') && ((value["oneTimeAtUtc"] === null) || (typeof value["oneTimeAtUtc"] === 'string')) && (value["policy"] === undefined || ((value["policy"] === null) || (isJobSchedulePolicy(value["policy"])))) && ((value["startTime"] === null) || (typeof value["startTime"] === 'string')) && (value["successorIds"] === undefined || ((value["successorIds"] === null) || (Array.isArray(value["successorIds"]) && value["successorIds"].every(item21 => typeof item21 === 'string' && guidPattern.test(item21))))) && (typeof value["timeZoneId"] === 'string') && (typeof value["triggerKind"] === 'string') && (Number.isSafeInteger(value["version"]));
 }
 
 export function readUpdateHostMenuRequest(value: unknown): UpdateHostMenuRequest {
@@ -8684,7 +8796,7 @@ export function readUpdateHostTenantPackageRequest(value: unknown): UpdateHostTe
 }
 
 function isUpdateHostTenantPackageRequest(value: unknown): value is UpdateHostTenantPackageRequest {
-  return isRecord(value) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["name"] === 'string') && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && ((value["description"] === null) || (typeof value["description"] === 'string')) && (typeof value["name"] === 'string') && (value["requestId"] === undefined || ((value["requestId"] === null) || (typeof value["requestId"] === 'string' && guidPattern.test(value["requestId"])))) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readUpdateHostTenantRequest(value: unknown): UpdateHostTenantRequest {
@@ -8818,7 +8930,7 @@ export function readUpdateOrganizationUserPositionRequest(value: unknown): Updat
 }
 
 function isUpdateOrganizationUserPositionRequest(value: unknown): value is UpdateOrganizationUserPositionRequest {
-  return isRecord(value) && (typeof value["isPrimary"] === 'boolean') && (Number.isSafeInteger(value["version"]));
+  return isRecord(value) && (typeof value["isPrimary"] === 'boolean') && (value["personnelTags"] === undefined || ((value["personnelTags"] === null) || (Array.isArray(value["personnelTags"]) && value["personnelTags"].every(item22 => typeof item22 === 'string')))) && (value["professionalTitle"] === undefined || ((value["professionalTitle"] === null) || (typeof value["professionalTitle"] === 'string'))) && (Number.isSafeInteger(value["version"]));
 }
 
 export function readUpdateOrganizationUserUnitRequest(value: unknown): UpdateOrganizationUserUnitRequest {
@@ -9026,6 +9138,22 @@ function isWorkflowBusinessActionCatalogResponse(value: unknown): value is Workf
   return isRecord(value) && (Array.isArray(value["items"]) && value["items"].every(item14 => isWorkflowBusinessActionCatalogItemResponse(item14)));
 }
 
+export function readWorkflowCcDetailResponse(value: unknown): WorkflowCcDetailResponse {
+  return requireValidResponse(value, isWorkflowCcDetailResponse(value), 'workflow_cc_detail_response') as WorkflowCcDetailResponse;
+}
+
+function isWorkflowCcDetailResponse(value: unknown): value is WorkflowCcDetailResponse {
+  return isRecord(value) && (Array.isArray(value["fields"]) && value["fields"].every(item15 => isWorkflowCcFieldResponse(item15))) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (typeof value["nodeKey"] === 'string') && ((value["stepId"] === null) || (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])));
+}
+
+export function readWorkflowCcFieldResponse(value: unknown): WorkflowCcFieldResponse {
+  return requireValidResponse(value, isWorkflowCcFieldResponse(value), 'workflow_cc_field_response') as WorkflowCcFieldResponse;
+}
+
+function isWorkflowCcFieldResponse(value: unknown): value is WorkflowCcFieldResponse {
+  return isRecord(value) && (typeof value["fieldKey"] === 'string') && (typeof value["fieldTypeKey"] === 'string') && ((value["value"] === null) || (isJsonElement(value["value"])));
+}
+
 export function readWorkflowCcReadResponse(value: unknown): WorkflowCcReadResponse {
   return requireValidResponse(value, isWorkflowCcReadResponse(value), 'workflow_cc_read_response') as WorkflowCcReadResponse;
 }
@@ -9111,7 +9239,7 @@ export function readWorkflowConnectorCatalogItemResponse(value: unknown): Workfl
 }
 
 function isWorkflowConnectorCatalogItemResponse(value: unknown): value is WorkflowConnectorCatalogItemResponse {
-  return isRecord(value) && (typeof value["connectorKey"] === 'string') && (Number.isSafeInteger(value["connectorVersion"])) && (Array.isArray(value["inputParameters"]) && value["inputParameters"].every(item24 => isWorkflowConnectorParameterResponse(item24))) && (Array.isArray(value["outputParameters"]) && value["outputParameters"].every(item25 => isWorkflowConnectorParameterResponse(item25))) && (typeof value["supportsIdempotency"] === 'boolean');
+  return isRecord(value) && (typeof value["allowNewBindings"] === 'boolean') && (typeof value["connectorKey"] === 'string') && (Number.isSafeInteger(value["connectorVersion"])) && (Array.isArray(value["inputParameters"]) && value["inputParameters"].every(item24 => isWorkflowConnectorParameterResponse(item24))) && (Number.isSafeInteger(value["maximumAttempts"])) && (Array.isArray(value["outputParameters"]) && value["outputParameters"].every(item25 => isWorkflowConnectorParameterResponse(item25))) && (typeof value["supportsIdempotency"] === 'boolean') && (Number.isSafeInteger(value["timeoutSeconds"]));
 }
 
 export function readWorkflowConnectorCatalogResponse(value: unknown): WorkflowConnectorCatalogResponse {
@@ -9302,7 +9430,7 @@ export function readWorkflowManualReminderTargetResponse(value: unknown): Workfl
 }
 
 function isWorkflowManualReminderTargetResponse(value: unknown): value is WorkflowManualReminderTargetResponse {
-  return isRecord(value) && (Number.isSafeInteger(value["activeTodoCount"])) && (typeof value["canRemind"] === 'boolean') && ((value["lastRequestedAtUtc"] === null) || (typeof value["lastRequestedAtUtc"] === 'string')) && (Number.isSafeInteger(value["manualCount"])) && (typeof value["nodeKey"] === 'string') && (typeof value["nodeTypeKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (Number.isSafeInteger(value["stepRevision"]));
+  return isRecord(value) && (value["actionLabel"] === undefined || ((value["actionLabel"] === null) || (typeof value["actionLabel"] === 'string'))) && (Number.isSafeInteger(value["activeTodoCount"])) && (typeof value["canRemind"] === 'boolean') && ((value["lastRequestedAtUtc"] === null) || (typeof value["lastRequestedAtUtc"] === 'string')) && (Number.isSafeInteger(value["manualCount"])) && (typeof value["nodeKey"] === 'string') && (typeof value["nodeTypeKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (Number.isSafeInteger(value["stepRevision"]));
 }
 
 export function readWorkflowManualReminderTargetsResponse(value: unknown): WorkflowManualReminderTargetsResponse {
@@ -9375,6 +9503,24 @@ export function readWorkflowOperationsWorkResponse(value: unknown): WorkflowOper
 
 function isWorkflowOperationsWorkResponse(value: unknown): value is WorkflowOperationsWorkResponse {
   return isRecord(value) && (Number.isSafeInteger(value["attemptCount"])) && (typeof value["definitionKey"] === 'string') && (typeof value["definitionVersionId"] === 'string' && guidPattern.test(value["definitionVersionId"])) && (typeof value["dueAtUtc"] === 'string') && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (typeof value["instanceStatusKey"] === 'string') && (typeof value["isReady"] === 'boolean') && ((value["leaseExpiresAtUtc"] === null) || (typeof value["leaseExpiresAtUtc"] === 'string')) && (typeof value["nodeKey"] === 'string') && (typeof value["statusKey"] === 'string');
+}
+
+export function readWorkflowPendingStart(value: unknown): WorkflowPendingStart {
+  const normalizedValue = normalizeWorkflowPendingStartIntegerJson(value);
+  return requireValidResponse(normalizedValue, isWorkflowPendingStart(normalizedValue), 'workflow_pending_start') as WorkflowPendingStart;
+}
+
+function isWorkflowPendingStart(value: unknown): value is WorkflowPendingStart {
+  return isRecord(value) && (typeof value["callId"] === 'string' && guidPattern.test(value["callId"])) && (typeof value["createdAtUtc"] === 'string') && (typeof value["definitionVersionId"] === 'string' && guidPattern.test(value["definitionVersionId"])) && (typeof value["itemId"] === 'string' && guidPattern.test(value["itemId"])) && (typeof value["nodeKey"] === 'string') && (typeof value["nodeName"] === 'string') && (typeof value["parentInstanceId"] === 'string' && guidPattern.test(value["parentInstanceId"])) && (Number.isSafeInteger(value["revision"])) && (Number.isSafeInteger(value["sequenceNo"]));
+}
+
+export function readWorkflowPendingStartPage(value: unknown): WorkflowPendingStartPage {
+  const normalizedValue = normalizeWorkflowPendingStartPageIntegerJson(value);
+  return requireValidResponse(normalizedValue, isWorkflowPendingStartPage(normalizedValue), 'workflow_pending_start_page') as WorkflowPendingStartPage;
+}
+
+function isWorkflowPendingStartPage(value: unknown): value is WorkflowPendingStartPage {
+  return isRecord(value) && (typeof value["hasMore"] === 'boolean') && (Array.isArray(value["items"]) && value["items"].every(item14 => isWorkflowPendingStart(item14))) && (Number.isSafeInteger(value["page"]));
 }
 
 export function readWorkflowPositionCandidatePageResponse(value: unknown): WorkflowPositionCandidatePageResponse {
@@ -9551,7 +9697,7 @@ export function readWorkflowTodoDetailResponse(value: unknown): WorkflowTodoDeta
 }
 
 function isWorkflowTodoDetailResponse(value: unknown): value is WorkflowTodoDetailResponse {
-  return isRecord(value) && (value["activityKindKey"] === undefined || (typeof value["activityKindKey"] === 'string')) && (value["allowedActions"] === undefined || (Array.isArray(value["allowedActions"]) && value["allowedActions"].every(item23 => typeof item23 === 'string'))) && (value["approvalGroups"] === undefined || (Array.isArray(value["approvalGroups"]) && value["approvalGroups"].every(item23 => isWorkflowApprovalGroupProgressResponse(item23)))) && (typeof value["approvalModeKey"] === 'string') && (Number.isSafeInteger(value["approvedCount"])) && (typeof value["assigneeUserId"] === 'string' && guidPattern.test(value["assigneeUserId"])) && (value["attachmentNames"] === undefined || ((value["attachmentNames"] === null) || (isRecord(value["attachmentNames"])))) && (value["claimProgress"] === undefined || ((value["claimProgress"] === null) || (isWorkflowClaimProgressResponse(value["claimProgress"])))) && (value["commentRequired"] === undefined || (typeof value["commentRequired"] === 'boolean')) && (isRecord(value["fieldPolicies"])) && (isJsonElement(value["formSchema"])) && (typeof value["formVersionId"] === 'string' && guidPattern.test(value["formVersionId"])) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (Number.isSafeInteger(value["pendingCount"])) && (Number.isSafeInteger(value["rejectedCount"])) && (Number.isSafeInteger(value["requiredApprovalCount"])) && (Number.isSafeInteger(value["revision"])) && (value["signRequired"] === undefined || (typeof value["signRequired"] === 'boolean')) && (typeof value["statusKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (isJsonElement(value["submission"])) && (Number.isSafeInteger(value["submissionRevision"])) && (value["taskProgress"] === undefined || ((value["taskProgress"] === null) || (isWorkflowTaskProgressResponse(value["taskProgress"])))) && (value["voteForm"] === undefined || ((value["voteForm"] === null) || (isWorkflowVoteFormResponse(value["voteForm"])))) && (value["voteProgress"] === undefined || ((value["voteProgress"] === null) || (isWorkflowVoteProgressResponse(value["voteProgress"]))));
+  return isRecord(value) && (value["actionLabels"] === undefined || ((value["actionLabels"] === null) || (isRecord(value["actionLabels"])))) && (value["activityKindKey"] === undefined || (typeof value["activityKindKey"] === 'string')) && (value["allowedActions"] === undefined || (Array.isArray(value["allowedActions"]) && value["allowedActions"].every(item23 => typeof item23 === 'string'))) && (value["approvalGroups"] === undefined || (Array.isArray(value["approvalGroups"]) && value["approvalGroups"].every(item23 => isWorkflowApprovalGroupProgressResponse(item23)))) && (typeof value["approvalModeKey"] === 'string') && (Number.isSafeInteger(value["approvedCount"])) && (typeof value["assigneeUserId"] === 'string' && guidPattern.test(value["assigneeUserId"])) && (value["attachmentNames"] === undefined || ((value["attachmentNames"] === null) || (isRecord(value["attachmentNames"])))) && (value["claimProgress"] === undefined || ((value["claimProgress"] === null) || (isWorkflowClaimProgressResponse(value["claimProgress"])))) && (value["commentRequired"] === undefined || (typeof value["commentRequired"] === 'boolean')) && (isRecord(value["fieldPolicies"])) && (isJsonElement(value["formSchema"])) && (typeof value["formVersionId"] === 'string' && guidPattern.test(value["formVersionId"])) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (Number.isSafeInteger(value["pendingCount"])) && (Number.isSafeInteger(value["rejectedCount"])) && (Number.isSafeInteger(value["requiredApprovalCount"])) && (Number.isSafeInteger(value["revision"])) && (value["signRequired"] === undefined || (typeof value["signRequired"] === 'boolean')) && (typeof value["statusKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (isJsonElement(value["submission"])) && (Number.isSafeInteger(value["submissionRevision"])) && (value["taskProgress"] === undefined || ((value["taskProgress"] === null) || (isWorkflowTaskProgressResponse(value["taskProgress"])))) && (value["voteForm"] === undefined || ((value["voteForm"] === null) || (isWorkflowVoteFormResponse(value["voteForm"])))) && (value["voteProgress"] === undefined || ((value["voteProgress"] === null) || (isWorkflowVoteProgressResponse(value["voteProgress"]))));
 }
 
 export function readWorkflowTodoListItemResponse(value: unknown): WorkflowTodoListItemResponse {
@@ -9577,7 +9723,7 @@ export function readWorkflowTodoRuntimeResponse(value: unknown): WorkflowTodoRun
 }
 
 function isWorkflowTodoRuntimeResponse(value: unknown): value is WorkflowTodoRuntimeResponse {
-  return isRecord(value) && (value["activityKindKey"] === undefined || (typeof value["activityKindKey"] === 'string')) && (value["allowedActions"] === undefined || (Array.isArray(value["allowedActions"]) && value["allowedActions"].every(item23 => typeof item23 === 'string'))) && (value["approvalGroups"] === undefined || (Array.isArray(value["approvalGroups"]) && value["approvalGroups"].every(item23 => isWorkflowApprovalGroupProgressResponse(item23)))) && (typeof value["approvalModeKey"] === 'string') && (Number.isSafeInteger(value["approvedCount"])) && (typeof value["assigneeUserId"] === 'string' && guidPattern.test(value["assigneeUserId"])) && (value["attachmentNames"] === undefined || ((value["attachmentNames"] === null) || (isRecord(value["attachmentNames"])))) && (value["claimProgress"] === undefined || ((value["claimProgress"] === null) || (isWorkflowClaimProgressResponse(value["claimProgress"])))) && (value["commentRequired"] === undefined || (typeof value["commentRequired"] === 'boolean')) && (isRecord(value["fieldPolicies"])) && (isJsonElement(value["formSchema"])) && (typeof value["formSchemaHash"] === 'string') && (typeof value["formVersionId"] === 'string' && guidPattern.test(value["formVersionId"])) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (Number.isSafeInteger(value["pendingCount"])) && (Number.isSafeInteger(value["rejectedCount"])) && (Number.isSafeInteger(value["requiredApprovalCount"])) && (Number.isSafeInteger(value["revision"])) && (value["signRequired"] === undefined || (typeof value["signRequired"] === 'boolean')) && (typeof value["statusKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (isJsonElement(value["submission"])) && (Number.isSafeInteger(value["submissionRevision"])) && (value["taskProgress"] === undefined || ((value["taskProgress"] === null) || (isWorkflowTaskProgressResponse(value["taskProgress"])))) && (value["voteForm"] === undefined || ((value["voteForm"] === null) || (isWorkflowVoteFormResponse(value["voteForm"])))) && (value["voteProgress"] === undefined || ((value["voteProgress"] === null) || (isWorkflowVoteProgressResponse(value["voteProgress"])))) && (value["webRenderJson"] === undefined || ((value["webRenderJson"] === null) || (isJsonElement(value["webRenderJson"]))));
+  return isRecord(value) && (value["actionLabels"] === undefined || ((value["actionLabels"] === null) || (isRecord(value["actionLabels"])))) && (value["activityKindKey"] === undefined || (typeof value["activityKindKey"] === 'string')) && (value["allowedActions"] === undefined || (Array.isArray(value["allowedActions"]) && value["allowedActions"].every(item23 => typeof item23 === 'string'))) && (value["approvalGroups"] === undefined || (Array.isArray(value["approvalGroups"]) && value["approvalGroups"].every(item23 => isWorkflowApprovalGroupProgressResponse(item23)))) && (typeof value["approvalModeKey"] === 'string') && (Number.isSafeInteger(value["approvedCount"])) && (typeof value["assigneeUserId"] === 'string' && guidPattern.test(value["assigneeUserId"])) && (value["attachmentNames"] === undefined || ((value["attachmentNames"] === null) || (isRecord(value["attachmentNames"])))) && (value["claimProgress"] === undefined || ((value["claimProgress"] === null) || (isWorkflowClaimProgressResponse(value["claimProgress"])))) && (value["commentRequired"] === undefined || (typeof value["commentRequired"] === 'boolean')) && (isRecord(value["fieldPolicies"])) && (isJsonElement(value["formSchema"])) && (typeof value["formSchemaHash"] === 'string') && (typeof value["formVersionId"] === 'string' && guidPattern.test(value["formVersionId"])) && (typeof value["id"] === 'string' && guidPattern.test(value["id"])) && (typeof value["instanceId"] === 'string' && guidPattern.test(value["instanceId"])) && (Number.isSafeInteger(value["pendingCount"])) && (Number.isSafeInteger(value["rejectedCount"])) && (Number.isSafeInteger(value["requiredApprovalCount"])) && (Number.isSafeInteger(value["revision"])) && (value["signRequired"] === undefined || (typeof value["signRequired"] === 'boolean')) && (typeof value["statusKey"] === 'string') && (typeof value["stepId"] === 'string' && guidPattern.test(value["stepId"])) && (isJsonElement(value["submission"])) && (Number.isSafeInteger(value["submissionRevision"])) && (value["taskProgress"] === undefined || ((value["taskProgress"] === null) || (isWorkflowTaskProgressResponse(value["taskProgress"])))) && (value["voteForm"] === undefined || ((value["voteForm"] === null) || (isWorkflowVoteFormResponse(value["voteForm"])))) && (value["voteProgress"] === undefined || ((value["voteProgress"] === null) || (isWorkflowVoteProgressResponse(value["voteProgress"])))) && (value["webRenderJson"] === undefined || ((value["webRenderJson"] === null) || (isJsonElement(value["webRenderJson"]))));
 }
 
 export function readWorkflowVoteFormResponse(value: unknown): WorkflowVoteFormResponse {
@@ -10712,6 +10858,10 @@ function normalizeChangeHostDocumentStatusRequestIntegerJson(value: unknown): un
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
+function normalizeChangeHostJobControlRequestIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+}
+
 function normalizeChangeHostJobScheduleStateRequestIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
@@ -10808,6 +10958,10 @@ function normalizeConfirmOcrIdCardTaskRequestIntegerJson(value: unknown): unknow
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
+function normalizeConfirmWorkflowSubprocessRequestIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "expectedRevision") ? { ["expectedRevision"]: normalizeWireInteger(value["expectedRevision"]) } : {}) } : value);
+}
+
 function normalizeContinueTenantRegistrationRequestIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
@@ -10885,7 +11039,11 @@ function normalizeCreateHostFolderRequestIntegerJson(value: unknown): unknown {
 }
 
 function normalizeCreateHostJobDefinitionRequestIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "executionTimeoutSeconds") ? { ["executionTimeoutSeconds"]: normalizeWireInteger(value["executionTimeoutSeconds"]) } : {}), ...(Object.hasOwn(value, "maxConcurrentExecutions") ? { ["maxConcurrentExecutions"]: normalizeWireInteger(value["maxConcurrentExecutions"]) } : {}), ...(Object.hasOwn(value, "retryCount") ? { ["retryCount"]: normalizeWireInteger(value["retryCount"]) } : {}), ...(Object.hasOwn(value, "retryDelaySeconds") ? { ["retryDelaySeconds"]: normalizeWireInteger(value["retryDelaySeconds"]) } : {}) } : value);
+}
+
+function normalizeCreateHostJobScheduleRequestIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "policy") ? { ["policy"]: normalizeIntegerUnion(value["policy"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isJobSchedulePolicy(value), normalize: (value: unknown) => normalizeJobSchedulePolicyIntegerJson(value) }]) } : {}) } : value);
 }
 
 function normalizeCreateHostMenuRequestIntegerJson(value: unknown): unknown {
@@ -11116,6 +11274,10 @@ function normalizeDocumentPreviewCapabilitiesIntegerJson(value: unknown): unknow
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "maxAttempts") ? { ["maxAttempts"]: normalizeWireInteger(value["maxAttempts"]) } : {}), ...(Object.hasOwn(value, "maxInputBytes") ? { ["maxInputBytes"]: normalizeWireInteger(value["maxInputBytes"]) } : {}) } : value);
 }
 
+function normalizeEnableHostJobDefinitionRequestIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+}
+
 function normalizeEnterpriseRequestApprovalProgressResponseIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "finalNotification") ? { ["finalNotification"]: normalizeIntegerUnion(value["finalNotification"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isNotificationIntentDeliverySnapshot(value), normalize: (value: unknown) => normalizeNotificationIntentDeliverySnapshotIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "requestVersion") ? { ["requestVersion"]: normalizeWireInteger(value["requestVersion"]) } : {}), ...(Object.hasOwn(value, "submittedVersion") ? { ["submittedVersion"]: normalizeWireInteger(value["submittedVersion"]) } : {}) } : value);
 }
@@ -11288,12 +11450,20 @@ function normalizeHostFolderTreeNodeIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "displayOrder") ? { ["displayOrder"]: normalizeWireInteger(value["displayOrder"]) } : {}), ...(Object.hasOwn(value, "revision") ? { ["revision"]: normalizeWireInteger(value["revision"]) } : {}) } : value);
 }
 
+function normalizeHostJobChainStepResponseIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "attemptCount") ? { ["attemptCount"]: normalizeWireInteger(value["attemptCount"]) } : {}) } : value);
+}
+
+function normalizeHostJobControlResponseIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+}
+
 function normalizeHostJobDefinitionResponseIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "executionTimeoutSeconds") ? { ["executionTimeoutSeconds"]: normalizeWireInteger(value["executionTimeoutSeconds"]) } : {}), ...(Object.hasOwn(value, "maxConcurrentExecutions") ? { ["maxConcurrentExecutions"]: normalizeWireInteger(value["maxConcurrentExecutions"]) } : {}), ...(Object.hasOwn(value, "retryCount") ? { ["retryCount"]: normalizeWireInteger(value["retryCount"]) } : {}), ...(Object.hasOwn(value, "retryDelaySeconds") ? { ["retryDelaySeconds"]: normalizeWireInteger(value["retryDelaySeconds"]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
 function normalizeHostJobExecutionResponseIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "attemptCount") ? { ["attemptCount"]: normalizeWireInteger(value["attemptCount"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "attemptCount") ? { ["attemptCount"]: normalizeWireInteger(value["attemptCount"]) } : {}), ...(Object.hasOwn(value, "attempts") ? { ["attempts"]: (Array.isArray(value["attempts"]) ? value["attempts"].map((item17: unknown) => normalizeJobAttemptResponseIntegerJson(item17)) : value["attempts"]) } : {}), ...(Object.hasOwn(value, "chainLength") ? { ["chainLength"]: normalizeWireInteger(value["chainLength"]) } : {}), ...(Object.hasOwn(value, "chainStep") ? { ["chainStep"]: normalizeWireInteger(value["chainStep"]) } : {}), ...(Object.hasOwn(value, "chainSteps") ? { ["chainSteps"]: (Array.isArray(value["chainSteps"]) ? value["chainSteps"].map((item19: unknown) => normalizeHostJobChainStepResponseIntegerJson(item19)) : value["chainSteps"]) } : {}) } : value);
 }
 
 function normalizeHostJobHealthBacklogSnapshotIntegerJson(value: unknown): unknown {
@@ -11301,11 +11471,11 @@ function normalizeHostJobHealthBacklogSnapshotIntegerJson(value: unknown): unkno
 }
 
 function normalizeHostJobHealthResponseIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "backlog") ? { ["backlog"]: normalizeHostJobHealthBacklogSnapshotIntegerJson(value["backlog"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "backlog") ? { ["backlog"]: normalizeHostJobHealthBacklogSnapshotIntegerJson(value["backlog"]) } : {}), ...(Object.hasOwn(value, "control") ? { ["control"]: normalizeIntegerUnion(value["control"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHostJobControlResponse(value), normalize: (value: unknown) => normalizeHostJobControlResponseIntegerJson(value) }]) } : {}) } : value);
 }
 
 function normalizeHostJobScheduleResponseIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "numberOfErrors") ? { ["numberOfErrors"]: normalizeWireInteger(value["numberOfErrors"]) } : {}), ...(Object.hasOwn(value, "numberOfRuns") ? { ["numberOfRuns"]: normalizeWireInteger(value["numberOfRuns"]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "failureStreak") ? { ["failureStreak"]: normalizeWireInteger(value["failureStreak"]) } : {}), ...(Object.hasOwn(value, "numberOfErrors") ? { ["numberOfErrors"]: normalizeWireInteger(value["numberOfErrors"]) } : {}), ...(Object.hasOwn(value, "numberOfRuns") ? { ["numberOfRuns"]: normalizeWireInteger(value["numberOfRuns"]) } : {}), ...(Object.hasOwn(value, "policy") ? { ["policy"]: normalizeIntegerUnion(value["policy"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isJobSchedulePolicy(value), normalize: (value: unknown) => normalizeJobSchedulePolicyIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
 function normalizeHostMenuResponseIntegerJson(value: unknown): unknown {
@@ -11454,6 +11624,14 @@ function normalizeInboxUnreadCountResponseIntegerJson(value: unknown): unknown {
 
 function normalizeIndexAiKnowledgeFaqRevisionIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "expectedHeadVersion") ? { ["expectedHeadVersion"]: normalizeWireInteger(value["expectedHeadVersion"]) } : {}) } : value);
+}
+
+function normalizeJobAttemptResponseIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "number") ? { ["number"]: normalizeWireInteger(value["number"]) } : {}) } : value);
+}
+
+function normalizeJobSchedulePolicyIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "executionTimeoutSeconds") ? { ["executionTimeoutSeconds"]: normalizeWireInteger(value["executionTimeoutSeconds"]) } : {}), ...(Object.hasOwn(value, "maxCatchUpRuns") ? { ["maxCatchUpRuns"]: normalizeWireInteger(value["maxCatchUpRuns"]) } : {}), ...(Object.hasOwn(value, "maxConsecutiveFailures") ? { ["maxConsecutiveFailures"]: normalizeWireInteger(value["maxConsecutiveFailures"]) } : {}), ...(Object.hasOwn(value, "maxRuns") ? { ["maxRuns"]: normalizeWireInteger(value["maxRuns"]) } : {}), ...(Object.hasOwn(value, "maxTotalFailures") ? { ["maxTotalFailures"]: normalizeWireInteger(value["maxTotalFailures"]) } : {}), ...(Object.hasOwn(value, "retryCount") ? { ["retryCount"]: normalizeWireInteger(value["retryCount"]) } : {}), ...(Object.hasOwn(value, "retryDelaySeconds") ? { ["retryDelaySeconds"]: normalizeWireInteger(value["retryDelaySeconds"]) } : {}) } : value);
 }
 
 function normalizeK3CloudConnectionConfigResponseIntegerJson(value: unknown): unknown {
@@ -11846,6 +12024,10 @@ function normalizePagedResultOfNotificationProviderProfileResponseIntegerJson(va
 
 function normalizePagedResultOfNotificationQuotaPolicyResponseIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "items") ? { ["items"]: (Array.isArray(value["items"]) ? value["items"].map((item14: unknown) => normalizeNotificationQuotaPolicyResponseIntegerJson(item14)) : value["items"]) } : {}), ...(Object.hasOwn(value, "page") ? { ["page"]: normalizeWireInteger(value["page"]) } : {}), ...(Object.hasOwn(value, "pageSize") ? { ["pageSize"]: normalizeWireInteger(value["pageSize"]) } : {}), ...(Object.hasOwn(value, "total") ? { ["total"]: normalizeWireInteger(value["total"]) } : {}) } : value);
+}
+
+function normalizePagedResultOfNotificationRegistrationProfileResponseIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "page") ? { ["page"]: normalizeWireInteger(value["page"]) } : {}), ...(Object.hasOwn(value, "pageSize") ? { ["pageSize"]: normalizeWireInteger(value["pageSize"]) } : {}), ...(Object.hasOwn(value, "total") ? { ["total"]: normalizeWireInteger(value["total"]) } : {}) } : value);
 }
 
 function normalizePagedResultOfNotificationTemplateResponseIntegerJson(value: unknown): unknown {
@@ -12685,11 +12867,11 @@ function normalizeUpdateHostFolderRequestIntegerJson(value: unknown): unknown {
 }
 
 function normalizeUpdateHostJobDefinitionRequestIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "args") ? { ["args"]: normalizeIntegerUnion(value["args"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isHttpJobArgs(value), normalize: (value: unknown) => normalizeHttpJobArgsIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "executionTimeoutSeconds") ? { ["executionTimeoutSeconds"]: normalizeWireInteger(value["executionTimeoutSeconds"]) } : {}), ...(Object.hasOwn(value, "maxConcurrentExecutions") ? { ["maxConcurrentExecutions"]: normalizeWireInteger(value["maxConcurrentExecutions"]) } : {}), ...(Object.hasOwn(value, "retryCount") ? { ["retryCount"]: normalizeWireInteger(value["retryCount"]) } : {}), ...(Object.hasOwn(value, "retryDelaySeconds") ? { ["retryDelaySeconds"]: normalizeWireInteger(value["retryDelaySeconds"]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
 function normalizeUpdateHostJobScheduleRequestIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "policy") ? { ["policy"]: normalizeIntegerUnion(value["policy"], [{ matches: (value: unknown) => value === null, normalize: (value: unknown) => value }, { matches: (value: unknown) => isJobSchedulePolicy(value), normalize: (value: unknown) => normalizeJobSchedulePolicyIntegerJson(value) }]) } : {}), ...(Object.hasOwn(value, "version") ? { ["version"]: normalizeWireInteger(value["version"]) } : {}) } : value);
 }
 
 function normalizeUpdateHostMenuRequestIntegerJson(value: unknown): unknown {
@@ -12881,7 +13063,7 @@ function normalizeWorkflowConnectorCallResponseIntegerJson(value: unknown): unkn
 }
 
 function normalizeWorkflowConnectorCatalogItemResponseIntegerJson(value: unknown): unknown {
-  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "connectorVersion") ? { ["connectorVersion"]: normalizeWireInteger(value["connectorVersion"]) } : {}) } : value);
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "connectorVersion") ? { ["connectorVersion"]: normalizeWireInteger(value["connectorVersion"]) } : {}), ...(Object.hasOwn(value, "maximumAttempts") ? { ["maximumAttempts"]: normalizeWireInteger(value["maximumAttempts"]) } : {}), ...(Object.hasOwn(value, "timeoutSeconds") ? { ["timeoutSeconds"]: normalizeWireInteger(value["timeoutSeconds"]) } : {}) } : value);
 }
 
 function normalizeWorkflowConnectorCatalogResponseIntegerJson(value: unknown): unknown {
@@ -12974,6 +13156,14 @@ function normalizeWorkflowOperationsStepsResponseIntegerJson(value: unknown): un
 
 function normalizeWorkflowOperationsWorkResponseIntegerJson(value: unknown): unknown {
   return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "attemptCount") ? { ["attemptCount"]: normalizeWireInteger(value["attemptCount"]) } : {}) } : value);
+}
+
+function normalizeWorkflowPendingStartIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "revision") ? { ["revision"]: normalizeWireInteger(value["revision"]) } : {}), ...(Object.hasOwn(value, "sequenceNo") ? { ["sequenceNo"]: normalizeWireInteger(value["sequenceNo"]) } : {}) } : value);
+}
+
+function normalizeWorkflowPendingStartPageIntegerJson(value: unknown): unknown {
+  return (isRecord(value) ? { ...value, ...(Object.hasOwn(value, "items") ? { ["items"]: (Array.isArray(value["items"]) ? value["items"].map((item14: unknown) => normalizeWorkflowPendingStartIntegerJson(item14)) : value["items"]) } : {}), ...(Object.hasOwn(value, "page") ? { ["page"]: normalizeWireInteger(value["page"]) } : {}) } : value);
 }
 
 function normalizeWorkflowPositionCandidatePageResponseIntegerJson(value: unknown): unknown {

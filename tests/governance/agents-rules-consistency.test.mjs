@@ -122,6 +122,25 @@ test('AGENTS.md 指向的 rules/ 与 docs/ 链接必须真实存在', async () =
   }
 });
 
+test('跨会话开发入口指向同一基座计划，原项和数据增补均可按唯一 ID 定位', async () => {
+  const anchor = 'development-quality.md#r-20270101-foundation-alignment跨会话基座整改';
+  assert.ok((await read('AGENTS.md')).includes('(rules/' + anchor + ')'));
+  assert.ok((await read('rules/README.md')).includes('(' + anchor + ')'));
+  const quality = await read('rules/development-quality.md');
+  const section = quality.split(/^### R-20270101-foundation-alignment\b/m)[1]?.split(/^#{2,3} /m)[0];
+  const plan = 'docs/superpowers/plans/2027-01-01-foundation-hardening.md';
+  assert.ok(section?.includes('(../' + plan + ')'));
+  const text = await read(plan);
+  // 只统计责任表首列，排除进度摘要和依赖引用，不固定行序、优先级或验收状态。
+  const actual = [
+    ...Array.from(text.matchAll(/^\|\s*([FSDPO]\d{2})\s*\|\s*P\d+\s*\|/gm), m => m[1]),
+    ...Array.from(text.matchAll(/^\|\s*[ABC]\d+(?:[–-][ABC]\d+)?\s+(DB\d{2})\b/gm), m => m[1]),
+  ];
+  const expected = Object.entries({ F: 4, S: 5, D: 2, P: 7, O: 2, DB: 5 })
+    .flatMap(([prefix, count]) => Array.from({ length: count }, (_, i) => prefix + String(i + 1).padStart(2, '0')));
+  assert.deepEqual(actual.sort(), expected.sort());
+});
+
 test('客户端规则文件已建立并被索引引用', async () => {
   assert.ok(await exists('rules/client-frontend.md'), '缺少 rules/client-frontend.md');
 

@@ -29,13 +29,13 @@ public sealed class WorkflowSubprocessStarterPreparationTests
         var tenant = new CurrentTenantAccessor(); tenant.SetHost(); var user = Guid.CreateVersion7(); var host = Substitute.For<IHostUserBatchSelectionDirectory>();
         host.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry>());
         var service = new WorkflowSubprocessStarterPreparation(host, Substitute.For<ITenantMemberSelectionDirectory>(), tenant);
-        var source = new WorkflowMultiInstancePreparedSource([new("item-0001", 1, JsonSerializer.Serialize(user))], Guid.CreateVersion7(), [user]);
+        var source = new WorkflowMultiInstancePreparedSource([new("item-0001", 1, JsonSerializer.Serialize(user))], [Guid.CreateVersion7()], [user]);
         var policy = new WorkflowSubprocessStarterPolicy("item_user", null, null, null);
         Assert.IsNull(await service.PrepareAsync(policy, Guid.CreateVersion7(), new Dictionary<string, JsonElement>(), source, new(null, "host", "host"), default));
         host.FindActiveHostUsersAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid, HostUserDirectoryEntry> { [user] = new(user, "member", "Member") });
         var accepted = await service.PrepareAsync(policy, Guid.CreateVersion7(), new Dictionary<string, JsonElement>(), source, new(null, "host", "host"), default);
         Assert.IsNotNull(accepted); Assert.AreEqual(user, accepted.ByItemKey["item-0001"]);
-        Assert.IsNull(await service.PrepareAsync(policy, user, new Dictionary<string, JsonElement>(), source with { RoleMembers = [] }, new(null, "host", "host"), default));
+        Assert.IsNull(await service.PrepareAsync(policy, user, new Dictionary<string, JsonElement>(), source with { MemberIds = [] }, new(null, "host", "host"), default));
         Assert.AreEqual(2, host.ReceivedCalls().Count());
     }
 }

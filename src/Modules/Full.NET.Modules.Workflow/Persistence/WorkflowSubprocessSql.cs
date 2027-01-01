@@ -28,6 +28,29 @@ internal static class WorkflowSubprocessSql
     public static readonly SqlStatement Items = new("workflow.subprocess_item.list", "SELECT " + ItemProjection + """
          FROM fn_workflow_subprocess_item WHERE CallId=@CallId AND InstanceId=@InstanceId AND TenantScopeKey=@TenantScopeKey ORDER BY SequenceNo,Id
         """, SqlDataScope.Global);
+    /// <summary>仅分页本人可推进的候选项。自动项及协作撤权项再由应用层按固定策略过滤，串行项不能越过前项。</summary>
+    public static readonly SqlStatement ListMyPendingStarts = new("workflow.subprocess_item.list_my_pending_starts", "SELECT " + ItemProjection + """
+         FROM (
+            SELECT pending.Id,pending.CallId,pending.InstanceId,pending.TenantScopeKey,pending.ItemKey,pending.SequenceNo,pending.StarterUserId,
+                pending.InputJson,pending.InputHash,pending.ChildInstanceId,pending.StatusKey,pending.ResultJson,pending.ResultHash,pending.ChildRevision,
+                pending.Revision,pending.CreatedAtUtc,pending.UpdatedAtUtc, ROW_NUMBER() OVER (ORDER BY pending.CreatedAtUtc, pending.Id) AS RowIndex
+            FROM fn_workflow_subprocess_item AS pending
+            INNER JOIN fn_workflow_instance AS rootInstance ON rootInstance.Id=pending.InstanceId AND rootInstance.TenantScopeKey=pending.TenantScopeKey
+            INNER JOIN fn_workflow_subprocess_call AS parentCall ON parentCall.Id=pending.CallId AND parentCall.InstanceId=pending.InstanceId AND parentCall.TenantScopeKey=pending.TenantScopeKey
+            INNER JOIN fn_workflow_step AS parentStep ON parentStep.Id=pending.CallId AND parentStep.InstanceId=pending.InstanceId
+            LEFT JOIN fn_workflow_subprocess_set AS batch ON batch.CallId=pending.CallId AND batch.InstanceId=pending.InstanceId AND batch.TenantScopeKey=pending.TenantScopeKey
+            LEFT JOIN fn_workflow_subprocess_timeout AS deadline ON deadline.CallId=pending.CallId AND deadline.InstanceId=pending.InstanceId AND deadline.TenantScopeKey=pending.TenantScopeKey
+            WHERE pending.TenantScopeKey=@TenantScopeKey AND pending.StarterUserId=@ActorUserId
+              AND pending.StatusKey='pending' AND pending.ChildInstanceId IS NULL AND rootInstance.StatusKey='active'
+              AND parentStep.StatusKey='active' AND parentStep.NodeTypeKey='process.subprocess'
+              AND parentCall.StatusKey IN ('requested','running') AND parentCall.CancellationRequested=0 AND parentCall.ErrorCode IS NULL
+              AND (deadline.CallId IS NULL OR (deadline.StatusKey='waiting' AND deadline.PausedAtUtc IS NULL AND deadline.DueAtUtc>@Now))
+              AND (batch.CallId IS NULL OR (batch.StatusKey='running' AND (batch.ModeKey='parallel' OR NOT EXISTS (
+                  SELECT 1 FROM fn_workflow_subprocess_item AS priorItem WHERE priorItem.CallId=pending.CallId
+                    AND priorItem.InstanceId=pending.InstanceId AND priorItem.TenantScopeKey=pending.TenantScopeKey
+                    AND priorItem.SequenceNo<pending.SequenceNo AND priorItem.StatusKey IN ('pending','running')))))
+        ) rankedItems WHERE RowIndex BETWEEN @FirstRow AND @LastRow ORDER BY RowIndex
+        """, SqlDataScope.Global);
     public static readonly SqlStatement FindBudget = new("workflow.execution_budget.find", """
         SELECT budget.InstanceId,budget.Granted,budget.Reserved,budget.Revision FROM fn_workflow_exec_budget AS budget
         INNER JOIN fn_workflow_instance AS instance ON instance.Id=budget.InstanceId

@@ -21,12 +21,16 @@ internal static class IdentityOidcKeyGovernanceSql
         SELECT COUNT(1) FROM fn_identity_oidc_signing_key
         WHERE KeyId = @KeyId AND PublicKeyHash = @PublicKeyHash AND IsRetired = 0
         """, SqlDataScope.HostOnly);
-    public static readonly SqlStatement InsertSqlServer = new("identity.publish_oidc_signing_key", """
+    // Migrator 和在线发布必须使用同一条按 KeyId 幂等写入的语句。
+    public static SqlStatement Insert(DatabaseProvider provider) =>
+        SqlStatementSelector.SelectReference(provider, InsertSqlServer, InsertMySql, distributedReference: InsertMySql);
+
+    private static readonly SqlStatement InsertSqlServer = new("identity.publish_oidc_signing_key", """
         INSERT INTO fn_identity_oidc_signing_key (Id, KeyId, PublicKeyHash, PublishedAtUtc, LastActivatedAtUtc, RetireAfterUtc, IsRetired, Version)
         SELECT @Id, @KeyId, @PublicKeyHash, @Now, @LastActivated, @RetireAfter, 0, 1
         WHERE NOT EXISTS (SELECT 1 FROM fn_identity_oidc_signing_key WITH (UPDLOCK, HOLDLOCK) WHERE KeyId = @KeyId)
         """, SqlDataScope.HostOnly);
-    public static readonly SqlStatement InsertMySql = new("identity.publish_oidc_signing_key_mysql", """
+    private static readonly SqlStatement InsertMySql = new("identity.publish_oidc_signing_key_mysql", """
         INSERT INTO fn_identity_oidc_signing_key (Id, KeyId, PublicKeyHash, PublishedAtUtc, LastActivatedAtUtc, RetireAfterUtc, IsRetired, Version)
         VALUES (@Id, @KeyId, @PublicKeyHash, @Now, @LastActivated, @RetireAfter, 0, 1)
         ON DUPLICATE KEY UPDATE Id = Id

@@ -19,6 +19,9 @@ the complete license texts.
 - AG-UI TypeScript client (@ag-ui/client / @ag-ui/core) 1.0.3 — MIT (standard protocol interoperability tests only)
   https://github.com/ag-ui-protocol/ag-ui
   Complete upstream license texts remain in the resolved npm packages; not bundled into the admin application.
+- uqr 0.1.3 (UniApp referral QR codes) — MIT, Project Nayuki and Anthony Fu
+  https://github.com/unjs/uqr
+  The complete license is included in clients/uniapp/src/static/licenses/uqr.txt.
 - Microsoft.ML.Tokenizers 2.0.0 — MIT
   https://github.com/dotnet/machinelearning
 - cl100k_base vocabulary and tokenizer pattern — MIT, OpenAI / .NET Foundation and Contributors

@@ -81,6 +81,12 @@ public sealed class StandardApiResultMapper(
         {
             return MapDatabaseCapacityException(capacityException, httpContext);
         }
+        if (exception is ServiceDependencyUnavailableException)
+        {
+            httpContext.Response.Headers.RetryAfter = "1";
+            return Map(Result<object?>.Failure(new Error(CommonErrorCodes.DependencyUnavailable,
+                "A required service is temporarily unavailable.", ErrorType.ServiceUnavailable)), httpContext);
+        }
 
         return Map(
             Result<object?>.Failure(UnexpectedError()),

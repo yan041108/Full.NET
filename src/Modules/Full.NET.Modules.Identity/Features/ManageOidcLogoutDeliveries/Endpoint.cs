@@ -23,13 +23,8 @@ internal static class Endpoint
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/identity/oidc-logout-deliveries").WithTags("IdentityOidcClients");
-        group.MapGet("/", async (IQueryExecutor queries, IOptions<DatabaseOptions> database, CancellationToken token) =>
-        {
-            var rows = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? IdentityOidcLogoutSql.ListMySql : IdentityOidcLogoutSql.ListSqlServer, cancellationToken: token).ConfigureAwait(false);
-            return Results.Ok(rows.Select(row => new IdentityOidcLogoutDeliveryResponse(row.Id, row.ClientId, row.StatusKey,
-                row.AttemptCount, row.NextAttemptAtUtc, row.LastErrorCode, row.CreatedAtUtc, row.DeliveredAtUtc)).ToArray());
-        }).WithName("identityListOidcLogoutDeliveries").RequireFullNetPermission(IdentityOidcClientPermissions.Read);
+        group.MapGet("/", ListAsync).WithName("identityListOidcLogoutDeliveries")
+            .RequireFullNetPermission(IdentityOidcClientPermissions.Read);
         group.MapPost("/{id:guid}/retry", async (Guid id, HttpContext context, ICommandExecutor commands,
             ICommandTransaction transaction, OidcManagementAuditWriter audit, IClock clock, CancellationToken token) =>
         {
@@ -45,5 +40,16 @@ internal static class Endpoint
             return count == 1 ? Results.NoContent() : Results.Problem(statusCode: 409,
                 extensions: new Dictionary<string, object?> { ["code"] = IdentityErrorCodes.OidcDeliveryNotFailed });
         }).WithName("identityRetryOidcLogoutDelivery").RequireFullNetPermission(IdentityOidcClientPermissions.Update);
+    }
+
+    internal static async Task<IResult> ListAsync(IQueryExecutor queries, IOptions<DatabaseOptions> database,
+        CancellationToken token)
+    {
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            IdentityOidcLogoutSql.ListStatusSqlServer, IdentityOidcLogoutSql.ListStatusMySql,
+            distributedReference: IdentityOidcLogoutSql.ListStatusMySql);
+        var rows = await queries.QueryAsync<IdentityOidcLogoutDeliveryResponse>(statement, cancellationToken: token)
+            .ConfigureAwait(false);
+        return Results.Ok(rows.ToArray());
     }
 }

@@ -6,7 +6,9 @@ using Dapper;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.IntegrationTests.Api;
+using Full.NET.IntegrationTests.Data;
 using Full.NET.IntegrationTests.Migrations;
 using Full.NET.Modules.DataApproval;
 using Full.NET.Modules.DataApproval.Contracts;
@@ -32,6 +34,16 @@ public sealed class WorkflowBusinessCommandApiTests
     [TestMethod]
     public async Task Business_commands_with_mysql() => await VerifyAsync(DatabaseProvider.MySql, await SharedDatabaseFixture.CreateMySqlDatabaseAsync());
 
+    [TestMethod]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
+    public async Task Business_commands_with_additional_provider(DatabaseProvider provider)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        await using var database = await AdditionalDatabaseFixture.StartAsync(provider, deadline.Token);
+        await VerifyAsync(provider, database.ConnectionString);
+    }
+
     private static async Task VerifyAsync(DatabaseProvider provider, string connection)
     {
         var receiptFault = new ReceiptFault();
@@ -45,35 +57,54 @@ public sealed class WorkflowBusinessCommandApiTests
         });
         await factory.InitializeAsync(useSchemaTemplate: false);
         var actor = await factory.CreateHostIdentityAsync("business.command." + Guid.NewGuid().ToString("N"), [DataApprovalPermissions.Create, DataApprovalPermissions.Read,
-            DataApprovalPermissions.ScenariosManage, SerialNumberRulePermissions.Create, SerialNumberRulePermissions.Read, WorkflowPermissions.FormsCreate,
+            DataApprovalPermissions.ScenariosManage, SerialNumberRulePermissions.Create, SerialNumberRulePermissions.Enable, SerialNumberRulePermissions.Read, WorkflowPermissions.FormsCreate,
             WorkflowPermissions.FormsPublish, WorkflowPermissions.DefinitionsCreate, WorkflowPermissions.DefinitionsRead, WorkflowPermissions.DefinitionsPublish, WorkflowPermissions.TodosRead,
             WorkflowPermissions.TodosApprove, WorkflowPermissions.InstancesPause, WorkflowPermissions.InstancesResume, WorkflowPermissions.InstancesCancel]);
         using var client = factory.CreateClientForHost("localhost"); client.DefaultRequestHeaders.Authorization = new("Bearer", actor.AccessToken);
         var catalog = await client.GetFromJsonAsync<WorkflowBusinessActionCatalogResponse>("/api/v1/workflow/definitions/business-action-catalog");
-        Assert.AreEqual(2, catalog!.Items.Count); Assert.IsTrue(catalog.Items.All(item => item.PlacementKey == "root_finalizer" && item.ActionHash.Length == 64));
-        await using DbConnection db = provider == DatabaseProvider.SqlServer ? new SqlConnection(connection) : new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection));
+        Assert.AreEqual(3, catalog!.Items.Count); Assert.IsTrue(catalog.Items.All(item => item.PlacementKey == "root_finalizer" && item.ActionHash.Length == 64));
+        await using DbConnection db = provider switch
+        {
+            DatabaseProvider.SqlServer => new SqlConnection(connection),
+            DatabaseProvider.MySql => new MySqlConnection(Migration114To126RecoveryTestSupport.MySqlQueryConnectionString(connection)),
+            _ => RelationalProvider.Create(provider, connection),
+        };
         var form = await PostAsync(client, "/api/v1/workflow/forms", new { formKey = "command." + Guid.NewGuid().ToString("N"), draft = new { schemaVersion = 1, adapterVersion = 1,
             sections = new[] { new { sectionKey = "main", fields = new[] { new { fieldKey = "note", fieldTypeKey = "text", required = false, constraints = new { } } } } } } }, HttpStatusCode.Created);
         var formVersion = (await PostAsync(client, $"/api/v1/workflow/forms/{form.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1 })).GetProperty("id").GetGuid();
         object Node(string key, string kind, object config) => new { nodeKey = key, nodeTypeKey = kind, nodeSchemaVersion = 1, config };
         var applyNode = "a" + new string('p', 127); var endNode = "e" + new string('n', 127);
-        var definition = await PostAsync(client, "/api/v1/workflow/definitions", new { definitionKey = "command." + Guid.NewGuid().ToString("N"), draft = new { schemaVersion = 1,
-            workflowKindKey = "approval", nodes = new[] { Node("start", "start", new { nextNodeKeys = new[] { "review" } }),
-                Node("review", "human.approval", new { nextNodeKeys = new[] { applyNode }, assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor.UserId } } } } }),
-                Node(applyNode, "business.command", new { nextNodeKeys = new[] { endNode }, businessCommandPolicy = new { actionKey = "data_approval.apply_serial_rule_update", actionVersion = 1 } }), Node(endNode, "end", new { }) } } }, HttpStatusCode.Created);
-        var version = (await PostAsync(client, $"/api/v1/workflow/definitions/{definition.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1, formVersionId = formVersion })).GetProperty("id").GetGuid();
-        using (var binding = await client.PutAsJsonAsync($"/api/v1/data-approvals/scenarios/{DataApprovalScenarioKeys.SerialRuleHostUpdate}", new { isEnabled = true, workflowDefinitionVersionId = version, version = (long?)null }))
-            Assert.AreEqual(HttpStatusCode.OK, binding.StatusCode, await binding.Content.ReadAsStringAsync());
-        async Task<(Guid RequestId, Guid InstanceId, Guid RuleId)> Start()
+        async Task Bind(string scenarioKey, string actionKey)
+        {
+            var definition = await PostAsync(client, "/api/v1/workflow/definitions", new { definitionKey = "command." + Guid.NewGuid().ToString("N"), draft = new { schemaVersion = 1,
+                workflowKindKey = "approval", nodes = new[] { Node("start", "start", new { nextNodeKeys = new[] { "review" } }),
+                    Node("review", "human.approval", new { nextNodeKeys = new[] { applyNode }, assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { actor.UserId } } } } }),
+                    Node(applyNode, "business.command", new { nextNodeKeys = new[] { endNode }, businessCommandPolicy = new { actionKey = actionKey, actionVersion = 1 } }), Node(endNode, "end", new { }) } } }, HttpStatusCode.Created);
+            var version = (await PostAsync(client, $"/api/v1/workflow/definitions/{definition.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1, formVersionId = formVersion })).GetProperty("id").GetGuid();
+            using (var binding = await client.PutAsJsonAsync($"/api/v1/data-approvals/scenarios/{scenarioKey}", new { isEnabled = true, workflowDefinitionVersionId = version, version = (long?)null }))
+                Assert.AreEqual(HttpStatusCode.OK, binding.StatusCode, await binding.Content.ReadAsStringAsync());
+        }
+        await Bind(DataApprovalScenarioKeys.SerialRuleHostUpdate, "data_approval.apply_serial_rule_update");
+        await Bind(DataApprovalScenarioKeys.SerialRuleHostEnable, "data_approval.apply_serial_rule_enable");
+        async Task<(Guid RequestId, Guid InstanceId, Guid RuleId)> Start(bool enable = false)
         {
             var rule = await PostAsync(client, "/api/v1/serial-numbers/rules", new CreateSerialNumberRuleRequest("cmd." + Guid.NewGuid().ToString("N"), "Before", null,
-                SerialNumberRuleScope.Host, SerialNumberResetInterval.Never, "CMD-{sequence:4}", 1, 9999, 0, true), HttpStatusCode.Created);
+                SerialNumberRuleScope.Host, SerialNumberResetInterval.Never, "CMD-{sequence:4}", 1, 9999, 0, !enable), HttpStatusCode.Created);
             var ruleId = rule.GetProperty("id").GetGuid();
-            var snapshot = JsonSerializer.Serialize(new UpdateSerialNumberRuleRequest("Applied", null, SerialNumberRuleScope.Host, SerialNumberResetInterval.Never,
+            var scenarioKey = enable ? DataApprovalScenarioKeys.SerialRuleHostEnable : DataApprovalScenarioKeys.SerialRuleHostUpdate;
+            if (enable)
+            {
+                using var denied = await client.PostAsJsonAsync($"/api/v1/serial-numbers/rules/{ruleId:D}/enable", new { version = 1 });
+                Assert.AreEqual(HttpStatusCode.Conflict, denied.StatusCode);
+                using var malformed = await client.PostAsJsonAsync("/api/v1/data-approvals/requests",
+                    new CreateDataApprovalRequestBody(scenarioKey, ruleId, """{"version":1,"isEnabled":false}""", Guid.NewGuid().ToString("N")));
+                Assert.AreEqual(HttpStatusCode.BadRequest, malformed.StatusCode);
+            }
+            var snapshot = enable ? """{"version":1}""" : JsonSerializer.Serialize(new UpdateSerialNumberRuleRequest("Applied", null, SerialNumberRuleScope.Host, SerialNumberResetInterval.Never,
                 "CMD-{sequence:4}", 1, 9999, 0, true, rule.GetProperty("version").GetInt64()), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            var request = await PostAsync(client, "/api/v1/data-approvals/requests", new CreateDataApprovalRequestBody(DataApprovalScenarioKeys.SerialRuleHostUpdate, ruleId, snapshot, Guid.NewGuid().ToString("N")), HttpStatusCode.Created);
+            var request = await PostAsync(client, "/api/v1/data-approvals/requests", new CreateDataApprovalRequestBody(scenarioKey, ruleId, snapshot, Guid.NewGuid().ToString("N")), HttpStatusCode.Created);
             var instanceId = request.GetProperty("workflowInstanceId").GetGuid();
-            var todo = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@instanceId AND StatusKey='active'", new { instanceId });
+            var todo = await db.QuerySingleAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@instanceId AND StatusKey='active'", new { instanceId });
             var detail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{todo:D}");
             await PostAsync(client, $"/api/v1/workflow/todos/{todo:D}/approve", new { expectedRevision = detail.GetProperty("revision").GetInt64(),
                 expectedFormRevision = detail.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { }, idempotencyKey = Guid.NewGuid().ToString("N") });
@@ -139,12 +170,36 @@ public sealed class WorkflowBusinessCommandApiTests
         Assert.AreEqual("compensated", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_business_cmd WHERE InstanceId=@id", new { id = late.InstanceId }));
         Assert.AreEqual(0, await Process(work: true));
 
-        // 模拟DDL已部分成功、DbUp未记账；重跑只恢复缺失对象，不能覆盖在途凭据。
+        // 审批后启用，重复事件不得二次写入。撤销在途动作只恢复本次切换前的状态。
+        var enabled = await Start(enable: true);
+        await Deliver(enabled.InstanceId, twice: true);
+        Assert.IsTrue(await db.ExecuteScalarAsync<bool>("SELECT IsEnabled FROM fn_serialnumbers_rule WHERE Id=@id", new { id = enabled.RuleId }));
+        Assert.AreEqual(2L, await db.ExecuteScalarAsync<long>("SELECT Version FROM fn_serialnumbers_rule WHERE Id=@id", new { id = enabled.RuleId }));
+        await Action(enabled.InstanceId, "cancel");
+        Assert.AreEqual(1, await Process());
+        await Deliver(enabled.InstanceId, twice: true);
+        await Deliver(enabled.InstanceId, results: true, twice: true);
+        Assert.IsFalse(await db.ExecuteScalarAsync<bool>("SELECT IsEnabled FROM fn_serialnumbers_rule WHERE Id=@id", new { id = enabled.RuleId }));
+        Assert.AreEqual(3L, await db.ExecuteScalarAsync<long>("SELECT Version FROM fn_serialnumbers_rule WHERE Id=@id", new { id = enabled.RuleId }));
+        Assert.AreEqual("compensated", await db.ExecuteScalarAsync<string>("SELECT StatusKey FROM fn_workflow_business_cmd WHERE InstanceId=@id", new { id = enabled.InstanceId }));
+
+        // 317 和 318 属于原两库的历史序列，新库由冻结基线创建这两个表。
+        if (provider is DatabaseProvider.PostgreSql or DatabaseProvider.Oracle) return;
+
+        // 模拟 DDL 已部分成功但未记账，重跑只恢复缺失对象并保留在途凭据。
+        // 模拟 387 删除旧约束后中断，新场景的补偿凭据必须原样通过恢复后的约束。
+        await db.ExecuteAsync(provider == DatabaseProvider.SqlServer
+            ? "ALTER TABLE dbo.fn_serialnumbers_approval_cmd DROP CONSTRAINT ck_fn_serialnumbers_approval_cmd_state; DELETE FROM dbo.SchemaVersions WHERE ScriptName LIKE '%387_SerialRuleEnableApproval.sql'"
+            : "ALTER TABLE fn_serialnumbers_approval_cmd DROP CHECK ck_fn_serialnumbers_approval_cmd_state; DELETE FROM schemaversions WHERE ScriptName LIKE '%387_SerialRuleEnableApproval.sql'");
         var receiptCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_dataapproval_cmd_receipt");
         await db.ExecuteAsync(provider == DatabaseProvider.SqlServer
             ? "ALTER TABLE dbo.fn_workflow_business_cmd DROP CONSTRAINT fk_fn_workflow_business_cmd_step; DROP INDEX ix_fn_workflow_business_cmd_ready ON dbo.fn_workflow_business_cmd; ALTER TABLE dbo.fn_dataapproval_cmd_receipt DROP CONSTRAINT ck_fn_dataapproval_cmd_receipt_resultjson; DELETE FROM dbo.SchemaVersions WHERE ScriptName LIKE '%317_WorkflowBusinessCommands.sql' OR ScriptName LIKE '%318_DataApprovalCommandReceipts.sql'"
             : "ALTER TABLE fn_workflow_business_cmd DROP FOREIGN KEY fk_fn_workflow_business_cmd_step; ALTER TABLE fn_workflow_business_cmd DROP INDEX ix_fn_workflow_business_cmd_ready; ALTER TABLE fn_dataapproval_cmd_receipt DROP CHECK ck_fn_dataapproval_cmd_receipt_resultjson; DELETE FROM schemaversions WHERE ScriptName LIKE '%317_WorkflowBusinessCommands.sql' OR ScriptName LIKE '%318_DataApprovalCommandReceipts.sql'");
         await WorkflowHumanMigrationRecoveryTests.MigrateAsync(provider, connection); await WorkflowHumanMigrationRecoveryTests.MigrateAsync(provider, connection);
+        Assert.AreEqual(1, await db.ExecuteScalarAsync<int>(provider == DatabaseProvider.SqlServer
+            ? "SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.fn_serialnumbers_approval_cmd') AND name='ck_fn_serialnumbers_approval_cmd_state' AND is_disabled=0 AND is_not_trusted=0"
+            : "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='fn_serialnumbers_approval_cmd' AND CONSTRAINT_NAME='ck_fn_serialnumbers_approval_cmd_state'"));
+        Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_serialnumbers_approval_cmd WHERE RuleId=@id AND StatusKey='compensated'", new { id = enabled.RuleId }));
         Assert.AreEqual(receiptCount, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_dataapproval_cmd_receipt"));
         Assert.AreEqual(1, await db.ExecuteScalarAsync<int>(provider == DatabaseProvider.SqlServer
             ? "SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('fn_workflow_business_cmd') AND name='fk_fn_workflow_business_cmd_step'"

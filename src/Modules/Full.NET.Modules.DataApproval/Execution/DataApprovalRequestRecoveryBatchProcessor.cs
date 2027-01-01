@@ -43,12 +43,8 @@ internal sealed class DataApprovalRequestRecoveryBatchProcessor(
     {
         var batchSize = Math.Clamp(_options.BatchSize, 1, 50);
         var notBeforeUtc = clock.UtcNow.AddSeconds(-_options.RetryDelaySeconds);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DataApprovalSql.ListPendingRecoverySqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DataApprovalSql.ListPendingRecoveryMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DataApprovalSql.ListPendingRecoverySqlServer, DataApprovalSql.ListPendingRecoveryMySql);
         var rows = await queryExecutor.QueryAsync<DataApprovalRequestRecord>(
                 statement,
                 DataApprovalSqlParameters.Create(

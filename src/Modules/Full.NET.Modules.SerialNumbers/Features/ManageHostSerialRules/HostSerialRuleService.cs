@@ -43,7 +43,7 @@ internal sealed class HostSerialRuleService(
         {
             DatabaseProvider.SqlServer =>
                 SerialNumberSql.CreatePageRulesSqlServer(orderByClause),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase =>
                 SerialNumberSql.CreatePageRulesMySql(orderByClause),
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
@@ -212,28 +212,6 @@ internal sealed class HostSerialRuleService(
             cancellationToken);
     }
 
-    /// <summary>在 DataApproval 批准后禁用规则，跳过直接写入策略门禁。</summary>
-    internal Task<Result<SerialNumberRuleResponse>> ApplyApprovedDisableAsync(
-        Guid ruleId,
-        Guid actorUserId,
-        long version,
-        CancellationToken cancellationToken = default)
-    {
-        if (version < 1)
-        {
-            return Task.FromResult(Invalid());
-        }
-
-        return transaction.ExecuteAsync(
-            token => SetEnabledCoreAsync(
-                ruleId,
-                actorUserId,
-                version,
-                false,
-                token),
-            cancellationToken);
-    }
-
     private async Task<Result<SerialNumberRuleResponse>>
         CreateInTransactionAsync(
             Guid actorUserId,
@@ -315,6 +293,9 @@ internal sealed class HostSerialRuleService(
         {
             return VersionConflict();
         }
+
+        // 编辑权限和更新审批不能替代专门的启用、禁用操作。锁内核对真实状态。
+        if (existing.IsEnabled != input.IsEnabled) return Invalid();
 
         if (HasAllocationSemanticsChanged(existing, input))
         {
@@ -417,7 +398,7 @@ internal sealed class HostSerialRuleService(
         {
             DatabaseProvider.SqlServer =>
                 SerialNumberSql.LockRuleForMutationSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle =>
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase =>
                 SerialNumberSql.LockRuleForMutationMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),

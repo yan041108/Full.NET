@@ -19,8 +19,8 @@ internal sealed class OAuthProviderQueryService(
         Guid providerId,
         CancellationToken cancellationToken = default)
     {
-        var row = await queryExecutor.QuerySingleOrDefaultAsync<OAuthProviderRecord>(
-                OAuthProviderSql.FindById,
+        var row = await queryExecutor.QuerySingleOrDefaultAsync<OAuthProviderRow>(
+                OAuthProviderSql.FindSummaryById,
                 IdentitySqlParameters.Create(("ProviderId", providerId)),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -50,30 +50,26 @@ internal sealed class OAuthProviderQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("ProviderKeyContains", NormalizeFilter(providerKeyContains)),
             ("DisplayNameContains", NormalizeFilter(displayNameContains)),
             ("IsEnabled", isEnabled),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                OAuthProviderSql.CountSqlServer,
-                OAuthProviderSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                OAuthProviderSql.CountMySql,
-                OAuthProviderSql.ListMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            OAuthProviderSql.CountSqlServer, OAuthProviderSql.CountMySql,
+            distributedReference: OAuthProviderSql.CountMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            OAuthProviderSql.ListSqlServer, OAuthProviderSql.ListMySql,
+            distributedReference: OAuthProviderSql.ListMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,
                 cancellationToken)
             .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<OAuthProviderRecord>(
+        var rows = await queryExecutor.QueryAsync<OAuthProviderRow>(
                 listStatement,
                 filter,
                 cancellationToken)
@@ -100,7 +96,7 @@ internal sealed class OAuthProviderQueryService(
         return Result<IReadOnlyList<PublicOAuthProviderResponse>>.Success(items);
     }
 
-    internal static OAuthProviderResponse MapPublic(OAuthProviderRecord row) =>
+    internal static OAuthProviderResponse MapPublic(OAuthProviderRow row) =>
         new(
             row.Id,
             row.ProviderKey,

@@ -23,8 +23,8 @@ public sealed class SerialNumbersModuleWorkerRegistrationTests
             && descriptor.ImplementationType == typeof(SerialRuleChangeApprovalApplier)
             && descriptor.Lifetime == ServiceLifetime.Scoped));
         Assert.IsTrue(services.Any(descriptor =>
-            descriptor.ServiceType == typeof(ISerialRuleDisableApprovalApplier)
-            && descriptor.ImplementationType == typeof(SerialRuleDisableApprovalApplier)
+            descriptor.ServiceType == typeof(ISerialRuleStatusApprovalApplier)
+            && descriptor.ImplementationType == typeof(SerialRuleStatusApprovalApplier)
             && descriptor.Lifetime == ServiceLifetime.Scoped));
     }
 }

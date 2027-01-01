@@ -1235,12 +1235,6 @@ html {
     box-shadow: 0 0 6px 0 rgba(50, 150, 250, .3)
 }
 
-.node-wrap-box.active .close,
-.node-wrap-box:active .close,
-.node-wrap-box:hover .close {
-    display: block
-}
-
 .node-wrap-box.error:after {
     border: 2px solid #f25643;
     box-shadow: 0 0 0 2px rgba(242, 86, 67, .08), 0 2px 5px 0 rgba(0, 0, 0, .1)
@@ -1280,8 +1274,13 @@ html {
     margin-right: 6px
 }
 
-.node-wrap-box .close {
-    display: none;
+.node-wrap-box .delete-node {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
     position: absolute;
     right: 10px;
     top: 50%;
@@ -1613,6 +1612,9 @@ html {
 }
 
 .dingflow-design .auto-judge .title-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     position: relative;
     font-size: 12px;
     color: #15bc83;
@@ -1621,17 +1623,25 @@ html {
 }
 
 .dingflow-design .auto-judge .title-wrapper .editable-title {
-    display: inline-block;
-    max-width: 120px;
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis
 }
 
+/* 分支标题只能在自身区域接收点击，避免覆盖复制与优先级操作。 */
+.dingflow-design .auto-judge .title-wrapper .editable-title::before {
+    content: none
+}
+
+.dingflow-design .auto-judge .title-wrapper .editable-title-input {
+    flex: 1;
+    min-width: 0
+}
+
 .dingflow-design .auto-judge .title-wrapper .priority-title {
-    display: inline-block;
-    float: right;
-    margin-right: 10px;
+    flex: none;
     color: rgba(25, 31, 37, .56)
 }
 
@@ -1669,10 +1679,17 @@ html {
 .dingflow-design .auto-judge .sort-left,
 .dingflow-design .auto-judge .sort-right {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    display: none;
-    z-index: 1
+    inset-block: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--el-text-color-regular);
+    cursor: pointer
 }
 
 .dingflow-design .auto-judge .sort-left {
@@ -1685,15 +1702,11 @@ html {
     border-left: 1px solid #f6f6f6
 }
 
-.dingflow-design .auto-judge:hover .sort-left,
-.dingflow-design .auto-judge:hover .sort-right {
-    display: flex;
-    align-items: center
-}
-
 .dingflow-design .auto-judge .sort-left:hover,
-.dingflow-design .auto-judge .sort-right:hover {
-    background: #efefef
+.dingflow-design .auto-judge .sort-right:hover,
+.dingflow-design .auto-judge .sort-left:focus-visible,
+.dingflow-design .auto-judge .sort-right:focus-visible {
+    background: var(--el-fill-color-light)
 }
 
 .dingflow-design .end-node {

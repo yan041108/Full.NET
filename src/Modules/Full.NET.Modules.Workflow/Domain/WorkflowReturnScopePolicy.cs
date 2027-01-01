@@ -27,6 +27,8 @@ internal static class WorkflowReturnScopePolicy
         if (!byStep.TryGetValue(sourceStepId, out var source) || !byStep.TryGetValue(targetStepId, out var target) || source.Id == target.Id ||
             source.StatusKey != "active" || target.StatusKey != "completed" ||
             !plan.TryGetReturnNode(source.NodeKey, out var sourceNode) || sourceNode!.NodeTypeKey != source.NodeTypeKey ||
+            !WorkflowHumanActionPolicy.TryRead(sourceNode.Config, out var actions, sourceNode.NodeTypeKey) ||
+            !actions!.Actions.Contains("return") || actions.ReturnTargetNodeKey is { } pinned && pinned != target.NodeKey ||
             !plan.TryGetReturnNode(target.NodeKey, out var targetNode) || targetNode!.NodeTypeKey != target.NodeTypeKey ||
             !byStep.TryGetValue(instance.Id, out var start) || start.NodeTypeKey != "start" || start.StatusKey != "completed" || start.ExecutionEpochId != instance.Id ||
             bindings.Any(binding => binding.InstanceId != instance.Id || binding.TenantScopeKey != instance.TenantScopeKey ||

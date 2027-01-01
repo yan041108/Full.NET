@@ -26,8 +26,8 @@ internal sealed class WorkflowCollaborationRelay(IQueryExecutor query, IDataTran
     {
         if (state.HasTransaction) throw new InvalidOperationException("Collaboration Relay cannot run inside a consumer transaction.");
         var take = Math.Clamp(options.Value.BatchSize, 1, 8); var after = cursor.Read();
-        var rows = await query.QueryAsync<WorkflowCollaborationRelayCandidate>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowCollaborationRelaySql.PendingSqlServer : WorkflowCollaborationRelaySql.PendingMySql,
+        var rows = await query.QueryAsync<WorkflowCollaborationRelayCandidate>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowCollaborationRelaySql.PendingSqlServer,
+            WorkflowCollaborationRelaySql.PendingMySql, distributedReference: WorkflowCollaborationRelaySql.PendingMySql),
             WorkflowSqlParameters.Create(("Take", take), ("HasAfter", after.Id is null ? 0 : 1),
                 ("AfterUpdatedAtUtc", after.UpdatedAtUtc ?? clock.UtcNow), ("AfterId", after.Id)), token).ConfigureAwait(false);
         cursor.Advance(rows, take);

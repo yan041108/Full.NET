@@ -17,6 +17,7 @@ public sealed class NativeApiProcessHostLifecycleTests
             harness.Reader.Release.TrySetResult();
             await stopping.WaitAsync(TimeSpan.FromSeconds(5));
             // 停止进程后日志句柄仍由 Host 持有，读取必须允许已有写入句柄继续存在。
+            harness.Host.AssertNoFatalMarkersInLogs();
             await using var log = new FileStream(harness.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(log);
             StringAssert.Contains(await reader.ReadToEndAsync(), "final-api-log");

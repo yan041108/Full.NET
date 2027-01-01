@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
+using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
@@ -127,6 +128,63 @@ public sealed class WorkflowTodoTimeoutProcessorTests
             Arg.Any<CancellationToken>());
     }
 
+    /// <summary>租户解析失败只影响当前行，后续 Host 按自身上下文发送升级，批次结束仍报告故障。</summary>
+    [TestMethod]
+    public async Task Failed_tenant_lookup_does_not_block_host_escalation()
+    {
+        var token = TestContext.CancellationToken;
+        var fixture = CreateFixture(CreateCandidate(escalateNow: false));
+        var host = CreateCandidate(escalateNow: true) with { TenantId = null, ScopeKey = "host", TenantScopeKey = "host" };
+        fixture.Query.QueryAsync<WorkflowTodoTimeoutCandidateRecord>(WorkflowTodoTimeoutSql.ScanDueSqlServer,
+            Arg.Any<object?>(), token).Returns([fixture.Candidate, host]);
+        var unavailable = new InvalidOperationException("tenant lookup unavailable");
+        fixture.Resolver.ResolveActiveByIdAsync(fixture.Candidate.TenantId!.Value, token)
+            .Returns(Task.FromException<TenantContext?>(unavailable));
+
+        var failure = await Assert.ThrowsExactlyAsync<AggregateException>(() => fixture.Processor.ProcessDueAsync(token));
+
+        Assert.AreSame(unavailable, failure.InnerExceptions.Single());
+        fixture.Tenant.Received(2).SetHost();
+        fixture.Tenant.Received(3).Clear();
+        await fixture.Command.DidNotReceive().ExecuteAsync(WorkflowTodoTimeoutSql.CommitReminder, Arg.Any<object?>(), token);
+        await fixture.Outbox.Received(1).AddAsync(
+            WorkflowNotificationIntegrationEventTypes.TodoEscalationRequested, 1,
+            Arg.Is<WorkflowTodoEscalationRequestedIntegrationEvent>(value => value != null && value.TodoId == host.TodoId),
+            Arg.Any<Full.NET.Messaging.Abstractions.IntegrationEventMetadata>(), token);
+    }
+
+    /// <summary>批次中断保留原扫描位置，恢复后不会越过尚未处理的记录。</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Cancellation_or_capacity_rejection_stops_the_page_without_advancing(bool cancel)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var token = stop.Token;
+        var fixture = CreateFixture(CreateCandidate(escalateNow: false));
+        var page = Enumerable.Range(0, 50).Select(_ => fixture.Candidate with { TodoId = Guid.CreateVersion7() }).ToArray();
+        fixture.Query.QueryAsync<WorkflowTodoTimeoutCandidateRecord>(WorkflowTodoTimeoutSql.ScanDueSqlServer,
+            Arg.Any<object?>(), token).Returns(page);
+        var capacity = new ServiceCapacityExceededException(ServiceCapacityFailureKind.Rejected, TimeSpan.FromSeconds(1));
+        fixture.Command.ExecuteAsync(WorkflowTodoTimeoutSql.CommitReminder, Arg.Any<object?>(), token)
+            .Returns(_ =>
+            {
+                if (!cancel) return Task.FromException<int>(capacity);
+                stop.Cancel();
+                return Task.FromCanceled<int>(token);
+            });
+
+        if (cancel)
+            await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Processor.ProcessDueAsync(token));
+        else
+            Assert.AreSame(capacity, await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+                () => fixture.Processor.ProcessDueAsync(token)));
+
+        Assert.IsNull(fixture.Cursor.Read().TodoId);
+        fixture.Tenant.Received(2).Clear();
+        await fixture.Command.Received(1).ExecuteAsync(WorkflowTodoTimeoutSql.CommitReminder, Arg.Any<object?>(), token);
+    }
+
     /// <summary>满页停用租户不得让游标永远停在首批候选，下一批 Host 信号仍需被处理。</summary>
     [TestMethod]
     public async Task Inactive_tenant_page_advances_cursor_and_does_not_starve_host_candidate()
@@ -222,12 +280,12 @@ public sealed class WorkflowTodoTimeoutProcessorTests
             .Returns(new TenantContext(candidate.TenantId.Value, "tenant-a", "Tenant A"));
         var currentTenant = Substitute.For<ICurrentTenantContextWriter>();
         var outbox = Substitute.For<IOutboxWriter>();
+        var cursor = new WorkflowTodoTimeoutScanCursor();
         var processor = new WorkflowTodoTimeoutProcessor(
             query, command, new RecordingTransaction(), clock, ids,
             Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }),
-            resolver, currentTenant, new WorkflowNotificationOutboxPublisher(outbox),
-            new WorkflowTodoTimeoutScanCursor());
-        return new(processor, query, command, outbox, candidate);
+            resolver, currentTenant, new WorkflowNotificationOutboxPublisher(outbox), cursor);
+        return new(processor, query, command, outbox, candidate, resolver, currentTenant, cursor);
     }
 
     private static WorkflowTodoTimeoutCandidateRecord CreateCandidate(bool escalateNow)
@@ -257,7 +315,10 @@ public sealed class WorkflowTodoTimeoutProcessorTests
         IQueryExecutor Query,
         ICommandExecutor Command,
         IOutboxWriter Outbox,
-        WorkflowTodoTimeoutCandidateRecord Candidate);
+        WorkflowTodoTimeoutCandidateRecord Candidate,
+        IActiveTenantContextResolver Resolver,
+        ICurrentTenantContextWriter Tenant,
+        WorkflowTodoTimeoutScanCursor Cursor);
 
     private sealed class RecordingTransaction : ICommandTransaction
     {

@@ -39,6 +39,42 @@ internal static class ReportingDefinitionGrantSql
                     WHERE narrow.DefinitionId=definition.Id AND narrow.TenantId=@TenantId AND narrow.VersionNumber=candidate.VersionNumber)))
           AND (@NameContains IS NULL OR definition.Name LIKE @NameContains ESCAPE '~')
         """;
+
+    // 从当前租户的授权索引出发。先过滤不可读的数据源，再取每个定义的最高版本；
+    // 两种授权同时命中时，分组保留一个版本，且定义级授权不会打开其他租户的数据源。
+    private const string GrantedVersions = """
+        SELECT granted.DefinitionId, MAX(granted.VersionNumber) AS VersionNumber
+        FROM (
+            SELECT broad.DefinitionId, published.VersionNumber, published.DataSourceId
+            FROM fn_reporting_definition_tenant_grant AS broad
+            INNER JOIN fn_reporting_definition_version AS published ON published.DefinitionId = broad.DefinitionId
+            WHERE broad.TenantId = @TenantId AND broad.IsEnabled = 1
+            UNION ALL
+            SELECT narrow.DefinitionId, published.VersionNumber, published.DataSourceId
+            FROM fn_reporting_definition_version_tenant_grant AS narrow
+            INNER JOIN fn_reporting_definition_version AS published
+              ON published.DefinitionId = narrow.DefinitionId AND published.VersionNumber = narrow.VersionNumber
+            WHERE narrow.TenantId = @TenantId
+        ) AS granted
+        INNER JOIN fn_reporting_data_source AS candidateSource ON candidateSource.Id = granted.DataSourceId
+        WHERE candidateSource.IsEnabled = 1 AND (candidateSource.TenantId IS NULL OR candidateSource.TenantId = @TenantId)
+        GROUP BY granted.DefinitionId
+        """;
+    private const string PublishedDefinitions = $"""
+        FROM ({GrantedVersions}) AS visible
+        INNER JOIN fn_reporting_definition AS definition ON definition.Id = visible.DefinitionId
+        """;
+    private const string PublishedNameFilter = """
+        WHERE definition.IsEnabled = 1 AND (@NameContains IS NULL OR definition.Name LIKE @NameContains ESCAPE '~')
+        """;
+    private const string DistributedPublishedCount = $"SELECT COUNT(1) {PublishedDefinitions} {PublishedNameFilter}";
+    private const string DistributedPublishedList = $"""
+        SELECT {DefinitionColumns} {PublishedDefinitions}
+        INNER JOIN fn_reporting_definition_version AS version
+          ON version.DefinitionId = visible.DefinitionId AND version.VersionNumber = visible.VersionNumber
+        {PublishedNameFilter}
+        ORDER BY definition.Name, definition.Id LIMIT @PageSize OFFSET @Offset
+        """;
     public static readonly SqlStatement LockDefinitionSqlServer = new("reporting.grant.lock_definition.sqlserver",
         "SELECT Id FROM fn_reporting_definition WITH (UPDLOCK,HOLDLOCK) WHERE Id=@DefinitionId", SqlDataScope.HostOnly);
     public static readonly SqlStatement LockDefinitionMySql = new("reporting.grant.lock_definition.mysql",
@@ -66,6 +102,8 @@ internal static class ReportingDefinitionGrantSql
         $"SELECT {DefinitionColumns} {AuthorizedJoin} ORDER BY definition.Name,definition.Id OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     public static readonly SqlStatement PublishedListMySql = new("reporting.published.list.mysql",
         $"SELECT {DefinitionColumns} {AuthorizedJoin} ORDER BY definition.Name,definition.Id LIMIT @PageSize OFFSET @Offset", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    public static readonly SqlStatement PublishedPageDistributed = new("reporting.published.page.distributed",
+        $"{DistributedPublishedCount};\n{DistributedPublishedList};", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     public static readonly SqlStatement PublishedDefinition = new("reporting.published.definition",
         $"SELECT {DefinitionColumns} {AuthorizedJoin} AND definition.Id=@DefinitionId", SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     public static readonly SqlStatement PublishedVersion = new("reporting.published.version", $"""

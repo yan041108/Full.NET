@@ -5,7 +5,7 @@ namespace Full.NET.Modules.Ai.Persistence;
 /// <summary>根的最后一次读取联合核证全部父发布、代次与批准目的地；只读本模块，不调用外部授权或拼接输入。</summary>
 internal static class AiKnowledgeFaqParentSql
 {
-    internal static string Current(bool mysql, bool scoped)
+    internal static string Current(bool mysql, bool scoped, bool postgresql = false)
     {
         var definitions = new List<string>();
         string Field(string name, string path, string sqlType, string mysqlType)
@@ -54,7 +54,10 @@ internal static class AiKnowledgeFaqParentSql
         // 此处只构建节点的当前来源分支；所有祖先已在同一平面集合中，所有文档叶由根既有谓词联合复核。
         var sources = AiKnowledgePublishedSourceSql.Readable(mysql, scoped).Replace(mysql ? AiKnowledgeReadSql.LayersMySql : AiKnowledgeReadSql.Layers,
             AiKnowledgeFaqReadSql.AudienceForSelection(mysql, scoped) + " AND " + AiKnowledgeFaqIndexSql.Origin, StringComparison.Ordinal);
-        return "NOT EXISTS (SELECT 1 FROM " + json + " WHERE NOT EXISTS (SELECT 1 FROM (" + sources + ") AS source"
+        var sourceFrom = postgresql
+            ? AiKnowledgePublishedSourceSql.KeyedPostgreSqlSource(sources, "parentBinding")
+            : "(" + sources + ")";
+        return "NOT EXISTS (SELECT 1 FROM " + json + " WHERE NOT EXISTS (SELECT 1 FROM " + sourceFrom + " AS source"
             + " INNER JOIN fn_ai_knowledge_faq AS managed ON managed.ReservedDocumentId=source.DocumentId AND managed.KnowledgeBaseId=source.KnowledgeBaseId AND managed.PublicationId=source.PublicationId"
             + " INNER JOIN fn_ai_knowledge_base AS parentKnowledge ON parentKnowledge.Id=managed.KnowledgeBaseId"
             + " INNER JOIN fn_ai_knowledge_publication AS parentPublication ON parentPublication.Id=source.PublicationId"
@@ -71,5 +74,12 @@ internal static class AiKnowledgeFaqParentSql
     private static readonly SqlStatement SqlServerTenant = new("ai.knowledge_faq_parent.current_sqlserver_tenant", "SELECT 1 WHERE " + Current(false, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
     private static readonly SqlStatement MySqlHost = new("ai.knowledge_faq_parent.current_mysql_host", "SELECT 1 WHERE " + Current(true, false), SqlDataScope.HostOnly);
     private static readonly SqlStatement MySqlTenant = new("ai.knowledge_faq_parent.current_mysql_tenant", "SELECT 1 WHERE " + Current(true, true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
-    internal static SqlStatement For(DatabaseProvider provider, bool scoped) => provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle ? scoped ? MySqlTenant : MySqlHost : scoped ? SqlServerTenant : SqlServerHost;
+    private static readonly SqlStatement PostgreSqlHost = new("ai.knowledge_faq_parent.current_postgresql_host", "SELECT 1 WHERE " + Current(true, false, postgresql: true), SqlDataScope.HostOnly);
+    private static readonly SqlStatement PostgreSqlTenant = new("ai.knowledge_faq_parent.current_postgresql_tenant", "SELECT 1 WHERE " + Current(true, true, postgresql: true), SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    internal static SqlStatement For(DatabaseProvider provider, bool scoped) => provider switch
+    {
+        DatabaseProvider.PostgreSql => scoped ? PostgreSqlTenant : PostgreSqlHost,
+        DatabaseProvider.MySql or DatabaseProvider.Oracle => scoped ? MySqlTenant : MySqlHost,
+        _ => scoped ? SqlServerTenant : SqlServerHost
+    };
 }

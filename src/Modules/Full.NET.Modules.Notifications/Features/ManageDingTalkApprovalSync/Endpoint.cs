@@ -2,6 +2,7 @@ using Full.NET.Abstractions.Results;
 using Full.NET.Hosting.Api;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Notifications.Contracts;
+using Full.NET.Modules.Workflow.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -66,7 +67,13 @@ internal static class Endpoint
         })
         .WithName("notificationsCreateDingTalkApprovalSync")
         .Produces<DingTalkApprovalSyncResponse>(StatusCodes.Status200OK)
-        .RequireAuthorization(FullNetPermissionPolicies.For(NotificationPlatformPermissions.DingTalkApprovalSyncCreate));
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(
+            FullNetPermissionPolicies.For(NotificationPlatformPermissions.DingTalkApprovalSyncCreate),
+            FullNetPermissionPolicies.For(WorkflowInstancePermissions.Read));
 
         group.MapPost("/{syncId:guid}/retry", async (
             Guid syncId,
@@ -80,7 +87,30 @@ internal static class Endpoint
         })
         .WithName("notificationsRetryDingTalkApprovalSync")
         .Produces<DingTalkApprovalSyncResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .RequireAuthorization(FullNetPermissionPolicies.For(NotificationPlatformPermissions.DingTalkApprovalSyncRetry));
+
+        group.MapPost("/{syncId:guid}/reconcile", async (
+            Guid syncId,
+            ReconcileDingTalkApprovalSyncRequest request,
+            DingTalkApprovalSyncService service,
+            IApiResultMapper mapper,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var userId))
+                return Results.Unauthorized();
+
+            var result = await service.ReconcileAsync(userId, syncId, request, cancellationToken).ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithName("notificationsReconcileDingTalkApprovalSync")
+        .Produces<DingTalkApprovalSyncResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+        .RequireAuthorization(FullNetPermissionPolicies.For(NotificationPlatformPermissions.DingTalkApprovalSyncReconcile));
 
         endpoints.MapPost("/api/v1/notifications/dingtalk/approval-sync/callback", async (
             DingTalkApprovalSyncService service,

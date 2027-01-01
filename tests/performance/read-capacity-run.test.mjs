@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { assessGenerator } from '../../eng/load/run-read-capacity.mjs';
+import { readThresholds } from '../../eng/load/k6/lib/read-plan.mjs';
+import { startReadSoakCredentials } from '../../eng/load/read-soak-credentials.mjs';
 
 const profile = JSON.parse(readFileSync(new URL('../../eng/load/profiles/2k.json', import.meta.url), 'utf8'));
 const spec = { profile: '2k', provider: 'SqlServer', model: 'open_loop' };
@@ -45,6 +49,82 @@ test('the integrated runner derives the exact steady window from the k6 scenario
   ]) {
     assert.equal(assessGenerator(summary(), stopped, spec, profile).result, 'Incomplete');
   }
+});
+
+test('a ramp preserves the complete steady window and its independent budgets', () => {
+  const ramped = summary();
+  ramped.generatorPlan.rampSeconds = 25;
+  const completed = { ...execution, finishedAtMs: execution.finishedAtMs + 25_000 };
+  assert.equal(assessGenerator(ramped, completed, spec, profile).result, 'Incomplete');
+
+  for (const name of Object.keys(profile.thresholds)) {
+    ramped.metrics[`${name}{phase:steady}`] = structuredClone(ramped.metrics[name]);
+  }
+  ramped.metrics['http_reqs{phase:steady}'] = {
+    values: { count: 7_000 }, thresholds: { 'count>0': { ok: true } },
+  };
+  assert.deepEqual(assessGenerator(ramped, completed, spec, profile), {
+    result: 'LoadBudgetsMet',
+    startUtc: '2026-12-03T01:00:25.000Z',
+    endUtc: '2026-12-03T01:10:25.000Z',
+  });
+  assert.equal(assessGenerator(ramped, execution, spec, profile).result, 'Incomplete');
+
+  ramped.metrics['http_reqs{phase:steady}'].values.count = 8_001;
+  assert.equal(assessGenerator(ramped, completed, spec, profile).result, 'Incomplete');
+  ramped.metrics['http_reqs{phase:steady}'].values.count = 7_000;
+  ramped.metrics['http_req_duration{phase:steady}'].thresholds['p(99)<1000'].ok = false;
+  assert.equal(assessGenerator(ramped, completed, spec, profile).result, 'Incomplete');
+});
+
+test('the managed soak verdict requires an actual renewal and request-specific budgets', () => {
+  const soakProfile = JSON.parse(readFileSync(new URL('../../eng/load/profiles/soak.json', import.meta.url), 'utf8'));
+  const soakSpec = { ...spec, profile: 'soak' };
+  const rules = readThresholds(soakProfile, spec.model, 0, true);
+  const managed = { ...summary(), profile: 'soak', accountCount: 2,
+    generatorPlan: { requireTarget: true, duration: '4h', managedCredentials: true },
+    metrics: Object.fromEntries(Object.entries(rules).map(([metric, thresholds]) =>
+      [metric, { values: { count: 1000 }, thresholds: Object.fromEntries(thresholds.map(rule => [rule, { ok: true }])) }])),
+  };
+  managed.metrics.http_reqs = { values: { count: 1010 } };
+  const finished = { ...execution, finishedAtMs: start + 4 * 60 * 60 * 1000 + 200, credentialIssuances: 2 };
+  assert.equal(assessGenerator(managed, finished, soakSpec, soakProfile).result, 'LoadBudgetsMet');
+  assert.equal(assessGenerator(managed, { ...finished, credentialIssuances: 1 }, soakSpec, soakProfile).result, 'Incomplete');
+  delete managed.metrics['http_reqs{name:read-heavy-request}'];
+  assert.equal(assessGenerator(managed, finished, soakSpec, soakProfile).result, 'Incomplete');
+});
+
+test('soak credential endpoint serializes concurrent reissue and alternates independent accounts', async (t) => {
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  const accounts = [
+    { username: 'soak-one', password: 'fixture-one', userId: 'd402cacb-22c4-465e-8ba0-34e9550ce651' },
+    { username: 'soak-two', password: 'fixture-two', userId: 'd402cacb-22c4-465e-8ba0-34e9550ce652' },
+  ];
+  const requests = [];
+  const api = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    requests.push({ path: request.url, origin: request.headers.origin, body: JSON.parse(Buffer.concat(chunks)) });
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ accessToken: `fixture-token-${requests.length}`, expiresAtUtc: new Date(now + 60_000) }));
+  }).listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const baseUrl = `http://127.0.0.1:${api.address().port}`;
+  await assert.rejects(startReadSoakCredentials('http://example.com', JSON.stringify(accounts)), /local API origin/);
+  await assert.rejects(startReadSoakCredentials(baseUrl, JSON.stringify([accounts[0], accounts[0]])), /distinct identities/);
+  const credentials = await startReadSoakCredentials(baseUrl, JSON.stringify(accounts));
+  t.after(() => credentials.close());
+  const read = () => fetch(credentials.url, { headers: { Authorization: `Bearer ${credentials.key}` } }).then(res => res.json());
+  assert.equal((await fetch(credentials.url)).status, 404);
+  assert.equal((await read()).accessToken, 'fixture-token-1');
+  now += 42_001;
+  const renewed = await Promise.all(Array.from({ length: 12 }, read));
+  assert.ok(renewed.every(credential => credential.userId === accounts[1].userId && credential.accessToken === 'fixture-token-2'));
+  assert.equal(credentials.issuances, 2);
+  assert.deepEqual(requests.map(request => request.body.username), accounts.map(account => account.username));
+  assert.ok(requests.every(request => request.path === '/api/v1/auth/login' && request.origin === baseUrl));
 });
 
 test('the CLI reuses the k6 steady window for an offline span verdict', (t) => {
@@ -105,6 +185,7 @@ writeFileSync(process.env.FULLNET_READ_SUMMARY_FILE, JSON.stringify(summary));
   const passed = replay();
   assert.equal(passed.status, 0);
   assert.equal(passed.report.result, 'SpanTargetAndLoadBudgetsMet');
+  assert.equal(passed.report.evidenceLevel, 'SpanPeak');
   assert.equal(passed.report.capacityStatus, 'Capacity-not-verified');
   assert.equal(passed.report.application.lowerBound, 2000);
   assert.equal(passed.report.application.startUtc, new Date(start).toISOString());
@@ -115,10 +196,18 @@ writeFileSync(process.env.FULLNET_READ_SUMMARY_FILE, JSON.stringify(summary));
   const durationMet = replay();
   assert.equal(durationMet.status, 0);
   assert.equal(durationMet.report.application.minimumContinuousTargetMs, 8);
+  assert.equal(durationMet.report.evidenceLevel, 'ContinuousWindow');
+  write('k6.json', { ...saved, minimumContinuousTargetMs: 9 });
+  const relaxed = replay();
+  assert.equal(relaxed.status, 2);
+  assert.equal(relaxed.report.evidenceLevel, 'Unverified');
+  assert.match(relaxed.report.reason, /cannot relax/);
+  write('k6.json', saved);
   write('manifest.json', { ...manifest, minimumContinuousTargetMs: 9 });
   const burstOnly = replay();
   assert.equal(burstOnly.status, 1);
   assert.equal(burstOnly.report.result, 'ContinuousTargetNotProven');
+  assert.equal(burstOnly.report.evidenceLevel, 'Unverified');
   assert.equal(burstOnly.report.application.lowerBound, 2000);
 
   const prometheus = invoke('http://127.0.0.1:9090');

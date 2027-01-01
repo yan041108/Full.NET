@@ -51,7 +51,9 @@ export {
   isWorkflowFormSchema,
   isWorkflowVoteForm,
   isWorkflowVoteProgress,
-  isWorkflowTodoDetail
+  isWorkflowTodoDetail,
+  isWorkflowActionLabel,
+  workflowActionCaption
 } from './workflow-todos.js';
 
 export type {
@@ -743,13 +745,13 @@ export {
   isPaymentOrder,
   isPaymentOrderPage,
   isPaymentRefund,
+  isPaymentRefundTotals,
   isPaymentRefundPage
 } from './payments.js';
 
 export type {
   CreatePaymentMerchantConfigRequest,
   CreatePaymentOrderRequest,
-  isPaymentRefundTotals,
   CreatePaymentRefundRequest,
   PaymentMerchantConfig,
   PaymentMerchantConfigListItem,
@@ -763,13 +765,13 @@ export type {
   PaymentRefundListItem,
   PaymentRefundListQuery,
   PaymentRefundPage,
+  PaymentRefundTotals,
   UpdatePaymentMerchantConfigRequest
 } from './payments.js';
 
 export {
   isGoViewProject,
   isGoViewProjectPreview
-  PaymentRefundTotals,
 } from './goview-projects.js';
 
 export type {
@@ -1088,12 +1090,15 @@ export {
   JOB_HANDLER_KINDS,
   JOB_MISFIRE_POLICIES,
   JOB_TRIGGER_KINDS,
+  MAX_JOB_EXCLUDED_DATES,
+  isJobExcludedDate,
   JOBS_WELL_KNOWN_KEYS,
   isChangeHostJobScheduleStateRequest,
   isCreateHostJobDefinitionRequest,
   isCreateHostJobScheduleRequest,
   isDeleteHostJobDefinitionRequest,
   isDisableHostJobDefinitionRequest,
+  isEnableHostJobDefinitionRequest,
   isHostJobDefinition,
   isHostJobDefinitionPage,
   isHostJobExecution,
@@ -1118,9 +1123,15 @@ export type {
   CreateHostJobScheduleRequest,
   DeleteHostJobDefinitionRequest,
   DisableHostJobDefinitionRequest,
+  EnableHostJobDefinitionRequest,
   HostJobDefinition,
+  HostJobExecutionPolicy,
+  HostJobDefinitionPolicy,
   HostJobDefinitionPage,
   HostJobExecution,
+  HostJobChainStep,
+  HostJobAttempt,
+  HostJobSchedulePolicy,
   HostJobExecutionListQuery,
   HostJobExecutionPage,
   HostJobGroup,
@@ -1128,6 +1139,7 @@ export type {
   HttpJobSecretHeaderRef,
   JobHandlerKind,
   HostJobSchedule,
+  HostJobControl,
   HostJobHealth,
   HostJobHealthBacklog,
   HostJobScheduleCronPreview,
@@ -1194,7 +1206,8 @@ export {
 export type {
   CreateDingTalkApprovalSyncRequest,
   DingTalkApprovalSyncResponse,
-  PagedDingTalkApprovalSyncResponse
+  PagedDingTalkApprovalSyncResponse,
+  ReconcileDingTalkApprovalSyncRequest
 } from './dingtalk-approval-sync.js';
 
 export {
@@ -1567,6 +1580,8 @@ export type {
 } from './tenant-org-assignable-users.js';
 
 export {
+  isPersonnelTag,
+  isPersonnelTagSet,
   isOrganizationUserPosition,
   isOrganizationUserPositionPage,
   isUpdateOrganizationUserPositionRequest
@@ -1800,7 +1815,7 @@ export * from './query-schemes.js';
 export * from './tenant-registration-progress.js';
 export * from './workflow-reassignment-candidates.js';
 export * from './webhook-subscriptions.js';
+export * from './mall-physical.js';
 
 export { isReportingPublishedVersion, isReportingPublishedVersionList, isReportingTenantVersionGrantPage } from './reporting-definitions.js';
 export type { ReportingPublishedVersion, ReportingTenantVersionGrantPage } from './reporting-definitions.js';
-export * from './mall-physical.js';

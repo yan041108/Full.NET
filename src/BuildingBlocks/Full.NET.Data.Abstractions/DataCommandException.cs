@@ -53,4 +53,7 @@ public enum DataCommandFailureKind
 
     /// <summary>明确的行值不合法：非空、外键/检查约束或字段长度失败；不包含连接、超时或未知错误。</summary>
     InvalidValue = 3,
+
+    /// <summary>数据库拒绝在指定等待时间内获取锁；重试前必须结束本次事务。</summary>
+    LockWaitExpired = 4,
 }

@@ -9,6 +9,7 @@ namespace Full.NET.Modules.Notifications.Providers.WeCom;
 internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) : IWeComTransport
 {
     public const string HttpClientName = "Notifications.WeCom";
+    internal const string LookupHttpClientName = "Notifications.WeCom.Lookup";
 
     private const string TokenEndpoint = "https://qyapi.weixin.qq.com/cgi-bin/gettoken";
     private const string SendEndpoint = "https://qyapi.weixin.qq.com/cgi-bin/message/send";
@@ -19,7 +20,7 @@ internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) :
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = httpClientFactory.CreateClient(LookupHttpClientName);
         var url =
             $"{TokenEndpoint}?corpid={Uri.EscapeDataString(corpId)}&corpsecret={Uri.EscapeDataString(corpSecret)}";
         HttpResponseMessage response;
@@ -108,7 +109,7 @@ internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) :
                     "The WeCom message endpoint returned an error response.");
             }
 
-            return ParseMsgId(body);
+            return ParseMsgId(body, command.ToUserId);
         }
     }
 
@@ -154,29 +155,31 @@ internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) :
         }
     }
 
-    private static string ParseMsgId(string body)
+    private static string ParseMsgId(string body, string recipient)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            var errCode = root.TryGetProperty("errcode", out var errCodeElement)
-                ? errCodeElement.GetInt32()
-                : -1;
-            if (errCode != 0)
-            {
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("errcode", out var error) ||
+                error.ValueKind != JsonValueKind.Number || !error.TryGetInt32(out var errorCode))
+                throw new JsonException();
+
+            if (errorCode != 0)
                 throw new WeComTransportException(
-                    ClassifyApiError(errCode),
-                    "The WeCom message endpoint rejected the request.");
-            }
+                    ClassifyApiError(errorCode), "The WeCom message endpoint rejected the request.");
 
-            if (root.TryGetProperty("msgid", out var msgIdElement)
-                && msgIdElement.GetString() is { Length: > 0 } msgId)
-            {
-                return msgId;
-            }
+            // 本适配器逐人发送。接口返回的用户标识可能统一为小写，名单中的目标没有被受理。
+            if (RecipientRejected(root, "invaliduser", recipient) || RecipientRejected(root, "unlicenseduser", recipient))
+                throw new WeComTransportException(
+                    WeComTransportFailureKind.Permanent, "The WeCom message endpoint rejected the recipient.");
 
-            return string.Empty;
+            if (!root.TryGetProperty("msgid", out var messageId) || messageId.ValueKind == JsonValueKind.Null)
+                return string.Empty;
+            if (messageId.ValueKind != JsonValueKind.String)
+                throw new JsonException();
+            return messageId.GetString()!;
         }
         catch (JsonException)
         {
@@ -184,6 +187,14 @@ internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) :
                 WeComTransportFailureKind.Unknown,
                 "The WeCom message response was invalid.");
         }
+    }
+
+    private static bool RecipientRejected(JsonElement response, string property, string recipient)
+    {
+        if (!response.TryGetProperty(property, out var value)) return false;
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException();
+        return value.GetString()!.Split('|', StringSplitOptions.RemoveEmptyEntries)
+            .Contains(recipient, StringComparer.OrdinalIgnoreCase);
     }
 
     private static WeComTransportFailureKind ClassifyHttpStatus(System.Net.HttpStatusCode statusCode) =>
@@ -198,7 +209,7 @@ internal sealed class HttpWeComTransport(IHttpClientFactory httpClientFactory) :
         errCode switch
         {
             45009 or 45011 => WeComTransportFailureKind.RateLimited,
-            40014 or 40084 or 42001 or 60020 => WeComTransportFailureKind.Permanent,
+            40014 or 40084 or 42001 or 60020 or 81013 => WeComTransportFailureKind.Permanent,
             _ => WeComTransportFailureKind.Transient,
         };
 }

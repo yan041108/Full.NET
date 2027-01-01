@@ -7,11 +7,15 @@ using Full.NET.IntegrationTests.NativeAot;
 
 namespace Full.NET.IntegrationTests.Ai;
 
-/// <summary>FAQ 数据库修订、真实完整代次与双库发布；独立的 Schema 导出不计为测试通过。</summary>
+/// <summary>在四库中验证 FAQ 修订、完整索引代次与发布。独立的 Schema 导出不计为测试通过。</summary>
 [TestClass] [DoNotParallelize]
 public sealed class AiKnowledgeFaqLifecycleApiTests
 {
-    [TestMethod] [DataRow(DatabaseProvider.SqlServer)] [DataRow(DatabaseProvider.MySql)]
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    [DataRow(DatabaseProvider.PostgreSql)]
+    [DataRow(DatabaseProvider.Oracle)]
     public Task Faq_revision_index_review_publish_and_revoke_preserve_provenance(DatabaseProvider provider) =>
         NativeHumanKnowledgePublicationE2ETests.VerifyAsync(provider, false, verifyFaqLifecycle: true);
 

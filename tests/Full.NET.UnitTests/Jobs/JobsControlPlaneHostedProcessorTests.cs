@@ -36,6 +36,8 @@ public sealed class JobsControlPlaneHostedProcessorTests
                 return 1;
             }); return commands;
         });
+        services.AddScoped(provider => new JobHistoryCleaner(Substitute.For<IQueryExecutor>(),
+            provider.GetRequiredService<ICommandExecutor>(), new Transaction(), database, clock));
         services.AddScoped(provider => new JobScheduleDispatcher(queries,provider.GetRequiredService<ICommandExecutor>(),
             new Transaction(),database,clock,Substitute.For<IIdGenerator>()));
         await using var provider=services.BuildServiceProvider(); var scopes=provider.GetRequiredService<IServiceScopeFactory>();

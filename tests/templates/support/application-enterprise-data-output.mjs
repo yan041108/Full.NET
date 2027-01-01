@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 class AcceptanceError extends Error {}
 const ensure = (condition, message) => { if (!condition) throw new AcceptanceError(message); };
@@ -97,8 +98,10 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
   ensure(switched.context?.tenantId===tenantId && typeof switched.accessToken==='string' && switched.accessToken.trim(),'tenant context mismatch');
   // 切换后不能复用旧 Host scope；不同用户的 Host 会话稍后撤销授权，不使当前 Tenant 会话失效。
   token=switched.accessToken;
-  const catalog=await send('catalog','/api/v1/reporting/published-definitions');
-  const visible=catalog.filter(item=>item.definitionId===definition.id);
+  const reportCatalog='/api/v1/reporting/published-definitions?nameContains=Output%20acceptance&pageSize=100';
+  const catalog=await send('catalog',reportCatalog);
+  ensure(Array.isArray(catalog.items) && catalog.total===catalog.items.length,'catalog page incomplete');
+  const visible=catalog.items.filter(item=>item.id===definition.id);
   ensure(visible.length===1 && visible[0].versionNumber===1,'catalog version mismatch');
   ensure(!/"(?:passwordProtected|password|username|serverHost|connectionString)"/iu.test(JSON.stringify(catalog)),'catalog leaked connection configuration');
   await send('draft-denied','/api/v1/reporting/definitions','GET',undefined,403);
@@ -108,18 +111,27 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
   ensure(execution.rows?.length===1,'external query row missing');
   const engine=execution.rows[0].values?.EngineVersion;
   ensure(typeof engine==='string' && /^\d+\.\d+\.\d+(?:\.\d+)?$/u.test(engine),'external query row invalid');
-  await send('ungranted-version-denied',root+'/execute','POST',{versionNumber:2,parameters:[]},403);
+  await send('ungranted-version-denied',root+'/execute','POST',{versionNumber:2,parameters:[]},404);
   await send('anonymous-execute-denied',root+'/execute','POST',{versionNumber:1,parameters:[]},401,null);
   const exported=await send('export','/api/v1/reporting/export-tasks','POST',{definitionId:definition.id,formatKey:'excel',versionNumber:null,parameters:[]},201);
   identifier(exported.id);
   ensure(exported.definitionId===definition.id && exported.versionNumber===1,'export definition or version mismatch');
-  // 当前正式创建入口优先同步执行；此证据不升级为 Worker 恢复或崩溃接管验收。
-  ensure(exported.statusKey==='succeeded' && exported.rowCount===1,'export row or terminal state mismatch');
-  // 导出 DTO 不公开 TenantId；在已验证的可信 Tenant scope 读回任务，不扩展公共响应字段。
-  const detail=await send('export-read','/api/v1/reporting/export-tasks/'+exported.id);
-  ensure(detail.id===exported.id && detail.definitionId===definition.id && detail.versionNumber===1,'export task identity mismatch');
-  ensure(detail.statusKey==='succeeded' && detail.rowCount===1,'export task state mismatch');
-  const download='/api/v1/reporting/export-tasks/'+exported.id+'/download';
+  ensure(exported.statusKey==='queued' && exported.rowCount===0,'export did not enter the queue');
+  // 独立 Worker 完成导出后，以可信 Tenant 会话读回同一任务与冻结版本。
+  const exportPath='/api/v1/reporting/export-tasks/'+exported.id;
+  const exportDeadline=performance.now()+90_000;
+  for (;;) {
+   const detail=await send('export-read',exportPath);
+   ensure(detail.id===exported.id && detail.definitionId===definition.id && detail.versionNumber===1,'export task identity mismatch');
+   if (detail.statusKey==='succeeded') {
+    ensure(detail.rowCount===1,'export task row count mismatch');
+    break;
+   }
+   ensure(['queued','processing'].includes(detail.statusKey),'export did not complete successfully');
+   ensure(performance.now()<exportDeadline,'export completion timeout');
+   await sleep(500,undefined,{signal});
+  }
+  const download=exportPath+'/download';
   const bytes=await send('download',download,'GET',undefined,200,token,true);
   stage='workbook';
   let workbook;
@@ -170,10 +182,11 @@ export async function verifyEnterpriseDataOutputHttp(baseUrl, {hostAccessToken,t
 
   ensure(await send('revoke',grant,'DELETE',undefined,200,revoker)===true,'version revoke failed');
   await send('revoked-download-denied',download,'GET',undefined,403);
-  await send('revoked-execute-denied',root+'/execute','POST',{versionNumber:1,parameters:[]},403);
-  await send('revoked-export-denied','/api/v1/reporting/export-tasks','POST',{definitionId:definition.id,formatKey:'excel',versionNumber:1,parameters:[]},403);
-  const revokedCatalog=await send('revoked-catalog','/api/v1/reporting/published-definitions');
-  ensure(!revokedCatalog.some(item=>item.definitionId===definition.id),'revoked definition remains in catalog');
+  await send('revoked-execute-denied',root+'/execute','POST',{versionNumber:1,parameters:[]},404);
+  await send('revoked-export-denied','/api/v1/reporting/export-tasks','POST',{definitionId:definition.id,formatKey:'excel',versionNumber:1,parameters:[]},404);
+  const revokedCatalog=await send('revoked-catalog',reportCatalog);
+  ensure(Array.isArray(revokedCatalog.items) && revokedCatalog.total===revokedCatalog.items.length,'revoked catalog page incomplete');
+  ensure(!revokedCatalog.items.some(item=>item.id===definition.id),'revoked definition remains in catalog');
   evidence.reporting.revokedAccessDenied=true;
   evidence.reporting.revokerDifferentUser=true;
   if (verifyPrintingBrowser) {

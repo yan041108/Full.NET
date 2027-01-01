@@ -107,8 +107,7 @@ internal sealed class SeedExecutionStore(IOptions<DatabaseOptions> databaseOptio
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken)
     {
-        await using var connection = SeedDbConnectionFactory.Create(_databaseOptions);
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await SeedDbConnectionFactory.OpenAsync(_databaseOptions, cancellationToken);
         // 显式绑定审计参数，禁止以 object 擦除匿名类型后回退反射生成参数访问器。
         var bound = new DynamicParameters();
         foreach (var parameter in parameters) bound.Add(parameter.Key, parameter.Value);

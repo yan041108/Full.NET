@@ -22,7 +22,7 @@ internal static class Endpoint
         group.MapGet("/", async (
             int? page,
             int? pageSize,
-            AiChatSessionQueryService queries,
+            AiChatSessionListQueryService queries,
             IApiResultMapper mapper,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>

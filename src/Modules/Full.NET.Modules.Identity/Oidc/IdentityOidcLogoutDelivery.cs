@@ -22,11 +22,16 @@ internal sealed class IdentityOidcLogoutDelivery(IQueryExecutor queries, IComman
     public async Task<int> RunOnceAsync(CancellationToken token)
     {
         if (governance is not null) await governance.ReportNodeAsync(token).ConfigureAwait(false);
-        await commands.ExecuteAsync(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? IdentityOidcLogoutSql.ExhaustedMySql : IdentityOidcLogoutSql.ExhaustedSqlServer,
+        var provider = database.Value.Provider;
+        var exhausted = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcLogoutSql.ExhaustedSqlServer, IdentityOidcLogoutSql.ExhaustedMySql,
+            distributedReference: IdentityOidcLogoutSql.ExhaustedMySql);
+        var candidates = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcLogoutSql.DueSqlServer, IdentityOidcLogoutSql.DueMySql,
+            distributedReference: IdentityOidcLogoutSql.DueMySql);
+        await commands.ExecuteAsync(exhausted,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
-        var due = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? IdentityOidcLogoutSql.DueMySql : IdentityOidcLogoutSql.DueSqlServer,
+        var due = await queries.QueryAsync<IdentityOidcLogoutDeliveryRow>(candidates,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         var delivered = 0;
         foreach (var row in due)
@@ -52,17 +57,18 @@ internal sealed class IdentityOidcLogoutDelivery(IQueryExecutor queries, IComman
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception) { error = "delivery_unavailable"; }
+            var finishedAt = clock.UtcNow;
             if (error is null)
             {
                 delivered += await commands.ExecuteAsync(IdentityOidcLogoutSql.Complete,
-                    IdentitySqlParameters.Create(("Id", row.Id), ("LeaseId", lease), ("Now", clock.UtcNow)), token).ConfigureAwait(false);
+                    IdentitySqlParameters.Create(("Id", row.Id), ("LeaseId", lease), ("Now", finishedAt)), token).ConfigureAwait(false);
             }
             else
             {
                 var terminal = row.AttemptCount + 1 >= 8 || error == "destination_not_allowed";
                 await commands.ExecuteAsync(IdentityOidcLogoutSql.Fail,
                     IdentitySqlParameters.Create(("Id", row.Id), ("LeaseId", lease), ("StatusKey", terminal ? "failed" : "pending"),
-                        ("NextAttempt", clock.UtcNow.AddSeconds(Math.Min(300, Math.Pow(2, row.AttemptCount + 1)))),
+                        ("Now", finishedAt), ("NextAttempt", finishedAt.AddSeconds(Math.Min(300, Math.Pow(2, row.AttemptCount + 1)))),
                         ("ErrorCode", error)), token).ConfigureAwait(false);
             }
         }

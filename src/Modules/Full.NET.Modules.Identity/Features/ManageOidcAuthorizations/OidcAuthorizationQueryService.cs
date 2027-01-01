@@ -41,7 +41,7 @@ internal sealed class OidcAuthorizationQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var filter = IdentitySqlParameters.Create(
             ("ApplicationId", applicationId),
             ("Subject", NormalizeFilter(subject)),
@@ -49,17 +49,13 @@ internal sealed class OidcAuthorizationQueryService(
             ("ClientIdContains", NormalizeFilter(clientIdContains)),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (
-                IdentityOidcSql.CountAuthorizationsFilteredSqlServer,
-                IdentityOidcSql.ListAuthorizationsFilteredSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                IdentityOidcSql.CountAuthorizationsFilteredMySql,
-                IdentityOidcSql.ListAuthorizationsFilteredMySql),
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var provider = databaseOptions.Value.Provider;
+        var countStatement = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcSql.CountAuthorizationsFilteredSqlServer, IdentityOidcSql.CountAuthorizationsFilteredMySql,
+            distributedReference: IdentityOidcSql.CountAuthorizationsFilteredMySql);
+        var listStatement = SqlStatementSelector.SelectReference(provider,
+            IdentityOidcSql.ListAuthorizationsFilteredSqlServer, IdentityOidcSql.ListAuthorizationsFilteredMySql,
+            distributedReference: IdentityOidcSql.ListAuthorizationsFilteredMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 countStatement,
                 filter,

@@ -14,6 +14,13 @@ namespace Full.NET.Modules.Workflow.Domain;
 internal sealed class WorkflowHumanActivityPreparation(WorkflowHumanActivityAssigneeCoordinator coordinator, IQueryExecutor query,
     WorkflowStarterSelectionPreparation starter)
 {
+    /// <summary>所有启动入口在创建实例前复用相同的发起范围校验。</summary>
+    internal Task<bool> CanStartAsync(JsonElement config, WorkflowManagementScope scope, Guid actor, CancellationToken token) =>
+        coordinator.CanStartAsync(config, scope, actor, token);
+
+    internal Task<bool> BindInitiatorAsync(WorkflowRuntimePlan plan, WorkflowManagementScope scope, Guid actor, CancellationToken token) =>
+        coordinator.BindInitiatorAsync(plan, scope, actor, token);
+
     /// <summary>原入队身份只恢复目标快照；正常退出工作返回空，继续走正常后继的准备协议。</summary>
     public async Task<Result<WorkflowPreparedHumanActivities?>> PrepareReturnAsync(WorkflowInstanceRecord instance, WorkflowActivityWorkRecord work,
         WorkflowRuntimePlan plan, WorkflowRuntimeTransition transition, CancellationToken token)
@@ -47,7 +54,8 @@ internal sealed class WorkflowHumanActivityPreparation(WorkflowHumanActivityAssi
     public async Task<WorkflowPreparedHumanActivities> PrepareAsync(WorkflowRuntimeTransition transition,
         WorkflowManagementScope scope, Guid initiatorId, CancellationToken token,
         IReadOnlyDictionary<string, JsonElement>? values = null, Guid? instanceId = null, string? completingNodeKey = null,
-        WorkflowStarterSelectionResolution? starterSelections = null, IReadOnlyList<Guid>? flowAdministratorUserIds = null, Guid? executionEpochId = null)
+        WorkflowStarterSelectionResolution? starterSelections = null, IReadOnlyList<Guid>? flowAdministratorUserIds = null, Guid? executionEpochId = null,
+        IReadOnlyDictionary<string, JsonElement>? connectorUsers = null)
     {
         var snapshots = new Dictionary<string, Result<WorkflowHumanActivityAssignees>>(StringComparer.Ordinal);
         var ccSnapshots = new Dictionary<string, Result<WorkflowCcRecipients>>(StringComparer.Ordinal);
@@ -71,17 +79,24 @@ internal sealed class WorkflowHumanActivityPreparation(WorkflowHumanActivityAssi
         }
         Collect(transition);
         var allSources = waits.SelectMany(Sources).Concat(ccNodes.Values.SelectMany(node => node.RecipientPolicy!.Sources)).ToArray();
-        var previousKeys = allSources.Where(source => source.ResolverKindKey == WorkflowAssigneePolicy.PreviousActors)
-            .Select(source => source.PreviousNodeKey!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        IReadOnlyDictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>> previous = new Dictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>();
-        if (instanceId is { } id && executionEpochId is { } epoch && epoch != Guid.Empty && previousKeys.Length is > 0 and <= WorkflowDefinitionCompiler.MaximumNodes)
+        // 两种来源各按节点键批量读取，只查本轮使用的类型，不让同节点的实际处理人和待办持有人相互覆盖。
+        async Task<IReadOnlyDictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>> ReadHistoryAsync(string kind, SqlStatement statement)
         {
-            var rows = await query.QueryAsync<WorkflowPreviousActorRecord>(WorkflowDynamicAssigneeSql.ListPreviousActors,
-                WorkflowSqlParameters.Create(("InstanceId", id), ("TenantScopeKey", scope.TenantScopeKey), ("ExecutionEpochId", epoch), ("SourceNodeKeys", previousKeys)), token).ConfigureAwait(false);
-            if (rows.Count <= WorkflowDefinitionCompiler.MaximumNodes * 20)
-                previous = rows.GroupBy(row => row.NodeKey, StringComparer.Ordinal).ToDictionary(group => group.Key,
-                    group => (IReadOnlyList<WorkflowPreviousActorRecord>)group.ToArray(), StringComparer.Ordinal);
+            var keys = allSources.Where(source => source.ResolverKindKey == kind)
+                .Select(source => source.PreviousNodeKey!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (instanceId is not { } id || executionEpochId is not { } epoch || epoch == Guid.Empty ||
+                keys.Length is 0 or > WorkflowDefinitionCompiler.MaximumNodes)
+                return new Dictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>();
+            var rows = await query.QueryAsync<WorkflowPreviousActorRecord>(statement,
+                WorkflowSqlParameters.Create(("InstanceId", id), ("TenantScopeKey", scope.TenantScopeKey),
+                    ("ExecutionEpochId", epoch), ("SourceNodeKeys", keys)), token).ConfigureAwait(false);
+            if (rows.Count > WorkflowDefinitionCompiler.MaximumNodes * 20)
+                return new Dictionary<string, IReadOnlyList<WorkflowPreviousActorRecord>>();
+            return rows.GroupBy(row => row.NodeKey, StringComparer.Ordinal).ToDictionary(group => group.Key,
+                group => (IReadOnlyList<WorkflowPreviousActorRecord>)group.ToArray(), StringComparer.Ordinal);
         }
+        var previous = await ReadHistoryAsync(WorkflowAssigneePolicy.PreviousActors, WorkflowDynamicAssigneeSql.ListPreviousActors).ConfigureAwait(false);
+        var participants = await ReadHistoryAsync(WorkflowAssigneePolicy.PreviousParticipants, WorkflowDynamicAssigneeSql.ListPreviousParticipants).ConfigureAwait(false);
         var selectionPolicies = allSources.Where(source => source.StarterSelection is not null).Select(source => source.StarterSelection!).ToArray();
         Error? selectionError = null;
         if (selectionPolicies.Length > 0 && starterSelections is null)
@@ -103,7 +118,7 @@ internal sealed class WorkflowHumanActivityPreparation(WorkflowHumanActivityAssi
             }
             else selectionError = new(WorkflowErrorCodes.DefinitionAssigneePolicyInvalid, "The immutable starter selection snapshot is unavailable.", ErrorType.BusinessRule);
         }
-        var context = new WorkflowAssigneeRuntimeContext(values ?? new Dictionary<string, JsonElement>(), previous, starterSelections, flowAdministratorUserIds);
+        var context = new WorkflowAssigneeRuntimeContext(values ?? new Dictionary<string, JsonElement>(), previous, starterSelections, flowAdministratorUserIds, participants, connectorUsers);
         foreach (var node in ccNodes.Values)
         {
             var sources = node.RecipientPolicy!.Sources;

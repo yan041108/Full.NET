@@ -34,6 +34,8 @@ internal static class IntegrationWorkerHostFactory
     /// <param name="additionalHostedServiceNames">同一关联场景需保留的其他生产后台循环。</param>
     /// <param name="configureServices">补充本例需要的生产服务注册，不改变默认单循环夹具。</param>
     /// <param name="applicationModules">与 API 同源的应用静态模块，避免测试绕过真实 Worker 装配。</param>
+    /// <param name="configureTargetServices">筛选目标后台服务后追加本场景的配置。</param>
+    /// <param name="migrationValidation">隔离迁移验证用例可在测试宿主内运行候选提供程序的目标后台循环。</param>
     /// <returns>尚未启动的 Worker 宿主。</returns>
     public static async Task<IHost> BuildAsync(
         DatabaseProvider provider,
@@ -45,7 +47,8 @@ internal static class IntegrationWorkerHostFactory
         IReadOnlyCollection<string>? additionalHostedServiceNames = null,
         Action<IServiceCollection>? configureServices = null,
         IReadOnlyList<IFullNetModule>? applicationModules = null,
-        Action<IServiceCollection>? configureTargetServices = null)
+        Action<IServiceCollection>? configureTargetServices = null,
+        bool migrationValidation = false)
     {
         var redisConnectionString = await SharedDatabaseFixture.GetRedisConnectionStringAsync()
             .ConfigureAwait(false);
@@ -84,7 +87,7 @@ internal static class IntegrationWorkerHostFactory
         builder.Services.AddSingleton<IClock, SystemClock>();
         builder.Services.AddSingleton<IIdGenerator, GuidV7IdGenerator>();
         builder.Services.AddSingleton<IApiResultMapper, NonHttpApiResultMapper>();
-        builder.Services.AddFullNetDapper(configuration, "Testing");
+        builder.Services.AddFullNetDapper(configuration, "Testing", migrationHost: migrationValidation);
         builder.Services.AddFullNetMemoryPack();
         builder.Services.AddFullNetCaching(configuration, "Testing");
         builder.Services.AddFullNetRealtimePublisher(configuration, "Testing");

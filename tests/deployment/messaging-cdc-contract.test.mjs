@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile, access } from 'node:fs/promises';
+import { readFile, readdir, access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { renderFullNetCdcStream } from '../../eng/deploy/Render-FullNetCdcStream.mjs';
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -26,14 +29,153 @@ async function readJson(relativePath) {
   return JSON.parse(await read(relativePath));
 }
 
+function pilotStream(databaseProvider) {
+  const postgres = databaseProvider === 'PostgreSql';
+  const oracle = databaseProvider === 'Oracle';
+  const mysql = databaseProvider === 'MySql';
+  const stream = name => ({
+    connectorName: `sample-${name}`,
+    topicPrefix: `sample.${name}.source`,
+    topicName: `sample.${name}.events`,
+    ...(postgres ? { slotName: `sample_${name}_slot`, publicationName: `sample_${name}_pub` } : {}),
+    ...(mysql ? { serverId: name === 'formal' ? 1840172602 : 1840172601 } : {}),
+  });
+  return {
+    databaseProvider,
+    eventType: 'fullnet.organization.unit.changed',
+    schemaVersion: 1,
+    sourceDatabaseName: oracle ? 'FULLNETPDB' : 'fullnet_test',
+    ...(postgres ? { sourceSchemaName: 'fullnet_app' } : {}),
+    ...(oracle ? { sourceSchemaName: 'FULLNET_APP' } : {}),
+    formal: stream('formal'),
+    shadow: stream('shadow'),
+  };
+}
+
+for (const provider of ['SqlServer', 'MySql', 'PostgreSql', 'Oracle']) {
+  test(`${provider} renders a dedicated CDC pair with matching control bindings`, async () => {
+    const spec = pilotStream(provider);
+    const rendered = await renderFullNetCdcStream(spec);
+    const postgres = provider === 'PostgreSql';
+    const oracle = provider === 'Oracle';
+    const sqlserver = provider === 'SqlServer';
+    const physical = table => oracle ? table.toUpperCase() : table;
+    const schema = spec.sourceSchemaName;
+    const heartbeat = `${schema}.${physical('fn_messaging_cdc_heartbeat')}`;
+    for (const role of ['formal', 'shadow']) {
+      const { name, config } = rendered[role];
+      const stream = spec[role];
+      const table = physical(`fn_messaging_${role === 'formal' ? 'outbox' : 'shadow'}_event`);
+      const eventTable = `${sqlserver ? 'dbo' : schema ?? spec.sourceDatabaseName}.${table}`;
+      const rawTable = sqlserver ? `${spec.sourceDatabaseName}.${eventTable}` : eventTable;
+      assert.equal(name, stream.connectorName);
+      assert.equal(config['table.include.list'], schema ? `${eventTable},${heartbeat}` : eventTable);
+      assert.equal(config['value.converter'], 'io.debezium.converters.BinaryDataConverter');
+      assert.equal(config['transforms'], 'fullnet_filter,outbox');
+      assert.equal(config['transforms.fullnet_filter.source.topic'], `${stream.topicPrefix}.${rawTable}`);
+      assert.equal(config['transforms.fullnet_filter.heartbeat.source.topic'], schema ? `${stream.topicPrefix}.${heartbeat}` : undefined);
+      assert.equal(config['transforms.fullnet_filter.event.type'], spec.eventType);
+      assert.equal(config['transforms.fullnet_filter.schema.version'], '1');
+      assert.equal(config['transforms.outbox.route.topic.replacement'], stream.topicName);
+      assert.equal(config['transforms.outbox.table.fields.additional.placement'].includes('header:capture_generation'), role === 'shadow');
+      assert.equal(config['heartbeat.interval.ms'], '1000');
+      if (!postgres) {
+        assert.equal(config['schema.history.internal.kafka.topic'], `${stream.topicPrefix}.schema-history`);
+        assert.equal(config['schema.history.internal.kafka.topic.replication.factor'], undefined);
+      }
+      if (postgres) {
+        assert.equal(config['heartbeat.action.query'], `UPDATE ${heartbeat} SET UpdatedAtUtc = clock_timestamp() WHERE Id = '01941f29-7c00-7000-8000-000000000001'`);
+        assert.equal(config['database.dbname'], spec.sourceDatabaseName);
+        assert.equal(config['plugin.name'], 'pgoutput');
+        assert.equal(config['slot.name'], stream.slotName);
+        assert.equal(config['publication.name'], stream.publicationName);
+        assert.equal(config['publication.autocreate.mode'], 'disabled');
+        assert.equal(config['database.password'], '${FULLNET_POSTGRESQL_PASSWORD}');
+      } else if (oracle) {
+        assert.equal(config['heartbeat.action.query'], `UPDATE ${heartbeat} SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')`);
+        assert.equal(config['database.pdb.name'], spec.sourceDatabaseName);
+        assert.equal(config['database.connection.adapter'], 'logminer');
+        assert.equal(config['lob.enabled'], 'true');
+        assert.equal(config['database.password'], '${FULLNET_ORACLE_PASSWORD}');
+      } else if (sqlserver) {
+        assert.equal(config['heartbeat.action.query'], "UPDATE dbo.fn_messaging_cdc_heartbeat SET UpdatedAtUtc = SYSUTCDATETIME() WHERE Id = '01941f29-7c00-7000-8000-000000000001'");
+        assert.equal(config['database.names'], spec.sourceDatabaseName);
+        assert.equal(config['database.password'], '${FULLNET_SQLSERVER_PASSWORD}');
+      } else {
+        assert.equal(config['heartbeat.action.query'], undefined);
+        assert.equal(config['database.include.list'], spec.sourceDatabaseName);
+        assert.equal(config['database.server.id'], String(stream.serverId));
+        assert.equal(config['transforms.outbox.table.field.event.timestamp'], 'OccurredAtUtc');
+        assert.equal(config['database.password'], '${FULLNET_MYSQL_PASSWORD}');
+      }
+    }
+    assert.deepEqual(rendered.streamBinding, {
+      EventType: spec.eventType,
+      SchemaVersion: spec.schemaVersion,
+      SourceDatabaseName: spec.sourceDatabaseName,
+      ...(schema ? { SourceSchemaName: schema } : {}),
+      ConnectorName: spec.formal.connectorName,
+      ShadowConnectorName: spec.shadow.connectorName,
+      TopicName: spec.formal.topicName,
+      ShadowTopicName: spec.shadow.topicName,
+    });
+  });
+}
+
+test('dedicated CDC rendering rejects ambiguous stream resources and invalid input', async () => {
+  const postgres = pilotStream('PostgreSql');
+  const oracle = pilotStream('Oracle');
+  const mysql = pilotStream('MySql');
+  for (const [spec, message] of [
+    [{ ...postgres, sourceSchemaName: 'PUBLIC' }, /sourceSchemaName/],
+    [{ ...oracle, schemaVersion: 0 }, /schemaVersion/],
+    [{ ...oracle, shadow: { ...oracle.shadow, connectorName: oracle.formal.connectorName } }, /distinct connectorName/],
+    [{ ...postgres, shadow: { ...postgres.shadow, slotName: postgres.formal.slotName } }, /distinct slotName/],
+    [{ ...postgres, shadow: { ...postgres.shadow, publicationName: '' } }, /publicationName/],
+    [{ ...postgres, shadow: { ...postgres.shadow, topicPrefix: postgres.formal.topicPrefix } }, /distinct topicPrefix/],
+    [{ ...oracle, shadow: { ...oracle.shadow, topicName: oracle.formal.topicName } }, /Topics must be valid and distinct/],
+    [{ ...oracle, formal: { ...oracle.formal, topicName: `${oracle.shadow.topicPrefix}.schema-history` } }, /Topics must be valid and distinct/],
+    [{ ...mysql, shadow: { ...mysql.shadow, serverId: mysql.formal.serverId } }, /distinct serverId/],
+    [{ ...mysql, shadow: { ...mysql.shadow, serverId: 4294967296 } }, /unsigned 32-bit range/],
+    [{ ...mysql, sourceDatabaseName: 'db_one,db_two' }, /single database/],
+  ]) {
+    await assert.rejects(renderFullNetCdcStream(spec), message);
+  }
+});
+
+test('CDC render CLI keeps credentials as placeholders and emits no JSON for an invalid pair', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fullnet-cdc-render-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const specPath = path.join(directory, 'stream.json');
+  const script = path.join(repositoryRoot, 'eng/deploy/Render-FullNetCdcStream.mjs');
+  const spec = pilotStream('Oracle');
+  const run = () => spawnSync(process.execPath, [script, specPath], {
+    encoding: 'utf8',
+    env: { ...process.env, FULLNET_ORACLE_PASSWORD: 'unused-fixture-password' },
+  });
+  await writeFile(specPath, JSON.stringify(spec));
+  const valid = run();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.doesNotMatch(valid.stdout + valid.stderr, /unused-fixture-password/);
+  assert.equal(JSON.parse(valid.stdout).formal.config['database.password'], '${FULLNET_ORACLE_PASSWORD}');
+  spec.shadow.topicName = spec.formal.topicName;
+  await writeFile(specPath, JSON.stringify(spec));
+  const invalid = run();
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /Topics must be valid and distinct/);
+});
+
 const messagingFiles = [
   'deploy/messaging/README.md',
   'deploy/messaging/compose.kafka-debezium.yml',
   'deploy/messaging/connectors/sqlserver-outbox-shadow.json',
   'deploy/messaging/connectors/mysql-outbox-shadow.json',
   'deploy/messaging/sqlserver/enable-outbox-cdc.sql',
+  'deploy/messaging/sqlserver/enable-shadow-cdc.sql',
   'deploy/messaging/sqlserver/enable-heartbeat-cdc.sql',
   'deploy/messaging/sqlserver/disable-outbox-cdc.sql',
+  'deploy/messaging/sqlserver/disable-shadow-cdc.sql',
   'deploy/messaging/mysql/verify-binlog.sql',
 ];
 
@@ -65,8 +207,15 @@ test('messaging CDC deploy artifacts exist', async () => {
 
 test('compose pins Kafka 4.1.2 and Debezium 3.4.3.Final without :latest', async () => {
   const compose = await read('deploy/messaging/compose.kafka-debezium.yml');
+  const connectDockerfile = await read('deploy/messaging/connect-filter/Dockerfile');
   assert.match(compose, /apache\/kafka:4\.1\.2/);
-  assert.match(compose, /quay\.io\/debezium\/connect:3\.4\.3\.Final/);
+  assert.match(compose, /(?:^|\n)  connect:\r?\n    image: fullnet-debezium-connect:3\.4\.3-filter-1\r?\n    build:\r?\n      context: \.\/connect-filter\r?\n/);
+  // 编译和运行过滤器的两个阶段都固定为已验收的 Debezium 基础镜像。
+  const debeziumBase = 'quay.io/debezium/connect@sha256:4f807bd409b47268077e1142524f368db170560d5caceaee48a6a7a7fd288570';
+  assert.deepEqual(
+    connectDockerfile.split(/\r?\n/).filter(line => line.startsWith('FROM ')),
+    [`FROM ${debeziumBase} AS build`, `FROM ${debeziumBase}`],
+  );
   assert.doesNotMatch(compose, /image:\s*[^\n#]*:latest\b/i);
   assert.match(compose, /FULLNET_SQLSERVER_PASSWORD/);
   assert.match(compose, /FULLNET_MYSQL_PASSWORD/);
@@ -142,6 +291,63 @@ test('SQL Server CDC scripts use stable capture instance and are not DbUp migrat
   assert.match(readme, /privileged|特权/i);
   assert.match(readme, /no business Consumer|无业务 Consumer/i);
   assert.match(readme, /scan|SBOM/i);
+});
+
+test('MySQL 部署预检只读全局配置，并区分行捕获、保留和源端时间观测', async () => {
+  const sql = (await read('deploy/messaging/mysql/verify-binlog.sql')).replace(/--[^\n]*/gu, '');
+  assert.match(sql, /SHOW GLOBAL VARIABLES/i);
+  assert.doesNotMatch(sql, /\b(?:SET|INSERT|UPDATE|DELETE|CALL|ALTER|DROP|PURGE|RESET|TRUNCATE|GRANT)\b/i);
+  for (const column of ['RowCapture', 'RetentionPolicy', 'GtidCheckpoint', 'TransactionTiming'])
+    assert.ok(sql.includes('AS ' + column));
+  assert.match(sql, /@@GLOBAL\.binlog_expire_logs_seconds\s*=\s*0\s+THEN\s+'manual_review'/i);
+  assert.match(sql, /@@GLOBAL\.binlog_expire_logs_seconds\s*<\s*86400/i);
+  assert.match(sql, /performance_schema_events_transactions_history_long_size BETWEEN 1 AND 10000/i);
+});
+
+test('正式与影子捕获必须校验源表绑定，并通过系统目录返回实际源表', async () => {
+  for (const target of ['outbox', 'shadow']) {
+    for (const verb of ['enable', 'disable']) {
+      const sql = await read('deploy/messaging/sqlserver/' + verb + '-' + target + '-cdc.sql');
+      assert.match(sql, /source_object_id\s*<>\s*OBJECT_ID/i);
+      assert.ok(sql.includes("OBJECT_ID(N'dbo.fn_messaging_" + target + "_event'"));
+      assert.ok(sql.indexOf('THROW 51001') >= 0 && sql.indexOf('THROW 51001') < sql.indexOf('sp_cdc_' + verb + '_table'));
+      if (verb === 'enable') {
+        assert.match(sql, /JOIN sys\.tables/i);
+        assert.match(sql, /JOIN sys\.schemas/i);
+      }
+    }
+  }
+});
+
+test('API and Worker settings keep cutover closed and the Worker on LegacyPolling', async () => {
+  // 环境配置仅覆盖声明的键，按 .NET 配置路径忽略大小写，避免漏掉扁平键。
+  function collectSettings(value, prefix = '', result = new Map()) {
+    for (const [key, child] of Object.entries(value)) {
+      const name = prefix + key.toLowerCase();
+      if (child !== null && typeof child === 'object') {
+        collectSettings(child, name + ':', result);
+      } else {
+        result.set(name, child);
+      }
+    }
+    return result;
+  }
+
+  for (const host of ['Api', 'Worker']) {
+    const directory = `src/Hosts/Full.NET.Host.${host}`;
+    const base = collectSettings(await readJson(`${directory}/appsettings.json`));
+    const files = await readdir(path.join(repositoryRoot, directory));
+    for (const file of files.filter(name => /^appsettings(?:\..+)?\.json$/i.test(name))) {
+      const source = `${directory}/${file}`;
+      const settings = file === 'appsettings.json'
+        ? base
+        : new Map([...base, ...collectSettings(await readJson(source))]);
+      assert.equal(settings.get('messaging:deliverycutover:enabled'), false, source);
+      if (host === 'Worker') {
+        assert.equal(settings.get('messaging:worker:mode'), 'LegacyPolling', source);
+      }
+    }
+  }
 });
 
 test('application Helm chart does not ship Debezium or Kafka Connect images', async () => {

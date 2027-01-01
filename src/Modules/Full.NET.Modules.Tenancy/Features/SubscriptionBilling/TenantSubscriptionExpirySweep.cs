@@ -12,8 +12,10 @@ internal sealed class TenantSubscriptionExpirySweep(IQueryExecutor queries, ICom
 {
     internal async Task SweepAsync(CancellationToken token)
     {
-        var ids = await queries.QueryAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? SubscriptionInvoiceSql.ExpiredTenantsMySql : SubscriptionInvoiceSql.ExpiredTenantsSqlServer,
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            SubscriptionInvoiceSql.ExpiredTenantsSqlServer, SubscriptionInvoiceSql.ExpiredTenantsMySql,
+            distributedReference: SubscriptionInvoiceSql.ExpiredTenantsMySql);
+        var ids = await queries.QueryAsync<Guid>(statement,
             TenancySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         foreach (var id in ids)
             await transaction.ExecuteAsync(local => boundary.EnterAsync(id, local, requireActive: false), token).ConfigureAwait(false);

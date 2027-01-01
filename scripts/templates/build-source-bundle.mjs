@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRESET_MODULE_CLOSURE, VALID_PRESETS } from './preset-modules.mjs';
+import { readCompositionMetadata } from './module-presets.mjs';
 import { buildMigrationInventory, buildPresetMigrationInventory, buildSeedInventory } from './framework-manifest-utils.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -266,19 +266,22 @@ function pruneExcluded(bundleRoot) {
 }
 
 function buildManifest(sourceCommit, managedFiles, bundleRoot) {
+  // 固定提交构建时必须从同一归档读取预设，不能混入当前工作树的成员。
+  const { presetModules: presets } = readCompositionMetadata(readFileSync(
+    join(bundleRoot, 'src/Composition/Full.NET.Composition/FullNetModuleSelection.cs'), 'utf8'));
   const migrationInventory = buildMigrationInventory(managedFiles);
   // 分发前验证各预设的迁移归属，避免缺失映射直到安装才暴露。
-  for (const [preset, modules] of Object.entries(PRESET_MODULE_CLOSURE)) {
+  for (const [preset, modules] of Object.entries(presets)) {
     buildPresetMigrationInventory(migrationInventory, preset, modules);
   }
   return {
     schemaVersion: SCHEMA_VERSION,
     sourceCommit,
     frameworkVersion: FRAMEWORK_VERSION,
-    presetModules: PRESET_MODULE_CLOSURE,
-    validPresets: VALID_PRESETS,
+    presetModules: presets,
+    validPresets: Object.keys(presets),
     migrationInventory,
-    seedInventory: buildSeedInventory(managedFiles, (path) => readFileSync(join(bundleRoot, path), 'utf8'), PRESET_MODULE_CLOSURE),
+    seedInventory: buildSeedInventory(managedFiles, (path) => readFileSync(join(bundleRoot, path), 'utf8'), presets),
     managedFiles,
   };
 }

@@ -112,6 +112,18 @@ public static class NotificationsErrorCodes
     /// <summary>非可信来源不得把投递标记为 Delivered。</summary>
     public const string DeliveryUntrustedDelivered = "notifications.delivery.untrusted_delivered";
 
+    /// <summary>同一工作流实例已登记不同的钉钉审批内容。</summary>
+    public const string ApprovalRegistrationConflict = "notifications.dingtalk_approval_sync.registration_conflict";
+
+    /// <summary>钉钉审批对账输入不满足约束。</summary>
+    public const string ApprovalReconciliationInvalid = "notifications.dingtalk_approval_sync.reconciliation_invalid";
+
+    /// <summary>记录状态或钉钉关联证据不允许回填。</summary>
+    public const string ApprovalReconciliationConflict = "notifications.dingtalk_approval_sync.reconciliation_conflict";
+
+    /// <summary>当前无法查询钉钉审批实例详情。</summary>
+    public const string ApprovalLookupUnavailable = "notifications.dingtalk_approval_sync.lookup_unavailable";
+
     /// <summary>当前作用域未找到该投递。</summary>
     public const string DeliveryNotFound = "notifications.delivery_not_found";
 

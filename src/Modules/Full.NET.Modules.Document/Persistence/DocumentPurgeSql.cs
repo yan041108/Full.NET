@@ -45,6 +45,14 @@ internal static class DocumentPurgeSql
     internal static readonly SqlStatement PurgeShareMySql = new(
         "document.host_recycle_bin.purge_share.my_sql", "DELETE FROM fn_document_share WHERE DocumentId = @DocumentItemId LIMIT 100", SqlDataScope.HostOnly);
 
+    internal static IReadOnlyList<SqlStatement> Select(DatabaseProvider provider) => provider switch
+    {
+        DatabaseProvider.SqlServer => SqlServer,
+        DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => MySql,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "未登记文档回收站清理方言。"),
+    };
+
     internal static readonly IReadOnlyList<SqlStatement> SqlServer =
     [
         PurgeAttemptSqlServer, PurgePreviewTaskSqlServer, PurgeAccessLogSqlServer, PurgeTagAssignmentSqlServer,

@@ -27,12 +27,8 @@ internal sealed class HostRecycleBinQueryService(
         pageSize = Math.Clamp(pageSize, 1, 100);
         var offset = ((long)page - 1) * pageSize;
 
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentItemSql.RecyclePageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.RecyclePageMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentItemSql.RecyclePageSqlServer, DocumentItemSql.RecyclePageMySql, distributedReference: DocumentItemSql.RecyclePageMySql);
 
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,

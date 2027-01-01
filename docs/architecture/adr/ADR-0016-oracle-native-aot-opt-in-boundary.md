@@ -32,7 +32,7 @@ PostgreSQL 与 Oracle 的 JIT 主库支持已通过定向验收。Oracle 的 lin
 | 日志 origin | 告警码 | 实测条数 | 根因 | 缓解与边界 |
 |---|---|---|---|---|
 | `Oracle.ManagedDataAccess.dll` | `IL2104` | 1 | UDT、配置与读取器类型元数据的反射路径产生裁剪告警 | Full.NET 仅使用内置关系类型与 Dapper 行物化，不使用 UDT；原生 ELF 真实登录与业务写入已通过 |
-| `Oracle.ManagedDataAccess.dll` | `IL3053` | 1 | 向量/游标 JSON 转换、通知、TCPS 客户端证书处理中的 `Enum.GetValues(Type)` 动态代码 | 这些动态路径均不在当前使用面；普通用户名/密码主库链路已验证，证书发现与通知路径标记为未验证 |
+| `Oracle.ManagedDataAccess.dll` | `IL3053` | 1 | 向量/游标 JSON 转换、通知、TCPS 客户端证书处理中的 `Enum.GetValues(Type)` 动态代码 | Oracle 选装发布为文件钱包精确保留 `X509KeyStorageFlags[]`，已验证显式文件钱包双向 TLS。证书自动发现、向量和游标 JSON 转换及通知路径仍待验证 |
 | `ILC`（消息成员位于 ODP.NET） | `IL3000` | 5 | `ProviderConfig.TraceConfigAndEnvParams` 与 `OracleUdt.GetAllReferencedAssemblies` 访问 `Assembly.Location` | Native AOT 下 `Location` 返回空；仅 ODP.NET 跟踪与 UDT 程序集解析会触达，Full.NET 均不启用 |
 
 登记规则不变：只允许实际发布中观察到的「程序集名 + 告警码」组合；升级 ODP.NET 后必须重新发布核对，上游补齐标注后立即删除对应登记项。
@@ -43,11 +43,15 @@ PostgreSQL 与 Oracle 的 JIT 主库支持已通过定向验收。Oracle 的 lin
 
 - `Native-provider-verified: oracle-relational-opt-in`：真实 linux-x64 ELF + Oracle 23ai 隔离库的关系型 CRUD/登录/会话/租户切换等主库链路通过。
 
-不得写成「Oracle 全特性 Native AOT」。以下路径在 Native 下保持**未验证**：UDT、ODP.NET 跟踪、高级队列/通知 AQ、TCPS 客户端证书自动发现、向量与游标 JSON 转换；TCPS 的既有证据限于托管（JIT）驱动。
+2026-12-28 在选装 ELF 上验证了单向 TCPS 的主库连接。`Wallet_Location=system` 使用系统信任 CA，并验证显式服务端 DN。正确 DN 时原生 API 通过就绪和会话读写，错误 DN 时拒绝就绪。显式 CA 信任钱包 `cwallet.sso` 在同一 ELF 上未通过。UDT、ODP.NET 跟踪、高级队列与通知 AQ、TCPS 客户端证书自动发现、双向 TLS、向量与游标 JSON 转换仍待验证。[Native AOT 主库 TLS 验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库-tls)
 
 ### 2.4 JIT 与原生的关系
 
 JIT 部署仍是 Oracle 的完整功能基线；选装原生包面向与默认原生包一致的关系型工作负载。两条发布线长期并存，直到上游 ODP.NET 提供正式 AOT 兼容声明。
+
+2026-12-29 使用同一份冻结源码发布 Oracle 选装 Linux x64 ELF 和 JIT Migrator，进一步验证双向 TLS。Oracle 的 JIT 自动登录钱包迁移通过，原生 API 的自动登录钱包、附加进程级服务端 CA 及 PKCS#12 钱包三个用例均因连接失败返回就绪 503。监听器记录 TLS 握手失败和 `ORA-28864`，PKCS#12 的 JIT 重跑对照也失败。Oracle 原生双向 TLS 保持待验证状态，生产基线仍为 JIT。[双向 TLS 验收记录](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库双向-tls)
+
+2026-12-29 使用同版本 ODP.NET Core 的独立探针定位到文件钱包读取时的 `X509KeyStorageFlags[]` 原生元数据缺失。选装 Host.Api 通过 `OracleNativeAotRoots.xml` 精确保留该数组，描述文件只有 Oracle 选装原生发布才会加载。最小原生探针和选装 Linux x64 Host.Api 均通过文件钱包回归。Host.Api 的自动登录钱包和加进程级服务端 CA 的 PKCS#12 钱包各通过登录、业务读写和 3 类拒绝用例。原生客户端证书轮换及目标环境部署仍待验证。[文件钱包修复与验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#oracle-native-aot-文件钱包修复)
 
 ## 3. 验证入口
 

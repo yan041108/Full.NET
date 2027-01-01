@@ -4,10 +4,9 @@ namespace Full.NET.Modules.SerialNumbers.Persistence;
 
 /// <summary>
 /// Host/Tenant 流水号规则与计数器分配的 Dapper SQL 语句集。
-/// 关键并发正确性边界：Allocate* 系列语句必须在数据库事务内通过命名锁
-/// （SQL Server 用 sp_getapplock，MySQL 用 GET_LOCK 或 ON DUPLICATE KEY UPDATE 的原子语义）
-/// 串行化同一 (RuleId, TenantId, ResetBucket) 计数器的推进，
-/// 禁止在应用层用内存锁承担正确性。规则查询使用 SqlDataScope.HostOnly，
+/// 计数器推进始终在数据库事务内串行化。SQL Server 使用事务命名锁，MySQL 使用原子 Upsert，
+/// TiDB 和 OceanBase 在已有规则上锁定本次分配，覆盖首次初始化和后续推进。
+/// 管理端规则查询使用 SqlDataScope.HostOnly，
 /// 而分配与计数器查询使用 Global/TenantRequired 以跨 Host 行或绑定当前 Tenant。
 /// </summary>
 internal static class SerialNumberSql
@@ -183,6 +182,16 @@ internal static class SerialNumberSql
         """,
         SqlDataScope.Global);
 
+    /// <summary>分布式库按规则串行化取号与管理变更，覆盖首次创建计数器和幂等重放。</summary>
+    public static readonly SqlStatement LockRuleForAllocationDistributed = new(
+        "serial_numbers.rule.lock_for_allocation.distributed",
+        $"""
+        SELECT {RuleListProjection}
+        FROM fn_serialnumbers_rule
+        WHERE RuleKey = @RuleKey
+        FOR UPDATE
+        """, SqlDataScope.Global);
+
     /// <summary>
     /// 变更规则前按 Id 加更新锁（SQL Server）：UPDLOCK+HOLDLOCK 升级为排他锁，
     /// 与 UpdateRule/SetRuleEnabled 同事务串行化规则变更，防止 RuleKey 重复或 Pattern 瞬时漂移。
@@ -314,6 +323,25 @@ internal static class SerialNumberSql
         """,
         SqlDataScope.TenantRequired,
         SqlTenantBinding.CurrentTenantId);
+
+    private const string HostScopeKey = "ScopeTenantKey = X'00000000000000000000000000000000'";
+    private const string TenantScopeKey = "ScopeTenantKey = @TenantId";
+    private const string AllocationReplay = """
+        SELECT RuleKey, SerialNumber, SequenceValue, ResetBucket, AllocatedAtUtc
+        FROM fn_serialnumbers_allocation
+        """;
+
+    /// <summary>按 Host 幂等唯一键直接查找流水，缩短持有规则锁的时间。</summary>
+    public static readonly SqlStatement FindHostAllocationDistributed = new(
+        "serial_numbers.allocation.find_host_idempotency.distributed",
+        AllocationReplay + $" WHERE {HostScopeKey} AND RuleId = @RuleId AND TenantId IS NULL AND IdempotencyKey = @IdempotencyKey",
+        SqlDataScope.Global);
+
+    /// <summary>按当前租户的幂等唯一键查找流水，作用域仍由可信租户参数校验。</summary>
+    public static readonly SqlStatement FindTenantAllocationDistributed = new(
+        "serial_numbers.allocation.find_tenant_idempotency.distributed",
+        AllocationReplay + $" WHERE {TenantScopeKey} AND RuleId = @RuleId AND TenantId = @TenantId AND IdempotencyKey = @IdempotencyKey",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
     /// <summary>
     /// Host 计数器原子分配（SQL Server）：sp_getapplock 命名锁串行化同一
@@ -473,6 +501,44 @@ internal static class SerialNumberSql
         """,
         SqlDataScope.TenantRequired,
         SqlTenantBinding.CurrentTenantId);
+
+    // 命中已有唯一索引的全部键，避免扫描同一规则的其他租户或历史桶。
+    private const string HostCounterKey = HostScopeKey + " AND RuleId = @RuleId AND TenantId IS NULL AND ResetBucket = @ResetBucket";
+    private const string TenantCounterKey = TenantScopeKey + " AND RuleId = @RuleId AND TenantId = @TenantId AND ResetBucket = @ResetBucket";
+    private const string InsertCounter = """
+        INSERT INTO fn_serialnumbers_counter (Id, RuleId, TenantId, ResetBucket, LastValue, UpdatedAtUtc)
+        """;
+    private const string AdvanceCounter = """
+        UPDATE fn_serialnumbers_counter SET LastValue = LastValue + 1, UpdatedAtUtc = @UpdatedAtUtc
+        """;
+
+    /// <summary>由规则锁保护新桶，并锁内读取当前桶的分配边界。</summary>
+    public static readonly SqlStatement LockHostCounter = new(
+        "serial_numbers.counter.lock_host.distributed",
+        $"SELECT LastValue AS Value FROM fn_serialnumbers_counter WHERE {HostCounterKey} FOR UPDATE", SqlDataScope.Global);
+    /// <summary>按可信租户锁定当前规则的计数桶。</summary>
+    public static readonly SqlStatement LockTenantCounter = new(
+        "serial_numbers.counter.lock_tenant.distributed",
+        $"SELECT LastValue AS Value FROM fn_serialnumbers_counter WHERE {TenantCounterKey} FOR UPDATE",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    /// <summary>在规则锁保护下以最小值初始化 Host 计数桶。</summary>
+    public static readonly SqlStatement InsertHostCounter = new(
+        "serial_numbers.counter.insert_host.distributed",
+        InsertCounter + " VALUES (@CounterId, @RuleId, NULL, @ResetBucket, @MinimumValue, @UpdatedAtUtc)", SqlDataScope.Global);
+    /// <summary>在规则锁保护下初始化当前租户的计数桶。</summary>
+    public static readonly SqlStatement InsertTenantCounter = new(
+        "serial_numbers.counter.insert_tenant.distributed",
+        InsertCounter + " VALUES (@CounterId, @RuleId, @TenantId, @ResetBucket, @MinimumValue, @UpdatedAtUtc)",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    /// <summary>推进锁定的 Host 计数桶并在写入条件中复核上限。</summary>
+    public static readonly SqlStatement AdvanceHostCounter = new(
+        "serial_numbers.counter.advance_host.distributed",
+        AdvanceCounter + $" WHERE {HostCounterKey} AND LastValue < @MaximumValue", SqlDataScope.Global);
+    /// <summary>推进当前租户锁定的计数桶并复核上限。</summary>
+    public static readonly SqlStatement AdvanceTenantCounter = new(
+        "serial_numbers.counter.advance_tenant.distributed",
+        AdvanceCounter + $" WHERE {TenantCounterKey} AND LastValue < @MaximumValue",
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
     /// <summary>
     /// 持久化 Host 分配记录：写入 (RuleId, NULL, IdempotencyKey, SequenceValue, SerialNumber)；

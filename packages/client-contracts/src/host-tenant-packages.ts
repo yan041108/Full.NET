@@ -19,12 +19,14 @@ export interface CreateHostTenantPackageRequest {
   code: string;
   name: string;
   description?: string | null;
+  requestId?: string | null;
 }
 
 export interface UpdateHostTenantPackageRequest {
   name: string;
   description?: string | null;
   version: number;
+  requestId?: string | null;
 }
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,6 +62,7 @@ export function isCreateHostTenantPackageRequest(
   value: unknown
 ): value is CreateHostTenantPackageRequest {
   return isRecord(value)
+    && isOptionalRequestId(value.requestId)
     && typeof value.code === 'string'
     && codePattern.test(value.code)
     && isNonEmptyString(value.name)
@@ -72,12 +75,18 @@ export function isUpdateHostTenantPackageRequest(
   value: unknown
 ): value is UpdateHostTenantPackageRequest {
   return isRecord(value)
+    && isOptionalRequestId(value.requestId)
     && isNonEmptyString(value.name)
     && (value.description === undefined
       || value.description === null
       || typeof value.description === 'string')
     && typeof value.version === 'number'
     && Number.isInteger(value.version);
+}
+
+function isOptionalRequestId(value: unknown): boolean {
+  return value === undefined || value === null
+    || (isGuid(value) && value !== '00000000-0000-0000-0000-000000000000');
 }
 
 function isGuid(value: unknown): value is string {

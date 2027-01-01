@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { ref } from 'vue';
+import TenantPicker from './TenantPicker.vue';
+import { canChooseTenant } from '../../features/identity/tenant-entry';
 import { useI18n } from 'vue-i18n';
 import {
   identitySession,
+  loginEntryReporter,
   isBusinessRuntimeAvailable,
   restoreIdentitySession
-  loginEntryReporter,
 } from '../../features/identity/application-session';
 import { readWorkflowResourceTarget, workflowResourceUrl, type WorkflowResourceTarget } from '../../features/workflow/workflow-resource-links';
 
@@ -15,6 +17,8 @@ const username = ref('');
 const password = ref('');
 const submitting = ref(false);
 const failed = ref(false);
+const choosing = ref(false);
+const invalidated = ref(false);
 const loginAvailable = isBusinessRuntimeAvailable;
 let returnTarget: WorkflowResourceTarget | undefined;
 onLoad(query => { returnTarget = readWorkflowResourceTarget(query); });
@@ -26,7 +30,7 @@ function authenticatedUrl(): string {
 }
 
 onShow(() => {
-  if (!loginAvailable) {
+  if (!loginAvailable || choosing.value || submitting.value || invalidated.value) {
     return;
   }
   void routeAuthenticatedSession();
@@ -35,9 +39,27 @@ onShow(() => {
 async function routeAuthenticatedSession(): Promise<void> {
   const authenticated = identitySession.snapshot().state === 'authenticated'
     || await restoreIdentitySession();
-  if (authenticated) {
-    await uni.reLaunch({ url: authenticatedUrl() });
+  if (authenticated && !submitting.value) await continueSession();
+}
+
+async function continueSession() {
+  if (canChooseTenant(identitySession.snapshot())) {
+    choosing.value = true;
+    return;
   }
+  await openProduct();
+}
+
+async function openProduct() {
+  if (identitySession.snapshot().state === 'authenticated')
+    await uni.reLaunch({ url: authenticatedUrl() });
+}
+
+function resetPicker(rejected: boolean) {
+  choosing.value = false;
+  failed.value = false;
+  invalidated.value = rejected;
+  password.value = '';
 }
 
 async function submit(): Promise<void> {
@@ -45,11 +67,13 @@ async function submit(): Promise<void> {
     return;
   }
   submitting.value = true;
+  invalidated.value = false;
   failed.value = false;
   try {
     await identitySession.login(username.value.trim(), password.value);
+    loginEntryReporter.passwordAccepted();
     password.value = '';
-    await uni.reLaunch({ url: authenticatedUrl() });
+    await continueSession();
   } catch {
     password.value = '';
     failed.value = true;
@@ -62,20 +86,21 @@ async function submit(): Promise<void> {
 <template>
   <view class="page-shell">
     <view class="panel">
-      <text class="eyebrow">FULL.NET WORKFLOW</text>
-      <text class="title">{{ t('identity.login.title') }}</text>
-      <text class="description">{{ t('identity.login.description') }}</text>
+      <text class="eyebrow">FULL.NET</text>
+      <text class="title">{{ t(choosing ? 'identity.tenant.title' : 'identity.login.title') }}</text>
+      <text class="description">{{ t(choosing ? 'identity.tenant.hint' : 'identity.login.description') }}</text>
 
-      <view v-if="loginAvailable" class="form">
+      <TenantPicker v-if="choosing" @entered="openProduct" @signed-out="resetPicker(false)" @invalidated="resetPicker(true)" />
+      <view v-else-if="loginAvailable" class="form">
+        <text v-if="invalidated" class="error" role="alert">{{ t('identity.tenant.changed') }}</text>
         <uni-easyinput v-model="username" :placeholder="t('identity.login.username')" :disabled="submitting" />
         <uni-easyinput v-model="password" type="password" :placeholder="t('identity.login.password')" :disabled="submitting" />
-      <button
-        class="primary"
-    loginEntryReporter.passwordAccepted();
-        data-testid="login-submit"
-        :disabled="submitting || !username.trim() || !password"
-        @click="submit"
-      >
+        <button
+          class="primary"
+          data-testid="login-submit"
+          :disabled="submitting || !username.trim() || !password"
+          @click="submit"
+        >
           {{ submitting ? t('identity.login.submitting') : t('identity.login.submit') }}
         </button>
         <text v-if="failed" class="error" role="alert">{{ t('identity.login.failed') }}</text>

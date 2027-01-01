@@ -1,5 +1,10 @@
 export const workflowCollaborationZh = {
   'workflowDesigner.collaboration.title': '跨租户协作',
+  'workflowDesigner.collaboration.version': '目标流程版本编号',
+  'workflowDesigner.collaboration.inputFields': '传入字段（本方 → 目标方）',
+  'workflowDesigner.collaboration.outputFields': '回填字段（目标方 → 本方）',
+  'workflowDesigner.collaboration.empty': '无字段映射',
+  'workflowDesigner.collaboration.changed': '授权政策与已保存或已查看的内容不一致，请核对授权编号后重新读取。',
   'workflowDesigner.collaboration.help': '从协作授权页取得双方已接受的授权编号。授权必须属于当前源定义及所选表单版本，目标版本、人员和字段由双方同意的政策固定。',
   'workflowDesigner.collaboration.mismatch': '授权尚未生效、已失效，或不属于当前源定义与表单版本。',
   'workflowDesigner.collaboration.invalid': '请选择当前有效且精确匹配的协作授权。',
@@ -29,6 +34,11 @@ export const workflowCollaborationZh = {
 } as const;
 export const workflowCollaborationEn: Record<keyof typeof workflowCollaborationZh, string> = {
   'workflowDesigner.collaboration.title': 'Cross-tenant collaboration',
+  'workflowDesigner.collaboration.version': 'Target workflow version ID',
+  'workflowDesigner.collaboration.inputFields': 'Inputs (source → target)',
+  'workflowDesigner.collaboration.outputFields': 'Returned fields (target → source)',
+  'workflowDesigner.collaboration.empty': 'No field mappings',
+  'workflowDesigner.collaboration.changed': 'The grant policy differs from the saved or previewed policy. Check the grant ID and load it again.',
   'workflowDesigner.collaboration.help': 'Use a bilaterally accepted grant ID from Collaboration grants. It must match this source definition and selected form version. The agreed policy fixes the target version, members and fields.',
   'workflowDesigner.collaboration.mismatch': 'The grant is inactive, expired, or does not match this source definition and form version.',
   'workflowDesigner.collaboration.invalid': 'Select a valid collaboration grant matching this source definition and form.',

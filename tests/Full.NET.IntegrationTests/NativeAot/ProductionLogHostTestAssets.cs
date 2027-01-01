@@ -10,11 +10,13 @@ internal sealed class ProductionLogHostTestAssets : IDisposable
     private readonly string _password = Guid.NewGuid().ToString("N");
     private readonly RSA _signingKey = RSA.Create(3072);
 
-    public ProductionLogHostTestAssets()
+    public ProductionLogHostTestAssets(string? storageParent = null)
     {
         // 使用隔离的产物目录；生产 Key Ring 禁止落入系统临时目录。
-        _root = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),
-            "artifacts", "native-aot", "production-log-assets", Guid.NewGuid().ToString("N")));
+        var id = Guid.NewGuid().ToString("N");
+        _root = Path.GetFullPath(storageParent is null
+            ? Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "native-aot", "production-log-assets", id)
+            : Path.Combine(storageParent, "fullnet-production-host-" + id));
         Directory.CreateDirectory(Path.Combine(_root, "keys"));
         using var certificateKey = RSA.Create(2048);
         var request = new CertificateRequest("CN=Full.NET.ProductionLogTest", certificateKey,

@@ -22,7 +22,7 @@ internal sealed class HostAnnouncementQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var parameters = BuildFilterParameters(filter, offset, pageSize);
 
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
@@ -72,13 +72,9 @@ internal sealed class HostAnnouncementQueryService(
     }
 
     private SqlStatement ResolveListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AnnouncementSql.ListHostSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AnnouncementSql.ListHostMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AnnouncementSql.ListHostSqlServer, AnnouncementSql.ListHostMySql,
+            distributedReference: AnnouncementSql.ListHostMySql);
 
     private async Task<AnnouncementTargetBundle> LoadTargetsAsync(
         IReadOnlyCollection<Guid> announcementIds,
@@ -104,7 +100,7 @@ internal sealed class HostAnnouncementQueryService(
 
     private static Dictionary<string, object?> BuildFilterParameters(
         HostAnnouncementListFilter filter,
-        int offset,
+        long offset,
         int pageSize)
     {
         var title = string.IsNullOrWhiteSpace(filter.Title) ? null : filter.Title.Trim();

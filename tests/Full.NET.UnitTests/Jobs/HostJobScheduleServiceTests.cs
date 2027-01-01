@@ -20,6 +20,31 @@ public sealed class HostJobScheduleServiceTests
         new(2026, 7, 31, 0, 0, 0, TimeSpan.Zero);
 
     [TestMethod]
+    public async Task CreateAsync_RejectsUnreachableCalendarAndCountsFullIntervalAfterStart()
+    {
+        var store = new ScheduleStore();
+        var service = CreateService(store);
+        var input = new CreateHostJobScheduleRequest(DefinitionId, JobTriggerKinds.Cron, "0 0 31 2 *", "UTC",
+            null, JobMisfirePolicies.Skip, Now.AddHours(1), null, null);
+        var rejected = await service.CreateAsync(ActorId, input);
+        Assert.IsFalse(rejected.IsSuccess);
+        Assert.AreEqual(0, store.CommandCount);
+        var result = await service.CreateAsync(ActorId, input with { CronExpression = "@every 17s" });
+        Assert.AreEqual(Now.AddHours(1).AddSeconds(17), result.Value?.NextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    public async Task CreateAsync_RejectsArgumentsForPingBeforeDispatch()
+    {
+        var store = new ScheduleStore();
+        var service = CreateService(store);
+        var result = await service.CreateAsync(ActorId, new CreateHostJobScheduleRequest(
+            DefinitionId, JobTriggerKinds.Cron, "* * * * *", "UTC", null, JobMisfirePolicies.Skip, null, null, "{}"));
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(0, store.CommandCount);
+    }
+
+    [TestMethod]
     public async Task CreateAsync_RejectsDisabledDefinition()
     {
         var store = new ScheduleStore(isDefinitionEnabled: false);
@@ -124,6 +149,25 @@ public sealed class HostJobScheduleServiceTests
     }
 
     [TestMethod]
+    public async Task ResetCountersAsync_RejectsCompletedOneTimeScheduleWithoutWriting()
+    {
+        var schedule = ExistingSchedule(isEnabled: false, nextExecutionAtUtc: Now);
+        schedule.TriggerKind = JobTriggerKinds.OneTime;
+        schedule.CronExpression = null;
+        schedule.OneTimeAtUtc = Now.AddMinutes(-1);
+        schedule.NextExecutionAtUtc = null;
+        schedule.CompletedAtUtc = Now;
+        schedule.NumberOfRuns = 1;
+        var store = new ScheduleStore { Schedule = schedule };
+
+        var result = await CreateService(store).ResetCountersAsync(
+            ActorId, ScheduleId, new ChangeHostJobScheduleStateRequest(schedule.Version));
+
+        Assert.AreEqual(JobsErrorCodes.ScheduleValidationFailed, result.Error?.Code);
+        Assert.AreEqual(0, store.CommandCount);
+    }
+
+    [TestMethod]
     public async Task ResumeAsync_RecalculatesCronFromCurrentInstant()
     {
         var store = new ScheduleStore
@@ -173,6 +217,26 @@ public sealed class HostJobScheduleServiceTests
     }
 
     [TestMethod]
+    public async Task ListAsync_RejectsUnknownStateBeforeQuery()
+    {
+        var store = new ScheduleStore();
+        var result = await CreateService(store).ListAsync(1, 20, null, null, null, null, state: "unknown");
+        Assert.AreEqual(JobsErrorCodes.ScheduleValidationFailed, result.Error?.Code);
+        Assert.IsNull(store.ListStatement);
+    }
+
+    [TestMethod]
+    public async Task UpdateAsync_CannotClearOverridesWithoutDefinitionPermission()
+    {
+        var schedule = ExistingSchedule(true, Now.AddMinutes(1));
+        schedule.Args = "{\"id\":1}";
+        var service = CreateService(new ScheduleStore { Schedule = schedule });
+        var result = await service.UpdateAsync(ActorId, ScheduleId, new UpdateHostJobScheduleRequest(
+            JobTriggerKinds.Cron, "*/5 * * * *", "UTC", null, JobMisfirePolicies.Skip, null, null, null, Version: 3));
+        Assert.AreEqual("authorization.permission_denied", result.Error?.Code);
+    }
+
+    [TestMethod]
     public async Task UpdateAsync_RecalculatesNextInstantAndUsesOptimisticVersion()
     {
         var store = new ScheduleStore
@@ -217,6 +281,33 @@ public sealed class HostJobScheduleServiceTests
         Assert.IsNotNull(result.Value);
         Assert.HasCount(1, result.Value);
         Assert.AreEqual(JobsWellKnownKeys.Ping, result.Value[0].JobKey);
+    }
+
+    [TestMethod]
+    public async Task PreviewCronAsync_IncludesWindowEdgesAndMatchesPausedCreation()
+    {
+        var service = CreateService(new ScheduleStore());
+        var start = Now.AddHours(1);
+        var end = start.AddMinutes(1);
+        var preview = await service.PreviewCronAsync("* * * * *", "UTC", startTime: start, endTime: end);
+        CollectionAssert.AreEqual(new[] { start, end }, preview.Value!.NextOccurrencesUtc.ToArray());
+        var created = await service.CreateAsync(ActorId, new CreateHostJobScheduleRequest(
+            DefinitionId, JobTriggerKinds.Cron, "* * * * *", "UTC", null, JobMisfirePolicies.Skip,
+            start, end, null, StartPaused: true));
+        Assert.IsFalse(created.Value!.IsEnabled);
+        Assert.AreEqual(preview.Value.NextExecutionAtUtc, created.Value.NextExecutionAtUtc);
+        var interval = await service.PreviewCronAsync("@every 60s", "UTC", startTime: start, endTime: end);
+        CollectionAssert.AreEqual(new[] { end }, interval.Value!.NextOccurrencesUtc.ToArray());
+    }
+
+    [TestMethod]
+    public async Task PreviewCronAsync_RejectsReversedExpiredOrEmptyWindow()
+    {
+        var service = CreateService(new ScheduleStore());
+        Assert.IsFalse((await service.PreviewCronAsync("* * * * *", "UTC", endTime: Now)).IsSuccess);
+        Assert.IsFalse((await service.PreviewCronAsync("* * * * *", "UTC",
+            startTime: Now.AddHours(2), endTime: Now.AddHours(1))).IsSuccess);
+        Assert.IsFalse((await service.PreviewCronAsync("@every 60s", "UTC", endTime: Now.AddSeconds(59))).IsSuccess);
     }
 
     [TestMethod]
@@ -296,6 +387,7 @@ public sealed class HostJobScheduleServiceTests
                 {
                     Id = DefinitionId,
                     JobKey = JobsWellKnownKeys.Ping,
+                    HandlerKind = JobHandlerKinds.Ping,
                     DisplayName = "Ping",
                     IsEnabled = isDefinitionEnabled,
                 }

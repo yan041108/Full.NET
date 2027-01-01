@@ -42,15 +42,30 @@ public sealed class WorkflowTaskActivityApiTests
             var formVersion = await CreateFormAsync(owner);
             foreach (var mode in new[] { "all", "any", "sequential" })
             {
-                var version = await PublishAsync(owner, formVersion, [Node("start", "start", new { nextNodeKeys = new[] { "task" } }),
+                var version = await PublishAsync(owner, formVersion, [Node("start", "start", new { nextNodeKeys = new[] { "task" },
+                    humanFieldDefaults = new { title = "readOnly", left = "hidden", right = "readOnly" } }),
                     Node("task", "human.task", new { nextNodeKeys = new[] { "end" }, taskPolicy = new { completionModeKey = mode },
+                        fieldPolicies = new { title = "editable" },
                         assigneePolicy = Sources(people.Take(3).Select(person => person.UserId).ToArray()),
+                        actionLabels = new { complete = "确认归档", transfer = "移交处理", @return = "退回修改" },
                         operationPermissions = new { complete = true, transfer = mode != "sequential", @return = false, remind = false } }), Node("end", "end", new { })]);
                 var instance = await StartAsync(owner, version, mode);
                 Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_approval_slot WHERE InstanceId=@instance", new { instance }));
                 Assert.AreEqual(3, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_task_member WHERE InstanceId=@instance", new { instance }));
                 Assert.AreEqual(mode == "sequential" ? 1 : 3, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_todo WHERE InstanceId=@instance", new { instance }));
                 var first = await TodoAsync(db, instance, people[0].UserId); var initial = await RuntimeAsync(clients[0], first);
+                var detail = await clients[0].GetFromJsonAsync<JsonElement>($"/api/v1/workflow/todos/{first:D}");
+                foreach (var response in new[] { initial, detail })
+                {
+                    Assert.IsFalse(response.GetProperty("submission").TryGetProperty("left", out _));
+                    Assert.IsFalse(response.GetProperty("fieldPolicies").TryGetProperty("left", out _));
+                    Assert.AreEqual("readOnly", response.GetProperty("fieldPolicies").GetProperty("right").GetString());
+                    Assert.AreEqual("editable", response.GetProperty("fieldPolicies").GetProperty("title").GetString());
+                    var labels = response.GetProperty("actionLabels");
+                    Assert.AreEqual("确认归档", labels.GetProperty("complete").GetString());
+                    Assert.AreEqual(mode != "sequential", labels.TryGetProperty("transfer", out _));
+                    Assert.IsFalse(labels.TryGetProperty("return", out _));
+                }
                 Assert.AreEqual("human.task", initial.GetProperty("activityKindKey").GetString()); Assert.AreEqual("none", initial.GetProperty("approvalModeKey").GetString());
                 Assert.AreEqual(0, initial.GetProperty("requiredApprovalCount").GetInt32());
                 using (var approve = await clients[0].PostAsJsonAsync($"/api/v1/workflow/todos/{first:D}/approve", Vote(initial, "forbidden-approve", null))) Assert.AreEqual(HttpStatusCode.Forbidden, approve.StatusCode);
@@ -95,6 +110,7 @@ public sealed class WorkflowTaskActivityApiTests
                     var old = await RuntimeAsync(clients[1], second);
                     Assert.AreEqual(mode == "sequential" ? "after-first" : "initial", old.GetProperty("submission").GetProperty("title").GetString());
                     var current = await RuntimeAsync(clients[3], handed);
+                    Assert.IsFalse(current.GetProperty("submission").TryGetProperty("left", out _));
                     await PostAsync(clients[3], $"/api/v1/workflow/todos/{handed:D}/complete", Vote(current, "new-owner-complete", "after-handoff"));
                     var last = await TodoAsync(db, instance, people[2].UserId); var lastRuntime = await RuntimeAsync(clients[2], last);
                     Assert.AreEqual("after-handoff", lastRuntime.GetProperty("submission").GetProperty("title").GetString());

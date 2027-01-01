@@ -37,6 +37,20 @@ internal static class AuditDetailsRetentionSql
         """,
         SqlDataScope.HostOnly);
 
+    private const string ExpiredDetails = "ContextJson IS NOT NULL AND DetailsExpiresAtUtc <= @CutoffUtc";
+
+    internal static readonly SqlStatement CandidatesDistributed = new(
+        "auditing.details.candidates.distributed",
+        $"""
+        SELECT Id FROM fn_auditing_operation_log WHERE {ExpiredDetails}
+        ORDER BY DetailsExpiresAtUtc, Id LIMIT @Limit
+        """, SqlDataScope.HostOnly);
+
+    internal static readonly SqlStatement LockDistributed = new(
+        "auditing.details.lock.distributed",
+        $"SELECT Id FROM fn_auditing_operation_log WHERE Id = @Id AND {ExpiredDetails} FOR UPDATE NOWAIT",
+        SqlDataScope.HostOnly);
+
     public static readonly SqlStatement ClearClaimedMySql = new(
         "auditing.details.clear_claimed.my_sql",
         """

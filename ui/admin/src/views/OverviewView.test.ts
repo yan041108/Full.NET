@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+// 页面级测试关注请求生命周期。真实 Canvas 由浏览器测试验证，jsdom 没有绘图上下文。
+const overviewOptions = { global: { stubs: { FullNetChart: true } } };
 vi.mock('../api/platform-dashboard', () => ({
   getHostDashboardSummary: vi.fn().mockResolvedValue({
     activeTenantCount: 3,
@@ -30,7 +33,7 @@ import { getHostDashboardSummary } from '../api/platform-dashboard';
 const mountedWrappers: ReturnType<typeof mount>[] = [];
 
 function mountOverview() {
-  const wrapper = mount(OverviewView);
+  const wrapper = mount(OverviewView, overviewOptions);
   mountedWrappers.push(wrapper);
   return wrapper;
 }
@@ -42,6 +45,31 @@ afterEach(() => {
 });
 
 describe('Vue 管理端概览页', () => {
+  it('缓存页面离开时取消读取，重新激活后只保留新请求的结果', async () => {
+    const visible = ref(true);
+    const api = vi.mocked(getHostDashboardSummary);
+    api.mockClear();
+    let rejectOld!: (reason: Error) => void;
+    api.mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }));
+    const wrapper = mount(defineComponent({
+      setup: () => () => h(KeepAlive, () => visible.value ? h(OverviewView) : null)
+    }), overviewOptions);
+    mountedWrappers.push(wrapper);
+    await nextTick();
+    expect(api).toHaveBeenCalledTimes(1);
+    const first = api.mock.calls[0]![0]!;
+    visible.value = false;
+    await nextTick();
+    expect(first.aborted).toBe(true);
+    visible.value = true;
+    await flushPromises();
+    expect(api).toHaveBeenCalledTimes(2);
+    rejectOld(new Error('late'));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="error-code"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="metric-grid"]').text()).toContain('活跃租户');
+  });
+
   it('呈现真实运营指标与最近活动，移除固定健康度', async () => {
     const wrapper = mountOverview();
 
@@ -103,6 +131,7 @@ describe('Vue 管理端概览页', () => {
 
     await flushPromises();
     await wrapper.get('[data-testid="load-current-user"]').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
 
     expect(wrapper.get('[data-testid="error-code"]').text())
@@ -125,6 +154,7 @@ describe('Vue 管理端概览页', () => {
     const firstClick = button.trigger('click');
     const secondClick = button.trigger('click');
     await Promise.all([firstClick, secondClick]);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     resolveRequest(new Response(null, { status: 204 }));

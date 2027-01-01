@@ -28,7 +28,7 @@ namespace Full.NET.IntegrationTests.Identity;
 /// <summary>真实 Kestrel、HTTPS 终止代理、Vue 与浏览器；RP 只信任本轮证书指纹。</summary>
 [TestClass]
 [TestCategory("BrowserUi")]
-public sealed class IdentityBrowserUiTests
+public sealed partial class IdentityBrowserUiTests
 {
     [TestMethod]
     [DataRow(DatabaseProvider.SqlServer)]
@@ -52,12 +52,16 @@ public sealed class IdentityBrowserUiTests
     public async Task Real_browser_bff_refreshes_original_signalr_connections()
         => await RunBrowserAsync(DatabaseProvider.SqlServer, false, false, realtimeRefresh: true);
 
-    private static async Task RunBrowserAsync(DatabaseProvider provider, bool mfa, bool invitation, bool realtimeRefresh = false)
+    /// <summary>复用真实 HTTPS 登录与独立数据库，API 不启动 Worker，串行链首步保持待领取以验证取消。</summary>
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Real_browser_jobs_copy_batch_state_and_cancel(DatabaseProvider provider)
+        => await RunBrowserAsync(provider, false, false, jobs: true);
+
+    // 同一套浏览器验收共用短期回环证书，调用方负责清理本次目录和私钥。
+    internal static async Task<string> WriteLoopbackCertificateAsync(string root)
     {
-        var repository = new DirectoryInfo(AppContext.BaseDirectory);
-        while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Full.NET.slnx"))) repository = repository.Parent;
-        Assert.IsNotNull(repository);
-        var root = Directory.CreateTempSubdirectory("fullnet-browser-ui-").FullName;
         using var rsa = RSA.Create(2048);
         var certificateRequest = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder(); names.AddDnsName("localhost"); names.AddIpAddress(IPAddress.Loopback);
@@ -67,6 +71,16 @@ public sealed class IdentityBrowserUiTests
         var pem = Path.Combine(root, "tls.pem"); var key = Path.Combine(root, "tls.key");
         await File.WriteAllTextAsync(pem, certificate.ExportCertificatePem());
         await File.WriteAllTextAsync(key, rsa.ExportPkcs8PrivateKeyPem());
+        return certificate.Thumbprint;
+    }
+
+    private static async Task RunBrowserAsync(DatabaseProvider provider, bool mfa, bool invitation, bool realtimeRefresh = false,
+        bool jobs = false, bool? jobsHttpProduction = null)
+    {
+        var repository = FullNetApiFactory.FindRepositoryRoot();
+        var root = Directory.CreateTempSubdirectory("fullnet-browser-ui-").FullName;
+        var thumbprint = await WriteLoopbackCertificateAsync(root);
+        var pem = Path.Combine(root, "tls.pem"); var key = Path.Combine(root, "tls.key");
         var frontendPort = FreePort(); var relyingPartyPort = FreePort();
         var origin = $"https://localhost:{frontendPort}";
         var secondCallback = $"https://127.0.0.1:{relyingPartyPort}/server-callback.html";
@@ -141,7 +155,7 @@ public sealed class IdentityBrowserUiTests
         using var nextSigningKey = RSA.Create(2048);
         settings["Identity:Oidc:SigningKeys:browser-next:PublicKeyPem"] = nextSigningKey.ExportRSAPublicKeyPem();
         settings["Identity:Oidc:SigningKeys:browser-next:PrivateKeyPem"] = nextSigningKey.ExportRSAPrivateKeyPem();
-        var protocolDiagnostics = new ProtocolDiagnostics(Path.Combine(root, "protocol-network.log"), certificate.Thumbprint);
+        var protocolDiagnostics = new ProtocolDiagnostics(Path.Combine(root, "protocol-network.log"), thumbprint);
         void Configure(IServiceCollection services)
             {
                 services.AddSingleton<IHttpMessageHandlerBuilderFilter>(protocolDiagnostics);
@@ -194,13 +208,19 @@ public sealed class IdentityBrowserUiTests
                     environment[prefix + "_TENANT"] = account.TenantId.ToString("D");
                 }
             }
-            relyingParty = Start(repository.FullName, environment, "tests/e2e/admin-real-stack/scripts/serve-oidc-fixture.mjs",
-                relyingPartyPort.ToString(), Path.Combine(repository.FullName, "tests", "e2e", "admin-real-stack", "fixtures", "oidc-rp-b"));
+            var httpReceipt = new JobsHttpReceipt();
+            await using var receiver = jobsHttpProduction.HasValue ? CreateJobReceiver(httpReceipt) : null;
+            using var productionAssets = jobsHttpProduction == true ? CreateJobsProductionAssets(repository) : null;
+            await using var jobsWorker = receiver is null ? null : await StartScheduledJobsWorkerAsync(
+                factory, receiver, productionAssets, root, environment);
+
+            relyingParty = Start(repository, environment, "tests/e2e/admin-real-stack/scripts/serve-oidc-fixture.mjs",
+                relyingPartyPort.ToString(), Path.Combine(repository, "tests", "e2e", "admin-real-stack", "fixtures", "oidc-rp-b"));
             relyingPartyOutput = relyingParty.StandardOutput.ReadToEndAsync(); relyingPartyErrors = relyingParty.StandardError.ReadToEndAsync();
-            vite = Start(repository.FullName, environment, "ui/admin/node_modules/vite/bin/vite.js", "ui/admin", "--host", "localhost", "--port", frontendPort.ToString());
+            vite = Start(repository, environment, "ui/admin/node_modules/vite/bin/vite.js", "ui/admin", "--host", "localhost", "--port", frontendPort.ToString());
             viteOutput = vite.StandardOutput.ReadToEndAsync(); viteErrors = vite.StandardError.ReadToEndAsync();
             using var handler = new HttpClientHandler { UseProxy = false,
-                ServerCertificateCustomValidationCallback = (_, remote, _, _) => remote?.Thumbprint == certificate.Thumbprint };
+                ServerCertificateCustomValidationCallback = (_, remote, _, _) => remote?.Thumbprint == thumbprint };
             using var probe = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(2) };
             var ready = false;
             for (var attempt = 0; attempt < 120 && !vite.HasExited; attempt++)
@@ -211,8 +231,10 @@ public sealed class IdentityBrowserUiTests
                 await Task.Delay(500);
             }
             Assert.IsTrue(ready, "HTTPS Vue 开发服务器未就绪。");
-            using var browser = Start(repository.FullName, environment, "tests/e2e/admin-real-stack/node_modules/@playwright/test/cli.js",
-                "test", "--config", realtimeRefresh ? "tests/e2e/admin-real-stack/playwright.bff-realtime.config.mjs"
+            using var browser = Start(repository, environment, "tests/e2e/admin-real-stack/node_modules/@playwright/test/cli.js",
+                "test", "--config", jobsHttpProduction.HasValue ? "tests/e2e/admin-real-stack/playwright.bff-jobs-http.config.mjs"
+                    : jobs ? "tests/e2e/admin-real-stack/playwright.bff-jobs.config.mjs"
+                    : realtimeRefresh ? "tests/e2e/admin-real-stack/playwright.bff-realtime.config.mjs"
                     : invitation ? "tests/e2e/admin-real-stack/playwright.bff-invitation.config.mjs"
                     : mfa ? "tests/e2e/admin-real-stack/playwright.bff-mfa.config.mjs"
                     : "tests/e2e/admin-real-stack/playwright.bff.config.mjs");
@@ -220,9 +242,10 @@ public sealed class IdentityBrowserUiTests
             try { await browser.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(6)); }
             finally { if (!browser.HasExited) { browser.Kill(entireProcessTree: true); await browser.WaitForExitAsync(); } }
             var diagnostic = SafeLog(await browserOutput + "\n" + await browserErrors);
+            if (mfa || jobsHttpProduction.HasValue)
+                diagnostic = diagnostic.Replace(FullNetApiFactory.TestPassword, "[redacted]", StringComparison.Ordinal);
             if (mfa)
             {
-                diagnostic = diagnostic.Replace(FullNetApiFactory.TestPassword, "[redacted]", StringComparison.Ordinal);
                 foreach (var account in mfaAccounts.Values)
                 {
                     diagnostic = diagnostic.Replace(account.Secret, "[redacted]", StringComparison.Ordinal);
@@ -235,9 +258,10 @@ public sealed class IdentityBrowserUiTests
             Assert.AreEqual(0, browser.ExitCode, "真实浏览器 BFF 验收失败：\n" + diagnostic[^Math.Min(6000, diagnostic.Length)..]);
             using var report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "playwright", "results.json")));
             var stats = report.RootElement.GetProperty("stats");
-            Assert.AreEqual(2, stats.GetProperty("expected").GetInt32());
+            Assert.AreEqual(jobsHttpProduction.HasValue ? 1 : 2, stats.GetProperty("expected").GetInt32());
             Assert.AreEqual(0, stats.GetProperty("skipped").GetInt32());
             Assert.AreEqual(0, stats.GetProperty("unexpected").GetInt32());
+            if (jobsHttpProduction.HasValue) Assert.AreEqual(jobsHttpProduction.Value ? 0 : 1, httpReceipt.Count);
             passed = true;
         }
         finally
@@ -261,8 +285,9 @@ public sealed class IdentityBrowserUiTests
                 if (Directory.Exists(managementProtection)) Directory.Delete(managementProtection, recursive: true);
                 // 失败页面快照和 JSON 报告可能含验证码或表单内容，只保留脱敏文本。
                 var playwright = Path.Combine(root, "playwright");
-                if (mfa && Directory.Exists(playwright)) Directory.Delete(playwright, recursive: true);
-                Console.WriteLine("浏览器失败最小记录：" + (mfa ? Path.Combine(root, "playwright.log") : playwright));
+                var redactReport = mfa || jobsHttpProduction.HasValue;
+                if (redactReport && Directory.Exists(playwright)) Directory.Delete(playwright, recursive: true);
+                Console.WriteLine("浏览器失败最小记录：" + (redactReport ? Path.Combine(root, "playwright.log") : playwright));
             }
         }
     }
@@ -309,8 +334,9 @@ public sealed class IdentityBrowserUiTests
     private static string SafeLog(string value) => Regex.Replace(value,
         @"(?i)(code|state|nonce|id_token|access_token|refresh_token|client_secret|code_verifier)=([^&\s]+)", "$1=[redacted]");
 
-    private sealed class ProtocolDiagnostics(string log, string thumbprint) : IHttpMessageHandlerBuilderFilter
+    internal sealed class ProtocolDiagnostics(string log, string thumbprint) : IHttpMessageHandlerBuilderFilter
     {
+        internal int TokenRequests;
         private readonly SemaphoreSlim _writer = new(1, 1);
         internal async Task WriteAsync(string message)
         {
@@ -345,6 +371,7 @@ public sealed class IdentityBrowserUiTests
         {
             // 只记录方法、路径及传输错误，不记录 query、Cookie、请求/令牌正文。
             var path = request.Method + " " + request.RequestUri?.AbsolutePath;
+            if (path == "POST /connect/token") Interlocked.Increment(ref diagnostics.TokenRequests);
             try
             {
                 var response = await base.SendAsync(request, token);

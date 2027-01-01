@@ -32,15 +32,15 @@ internal sealed class NotificationBindingService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            NotificationPlatformSql.ListBindingsSqlServer, NotificationPlatformSql.ListBindingsMySql,
+            distributedReference: NotificationPlatformSql.ListBindingsMySql);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 NotificationPlatformSql.CountBindingsForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationPlatformSql.ListBindingsMySql
-            : NotificationPlatformSql.ListBindingsSqlServer;
         var rows = await queryExecutor.QueryAsync<NotificationBindingRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(

@@ -3,7 +3,7 @@ using Full.NET.Modules.Workflow.Domain;
 
 namespace Full.NET.UnitTests.Workflow;
 
-/// <summary>多实例规则仍未接运行；先固定来源、分母与固化集合的可验证语义。</summary>
+/// <summary>验证多实例来源、固定分母与项顺序。</summary>
 [TestClass]
 public sealed class WorkflowMultiInstancePolicyTests
 {
@@ -43,7 +43,7 @@ public sealed class WorkflowMultiInstancePolicyTests
     [TestMethod]
     public void Role_members_require_trusted_snapshot_and_excess_is_not_truncated()
     {
-        var policy = Read(new { kindKey = "role_members", roleId = Guid.CreateVersion7(), itemFieldKey = "member", maximumCount = 2 });
+        var policy = Read(new { kindKey = "role_members", roleIds = new[] { Guid.CreateVersion7() }, itemFieldKey = "member", maximumCount = 2 });
         var members = new[] { Guid.CreateVersion7(), Guid.CreateVersion7() };
         Assert.IsFalse(policy.TryFreeze(new Dictionary<string, JsonElement>(), null, out _));
         Assert.IsTrue(policy.TryFreeze(new Dictionary<string, JsonElement>(), members, out var first));
@@ -51,6 +51,24 @@ public sealed class WorkflowMultiInstancePolicyTests
         CollectionAssert.AreEqual(first.Select(item => item.ValueJson).ToArray(), second.Select(item => item.ValueJson).ToArray());
         Assert.IsFalse(policy.TryFreeze(new Dictionary<string, JsonElement>(), [..members, Guid.CreateVersion7()], out _));
     }
+    [TestMethod]
+    public void Role_lists_reject_empty_duplicates_unknown_properties_and_overflow()
+    {
+        var role = Guid.CreateVersion7();
+        foreach (var ids in new Guid[][] { [], [role, role], [Guid.Empty], Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray() })
+        {
+            var json = JsonSerializer.SerializeToElement(new { modeKey = "serial", requiredPercentage = 100, emptyModeKey = "skip",
+                source = new { kindKey = "role_members", maximumCount = 32, roleIds = ids }, outputReducers = new { } });
+            Assert.IsFalse(WorkflowMultiInstancePolicy.TryRead(json, null, out _));
+        }
+        var valid = Read(new { kindKey = "role_members", maximumCount = 32, roleIds = new[] { role } });
+        Assert.IsNull(valid.ItemFieldKey);
+        var members = Enumerable.Range(0, 32).Select(_ => Guid.CreateVersion7()).ToArray();
+        Assert.IsTrue(valid.TryFreeze(new Dictionary<string, JsonElement>(), members, out var items));
+        Assert.HasCount(32, items);
+        Assert.IsFalse(valid.TryFreeze(new Dictionary<string, JsonElement>(), [.. members, Guid.CreateVersion7()], out _));
+    }
+
     [TestMethod]
     public void Unknown_policy_properties_and_wrong_numeric_kinds_fail_closed()
     {

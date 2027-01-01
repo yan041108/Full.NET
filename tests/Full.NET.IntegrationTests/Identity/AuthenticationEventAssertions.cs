@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,6 +7,7 @@ using Dapper;
 using Full.NET.IntegrationTests.Api;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Providers;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Identity.Domain;
 using Full.NET.Modules.Identity.Persistence;
@@ -23,18 +25,18 @@ internal static class AuthenticationEventAssertions
     {
         // 每次从空库执行当前迁移，避免旧 schema 模板仅凭 journal 数量复用旧版 235。
         await factory.InitializeAsync(cancellationToken, useSchemaTemplate: false);
-        if (factory.Provider == DatabaseProvider.SqlServer)
+        await using (var connection = CreateConnection(factory))
         {
-            await using var connection = new SqlConnection(factory.ConnectionString);
+            var foreignKeyCount = factory.Provider switch
+            {
+                DatabaseProvider.SqlServer => "SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(N'dbo.fn_identity_auth_audit') AND name = N'FK_fn_identity_auth_audit_User'",
+                DatabaseProvider.MySql => "SELECT COUNT(*) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_identity_auth_audit' AND CONSTRAINT_NAME = 'FK_fn_identity_auth_audit_User'",
+                DatabaseProvider.PostgreSql => "SELECT COUNT(*) FROM pg_constraint WHERE conrelid = 'fn_identity_auth_audit'::regclass AND confrelid = 'fn_identity_user'::regclass AND contype = 'f'",
+                DatabaseProvider.Oracle => "SELECT COUNT(*) FROM user_constraints child INNER JOIN user_constraints parent ON parent.constraint_name = child.r_constraint_name WHERE child.table_name = 'FN_IDENTITY_AUTH_AUDIT' AND child.constraint_type = 'R' AND parent.table_name = 'FN_IDENTITY_USER'",
+                _ => throw new ArgumentOutOfRangeException(nameof(factory)),
+            };
             var remaining = await connection.ExecuteScalarAsync<int>(
-                new CommandDefinition("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(N'dbo.fn_identity_auth_audit') AND name = N'FK_fn_identity_auth_audit_User'", cancellationToken: cancellationToken));
-            Assert.AreEqual(0, remaining, "认证审计历史不应再依赖用户外键。");
-        }
-        else
-        {
-            await using var connection = new MySqlConnection(factory.ConnectionString);
-            var remaining = await connection.ExecuteScalarAsync<int>(
-                new CommandDefinition("SELECT COUNT(*) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'fn_identity_auth_audit' AND CONSTRAINT_NAME = 'FK_fn_identity_auth_audit_User'", cancellationToken: cancellationToken));
+                new CommandDefinition(foreignKeyCount, cancellationToken: cancellationToken));
             Assert.AreEqual(0, remaining, "认证审计历史不应再依赖用户外键。");
         }
         using var client = factory.CreateClient();
@@ -226,6 +228,8 @@ internal static class AuthenticationEventAssertions
         ordinaryExport.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ordinaryToken);
         using var ordinaryExportResponse = await ordinaryClient.SendAsync(ordinaryExport, cancellationToken);
         Assert.AreEqual(HttpStatusCode.Forbidden, ordinaryExportResponse.StatusCode);
+        await VerifyExportFailsClosedAsync(factory, client, exportPath, token, cancellationToken);
+
         using var exportRequest = new HttpRequestMessage(HttpMethod.Get, exportPath);
         exportRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var exportResponse = await client.SendAsync(exportRequest, cancellationToken);
@@ -242,6 +246,45 @@ internal static class AuthenticationEventAssertions
         var exportEvents = await exportAuditResponse.Content.ReadFromJsonAsync<
             AuthenticationEventCursorPage>(cancellationToken);
         Assert.IsNotNull(exportEvents);
-        Assert.IsTrue(exportEvents.Items.Any(item => item.EventType == "authentication_events.export"));
+        var exportEvent = exportEvents.Items.Single();
+        Assert.AreEqual("authentication_events.export", exportEvent.EventType);
+        Assert.IsTrue(exportEvent.Succeeded);
     }
+
+    private static async Task VerifyExportFailsClosedAsync(FullNetApiFactory factory, HttpClient client,
+        string exportPath, string token, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection(factory);
+        // 仅阻断自有测试库的导出审计写入，保留原认证事件供重试读取。
+        await connection.ExecuteAsync(new CommandDefinition(
+            "ALTER TABLE fn_identity_auth_audit ADD CONSTRAINT CK_Test_ExportAuditFault CHECK (EventType <> 'authentication_events.export')",
+            cancellationToken: cancellationToken));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, exportPath);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request, cancellationToken);
+            Assert.AreEqual(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.IsNull(response.Content.Headers.ContentDisposition);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            Assert.IsFalse(body.Contains("integration.csv", StringComparison.Ordinal));
+            Assert.IsFalse(body.Contains("CK_Test_ExportAuditFault", StringComparison.OrdinalIgnoreCase));
+            using var problem = JsonDocument.Parse(body);
+            Assert.AreEqual("common.unexpected", problem.RootElement.GetProperty("code").GetString());
+        }
+        finally
+        {
+            await connection.ExecuteAsync(factory.Provider == DatabaseProvider.MySql
+                ? "ALTER TABLE fn_identity_auth_audit DROP CHECK CK_Test_ExportAuditFault"
+                : "ALTER TABLE fn_identity_auth_audit DROP CONSTRAINT CK_Test_ExportAuditFault");
+        }
+    }
+
+    private static DbConnection CreateConnection(FullNetApiFactory factory) => factory.Provider switch
+    {
+        DatabaseProvider.SqlServer => new SqlConnection(factory.ConnectionString),
+        DatabaseProvider.MySql => new MySqlConnection(factory.ConnectionString),
+        _ => RelationalProvider.Create(factory.Provider, factory.ConnectionString, nativeSql: true),
+    };
 }

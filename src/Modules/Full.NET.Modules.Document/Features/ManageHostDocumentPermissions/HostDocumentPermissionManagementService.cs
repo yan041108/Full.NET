@@ -80,12 +80,27 @@ internal sealed class HostDocumentPermissionManagementService(
         {
             var rows = request.Permissions.Select(perm =>
                 new DocumentPermissionInsertRow(idGenerator.NewId(), perm.UserId, DocumentPermissionActions.Parse(perm.Actions))).ToArray();
-            await commandExecutor.ExecuteAsync(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? DocumentPermissionSql.InsertBatchMySql : DocumentPermissionSql.InsertBatchSqlServer,
-                DocumentSqlParameters.Create(("DocumentId", request.DocumentId), ("CreatedAtUtc", now),
-                    ("Rows", JsonSerializer.Serialize(rows, DocumentJsonSerializerContext.Default.DocumentPermissionInsertRowArray))),
-                cancellationToken).ConfigureAwait(false);
+            var provider = databaseOptions.Value.Provider;
+            if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            {
+                // 逐条绑定二进制 UUID，整批受同一文档锁和事务保护。
+                foreach (var row in rows)
+                {
+                    var written = await commandExecutor.ExecuteAsync(DocumentPermissionSql.Insert,
+                        DocumentSqlParameters.Create(("Id", row.Id), ("UserId", row.UserId), ("Actions", row.Actions),
+                            ("DocumentId", request.DocumentId), ("CreatedAtUtc", now)), cancellationToken).ConfigureAwait(false);
+                    if (written != 1) throw new InvalidOperationException("文档权限写入未影响预期行数。");
+                }
+            }
+            else
+            {
+                var statement = SqlStatementSelector.SelectReference(provider, DocumentPermissionSql.InsertBatchSqlServer,
+                    DocumentPermissionSql.InsertBatchMySql);
+                await commandExecutor.ExecuteAsync(statement,
+                    DocumentSqlParameters.Create(("DocumentId", request.DocumentId), ("CreatedAtUtc", now),
+                        ("Rows", JsonSerializer.Serialize(rows, DocumentJsonSerializerContext.Default.DocumentPermissionInsertRowArray))),
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         var updated = await queries.ListByDocumentAsync(request.DocumentId, cancellationToken).ConfigureAwait(false);

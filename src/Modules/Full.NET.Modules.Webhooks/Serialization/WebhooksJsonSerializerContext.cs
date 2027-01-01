@@ -28,5 +28,6 @@ internal partial class WebhooksJsonSerializerContext : JsonSerializerContext;
 
 /// <summary>投递载荷保留既有 PascalCase 线格式，避免改变签名原文和消费端字段。</summary>
 [JsonSerializable(typeof(WebhookEventEnvelope))]
+[JsonSerializable(typeof(Full.NET.Modules.Webhooks.Features.DeliverWebhooks.WebhookActivityEnvelope))]
 /// <summary>Webhooks 模块 JSON 源生成上下文；Native AOT 绑定已审计契约，禁止反射序列化。</summary>
 internal partial class WebhookPayloadJsonSerializerContext : JsonSerializerContext;

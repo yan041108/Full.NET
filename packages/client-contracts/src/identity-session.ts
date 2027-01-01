@@ -1,6 +1,6 @@
 import { readCsrfHeaders } from './csrf.js';
 import { changePassword as changePasswordRequest } from './change-password.js';
-import type { HttpClient } from './http.js';
+import { FullNetNetworkError, type HttpClient } from './http.js';
 import type { SessionRefreshCoordinator } from './session-refresh-coordinator.js';
 import {
   isCurrentUserResponse,
@@ -26,7 +26,14 @@ import {
   identityUpdatePreferredLocale
 } from './generated/startup-operations.generated.js';
 
-export type SessionState = 'initializing' | 'authenticated' | 'anonymous';
+export type SessionState = 'initializing' | 'authenticated' | 'anonymous' | 'unavailable';
+
+/** 无法验证时关闭权限，仅允许重新从服务端恢复。凭据被拒绝或响应不合约时回到登录。 */
+function recoveryFailureState(error: unknown): 'unavailable' | 'anonymous' {
+  return error instanceof FullNetNetworkError
+    || (isFullNetProblemDetails(error) && [500, 502, 503, 504].includes(error.status))
+    ? 'unavailable' : 'anonymous';
+}
 
 // 三个 Cookie 控制请求共享协议选项；调用时复制，避免自定义传输修改共享对象。
 const cookieSessionRequestOptions = { retryUnauthorized: false, skipAuthentication: true };
@@ -147,9 +154,14 @@ export function createIdentitySession(
   });
 
   http.configureAuthentication({
+    getSessionGeneration: () => sessionGeneration,
     getAccessToken: () => token?.accessToken,
     getCsrfToken: () => browserSession?.getCsrfToken(),
-    refresh: refreshAccessToken
+    onBrowserSessionUnavailable: browserSession ? () => {
+      if (state === 'authenticated') clearLocal('unavailable');
+    } : undefined,
+    refresh: () => state === 'unavailable' || state === 'anonymous'
+      ? Promise.resolve(false) : refreshAccessToken()
   });
   http.configureRequestLocale(() => i18n.getLocale());
 
@@ -236,9 +248,9 @@ export function createIdentitySession(
       state = 'authenticated';
       notify();
       return true;
-    } catch {
+    } catch (error) {
       if (operationGeneration === sessionGeneration) {
-        clear();
+        clearLocal(recoveryFailureState(error));
       }
 
       return false;
@@ -257,9 +269,9 @@ export function createIdentitySession(
       }
 
       notify();
-    } catch {
+    } catch (error) {
       if (operationGeneration === sessionGeneration) {
-        clear();
+        clearLocal(recoveryFailureState(error));
       }
     }
   }
@@ -335,10 +347,10 @@ export function createIdentitySession(
           sessionRefreshCoordinator?.notifyPasswordSessionRotated?.(previousCsrf, passwordCsrf, value);
         }
         return true;
-      } catch {
+      } catch (error) {
         // 租户切换会轮换刷新 Cookie；在途 401 的 Refresh 失败不得覆盖已经成功签发的新 Access Token。
         if (operationGeneration === sessionGeneration && token === tokenBeforeRefresh) {
-          clearLocal();
+          clearLocal(recoveryFailureState(error));
         }
 
         return false;
@@ -606,7 +618,7 @@ export function createIdentitySession(
     return token?.accessToken;
   }
 
-  function clearLocal(): void {
+  function clearLocal(nextState: 'anonymous' | 'unavailable' = 'anonymous'): void {
     sessionGeneration++;
     token = undefined;
     passwordCsrf = null;
@@ -614,7 +626,7 @@ export function createIdentitySession(
     currentUser = undefined;
     navigation = [];
     availableTenants = [];
-    state = 'anonymous';
+    state = nextState;
     notify();
   }
 

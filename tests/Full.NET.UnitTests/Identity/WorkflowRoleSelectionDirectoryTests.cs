@@ -28,7 +28,8 @@ public sealed class WorkflowRoleSelectionDirectoryTests
             : provider == DatabaseProvider.MySql ? WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIdsMySql : WorkflowRoleMemberSql.ListActiveTenantRoleMembersByRoleIds;
         query.QueryAsync<WorkflowRoleMemberRow>(members, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<WorkflowRoleMemberRow>());
         var directory = new WorkflowRoleMemberDirectory(query, Options.Create(new DatabaseOptions { Provider = provider }), tenant);
-        var result = await directory.FindActiveMemberUserIdsByRoleIdsAsync([active, missing], 21);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => directory.FindActiveMemberUserIdsByRoleIdsAsync([active], 34));
+        var result = await directory.FindActiveMemberUserIdsByRoleIdsAsync([active, missing], 33);
         Assert.IsTrue(result.ContainsKey(active)); Assert.HasCount(0, result[active]); Assert.IsFalse(result.ContainsKey(missing));
         await query.Received(1).QueryAsync<WorkflowRoleMemberRow>(members,
             Arg.Is<object?>(value => HasIds(value, "RoleIds", new[] { active }) && (host || Has(value, "TenantId", tenant.Id))), Arg.Any<CancellationToken>());

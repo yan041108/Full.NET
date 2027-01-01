@@ -23,47 +23,68 @@ internal sealed class WorkflowCollaborationListAuthorization(IQueryExecutor quer
         parameters["TenantScopeKey"] = scope.TenantScopeKey; parameters["Now"] = now; parameters["CollaborationTake"] = MaximumCalls + 1;
         foreach (var key in new[] { "DefinitionKey", "DefinitionVersionId", "BusinessType", "StartedById", "StatusKey", "StartedFromUtc", "StartedToUtc",
                      "ResultActionKey", "ArrivedFromUtc", "ArrivedToUtc", "CompletedFromUtc", "CompletedToUtc" }) parameters.TryAdd(key, null);
-        var candidates = await query.QueryAsync<WorkflowCollaborationListCandidate>(database.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowCollaborationListSql.CandidatesSqlServer : WorkflowCollaborationListSql.CandidatesMySql, parameters, token).ConfigureAwait(false);
+        var provider = database.Value.Provider;
+        var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+        var candidates = await query.QueryAsync<WorkflowCollaborationListCandidate>(
+            SqlStatementSelector.SelectReference(provider, WorkflowCollaborationListSql.CandidatesSqlServer,
+                WorkflowCollaborationListSql.CandidatesMySql, distributedReference: WorkflowCollaborationListSql.CandidatesMySql),
+            parameters, token).ConfigureAwait(false);
         if (candidates.Count > MaximumCalls) return Result<string>.Failure(new(WorkflowErrorCodes.CollaborationQueryTooBroad,
             "Use a more specific workflow resource or query to limit collaboration authorization facts.", ErrorType.Validation));
-        if (candidates.Count == 0) return Result<string>.Success("[]");
+        if (candidates.Count == 0) return Result<string>.Success(distributed ? "{}" : "[]");
         var grants = new Dictionary<Guid, WorkflowCollaborationGrantFact>();
         foreach (var batch in candidates.Select(row => row.GrantId).Distinct().Chunk(256))
         {
             var rows = await query.QueryAsync<WorkflowCollaborationGrantFact>(WorkflowCollaborationListSql.Grants,
                 WorkflowSqlParameters.Create(("GrantIds", batch), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
-            foreach (var row in rows) if (row.TargetTenantScopeKey == scope.TenantScopeKey) grants.TryAdd(row.Id, row);
+            // 一个请求内可信作用域、用户和判定时刻固定。同一授权的协议解析和成员校验只执行一次。
+            foreach (var row in rows)
+            {
+                token.ThrowIfCancellationRequested();
+                if (WorkflowCollaborationGrantPolicy.TryAuthorize(row, scope.TenantScopeKey, true,
+                        row.Revision, now, out _, out var accepted) && accepted!.AllowedUserIds.Contains(actor))
+                    grants.TryAdd(row.Id, row);
+            }
         }
-        var verified = new List<(WorkflowCollaborationListCandidate Row, WorkflowCollaborationCallBinding Binding)>();
+        if (grants.Count == 0) return Result<string>.Success(distributed ? "{}" : "[]");
+        var tenantIds = new HashSet<Guid>();
+        var verified = new List<(WorkflowCollaborationListCandidate Row, WorkflowCollaborationGrantFact Grant)>(candidates.Count);
         foreach (var row in candidates)
         {
+            token.ThrowIfCancellationRequested();
             if (row.TargetTenantScopeKey != scope.TenantScopeKey || row.StatusKey is not ("created" or "active" or "completed") ||
+                !grants.TryGetValue(row.GrantId, out var grant) ||
                 !WorkflowCollaborationAdmissionProof.TryReadBinding(row, out var binding) || binding!.TargetTenantId != scope.TenantId ||
-                !grants.TryGetValue(binding.GrantId, out var grant) || grant.PolicyHash != binding.PolicyHash ||
+                grant.Revision != binding.GrantRevision || grant.PolicyHash != binding.PolicyHash ||
                 grant.SourceTenantScopeKey != binding.SourceTenantScopeKey || grant.TargetTenantScopeKey != binding.TargetTenantScopeKey ||
-                grant.SourceTenantId != binding.SourceTenantId || grant.TargetTenantId != binding.TargetTenantId ||
-                !WorkflowCollaborationGrantPolicy.TryAuthorize(grant, scope.TenantScopeKey, true, binding.GrantRevision, now, out _, out var accepted) ||
-                !accepted!.AllowedUserIds.Contains(actor)) continue;
-            verified.Add((row, binding));
+                grant.SourceTenantId != binding.SourceTenantId || grant.TargetTenantId != binding.TargetTenantId) continue;
+            if (grant.SourceTenantId is { } source) tenantIds.Add(source);
+            if (grant.TargetTenantId is { } target) tenantIds.Add(target);
+            verified.Add((row, grant));
         }
         var active = new HashSet<Guid>();
-        foreach (var batch in verified.SelectMany(item => new[] { item.Binding.SourceTenantId, item.Binding.TargetTenantId })
-                     .OfType<Guid>().Distinct().Chunk(256))
+        foreach (var batch in tenantIds.Chunk(256))
         {
             var found = await tenants.ResolveActiveByIdsAsync(batch, token).ConfigureAwait(false);
             foreach (var id in batch) if (found.TryGetValue(id, out var context) && context.Id == id) active.Add(id);
         }
         var proof = WorkflowJsonCanonicalizer.Compile(writer =>
         {
-            writer.WriteStartArray();
+            if (distributed) writer.WriteStartObject();
+            else writer.WriteStartArray();
             foreach (var item in verified)
             {
-                if (item.Binding.SourceTenantId is { } source && !active.Contains(source) || item.Binding.TargetTenantId is { } target && !active.Contains(target)) continue;
-                writer.WriteStartObject(); writer.WriteString("id", item.Row.Id); writer.WriteString("bindingHash", item.Row.BindingHash);
-                writer.WriteNumber("grantRevision", item.Binding.GrantRevision); writer.WriteString("policyHash", item.Binding.PolicyHash); writer.WriteEndObject();
+                if (item.Grant.SourceTenantId is { } source && !active.Contains(source) || item.Grant.TargetTenantId is { } target && !active.Contains(target)) continue;
+                if (distributed) writer.WritePropertyName(item.Row.Id.ToString("N"));
+                writer.WriteStartObject();
+                if (!distributed) writer.WriteString("id", item.Row.Id);
+                writer.WriteString("bindingHash", item.Row.BindingHash);
+                writer.WriteNumber("grantRevision", item.Grant.Revision);
+                writer.WriteString("policyHash", item.Grant.PolicyHash);
+                writer.WriteEndObject();
             }
-            writer.WriteEndArray();
+            if (distributed) writer.WriteEndObject();
+            else writer.WriteEndArray();
         }).CanonicalJson;
         return Result<string>.Success(proof);
     }

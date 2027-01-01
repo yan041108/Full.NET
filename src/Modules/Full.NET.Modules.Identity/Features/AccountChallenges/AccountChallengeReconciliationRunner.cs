@@ -16,12 +16,9 @@ internal sealed class AccountChallengeReconciliationRunner(
     {
         if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
         cancellationToken.ThrowIfCancellationRequested();
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AccountChallengeSql.ScanDeliverySqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AccountChallengeSql.ScanDeliveryMySql,
-            _ => throw new InvalidOperationException("Unsupported challenge reconciliation database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            AccountChallengeSql.ScanDeliverySqlServer, AccountChallengeSql.ScanDeliveryMySql,
+            distributedReference: AccountChallengeSql.ScanDeliveryMySql);
         // 扫描全部主键页，避免按稀疏状态过滤导致每轮重扫大表；返回量和写入量均受批大小限制。
         var page = await queryExecutor.QueryAsync<AccountChallengeRecord>(statement,
             IdentitySqlParameters.Create(("AfterId", afterId), ("BatchSize", batchSize)), cancellationToken).ConfigureAwait(false);

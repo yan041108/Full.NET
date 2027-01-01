@@ -28,8 +28,9 @@ public sealed class SqlServerFenceTransactionCoverageTests
         await using (var admin = new SqlConnection(builder.ConnectionString))
             await admin.ExecuteAsync("CREATE DATABASE fullnet_fence_transaction");
         builder.InitialCatalog = "fullnet_fence_transaction";
-        using var bootstrap = new FullNetApiFactory(DatabaseProvider.SqlServer, builder.ConnectionString);
-        await bootstrap.InitializeAsync(useSchemaTemplate: false);
+        // 完成迁移后先关闭初始化宿主，避免诊断策略等后台读取与 CDC 元数据切换竞争数据库锁。
+        await using (var schema = new FullNetApiFactory(DatabaseProvider.SqlServer, builder.ConnectionString))
+            await schema.InitializeAsync(useSchemaTemplate: false);
         var enabled = await SqlServerCdcTestSupport.TryEnableCdcAsync(builder.ConnectionString);
         Assert.IsTrue(enabled.Succeeded, enabled.FailureReason);
         await using var db = new SqlConnection(builder.ConnectionString);
@@ -61,6 +62,7 @@ public sealed class SqlServerFenceTransactionCoverageTests
         Assert.AreEqual(first, rows[0].Id); Assert.AreEqual(last, rows[1].Id);
         var commit = SqlServerCdcLsnCoordinates.FromBytes(rows[0].Commit).CommitLsn;
         Assert.AreEqual(commit, SqlServerCdcLsnCoordinates.FromBytes(rows[1].Commit).CommitLsn);
+        using var bootstrap = new FullNetApiFactory(DatabaseProvider.SqlServer, builder.ConnectionString);
         await using var scope = bootstrap.Services.CreateAsyncScope();
         var reader = scope.ServiceProvider.GetRequiredService<IEventDeliveryProducerFencePositionReader>();
         var fence = await reader.TryReadAsync(type, 1, generation);

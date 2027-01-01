@@ -42,6 +42,47 @@ public sealed class HttpJobExecutorTests
         Assert.AreEqual(0, clientFactory.CreateCount);
     }
 
+    [TestMethod]
+    [DataRow("GET", 503, true)]
+    [DataRow("HEAD", 429, true)]
+    [DataRow("GET", 403, false)]
+    [DataRow("POST", 503, false)]
+    [DataRow("DELETE", 503, false)]
+    public async Task Only_transient_read_responses_signal_retry(string method, int status, bool retry)
+    {
+        using var http = new HttpClient(new StatusHandler(status));
+        var executor = new HttpJobExecutor(new TestClientFactory(http), new UnusedSecretValueResolver(),
+            Options.Create(new JobsHttpOptions { AllowPrivateNetwork = true }));
+        var args = new HttpJobArgs("http://127.0.0.1/test", method);
+        var context = new JobExecutionContext(Guid.CreateVersion7(), Guid.CreateVersion7(), "jobs.test",
+            JobHandlerKinds.Http, JsonSerializer.Serialize(args), JobTriggerKinds.Manual);
+        if (retry)
+        {
+            await Assert.ThrowsExactlyAsync<RetryableJobException>(() => executor.ExecuteAsync(context, CancellationToken.None));
+        }
+        else
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => executor.ExecuteAsync(context, CancellationToken.None));
+        }
+
+        // 自定义成功码始终先于可重试状态判断。
+        await executor.ExecuteAsync(context with
+        {
+            ArgsJson = JsonSerializer.Serialize(args with { SuccessStatusCodes = [status] })
+        }, CancellationToken.None);
+    }
+
+    private sealed class TestClientFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
+    }
+
+    private sealed class StatusHandler(int status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status));
+    }
+
     private sealed class RecordingHttpClientFactory : IHttpClientFactory
     {
         public int CreateCount { get; private set; }

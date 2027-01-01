@@ -16,6 +16,8 @@ internal sealed class HttpJobExecutor(
 {
     public const string HttpClientName = "Jobs.Http";
 
+    internal const string WriteReplayBlocked = "jobs.http_write_replay_blocked";
+
     private const int MaxErrorBodyBytes = 2048;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -34,6 +36,13 @@ internal sealed class HttpJobExecutor(
         if (!HttpJobArgsValidator.TryValidate(args, rejectSensitivePlainHeaders: true, out _))
         {
             throw new InvalidOperationException("HTTP job args are invalid.");
+        }
+
+        var safeToRetry = HttpJobArgsValidator.IsSafeToRetry(args.Method);
+        // 旧租约可能已发送写请求，数据库无法证明目标端未提交。再次领取时在任何网络调用前停止。
+        if (context.AttemptCount > 1 && !safeToRetry)
+        {
+            throw new InvalidOperationException(WriteReplayBlocked);
         }
 
         if (!Uri.TryCreate(args.Url.Trim(), UriKind.Absolute, out var uri))
@@ -86,11 +95,7 @@ internal sealed class HttpJobExecutor(
             cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         var client = httpClientFactory.CreateClient(HttpClientName);
-        using var response = await client
-            .SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                timeoutSource.Token)
+        using var response = await SendAsync(client, request, safeToRetry, timeoutSource.Token, cancellationToken)
             .ConfigureAwait(false);
 
         var successCodes = args.SuccessStatusCodes ?? [200, 201, 202, 204];
@@ -109,7 +114,34 @@ internal sealed class HttpJobExecutor(
         {
             summary = $"HTTP {(int)response.StatusCode}; response body deadline exceeded.";
         }
+        // 自定义成功码优先。只重试只读请求的短暂故障，认证、校验及其他业务错误直接失败。
+        if (safeToRetry && (int)response.StatusCode is 408 or 429 or 500 or 502 or 503 or 504)
+        {
+            throw new RetryableJobException(summary);
+        }
+
         throw new InvalidOperationException(summary);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, HttpRequestMessage request, bool safeToRetry,
+        CancellationToken requestToken, CancellationToken executionToken)
+    {
+        try
+        {
+            return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (safeToRetry && !executionToken.IsCancellationRequested)
+        {
+            throw new RetryableJobException("HTTP request timed out.");
+        }
+        catch (HttpRequestException exception) when (safeToRetry && !executionToken.IsCancellationRequested &&
+            exception.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.ResponseEnded
+                or HttpRequestError.NameResolutionError)
+        {
+            throw new RetryableJobException("HTTP request encountered a temporary network error.");
+        }
     }
 
     private static HttpJobArgs DeserializeArgs(string? argsJson)

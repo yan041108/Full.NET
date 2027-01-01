@@ -30,7 +30,9 @@ public sealed class WorkflowCcTransitionWriterTests
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
             Guid.CreateVersion7());
-        var writer = new WorkflowCcTransitionWriter(query, command, ids);
+        command.ExecuteAsync(WorkflowSql.InsertCc, Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(1);
+        var outbox = Substitute.For<IOutboxWriter>();
+        var writer = new WorkflowCcTransitionWriter(query, command, ids, outbox);
 
         await writer.WriteAsync(
             instanceId,
@@ -39,6 +41,7 @@ public sealed class WorkflowCcTransitionWriterTests
             2,
             DateTimeOffset.UtcNow);
 
+        Assert.AreEqual(1, outbox.ReceivedCalls().Count());
         await command.Received(1).ExecuteAsync(
             WorkflowSql.InsertCompletedCcStep,
             Arg.Any<object?>(),
@@ -63,7 +66,7 @@ public sealed class WorkflowCcTransitionWriterTests
         var ccWriter = new WorkflowCcTransitionWriter(
             Substitute.For<IQueryExecutor>(),
             command,
-            ids);
+            ids, Substitute.For<IOutboxWriter>());
         var writer = new WorkflowAutomaticTransitionWriter(command, ids, ccWriter);
 
         await writer.WriteAsync(

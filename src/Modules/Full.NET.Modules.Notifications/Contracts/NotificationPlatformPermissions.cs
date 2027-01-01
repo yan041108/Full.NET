@@ -63,6 +63,9 @@ public static class NotificationPlatformPermissions
     public const string DingTalkApprovalSyncCreate = DingTalkApprovalSyncPermissions.Create;
     /// <summary>补偿重试钉钉审批镜像出站。</summary>
     public const string DingTalkApprovalSyncRetry = DingTalkApprovalSyncPermissions.Retry;
+
+    /// <summary>使用钉钉审批详情核验并回填待对账镜像。</summary>
+    public const string DingTalkApprovalSyncReconcile = DingTalkApprovalSyncPermissions.Reconcile;
     /// <summary>查询微信小程序 OpenId 绑定与订阅授权。</summary>
     public const string WeChatMiniProgramBindingsRead = WeChatMiniProgramBindingPermissions.Read;
     /// <summary>通过 js_code 交换 OpenId 并完成绑定。</summary>
@@ -116,6 +119,7 @@ public static class NotificationPlatformPermissions
         DingTalkApprovalSyncRead,
         DingTalkApprovalSyncCreate,
         DingTalkApprovalSyncRetry,
+        DingTalkApprovalSyncReconcile,
         WeChatMiniProgramBindingsRead,
         WeChatMiniProgramBindingsBind,
         WeChatMiniProgramBindingsRecordSubscription,

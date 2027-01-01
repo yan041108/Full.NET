@@ -24,26 +24,14 @@ internal sealed class HostDocumentStatisticsQueryService(
         var dayStart = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var parameters = DocumentSqlParameters.Create(("ActorUserId", accessPolicy.ActorUserId),
             ("Now", now), ("DayStart", dayStart), ("DayEnd", dayStart.AddDays(1)));
-        var summaryStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentItemSql.StatisticsSummarySqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsSummaryMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var summaryStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentItemSql.StatisticsSummarySqlServer, DocumentItemSql.StatisticsSummaryMySql, distributedReference: DocumentItemSql.StatisticsSummaryMySql);
 
-        var byTypeStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentItemSql.StatisticsByTypeSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsByTypeMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var byTypeStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentItemSql.StatisticsByTypeSqlServer, DocumentItemSql.StatisticsByTypeMySql, distributedReference: DocumentItemSql.StatisticsByTypeMySql);
 
-        var shareCountStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentItemSql.StatisticsShareCountSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.StatisticsShareCountMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var shareCountStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentItemSql.StatisticsShareCountSqlServer, DocumentItemSql.StatisticsShareCountMySql, distributedReference: DocumentItemSql.StatisticsShareCountMySql);
 
         var summary = await queryExecutor
             .QuerySingleOrDefaultAsync<DocumentStatisticsSummaryRecord>(

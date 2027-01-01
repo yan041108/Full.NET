@@ -31,7 +31,19 @@ public sealed partial class WorkflowCollaborationRequestApiTests
         foreach (var batch in System.Text.RegularExpressions.Regex.Split(migration, @"(?im)^\s*GO\s*$").Where(batch => !string.IsNullOrWhiteSpace(batch)))
             await db.ExecuteAsync(batch);
         await db.ExecuteAsync("CREATE TABLE dbo.fn_test_heartbeat_decoy (Id uniqueidentifier NOT NULL PRIMARY KEY, UpdatedAtUtc datetime2(6) NOT NULL)");
-        await db.ExecuteAsync("EXEC sys.sp_cdc_enable_table @source_schema=N'dbo', @source_name=N'fn_test_heartbeat_decoy', @role_name=NULL, @capture_instance=N'fullnet_fn_messaging_cdc_heartbeat', @supports_net_changes=0");
+        // 服务状态可能先于 Agent 接受 CDC 作业；只重试明确的启动错误。
+        await WaitKafkaAsync(async () =>
+        {
+            try
+            {
+                await db.ExecuteAsync("EXEC sys.sp_cdc_enable_table @source_schema=N'dbo', @source_name=N'fn_test_heartbeat_decoy', @role_name=NULL, @capture_instance=N'fullnet_fn_messaging_cdc_heartbeat', @supports_net_changes=0");
+                return true;
+            }
+            catch (SqlException error) when (error.Number == 14258 || error.Message.Contains("14258:", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }, "SQL Server Agent 可创建 CDC 作业");
         var script = await File.ReadAllTextAsync(Path.Combine(root, "deploy/messaging/sqlserver/enable-heartbeat-cdc.sql"));
         var error = await Assert.ThrowsAsync<SqlException>(async () => await db.ExecuteAsync(script));
         StringAssert.Contains(error.Message, "CDC 心跳捕获实例已绑定其他表");

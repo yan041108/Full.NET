@@ -51,13 +51,8 @@ internal sealed class DeadLetterQueryService(
     }
 
     private SqlStatement ResolveListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => MessagingOperationsSql.ListDeadLettersSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => MessagingOperationsSql.ListDeadLettersMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            MessagingOperationsSql.ListDeadLettersSqlServer, MessagingOperationsSql.ListDeadLettersMySql);
 
     internal static DeadLetterResponse Map(DeadLetterRecord record) =>
         new(

@@ -13,6 +13,8 @@ using Full.NET.Modules.Files.Contracts;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Workflow.Contracts;
+using Full.NET.Modules.Webhooks.Features.DeliverWebhooks;
+using Full.NET.Modules.Webhooks.Delivery;
 using Full.NET.Modules.Workflow.Execution;
 using Full.NET.Modules.Workflow.Features.FormAttachments;
 using Full.NET.Modules.Workflow.Features.ManageInstances;
@@ -35,7 +37,10 @@ public sealed class WorkflowResultCallbackApiTests
     private static async Task VerifyAsync(DatabaseProvider provider, string connection)
     {
         var clock = new CallbackClock();
+        var receiver = new ActivityReceiver();
         using var factory = new FullNetApiFactory(provider, connection, configureTestServices: services => {
+            services.RemoveAll<IHttpClientFactory>();
+            services.AddSingleton<IHttpClientFactory>(receiver);
             services.Replace(ServiceDescriptor.Scoped<WorkflowInstanceManagementService>(scope => ActivatorUtilities.CreateInstance<WorkflowInstanceManagementService>(scope, clock)));
             services.Replace(ServiceDescriptor.Scoped<WorkflowSlaProcessor>(scope => ActivatorUtilities.CreateInstance<WorkflowSlaProcessor>(scope, clock)));
             services.Replace(ServiceDescriptor.Scoped<WorkflowActivityWorkProcessor>(scope => ActivatorUtilities.CreateInstance<WorkflowActivityWorkProcessor>(scope, clock)));
@@ -59,6 +64,7 @@ public sealed class WorkflowResultCallbackApiTests
             return (await PostAsync(owner, $"/api/v1/workflow/forms/{created.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1 })).GetProperty("id").GetGuid();
         }
         var form = await Form([new { fieldKey = "accepted", fieldTypeKey = "switch", required = false, constraints = new { } },
+            new { fieldKey = "decision", fieldTypeKey = "radio", required = false, constraints = new { options = new[] { "deny", "allow" } } },
             new { fieldKey = "voteAccepted", fieldTypeKey = "switch", required = false, constraints = new { } },
             new { fieldKey = "title", fieldTypeKey = "text", required = false, constraints = new { } },
             new { fieldKey = "evidence", fieldTypeKey = "attachment", required = false, constraints = new { maxCount = 1, maxSizeBytes = 1024, allowedExtensions = new[] { "png" } } }]);
@@ -128,6 +134,29 @@ public sealed class WorkflowResultCallbackApiTests
         var singleTodo = await Todo(single, 0); var input = await Detail(first, singleTodo);
         var request = new { expectedRevision = input.GetProperty("revision").GetInt64(), expectedFormRevision = input.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { },
             signatureFileId = fileId, idempotencyKey = Guid.NewGuid().ToString("N") };
+        // 派生字段写入后阻断活动通知，验证签核和结果仍在同一个回滚边界内。
+        await db.ExecuteAsync("ALTER TABLE fn_outbox_message ADD CONSTRAINT CK_Test_WorkflowCallbackOutboxFault CHECK (MessageType <> 'fullnet.workflow.activity.listener_requested')");
+        try
+        {
+            using var failed = await first.PostAsJsonAsync($"/api/v1/workflow/todos/{singleTodo:D}/approve", request);
+            Assert.AreEqual(HttpStatusCode.InternalServerError, failed.StatusCode);
+            var problem = await failed.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.AreEqual("common.unexpected", problem.GetProperty("code").GetString());
+            Assert.AreEqual("active", await Status(single));
+            Assert.IsFalse((await Values(single)).GetProperty("accepted").GetBoolean());
+            Assert.AreEqual(singleTodo, await Todo(single, 0));
+            var afterFailure = await Detail(first, singleTodo);
+            Assert.AreEqual(input.GetProperty("revision").GetInt64(), afterFailure.GetProperty("revision").GetInt64());
+            Assert.AreEqual(input.GetProperty("submissionRevision").GetInt64(), afterFailure.GetProperty("submissionRevision").GetInt64());
+            Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_action_evidence WHERE TodoId=@singleTodo", new { singleTodo }));
+            Assert.AreEqual(0, await CallbackAudits(single));
+        }
+        finally
+        {
+            await db.ExecuteAsync(provider == DatabaseProvider.SqlServer
+                ? "ALTER TABLE fn_outbox_message DROP CONSTRAINT CK_Test_WorkflowCallbackOutboxFault"
+                : "ALTER TABLE fn_outbox_message DROP CHECK CK_Test_WorkflowCallbackOutboxFault");
+        }
         var accepted = await PostAsync(first, $"/api/v1/workflow/todos/{singleTodo:D}/approve", request);
         var replay = await PostAsync(first, $"/api/v1/workflow/todos/{singleTodo:D}/approve", request); Assert.AreEqual(accepted.GetRawText(), replay.GetRawText());
         Assert.IsTrue((await Values(single)).GetProperty("accepted").GetBoolean()); Assert.AreEqual("completed", await Status(single)); Assert.AreEqual(1, await CallbackAudits(single));
@@ -140,6 +169,28 @@ public sealed class WorkflowResultCallbackApiTests
         Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM fn_workflow_step WHERE InstanceId=@single AND NodeKey='yes'", new { single }));
         var rejected = await Start(await Publish("human.approval", Configuration("human.approval")), initial: true); await Act(rejected, 0, "reject");
         Assert.IsFalse((await Values(rejected)).GetProperty("accepted").GetBoolean()); Assert.AreEqual("rejected", await Status(rejected));
+
+        var choice = Configuration("human.approval", target: "decision");
+        choice["resultCallbackOptions"] = new { accepted = "allow", rejected = "deny" };
+        var choiceVersion = await Publish("human.approval", choice);
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            var instance = await Start(choiceVersion);
+            await Act(instance, 0, decision);
+            var values = await Values(instance);
+            Assert.AreEqual(decision == "approve" ? "allow" : "deny", values.GetProperty("decision").GetString());
+            Assert.IsFalse(values.GetProperty("accepted").GetBoolean());
+            Assert.AreEqual(1, await CallbackAudits(instance));
+        }
+
+        var groupChoice = Configuration("human.group_approval", multiple: true, target: "decision");
+        groupChoice["resultCallbackOptions"] = choice["resultCallbackOptions"];
+        var grouped = await Start(await Publish("human.group_approval", groupChoice));
+        await Act(grouped, 0);
+        Assert.IsFalse((await Values(grouped)).TryGetProperty("decision", out _));
+        await Act(grouped, 1);
+        Assert.AreEqual("allow", (await Values(grouped)).GetProperty("decision").GetString());
+        Assert.AreEqual(1, await CallbackAudits(grouped));
 
         foreach (var kind in new[] { "human.approval", "human.group_approval", "human.task" }) {
             var instance = await Start(await Publish(kind, Configuration(kind, multiple: true))); var action = kind == "human.task" ? "complete" : "approve";
@@ -168,15 +219,25 @@ public sealed class WorkflowResultCallbackApiTests
         Assert.IsTrue((await Values(vote)).GetProperty("voteAccepted").GetBoolean()); Assert.AreEqual(1, await CallbackAudits(vote));
         var leftConfig = Configuration("human.approval"); leftConfig["nextNodeKeys"] = new[] { "join" };
         var rightConfig = Configuration("human.approval", target: "voteAccepted"); rightConfig["nextNodeKeys"] = new[] { "join" }; rightConfig["assigneePolicy"] = Sources(people[1].UserId);
-        var parallelVersion = await PublishNodesAsync(first, form, [Node("start", "start", new { nextNodeKeys = new[] { "fork" } }),
+        Task<Guid> PublishParallel(Dictionary<string, object> left) => PublishNodesAsync(first, form, [Node("start", "start", new { nextNodeKeys = new[] { "fork" } }),
             Node("fork", "gateway.parallel", new { gatewayRoleKey = "fork", joinNodeKey = "join", branches = new[] { new { branchKey = "left", nextNodeKey = "left" }, new { branchKey = "right", nextNodeKey = "right" } } }),
-            Node("left", "human.approval", leftConfig), Node("right", "human.approval", rightConfig),
+            Node("left", "human.approval", left), Node("right", "human.approval", rightConfig),
             Node("join", "gateway.parallel", new { gatewayRoleKey = "join", forkNodeKey = "fork", nextNodeKeys = new[] { "end" } }), Node("end", "end", new { })]);
-        var parallel = await Start(parallelVersion); await Act(parallel, 0);
+        var parallel = await Start(await PublishParallel(leftConfig)); await Act(parallel, 0);
         Assert.IsFalse((await Values(parallel)).GetProperty("accepted").GetBoolean());
         Assert.IsFalse((await Detail(second, await Todo(parallel, 1))).GetProperty("submission").GetProperty("accepted").GetBoolean());
         await Act(parallel, 1); Assert.AreEqual("completed", await Status(parallel));
         Assert.IsTrue((await Values(parallel)).GetProperty("accepted").GetBoolean()); Assert.IsTrue((await Values(parallel)).GetProperty("voteAccepted").GetBoolean()); Assert.AreEqual(2, await CallbackAudits(parallel));
+
+        // 选项的分支补丁必须保留字符串，且在汇合前对其他分支不可见。
+        var choiceLeft = new Dictionary<string, object>(choice) { ["nextNodeKeys"] = new[] { "join" } };
+        var splitChoice = await Start(await PublishParallel(choiceLeft));
+        await Act(splitChoice, 0);
+        Assert.IsFalse((await Values(splitChoice)).TryGetProperty("decision", out _));
+        Assert.IsFalse((await Detail(second, await Todo(splitChoice, 1))).GetProperty("submission").TryGetProperty("decision", out _));
+        await Act(splitChoice, 1);
+        Assert.AreEqual("allow", (await Values(splitChoice)).GetProperty("decision").GetString());
+        Assert.IsTrue((await Values(splitChoice)).GetProperty("voteAccepted").GetBoolean());
 
         using var tenantClient = factory.CreateClientForHost("localhost"); tenantClient.DefaultRequestHeaders.Add("Origin", "http://localhost");
         var login = await PostAsync(tenantClient, "/api/v1/auth/login", new LoginRequest("admin", FullNetApiFactory.TestPassword));
@@ -185,9 +246,19 @@ public sealed class WorkflowResultCallbackApiTests
         tenantClient.DefaultRequestHeaders.Authorization = new("Bearer", await IntegrationTestTenantContextHelper.SwitchToTenantAsync(tenantClient, login.GetProperty("accessToken").GetString()!, tenant.Id));
         var me = await tenantClient.GetFromJsonAsync<JsonElement>("/api/v1/me");
         var tenantForm = await Form([new { fieldKey = "accepted", fieldTypeKey = "switch", required = false, constraints = new { } }], tenantClient);
+        const string webhookType = "fullnet.workflow.activity.assigned.review";
+        await PostAsync(tenantClient, "/api/v1/webhooks/subscriptions", new
+        {
+            eventType = webhookType, targetUrl = "https://93.184.216.34/activity", signingSecret = ActivityReceiver.Secret
+        });
         var tenantVersion = await PublishNodesAsync(tenantClient, tenantForm, [Node("start", "start", new { nextNodeKeys = new[] { "review" } }),
             Node("review", "human.approval", new { nextNodeKeys = new[] { "end" }, resultCallbackFieldKey = "accepted", fieldPolicies = new { accepted = "editable" }, assigneePolicy = Sources(me.GetProperty("id").GetGuid()),
-                listeners = new[] { new { listenerKey = "done", eventKey = "completed", actionKey = "notify.initiator", actionVersion = 1 } } }), Node("end", "end", new { })]);
+                listeners = new[] {
+                    new { listenerKey = "done", eventKey = "completed", actionKey = "notify.initiator", actionVersion = 1 },
+                    new { listenerKey = "create", eventKey = "created", actionKey = "webhook.activity", actionVersion = 1 },
+                    new { listenerKey = "review", eventKey = "assigned", actionKey = "webhook.activity", actionVersion = 1 },
+                    new { listenerKey = "finish", eventKey = "completed", actionKey = "webhook.activity", actionVersion = 1 }
+                } }), Node("end", "end", new { })]);
         var tenantInstance = (await PostAsync(tenantClient, "/api/v1/workflow/instances", new { definitionVersionId = tenantVersion, businessType = "callback.tenant", businessId = Guid.NewGuid().ToString("N"),
             initialValues = new { accepted = false }, idempotencyKey = Guid.NewGuid().ToString("N") }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
         var tenantTodo = await db.ExecuteScalarAsync<Guid>("SELECT Id FROM fn_workflow_todo WHERE InstanceId=@tenantInstance AND StatusKey='active'", new { tenantInstance });
@@ -195,6 +266,40 @@ public sealed class WorkflowResultCallbackApiTests
         await PostAsync(tenantClient, $"/api/v1/workflow/todos/{tenantTodo:D}/approve", new { expectedRevision = tenantDetail.GetProperty("revision").GetInt64(),
             expectedFormRevision = tenantDetail.GetProperty("submissionRevision").GetInt64(), fieldPatch = new { }, idempotencyKey = Guid.NewGuid().ToString("N") });
         Assert.IsTrue((await Values(tenantInstance)).GetProperty("accepted").GetBoolean()); Assert.AreEqual(1, await CallbackAudits(tenantInstance));
+        // 消费真实活动信封。只有指派订阅命中，重复消费不重复入队，投递仍使用企业签名。
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+            var tenantWriter = services.GetRequiredService<ICurrentTenantContextWriter>();
+            tenantWriter.SetTenant(new(tenant.Id, tenant.Id.ToString("N"), "acme"));
+            var serializer = services.GetRequiredService<IIntegrationEventSerializer>();
+            const string type = WorkflowActivityWebhookRequestedIntegrationEvent.MessageType;
+            var handler = services.GetServices<IIntegrationEventHandler>().Single(item => item.EventType == type);
+            var rows = await db.QueryAsync<(Guid Id, byte[] Payload)>("SELECT Id,Payload FROM fn_outbox_message WHERE MessageType=@type AND TenantId=@id", new { type, id = tenant.Id });
+            var phases = new List<string>();
+            foreach (var row in rows)
+            {
+                var value = serializer.Deserialize<WorkflowActivityWebhookRequestedIntegrationEvent>(row.Payload);
+                Assert.AreEqual(tenantInstance, value.InstanceId);
+                phases.Add(value.EventKey);
+                var context = new IntegrationEventContext(row.Id, type, 1, tenant.Id, null, DateTimeOffset.UtcNow);
+                await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(context with { TenantId = Guid.CreateVersion7() }, row.Payload, default));
+                await handler.HandleAsync(context, row.Payload, default);
+                await handler.HandleAsync(context, row.Payload, default);
+                Assert.AreEqual(tenant.Id, tenantWriter.Id);
+            }
+            CollectionAssert.AreEquivalent(new[] { "created", "assigned", "completed" }, phases);
+            tenantWriter.SetHost();
+            Assert.AreEqual(1, await services.GetRequiredService<WebhookDeliveryBatchProcessor>().ProcessPendingAsync(default));
+            tenantWriter.Clear();
+            using var sent = JsonDocument.Parse(receiver.Bodies.Single());
+            var body = sent.RootElement;
+            Assert.AreEqual(webhookType, body.GetProperty("EventType").GetString());
+            Assert.AreEqual(tenant.Id, body.GetProperty("TenantId").GetGuid());
+            Assert.AreEqual(tenantTodo, body.GetProperty("Data").GetProperty("AssignmentId").GetGuid());
+            Assert.AreEqual(tenantInstance, body.GetProperty("Data").GetProperty("InstanceId").GetGuid());
+            Assert.AreEqual(6, body.GetProperty("Data").EnumerateObject().Count());
+        }
         using (var foreign = await first.GetAsync($"/api/v1/workflow/instances/{tenantInstance:D}")) Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
 
         var handledConfig = Configuration("human.approval"); handledConfig["assigneePolicy"] = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = new[] { people[0].UserId } } }, handling = new { whenInitiator = new { actionKey = "skip" } } };
@@ -228,5 +333,21 @@ public sealed class WorkflowResultCallbackApiTests
         }
     }
     private static object Node(string key, string kind, object config) => new { nodeKey = key, nodeTypeKey = kind, nodeSchemaVersion = 1, config };
+    private sealed class ActivityReceiver : HttpMessageHandler, IHttpClientFactory
+    {
+        internal const string Secret = "workflow-activity-test-signing-key";
+        internal List<string> Bodies { get; } = [];
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            string Header(string key) => request.Headers.GetValues("X-FullNet-" + key).Single();
+            var body = await request.Content!.ReadAsStringAsync(token);
+            var stamp = new WebhookSignatureStamp(Guid.Parse(Header("Key-Id")), Guid.Parse(Header("Event-Id")),
+                Guid.Parse(Header("Delivery-Id")), Header("Event-Type"), long.Parse(Header("Timestamp"), System.Globalization.CultureInfo.InvariantCulture));
+            Assert.AreEqual(WebhookSignatureHelper.ComputeSignature(Secret, body, stamp), Header("Signature"));
+            Bodies.Add(body);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
     private sealed class CallbackClock : IClock { public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow; }
 }

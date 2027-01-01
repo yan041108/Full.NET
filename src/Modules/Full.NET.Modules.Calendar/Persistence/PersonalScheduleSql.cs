@@ -31,6 +31,22 @@ internal static class PersonalScheduleSql
           AND (@ToUtc IS NULL OR EndAtUtc > @FromUtc)
         """;
 
+    private const string CountForOwnerText =
+        $"""
+        SELECT COUNT(*)
+        FROM fn_calendar_personal_schedule
+        WHERE {ListWhereClause}
+        """;
+
+    private const string ListMySqlText =
+        $"""
+        SELECT {SelectColumns}
+        FROM fn_calendar_personal_schedule
+        WHERE {ListWhereClause}
+        ORDER BY StartAtUtc ASC, Id
+        LIMIT @PageSize OFFSET @Offset
+        """;
+
     public static readonly SqlStatement InsertHost =
         new(
             "calendar.insert_personal_schedule.host",
@@ -73,23 +89,20 @@ internal static class PersonalScheduleSql
     public static readonly SqlStatement ListMySql =
         new(
             "calendar.list_personal_schedules.mysql",
-            $"""
-            SELECT {SelectColumns}
-            FROM fn_calendar_personal_schedule
-            WHERE {ListWhereClause}
-            ORDER BY StartAtUtc ASC, Id
-            LIMIT @PageSize OFFSET @Offset
-            """,
+            ListMySqlText,
             SqlDataScope.Global);
 
     public static readonly SqlStatement CountForOwner =
         new(
             "calendar.count_personal_schedules",
-            $"""
-            SELECT COUNT(*)
-            FROM fn_calendar_personal_schedule
-            WHERE {ListWhereClause}
-            """,
+            CountForOwnerText,
+            SqlDataScope.Global);
+
+    // TiDB 的连接借出要校验会话契约。两个结果集共用一次借池，并保留空页的总数和原索引访问路径。
+    public static readonly SqlStatement ListPageTiDb =
+        new(
+            "calendar.list_personal_schedules.tidb",
+            $"{CountForOwnerText};\n{ListMySqlText}",
             SqlDataScope.Global);
 
     public static readonly SqlStatement FindForOwnerById =

@@ -84,10 +84,10 @@ internal static class DataCommandExceptionMapper
         return false;
     }
 
-    /// <summary>查询同样可能成为数据库死锁牺牲者；只统一此并发类别，不改变其他查询异常语义。</summary>
+    /// <summary>为加锁查询保留明确的死锁与锁等待失败分类。</summary>
     public static bool TryMapQueryConcurrency(Exception exception, out DataCommandException mapped)
     {
-        if (TryMap(exception, out var failure) && failure.Kind == DataCommandFailureKind.Deadlock)
+        if (TryMap(exception, out var failure) && failure.Kind is DataCommandFailureKind.Deadlock or DataCommandFailureKind.LockWaitExpired)
         {
             mapped = failure;
             return true;

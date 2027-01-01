@@ -26,12 +26,8 @@ internal sealed class AiAgentWorkerHeartbeatService(
     public async Task UpsertAsync(CancellationToken cancellationToken = default)
     {
         var now = clock.UtcNow;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AiAgentWorkerSql.UpsertSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiAgentWorkerSql.UpsertMySql,
-            _ => throw new InvalidOperationException($"Unsupported database provider '{databaseOptions.Value.Provider}'.")
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AiAgentWorkerSql.UpsertSqlServer, AiAgentWorkerSql.UpsertMySql);
         await using var scope = scopeFactory.CreateAsyncScope();
         var tenantWriter = scope.ServiceProvider.GetRequiredService<ICurrentTenantContextWriter>();
         tenantWriter.SetHost();

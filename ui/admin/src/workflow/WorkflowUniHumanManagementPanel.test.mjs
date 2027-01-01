@@ -25,6 +25,18 @@ const native = { view: { template: '<div><slot /></div>' }, text: { template: '<
 function panel(api, overrides = {}) { return mount(Panel, { props: { detail, client: api, permissions, comment: '', unsaved: false, disabled: false, ...overrides }, global: { stubs: native } }); }
 async function click(wrapper, text) { const button = wrapper.findAll('button').find(item => item.text() === text); expect(button).toBeDefined(); await button.trigger('click'); await flushPromises(); }
 describe('uni-app human management', () => {
+  it('自定义按钮名称保留真实操作，不能显示无权使用的动作', async () => {
+    const api = client();
+    api.reminderTargets.mockResolvedValue({ instanceRevision: 7, items: [{ stepId: step, stepRevision: 8, canRemind: true, actionLabel: '提醒核对' }] });
+    const wrapper = panel(api, { detail: { ...detail, actionLabels: { transfer: '移交', return: '退回原处' } },
+      permissions: { ...permissions, transfer: true, remind: true } });
+    try {
+      await flushPromises();
+      expect(wrapper.get('[data-testid="workflow-management-submit"]').text()).toBe('移交 · workflow.todo.management.transfer');
+      expect(wrapper.get('[data-testid="workflow-management-remind"]').text()).toBe('提醒核对 · workflow.todo.management.remind');
+      expect(wrapper.text()).not.toContain('退回原处');
+    } finally { wrapper.unmount(); }
+  });
   it('缺少精确权限时不枚举任何候选、退回、加签或催办范围', async () => {
     const api = client(); const wrapper = panel(api);
     try { await flushPromises(); expect(wrapper.find('select').exists()).toBe(false);

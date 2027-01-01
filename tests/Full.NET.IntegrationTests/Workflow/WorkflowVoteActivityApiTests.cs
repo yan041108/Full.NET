@@ -161,6 +161,9 @@ public sealed class WorkflowVoteActivityApiTests
             var first = await TodoAsync(db, instance, people[0].UserId); var firstView = await RuntimeAsync(clients[0], first);
             Assert.AreEqual("human.vote", firstView.GetProperty("activityKindKey").GetString());
             Assert.AreEqual("none", firstView.GetProperty("approvalModeKey").GetString());
+            Assert.AreEqual("不表态", firstView.GetProperty("actionLabels").GetProperty("abstain").GetString());
+            Assert.AreEqual("提交表决", firstView.GetProperty("actionLabels").GetProperty("vote").GetString());
+            Assert.IsFalse(firstView.GetProperty("allowedActions").EnumerateArray().Any(x => x.GetString() == "abstain"));
             Assert.AreEqual(ballot, firstView.GetProperty("voteForm").GetProperty("formVersionId").GetGuid());
             Assert.AreEqual("readOnly", firstView.GetProperty("fieldPolicies").GetProperty("accepted").GetString());
             Assert.AreEqual(JsonValueKind.Null, firstView.GetProperty("voteProgress").GetProperty("yesCount").ValueKind);
@@ -250,7 +253,7 @@ public sealed class WorkflowVoteActivityApiTests
         var policy = new Dictionary<string, object> { ["ballotFormVersionId"] = ballot, ["participationPercentage"] = 66, ["approvalPercentage"] = 100, ["allowAbstain"] = true, ["resultFieldKey"] = "accepted" };
         if (deadline) policy["closeAfterSeconds"] = 60;
         var definition = await PostAsync(client, "/api/v1/workflow/definitions", new { definitionKey = "vote." + Guid.NewGuid().ToString("N"), draft = new { schemaVersion = 1,
-            nodes = new[] { Node("start", "start", new { nextNodeKeys = new[] { "vote" } }), Node("vote", "human.vote", new { nextNodeKeys = new[] { "end" }, votePolicy = policy, signRequired = sign, commentRequired = sign,
+            nodes = new[] { Node("start", "start", new { nextNodeKeys = new[] { "vote" } }), Node("vote", "human.vote", new { nextNodeKeys = new[] { "end" }, votePolicy = policy, actionLabels = new { vote = "提交表决", abstain = "不表态" }, signRequired = sign, commentRequired = sign,
                 assigneePolicy = new { sources = new[] { new { resolverKindKey = "specified_users", userIds = candidates } } } }), Node("end", "end", new { }) } } }, HttpStatusCode.Created);
         return (await PostAsync(client, $"/api/v1/workflow/definitions/{definition.GetProperty("id").GetGuid():D}/publish", new { expectedRevision = 1, formVersionId = main })).GetProperty("id").GetGuid();
     }

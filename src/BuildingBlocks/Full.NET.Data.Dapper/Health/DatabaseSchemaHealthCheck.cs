@@ -1,5 +1,7 @@
 using System.Data.Common;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.MySql;
+using MySqlConnector;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
@@ -49,11 +51,26 @@ internal sealed class DatabaseSchemaHealthCheck(
             await using var connection = connectionFactory.Create();
             await connection.OpenAsync(timeout.Token);
             await using var command = connection.CreateCommand();
-            command.CommandText = GetSchemaContractQuery(databaseOptions.Value.Provider);
             command.CommandTimeout = Math.Clamp(
                 databaseOptions.Value.CommandTimeoutSeconds,
                 1,
                 5);
+            var options = databaseOptions.Value;
+            if (options.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+            {
+                var database = new MySqlConnectionStringBuilder(options.ConnectionString).Database;
+                var probe = (MySqlCommand)command;
+                await MySqlServerIdentity.VerifyTargetAsync(probe, options, database, timeout.Token);
+                probe.CommandText = "SELECT SchemaMode FROM fn_uuid_contract_state WHERE Id=1";
+                if (options.MySqlGuidStorageMode != MySqlGuidStorageMode.Binary16 ||
+                    await probe.ExecuteScalarAsync(timeout.Token) is not "Binary16")
+                    return HealthCheckResult.Unhealthy("数据库 UUID 契约不匹配。");
+                var selected = FrameworkManifestMigrationScope.TryLoadAllowedScriptNames(manifestOptions.Value);
+                return await DistributedScript.IsReadyAsync(probe, DistributedScript.Read(options.Provider, selected), timeout.Token)
+                    ? HealthCheckResult.Healthy()
+                    : HealthCheckResult.Unhealthy("分布式数据库迁移尚未完成或摘要不匹配。");
+            }
+            command.CommandText = GetSchemaContractQuery(options.Provider);
             var schemaMode = Convert.ToString(
                 await command.ExecuteScalarAsync(timeout.Token),
                 System.Globalization.CultureInfo.InvariantCulture);

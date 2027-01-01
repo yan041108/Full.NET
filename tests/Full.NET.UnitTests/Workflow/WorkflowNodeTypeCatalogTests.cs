@@ -22,7 +22,10 @@ public sealed class WorkflowNodeTypeCatalogTests
     {
         var catalog = WorkflowNodeTypeCatalog.Current;
 
-        Assert.AreEqual(30, catalog.CatalogVersion);
+        Assert.AreEqual(38, catalog.CatalogVersion);
+        CollectionAssert.AreEquivalent(new[] { "human.approval", "human.group_approval" }, catalog.NodeTypes
+            .Where(node => node.ConfigurationProperties.Contains("resultCallbackOptions")).Select(node => node.NodeTypeKey).ToArray());
+        CollectionAssert.Contains(catalog.NodeTypes.Single(item => item.NodeTypeKey == "notify.cc").ConfigurationProperties.ToArray(), "listeners");
         Assert.AreEqual(1, catalog.DefinitionSchemaVersion);
         CollectionAssert.AreEquivalent(
             new[] { "start", "human.approval", "human.group_approval", "human.task", "human.vote", "human.claim", "notify.cc", "control.empty", "control.route", "timer.delay", "business.command", "process.subprocess", "process.collaboration", "data.modify", "data.clear", "integration.trigger", "integration.async_trigger", "gateway.exclusive", "gateway.parallel", "gateway.inclusive", "end" },
@@ -34,7 +37,7 @@ public sealed class WorkflowNodeTypeCatalogTests
             catalog.NodeTypes.Where(item => item.Publishable && item.Executable)
                 .Select(item => item.NodeTypeKey).ToArray());
         Assert.IsTrue(catalog.NodeTypes.Single(item => item.NodeTypeKey == "notify.cc")
-            is { Publishable: true, Executable: true });
+            is { Publishable: true, Executable: true, SupportsFieldPolicies: true });
         Assert.IsTrue(catalog.NodeTypes.Single(item => item.NodeTypeKey == "gateway.exclusive")
             is { Publishable: true, Executable: true });
         Assert.IsTrue(catalog.NodeTypes.Single(item => item.NodeTypeKey == "gateway.parallel")
@@ -43,7 +46,7 @@ public sealed class WorkflowNodeTypeCatalogTests
             is { Publishable: true, Executable: true });
         Assert.IsTrue(catalog.NodeTypes.Single(item => item.NodeTypeKey == "human.approval")
             .SupportsFieldPolicies);
-        Assert.IsTrue(catalog.NodeTypes.Where(item => !WorkflowHumanActivityKinds.IsFormActivity(item.NodeTypeKey) && item.NodeTypeKey is not ("data.modify" or "data.clear" or "integration.trigger" or "integration.async_trigger" or "process.subprocess"))
+        Assert.IsTrue(catalog.NodeTypes.Where(item => !WorkflowHumanActivityKinds.IsFormActivity(item.NodeTypeKey) && item.NodeTypeKey is not ("notify.cc" or "data.modify" or "data.clear" or "integration.trigger" or "integration.async_trigger" or "process.subprocess"))
             .All(item => !item.SupportsFieldPolicies));
     }
 

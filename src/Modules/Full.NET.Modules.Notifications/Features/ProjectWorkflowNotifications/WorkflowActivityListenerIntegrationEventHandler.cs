@@ -4,7 +4,7 @@ using Full.NET.Modules.Workflow.Contracts;
 
 namespace Full.NET.Modules.Notifications.Features.ProjectWorkflowNotifications;
 
-/// <summary>通知模块只执行已注册的站内信动作；消息租户与持久去重沿用真实投递上下文。</summary>
+/// <summary>通知模块只执行已注册的通知动作；消息租户与持久去重沿用真实投递上下文。</summary>
 internal sealed class WorkflowActivityListenerIntegrationEventHandler(IIntegrationEventSerializer serializer,
     WorkflowNotificationProjectionService projection) : IIntegrationEventHandler
 {
@@ -15,7 +15,8 @@ internal sealed class WorkflowActivityListenerIntegrationEventHandler(IIntegrati
     {
         var value = serializer.Deserialize<WorkflowActivityListenerRequestedIntegrationEvent>(payload);
         return projection.ProjectAsync(context.TenantId, value.RecipientUserId,
-            WorkflowNotificationRequestFactory.Create(context.MessageId, value), token);
+            WorkflowNotificationRequestFactory.Create(context.MessageId, value), token,
+            value.ActionKey == "notify.cc" ? null : value.ActionKey == "notify.initiator" ? "inbox" : value.ActionKey["notify.initiator.".Length..]);
     }
     public Task HandleAsync(ReadOnlyMemory<byte> payload, CancellationToken token) =>
         throw new InvalidOperationException("notifications.workflow_message_context_required");

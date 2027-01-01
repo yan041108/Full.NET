@@ -1,7 +1,13 @@
 namespace Full.NET.Modules.Identity.Persistence;
 
-/// <summary>映射 <c>fn_identity_ldap_connection</c> 行。</summary>
-internal sealed class LdapConnectionRecord
+/// <summary>仅在写入和使用凭据时读取包含密文的完整记录。</summary>
+internal sealed class LdapConnectionRecord : LdapConnectionRow
+{
+    public string BindPasswordProtected { get; set; } = string.Empty;
+}
+
+/// <summary>管理列表与详情共用的无凭据投影。</summary>
+internal class LdapConnectionRow
 {
     public Guid Id { get; set; }
 
@@ -18,8 +24,6 @@ internal sealed class LdapConnectionRecord
     public string BaseDn { get; set; } = string.Empty;
 
     public string BindDn { get; set; } = string.Empty;
-
-    public string BindPasswordProtected { get; set; } = string.Empty;
 
     public string UserSearchFilter { get; set; } = string.Empty;
 

@@ -1,6 +1,4 @@
-using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Full.NET.Modules.Organization.Serialization;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Organization.Contracts;
@@ -21,11 +19,12 @@ internal sealed class TenantOrganizationUnitDirectory(IQueryExecutor queryExecut
         if (targets.Count > 100) throw new ArgumentOutOfRangeException(nameof(targets));
         var ids = targets.Distinct().ToArray();
         if (ids.Length == 0) return true;
-        var count = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-            databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? OrganizationMembershipSql.CountActiveTargetUnitsMySql : OrganizationMembershipSql.CountActiveTargetUnitsSqlServer,
-            OrganizationSqlParameters.Create(("Targets", JsonSerializer.Serialize(ids,
-                OrganizationJsonSerializerContext.Default.TenantOrganizationMembershipTargetArray))), cancellationToken).ConfigureAwait(false);
+        var provider = databaseOptions?.Value.Provider ?? DatabaseProvider.SqlServer;
+        var statement = SqlStatementSelector.SelectReference(provider,
+            OrganizationMembershipSql.CountActiveTargetUnitsSqlServer, OrganizationMembershipSql.CountActiveTargetUnitsMySql,
+            distributedReference: OrganizationMembershipSql.CountActiveTargetUnitsDistributed);
+        var count = await queryExecutor.QuerySingleOrDefaultAsync<long>(statement,
+            OrganizationMembershipSql.TargetParameters(ids, provider), cancellationToken).ConfigureAwait(false);
         return count == ids.Length;
     }
 

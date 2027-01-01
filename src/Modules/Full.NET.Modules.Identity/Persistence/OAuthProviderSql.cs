@@ -5,13 +5,12 @@ namespace Full.NET.Modules.Identity.Persistence;
 /// <summary>OAuth 提供程序配置管理 SQL。</summary>
 internal static class OAuthProviderSql
 {
-    private const string SelectColumns = """
+    private const string SummaryColumns = """
         provider.Id,
                provider.ProviderKey,
                provider.DisplayName,
                provider.Authority,
                provider.ClientId,
-               provider.ClientSecretProtected,
                provider.Scopes,
                provider.RedirectPath,
                provider.IsEnabled,
@@ -19,6 +18,9 @@ internal static class OAuthProviderSql
                provider.UpdatedAtUtc,
                provider.Version
         """;
+
+    // 完整记录在末尾追加密文，保持管理投影与静态物化器列序一致。
+    private const string SelectColumns = SummaryColumns + ", provider.ClientSecretProtected";
 
     public static readonly SqlStatement Insert = new(
         "identity.insert_oauth_provider",
@@ -29,6 +31,15 @@ internal static class OAuthProviderSql
         VALUES
             (@Id, @ProviderKey, @DisplayName, @Authority, @ClientId, @ClientSecretProtected,
              @Scopes, @RedirectPath, @IsEnabled, @CreatedAtUtc, @UpdatedAtUtc, @Version)
+        """,
+        SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement FindSummaryById = new(
+        "identity.find_oauth_provider_summary_by_id",
+        $"""
+        SELECT {SummaryColumns}
+        FROM fn_identity_oauth_provider AS provider
+        WHERE provider.Id = @ProviderId
         """,
         SqlDataScope.HostOnly);
 
@@ -101,7 +112,7 @@ internal static class OAuthProviderSql
     public static readonly SqlStatement ListSqlServer = new(
         "identity.list_oauth_providers.sql_server",
         $"""
-        SELECT {SelectColumns}
+        SELECT {SummaryColumns}
         FROM fn_identity_oauth_provider AS provider
         WHERE (@ProviderKeyContains IS NULL OR provider.ProviderKey LIKE '%' + @ProviderKeyContains + '%')
           AND (@DisplayNameContains IS NULL OR provider.DisplayName LIKE '%' + @DisplayNameContains + '%')
@@ -114,7 +125,7 @@ internal static class OAuthProviderSql
     public static readonly SqlStatement ListMySql = new(
         "identity.list_oauth_providers.mysql",
         $"""
-        SELECT {SelectColumns}
+        SELECT {SummaryColumns}
         FROM fn_identity_oauth_provider AS provider
         WHERE (@ProviderKeyContains IS NULL OR provider.ProviderKey LIKE CONCAT('%', @ProviderKeyContains, '%'))
           AND (@DisplayNameContains IS NULL OR provider.DisplayName LIKE CONCAT('%', @DisplayNameContains, '%'))

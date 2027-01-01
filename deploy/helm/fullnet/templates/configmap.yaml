@@ -15,6 +15,8 @@ data:
   DatabaseCapacity__Enabled: "true"
   DatabaseCapacity__HostRole: "Api"
   DatabaseCapacity__PermitLimit: {{ .Values.databaseConnectionBudget.apiPermitLimit | quote }}
+  DatabaseCapacity__TenantPermitLimit: {{ .Values.databaseConnectionBudget.apiTenantPermitLimit | quote }}
+  DatabaseCapacity__BulkPermitLimit: {{ .Values.databaseConnectionBudget.apiBulkPermitLimit | quote }}
   DatabaseCapacity__QueueLimit: {{ .Values.databaseConnectionBudget.apiQueueLimit | quote }}
   DatabaseCapacity__AcquireTimeoutMilliseconds: {{ .Values.databaseConnectionBudget.apiAcquireTimeoutMilliseconds | quote }}
   DatabaseCapacity__ExpectedMaxPoolSize: {{ .Values.databaseConnectionBudget.apiMaxPoolSize | quote }}
@@ -24,6 +26,8 @@ data:
   DatabaseCapacity__Enabled: "true"
   DatabaseCapacity__HostRole: "Worker"
   DatabaseCapacity__PermitLimit: {{ .Values.databaseConnectionBudget.workerPermitLimit | quote }}
+  DatabaseCapacity__TenantPermitLimit: {{ .Values.databaseConnectionBudget.workerTenantPermitLimit | quote }}
+  DatabaseCapacity__BulkPermitLimit: {{ .Values.databaseConnectionBudget.workerBulkPermitLimit | quote }}
   DatabaseCapacity__QueueLimit: {{ .Values.databaseConnectionBudget.workerQueueLimit | quote }}
   DatabaseCapacity__AcquireTimeoutMilliseconds: {{ .Values.databaseConnectionBudget.workerAcquireTimeoutMilliseconds | quote }}
   DatabaseCapacity__ExpectedMaxPoolSize: {{ .Values.databaseConnectionBudget.workerMaxPoolSize | quote }}
@@ -40,11 +44,12 @@ data:
   DatabaseCapacity__CriticalWorkerReserve: "0"
 {{- end }}
   DatabaseCapacity__HealthReserve: {{ .Values.databaseConnectionBudget.healthReserve | quote }}
-  DatabaseCapacity__ApiMaxReplicas: {{ .Values.api.hpa.maxReplicas | quote }}
+  DatabaseCapacity__ApiMaxReplicas: {{ include "fullnet.poolReplicas" (dict "root" . "role" "api") | quote }}
   DatabaseCapacity__ApiMaxPoolSize: {{ .Values.databaseConnectionBudget.apiMaxPoolSize | quote }}
-  DatabaseCapacity__WorkerMaxReplicas: {{ .Values.worker.hpa.maxReplicas | quote }}
+  DatabaseCapacity__WorkerMaxReplicas: {{ include "fullnet.poolReplicas" (dict "root" . "role" "worker") | quote }}
   DatabaseCapacity__WorkerMaxPoolSize: {{ .Values.databaseConnectionBudget.workerMaxPoolSize | quote }}
   DatabaseCapacity__MigrationReserve: {{ .Values.databaseConnectionBudget.migrationReserve | quote }}
+  DatabaseCapacity__OperationsReserve: {{ .Values.databaseConnectionBudget.operationsReserve | quote }}
   DatabaseCapacity__TotalBudget: {{ .Values.databaseConnectionBudget.total | quote }}
   ASPNETCORE_URLS: "http://+:8080"
   Realtime__TransportMode: {{ .Values.realtime.transportMode | quote }}

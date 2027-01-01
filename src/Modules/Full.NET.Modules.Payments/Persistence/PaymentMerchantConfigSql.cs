@@ -159,4 +159,11 @@ internal static class PaymentMerchantConfigSql
         ORDER BY config.Name, config.Id
         LIMIT @PageSize OFFSET @Offset
         """;
+
+    // 保持 COUNT 与分页条件相同，先读总数，越界空页仍能返回真实总数。
+    public static readonly SqlStatement PageSqlServer = new(
+        "payments.page_merchant_configs.sql_server", CountSqlServer.TrimEnd() + ";\n" + ListSqlServer, SqlDataScope.HostOnly);
+
+    public static readonly SqlStatement PageMySql = new(
+        "payments.page_merchant_configs.mysql", CountMySql.TrimEnd() + ";\n" + ListMySql, SqlDataScope.HostOnly);
 }

@@ -78,7 +78,7 @@ internal sealed class WorkflowAutomaticTransitionWriter(
                 await ccTransitionWriter.WriteNodeAsync(
                     instanceId,
                     executionEpochId,
-                    new WorkflowCcRuntimeNode(node.NodeKey, node.RecipientUserIds, node.ResolutionJson, node.ResolutionHash),
+                    new WorkflowCcRuntimeNode(node.NodeKey, node.RecipientUserIds, node.ResolutionJson, node.ResolutionHash, node.CcContext),
                     knownRecipients,
                     executionSequence,
                     occurredAtUtc,

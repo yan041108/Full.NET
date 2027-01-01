@@ -19,21 +19,30 @@ internal static class WorkflowDynamicAssigneeDefinitionRules
         var selections = draft.Nodes.SelectMany(Sources).Where(source => source.ResolverKindKey == WorkflowAssigneePolicy.StarterSelectedUsers).ToArray();
         if (selections.Length > WorkflowStarterSelectionPolicy.MaximumSelections || selections.Any(source => source.StarterSelection is null) ||
             selections.Select(source => source.StarterSelection!.SelectionKey).Distinct(StringComparer.Ordinal).Count() != selections.Length) return false;
+        // 远程人员只允许直接消费唯一同步触发器的指定输出，禁止绕过连接器的其他入口。
         foreach (var node in draft.Nodes)
-        foreach (var source in Sources(node).Where(source => source.ResolverKindKey == WorkflowAssigneePolicy.PreviousActors))
+        {
+            var remote = Sources(node).Where(source => source.ResolverKindKey == WorkflowAssigneePolicy.ConnectorUsers).ToArray();
+            if (remote.Length == 0) continue;
+            foreach (var route in draft.Nodes.Where(item => item.NodeTypeKey == WorkflowDynamicRoutePolicy.NodeType))
+            {
+                if (!WorkflowDynamicRoutePolicy.TryRead(route.Config, null, out var routing) ||
+                    routing!.Targets.Any(target => target.NodeKey == node.NodeKey)) return false;
+            }
+            var producers = edges.Where(edge => edge.Value.Contains(node.NodeKey)).Select(edge => edge.Key).Take(2).ToArray();
+            if (producers.Length != 1 || !nodes.TryGetValue(producers[0], out var producer) ||
+                producer.NodeTypeKey != "integration.trigger" || !WorkflowConnectorPolicy.TryRead(producer.Config, null, out var policy) ||
+                policy!.IgnoredCodes is not null || policy.DefaultCodeAction == WorkflowResponseAction.Ignore || policy.CanRoute || remote.Any(source => source.FieldKey is not { } field || !policy.OutputFields.ContainsKey(field))) return false;
+        }
+        var dependencies = new List<(string Producer, string Consumer)>();
+        foreach (var node in draft.Nodes)
+        foreach (var source in Sources(node).Where(source => source.ResolverKindKey is WorkflowAssigneePolicy.PreviousActors or WorkflowAssigneePolicy.PreviousParticipants))
         {
             if (source.PreviousNodeKey is not { } previous || previous == node.NodeKey || !nodes.TryGetValue(previous, out var ancestor) ||
                 !WorkflowHumanActivityKinds.IsFormActivity(ancestor.NodeTypeKey)) return false;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var pending = new Stack<string>(); pending.Push(start);
-            while (pending.TryPop(out var key))
-            {
-                if (key == previous || !seen.Add(key)) continue;
-                if (key == node.NodeKey) return false;
-                if (edges.TryGetValue(key, out var next)) foreach (var target in next) pending.Push(target);
-            }
+            dependencies.Add((previous, node.NodeKey));
         }
-        return true;
+        return dependencies.Count == 0 || WorkflowPathDependencies.Validate(draft, edges, dependencies, start);
     }
 
     public static bool ValidateFields(WorkflowDefinitionDraft draft, WorkflowFormSchema schema)
@@ -42,7 +51,7 @@ internal static class WorkflowDynamicAssigneeDefinitionRules
         var fields = new Dictionary<string, WorkflowFormField>(StringComparer.Ordinal);
         foreach (var field in schema.Sections.SelectMany(section => section.Fields))
             if (field is null || !fields.TryAdd(field.FieldKey, field)) return false;
-        return draft.Nodes.SelectMany(Sources).Where(source => source.ResolverKindKey is WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits)
+        return draft.Nodes.SelectMany(Sources).Where(source => source.ResolverKindKey is WorkflowAssigneePolicy.ConnectorUsers or WorkflowAssigneePolicy.FormUsers or WorkflowAssigneePolicy.FormUnits)
             .All(source => source.FieldKey is { } key && fields.TryGetValue(key, out var field) && WorkflowAssigneeFieldValues.Supports(field));
     }
 }

@@ -45,10 +45,9 @@ internal sealed class DapperCommandTransaction(IDbTransactionCoordinator session
             cancellationToken.ThrowIfCancellationRequested();
             await session.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception failure)
         {
-            _observations.Clear();
-            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await RollbackAfterFailureAsync(failure).ConfigureAwait(false);
             throw;
         }
         finally { _ownsTransaction = false; }
@@ -83,25 +82,42 @@ internal sealed class DapperCommandTransaction(IDbTransactionCoordinator session
         try
         {
             result = await action(cancellationToken).ConfigureAwait(false);
-            if (!result.IsSuccess)
+            if (result.IsSuccess)
             {
-                _observations.Clear();
-                await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                return result;
+                cancellationToken.ThrowIfCancellationRequested();
+                await session.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            await session.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception failure)
         {
-            _observations.Clear();
-            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await RollbackAfterFailureAsync(failure).ConfigureAwait(false);
             throw;
         }
         finally { _ownsTransaction = false; }
+
+        // 失败结果只回滚一次，回滚异常不能重新进入命令失败处理。
+        if (!result.IsSuccess)
+        {
+            _observations.Clear();
+            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return result;
+        }
         PublishObservations();
         return result;
+    }
+
+    private async Task RollbackAfterFailureAsync(Exception failure)
+    {
+        _observations.Clear();
+        try
+        {
+            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception rollbackFailure)
+        {
+            // 断连时回滚也可能失败。保留两处故障，避免上层仅依据原异常重试结果未知的写入。
+            throw new AggregateException(failure, rollbackFailure);
+        }
     }
 
     private void PublishObservations()

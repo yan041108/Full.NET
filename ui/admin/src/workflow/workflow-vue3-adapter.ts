@@ -1,8 +1,11 @@
+import { isPersonnelTag } from '@fullnet/client-contracts';
 import type {
   WorkflowDefinitionDraft,
   WorkflowNodeDraft
 } from '@fullnet/client-contracts';
-import { readWorkflowOperationPermissions } from './workflow-human-actions';
+import { connectorPersonnelKeys } from './workflow-assignee-references';
+import { designerActivities, designerAssigneeSources, requiredDesignerPredecessors } from './workflow-designer-graph';
+import { readWorkflowActions, readWorkflowOperationPermissions } from './workflow-human-actions';
 import { readVotePolicy } from './workflow-vote-policy';
 import { readWorkflowDelayPolicy } from './workflow-delay-policy';
 import { readWorkflowFieldMutation } from './workflow-field-mutation';
@@ -12,9 +15,12 @@ import { readWorkflowSubprocess } from './workflow-subprocess';
 import { readWorkflowCollaboration } from './workflow-collaboration-node';
 import { readWorkflowSlaPolicy } from './workflow-sla-policy';
 import { readWorkflowRoutePolicy } from './workflow-route';
-import { readWorkflowResultCallback } from './workflow-result-callback';
+import { readFieldDefaults } from './workflow-field-defaults';
+import { readResultOptions, readWorkflowResultCallback } from './workflow-result-callback';
 import { readWorkflowActivityListeners } from './workflow-activity-listeners';
-import { workflowGatewayLimits } from './workflow-gateway-limits';
+import { maximumGatewayBranchNameLength, workflowGatewayLimits } from './workflow-gateway-limits';
+
+const defaultGatewayBranchName = '其他条件';
 import { readWorkflowCondition, projectWorkflowCondition, type WorkflowConditionConfig } from './workflow-conditions';
 
 export interface WorkflowVue3Node {
@@ -22,6 +28,8 @@ export interface WorkflowVue3Node {
   readonly type?: number;
   readonly nodeName?: string;
   readonly endNodeKey?: string;
+  readonly joinNodeKey?: string;
+  readonly joinNodeName?: string;
   childNode?: WorkflowVue3Node | null;
   readonly conditionNodes?: WorkflowVue3Node[];
   readonly [key: string]: unknown;
@@ -103,10 +111,23 @@ const transientDesignerKeys = new Set([
 /** 把 Workflow-Vue3 的编辑树转换为服务端可编译的稳定节点列表。 */
 export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
   if (!isRecord(root)) throw new Error('client.invalid_workflow_definition_draft');
+  const defaults = fieldDefaults(root);
   const endNodeKey = readStableKey(root.endNodeKey ?? 'end');
   const nodes: WorkflowNodeDraft[] = [];
   const keys = new Set<string>();
   const dependencies = new Map<string, string[]>();
+  // 服务端按整个定义限制发起人目录来源，排他和包容分支共用额度。
+  let remainingSources = 16;
+  const readGateway = (node: WorkflowVue3Node) => {
+    const condition = readDesignerGatewayCondition(node);
+    function count(item: WorkflowConditionConfig): void {
+      remainingSources -= item.initiatorLevel || item.initiatorTitle ? 1 : item.initiatorScope?.sources.length ?? 0;
+      if (remainingSources < 0) throw new Error('client.invalid_workflow_gateway');
+      item.conditions?.forEach(count);
+    }
+    count(condition);
+    return condition;
+  };
 
   const reserveKey = (value: unknown): string => {
     const key = readStableKey(value);
@@ -133,16 +154,13 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
       }
       const branches = conditionNodes.map((condition, index) => {
         if (!isRecord(condition.childNode)) throw new Error('client.invalid_workflow_gateway');
-        return {
-          branchKey: readStableKey(condition.branchKey ?? `branch-${index + 1}`),
-          nextNodeKey: readStableKey(condition.childNode.id)
-        };
+        return fromDesignerGatewayBranch(condition, index, readStableKey(condition.childNode.id));
       });
       if (new Set(branches.map(branch => branch.nextNodeKey)).size !== branches.length) {
         throw new Error('client.invalid_workflow_gateway');
       }
       // 内部汇合与可见节点共享同一个键空间，不能覆盖导入稿中的同名节点。
-      const joinNodeKey = reserveKey(`${nodeKey}-join`);
+      const joinNodeKey = reserveKey(current.joinNodeKey ?? `${nodeKey}-join`);
       nodes.push({
         nodeKey,
         nodeTypeKey: 'gateway.parallel',
@@ -162,6 +180,7 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
         nodeTypeKey: 'gateway.parallel',
         nodeSchemaVersion: 1,
         config: {
+          ...(typeof current.joinNodeName === 'string' ? { nodeName: current.joinNodeName } : {}),
           gatewayRoleKey: 'join',
           forkNodeKey: nodeKey,
           nextNodeKeys: [nextAfterJoin]
@@ -188,11 +207,11 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
       });
       if (new Set(targets).size !== targets.length) throw new Error('client.invalid_workflow_gateway');
       const branches = conditionNodes.slice(0, -1).map((condition, index) => ({
-        branchKey: readStableKey(condition.branchKey ?? `branch-${index + 1}`),
-        nextNodeKey: targets[index]!,
-        condition: readDesignerGatewayCondition(condition)
+        ...fromDesignerGatewayBranch(condition, index, targets[index]!),
+        condition: readGateway(condition)
       }));
-      const joinNodeKey = reserveKey(`${nodeKey}-join`);
+      const defaultBranchName = readDesignerBranchName(defaults[0]!.nodeName, defaultGatewayBranchName);
+      const joinNodeKey = reserveKey(current.joinNodeKey ?? `${nodeKey}-join`);
       nodes.push({
         nodeKey,
         nodeTypeKey: 'gateway.inclusive',
@@ -202,7 +221,8 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
           gatewayRoleKey: 'fork',
           joinNodeKey,
           branches,
-          defaultNextNodeKey: targets.at(-1)!
+          defaultNextNodeKey: targets.at(-1)!,
+          ...(defaultBranchName === undefined ? {} : { defaultBranchName })
         }
       });
       conditionNodes.forEach(condition => compile(condition.childNode as WorkflowVue3Node, joinNodeKey));
@@ -213,6 +233,7 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
         nodeTypeKey: 'gateway.inclusive',
         nodeSchemaVersion: 1,
         config: {
+          ...(typeof current.joinNodeName === 'string' ? { nodeName: current.joinNodeName } : {}),
           gatewayRoleKey: 'join',
           forkNodeKey: nodeKey,
           nextNodeKeys: [nextAfterJoin]
@@ -242,10 +263,10 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
       });
       if (new Set(targets).size !== targets.length) throw new Error('client.invalid_workflow_gateway');
       const branches = conditionNodes.slice(0, -1).map((condition, index) => ({
-        branchKey: readStableKey(condition.branchKey ?? `branch-${index + 1}`),
-        nextNodeKey: targets[index]!,
-        condition: readDesignerGatewayCondition(condition)
+        ...fromDesignerGatewayBranch(condition, index, targets[index]!),
+        condition: readGateway(condition)
       }));
+      const defaultBranchName = readDesignerBranchName(defaults[0]!.nodeName, defaultGatewayBranchName);
       nodes.push({
         nodeKey,
         nodeTypeKey,
@@ -254,7 +275,8 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
           ...(typeof current.nodeName === 'string' ? { nodeName: current.nodeName } : {}),
           nextNodeKeys: targets,
           branches,
-          defaultNextNodeKey: targets.at(-1)!
+          defaultNextNodeKey: targets.at(-1)!,
+          ...(defaultBranchName === undefined ? {} : { defaultBranchName })
         }
       });
       // 各分支先接入本层公共后继；只有公共后继末端才能继续外层路径。
@@ -274,7 +296,7 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
       nodeTypeKey,
       nodeSchemaVersion: 1,
       config: {
-        ...readClosedNodeConfig(current, nodeTypeKey),
+        ...readClosedNodeConfig(current, nodeTypeKey, defaults),
         nextNodeKeys: [nextNodeKey]
       }
     });
@@ -299,6 +321,7 @@ export function fromWorkflowVue3Tree(root: unknown): WorkflowDefinitionDraft {
       if (awaited) dependencies.set(key, awaited);
     }
   }
+  validateActivityReferences(root);
   const kind = root.workflowKindKey ?? 'approval';
   if (kind !== 'approval' && kind !== 'automation') throw new Error('client.invalid_workflow_definition_draft');
   return { schemaVersion: 1, nodes: nodes.map(node => dependencies.has(node.nodeKey)
@@ -316,6 +339,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
   }
   const start = draft.nodes.find(node => node.nodeTypeKey === 'start');
   if (start === undefined) throw new Error('client.invalid_workflow_definition_draft');
+  const defaults = fieldDefaults(start.config);
   const ends = draft.nodes.filter(node => node.nodeTypeKey === 'end');
   // 树形画布隐藏一个共享终点；多个结束身份不可静默合并，否则路由引用会指向另一节点。
   if (ends.length !== 1) throw new Error('client.unsupported_workflow_node_configuration');
@@ -328,7 +352,10 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
     if (visited.has(node.nodeKey)) throw new Error('client.invalid_workflow_definition_draft');
     visited.add(node.nodeKey);
     const config = isRecord(node.config) ? node.config : {};
-    assertSafeConfiguration(config);
+    // 回显服务端定义时也按真实节点类型进行闭合校验，避免把目录业务头误判为任意请求头。
+    if (node.nodeTypeKey === 'integration.trigger' || node.nodeTypeKey === 'integration.async_trigger')
+      assertSafeConfiguration({ ...config, type: node.nodeTypeKey === 'integration.trigger' ? 6 : 11 });
+    else assertSafeConfiguration(config);
     if (node.nodeTypeKey === 'gateway.parallel' && config.gatewayRoleKey === 'fork') {
       const parallel = readTargetParallelForkConfig(config);
       const join = byKey.get(parallel.joinNodeKey);
@@ -342,7 +369,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       const conditionNodes: WorkflowVue3Node[] = parallel.branches.map((branch, index) => ({
         id: `${node.nodeKey}-${branch.branchKey}`,
         type: 3,
-        nodeName: branch.branchKey,
+        nodeName: branch.branchName ?? branch.branchKey,
         branchKey: branch.branchKey,
         priorityLevel: index + 1,
         childNode: build(byKey.get(branch.nextNodeKey)!, parallel.joinNodeKey)
@@ -351,6 +378,8 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       return {
         id: node.nodeKey,
         type: PARALLEL_ROUTE_TYPE,
+        joinNodeKey: join.nodeKey,
+        ...(typeof joinConfig.nodeName === 'string' ? { joinNodeName: joinConfig.nodeName } : {}),
         nodeName: typeof config.nodeName === 'string' ? config.nodeName : '并行分支',
         conditionNodes,
         childNode: merge === undefined ? null : build(merge, stopKey)
@@ -372,7 +401,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       const conditionNodes: WorkflowVue3Node[] = inclusive.branches.map((branch, index) => ({
         id: `${node.nodeKey}-${branch.branchKey}`,
         type: 3,
-        nodeName: branch.branchKey,
+        nodeName: branch.branchName ?? branch.branchKey,
         branchKey: branch.branchKey,
         ...projectWorkflowCondition(branch.condition),
         priorityLevel: index + 1,
@@ -381,7 +410,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       conditionNodes.push({
         id: `${node.nodeKey}-default`,
         type: 3,
-        nodeName: '其他条件',
+        nodeName: inclusive.defaultBranchName ?? defaultGatewayBranchName,
         isDefault: true,
         priorityLevel: conditionNodes.length + 1,
         childNode: build(byKey.get(inclusive.defaultNextNodeKey)!, inclusive.joinNodeKey)
@@ -390,6 +419,8 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       return {
         id: node.nodeKey,
         type: INCLUSIVE_ROUTE_TYPE,
+        joinNodeKey: join.nodeKey,
+        ...(typeof joinConfig.nodeName === 'string' ? { joinNodeName: joinConfig.nodeName } : {}),
         nodeName: typeof config.nodeName === 'string' ? config.nodeName : '包容分支',
         conditionNodes,
         childNode: merge === undefined ? null : build(merge, stopKey)
@@ -406,7 +437,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       const conditionNodes: WorkflowVue3Node[] = gateway.branches.map((branch, index) => ({
         id: `${node.nodeKey}-${branch.branchKey}`,
         type: 3,
-        nodeName: branch.branchKey,
+        nodeName: branch.branchName ?? branch.branchKey,
         branchKey: branch.branchKey,
         ...projectWorkflowCondition(branch.condition),
         priorityLevel: index + 1,
@@ -415,7 +446,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
       conditionNodes.push({
         id: `${node.nodeKey}-default`,
         type: 3,
-        nodeName: '其他条件',
+        nodeName: gateway.defaultBranchName ?? defaultGatewayBranchName,
         isDefault: true,
         priorityLevel: conditionNodes.length + 1,
         childNode: build(byKey.get(gateway.defaultNextNodeKey)!, mergeKey)
@@ -439,7 +470,7 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
     const nextConfig = isRecord(next.config) ? next.config : {};
     const stopsAtJoinGateway = (next.nodeTypeKey === 'gateway.parallel' || next.nodeTypeKey === 'gateway.inclusive')
       && nextConfig.gatewayRoleKey === 'join';
-    const closedConfig = readClosedTargetConfig(config, node.nodeTypeKey);
+    const closedConfig = readClosedTargetConfig(config, node.nodeTypeKey, defaults);
     const recipientUserIds = node.nodeTypeKey === 'notify.cc'
       ? closedConfig.recipientUserIds as string[]
       : undefined;
@@ -481,14 +512,29 @@ export function toWorkflowVue3Tree(draft: WorkflowDefinitionDraft): WorkflowVue3
   const kind = draft.workflowKindKey ?? 'approval';
   if (kind !== 'approval' && kind !== 'automation') throw new Error('client.invalid_workflow_definition_draft');
   if (endNodeKey !== 'end') (tree as Record<string, unknown>).endNodeKey = endNodeKey;
+  validateActivityReferences(tree);
   return kind === 'automation' ? { ...tree, workflowKindKey: kind } : tree;
+}
+
+/** 校验承载远程人员回执和退回操作的图引用，删除或移动上游节点后不得沿用悬空来源。 */
+function validateActivityReferences(root: WorkflowVue3Node): void {
+  for (const node of designerActivities(root)) {
+    for (const source of designerAssigneeSources(node)) {
+      if (source.resolverKindKey === 'connector_users' && !connectorPersonnelKeys(root, node.id ?? '').includes(String(source.fieldKey)))
+        throw new Error('client.invalid_workflow_assignee_policy');
+    }
+    if (node.returnTargetNodeKey === undefined) continue;
+    const kind = Number(node.type) === 18 ? 'human.task' : 'human.approval';
+    if (![1, 21, 18].includes(Number(node.type)) ||
+        node.operationPermissions !== undefined && !readWorkflowOperationPermissions(node.operationPermissions, kind).return ||
+        !requiredDesignerPredecessors(root, node.id ?? '', [1, 21, 18]).some(previous => previous.id === node.returnTargetNodeKey))
+      throw new Error('client.invalid_workflow_approval_policy');
+  }
 }
 
 type GatewayConditionConfig = WorkflowConditionConfig;
 
-interface GatewayBranchConfig {
-  readonly branchKey: string;
-  readonly nextNodeKey: string;
+interface GatewayBranchConfig extends GatewayBranchTarget {
   readonly condition: GatewayConditionConfig;
 }
 
@@ -496,16 +542,50 @@ interface GatewayTargetConfig {
   readonly nextNodeKeys: string[];
   readonly branches: GatewayBranchConfig[];
   readonly defaultNextNodeKey: string;
+  readonly defaultBranchName?: string;
 }
 
-interface ParallelForkBranchConfig {
+interface GatewayBranchTarget {
   readonly branchKey: string;
+  readonly branchName?: string;
   readonly nextNodeKey: string;
 }
 
 interface ParallelForkTargetConfig {
   readonly joinNodeKey: string;
-  readonly branches: ParallelForkBranchConfig[];
+  readonly branches: GatewayBranchTarget[];
+}
+
+/** 分支键与展示名各自保留，沿用旧草稿未命名分支的回退文案。 */
+function fromDesignerGatewayBranch(
+  condition: WorkflowVue3Node,
+  index: number,
+  nextNodeKey: string
+): GatewayBranchTarget {
+  const branchKey = readStableKey(condition.branchKey ?? `branch-${index + 1}`);
+  const branchName = readDesignerBranchName(condition.nodeName, branchKey);
+  return { branchKey, nextNodeKey, ...(branchName === undefined ? {} : { branchName }) };
+}
+
+function readDesignerBranchName(value: unknown, fallback: string): string | undefined {
+  const name = typeof value === 'string' ? value.trim() : value;
+  return name === '' || name === fallback ? undefined : readBranchName(name);
+}
+
+function readBranchName(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.length > maximumGatewayBranchNameLength || !value.trim()) {
+    throw new Error('client.invalid_workflow_gateway');
+  }
+  return value;
+}
+
+function readTargetGatewayBranch(value: Record<string, unknown>): GatewayBranchTarget {
+  return {
+    branchKey: readStableKey(value.branchKey),
+    nextNodeKey: readStableKey(value.nextNodeKey),
+    branchName: readBranchName(value.branchName)
+  };
 }
 
 /** 从服务端 Draft 读取并行分叉闭合配置。 */
@@ -520,10 +600,7 @@ function readTargetParallelForkConfig(config: Record<string, unknown>): Parallel
   }
   const branches = config.branches.map(value => {
     if (!isRecord(value)) throw new Error('client.invalid_workflow_gateway');
-    return {
-      branchKey: readStableKey(value.branchKey),
-      nextNodeKey: readStableKey(value.nextNodeKey)
-    };
+    return readTargetGatewayBranch(value);
   });
   const allowed = new Set(['nodeName', 'gatewayRoleKey', 'joinNodeKey', 'branches']);
   if (Object.keys(config).some(key => !allowed.has(key))) {
@@ -536,6 +613,7 @@ interface InclusiveForkTargetConfig {
   readonly joinNodeKey: string;
   readonly branches: GatewayBranchConfig[];
   readonly defaultNextNodeKey: string;
+  readonly defaultBranchName?: string;
 }
 
 /** 从服务端 Draft 读取包容分叉闭合配置。 */
@@ -553,22 +631,21 @@ function readTargetInclusiveForkConfig(config: Record<string, unknown>): Inclusi
     const condition = value.condition;
     if (!isRecord(condition)) throw new Error('client.invalid_workflow_gateway');
     return {
-      branchKey: readStableKey(value.branchKey),
-      nextNodeKey: readStableKey(value.nextNodeKey),
-      condition: readWorkflowCondition(condition)
+      ...readTargetGatewayBranch(value),
+      condition: readWorkflowCondition(condition, 0, readInitiatorScope)
     };
   });
   const defaultNextNodeKey = readStableKey(config.defaultNextNodeKey);
-  const allowed = new Set(['nodeName', 'gatewayRoleKey', 'joinNodeKey', 'branches', 'defaultNextNodeKey']);
+  const allowed = new Set(['nodeName', 'gatewayRoleKey', 'joinNodeKey', 'branches', 'defaultNextNodeKey', 'defaultBranchName']);
   if (Object.keys(config).some(key => !allowed.has(key))) {
     throw new Error('client.unsupported_workflow_node_configuration');
   }
-  return { joinNodeKey, branches, defaultNextNodeKey };
+  return { joinNodeKey, branches, defaultNextNodeKey, defaultBranchName: readBranchName(config.defaultBranchName) };
 }
 
 /** 条件卡片同时支持叶子比较与保留结构的有界组合表达式。 */
 function readDesignerGatewayCondition(node: WorkflowVue3Node): GatewayConditionConfig {
-  if (node.condition !== undefined) return readWorkflowCondition(node.condition);
+  if (node.condition !== undefined) return readWorkflowCondition(node.condition, 0, readInitiatorScope);
   return readWorkflowCondition({ fieldKey: node.fieldKey, operator: node.operator,
     ...(node.value === undefined ? {} : { value: node.value }) });
 }
@@ -587,9 +664,8 @@ function readTargetGatewayConfig(config: Record<string, unknown>): GatewayTarget
       throw new Error('client.invalid_workflow_gateway');
     }
     return {
-      branchKey: readStableKey(value.branchKey),
-      nextNodeKey: readStableKey(value.nextNodeKey),
-      condition: readWorkflowCondition(value.condition)
+      ...readTargetGatewayBranch(value),
+      condition: readWorkflowCondition(value.condition, 0, readInitiatorScope)
     };
   });
   const defaultNextNodeKey = readStableKey(config.defaultNextNodeKey);
@@ -598,11 +674,11 @@ function readTargetGatewayConfig(config: Record<string, unknown>): GatewayTarget
     || JSON.stringify(nextNodeKeys) !== JSON.stringify(expected)) {
     throw new Error('client.invalid_workflow_gateway');
   }
-  const allowed = new Set(['nodeName', 'nextNodeKeys', 'branches', 'defaultNextNodeKey']);
+  const allowed = new Set(['nodeName', 'nextNodeKeys', 'branches', 'defaultNextNodeKey', 'defaultBranchName']);
   if (Object.keys(config).some(key => !allowed.has(key))) {
     throw new Error('client.unsupported_workflow_node_configuration');
   }
-  return { nextNodeKeys, branches, defaultNextNodeKey };
+  return { nextNodeKeys, branches, defaultNextNodeKey, defaultBranchName: readBranchName(config.defaultBranchName) };
 }
 
 /** 选择所有分支首次汇合的最近节点；显式 end 也是合法汇合点。 */
@@ -655,28 +731,48 @@ function readStableKey(value: unknown): string {
 }
 
 /** 只允许旧设计器节点携带适配层显式支持的闭合配置，其余字段一律拒绝。 */
+function fieldDefaults(root: unknown) {
+  if (!isRecord(root)) throw new Error('client.invalid_workflow_definition_draft');
+  return {
+    humanFieldDefaults: readFieldDefaults(root.humanFieldDefaults, false),
+    ccFieldDefaults: readFieldDefaults(root.ccFieldDefaults, true)
+  };
+}
+
 function readClosedNodeConfig(
   node: WorkflowVue3Node,
-  nodeTypeKey: string
+  nodeTypeKey: string,
+  defaults: ReturnType<typeof fieldDefaults>
 ): Record<string, unknown> {
+  const grants = { ...(nodeTypeKey === 'notify.cc' ? defaults.ccFieldDefaults : defaults.humanFieldDefaults),
+    ...(isRecord(node.fieldPolicies) ? node.fieldPolicies : {}) };
   const result: Record<string, unknown> = {};
   if (nodeTypeKey === 'control.route') result.routePolicy = readWorkflowRoutePolicy(node.routePolicy);
   if (nodeTypeKey === 'human.group_approval') Object.assign(result, readGroupApprovalConfiguration(node));
   if (nodeTypeKey === 'human.task') result.taskPolicy = readTaskPolicy(node.taskPolicy);
   if (nodeTypeKey === 'start' && node.withdrawalPolicy !== undefined) result.withdrawalPolicy = readWithdrawalPolicy(node.withdrawalPolicy);
   if (nodeTypeKey === 'start' && node.administratorUserIds !== undefined) result.administratorUserIds = readFlowAdministratorUserIds(node.administratorUserIds);
-  if (nodeTypeKey === 'human.vote') result.votePolicy = readVotePolicy(node.votePolicy);
+  if (isHumanFormType(nodeTypeKey)) {
+    const actions = readWorkflowActions(node.operationPermissions, node.actionLabels, nodeTypeKey);
+    if (actions.permissions) result.operationPermissions = actions.permissions;
+    if (Object.keys(actions.actionLabels).length) result.actionLabels = actions.actionLabels;
+    if (nodeTypeKey === 'human.vote') {
+      const policy = readVotePolicy(node.votePolicy);
+      result.votePolicy = actions.allowAbstain === undefined ? policy : { ...policy, allowAbstain: actions.allowAbstain };
+    }
+  }
   if (nodeTypeKey === 'human.claim') result.claimPolicy = readClaimPolicy(node.claimPolicy);
   if (nodeTypeKey === 'timer.delay') result.delayPolicy = readWorkflowDelayPolicy(node.delayPolicy);
   if (nodeTypeKey === 'data.modify' || nodeTypeKey === 'data.clear') Object.assign(result, readWorkflowFieldMutation(nodeTypeKey, node));
-  if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey)) Object.assign(result, readWorkflowConnector(node));
+  if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey)) Object.assign(result, readWorkflowConnector(node, nodeTypeKey === 'integration.async_trigger'));
   if (nodeTypeKey === 'business.command') Object.assign(result, readWorkflowBusinessCommand(node));
   if (nodeTypeKey === 'process.subprocess') Object.assign(result, readWorkflowSubprocess(node));
   if (nodeTypeKey === 'process.collaboration') Object.assign(result, readWorkflowCollaboration(node));
   for (const [key, value] of Object.entries(node)) {
+    if (key === 'resultCallbackOptions') { result.resultCallbackOptions = readResultOptions(node, nodeTypeKey); continue; }
     if (nodeTypeKey === 'process.collaboration' && key === 'collaborationPolicy') continue;
     if (nodeTypeKey === 'control.route' && key === 'routePolicy') continue;
-    if (nodeTypeKey === 'process.subprocess' && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy'].includes(key)) continue;
+    if (nodeTypeKey === 'process.subprocess' && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy', 'resultCallbackFieldKey'].includes(key)) continue;
     if (nodeTypeKey === 'business.command' && ['businessCommandPolicy', 'boundBusinessActionHash'].includes(key)) continue;
     if ((nodeTypeKey === 'data.modify' || nodeTypeKey === 'data.clear') && (key === 'mutationPolicy' || key === 'fieldPolicies')) continue;
     if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey) && ['connectorPolicy', 'fieldPolicies', 'boundConnectorHash'].includes(key)) continue;
@@ -687,6 +783,10 @@ function readClosedNodeConfig(
     if (nodeTypeKey === 'timer.delay' && key === 'delayPolicy') continue;
     if (structuralKeys.has(key) || transientDesignerKeys.has(key)) continue;
     if (key === 'workflowKindKey' && nodeTypeKey === 'start') continue;
+    if (nodeTypeKey === 'start' && (key === 'humanFieldDefaults' || key === 'ccFieldDefaults')) {
+      result[key] = defaults[key]; continue;
+    }
+    if (key === 'startAccess' && nodeTypeKey === 'start') { result.startAccess = readStartAccess(value); continue; }
     if (key === 'withdrawalPolicy' && nodeTypeKey === 'start') continue;
     if (key === 'administratorUserIds' && nodeTypeKey === 'start') continue;
     if (key === 'nodeName') {
@@ -699,8 +799,13 @@ function readClosedNodeConfig(
       result[key] = value;
       continue;
     }
-    if (key === 'operationPermissions' && isHumanFormType(nodeTypeKey)) {
-      result.operationPermissions = readWorkflowOperationPermissions(value, nodeTypeKey);
+    if (key === 'returnTargetNodeKey' && ['human.approval', 'human.group_approval', 'human.task'].includes(nodeTypeKey)) {
+      if (typeof value !== 'string' || !stableKeyPattern.test(value)) throw new Error('client.invalid_workflow_approval_policy');
+      result.returnTargetNodeKey = value; continue;
+    }
+    if ((key === 'operationPermissions' || key === 'actionLabels') && isHumanFormType(nodeTypeKey)) continue;
+    if (key === 'fieldPolicies' && nodeTypeKey === 'notify.cc') {
+      result.fieldPolicies = readCcFieldPolicies(value);
       continue;
     }
     if (key === 'fieldPolicies' && isHumanFormType(nodeTypeKey)) {
@@ -717,9 +822,12 @@ function readClosedNodeConfig(
       result.slaPolicy = readWorkflowSlaPolicy(value, nodeTypeKey); continue;
     }
     if (key === 'resultCallbackFieldKey' && isHumanFormType(nodeTypeKey)) {
-      result.resultCallbackFieldKey = readWorkflowResultCallback({ resultCallbackFieldKey: value, fieldPolicies: node.fieldPolicies }, nodeTypeKey); continue;
+      result.resultCallbackFieldKey = readWorkflowResultCallback({ ...node, fieldPolicies: grants }, nodeTypeKey); continue;
     }
-    if (key === 'listeners' && isHumanFormType(nodeTypeKey)) { result.listeners = readWorkflowActivityListeners(value); continue; }
+    if (key === 'listeners' && (isHumanFormType(nodeTypeKey) || nodeTypeKey === 'notify.cc')) {
+      result.listeners = readWorkflowActivityListeners(value, nodeTypeKey === 'notify.cc', grants);
+      continue;
+    }
     if (key === 'approvalPolicy' && nodeTypeKey === 'human.approval') {
       result.approvalPolicy = readApprovalPolicy(value, node.assigneePolicy);
       continue;
@@ -745,26 +853,38 @@ function readClosedNodeConfig(
 /** 服务端回显到旧设计器时，同样只恢复被批准的闭合配置。 */
 function readClosedTargetConfig(
   config: Record<string, unknown>,
-  nodeTypeKey: string
+  nodeTypeKey: string,
+  defaults: ReturnType<typeof fieldDefaults>
 ): Record<string, unknown> {
+  const grants = { ...(nodeTypeKey === 'notify.cc' ? defaults.ccFieldDefaults : defaults.humanFieldDefaults),
+    ...(isRecord(config.fieldPolicies) ? config.fieldPolicies : {}) };
   const result: Record<string, unknown> = {};
   if (nodeTypeKey === 'control.route') result.routePolicy = readWorkflowRoutePolicy(config.routePolicy);
   if (nodeTypeKey === 'human.group_approval') Object.assign(result, readGroupApprovalConfiguration(config));
   if (nodeTypeKey === 'human.task') result.taskPolicy = readTaskPolicy(config.taskPolicy);
   if (nodeTypeKey === 'start' && config.withdrawalPolicy !== undefined) result.withdrawalPolicy = readWithdrawalPolicy(config.withdrawalPolicy);
   if (nodeTypeKey === 'start' && config.administratorUserIds !== undefined) result.administratorUserIds = readFlowAdministratorUserIds(config.administratorUserIds);
-  if (nodeTypeKey === 'human.vote') result.votePolicy = readVotePolicy(config.votePolicy);
+  if (isHumanFormType(nodeTypeKey)) {
+    const actions = readWorkflowActions(config.operationPermissions, config.actionLabels, nodeTypeKey);
+    if (actions.permissions) result.operationPermissions = actions.permissions;
+    if (Object.keys(actions.actionLabels).length) result.actionLabels = actions.actionLabels;
+    if (nodeTypeKey === 'human.vote') {
+      const policy = readVotePolicy(config.votePolicy);
+      result.votePolicy = actions.allowAbstain === undefined ? policy : { ...policy, allowAbstain: actions.allowAbstain };
+    }
+  }
   if (nodeTypeKey === 'human.claim') result.claimPolicy = readClaimPolicy(config.claimPolicy);
   if (nodeTypeKey === 'timer.delay') result.delayPolicy = readWorkflowDelayPolicy(config.delayPolicy);
   if (nodeTypeKey === 'data.modify' || nodeTypeKey === 'data.clear') Object.assign(result, readWorkflowFieldMutation(nodeTypeKey, config));
-  if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey)) Object.assign(result, readWorkflowConnector(config));
+  if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey)) Object.assign(result, readWorkflowConnector(config, nodeTypeKey === 'integration.async_trigger'));
   if (nodeTypeKey === 'business.command') Object.assign(result, readWorkflowBusinessCommand(config));
   if (nodeTypeKey === 'process.subprocess') Object.assign(result, readWorkflowSubprocess(config));
   if (nodeTypeKey === 'process.collaboration') Object.assign(result, readWorkflowCollaboration(config));
   for (const [key, value] of Object.entries(config)) {
+    if (key === 'resultCallbackOptions') { result.resultCallbackOptions = readResultOptions(config, nodeTypeKey); continue; }
     if (nodeTypeKey === 'process.collaboration' && key === 'collaborationPolicy') continue;
     if (nodeTypeKey === 'control.route' && key === 'routePolicy') continue;
-    if (nodeTypeKey === 'process.subprocess' && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy'].includes(key)) continue;
+    if (nodeTypeKey === 'process.subprocess' && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy', 'resultCallbackFieldKey'].includes(key)) continue;
     if (nodeTypeKey === 'business.command' && ['businessCommandPolicy', 'boundBusinessActionHash'].includes(key)) continue;
     if ((nodeTypeKey === 'data.modify' || nodeTypeKey === 'data.clear') && (key === 'mutationPolicy' || key === 'fieldPolicies')) continue;
     if (['integration.trigger', 'integration.async_trigger'].includes(nodeTypeKey) && ['connectorPolicy', 'fieldPolicies', 'boundConnectorHash'].includes(key)) continue;
@@ -774,6 +894,10 @@ function readClosedTargetConfig(
     if (nodeTypeKey === 'human.claim' && key === 'claimPolicy') continue;
     if (nodeTypeKey === 'timer.delay' && key === 'delayPolicy') continue;
     if (key === 'nextNodeKeys' || key === 'nodeName') continue;
+    if (nodeTypeKey === 'start' && (key === 'humanFieldDefaults' || key === 'ccFieldDefaults')) {
+      result[key] = defaults[key]; continue;
+    }
+    if (key === 'startAccess' && nodeTypeKey === 'start') { result.startAccess = readStartAccess(value); continue; }
     if (key === 'withdrawalPolicy' && nodeTypeKey === 'start') continue;
     if (key === 'administratorUserIds' && nodeTypeKey === 'start') continue;
     if ((key === 'signRequired' || key === 'commentRequired') && isHumanFormType(nodeTypeKey)) {
@@ -781,8 +905,13 @@ function readClosedTargetConfig(
       result[key] = value;
       continue;
     }
-    if (key === 'operationPermissions' && isHumanFormType(nodeTypeKey)) {
-      result.operationPermissions = readWorkflowOperationPermissions(value, nodeTypeKey);
+    if (key === 'returnTargetNodeKey' && ['human.approval', 'human.group_approval', 'human.task'].includes(nodeTypeKey)) {
+      if (typeof value !== 'string' || !stableKeyPattern.test(value)) throw new Error('client.invalid_workflow_approval_policy');
+      result.returnTargetNodeKey = value; continue;
+    }
+    if ((key === 'operationPermissions' || key === 'actionLabels') && isHumanFormType(nodeTypeKey)) continue;
+    if (key === 'fieldPolicies' && nodeTypeKey === 'notify.cc') {
+      result.fieldPolicies = readCcFieldPolicies(value);
       continue;
     }
     if (key === 'fieldPolicies' && isHumanFormType(nodeTypeKey)) {
@@ -799,9 +928,12 @@ function readClosedTargetConfig(
       result.slaPolicy = readWorkflowSlaPolicy(value, nodeTypeKey); continue;
     }
     if (key === 'resultCallbackFieldKey' && isHumanFormType(nodeTypeKey)) {
-      result.resultCallbackFieldKey = readWorkflowResultCallback({ resultCallbackFieldKey: value, fieldPolicies: config.fieldPolicies }, nodeTypeKey); continue;
+      result.resultCallbackFieldKey = readWorkflowResultCallback({ ...config, fieldPolicies: grants }, nodeTypeKey); continue;
     }
-    if (key === 'listeners' && isHumanFormType(nodeTypeKey)) { result.listeners = readWorkflowActivityListeners(value); continue; }
+    if (key === 'listeners' && (isHumanFormType(nodeTypeKey) || nodeTypeKey === 'notify.cc')) {
+      result.listeners = readWorkflowActivityListeners(value, nodeTypeKey === 'notify.cc', grants);
+      continue;
+    }
     if (key === 'approvalPolicy' && nodeTypeKey === 'human.approval') {
       result.approvalPolicy = readApprovalPolicy(value, config.assigneePolicy);
       continue;
@@ -851,6 +983,20 @@ export function readAssigneePolicy(value: unknown): Record<string, unknown> {
   return { sources, ...(value.handling === undefined ? {} : { handling: readAssigneeHandling(value.handling) }) };
 }
 
+/** 发起范围只能引用发布时可核实的目录，不能由发起人输入决定。 */
+export function readStartAccess(value: unknown): { sources: Record<string, unknown>[] } {
+  return readInitiatorScope(value, false);
+}
+
+/** 主部门负责人仅作为网关身份条件使用，不能扩大流程发起权限。 */
+export function readInitiatorScope(value: unknown, allowLeader = true): { sources: Record<string, unknown>[] } {
+  const policy = readCcRecipientPolicy(value);
+  if (!policy.sources.every(source => allowLeader && source.resolverKindKey === 'initiator_primary_unit_leader' ||
+    ['specified_users', 'role_members', 'position_members', 'organization_unit_members'].includes(String(source.resolverKindKey))))
+    throw new Error('client.invalid_workflow_assignee_policy');
+  return policy;
+}
+
 /** 抄送允许正常无人，但不复用审批的通过、拒绝或替补处置。 */
 export function readCcRecipientPolicy(value: unknown): { sources: Record<string, unknown>[] } {
   if (!isRecord(value) || Object.keys(value).length !== 1 || !Object.hasOwn(value, 'sources')) throw new Error('client.invalid_workflow_cc_recipients');
@@ -878,7 +1024,7 @@ export function readAssigneeHandling(value: unknown): WorkflowAssigneeHandling {
     const fallbackPolicies = action.fallbackPolicies.map((policy: unknown) => {
       if (!isRecord(policy) || Object.keys(policy).join(',') !== 'sources') return invalid();
       const parsed = readAssigneePolicy(policy) as { sources: Record<string, unknown>[] };
-      if (parsed.sources.some(source => ['form_users', 'form_units', 'previous_node_actors', 'starter_selected_users'].includes(String(source.resolverKindKey)))) return invalid();
+      if (parsed.sources.some(source => ['connector_users', 'form_users', 'form_units', 'previous_node_actors', 'previous_node_participants', 'starter_selected_users'].includes(String(source.resolverKindKey)))) return invalid();
       return parsed;
     });
     result[trigger] = { actionKey: 'assign', fallbackPolicies };
@@ -895,12 +1041,14 @@ function readAssigneeSource(value: unknown): Record<string, unknown> {
     case 'starter_selected_users':
       assertAssigneeSourceKeys(value, ['resolverKindKey', 'selectionPolicy']);
       return { resolverKindKey: value.resolverKindKey, selectionPolicy: readStarterSelectionPolicy(value.selectionPolicy) };
+    case 'connector_users':
     case 'form_users':
     case 'form_units':
       assertAssigneeSourceKeys(value, ['resolverKindKey', 'fieldKey']);
       if (typeof value.fieldKey !== 'string' || !stableKeyPattern.test(value.fieldKey)) throw new Error('client.invalid_workflow_assignee_policy');
       return { resolverKindKey: value.resolverKindKey, fieldKey: value.fieldKey };
     case 'previous_node_actors':
+    case 'previous_node_participants':
       assertAssigneeSourceKeys(value, ['resolverKindKey', 'nodeKey']);
       if (typeof value.nodeKey !== 'string' || !stableKeyPattern.test(value.nodeKey)) throw new Error('client.invalid_workflow_assignee_policy');
       return { resolverKindKey: value.resolverKindKey, nodeKey: value.nodeKey };
@@ -947,6 +1095,10 @@ function readAssigneeSource(value: unknown): Record<string, unknown> {
       }
       return { resolverKindKey: value.resolverKindKey, ancestorLevel };
     }
+    case 'tag_members':
+      assertAssigneeSourceKeys(value, ['resolverKindKey', 'tagName']);
+      if (!isPersonnelTag(value.tagName)) throw new Error('client.invalid_workflow_assignee_policy');
+      return { resolverKindKey: value.resolverKindKey, tagName: value.tagName };
     case 'position_members': {
       assertAssigneeSourceKeys(value, ['resolverKindKey', 'positionIds']);
       const positionIds = readRecipientUserIds(value.positionIds, 'client.invalid_workflow_assignee_policy');
@@ -1049,17 +1201,26 @@ export function readApprovalPolicy(value: unknown, assigneePolicy?: unknown): Re
   };
 }
 
+/** 抄送只允许收紧可见范围，未指定的字段始终隐藏。 */
+export function readCcFieldPolicies(value: unknown): Record<string, 'hidden' | 'readOnly'> {
+  assertFieldPolicies(value);
+  const entries = Object.entries(value);
+  if (entries.length > 256 || entries.some(([key, access]) => key.length > 64 || ['constructor', 'prototype', '__proto__'].includes(key.toLowerCase()) ||
+      (access !== 'hidden' && access !== 'readOnly'))) throw new Error('client.invalid_workflow_cc_recipients');
+  return Object.fromEntries(entries) as Record<string, 'hidden' | 'readOnly'>;
+}
+
 /** 字段权限策略必须是稳定字段键到有限策略枚举的映射，避免任意值透传。 */
 function assertFieldPolicies(value: unknown): asserts value is Record<string, string> {
   if (!isRecord(value) || Object.entries(value).some(([fieldKey, policy]) =>
     !stableKeyPattern.test(fieldKey)
-    || !['hidden', 'readOnly', 'editable', 'required'].includes(String(policy)))) {
+    || typeof policy !== 'string' || !['hidden', 'readOnly', 'editable', 'required'].includes(policy))) {
     throw new Error('client.invalid_workflow_definition_draft');
   }
 }
 
 /** 校验审批节点的闭合超时策略，客户端仅做结构前置检查，服务端仍是权威边界。 */
-function assertTimeoutPolicy(value: unknown): asserts value is Record<string, unknown> {
+export function assertTimeoutPolicy(value: unknown): asserts value is Record<string, unknown> {
   if (!isRecord(value)) throw new Error('client.invalid_workflow_timeout_policy');
   const allowed = new Set([
     'dueAfterMinutes', 'reminderIntervalMinutes', 'maxReminderCount',
@@ -1112,9 +1273,14 @@ function assertSafeConfiguration(value: unknown): void {
     if (fieldNode && (key === 'mutationPolicy' || key === 'fieldPolicies')) continue;
     if (connectorNode && ['connectorPolicy', 'fieldPolicies', 'boundConnectorHash'].includes(key)) continue;
     if (businessNode && ['businessCommandPolicy', 'boundBusinessActionHash'].includes(key)) continue;
-    if (subprocessNode && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy'].includes(key)) continue;
+    if (subprocessNode && ['subprocessPolicy', 'fieldPolicies', 'boundSubprocess', 'multiInstancePolicy', 'starterPolicy', 'childTimeoutPolicy', 'resultCallbackFieldKey'].includes(key)) continue;
     if (routeNode && key === 'routePolicy') continue;
     if (collaborationNode && key === 'collaborationPolicy') continue;
+    // 同步监听的业务头只能通过连接器白名单校验，不能当成旧版自由 HTTP 配置。
+    if (key === 'listeners' && Array.isArray(child) && child.some(row => isRecord(row) && row.actionKey === 'connector.sync')) {
+      readWorkflowActivityListeners(child, value.type === 2, value.fieldPolicies);
+      continue;
+    }
     if (unsafePropertyPattern.test(key) && hasConfiguredValue(child)) {
       throw new Error('client.unsafe_workflow_configuration');
     }
@@ -1148,7 +1314,14 @@ function defaultNodeName(nodeTypeKey: string): string {
   if (nodeTypeKey === 'gateway.exclusive') return '条件分支';
   if (nodeTypeKey === 'gateway.parallel') return '并行分支';
   if (nodeTypeKey === 'gateway.inclusive') return '包容分支';
-  return '抄送人';
+  if (nodeTypeKey === 'notify.cc') return '抄送人';
+  if (nodeTypeKey === 'control.empty') return '空节点';
+  if (nodeTypeKey === 'human.group_approval') return '分组审批';
+  if (nodeTypeKey === 'human.task') return '办理人';
+  if (nodeTypeKey === 'human.vote') return '投票';
+  if (nodeTypeKey === 'human.claim') return '抢单';
+  if (nodeTypeKey === 'process.collaboration') return '跨租户审批';
+  throw new Error('client.unsupported_workflow_node');
 }
 
 /** 统一识别普通对象，避免把数组或 null 当成可递归节点。 */

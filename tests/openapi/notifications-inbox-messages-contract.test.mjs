@@ -49,6 +49,13 @@ test('站内信 OpenAPI 夹具与 C# 契约和端点源码一致', async () => {
   assert.match(myEndpointSource, /\.WithTags\("NotificationsMyInboxMessages"\)/u);
   assert.match(hostEndpointSource, /\.WithTags\("NotificationsHostInboxMessages"\)/u);
   assert.match(myEndpointSource, /\.WithName\("notificationsListMyInboxMessages"\)/u);
+  const cursor = contract.paths.find(entry => entry.path.endsWith('/cursor'));
+  assert.equal(cursor.operations[0].permission, 'notifications.inbox.read');
+  assert.deepEqual(contract.schemas[cursor.operations[0].responseSchema].properties, ['items', 'nextCursor', 'hasMore']);
+  const operation = myEndpointSource.split('group.MapGet("/cursor"')[1].split('group.MapGet(')[0];
+  assert.match(operation, /\.WithName\("notificationsListMyInboxMessagesCursor"\)/u);
+  assert.match(operation, /Produces<CursorPage<InboxMessageResponse>>/u);
+  assert.match(operation, /RequireAuthorization\(FullNetPermissionPolicies.For\(InboxPermissions.Read\)\)/u);
   assert.match(myEndpointSource, /\.WithName\("notificationsListMySentInboxMessages"\)/u);
   assert.match(myEndpointSource, /\.WithName\("notificationsGetMyInboxUnreadCount"\)/u);
   assert.match(myEndpointSource, /\.WithName\("notificationsMarkMyInboxMessageRead"\)/u);

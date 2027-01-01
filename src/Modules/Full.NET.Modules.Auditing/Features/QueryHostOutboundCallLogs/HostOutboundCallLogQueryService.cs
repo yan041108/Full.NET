@@ -25,7 +25,7 @@ internal sealed class HostOutboundCallLogQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (page - 1L) * pageSize;
         var filter = BuildFilter(fromUtc, toUtc, providerKey, succeeded, operationContains);
         var timeRangeError = containsTimeRangePolicy.Validate(
             filter.FromUtc,
@@ -44,7 +44,8 @@ internal sealed class HostOutboundCallLogQueryService(
                 filter.ProviderKey is not null,
                 filter.Succeeded is not null,
                 filter.OperationContains is not null),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => OutboundCallLogSql.PageFilteredMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => OutboundCallLogSql.PageFilteredMySql,
             _ => throw new InvalidOperationException(
                 "The configured database provider is not supported."),
         };

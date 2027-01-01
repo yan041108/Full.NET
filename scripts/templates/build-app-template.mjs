@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertArchiveEntryModes, buildSourceBundle, parseBundleArguments, TEMPLATE_INPUT_ROOTS } from './build-source-bundle.mjs';
+import { readCompositionMetadata } from './module-presets.mjs';
 import { copyApplicationClientTools } from './application-client-tools.mjs';
 import { createApplicationPackage } from './application-package.mjs';
 import { writeDistributionManifest } from './distribution-manifest.mjs';
@@ -79,6 +80,11 @@ export function buildAppTemplate({ output = DEFAULT_OUTPUT, sourceCommit, run = 
     rmSync(configTemplate);
     const toolRoot = join(templateRoot, '.fullnet-tools');
     mkdirSync(toolRoot);
+    // 分发后的工具独立运行，只携带同版本 Composition 已核对的静态数据。
+    const metadata = readCompositionMetadata(readFileSync(
+      join(bundleRoot, 'src/Composition/Full.NET.Composition/FullNetModuleSelection.cs'), 'utf8'));
+    writeFileSync(join(toolRoot, 'module-presets.mjs'),
+      'export const { presetModules, officialModules } = ' + JSON.stringify(metadata) + ';\n');
     for (const tool of ['create-app.mjs', 'diagnose-app.mjs', 'application-package.mjs', 'distribution-manifest.mjs', 'framework-manifest-utils.mjs', 'migration-script-modules.mjs', 'preset-modules.mjs', 'project-preset-composition.mjs', 'verify-created-app.mjs', 'upgrade-framework.mjs', 'framework-upgrade-integrity.mjs', 'framework-upgrade-store.mjs']) {
       copyFileSync(join(frozenInputs, 'scripts', 'templates', tool), join(toolRoot, tool));
     }

@@ -28,7 +28,7 @@ const selectedRequest = ref<DataApprovalRequestResponse>();
 const scenarioKey = ref('');
 const targetEntityId = ref('');
 const proposedChangeJson = ref('');
-const changeExample = computed(() => scenarioKey.value === 'serial_numbers.host_rule.disable'
+const changeExample = computed(() => ['serial_numbers.host_rule.disable', 'serial_numbers.host_rule.enable'].includes(scenarioKey.value)
   ? '{"version":1}'
   : '{"displayName":"Updated rule","description":null,"scope":0,"resetInterval":1,"pattern":"INV-{sequence:5}","minimumValue":1,"maximumValue":99999,"displayOrder":10,"isEnabled":true,"version":1}');
 const idempotencyKey = ref('');
@@ -257,6 +257,8 @@ function toProblem(error: unknown, fallbackCode: string): FullNetProblemDetails 
                 :value="item.scenarioKey"
                 :label="item.scenarioKey === 'serial_numbers.host_rule.update'
                   ? t('dataApprovalRequests.scenarioSerialRuleUpdate')
+                  : item.scenarioKey === 'serial_numbers.host_rule.enable'
+                    ? t('dataApprovalRequests.scenarioSerialRuleEnable')
                   : item.scenarioKey === 'serial_numbers.host_rule.disable'
                     ? t('dataApprovalRequests.scenarioSerialRuleDisable')
                     : item.scenarioKey"

@@ -94,7 +94,11 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
             // 前序办理尚未提交或超出本轮准备上限时，先保存前缀并在该抄送节点耐久续办。
             if (preparedAssignees is null || !preparedAssignees.TryGetCc(node.NodeKey, out var recipients)) { automaticCount = index; break; }
             if (!recipients.IsSuccess) return Result<WorkflowTransitionExecutionResult>.Failure(recipients.Error!);
+            if (!runtimePlan.TryGetActivityListeners(node.NodeKey, out var listeners) ||
+                !runtimePlan.TryCaptureCc(node.NodeKey, values, out var view))
+                return Result<WorkflowTransitionExecutionResult>.Failure(WorkflowTransitionExecutionErrors.InvalidTransition());
             automaticNodes[index] = node with { RecipientUserIds = recipients.Value!.UserIds,
+                CcContext = listeners.Count == 0 && view is null ? null : new(instance, listeners, view),
                 ResolutionJson = recipients.Value.ResolutionJson, ResolutionHash = recipients.Value.ResolutionHash };
         }
         if (automaticCount < automaticNodes.Length ||
@@ -276,7 +280,7 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
             activeParallelBranchKey,
             sequence,
             now,
-            assignees, values, runtimePlan.FindSlaPolicy(nextHumanNodeKey), cancellationToken, trace).ConfigureAwait(false);
+            assignees, values, runtimePlan, cancellationToken, trace).ConfigureAwait(false);
         if (!nextTodoId.IsSuccess)
         {
             return Result<WorkflowTransitionExecutionResult>.Failure(nextTodoId.Error!);
@@ -453,9 +457,16 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
         DateTimeOffset now,
         Result<WorkflowHumanActivityAssignees> assignees,
         IReadOnlyDictionary<string, System.Text.Json.JsonElement> values,
-        WorkflowSlaPolicy? slaPolicy,
+        WorkflowRuntimePlan runtimePlan,
         CancellationToken cancellationToken, WorkflowActivationTrace trace)
     {
+        var slaPolicy = runtimePlan.FindSlaPolicy(nodeKey);
+        async Task FinishActivationAsync(Guid stepId, IReadOnlyList<Guid> todoIds)
+        {
+            await humanActivationWriter.WriteSlaAsync(stepId, instance.Id, scope.TenantScopeKey, slaPolicy, now, cancellationToken).ConfigureAwait(false);
+            await callbacks.PublishActivationAsync(instance, runtimePlan, stepId, nodeKey, todoIds, now, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!assignees.IsSuccess)
         {
             return Result<Guid?>.Failure(assignees.Error!);
@@ -468,7 +479,7 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
             var claimStep = await humanActivationWriter.WriteClaimAsync(instance.Id, scope.TenantScopeKey, executionEpochId, nodeKey, claim,
                 executionSequence, now, transition.TimeoutPolicy, parallelJoinId, parallelBranchKey,
                 assignees.Value.ResolutionJson, assignees.Value.ResolutionHash, cancellationToken, trace: trace).ConfigureAwait(false);
-            await humanActivationWriter.WriteSlaAsync(claimStep, instance.Id, scope.TenantScopeKey, slaPolicy, now, cancellationToken).ConfigureAwait(false);
+            await FinishActivationAsync(claimStep, []).ConfigureAwait(false);
             return Result<Guid?>.Success(null);
         }
         if (transition.VotePolicy is not null || assignees.Value!.Vote is not null)
@@ -486,7 +497,7 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
                 executionSequence, now, transition.TimeoutPolicy, instance.BusinessType, instance.BusinessId, parallelJoinId,
                 parallelBranchKey, assignees.Value.ResolutionJson, assignees.Value.ResolutionHash, cancellationToken, trace: trace).ConfigureAwait(false);
             await humanActivationWriter.CaptureInputsAsync(voteActivation, instance.Id, scope.TenantScopeKey, values, cancellationToken).ConfigureAwait(false);
-            await humanActivationWriter.WriteSlaAsync(voteActivation.StepId, instance.Id, scope.TenantScopeKey, slaPolicy, now, cancellationToken).ConfigureAwait(false);
+            await FinishActivationAsync(voteActivation.StepId, voteActivation.TodoIds).ConfigureAwait(false);
             return Result<Guid?>.Success(voteActivation.FirstTodoId);
         }
         if (transition.TaskPolicy is not null || assignees.Value!.Task is not null)
@@ -497,7 +508,7 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
                 executionSequence, now, transition.TimeoutPolicy, instance.BusinessType, instance.BusinessId,
                 parallelJoinId, parallelBranchKey, assignees.Value.ResolutionJson, assignees.Value.ResolutionHash, cancellationToken, trace: trace).ConfigureAwait(false);
             await humanActivationWriter.CaptureInputsAsync(taskActivation, instance.Id, scope.TenantScopeKey, values, cancellationToken).ConfigureAwait(false);
-            await humanActivationWriter.WriteSlaAsync(taskActivation.StepId, instance.Id, scope.TenantScopeKey, slaPolicy, now, cancellationToken).ConfigureAwait(false);
+            await FinishActivationAsync(taskActivation.StepId, taskActivation.TodoIds).ConfigureAwait(false);
             return Result<Guid?>.Success(taskActivation.FirstTodoId);
         }
         var activation = parallelJoinId is { } joinId && parallelBranchKey is not null
@@ -533,7 +544,7 @@ internal sealed partial class WorkflowRuntimeTransitionExecutor(
             await humanActivationWriter.RecordGroupHandlingAsync(instance, scope, activation.StepId, groups,
                 assignees.Value.ResolutionJson!, now, cancellationToken).ConfigureAwait(false);
         await humanActivationWriter.CaptureInputsAsync(activation, instance.Id, scope.TenantScopeKey, values, cancellationToken).ConfigureAwait(false);
-        await humanActivationWriter.WriteSlaAsync(activation.StepId, instance.Id, scope.TenantScopeKey, slaPolicy, now, cancellationToken).ConfigureAwait(false);
+        await FinishActivationAsync(activation.StepId, activation.TodoIds).ConfigureAwait(false);
         return Result<Guid?>.Success(activation.FirstTodoId);
     }
 }

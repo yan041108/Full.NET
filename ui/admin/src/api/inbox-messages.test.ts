@@ -7,6 +7,7 @@ import {
   markInboxMessageRead,
   sendHostInboxMessage
 } from './inbox-messages';
+import { listInboxMessagesCursor } from './inbox-message-cursor';
 
 const requestMock = vi.fn();
 
@@ -29,6 +30,18 @@ const message = {
 
 describe('inbox-messages api', () => {
   beforeEach(() => requestMock.mockReset());
+
+  it('uses a cursor without offset and rejects repeated or incomplete continuation', async () => {
+    requestMock.mockResolvedValueOnce({ items: [message], hasMore: true, nextCursor: 'new' })
+      .mockResolvedValueOnce({ items: [message], hasMore: true, nextCursor: 'old' })
+      .mockResolvedValueOnce({ items: [], hasMore: true, nextCursor: null });
+    const query = { pageSize: 1, cursor: 'old' };
+    await expect(listInboxMessagesCursor(query)).resolves.toMatchObject({ nextCursor: 'new' });
+    expect(requestMock).toHaveBeenCalledWith('/api/v1/notifications/my-inbox-messages/cursor?pageSize=1&cursor=old',
+      { method: 'GET' }, undefined);
+    await expect(listInboxMessagesCursor(query)).rejects.toThrow('client.invalid_inbox_message_page');
+    await expect(listInboxMessagesCursor(query)).rejects.toThrow('client.invalid_inbox_message_page');
+  });
 
   it('lists inbox messages with server filters and reads unread count', async () => {
     requestMock

@@ -1,7 +1,9 @@
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Results;
+using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Jobs.Contracts;
+using Full.NET.Modules.Jobs.Execution;
 using Full.NET.Modules.Jobs.Persistence;
 using Microsoft.Extensions.Options;
 
@@ -17,10 +19,17 @@ internal sealed class HostJobExecutionQueryService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
+    IClock clock,
     IOptions<DatabaseOptions> databaseOptions)
 {
+    public Task<Result<HostJobExecutionResponse>> GetByIdAsync(
+        Guid executionId,
+        CancellationToken cancellationToken = default) =>
+        GetByIdAsync(executionId, includeChain: false, cancellationToken);
+
     public async Task<Result<HostJobExecutionResponse>> GetByIdAsync(
         Guid executionId,
+        bool includeChain,
         CancellationToken cancellationToken = default)
     {
         var record = await queryExecutor.QuerySingleOrDefaultAsync<JobExecutionRecord>(
@@ -28,12 +37,58 @@ internal sealed class HostJobExecutionQueryService(
                 JobsSqlParameters.Create(("Id", executionId)),
                 cancellationToken)
             .ConfigureAwait(false);
-        return record is null
-            ? Result<HostJobExecutionResponse>.Failure(new Error(
-                JobsErrorCodes.ExecutionNotFound,
-                "The job execution was not found.",
-                ErrorType.NotFound))
-            : Result<HostJobExecutionResponse>.Success(MapExecution(record));
+        if (record is null) return NotFound();
+        if (!includeChain || JobChain.Read(record) is not { } chain)
+        {
+            return Result<HostJobExecutionResponse>.Success(includeChain
+                ? MapExecution(record) with { Attempts = JobRunOptions.Attempts(record) } : MapExecution(record));
+        }
+
+        // 只使用服务端快照中的标识，最多批量读取十条。两次读取之间可能发生推进或清理，
+        // 当前步也采用第二次查询的结果，避免同时显示“运行中”和已开始的后继。
+        var rows = await queryExecutor.QueryAsync<JobExecutionRecord>(
+            JobSql.FindChainExecutions,
+            JobsSqlParameters.Create(("Ids", chain.Steps.Select(step => step.ExecutionId).ToArray())),
+            cancellationToken).ConfigureAwait(false);
+        var byId = rows.ToDictionary(row => row.Id);
+        if (!byId.TryGetValue(executionId, out var current)) return NotFound();
+
+        var progress = new HostJobChainStepResponse[chain.Steps.Length];
+        var missingStatus = "unavailable";
+        for (var index = 0; index < chain.Steps.Length; index++)
+        {
+            var step = chain.Steps[index];
+            if (!byId.TryGetValue(step.ExecutionId, out var row))
+            {
+                progress[index] = new(step.DefinitionId, null, missingStatus, null);
+                continue;
+            }
+            var member = JobChain.Read(row);
+            if (member is null || member.Index != index || !chain.Steps.SequenceEqual(member.Steps)
+                || row.JobScheduleId != record.JobScheduleId || row.ScheduledForUtc != record.ScheduledForUtc)
+            {
+                throw new InvalidDataException("Inconsistent job chain snapshot.");
+            }
+            progress[index] = new(step.DefinitionId, row.Id, row.Status, row.AttemptCount);
+            // 仅在前序仍在运行或明确中止时推断后续。已派发但查不到的记录可能已清理。
+            missingStatus = row.Status switch
+            {
+                JobExecutionStatuses.Pending or JobExecutionStatuses.Running or JobExecutionStatuses.Cancelling => "waiting",
+                JobExecutionStatuses.Failed or JobExecutionStatuses.Cancelled => "skipped",
+                JobExecutionStatuses.Succeeded when member.Stopped => "skipped",
+                _ => "unavailable",
+            };
+        }
+        return Result<HostJobExecutionResponse>.Success(MapExecution(current) with
+        {
+            ChainSteps = progress,
+            Attempts = JobRunOptions.Attempts(current),
+            RestartExecutionId = byId.Values.Select(row => row.RestartExecutionId).FirstOrDefault(id => id.HasValue),
+        });
+
+        static Result<HostJobExecutionResponse> NotFound() =>
+            Result<HostJobExecutionResponse>.Failure(new Error(
+                JobsErrorCodes.ExecutionNotFound, "The job execution was not found.", ErrorType.NotFound));
     }
 
     public async Task<Result<PagedResult<HostJobExecutionResponse>>> ListAsync(
@@ -48,11 +103,22 @@ internal sealed class HostJobExecutionQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
+        // 队列细分仅用于查询，不增加执行状态。列表和总数必须用同一时刻判断重试是否到期。
+        var filter = status?.Trim();
+        var queue = filter switch
+        {
+            "queued" => 1,
+            "retry_waiting" => 2,
+            "retry_due" => 3,
+            _ => 0,
+        };
         var listParameters = JobsSqlParameters.Create(
             ("JobDefinitionId", jobDefinitionId),
             ("JobScheduleId", jobScheduleId),
-            ("Status", string.IsNullOrWhiteSpace(status) ? null : status.Trim()),
+            ("Status", queue != 0 ? JobExecutionStatuses.Pending : string.IsNullOrEmpty(filter) ? null : filter),
+            ("QueueState", queue),
+            ("ObservedAtUtc", clock.UtcNow.ToUniversalTime()),
             ("FromUtc", fromUtc),
             ("ToUtc", toUtc),
             ("Offset", offset),
@@ -82,8 +148,8 @@ internal sealed class HostJobExecutionQueryService(
     public async Task<Result<bool>> ClearAsync(
         Guid jobDefinitionId, CancellationToken cancellationToken = default)
     {
-        var cutoff = DateTimeOffset.UtcNow;
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+        var cutoff = clock.UtcNow.ToUniversalTime();
+        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase
             ? JobSql.ClearExecutionsByDefinitionMySql : JobSql.ClearExecutionsByDefinition;
         var parameters = JobsSqlParameters.Create(("JobDefinitionId", jobDefinitionId), ("CutoffUtc", cutoff));
         // 每批独立提交，清理故障可重试；清理开始后的新执行不进入本次历史集合。
@@ -96,8 +162,10 @@ internal sealed class HostJobExecutionQueryService(
         }
     }
 
-    internal static HostJobExecutionResponse MapExecution(JobExecutionRecord record) =>
-        new(
+    internal static HostJobExecutionResponse MapExecution(JobExecutionRecord record)
+    {
+        var chain = JobChain.Read(record);
+        return new(
             record.Id,
             record.JobDefinitionId,
             record.JobScheduleId,
@@ -109,13 +177,21 @@ internal sealed class HostJobExecutionQueryService(
             record.FinishedAtUtc,
             record.NextAttemptAtUtc,
             record.AttemptCount,
-            record.CreatedAtUtc);
+            record.CreatedAtUtc,
+            chain?.Steps[0].ExecutionId,
+            chain?.Index + 1,
+            chain?.Steps.Length,
+            chain is { Index: > 0 } ? chain.Steps[chain.Index - 1].ExecutionId : null,
+            chain is { Stopped: false } && chain.Index + 1 < chain.Steps.Length
+                && record.Status == JobExecutionStatuses.Succeeded ? chain.Steps[chain.Index + 1].ExecutionId : null,
+            RestartExecutionId: record.RestartExecutionId);
+    }
 
     private SqlStatement ResolveListStatement() =>
         databaseOptions.Value.Provider switch
         {
             DatabaseProvider.SqlServer => JobSql.ListExecutionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => JobSql.ListExecutionsMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => JobSql.ListExecutionsMySql,
             _ => throw new InvalidOperationException(
                 $"Unsupported database provider '{databaseOptions.Value.Provider}'.")
         };

@@ -25,7 +25,7 @@ internal sealed class HostAnnouncementManagementService(
     IClock clock,
     IIdGenerator idGenerator,
     ILogger<HostAnnouncementManagementService> logger,
-    IOptions<DatabaseOptions>? databaseOptions = null)
+    IOptions<DatabaseOptions> databaseOptions)
 {
     /// <summary>创建一条处于草稿状态的 Host 公告。</summary>
     public async Task<Result<HostAnnouncementResponse>> CreateAsync(
@@ -348,21 +348,29 @@ internal sealed class HostAnnouncementManagementService(
         if (audience.TargetUserIds.Count > 0)
         {
             var rows = audience.TargetUserIds.Select(user => new AnnouncementTargetUserRecord { Id = idGenerator.NewId(), AnnouncementId = announcementId, UserId = user }).ToArray();
-            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? AnnouncementTargetSql.InsertUsersMySql : AnnouncementTargetSql.InsertUsersSqlServer,
+            var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                AnnouncementTargetSql.InsertUsersSqlServer, AnnouncementTargetSql.InsertUsersMySql,
+                distributedReference: AnnouncementTargetSql.InsertUsersDistributed);
+            var inserted = await commandExecutor.ExecuteAsync(statement,
                 new Dictionary<string, object?> { ["AnnouncementId"] = announcementId,
                     ["Rows"] = JsonSerializer.Serialize(rows, NotificationsJsonSerializerContext.Default.AnnouncementTargetUserRecordArray) },
                 cancellationToken).ConfigureAwait(false);
+            if (inserted != rows.Length)
+                throw new InvalidOperationException("公告用户目标未完整写入。");
         }
         if (audience.TargetOrganizations.Count > 0)
         {
             var rows = audience.TargetOrganizations.Select(target => new AnnouncementTargetOrganizationRecord { Id = idGenerator.NewId(), AnnouncementId = announcementId,
                 TenantId = target.TenantId, OrganizationUnitId = target.OrganizationUnitId }).ToArray();
-            await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? AnnouncementTargetSql.InsertOrganizationsMySql : AnnouncementTargetSql.InsertOrganizationsSqlServer,
+            var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                AnnouncementTargetSql.InsertOrganizationsSqlServer, AnnouncementTargetSql.InsertOrganizationsMySql,
+                distributedReference: AnnouncementTargetSql.InsertOrganizationsDistributed);
+            var inserted = await commandExecutor.ExecuteAsync(statement,
                 new Dictionary<string, object?> { ["AnnouncementId"] = announcementId,
                     ["Rows"] = JsonSerializer.Serialize(rows, NotificationsJsonSerializerContext.Default.AnnouncementTargetOrganizationRecordArray) },
                 cancellationToken).ConfigureAwait(false);
+            if (inserted != rows.Length)
+                throw new InvalidOperationException("公告机构目标未完整写入。");
         }
     }
 

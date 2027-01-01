@@ -1,5 +1,6 @@
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
+using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Tenancy;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
@@ -37,6 +38,7 @@ internal sealed class WorkflowTodoTimeoutProcessor(
     /// <summary>处理一批到期信号；返回扫描候选数供轮询节流。</summary>
     /// <param name="cancellationToken">取消当前批次的令牌。</param>
     /// <returns>本批扫描到的候选数量。</returns>
+    /// <exception cref="AggregateException">本页有独立信号失败。已提交的其他待办仍然有效，失败项由后续扫描重新判断。</exception>
     public async Task<int> ProcessDueAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -45,9 +47,8 @@ internal sealed class WorkflowTodoTimeoutProcessor(
         IReadOnlyList<WorkflowTodoTimeoutCandidateRecord> candidates;
         try
         {
-            var statement = databaseOptions.Value.Provider == DatabaseProvider.SqlServer
-                ? WorkflowTodoTimeoutSql.ScanDueSqlServer
-                : WorkflowTodoTimeoutSql.ScanDueMySql;
+            var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowTodoTimeoutSql.ScanDueSqlServer,
+                WorkflowTodoTimeoutSql.ScanDueMySql, distributedReference: WorkflowTodoTimeoutSql.ScanDueMySql);
             candidates = await queryExecutor.QueryAsync<WorkflowTodoTimeoutCandidateRecord>(
                 statement,
                 WorkflowSqlParameters.Create(
@@ -63,27 +64,39 @@ internal sealed class WorkflowTodoTimeoutProcessor(
             currentTenant.Clear();
         }
 
-        scanCursor.Advance(candidates, BatchSize);
-
+        List<Exception>? failures = null;
         foreach (var candidate in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await TrySetScopeAsync(candidate, cancellationToken).ConfigureAwait(false))
-            {
-                continue;
-            }
-
             try
             {
-                var processed = await transaction.ExecuteAsync(
+                if (!await TrySetScopeAsync(candidate, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                await transaction.ExecuteAsync(
                     token => ProcessOneAsync(candidate, now, token), cancellationToken)
                     .ConfigureAwait(false);
-                _ = processed;
+            }
+            catch (Exception failure) when (!cancellationToken.IsCancellationRequested &&
+                failure is not (ServiceCapacityExceededException or OutOfMemoryException))
+            {
+                // 每条待办独立提交。失败后继续检查同页的其他租户和待办，不在本轮重放结果未知的事务。
+                (failures ??= []).Add(failure);
             }
             finally
             {
                 currentTenant.Clear();
             }
+        }
+
+        // 容量拒绝或宿主停止时不跳过未处理的页尾。完整扫描后才翻页，部分失败交由宿主记录并等待下一轮。
+        cancellationToken.ThrowIfCancellationRequested();
+        scanCursor.Advance(candidates, BatchSize);
+        if (failures is not null)
+        {
+            throw new AggregateException("Workflow todo timeout signals failed.", failures);
         }
 
         return candidates.Count;

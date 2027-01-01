@@ -27,7 +27,7 @@ public sealed partial class KafkaOutboxCdcCapacityRunnerTests
     }
 
     /// <summary>显式长跑使用独享数据库与管线，不使用既有共享夹具或未知环境连接。</summary>
-    internal static async Task<ScopeCScenario> CreateOwnedSoakScenarioAsync(DatabaseProvider provider)
+    internal static async Task<ScopeCScenario> CreateOwnedSoakScenarioAsync(DatabaseProvider provider, bool enableMySqlTimeLag = false)
     {
         const string databaseName = "fullnet_messaging_soak";
         IAsyncDisposable databaseOwner;
@@ -54,9 +54,16 @@ public sealed partial class KafkaOutboxCdcCapacityRunnerTests
         }
         else
         {
+            string[] arguments = ["--log-bin-trust-function-creators=1", "--log-bin=mysql-bin", "--binlog-format=ROW",
+                "--binlog-row-image=FULL", "--server-id=1840172611"];
+            // 时间观测独立启用 GTID 与有界事务历史，其他长稳和窗口清理用例保留原始配置。
+            if (enableMySqlTimeLag)
+                arguments = [.. arguments, "--gtid-mode=ON", "--enforce-gtid-consistency=ON",
+                    "--performance-schema-consumer-events-transactions-history-long=ON",
+                    "--performance-schema-instrument=transaction=ON", "--performance-schema-events-transactions-history-long-size=10000"];
             var server = new MySqlBuilder("mysql:8.0").WithDatabase(databaseName).WithUsername("root")
                 .WithPassword(SharedDatabaseFixture.MySqlRootPassword)
-                .WithCommand("--log-bin-trust-function-creators=1", "--log-bin=mysql-bin", "--binlog-format=ROW", "--binlog-row-image=FULL", "--server-id=1840172611")
+                .WithCommand(arguments)
                 .WithCreateParameterModifier(p =>
                 {
                     var limits = p.HostConfig ??= new(); limits.Memory = 1536L << 20;

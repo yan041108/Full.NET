@@ -13,7 +13,8 @@
     <PackageVersion Include="Aspire.Hosting.SqlServer" Version="13.6.5" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="AWSSDK.S3" Version="4.0.101.4" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- 0.16 预览版识别 net11.0，保留基准的独立进程工具链。 -->
+    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
     <PackageVersion Include="Cronos" Version="0.13.0" />

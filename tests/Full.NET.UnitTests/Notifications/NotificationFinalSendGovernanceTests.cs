@@ -22,6 +22,23 @@ namespace Full.NET.UnitTests.Notifications;
 public sealed class NotificationFinalSendGovernanceTests
 {
     [TestMethod]
+    public void Verified_account_is_bound_to_scope_version_and_user_and_can_be_revoked()
+    {
+        var user = Guid.CreateVersion7();
+        var version = Guid.CreateVersion7();
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        var key = $"Notifications:VerifiedAccounts:host:{version:N}:{user:N}";
+        config[key] = "Account1";
+        Assert.IsTrue(NotificationVerifiedAccount.Matches(config, "host", version, user, "Account1"));
+        Assert.IsFalse(NotificationVerifiedAccount.Matches(config, "host", version, user, "account1"));
+        Assert.IsFalse(NotificationVerifiedAccount.Matches(config, "host", version, Guid.CreateVersion7(), "Account1"));
+        Assert.IsFalse(NotificationVerifiedAccount.Matches(config, "host", Guid.CreateVersion7(), user, "Account1"));
+        Assert.IsFalse(NotificationVerifiedAccount.Matches(config, $"tenant:{Guid.CreateVersion7():N}", version, user, "Account1"));
+        config[key] = null;
+        Assert.IsFalse(NotificationVerifiedAccount.Matches(config, "host", version, user, "Account1"));
+    }
+
+    [TestMethod]
     [DataRow("attachments", "consent")]
     [DataRow("quota", "consent")]
     [DataRow("attachments", "channel")]
@@ -51,7 +68,7 @@ public sealed class NotificationFinalSendGovernanceTests
             Options.Create(new NotificationDeliveryWorkerOptions { BatchSize = 1, MaxConcurrency = 1 }),
             new NotificationRecipientEndpointProtector(new EphemeralDataProtectionProvider()),
             governor, NullLogger<NotificationDeliveryBatchProcessor>.Instance, null!,
-            Substitute.For<ITenantActivityReadPort>(), admissionPriority);
+            Substitute.For<ITenantActivityReadPort>(), admissionPriority, Substitute.For<Microsoft.Extensions.Configuration.IConfiguration>());
 
         Assert.AreEqual(1, await processor.ProcessPendingAsync(CancellationToken.None));
         Assert.IsTrue(query.Changed, "替身必须在初次许可检查之后改变权威状态。");

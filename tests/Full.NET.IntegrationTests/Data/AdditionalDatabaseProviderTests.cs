@@ -19,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Oracle.ManagedDataAccess.Client;
 
 namespace Full.NET.IntegrationTests.Data;
 
@@ -27,6 +28,62 @@ namespace Full.NET.IntegrationTests.Data;
 [DoNotParallelize]
 public sealed class AdditionalDatabaseProviderTests
 {
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Oracle_utc_clock_keeps_live_and_expired_leases_distinct_in_non_utc_sessions(bool positiveOffset)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var token = deadline.Token;
+        await using var database = await AdditionalDatabaseFixture.StartAsync(DatabaseProvider.Oracle, token);
+        var connectionString = new OracleConnectionStringBuilder(database.ConnectionString) { MinPoolSize = 0, MaxPoolSize = 1 }.ConnectionString;
+        await using var native = new OracleConnection(connectionString);
+        await using var connection = RelationalProvider.Create(DatabaseProvider.Oracle, connectionString);
+        var (offset, changeTimeZone) = positiveOffset
+            ? ("+08:00", "ALTER SESSION SET TIME_ZONE = '+08:00'")
+            : ("-05:00", "ALTER SESSION SET TIME_ZONE = '-05:00'");
+        try
+        {
+            // 单连接池让原生时区设置与框架执行共享同一物理会话；先断言时区以排除连接重置造成的假通过。
+            await native.OpenAsync(token);
+            await using var configure = native.CreateCommand();
+            configure.CommandText = changeTimeZone;
+            await configure.ExecuteNonQueryAsync(token);
+            await native.CloseAsync();
+            await connection.OpenAsync(token);
+            await using var clock = connection.CreateCommand();
+            clock.CommandText = "SELECT SESSIONTIMEZONE FROM dual";
+            Assert.AreEqual(offset, (string?)await clock.ExecuteScalarAsync(token));
+
+            await using var window = connection.CreateCommand();
+            window.CommandText = "SELECT CASE WHEN @FromUtc <= UTC_TIMESTAMP(6) AND UTC_TIMESTAMP(6) < @ToUtc THEN 1 ELSE 0 END FROM dual";
+            var from = window.CreateParameter();
+            from.ParameterName = "FromUtc";
+            window.Parameters.Add(from);
+            var to = window.CreateParameter();
+            to.ParameterName = "ToUtc";
+            window.Parameters.Add(to);
+            var unused = window.CreateParameter();
+            unused.ParameterName = "Unused";
+            unused.Value = 1;
+            window.Parameters.Add(unused);
+
+            var now = DateTimeOffset.UtcNow;
+            from.Value = now.AddMinutes(-2);
+            to.Value = now.AddMinutes(2);
+            Assert.AreEqual(1, Convert.ToInt32(await window.ExecuteScalarAsync(token)));
+            // 重绑同一命令时必须采用新参数，结束的租约不可因时区偏移再次生效。
+            from.Value = now.AddMinutes(-10);
+            to.Value = now.AddMinutes(-2);
+            Assert.AreEqual(0, Convert.ToInt32(await window.ExecuteScalarAsync(token)));
+        }
+        finally
+        {
+            await connection.CloseAsync();
+            OracleConnection.ClearPool(native);
+        }
+    }
+
     [TestMethod]
     [DataRow(DatabaseProvider.PostgreSql, false, false)]
     [DataRow(DatabaseProvider.Oracle, false, false)]

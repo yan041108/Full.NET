@@ -121,7 +121,9 @@ public sealed class DocumentLifecycleConcurrencyTests
         private IHostFileDescriptorReader Descriptors() { var reader=Substitute.For<IHostFileDescriptorReader>(); reader.GetReadyDescriptorAsync(Arg.Any<Guid>(),Arg.Any<CancellationToken>()).Returns(_=>new HostFileDescriptor(File,"sample.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document",8,"hash",Id)); return reader; }
         private DocumentMutationGuard Guard() => new(this,Options.Create(new DatabaseOptions()));
         private DocumentReferenceReleasePublisher Releases() => new(Substitute.For<IOutboxWriter>());
-        public HostDocumentItemManagementService Items() => new(this,this,this,new(this),null!,claims,null!,null!,Tags(),clock,ids,new TestDocumentAccessPolicy(),Guard(),Descriptors());
+        public HostDocumentItemManagementService Items() => new(this, this, this, new(this),
+            new(this, Options.Create(new DatabaseOptions())), null!, claims, null!, null!, Tags(), clock, ids,
+            new TestDocumentAccessPolicy(), Guard(), Descriptors());
         public HostRecycleBinManagementService Recycle() => new(this,this,this,null!,clock,new(this),null!,new TestDocumentAccessPolicy(),Guard(),Releases(),Options.Create(new DatabaseOptions()),null!,ids,PreviewOptions());
         private static IOptionsMonitor<DocumentOfficePreviewConversionOptions> PreviewOptions() { var options=Substitute.For<IOptionsMonitor<DocumentOfficePreviewConversionOptions>>(); options.CurrentValue.Returns(new DocumentOfficePreviewConversionOptions { Enabled=true, ProviderKey="external_http" }); return options; }
         public DocumentVersionDeletionService Deletion()

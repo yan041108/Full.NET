@@ -14,6 +14,7 @@ internal sealed partial class HostTenantPackageManagementService(
     IQueryExecutor queryExecutor,
     ICommandExecutor commandExecutor,
     ICommandTransaction transaction,
+    IDataTransactionState transactionState,
     HostTenantPackageQueryService packageQueries,
     IClock clock,
     IIdGenerator idGenerator)
@@ -21,7 +22,16 @@ internal sealed partial class HostTenantPackageManagementService(
     public Task<Result<TenantPackageSummary>> CreateAsync(
         CreateHostTenantPackageRequest request,
         CancellationToken cancellationToken = default) =>
-        transaction.ExecuteAsync(
+        CreateAsync(Guid.Empty, request, cancellationToken);
+
+    public Task<Result<TenantPackageSummary>> CreateAsync(
+        Guid actorId,
+        CreateHostTenantPackageRequest request,
+        CancellationToken cancellationToken = default) =>
+        ExecuteWithReceiptAsync(actorId, request.RequestId,
+            NormalizeCode(request.Code),
+            package => package.Version == 1 && package.Code == NormalizeCode(request.Code)
+                && package.Name == request.Name?.Trim() && package.Description == NormalizeDescription(request.Description),
             token => CreateCoreAsync(request, token),
             cancellationToken);
 
@@ -29,7 +39,17 @@ internal sealed partial class HostTenantPackageManagementService(
         Guid packageId,
         UpdateHostTenantPackageRequest request,
         CancellationToken cancellationToken = default) =>
-        transaction.ExecuteAsync(
+        UpdateAsync(Guid.Empty, packageId, request, cancellationToken);
+
+    public Task<Result<TenantPackageSummary>> UpdateAsync(
+        Guid actorId,
+        Guid packageId,
+        UpdateHostTenantPackageRequest request,
+        CancellationToken cancellationToken = default) =>
+        ExecuteWithReceiptAsync(actorId, request.RequestId,
+            null,
+            package => package.Version > 1 && package.Id == packageId && package.Version - 1 == request.Version
+                && package.Name == request.Name?.Trim() && package.Description == NormalizeDescription(request.Description),
             token => UpdateCoreAsync(packageId, request, token),
             cancellationToken);
 

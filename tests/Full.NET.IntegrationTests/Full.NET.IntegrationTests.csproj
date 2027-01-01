@@ -19,6 +19,7 @@
     <IsPackable>false</IsPackable>
     <!-- 与 Host.Api 的可选原生包使用同一构建开关，默认原生包只包含 PostgreSQL 等已有驱动。 -->
     <DefineConstants Condition="'$(FullNetOracleNative)' == 'true'">$(DefineConstants);FULLNET_TEST_ORACLE_NATIVE</DefineConstants>
+    <DefineConstants Condition="'$(FullNetPostgreSqlHaNativeTest)' == 'true'">$(DefineConstants);FULLNET_TEST_POSTGRES_HA_NATIVE</DefineConstants>
     <IsTestProject>true</IsTestProject>
     <!-- 集成测试直接使用 JIT Dapper；禁止 Dapper.AOT 顾问规则误伤 TreatWarningsAsErrors。 -->
     <NoWarn>$(NoWarn);DAP005;DAP018;DAP200;DAP223;DAP224;DAP230;DAP241;DAP025;DAP037</NoWarn>
@@ -88,10 +89,10 @@
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Jobs\Full.NET.Modules.Jobs.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Messaging\Full.NET.Modules.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.SerialNumbers\Full.NET.Modules.SerialNumbers.csproj" />
-    <!-- WebApplicationFactory 需要把 Composition 的官方模块闭包显式写入测试 deps.json。 -->
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Points\Full.NET.Modules.Points.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Growth\Full.NET.Modules.Growth.csproj" />
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Mall\Full.NET.Modules.Mall.csproj" />
+    <!-- WebApplicationFactory 需要把 Composition 的官方模块闭包显式写入测试 deps.json。 -->
     <ProjectReference Include="..\..\src\Modules\Full.NET.Modules.Workflow\Full.NET.Modules.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>

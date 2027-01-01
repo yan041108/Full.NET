@@ -29,6 +29,17 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(NotificationPlatformPermissions.ProviderProfilesRead));
 
+        endpoints.MapGet("/api/v1/notifications/my/registration-profiles", async (
+            int? page, int? pageSize, NotificationProviderProfileService service, IApiResultMapper mapper,
+            HttpContext context, CancellationToken token) =>
+            mapper.Map(await service.ListRegistrationAsync(page ?? 1, pageSize ?? 20, token).ConfigureAwait(false), context))
+            .WithName("notificationsListMyRegistrationProfiles")
+            .WithTags("NotificationsRecipientEndpoints")
+            .Produces<PagedResult<NotificationRegistrationProfileResponse>>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .RequireAuthorization(FullNetPermissionPolicies.For(NotificationPlatformPermissions.PreferencesRead));
+
         var group = endpoints.MapGroup("/api/v1/notifications/provider-profiles")
             .WithTags("NotificationsProviderProfiles");
 

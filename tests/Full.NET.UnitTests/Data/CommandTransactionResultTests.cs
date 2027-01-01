@@ -170,6 +170,85 @@ public sealed class CommandTransactionResultTests
         Assert.IsFalse(coordinator.HasTransaction);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Command_and_rollback_failures_preserve_both_causes(bool useResult)
+    {
+        var coordinator = new FailingRollbackCoordinator();
+        var transaction = new DapperCommandTransaction(coordinator);
+        var failure = new IOException("connection lost");
+        using var cancellation = new CancellationTokenSource();
+        var observed = false;
+
+        Task<Result<int>> Fail(CancellationToken token)
+        {
+            transaction.Observe(() => observed = true);
+            return Task.FromException<Result<int>>(failure);
+        }
+
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() => useResult
+            ? transaction.ExecuteResultAsync(Fail, cancellation.Token)
+            : transaction.ExecuteAsync(Fail, cancellation.Token));
+
+        Assert.AreEqual(2, error.InnerExceptions.Count);
+        Assert.AreSame(failure, error.InnerExceptions[0]);
+        Assert.AreSame(coordinator.RollbackFailure, error.InnerExceptions[1]);
+        Assert.AreEqual(CancellationToken.None, coordinator.RollbackToken);
+        Assert.AreEqual(1, coordinator.RollbackAttempts);
+        Assert.AreEqual(0, coordinator.CommitCount);
+        await transaction.ExecuteAsync(_ => Task.FromResult(1), CancellationToken.None);
+        Assert.IsFalse(observed);
+    }
+
+    [TestMethod]
+    public async Task Commit_and_rollback_failures_preserve_both_causes()
+    {
+        var failure = new IOException("commit interrupted");
+        var coordinator = new FailingRollbackCoordinator(failure);
+        var transaction = new DapperCommandTransaction(coordinator);
+
+        var error = await Assert.ThrowsExactlyAsync<AggregateException>(() =>
+            transaction.ExecuteResultAsync(_ => Task.FromResult(Result<int>.Success(1)), CancellationToken.None));
+
+        Assert.AreSame(failure, error.InnerExceptions[0]);
+        Assert.AreSame(coordinator.RollbackFailure, error.InnerExceptions[1]);
+        Assert.AreEqual(1, coordinator.RollbackAttempts);
+    }
+
+    [TestMethod]
+    public async Task Failed_result_does_not_repeat_a_failed_rollback()
+    {
+        var coordinator = new FailingRollbackCoordinator();
+        var transaction = new DapperCommandTransaction(coordinator);
+
+        var error = await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() =>
+            transaction.ExecuteResultAsync(_ => Task.FromResult(Result<int>.Failure(SampleError)), CancellationToken.None));
+
+        Assert.AreSame(coordinator.RollbackFailure, error);
+        Assert.AreEqual(1, coordinator.RollbackAttempts);
+        Assert.AreEqual(0, coordinator.CommitCount);
+    }
+
+    // 独立记录调用次数，避免无活动事务时的空操作掩盖重复回滚。
+    private sealed class FailingRollbackCoordinator(Exception? commitFailure = null) : RecordingDbTransactionCoordinator
+    {
+        public int RollbackAttempts { get; private set; }
+        public CancellationToken RollbackToken { get; private set; }
+        public ObjectDisposedException RollbackFailure { get; } = new("transaction");
+
+        public override Task CommitAsync(CancellationToken cancellationToken) =>
+            commitFailure is null ? base.CommitAsync(cancellationToken) : Task.FromException(commitFailure);
+
+        public override async Task RollbackAsync(CancellationToken cancellationToken)
+        {
+            RollbackAttempts++;
+            RollbackToken = cancellationToken;
+            await base.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            throw RollbackFailure;
+        }
+    }
+
     private sealed class FailingCommitCoordinator : RecordingDbTransactionCoordinator
     {
         public override Task CommitAsync(CancellationToken cancellationToken)

@@ -44,7 +44,8 @@ internal static class ApiSchemaTemplate
         Func<string, CancellationToken, Task> materializeTemplate,
         CancellationToken cancellationToken)
     {
-        if (!IsEnabled)
+        // PostgreSQL 与 Oracle 从各自的冻结基线初始化，模板克隆只支持原两库。
+        if (!IsEnabled || provider is not (DatabaseProvider.SqlServer or DatabaseProvider.MySql))
         {
             return false;
         }

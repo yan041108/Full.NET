@@ -34,6 +34,7 @@ RUN dotnet publish src/Hosts/Full.NET.Host.Api/Full.NET.Host.Api.csproj \
       -c ${BUILD_CONFIGURATION} \
       -o /app/publish/migrator \
       --no-restore \
+      /p:PublishAot=false \
       /p:SourceRevisionId=${SOURCE_COMMIT}
 
 FROM mcr.microsoft.com/dotnet/aspnet:${ASPNET_RUNTIME_VERSION} AS api

@@ -34,8 +34,11 @@ internal sealed class NotificationLifecycleService(IQueryExecutor queries, IComm
         var scope = NotificationInboxScope.Resolve(tenant);
         var parameters = NotificationPlatformSqlParameters.Create(("Id", intentId), ("IntentId", intentId),
             ("TenantScopeKey", scope.TenantScopeKey), ("Revision", request.Revision), ("Reason", reason), ("Now", clock.UtcNow));
-        var found = await queries.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? NotificationLifecycleSql.LockIntentMySql : NotificationLifecycleSql.LockIntentSqlServer, parameters, token)
+        // 撤回账号具有意图更新权限，直接锁定当前作用域的意图行，与只读 Worker 的发送检查串行化。
+        var intentLock = SqlStatementSelector.SelectReference(database.Value.Provider,
+            NotificationLifecycleSql.LockIntentSqlServer, NotificationLifecycleSql.LockIntentMySql,
+            distributedReference: NotificationLifecycleSql.LockIntentMySql);
+        var found = await queries.QuerySingleOrDefaultAsync<Guid>(intentLock, parameters, token)
             .ConfigureAwait(false);
         if (found == Guid.Empty) return Result<NotificationRevocationResponse>.Failure(new Error(
             NotificationsErrorCodes.IntentNotFound, "The active notification intent was not found.", ErrorType.NotFound));

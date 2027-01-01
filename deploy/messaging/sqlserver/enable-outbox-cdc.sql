@@ -16,6 +16,11 @@ BEGIN
     RETURN;
 END;
 
+-- 同名实例可能指向其他表，重复部署时必须先核对真实来源。
+IF EXISTS (SELECT 1 FROM cdc.change_tables WHERE capture_instance = N'fullnet_fn_messaging_outbox_event'
+    AND source_object_id <> OBJECT_ID(N'dbo.fn_messaging_outbox_event', N'U'))
+    THROW 51001, N'正式捕获实例已绑定其他源表，请核对数据库与捕获实例。', 1;
+
 IF NOT EXISTS
 (
     SELECT 1
@@ -31,10 +36,8 @@ BEGIN
         @supports_net_changes = 0;
 END;
 
-SELECT
-    capture_instance,
-    source_schema,
-    source_object,
-    start_lsn
-FROM cdc.change_tables
-WHERE capture_instance = N'fullnet_fn_messaging_outbox_event';
+SELECT capture.capture_instance, schemas.name AS SourceSchema, tables.name AS SourceTable, capture.start_lsn
+FROM cdc.change_tables capture
+JOIN sys.tables tables ON tables.object_id = capture.source_object_id
+JOIN sys.schemas schemas ON schemas.schema_id = tables.schema_id
+WHERE capture.capture_instance = N'fullnet_fn_messaging_outbox_event';

@@ -15,7 +15,9 @@
         {
           "method": "POST",
           "permission": "notifications.dingtalk_approval_sync.create",
+          "additionalPermissions": ["workflow.instances.read"],
           "successStatus": 200,
+          "errorStatuses": [400, 403, 404, 409],
           "requestSchema": "CreateDingTalkApprovalSyncRequest",
           "responseSchema": "DingTalkApprovalSyncResponse"
         }
@@ -42,9 +44,24 @@
           "responseSchema": "DingTalkApprovalSyncResponse"
         }
       ]
+    },
+    {
+      "path": "/api/v1/notifications/dingtalk/approval-sync/{syncId}/reconcile",
+      "operations": [
+        {
+          "method": "POST",
+          "permission": "notifications.dingtalk_approval_sync.reconcile",
+          "successStatus": 200,
+          "requestSchema": "ReconcileDingTalkApprovalSyncRequest",
+          "responseSchema": "DingTalkApprovalSyncResponse"
+        }
+      ]
     }
   ],
   "schemas": {
+    "ReconcileDingTalkApprovalSyncRequest": {
+      "properties": ["processInstanceId", "evidenceReference"]
+    },
     "DingTalkApprovalSyncResponse": {
       "properties": [
         "id",
@@ -62,7 +79,8 @@
         "lastErrorCode",
         "lastSyncedAtUtc",
         "createdAtUtc",
-        "updatedAtUtc"
+        "updatedAtUtc",
+        "canReconcile"
       ]
     },
     "DingTalkApprovalSyncResponsePage": {

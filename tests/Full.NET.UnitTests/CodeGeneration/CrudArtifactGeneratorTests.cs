@@ -518,7 +518,11 @@ public sealed class CrudArtifactGeneratorTests
     }
 
     [TestMethod]
-    public async Task Compiled_tenant_list_uses_one_provider_specific_round_trip()
+    [DataRow(DatabaseProvider.SqlServer, "catalog.list_products.sql_server")]
+    [DataRow(DatabaseProvider.MySql, "catalog.list_products.my_sql")]
+    [DataRow(DatabaseProvider.PostgreSql, "catalog.list_products.my_sql")]
+    [DataRow(DatabaseProvider.Oracle, "catalog.list_products.my_sql")]
+    public async Task Compiled_tenant_list_uses_one_provider_specific_round_trip(DatabaseProvider provider, string reference)
     {
         var productId = Guid.Parse("0198abcd-1234-7000-8000-000000000001");
         var tenantId = Guid.Parse("0198abcd-1234-7000-8000-000000000002");
@@ -537,7 +541,7 @@ public sealed class CrudArtifactGeneratorTests
             executor,
             Options.Create(new DatabaseOptions
             {
-                Provider = DatabaseProvider.MySql,
+                Provider = provider,
             }));
 
         var result = await service.ListAsync(3, 25);
@@ -545,7 +549,7 @@ public sealed class CrudArtifactGeneratorTests
         Assert.IsTrue(result.IsSuccess);
         Assert.AreEqual(1, executor.CallCount);
         Assert.AreEqual(
-            "catalog.list_products.my_sql",
+            reference,
             executor.Statement?.Name);
         Assert.AreEqual(SqlDataScope.TenantRequired, executor.Statement?.Scope);
         Assert.AreEqual(

@@ -10,7 +10,7 @@ const definitionId = '01980000-0000-7000-8000-000000000002';
 const taskId = '01980000-0000-7000-8000-000000000003';
 const templateId = '01980000-0000-7000-8000-000000000004';
 
-function fixture({wrongVersion=false, emptyQuery=false, corruptWorkbook=false, printingAllowed=false, revokedAllowed=false, leakedCatalog=false, failedHttp=false, invalidId=false, wrongTaskDefinition=false, revokedSession=false, wrongPrintingVersion=false, wrongPrintingTenant=false, revokedPrintingAllowed=false,businessPrinting=false,wrongBusinessBinding=false,missingBusinessRecordAllowed=false,browserSecondReportGrantRejected=false} = {}) {
+function fixture({wrongVersion=false, emptyQuery=false, corruptWorkbook=false, printingAllowed=false, revokedAllowed=false, leakedCatalog=false, failedHttp=false, invalidId=false, wrongTaskDefinition=false, revokedSession=false, wrongPrintingVersion=false, wrongPrintingTenant=false, revokedPrintingAllowed=false,businessPrinting=false,wrongBusinessBinding=false,missingBusinessRecordAllowed=false,browserSecondReportGrantRejected=false,exportPendingReads=0} = {}) {
  const root = mkdtempSync(join(tmpdir(),'enterprise-output-http-'));
  const logPath = join(root,'result.json');
  const businessTemplateId='01980000-0000-7000-8000-000000000009';const businessRecordId='01980000-0000-7000-8000-000000000010';
@@ -51,20 +51,31 @@ function fixture({wrongVersion=false, emptyQuery=false, corruptWorkbook=false, p
    return Response.json({accessToken:'TENANT_SECRET',context:{tenantId,identifier:'local',name:'Local tenant'}});
   }
   if (path.endsWith('/tenancy/available')) return Response.json([{id:tenantId,identifier:'local',name:'Local tenant'}]);
-  if (path.endsWith('/published-definitions')) return Response.json(granted ? [{definitionId,versionNumber:1,
-   ...(leakedCatalog ? {serverHost:source.serverHost,passwordProtected:'secret'} : {})}] : []);
+  if (path.endsWith('/published-definitions')) {
+   const query=new URL(url).searchParams;
+   assert.equal(query.get('nameContains'),'Output acceptance');
+   assert.equal(query.get('pageSize'),'100');
+   const items=granted ? [{id:definitionId,versionNumber:1,
+    ...(leakedCatalog ? {serverHost:source.serverHost,passwordProtected:'secret'} : {})}] : [];
+   return Response.json({items,page:1,pageSize:100,total:items.length});
+  }
   if (path.endsWith('/definitions') && method==='GET') return Response.json({code:'authorization.permission_denied'}, {status:403});
   if (path.endsWith('/execute')) {
-   if (input.versionNumber===2 || (!granted && !revokedAllowed)) return Response.json({code:'authorization.permission_denied'}, {status:403});
+   if (input.versionNumber===2 || (!granted && !revokedAllowed)) return Response.json({code:'reporting.published.not_found'}, {status:404});
    if (failedHttp) return Response.json({detail:'DATABASE_SECRET TENANT_SECRET unknown-password'}, {status:500});
    return Response.json({definitionId,versionNumber:wrongVersion?2:1,columns:[{columnKey:'EngineVersion'}],
     rows:emptyQuery?[]:[{values:{EngineVersion:'16.0.4135.4'}}]});
   }
   if (path.endsWith('/export-tasks') && method==='POST') {
-   if (!granted && !revokedAllowed) return Response.json({code:'authorization.permission_denied'}, {status:403});
-   return Response.json({id:invalidId?'DATABASE_SECRET':taskId,definitionId,versionNumber:1,statusKey:'succeeded',rowCount:1}, {status:201});
+   if (!granted && !revokedAllowed) return Response.json({code:'reporting.published.not_found'}, {status:404});
+   return Response.json({id:invalidId?'DATABASE_SECRET':taskId,definitionId,versionNumber:1,statusKey:'queued',rowCount:0}, {status:201});
   }
-  if(path===`/api/v1/reporting/export-tasks/${taskId}` && method==='GET') return Response.json({id:taskId,definitionId:wrongTaskDefinition?templateId:definitionId,versionNumber:1,statusKey:'succeeded',rowCount:1});
+  if(path===`/api/v1/reporting/export-tasks/${taskId}` && method==='GET') {
+   const pending=exportPendingReads>0;
+   if (pending) exportPendingReads--;
+   return Response.json({id:taskId,definitionId:wrongTaskDefinition?templateId:definitionId,versionNumber:1,
+    statusKey:pending?'processing':'succeeded',rowCount:pending?0:1});
+  }
   if (path.endsWith('/download')) {
    if (!granted && !revokedAllowed) return Response.json({code:'authorization.permission_denied'}, {status:403});
    return new Response(new Uint8Array(corruptWorkbook?[80,75,0]:[80,75,1]), {headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
@@ -108,6 +119,17 @@ test('独立应用联合验证精确版本查询、工作簿校验、撤销后�
   assert.equal(r.printing.hostPublished,true);assert.equal(r.printing.tenantPreviewDenied,true);assert.equal(r.printing.status,'tenant-published-preview-verified');assert.equal(r.printing.completed,true);assert.equal(r.printing.revokedAccessDenied,true);
   assert.doesNotMatch(JSON.stringify(f.report()),/HOST_SECRET|TENANT_SECRET|REVOKER_SECRET|REVOKER_CSRF_SECRET|DATABASE_SECRET|16\.0\.4135\.4/u);
   assert.equal(f.requests.filter(r=>r.path.endsWith('/download')).length,2);
+ } finally { f.cleanup(); }
+});
+
+test('等待同一导出任务完成后才下载工作簿',async()=>{
+ const f=fixture({exportPendingReads:1});
+ try {
+  const result=await f.run();
+  assert.equal(result.reporting.downloadVerified,true);
+  const completed=f.requests.filter(item=>item.path.startsWith('/api/v1/reporting/export-tasks/'));
+  const taskPath='/api/v1/reporting/export-tasks/'+taskId;
+  assert.deepEqual(completed.slice(0,3).map(item=>item.path),[taskPath,taskPath,taskPath+'/download']);
  } finally { f.cleanup(); }
 });
 

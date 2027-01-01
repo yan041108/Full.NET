@@ -23,9 +23,13 @@ internal sealed class WorkflowOperationsService(IQueryExecutor query, ICurrentTe
         var proof = await authorization.PrepareAsync("instance", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowOperationsStepsResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value; parameters["Now"] = now;
-        var mysql = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
-        var total = await query.QuerySingleOrDefaultAsync<long>(mysql ? WorkflowOperationsSql.CountStepsMySql : WorkflowOperationsSql.CountStepsSqlServer, parameters, token).ConfigureAwait(false);
-        var rows = await query.QueryAsync<WorkflowOperationsStepRecord>(mysql ? WorkflowOperationsSql.PageStepsMySql : WorkflowOperationsSql.PageStepsSqlServer, parameters, token).ConfigureAwait(false);
+        var provider = database.Value.Provider;
+        var total = await query.QuerySingleOrDefaultAsync<long>(
+            SqlStatementSelector.SelectReference(provider, WorkflowOperationsSql.CountStepsSqlServer,
+                WorkflowOperationsSql.CountStepsMySql, distributedReference: WorkflowOperationsSql.CountStepsDistributed), parameters, token).ConfigureAwait(false);
+        var rows = await query.QueryAsync<WorkflowOperationsStepRecord>(
+            SqlStatementSelector.SelectReference(provider, WorkflowOperationsSql.PageStepsSqlServer,
+                WorkflowOperationsSql.PageStepsMySql, distributedReference: WorkflowOperationsSql.PageStepsDistributed), parameters, token).ConfigureAwait(false);
         return Result<WorkflowOperationsStepsResponse>.Success(new(now, rows.Select(row => new WorkflowOperationsStepResponse(
             row.Id, row.InstanceId, row.DefinitionVersionId, row.DefinitionKey, row.NodeKey, row.NodeTypeKey, row.InstanceStatusKey,
             row.StatusKey, row.StartedAtUtc, Math.Max(0, (long)(now - row.StartedAtUtc).TotalSeconds), row.DueAtUtc,
@@ -41,9 +45,13 @@ internal sealed class WorkflowOperationsService(IQueryExecutor query, ICurrentTe
         var proof = await authorization.PrepareAsync("instance", actor, parameters, token).ConfigureAwait(false);
         if (!proof.IsSuccess) return Result<WorkflowOperationsBacklogResponse>.Failure(proof.Error!);
         parameters["CollaborationProofs"] = proof.Value; parameters["Now"] = now;
-        var mysql = database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
-        var total = await query.QuerySingleOrDefaultAsync<long>(mysql ? WorkflowOperationsSql.CountBacklogMySql : WorkflowOperationsSql.CountBacklogSqlServer, parameters, token).ConfigureAwait(false);
-        var rows = await query.QueryAsync<WorkflowOperationsWorkRecord>(mysql ? WorkflowOperationsSql.PageBacklogMySql : WorkflowOperationsSql.PageBacklogSqlServer, parameters, token).ConfigureAwait(false);
+        var provider = database.Value.Provider;
+        var total = await query.QuerySingleOrDefaultAsync<long>(
+            SqlStatementSelector.SelectReference(provider, WorkflowOperationsSql.CountBacklogSqlServer,
+                WorkflowOperationsSql.CountBacklogMySql, distributedReference: WorkflowOperationsSql.CountBacklogDistributed), parameters, token).ConfigureAwait(false);
+        var rows = await query.QueryAsync<WorkflowOperationsWorkRecord>(
+            SqlStatementSelector.SelectReference(provider, WorkflowOperationsSql.PageBacklogSqlServer,
+                WorkflowOperationsSql.PageBacklogMySql, distributedReference: WorkflowOperationsSql.PageBacklogDistributed), parameters, token).ConfigureAwait(false);
         return Result<WorkflowOperationsBacklogResponse>.Success(new(now, rows.Select(row => new WorkflowOperationsWorkResponse(
             row.Id, row.InstanceId, row.DefinitionVersionId, row.DefinitionKey, row.NodeKey, row.StatusKey, row.InstanceStatusKey,
             row.DueAtUtc, row.LeaseExpiresAtUtc, row.AttemptCount, IsReady(row, now))).ToArray(), page, pageSize, total));

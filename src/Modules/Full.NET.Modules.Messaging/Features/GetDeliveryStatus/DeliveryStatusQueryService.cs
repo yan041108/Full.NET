@@ -19,6 +19,7 @@ internal sealed class DeliveryStatusQueryService(IOutboxBacklogReader backlogRea
 
     public async Task<Result<DeliveryStatusResponse>> GetAsync(CancellationToken token)
     {
+        var cutoverEnabled = cutover.Value.IsEnabledFor(database.Value.Provider);
         var global = await ObserveAsync(() => backlogReader.ReadBacklogAsync(token), token).ConfigureAwait(false);
         var legacy = await ObserveAsync(() => backlogReader.ReadStreamBacklogsAsync(MaximumStreams, token), token).ConfigureAwait(false);
         var owners = await ObserveAsync(() => ownerResolver.GetDeliveryOwnersAsync(_topics, token), token).ConfigureAwait(false);
@@ -49,7 +50,7 @@ internal sealed class DeliveryStatusQueryService(IOutboxBacklogReader backlogRea
             void Block(string code) { blocked = true; reasons.Add(code); }
             if (definition is null) Block("stream_not_registered");
             if (!consumers.ContainsKey(key)) Block("subscription_not_registered");
-            if (!cutover.Value.Enabled) Block("cutover_disabled");
+            if (!cutoverEnabled) Block("cutover_disabled");
             if (owner is null) reasons.Add("ownership_unavailable");
             else if (owner != EventDeliveryOwner.LegacyPolling) Block("cutover_owner_unsupported");
             if (observed is null && !observationComplete) reasons.Add("control_state_unavailable");
@@ -72,7 +73,7 @@ internal sealed class DeliveryStatusQueryService(IOutboxBacklogReader backlogRea
             : global is null || legacy is null || owners is null || observations is null || more ? "partial" : "available";
         return Result<DeliveryStatusResponse>.Success(new(global is null ? null : Map(global), streams, observationState, more,
             observations?.Where(item => item.MessageType is null).Sum(item => item.KafkaProjectedDeadLetterCount),
-            cutover.Value.Enabled, replay.Enabled, replay.MaximumSynchronousMessages, checked((int)Math.Ceiling(replay.ExecutionTimeout.TotalSeconds)),
+            cutoverEnabled, replay.Enabled, replay.MaximumSynchronousMessages, checked((int)Math.Ceiling(replay.ExecutionTimeout.TotalSeconds)),
             rollbackReader is not FailClosedEventDeliveryRollbackReadinessReader, "not_observed",
             shadowCapture.Value.Enabled ? new(true, shadowCapture.Value.EventType, shadowCapture.Value.SchemaVersion,
                 shadowCapture.Value.MaximumEvents, shadowCapture.Value.MaximumPayloadBytes, shadowCapture.Value.MaximumWindowSeconds)

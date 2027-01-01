@@ -107,7 +107,8 @@ internal static class WorkflowParallelGatewayConfiguration
     {
         branch = null;
         if (element.ValueKind != JsonValueKind.Object ||
-            !HasOnlyProperties(element, "branchKey", "nextNodeKey") ||
+            !HasOnlyProperties(element, "branchKey", "nextNodeKey", "branchName") ||
+            !WorkflowGatewayLimits.HasValidOptionalBranchName(element, "branchName") ||
             !TryReadStableKey(element, "branchKey", out var branchKey) ||
             !TryReadStableKey(element, "nextNodeKey", out var nextNodeKey))
         {
@@ -125,7 +126,7 @@ internal static class WorkflowParallelGatewayConfiguration
     private static bool HasOnlyProperties(JsonElement element, params string[] allowed)
     {
         var allowedSet = new HashSet<string>(allowed, StringComparer.Ordinal);
-        return element.EnumerateObject().All(property => allowedSet.Contains(property.Name));
+        return element.EnumerateObject().All(property => allowedSet.Remove(property.Name));
     }
 
     /// <summary>读取可选节点展示名称。</summary>

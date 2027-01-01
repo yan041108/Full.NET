@@ -28,12 +28,13 @@ internal static class WorkflowActivitySql
         """, SqlDataScope.Global);
     private const string WorkProjection = "work.Id, work.InstanceId, work.TenantScopeKey, work.NodeKey, work.InputJson, work.InputHash, work.InputFormRevision, work.ExecutionSequence, work.ParallelJoinId, work.ParallelBranchKey, work.LeaseGeneration, work.AttemptCount, work.ExecutionEpochId, work.ResumeBarrierId, work.SourceStepId, work.CauseKindKey, work.RouteDecisionId, work.ReturnRoundId";
 
+    // 分支键可为空。用表达式写入保持 PostgreSQL 的参数类型推断与下方分支比较一致。
     public static readonly SqlStatement InsertWork = new("workflow.activity_work.insert", """
         INSERT INTO fn_workflow_activity_work
             (Id, InstanceId, ExecutionEpochId, TenantScopeKey, NodeKey, InputJson, InputHash, InputFormRevision,
              ExecutionSequence, ParallelJoinId, ParallelBranchKey, DueAtUtc, StatusKey, LeaseGeneration, AttemptCount, ResumeBarrierId, SourceStepId, CauseKindKey)
         SELECT @Id, @InstanceId, @ExecutionEpochId, @TenantScopeKey, @NodeKey, @InputJson, @InputHash, @InputFormRevision,
-            @ExecutionSequence, @ParallelJoinId, @ParallelBranchKey, @DueAtUtc, 'pending', 0, 0, @ResumeBarrierId, source.Id, @CauseKindKey
+            @ExecutionSequence, @ParallelJoinId, COALESCE(@ParallelBranchKey, NULL), @DueAtUtc, 'pending', 0, 0, @ResumeBarrierId, source.Id, @CauseKindKey
         FROM fn_workflow_execution_epoch AS epoch
         INNER JOIN fn_workflow_step AS source ON source.Id=@SourceStepId AND source.InstanceId=epoch.InstanceId AND source.ExecutionEpochId=epoch.Id
         WHERE epoch.Id=@ExecutionEpochId AND epoch.InstanceId=@InstanceId AND epoch.TenantScopeKey=@TenantScopeKey AND epoch.StatusKey='active'

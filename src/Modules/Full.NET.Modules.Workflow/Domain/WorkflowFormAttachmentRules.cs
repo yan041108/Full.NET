@@ -80,38 +80,30 @@ internal static class WorkflowFormAttachmentConstraints
     }
 }
 
+/// <summary>表单中的人员、部门和文件均使用有序且不重复的非空标识。</summary>
+internal static class WorkflowIdentifierCollection
+{
+    public static bool TryRead(JsonElement value, out Guid[] ids)
+    {
+        ids = [];
+        if (value.ValueKind != JsonValueKind.Array) return false;
+        var parsed = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !Guid.TryParseExact(item.GetString(), "D", out var id) ||
+                id == Guid.Empty || !seen.Add(id)) return false;
+            parsed.Add(id);
+        }
+        ids = parsed.ToArray();
+        return true;
+    }
+}
+
 /// <summary>从表单值中提取并校验附件字段的文件标识集合。</summary>
 internal static class WorkflowFormAttachmentValueRules
 {
-    public static bool TryReadFileIds(JsonElement value, out Guid[] fileIds)
-    {
-        fileIds = [];
-        if (value.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
-
-        var parsed = new List<Guid>();
-        foreach (var item in value.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.String ||
-                !Guid.TryParseExact(item.GetString(), "D", out var fileId) ||
-                fileId == Guid.Empty)
-            {
-                return false;
-            }
-
-            parsed.Add(fileId);
-        }
-
-        if (parsed.Distinct().Count() != parsed.Count)
-        {
-            return false;
-        }
-
-        fileIds = parsed.ToArray();
-        return true;
-    }
+    public static bool TryReadFileIds(JsonElement value, out Guid[] fileIds) => WorkflowIdentifierCollection.TryRead(value, out fileIds);
 
     public static Dictionary<string, Guid[]> ExtractAttachmentFields(
         WorkflowFormSchema schema,

@@ -147,6 +147,10 @@ internal sealed class SerialRuleUpdateApprovalService(
                 ErrorType.Conflict));
         }
 
+        if (current.Value.IsEnabled != request.IsEnabled)
+            return Result<SerialRuleApprovalSnapshot>.Failure(new Error(SerialNumberErrorCodes.RuleInvalid,
+                "Use the separate status change operation.", ErrorType.Validation));
+
         var snapshot = await approvalSource.GetSnapshotAsync(ruleId, cancellationToken)
             .ConfigureAwait(false);
         return snapshot;

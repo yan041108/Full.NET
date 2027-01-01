@@ -25,12 +25,9 @@ internal sealed partial class WorkflowActivityWorkProcessor(IQueryExecutor query
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowActivitySql.ListDueSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowActivitySql.ListDueMySql,
-            _ => throw new InvalidOperationException("Unsupported workflow database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            WorkflowActivitySql.ListDueSqlServer, WorkflowActivitySql.ListDueMySql,
+            distributedReference: WorkflowActivitySql.ListDueMySql);
         var now = clock.UtcNow;
         var rows = await query.QueryAsync<WorkflowActivityWorkRecord>(statement,
             WorkflowSqlParameters.Create(("Now", now), ("Take", options.Value.BatchSize)), token).ConfigureAwait(false);
@@ -86,6 +83,7 @@ internal sealed partial class WorkflowActivityWorkProcessor(IQueryExecutor query
             ? await query.QuerySingleOrDefaultAsync<WorkflowParallelJoinRecord>(WorkflowSql.FindParallelJoinById,
                 WorkflowSqlParameters.Create(("Id", joinId), ("InstanceId", work.InstanceId)), token).ConfigureAwait(false) : null;
         if (draft is null || schema is null || values is null || !WorkflowRuntimePlan.TryCreate(draft, schema, out var plan) ||
+            !await WorkflowInitiatorFacts.RestoreAsync(plan!, instance, query, token).ConfigureAwait(false) ||
             !plan!.TryResolveContinuation(work.NodeKey, values, join?.JoinNodeKey, out var transition,work.ResumeBarrierId is null?null:work.NodeKey)) return PreparedActivityWork.Empty;
         WorkflowPreparedAutomaticOutput? field = null;
         if (transition.AutomaticWait is WorkflowFieldWaitPlan wait && wait.NodeKey == work.NodeKey)
@@ -106,9 +104,11 @@ internal sealed partial class WorkflowActivityWorkProcessor(IQueryExecutor query
                 if (!returned.IsSuccess) return new(WorkflowPreparedHumanActivities.Empty, field, false, InvalidReturnAssignees: true);
                 if (returned.Value is { } frozen) return new(frozen, field, false);
             }
+            var connectorUsers = await ReadConnectorUsersAsync(draft, work, values, token).ConfigureAwait(false);
             var humans = await approvalPreparation.PrepareAsync(transition,
             new WorkflowManagementScope(instance.TenantId, instance.ScopeKey, instance.TenantScopeKey), instance.StartedById, token, values, instance.Id,
-            flowAdministratorUserIds: plan.FlowAdministratorUserIds, executionEpochId: work.ExecutionEpochId).ConfigureAwait(false);
+            flowAdministratorUserIds: plan.FlowAdministratorUserIds, executionEpochId: work.ExecutionEpochId,
+            connectorUsers: connectorUsers).ConfigureAwait(false);
             return new(humans, field, false);
         }
         catch
@@ -178,6 +178,7 @@ internal sealed partial class WorkflowActivityWorkProcessor(IQueryExecutor query
         if (draft is null || schema is null || values is null ||
             (work.ParallelJoinId is not null && join?.StatusKey != "waiting") ||
             !WorkflowRuntimePlan.TryCreate(draft, schema, out var plan) ||
+            !await WorkflowInitiatorFacts.RestoreAsync(plan!, instance, query, token).ConfigureAwait(false) ||
             !plan!.TryResolveContinuation(work.NodeKey, values, join?.JoinNodeKey, out var transition,work.ResumeBarrierId is null?null:work.NodeKey)) return Invalid();
         var sequence = await query.QuerySingleOrDefaultAsync<long>(WorkflowSql.FindNextStepExecutionSequence,
             WorkflowSqlParameters.Create(("InstanceId", work.InstanceId)), token).ConfigureAwait(false);

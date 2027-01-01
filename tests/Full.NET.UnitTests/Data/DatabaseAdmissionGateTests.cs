@@ -150,6 +150,88 @@ public sealed class DatabaseAdmissionGateTests
             () => gate.AcquireAsync(CancellationToken.None).AsTask());
     }
 
+    [TestMethod]
+    public async Task Partitions_bound_hot_tenants_and_bulk_without_consuming_reserved_capacity()
+    {
+        using var telemetry = CreateTelemetry();
+        using var gate = CreatePartitioned(telemetry);
+        var hot = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        var first = await gate.AcquireOrdinaryAsync(hot, true, default);
+        await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => gate.AcquireOrdinaryAsync(other, true, default).AsTask());
+        await using var second = await gate.AcquireOrdinaryAsync(hot, false, default);
+        await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => gate.AcquireOrdinaryAsync(hot, false, default).AsTask());
+        await using var third = await gate.AcquireOrdinaryAsync(other, false, default);
+        await using var auth = await gate.AcquireAuthorizationAsync(default);
+        await using var renewal = await gate.AcquireCriticalAsync(default);
+        Assert.AreEqual(5, gate.InUseCount);
+        await first.DisposeAsync();
+        await using var reused = await gate.AcquireOrdinaryAsync(other, true, default);
+        await first.DisposeAsync();
+        Assert.AreEqual(5, gate.InUseCount);
+        Assert.AreEqual(2, gate.ActiveTenantCount);
+    }
+
+    [TestMethod]
+    public async Task Partition_reservations_return_on_cancel_timeout_rejection_and_disposal()
+    {
+        using var telemetry = CreateTelemetry();
+        using var gate = CreatePartitioned(telemetry);
+        var anonymous = await gate.AcquireOrdinaryAsync(null, false, default);
+        var host = await gate.AcquireOrdinaryAsync(null, false, default);
+        var third = await gate.AcquireOrdinaryAsync(null, false, default);
+        Assert.AreEqual(0, gate.ActiveTenantCount);
+        using var cancellation = new CancellationTokenSource();
+        var id = Guid.CreateVersion7();
+        var queued = gate.AcquireOrdinaryAsync(id, true, cancellation.Token).AsTask();
+        Assert.AreEqual(1, gate.QueuedCount);
+        await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => gate.AcquireOrdinaryAsync(Guid.CreateVersion7(), false, default).AsTask());
+        Assert.AreEqual(1, gate.ActiveTenantCount);
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => queued);
+        Assert.AreEqual(0, gate.ActiveTenantCount);
+        var timeout = await Assert.ThrowsExactlyAsync<ServiceCapacityExceededException>(
+            () => gate.AcquireOrdinaryAsync(id, true, default).AsTask());
+        Assert.AreEqual(ServiceCapacityFailureKind.Timeout, timeout.Kind);
+        Assert.AreEqual(0, gate.ActiveTenantCount);
+        await anonymous.DisposeAsync();
+        await host.DisposeAsync();
+        await third.DisposeAsync();
+        for (var i = 0; i < 1000; i++)
+        {
+            await using var permit = await gate.AcquireOrdinaryAsync(Guid.CreateVersion7(), true, default);
+        }
+
+        Assert.AreEqual(0, gate.ActiveTenantCount);
+        Assert.AreEqual(0, gate.InUseCount);
+        Assert.AreEqual(0, gate.QueuedCount);
+    }
+
+    [TestMethod]
+    public void Bulk_scope_is_nested_and_cannot_obtain_a_critical_reserve()
+    {
+        var scope = new DatabaseAdmissionPriorityScope();
+        var outer = scope.EnterBulk();
+        var inner = scope.EnterBulk();
+        outer.Dispose();
+        outer.Dispose();
+        Assert.IsTrue(scope.IsBulk);
+        Assert.IsFalse(scope.IsCritical);
+        inner.Dispose();
+        Assert.IsFalse(scope.IsBulk);
+    }
+
+    private static DatabaseAdmissionGate CreatePartitioned(DatabaseConnectionTelemetry telemetry) =>
+        new(Options.Create(new DatabaseCapacityOptions
+        {
+            Enabled = true, HostRole = DatabaseHostRole.Worker,
+            PermitLimit = 3, TenantPermitLimit = 2, BulkPermitLimit = 1, QueueLimit = 1,
+            AcquireTimeoutMilliseconds = 500, AuthorizationReadReserve = 1, CriticalWorkerReserve = 1,
+        }), telemetry);
+
     private static DatabaseAdmissionGate CreateGate(
         DatabaseConnectionTelemetry telemetry,
         int queueLimit,

@@ -49,7 +49,11 @@ internal static class Endpoint
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
+        .WithName("jobsGetHostJobDefinition")
         .Produces<HostJobDefinitionResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
         .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsRead));
 
         group.MapPost("/", async (
@@ -126,10 +130,11 @@ internal static class Endpoint
                 return Results.Unauthorized();
             }
 
-            var result = await service.DisableAsync(
+            var result = await service.SetEnabledAsync(
                     userId,
                     definitionId,
                     request.Version,
+                    enabled: false,
                     cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
@@ -142,6 +147,37 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status409Conflict)
         .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsDisable));
+
+        group.MapPost("/{definitionId:guid}/enable", async (
+            Guid definitionId,
+            EnableHostJobDefinitionRequest request,
+            HostJobDefinitionManagementService service,
+            IApiResultMapper mapper,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var result = await service.SetEnabledAsync(
+                    userId,
+                    definitionId,
+                    request.Version,
+                    enabled: true,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithName("jobsEnableHostJobDefinition")
+        .Produces<HostJobDefinitionResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsEnable));
 
         // 硬删除作业定义，对应 Admin.NET DeleteJobDetail；前置校验失败返回 ProblemDetails。
         group.MapPost("/{definitionId:guid}/delete", async (
@@ -190,14 +226,40 @@ internal static class Endpoint
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsRead));
 
-        group.MapPost("/{definitionId:guid}/trigger", async (
+        group.MapPost("/{definitionId:guid}/trigger-chain", async (
             Guid definitionId,
+            TriggerHostJobChainRequest request,
+            Guid? requestId,
             Features.ManageHostJobExecutions.HostJobTriggerService trigger,
             IApiResultMapper mapper,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var result = await trigger.TriggerAsync(definitionId, cancellationToken)
+            if (!TryResolveUserId(httpContext, out var actorId)) return Results.Unauthorized();
+            var result = await trigger.TriggerChainAsync(definitionId, request, actorId, requestId, cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.IsSuccess) return mapper.Map(result, httpContext);
+            return Results.Created($"/api/v1/jobs/host-executions/{result.Value!.Id:D}", result.Value);
+        })
+        .WithName("jobsTriggerHostJobChain")
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .Produces<HostJobExecutionResponse>(StatusCodes.Status201Created)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.DefinitionsTrigger));
+
+        group.MapPost("/{definitionId:guid}/trigger", async (
+            Guid definitionId,
+            Guid? requestId,
+            Features.ManageHostJobExecutions.HostJobTriggerService trigger,
+            IApiResultMapper mapper,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryResolveUserId(httpContext, out var actorId)) return Results.Unauthorized();
+            var result = await trigger.TriggerAsync(definitionId, actorId, requestId, cancellationToken)
                 .ConfigureAwait(false);
             if (!result.IsSuccess)
             {

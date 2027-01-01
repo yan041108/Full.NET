@@ -89,7 +89,7 @@ test('UI：OCR Provider 与身份证识别任务页（清单 80）', async ({ pa
   await expect(page.getByTestId('ocr-provider-save')).toBeVisible();
 
   await clickMainNavLink(page, /身份证 OCR/);
-  await expect(page.getByTestId('ocr-id-card-upload').getByRole('button')).toBeVisible({
+  await expect(page.getByTestId('ocr-id-card-upload').locator('button').filter({ hasText: /^上传识别$/ })).toBeVisible({
     timeout: 20_000
   });
   await expect(page.getByText('403', { exact: true })).toHaveCount(0);

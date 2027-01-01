@@ -294,7 +294,10 @@ public sealed class AuditB1MetricsPipelineTests
                 && values.Contains("tag: \"0.163.1\"", StringComparison.Ordinal));
             var block = Regex.Match(values, @"^config:\r?\n([\s\S]*?)(?=^[^ \r\n#]|\z)", RegexOptions.Multiline);
             Assert.IsTrue(block.Success);
+            // Helm 用 null 删除默认管道，直接运行的 Collector 配置也需要省略该键。
             var config = Regex.Replace(block.Groups[1].Value, "^  ", "", RegexOptions.Multiline)
+                .ReplaceLineEndings("\n")
+                .Replace("\n    logs: null\n", "\n", StringComparison.Ordinal)
                 .Replace("http://prometheus.observability.svc:9090/api/v1/write", "http://127.0.0.1:9090/api/v1/write", StringComparison.Ordinal);
             var interval = Regex.Match(config, @"truncate_frequency:\s*(\d+)([sm])");
             Assert.IsTrue(interval.Success);

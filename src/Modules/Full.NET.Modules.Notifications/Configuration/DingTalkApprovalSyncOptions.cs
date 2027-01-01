@@ -28,6 +28,9 @@ public sealed class DingTalkApprovalSyncOptions
     /// <summary>回调验签 Secret 的 env:// 引用。</summary>
     public string CallbackSecretReference { get; set; } = string.Empty;
 
+    /// <summary>钉钉模板用于回显镜像记录标识的文本字段名称。留空时关闭实例号回填。</summary>
+    public string ReconciliationFieldName { get; set; } = string.Empty;
+
     /// <summary>轮询间隔秒数。</summary>
     public int PollIntervalSeconds { get; set; } = 60;
 }
@@ -51,6 +54,11 @@ internal sealed class DingTalkApprovalSyncOptionsValidator : IValidateOptions<Di
             || options.AppSecretReference.Length > 256
             || string.IsNullOrWhiteSpace(options.CallbackSecretReference)
             || options.CallbackSecretReference.Length > 256
+            || options.ReconciliationFieldName is null
+            || options.ReconciliationFieldName.Length > 80
+            || options.ReconciliationFieldName != options.ReconciliationFieldName.Trim()
+            || options.ReconciliationFieldName.Any(char.IsControl)
+            || options.ReconciliationFieldName is "标题" or "摘要"
             || options.PollIntervalSeconds is < 15 or > 3600)
         {
             return ValidateOptionsResult.Fail(

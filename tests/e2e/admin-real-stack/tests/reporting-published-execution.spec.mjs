@@ -19,7 +19,7 @@ test('草稿参数改变后仍读取明确发布版并执行相同版本', async
   expect(response.request().postDataJSON()).toEqual({ versionNumber: 1, parameters: [] });
   const result = await response.json(); expect(result.versionNumber).toBe(1); expect(result.queryPortKey).toBe('reporting.database_engine_version'); expect(draftReads).toBe(0);
   expect(result.columns[0].columnKey).toBe('EngineVersion'); expect(result.rows[0].values.EngineVersion).toBe('2026.1'); expect(result.rows[0].values).not.toHaveProperty('engineVersion');
-  await expect(page.getByTestId('reporting-execute-result-header')).toContainText('查询结果');
+  await expect(page.getByTestId('reporting-execute-result-header')).toHaveAttribute('title', '查询结果');
   await expect(page.getByRole('cell', { name: '2026.1', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0);
   const accessibility = await new AxeBuilder({ page }).include('.reporting-execute-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();

@@ -46,12 +46,8 @@ internal sealed class HostDocumentItemQueryService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var offset = ((long)page - 1) * pageSize;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentItemSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentItemSql.PageMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            DocumentItemSql.PageSqlServer, DocumentItemSql.PageMySql, distributedReference: DocumentItemSql.PageMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 statement,
                 DocumentSqlParameters.Create(
@@ -204,8 +200,8 @@ internal sealed class HostDocumentItemQueryService(
         cancellationToken.ThrowIfCancellationRequested();
         var versions = await queryExecutor
             .QueryAsync<DocumentVersionRecord>(
-                databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? DocumentItemSql.ListVersionsPageMySql : DocumentItemSql.ListVersionsPageSqlServer,
+                SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, DocumentItemSql.ListVersionsPageSqlServer,
+                    DocumentItemSql.ListVersionsPageMySql, distributedReference: DocumentItemSql.ListVersionsPageMySql),
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);

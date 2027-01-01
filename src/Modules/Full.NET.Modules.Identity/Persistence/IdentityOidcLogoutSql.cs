@@ -5,16 +5,19 @@ namespace Full.NET.Modules.Identity.Persistence;
 /// <summary>退出意图与投递状态；CAS 租约保护多 Worker，网络调用不进入数据库事务。</summary>
 internal static class IdentityOidcLogoutSql
 {
+    // 先按会话和应用去重，再读取客户端配置，避免对长 JSON 或 Oracle CLOB 执行 DISTINCT。
     private const string Targets = """
-        SELECT DISTINCT app.CenterSessionId, app.UserId, app.ClientId, client.PropertiesJson
-        FROM fn_identity_oidc_application_session AS app
-        INNER JOIN fn_identity_oidc_application AS client ON client.Id = app.OidcApplicationId
-        INNER JOIN fn_identity_oidc_center_session AS center ON center.Id = app.CenterSessionId
+        SELECT target.CenterSessionId, target.UserId, target.ClientId, client.PropertiesJson
+        FROM (
+            SELECT DISTINCT app.CenterSessionId, app.UserId, app.ClientId, app.OidcApplicationId
+            FROM fn_identity_oidc_application_session AS app
+            INNER JOIN fn_identity_oidc_center_session AS center ON center.Id = app.CenterSessionId
         """;
+    private const string TargetClient = ") AS target INNER JOIN fn_identity_oidc_application AS client ON client.Id = target.OidcApplicationId";
     public static readonly SqlStatement TargetsByCenter = new("identity.oidc_logout_targets_by_center",
-        Targets + " WHERE center.Id = @CenterSessionId", SqlDataScope.HostOnly);
+        Targets + " WHERE center.Id = @CenterSessionId" + TargetClient, SqlDataScope.HostOnly);
     public static readonly SqlStatement TargetsByRevokedUser = new("identity.oidc_logout_targets_by_revoked_user",
-        Targets + " WHERE center.UserId = @UserId AND center.RevokedAtUtc = @Now", SqlDataScope.HostOnly);
+        Targets + " WHERE center.UserId = @UserId AND center.RevokedAtUtc = @Now" + TargetClient, SqlDataScope.HostOnly);
     public static readonly SqlStatement InsertSqlServer = new("identity.insert_oidc_logout_delivery", """
         INSERT INTO fn_identity_oidc_logout_delivery
             (Id, CenterSessionId, UserId, ClientId, TargetUri, StatusKey, AttemptCount, NextAttemptAtUtc, CreatedAtUtc)
@@ -42,18 +45,27 @@ internal static class IdentityOidcLogoutSql
     private const string Exhausted = "SET StatusKey = 'failed', LastErrorCode = 'attempts_exhausted', NextAttemptAtUtc = @Now, LeaseId = NULL, LeaseUntilUtc = NULL WHERE StatusKey = 'pending' AND AttemptCount >= 8 AND (LeaseId IS NULL OR LeaseUntilUtc <= @Now)";
     public static readonly SqlStatement ExhaustedSqlServer = new("identity.exhaust_oidc_logout_delivery", $"UPDATE TOP (500) fn_identity_oidc_logout_delivery {Exhausted}", SqlDataScope.HostOnly);
     public static readonly SqlStatement ExhaustedMySql = new("identity.exhaust_oidc_logout_delivery_mysql", $"UPDATE fn_identity_oidc_logout_delivery {Exhausted} LIMIT 500", SqlDataScope.HostOnly);
+    // 即使下一位 Worker 尚未领取，租约到期的投递者也不能再提交成功或失败。
     public static readonly SqlStatement Complete = new("identity.complete_oidc_logout_delivery", """
         UPDATE fn_identity_oidc_logout_delivery SET StatusKey = 'delivered', DeliveredAtUtc = @Now,
             LeaseId = NULL, LeaseUntilUtc = NULL, LastErrorCode = NULL
-        WHERE Id = @Id AND LeaseId = @LeaseId
+        WHERE Id = @Id AND LeaseId = @LeaseId AND LeaseUntilUtc > @Now AND StatusKey = 'pending'
         """, SqlDataScope.HostOnly);
     public static readonly SqlStatement Fail = new("identity.fail_oidc_logout_delivery", """
         UPDATE fn_identity_oidc_logout_delivery SET StatusKey = @StatusKey, NextAttemptAtUtc = @NextAttempt,
             LastErrorCode = @ErrorCode, LeaseId = NULL, LeaseUntilUtc = NULL
-        WHERE Id = @Id AND LeaseId = @LeaseId
+        WHERE Id = @Id AND LeaseId = @LeaseId AND LeaseUntilUtc > @Now AND StatusKey = 'pending'
         """, SqlDataScope.HostOnly);
     public static readonly SqlStatement ListSqlServer = new("identity.list_oidc_logout_delivery", $"SELECT TOP (100) {Columns} FROM fn_identity_oidc_logout_delivery ORDER BY CreatedAtUtc DESC, Id DESC", SqlDataScope.HostOnly);
     public static readonly SqlStatement ListMySql = new("identity.list_oidc_logout_delivery_mysql", $"SELECT {Columns} FROM fn_identity_oidc_logout_delivery ORDER BY CreatedAtUtc DESC, Id DESC LIMIT 100", SqlDataScope.HostOnly);
+    // 状态列表不需要投递目的地、会话、用户标识或 Worker 租约。
+    private const string StatusColumns = "Id, ClientId, StatusKey, AttemptCount, NextAttemptAtUtc, LastErrorCode, CreatedAtUtc, DeliveredAtUtc";
+    private const string StatusOrder = "FROM fn_identity_oidc_logout_delivery ORDER BY CreatedAtUtc DESC, Id DESC";
+    public static readonly SqlStatement ListStatusSqlServer = new("identity.list_oidc_logout_status",
+        $"SELECT TOP (100) {StatusColumns} {StatusOrder}", SqlDataScope.HostOnly);
+    public static readonly SqlStatement ListStatusMySql = new("identity.list_oidc_logout_status_mysql",
+        $"SELECT {StatusColumns} {StatusOrder} LIMIT 100", SqlDataScope.HostOnly);
+
     public static readonly SqlStatement Retry = new("identity.retry_oidc_logout_delivery", """
         UPDATE fn_identity_oidc_logout_delivery SET StatusKey = 'pending', AttemptCount = 0,
             NextAttemptAtUtc = @Now, LastErrorCode = NULL

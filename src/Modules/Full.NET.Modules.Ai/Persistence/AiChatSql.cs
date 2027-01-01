@@ -118,33 +118,24 @@ internal static class AiChatSql
         """,
         SqlDataScope.Global);
 
-    public static readonly string ListSessionsSqlServer = $"""
-        SELECT {SessionColumns}
-        FROM fn_ai_chat_session AS session
-        WHERE {OwnerScopeClause}
-        ORDER BY session.UpdatedAtUtc DESC, session.CreatedAtUtc DESC, session.Id
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        """;
+    private const string HostSessions = " FROM fn_ai_chat_session AS session WHERE session.OwnerUserId = @OwnerUserId AND session.TenantId IS NULL";
+    private const string TenantSessions = " FROM fn_ai_chat_session AS session WHERE session.OwnerUserId = @OwnerUserId AND session.TenantId = @TenantId";
+    private const string SessionOrder = " ORDER BY session.UpdatedAtUtc DESC, session.CreatedAtUtc DESC, session.Id";
+    private const string ServerPage = " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
+    private const string MySqlPage = " LIMIT @PageSize OFFSET @Offset";
 
-    public static readonly string CountSessionsSqlServer = $"""
-        SELECT COUNT(1)
-        FROM fn_ai_chat_session AS session
-        WHERE {OwnerScopeClause}
-        """;
-
-    public static readonly string ListSessionsMySql = $"""
-        SELECT {SessionColumns}
-        FROM fn_ai_chat_session AS session
-        WHERE {OwnerScopeClause}
-        ORDER BY session.UpdatedAtUtc DESC, session.CreatedAtUtc DESC, session.Id
-        LIMIT @PageSize OFFSET @Offset
-        """;
-
-    public static readonly string CountSessionsMySql = $"""
-        SELECT COUNT(1)
-        FROM fn_ai_chat_session AS session
-        WHERE {OwnerScopeClause}
-        """;
+    private const string HostPage = "SELECT COUNT(1)" + HostSessions + ";\nSELECT " + SessionColumns + HostSessions + SessionOrder;
+    private const string TenantPage = "SELECT COUNT(1)" + TenantSessions + ";\nSELECT " + SessionColumns + TenantSessions + SessionOrder;
+    public static readonly SqlStatement HostSessionsSqlServer = new(
+        "ai.chat_sessions.list.host.sql_server", HostPage + ServerPage, SqlDataScope.HostOnly);
+    public static readonly SqlStatement HostSessionsMySql = new(
+        "ai.chat_sessions.list.host.mysql", HostPage + MySqlPage, SqlDataScope.HostOnly);
+    public static readonly SqlStatement TenantSessionsSqlServer = new(
+        "ai.chat_sessions.list.tenant.sql_server", TenantPage + ServerPage,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+    public static readonly SqlStatement TenantSessionsMySql = new(
+        "ai.chat_sessions.list.tenant.mysql", TenantPage + MySqlPage,
+        SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
     public static readonly SqlStatement InsertMessage = new(
         "ai.insert_chat_message",

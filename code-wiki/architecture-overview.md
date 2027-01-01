@@ -138,7 +138,6 @@ src/
 │   ├── Full.NET.Modules.Ai                  # AI：模型客户端、Agent、聊天、工具
 │   ├── Full.NET.Modules.Ai.Contracts
 │   ├── Full.NET.Modules.Payments            # 支付：渠道、订单、对账
-│   ├── Full.NET.Modules.Payments.Contracts
 │   ├── Full.NET.Modules.GoView              # 数据可视化看板
 │   ├── Full.NET.Modules.K3Cloud             # 金蝶 K3 Cloud 集成
 │   ├── Full.NET.Modules.Ocr                 # OCR 识别：任务、模板

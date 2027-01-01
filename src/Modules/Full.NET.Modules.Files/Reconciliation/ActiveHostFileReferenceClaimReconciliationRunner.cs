@@ -51,7 +51,7 @@ internal sealed class ActiveHostFileReferenceClaimReconciliationRunner(
         var statement = _provider switch
         {
             DatabaseProvider.SqlServer => HostFileReferenceClaimSql.SelectStaleActiveSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileReferenceClaimSql.SelectStaleActiveMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => HostFileReferenceClaimSql.SelectStaleActiveMySql,
             _ => throw new NotSupportedException($"Unsupported database provider '{_provider}'."),
         };
         while (batches < options.MaxBatchesPerRun)

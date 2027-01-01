@@ -13,12 +13,13 @@ internal sealed class WorkflowSubprocessStarterPreparation(IHostUserBatchSelecti
         IReadOnlyDictionary<string, JsonElement> input, WorkflowMultiInstancePreparedSource source, WorkflowManagementScope scope, CancellationToken token)
     {
         if (WorkflowManagementScope.Resolve(currentTenant) != scope || parentStarter == Guid.Empty || source.Items.Count > WorkflowMultiInstancePolicy.MaximumItems) return null;
+        if (policy is not null && !policy.MatchesCount(input, source.Items.Count)) return null;
         var starters = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var seed in source.Items)
         {
             var starter = parentStarter;
             if (policy is not null && !policy.TryResolve(parentStarter, input, seed, out starter) ||
-                policy?.SourceKey == "item_user" && (source.RoleId is null || !source.RoleMembers.Contains(starter)) ||
+                policy?.SourceKey == "item_user" && !source.MemberIds.Contains(starter) ||
                 !starters.TryAdd(seed.ItemKey, starter)) return null;
         }
         var users = starters.Values.Distinct().OrderBy(user => user.ToString("D"), StringComparer.Ordinal).ToArray();

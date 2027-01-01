@@ -115,25 +115,28 @@ internal sealed class HttpAliyunSmsTransport(IHttpClientFactory httpClientFactor
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            var code = root.TryGetProperty("Code", out var codeElement)
-                ? codeElement.GetString()
-                : null;
-            if (!string.Equals(code, "OK", StringComparison.Ordinal))
+            // 有 HTTP 响应不代表厂商已经给出发送结果。缺失或不完整的状态必须等待对账。
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("Code", out var codeElement)
+                || codeElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(codeElement.GetString()))
+                throw new JsonException();
+
+            if (!string.Equals(codeElement.GetString(), "OK", StringComparison.Ordinal))
             {
                 throw new AliyunSmsTransportException(
-                    ClassifyApiCode(code),
+                    ClassifyApiCode(codeElement.GetString()!),
                     "The SMS gateway rejected the request.");
             }
 
             if (!root.TryGetProperty("BizId", out var bizIdElement)
-                || bizIdElement.GetString() is not { Length: > 0 } bizId)
+                || bizIdElement.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(bizIdElement.GetString()))
             {
                 throw new AliyunSmsTransportException(
                     AliyunSmsTransportFailureKind.Unknown,
                     "The SMS gateway response did not include a message identifier.");
             }
 
-            return bizId;
+            return bizIdElement.GetString()!;
         }
         catch (JsonException)
         {
@@ -151,10 +154,9 @@ internal sealed class HttpAliyunSmsTransport(IHttpClientFactory httpClientFactor
             _ => AliyunSmsTransportFailureKind.Permanent,
         };
 
-    private static AliyunSmsTransportFailureKind ClassifyApiCode(string? code) =>
+    private static AliyunSmsTransportFailureKind ClassifyApiCode(string code) =>
         code switch
         {
-            null => AliyunSmsTransportFailureKind.Transient,
             "isv.BUSINESS_LIMIT_CONTROL" or "isv.DAY_LIMIT_CONTROL" or "isv.MONTH_LIMIT_CONTROL"
                 => AliyunSmsTransportFailureKind.RateLimited,
             "isp.RAM_PERMISSION_DENY" or "isv.INVALID_PARAMETERS" or "isv.SMS_SIGNATURE_ILLEGAL"

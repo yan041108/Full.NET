@@ -14,4 +14,8 @@ public sealed record JobExecutionContext(
     string JobKey,
     string HandlerKind,
     string? ArgsJson,
-    string TriggerKind);
+    string TriggerKind)
+{
+    /// <summary>数据库领取次数，首次为 1，重新排期和过期租约接管都会增加该计数。</summary>
+    internal int AttemptCount { get; init; } = 1;
+}

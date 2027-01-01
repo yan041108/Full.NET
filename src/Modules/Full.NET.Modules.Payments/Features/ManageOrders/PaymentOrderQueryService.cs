@@ -78,13 +78,8 @@ internal sealed class PaymentOrderQueryService(
             ("ToUtc", effectiveToUtc),
             ("Offset", offset),
             ("PageSize", pageSize));
-        var pageStatement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => PaymentOrderSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => PaymentOrderSql.PageMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var pageStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            PaymentOrderSql.PageSqlServer, PaymentOrderSql.PageMySql);
         var pageResult = await multiResultQueryExecutor.QueryMultipleAsync(
                 pageStatement,
                 filter,

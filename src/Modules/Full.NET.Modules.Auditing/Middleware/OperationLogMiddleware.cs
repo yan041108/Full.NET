@@ -6,14 +6,14 @@ using Full.NET.Modules.Auditing.Features.WriteOperationLogs;
 using Full.NET.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace Full.NET.Modules.Auditing.Middleware;
 
 /// <summary>
 /// HTTP 操作日志中间件。记录已认证用户的写操作请求（POST/PUT/PATCH/DELETE，排除 /health /openapi /scalar 等非业务端点），
 /// 汇总行包含 ActionKey、HTTP 方法、路径、状态码、耗时、用户/租户、TraceId、IP 指纹、权限码等，
-/// 最终经 OperationLogWriter 捕获 → AuditWriteBuffer 缓冲 → AuditWriteCoordinatorMiddleware 按 B0/B1 分级写入：
-/// B0（同事务域内关键变更）同步落库、B1（常规操作）走有界 Channel 异步批量落库；写入失败不影响业务响应。
+/// 由 OperationLogWriter 捕获，经有界缓冲与协调器写入 B1。B0 由模块在业务事务内独立记录。
 /// </summary>
 internal sealed class OperationLogMiddleware(RequestDelegate next)
 {
@@ -126,7 +126,8 @@ internal sealed class OperationLogMiddleware(RequestDelegate next)
             path = path[..MaxPathLength];
         }
 
-        var actionKey = $"{method} {path}";
+        var endpointName = httpContext.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        var actionKey = AuditReliabilityCatalog.ResolveHttpAction(endpointName) ?? $"{method} {path}";
         if (actionKey.Length > MaxActionKeyLength)
         {
             actionKey = actionKey[..MaxActionKeyLength];

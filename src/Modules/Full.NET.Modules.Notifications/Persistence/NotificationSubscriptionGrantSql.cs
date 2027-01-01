@@ -52,6 +52,17 @@ internal static class NotificationSubscriptionGrantSql
         WHERE TenantScopeKey = @TenantScopeKey AND UserId = @UserId AND AppId = @AppId FOR UPDATE
         """, SqlDataScope.Global);
 
+    public static readonly SqlStatement LockBindingOceanBase = new(
+        "notifications.subscription_grant.lock_binding.oceanbase",
+        "CALL fn_notifications_lock_wechat_binding(@TenantScopeKey, @UserId, @AppId)", SqlDataScope.Global);
+
+    internal static SqlStatement SelectBindingLock(DatabaseProvider provider) =>
+        SqlStatementSelector.SelectReference(provider, LockBindingSqlServer, LockBindingMySql,
+            distributedReference: LockBindingMySql);
+
+    internal static SqlStatement SelectWorkerBindingLock(DatabaseProvider provider) =>
+        provider == DatabaseProvider.OceanBase ? LockBindingOceanBase : SelectBindingLock(provider);
+
     public static readonly SqlStatement FindAvailableSqlServer = new(
         "notifications.subscription_grant.find_available.sql_server",
         """
@@ -64,8 +75,7 @@ internal static class NotificationSubscriptionGrantSql
         ORDER BY g.CreatedAtUtc, g.Id
         """, SqlDataScope.Global);
 
-    public static readonly SqlStatement FindAvailableMySql = new(
-        "notifications.subscription_grant.find_available.my_sql",
+    private const string AvailableGrant =
         """
         SELECT g.Id FROM fn_notifications_subscription_grant g
         INNER JOIN fn_notifications_wechat_miniprogram_binding b ON b.Id = g.BindingId
@@ -73,8 +83,15 @@ internal static class NotificationSubscriptionGrantSql
         WHERE b.TenantScopeKey = @TenantScopeKey AND b.UserId = @UserId AND b.AppId = @AppId
           AND b.ProviderProfileVersionId = @ProfileVersionId AND b.VerificationStatusKey = 'verified'
           AND g.TemplateId = @TemplateId AND s.StatusKey = 'accepted' AND g.StateKey = 'available'
-        ORDER BY g.CreatedAtUtc, g.Id LIMIT 1 FOR UPDATE
-        """, SqlDataScope.Global);
+        ORDER BY g.CreatedAtUtc, g.Id LIMIT 1
+        """;
+
+    public static readonly SqlStatement FindAvailableMySql = new(
+        "notifications.subscription_grant.find_available.my_sql", AvailableGrant + " FOR UPDATE", SqlDataScope.Global);
+
+    // 上报、撤销和预留均先锁同一绑定。只读联表筛选后按主键及 available 条件更新，避免锁定只读订阅表。
+    public static readonly SqlStatement FindAvailableDistributed = new(
+        "notifications.subscription_grant.find_available.distributed", AvailableGrant, SqlDataScope.Global);
 
     public static readonly SqlStatement Reserve = new(
         "notifications.subscription_grant.reserve",

@@ -686,3 +686,22 @@ node scripts/testing/run-messaging-kind.mjs "$r/build" $r SqlServer workflow-fou
 ```
 
 首次构建与后续增量构建均为零警告、零错误。实际进程沿用已核验的 kind、Helm、流过滤器和 Docker Desktop 配置。SQL Server 成功批次 `kind-HlWPFK` 的 TRX SHA-256 为 `B106AE767E03CA06763261860F56DF309695B8254E2C29A7E7AE168282056A40`。MySQL 成功批次 `kind-VN90qy` 为 `B34EFC4247ED6DBC14E840662D854E2AA8B0898922EC8273ABA2EB3F141950D5`。验收覆盖同一 Docker 宿主内的单 Broker 暂停和恢复，半小时长稳及四流死信重放沿用此前双库验收。生产切流维持关闭，容量维持 `Capacity-not-verified`。
+
+### 2027-01-01 SQL Server Worker 重启排查
+
+先提交前一轮本地验收代码和证据，提交为 `021c4eb49`。原失败批次 `kind-n73V7n` 的日志显示，一台 Worker 在 Broker 2 暂停期间完成审批和取消后、ISR 恢复确认前，启动了新进程。该批次只有重启后的日志和最终重启计数，未保留 Kubernetes 上一次退出状态或原容器日志。搜索留存的 Docker Desktop 和 Windows 记录未找到对应退出原因。
+
+沿用相同的原生 API、Worker、SQL Server、Kafka、Connect 和 48 份部署快照。首轮重新走过 Broker 2 暂停、Broker 3 接任，选主 8.48 秒，恢复三个同步副本及分区分配 2.56 秒。故障期间一笔审批、一笔取消均已送达，Requested 位点 5 → 7。四流回退至 `LegacyPolling`，回退位点仍为 9、10、5、6，死锁计数 0 → 0，未新增死信。持续记录的 Worker 状态未见重启，最终 TRX `1/1`。批次为 `kind-KjYCXb`，TRX SHA-256 为 `446DF93906021D915333A3772680A8708F20EF4B893BEA648508EEB29AE78727`，临时集群及八个连接器已清理。
+
+第二轮仍由 Broker 2 暂停、Broker 3 接任，选主 9.75 秒，恢复三个同步副本及分区分配 3.82 秒。停运期间审批和取消仍均送达，Requested 位点 5 → 7。四流回退、最终位点、死锁、死信和 Worker 重启结果与首轮一致。批次 `kind-PCb21I` 最终 TRX `1/1`，SHA-256 为 `B23535ED9CC30D2CEE6A89F389222DA16370265F9807013DD4F0A8A5E30159FD`。两个通过批次的 `worker-restart-observer-complete.jsonl` 持续记录了 Pod UID、就绪状态和重启计数。未复现原重启，根因仍未确认，运行时代码未修改。
+
+追加的三轮连续停运试验首次构建在重型资源锁上超时。重试获准构建，因并行工作区的支付、成长、数据准入、区域及报表测试编译失败而中止。该试验未运行，临时夹具改动已撤销。第二轮独立复测沿用经哈希核对的现有测试程序集。两次成功批次实际使用同一条入口，并沿用核验过的 kind、Helm、流过滤器和 Docker Desktop 接线。
+
+```powershell
+$r = Join-Path $env:TEMP 'fullnet-kind-wf-broker-failover-0101'
+$prior = Join-Path $env:TEMP 'fullnet-kind-wf-aot-1231'
+pnpm test:task:start -- workflow-kind-worker-restart-20270101
+node scripts/testing/run-messaging-kind.mjs "$r/build" $r SqlServer workflow-four-broker-failover "$prior/native" "$prior/kind-cDbz54"
+```
+
+两个临时 kind 集群及每轮八个连接器均已清理。生产 CDC 切流保持关闭，容量维持 `Capacity-not-verified`。

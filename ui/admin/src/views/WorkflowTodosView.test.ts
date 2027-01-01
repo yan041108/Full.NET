@@ -215,7 +215,7 @@ describe('WorkflowTodosView', () => {
   });
   it.each([false, true])('办理提交只使用独立完成权限，不能借审批权限：%s', async allowed => {
     vi.mocked(getWorkflowTodo).mockResolvedValue({ ...detail, activityKindKey: 'human.task', approvalModeKey: 'none',
-      requiredApprovalCount: 0, approvedCount: 0, rejectedCount: 0, pendingCount: 0, allowedActions: ['complete'],
+      requiredApprovalCount: 0, approvedCount: 0, rejectedCount: 0, pendingCount: 0, allowedActions: ['complete'], actionLabels: { complete: '确认归档' },
       taskProgress: { completionModeKey: 'all', memberCount: 3, requiredCompletionCount: 3, completedCount: 1, pendingCount: 2, cancelledCount: 0 } });
     const wrapper = mountWithPermissions(['workflow.todos.read', 'workflow.todos.approve', ...(allowed ? ['workflow.todos.complete'] : [])]);
     try {
@@ -223,7 +223,9 @@ describe('WorkflowTodosView', () => {
       expect(wrapper.get('[data-testid="workflow-task-progress"]').text()).toContain('已完成 1 人');
       expect(wrapper.find('[data-testid="workflow-todo-approve"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="workflow-todo-complete"]').exists()).toBe(allowed);
-      if (allowed) { await wrapper.get('[data-testid="workflow-todo-complete"]').trigger('click'); await flushPromises();
+      if (allowed) {
+        expect(wrapper.get('[data-testid="workflow-todo-complete"]').text()).toContain('确认归档 · ');
+        await wrapper.get('[data-testid="workflow-todo-complete"]').trigger('click'); await flushPromises();
         expect(completeWorkflowTodo).toHaveBeenCalledWith(detail.id, detail.revision, detail.submissionRevision, {}, null, expect.any(String), undefined, expect.any(AbortSignal)); }
       else expect(completeWorkflowTodo).not.toHaveBeenCalled();
       expect(approveWorkflowTodo).not.toHaveBeenCalled();

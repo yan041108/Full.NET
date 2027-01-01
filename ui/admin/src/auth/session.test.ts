@@ -20,6 +20,68 @@ afterEach(() => {
 });
 
 describe('Vue 管理端会话', () => {
+  it.each([500, 503, 'offline'])('临时 401 后刷新遇到 %s 时锁定页面，重新验证权限且不重放写入', async failure => {
+    const fetchMock = createLoginFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    if (failure === 'offline') fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    else fetchMock.mockResolvedValueOnce(new Response(null, { status: Number(failure) }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(tokenResponse('restored')))
+      .mockResolvedValueOnce(jsonResponse({ ...currentUser(), permissions: ['platform.dashboard.read'] }))
+      .mockResolvedValueOnce(jsonResponse(navigation()));
+    vi.stubGlobal('fetch', fetchMock);
+    const session = useSessionStore();
+    await session.login('admin', 'Password!123');
+    const path = '/api/v1/notifications/host-inbox-messages';
+    await expect(request(path, { method: 'POST', body: '{}' })).rejects.toMatchObject({ status: 401 });
+    expect(session.state).toBe('unavailable');
+    expect(session.currentUser).toBeUndefined();
+    expect(session.readAccessToken()).toBeUndefined();
+    expect(session.navigation).toEqual([]);
+    expect(session.availableTenants).toEqual([]);
+    expect(session.can('platform.dashboard.read')).toBe(false);
+    expect(await session.refreshAccessToken()).toBe(false);
+    expect(await Promise.all([session.restore(), session.restore()])).toEqual([true, true]);
+    expect(session.readAccessToken()).toBe('restored');
+    expect(session.can('platform.dashboard.read')).toBe(true);
+    expect(session.can('tenancy.tenants.switch')).toBe(false);
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/v1/auth/refresh')).toHaveLength(2);
+  });
+
+  it('重新连接期间收到会话撤销时，迟到的刷新不能恢复身份', async () => {
+    let finish!: (response: Response) => void;
+    const fetchMock = createLoginFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+    const session = useSessionStore();
+    await session.login('admin', 'Password!123');
+    const sessionId = session.currentUser!.sessionId;
+    await expect(request('/protected')).rejects.toMatchObject({ status: 401 });
+    expect(session.state).toBe('unavailable');
+    const pending = session.restore();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(session.handleRemoteSessionRevoke(sessionId)).toBe(true);
+    finish(jsonResponse(tokenResponse('late')));
+    expect(await pending).toBe(false);
+    expect(session.state).toBe('anonymous');
+    expect(session.readAccessToken()).toBeUndefined();
+  });
+
+  it.each([401, 403])('刷新明确拒绝 %i 时不提供故障恢复入口', async status => {
+    const fetchMock = createLoginFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status }));
+    vi.stubGlobal('fetch', fetchMock);
+    const session = useSessionStore();
+    await session.login('admin', 'Password!123');
+    await expect(request('/api/v1/protected')).rejects.toMatchObject({ status: 401 });
+    expect(session.state).toBe('anonymous');
+    expect(session.readAccessToken()).toBeUndefined();
+    expect(session.can('platform.dashboard.read')).toBe(false);
+  });
+
   it('恢复期间不沿用旧权限，恢复确认后重新开放', async () => {
     const fetchMock = createLoginFetch(); vi.stubGlobal('fetch', fetchMock); const session = useSessionStore(); await session.login('admin', 'Password!123');
     let finish!: (value: Response) => void; fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))

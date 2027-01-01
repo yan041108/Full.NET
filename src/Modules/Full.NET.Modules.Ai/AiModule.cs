@@ -194,6 +194,7 @@ public sealed class AiModule : IFullNetModule
         services.TryAddScoped<AiTenantQuotaQueryService>();
         services.TryAddScoped<AiTenantQuotaManagementService>();
         services.TryAddScoped<AiChatSessionQueryService>();
+        services.TryAddScoped<AiChatSessionListQueryService>();
         services.TryAddScoped<AiChatSessionManagementService>();
         services.TryAddScoped<AiChatStreamService>();
         services.TryAddScoped<AiAgentToolCallQueryService>();
@@ -371,6 +372,7 @@ public sealed class AiModule : IFullNetModule
         services.TryAddScoped<AiChatQuotaGuard>();
         services.AddOptions<AiOperationBudgetOptions>().BindConfiguration("FullNet:Ai:Budgets");
         services.TryAddScoped<AiChatSessionQueryService>();
+        services.TryAddScoped<AiChatSessionListQueryService>();
         services.TryAddScoped<AiChatSessionManagementService>();
         services.TryAddScoped<AiAgentRunStore>();
         services.TryAddScoped<AiAgentRunCompletion>();

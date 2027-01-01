@@ -21,6 +21,11 @@ if (process.argv.includes('--help')) {
   const base = ['run', '--rm', '--entrypoint', '/bin/promtool', '--mount', mount, image];
   docker([...base, 'check', 'rules', '/work/deploy/observability/prometheus-rules.yaml']);
   docker([
+    'run', '--rm', '--network', 'none', '--cpus', '1', '--memory', '256m', '--entrypoint', '/bin/promtool', '--mount', mount,
+    '--workdir', '/work/tests/deployment', image,
+    'test', 'rules', 'api-availability.promtest.yaml',
+  ]);
+  docker([
     'run', '--rm', '--cpus', '1', '--memory', '256m', '--entrypoint', '/bin/promtool', '--mount', mount,
     '--workdir', '/work/tests/deployment', image,
     'test', 'rules', 'host-logging-alerts.promtest.yaml',

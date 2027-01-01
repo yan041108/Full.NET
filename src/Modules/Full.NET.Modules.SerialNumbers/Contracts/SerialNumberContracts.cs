@@ -282,6 +282,9 @@ public static class SerialNumberErrorCodes
     public const string DisableApprovalNotRequired =
         "serial_numbers.rule.disable_approval_not_required";
 
+    /// <summary>已绑定启用场景时，规则必须通过审批启用。</summary>
+    public const string EnableRequiresApproval = "serial_numbers.rule.enable_requires_approval";
+
     /// <summary>规则禁用必须经 DataApproval 审批，不能直接停用。</summary>
     public const string DisableRequiresApproval =
         "serial_numbers.rule.disable_requires_approval";
@@ -337,17 +340,19 @@ public interface ISerialRuleChangeApprovalApplier
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>在审批通过后把提议禁用应用到流水号规则。</summary>
-public interface ISerialRuleDisableApprovalApplier
+/// <summary>在审批通过后应用流水号规则状态变更。</summary>
+public interface ISerialRuleStatusApprovalApplier
 {
-    /// <summary>按已批准快照禁用目标规则，并保证幂等重放安全。</summary>
+    /// <summary>按已批准快照切换目标规则状态，并保证幂等重放安全。</summary>
+    /// <param name="enabled">仅由受信场景决定的目标状态。</param>
     /// <param name="ruleId">目标规则标识。</param>
     /// <param name="afterSnapshotJson">审批通过的变更 JSON，须可反序列化为 <see cref="ChangeSerialNumberRuleStatusRequest"/>。</param>
     /// <param name="actorUserId">执行应用的用户标识。</param>
     /// <param name="idempotencyKey">稳定幂等键，用于重放保护。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>成功时返回禁用后的规则响应；幂等重放返回首次应用结果。版本冲突或规则不存在时 Result 失败。</returns>
-    Task<Result<SerialNumberRuleResponse>> ApplyApprovedDisableAsync(
+    /// <returns>成功时返回变更后的规则响应；幂等重放返回首次应用结果。版本冲突或规则不存在时 Result 失败。</returns>
+    Task<Result<SerialNumberRuleResponse>> ApplyApprovedStatusAsync(
+        bool enabled,
         Guid ruleId,
         string afterSnapshotJson,
         Guid actorUserId,

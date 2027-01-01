@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Full.NET.Modules.Organization.Contracts;
+using Full.NET.Modules.Organization.Serialization;
 using Full.NET.Data.Abstractions;
 
 namespace Full.NET.Modules.Organization.Persistence;
@@ -74,4 +77,38 @@ internal static class OrganizationMembershipSql
             SELECT 1 FROM JSON_TABLE(@Targets, '$[*]' COLUMNS (TenantId VARCHAR(36) PATH '$.tenantId', OrganizationUnitId VARCHAR(36) PATH '$.organizationUnitId')) target
             WHERE UNHEX(REPLACE(target.TenantId, '-', '')) = unitObject.TenantId AND UNHEX(REPLACE(target.OrganizationUnitId, '-', '')) = unitObject.Id)
         """, SqlDataScope.Global);
+
+    // 先按租户和机构缩小读取范围，再校验完整目标键，避免不同目标之间交叉匹配。
+    public static readonly SqlStatement CountDistinctActiveUsersDistributed = new(
+        "organization.membership.count_distinct_active_users.distributed",
+        """
+        SELECT COUNT(DISTINCT membership.UserId)
+        FROM fn_organization_user_unit membership
+        WHERE membership.IsActive = 1
+          AND membership.TenantId IN @TenantIds AND membership.UnitId IN @UnitIds
+          AND FIND_IN_SET(CONCAT(HEX(membership.TenantId), HEX(membership.UnitId)), @Targets) > 0
+        """, SqlDataScope.Global);
+
+    public static readonly SqlStatement CountActiveTargetUnitsDistributed = new(
+        "organization.units.count_active_targets.distributed",
+        """
+        SELECT COUNT(1) FROM fn_organization_unit unitObject
+        WHERE unitObject.IsActive = 1
+          AND unitObject.TenantId IN @TenantIds AND unitObject.Id IN @UnitIds
+          AND FIND_IN_SET(CONCAT(HEX(unitObject.TenantId), HEX(unitObject.Id)), @Targets) > 0
+        """, SqlDataScope.Global);
+
+    internal static Dictionary<string, object?> TargetParameters(TenantOrganizationMembershipTarget[] targets, DatabaseProvider provider)
+    {
+        if (provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
+        {
+            var keys = targets.Select(target => (target.TenantId.ToString("N") + target.OrganizationUnitId.ToString("N")).ToUpperInvariant());
+            return OrganizationSqlParameters.Create(("Targets", string.Join(',', keys)),
+                ("TenantIds", targets.Select(target => target.TenantId).Distinct().ToArray()),
+                ("UnitIds", targets.Select(target => target.OrganizationUnitId).Distinct().ToArray()));
+        }
+
+        return OrganizationSqlParameters.Create(("Targets", JsonSerializer.Serialize(targets,
+            OrganizationJsonSerializerContext.Default.TenantOrganizationMembershipTargetArray)));
+    }
 }

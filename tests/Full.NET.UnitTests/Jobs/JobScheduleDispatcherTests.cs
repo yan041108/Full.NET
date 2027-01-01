@@ -1,8 +1,10 @@
+using System.Diagnostics.Metrics;
 using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Modules.Jobs.Contracts;
+using Full.NET.Modules.Jobs.Execution;
 using Full.NET.Modules.Jobs.Persistence;
 using Full.NET.Modules.Jobs.Scheduling;
 using Microsoft.Extensions.Options;
@@ -112,6 +114,141 @@ public sealed class JobScheduleDispatcherTests
         Assert.IsTrue(store.RollbackObserved);
     }
 
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task ProcessDueAsync_ReportsInvalidChainOnlyAfterCommit()
+    {
+        var schedule = DueSchedule(JobMisfirePolicies.FireOnce);
+        schedule.SuccessorIdsJson = "broken-json";
+        schedule.NextExecutionAtUtc = Now.AddMinutes(-5).AddSeconds(-20);
+        schedule.SchedulePolicyJson = JobRunOptions.StorePolicy(new JobSchedulePolicy(MaxCatchUpRuns: 3));
+        var outcomes = new List<string>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, observer) =>
+            {
+                if (instrument.Meter.Name == JobsTelemetry.MeterName &&
+                    instrument.Name == "fullnet.jobs.execution.transitions")
+                {
+                    observer.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == "outcome") outcomes.Add($"{tag.Value}:{value}");
+            }
+        });
+        listener.Start();
+        JobsTelemetry.InitializeFailureCounter();
+        CollectionAssert.AreEqual(new[] { "failed:0" }, outcomes);
+        outcomes.Clear();
+
+        var rollback = new DispatchStore(schedule) { AdvanceAffectedRows = 0 };
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            CreateDispatcher(rollback, DatabaseProvider.SqlServer).ProcessDueAsync(5));
+        Assert.IsEmpty(outcomes);
+
+        var committed = new DispatchStore(schedule);
+        Assert.AreEqual(1, await CreateDispatcher(committed, DatabaseProvider.SqlServer).ProcessDueAsync(5));
+        CollectionAssert.AreEqual(new[] { 1 }, committed.AdvancedCounts);
+        CollectionAssert.AreEqual(new[] { "failed:1" }, outcomes);
+    }
+
+    [TestMethod]
+    public async Task CatchUp_UsesRemainingBatchBudgetAndLeavesLaterSchedulesUntouched()
+    {
+        var first = DueSchedule(JobMisfirePolicies.FireOnce);
+        var backlog = DueSchedule(JobMisfirePolicies.FireOnce);
+        backlog.Id = Guid.CreateVersion7();
+        backlog.NextExecutionAtUtc = Now.AddMinutes(-5).AddSeconds(-20);
+        backlog.SchedulePolicyJson = JobRunOptions.StorePolicy(new JobSchedulePolicy(MaxCatchUpRuns: 4));
+        var store = new DispatchStore(first, backlog, DueSchedule(JobMisfirePolicies.FireOnce));
+        var count = await CreateDispatcher(store, DatabaseProvider.SqlServer).ProcessDueAsync(3);
+        Assert.AreEqual(3, count);
+        CollectionAssert.AreEqual(new[] { 1, 2 }, store.AdvancedCounts);
+        var latest = Now.AddSeconds(-20);
+        CollectionAssert.AreEqual(new[] { latest, latest.AddMinutes(-1), latest }, store.ScheduledTimes);
+        Assert.AreEqual(latest.AddMinutes(1), store.AdvancedNextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    public async Task CatchUp_StartupTriggerCreatesOnlyOneAndKeepsFutureCursor()
+    {
+        var schedule = DueSchedule(JobMisfirePolicies.FireOnce);
+        schedule.NextExecutionAtUtc = Now.AddMinutes(2);
+        schedule.StartupGeneration = 0;
+        schedule.SchedulePolicyJson = JobRunOptions.StorePolicy(new JobSchedulePolicy(RunOnStart: true, MaxCatchUpRuns: 3));
+        var store = new DispatchStore(schedule);
+        var count = await CreateDispatcher(store, DatabaseProvider.MySql).ProcessDueAsync(10, startupGeneration: 1);
+        Assert.AreEqual(1, count);
+        Assert.AreEqual(Now, store.ScheduledTimes.Single());
+        Assert.AreEqual(schedule.NextExecutionAtUtc, store.AdvancedNextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    public async Task CatchUp_UsesConfiguredLimitWhenBatchHasRoom()
+    {
+        var schedule = DueSchedule(JobMisfirePolicies.FireOnce);
+        schedule.NextExecutionAtUtc = Now.AddMinutes(-5).AddSeconds(-20);
+        schedule.SchedulePolicyJson = JobRunOptions.StorePolicy(new JobSchedulePolicy(MaxCatchUpRuns: 3));
+        var store = new DispatchStore(schedule);
+        Assert.AreEqual(3, await CreateDispatcher(store, DatabaseProvider.SqlServer).ProcessDueAsync(10));
+        Assert.AreEqual(3, store.AdvancedCounts.Single());
+        Assert.AreEqual(Now.AddSeconds(-20), store.ScheduledTimes.Last());
+    }
+
+    [TestMethod]
+    public async Task ExcludedDate_SuppressesStartupAndKeepsFutureCursor()
+    {
+        var schedule = DueSchedule(JobMisfirePolicies.FireOnce);
+        schedule.NextExecutionAtUtc = Now.AddDays(1);
+        schedule.StartupGeneration = 0;
+        schedule.SchedulePolicyJson = JobRunOptions.StorePolicy(new JobSchedulePolicy(
+            RunOnStart: true, ExcludedDates: ["2026-07-31"]));
+        var store = new DispatchStore(schedule);
+        Assert.AreEqual(0, await CreateDispatcher(store, DatabaseProvider.SqlServer).ProcessDueAsync(10, startupGeneration: 1));
+        Assert.AreEqual(0, store.AdvancedCounts.Single());
+        Assert.AreEqual(schedule.NextExecutionAtUtc, store.AdvancedNextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    [DataRow(2L, 0)]
+    [DataRow(1L, 1)]
+    public async Task ProcessDueAsync_UsesDefinitionConcurrencyLimit(long active, int expected)
+    {
+        var schedule = DueSchedule(JobMisfirePolicies.FireOnce);
+        schedule.AllowConcurrentExecutions = true;
+        schedule.MaxConcurrentExecutions = 2;
+        var store = new DispatchStore(schedule) { ActiveExecutions = active };
+        Assert.AreEqual(expected, await CreateDispatcher(store, DatabaseProvider.SqlServer).ProcessDueAsync(5));
+        Assert.AreEqual(expected, store.AdvancedCounts.Single());
+        Assert.AreEqual(Now.AddSeconds(40), store.AdvancedNextExecutionAtUtc);
+    }
+
+    [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Shared_definitions_reuse_running_count_only_inside_the_current_dispatch(DatabaseProvider provider)
+    {
+        var first = DueSchedule(JobMisfirePolicies.FireOnce);
+        var second = DueSchedule(JobMisfirePolicies.FireOnce);
+        second.Id = Guid.CreateVersion7();
+        var third = DueSchedule(JobMisfirePolicies.FireOnce);
+        third.Id = Guid.CreateVersion7();
+        third.JobDefinitionId = Guid.CreateVersion7();
+        var store = new DispatchStore(first, second, third);
+        var dispatcher = CreateDispatcher(store, provider);
+        Assert.AreEqual(3, await dispatcher.ProcessDueAsync(5));
+        Assert.AreEqual(2, store.RunningReads);
+        Assert.HasCount(3, store.CreatedExecutionIds);
+        store.ActiveExecutions = 1;
+        Assert.AreEqual(0, await dispatcher.ProcessDueAsync(5));
+        Assert.AreEqual(4, store.RunningReads);
+    }
+
     private static JobScheduleDispatcher CreateDispatcher(
         DispatchStore store,
         DatabaseProvider provider) =>
@@ -161,7 +298,14 @@ public sealed class JobScheduleDispatcherTests
 
         public DateTimeOffset? AdvancedNextExecutionAtUtc { get; private set; }
 
+        public List<DateTimeOffset> ScheduledTimes { get; } = [];
+
+        public List<int> AdvancedCounts { get; } = [];
+
         public int AdvanceAffectedRows { get; init; } = 1;
+        public HashSet<Guid> CreatedExecutionIds { get; } = [];
+        public long ActiveExecutions { get; set; }
+        public int RunningReads { get; private set; }
 
         public bool RollbackObserved { get; private set; }
 
@@ -172,7 +316,10 @@ public sealed class JobScheduleDispatcherTests
         {
             if (statement == JobSql.HasActiveRunningForDefinition)
             {
-                return Task.FromResult<T?>(default);
+                Assert.IsTrue(_transactionActive);
+                cancellationToken.ThrowIfCancellationRequested();
+                RunningReads++;
+                return Task.FromResult<T?>((T)(object)ActiveExecutions);
             }
 
             throw new InvalidOperationException(
@@ -202,14 +349,17 @@ public sealed class JobScheduleDispatcherTests
             if (statement == JobSql.InsertScheduledExecution)
             {
                 ExecutionId = (Guid?)values["Id"];
+                Assert.IsTrue(CreatedExecutionIds.Add(ExecutionId!.Value));
                 ExecutionScheduleId = (Guid?)values["JobScheduleId"];
                 ExecutionScheduledForUtc =
                     (DateTimeOffset?)values["ScheduledForUtc"];
+                ScheduledTimes.Add(ExecutionScheduledForUtc!.Value);
                 return Task.FromResult(1);
             }
 
             if (statement == JobSql.AdvanceSchedule)
             {
+                AdvancedCounts.Add((int)values["CreatedRuns"]!);
                 AdvancedNextExecutionAtUtc =
                     (DateTimeOffset?)values["NextExecutionAtUtc"];
                 return Task.FromResult(AdvanceAffectedRows);
@@ -248,6 +398,12 @@ public sealed class JobScheduleDispatcherTests
 
     private sealed class FixedIdGenerator(Guid id) : IIdGenerator
     {
-        public Guid NewId() => id;
+        private bool _first = true;
+        public Guid NewId()
+        {
+            if (!_first) return Guid.CreateVersion7();
+            _first = false;
+            return id;
+        }
     }
 }

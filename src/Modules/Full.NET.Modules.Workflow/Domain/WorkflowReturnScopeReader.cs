@@ -10,16 +10,19 @@ internal sealed class WorkflowReturnScopeReader(IQueryExecutor query, IOptions<D
     public async Task<WorkflowReturnScopeState?> ReadAsync(WorkflowInstanceRecord instance, Guid sourceStepId, CancellationToken token)
     {
         var provider = options.Value.Provider;
-        if (provider is not (DatabaseProvider.SqlServer or DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)) throw new InvalidOperationException("workflow.return_scope.provider_unsupported");
+
         var parameters = WorkflowSqlParameters.Create(("InstanceId", instance.Id), ("TenantScopeKey", instance.TenantScopeKey),
             ("Take", WorkflowActivityScheduler.InstanceActivityBudget + 1));
-        var steps = await query.QueryAsync<WorkflowReturnStepFact>(provider == DatabaseProvider.SqlServer ? WorkflowReturnScopeSql.ListStepsSqlServer : WorkflowReturnScopeSql.ListStepsMySql, parameters, token).ConfigureAwait(false);
+        var steps = await query.QueryAsync<WorkflowReturnStepFact>(SqlStatementSelector.SelectReference(provider, WorkflowReturnScopeSql.ListStepsSqlServer,
+            WorkflowReturnScopeSql.ListStepsMySql, distributedReference: WorkflowReturnScopeSql.ListStepsMySql), parameters, token).ConfigureAwait(false);
         if (steps.Count > WorkflowActivityScheduler.InstanceActivityBudget || steps.Select(step => step.Id).Distinct().Count() != steps.Count) return null;
         var source = steps.SingleOrDefault(step => step.Id == sourceStepId);
         if (source is null || source.InstanceId != instance.Id || steps.Count > WorkflowActivityScheduler.InstanceActivityBudget ||
             !await WorkflowExecutionFrameScope.IsValidAsync(query, instance, source.ExecutionEpochId, source.ParallelJoinId, source.ParallelBranchKey, token).ConfigureAwait(false)) return null;
-        var forks = await query.QueryAsync<WorkflowReturnForkFact>(provider == DatabaseProvider.SqlServer ? WorkflowReturnScopeSql.ListForksSqlServer : WorkflowReturnScopeSql.ListForksMySql, parameters, token).ConfigureAwait(false);
-        var work = await query.QueryAsync<WorkflowReturnWorkFact>(provider == DatabaseProvider.SqlServer ? WorkflowReturnScopeSql.ListWorkSqlServer : WorkflowReturnScopeSql.ListWorkMySql, parameters, token).ConfigureAwait(false);
+        var forks = await query.QueryAsync<WorkflowReturnForkFact>(SqlStatementSelector.SelectReference(provider, WorkflowReturnScopeSql.ListForksSqlServer,
+            WorkflowReturnScopeSql.ListForksMySql, distributedReference: WorkflowReturnScopeSql.ListForksMySql), parameters, token).ConfigureAwait(false);
+        var work = await query.QueryAsync<WorkflowReturnWorkFact>(SqlStatementSelector.SelectReference(provider, WorkflowReturnScopeSql.ListWorkSqlServer,
+            WorkflowReturnScopeSql.ListWorkMySql, distributedReference: WorkflowReturnScopeSql.ListWorkMySql), parameters, token).ConfigureAwait(false);
         if (forks.Count > WorkflowActivityScheduler.InstanceActivityBudget || work.Count > WorkflowActivityScheduler.InstanceActivityBudget) return null;
         var causes = await query.QueryAsync<WorkflowStepCauseRecord>(WorkflowCausalitySql.ListEdges, parameters, token).ConfigureAwait(false);
         var bindings = await query.QueryAsync<WorkflowActivationBindingRecord>(WorkflowActivationBindingSql.List,

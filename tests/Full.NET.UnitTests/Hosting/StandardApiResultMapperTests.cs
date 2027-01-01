@@ -123,6 +123,20 @@ public sealed class StandardApiResultMapperTests
     }
 
     [TestMethod]
+    public void Authority_outage_has_separate_problem_code_and_no_authentication_challenge()
+    {
+        var context = new DefaultHttpContext();
+        var mapped = CreateMapper().MapException(new ServiceDependencyUnavailableException(), context);
+        var problem = (ProblemDetails?)((IValueHttpResult)mapped).Value;
+        Assert.IsNotNull(problem);
+        Assert.AreEqual(StatusCodes.Status503ServiceUnavailable, problem.Status);
+        Assert.AreEqual(CommonErrorCodes.DependencyUnavailable, problem.Extensions["code"]);
+        Assert.AreEqual(context.TraceIdentifier, problem.Extensions["traceId"]);
+        Assert.AreEqual("1", context.Response.Headers.RetryAfter.ToString());
+        Assert.IsFalse(context.Response.Headers.ContainsKey("WWW-Authenticate"));
+    }
+
+    [TestMethod]
     public void Database_capacity_exception_maps_to_sanitized_503_with_retry_after()
     {
         var context = new DefaultHttpContext();

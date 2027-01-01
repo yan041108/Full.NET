@@ -2,6 +2,8 @@
 
 ## Reliability classes
 
+For registered role changes, payment operations and audit exports, group B1 operation records by the stable action key in [AuditReliabilityCatalog](../../src/Modules/Full.NET.Modules.Auditing/AuditReliabilityCatalog.cs). A B1 record confirms the HTTP observation only. Verify B0 through the owning module's transaction, including subscription payment and refund application. Workflow audit keys in the catalog use the module prefix followed by the stored operation key.
+
 | Class | Path | Backpressure behavior |
 | --- | --- | --- |
 | B0 Domain Audit | Same DB transaction as business | Never degrade to Best Effort or Outbox |

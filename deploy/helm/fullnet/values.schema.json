@@ -115,34 +115,71 @@
       },
       "additionalProperties": false
     },
+    "database": {
+      "type": "object",
+      "required": ["provider", "connectionSecretName", "connectionSecretKey"],
+      "properties": {
+        "provider": { "type": "string", "enum": ["SqlServer", "MySql", "PostgreSql", "Oracle", "TiDb", "OceanBase"] },
+        "oceanBaseTenant": { "type": "string", "pattern": "^$|^\\S(.*\\S)?$" },
+        "connectionSecretName": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+        },
+        "connectionSecretKey": { "type": "string", "maxLength": 253, "pattern": "^[A-Za-z0-9._-]+$" }
+      },
+      "additionalProperties": false
+    },
+    "migrator": {
+      "type": "object",
+      "properties": {
+        "connectionSecretName": { "type": "string", "maxLength": 253, "pattern": "^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" },
+        "connectionSecretKey": { "type": "string", "maxLength": 253, "pattern": "^[A-Za-z0-9._-]+$" },
+        "seedArgs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "databaseConnectionBudget": {
       "type": "object",
       "required": [
         "total",
         "apiMaxPoolSize",
         "workerMaxPoolSize",
+        "apiDrainingReplicas",
+        "workerDrainingReplicas",
+        "operationsReserve",
         "migrationReserve",
         "healthReserve",
         "apiAuthorizationReadReserve",
         "workerCriticalReserve",
         "apiPermitLimit",
+        "apiTenantPermitLimit",
+        "apiBulkPermitLimit",
         "apiQueueLimit",
         "apiAcquireTimeoutMilliseconds",
         "workerPermitLimit",
+        "workerTenantPermitLimit",
+        "workerBulkPermitLimit",
         "workerQueueLimit",
         "workerAcquireTimeoutMilliseconds"
       ],
       "properties": {
-        "total": { "type": "integer", "minimum": 1 },
-        "apiMaxPoolSize": { "type": "integer", "minimum": 1 },
-        "workerMaxPoolSize": { "type": "integer", "minimum": 1 },
-        "migrationReserve": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "apiMaxPoolSize": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "workerMaxPoolSize": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "apiDrainingReplicas": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "workerDrainingReplicas": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "operationsReserve": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "migrationReserve": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "healthReserve": { "type": "integer", "minimum": 0 },
         "apiAuthorizationReadReserve": { "type": "integer", "minimum": 0 },
         "workerCriticalReserve": { "type": "integer", "minimum": 0 },
+        "apiTenantPermitLimit": { "type": "integer", "minimum": 1 },
+        "apiBulkPermitLimit": { "type": "integer", "minimum": 1 },
         "apiPermitLimit": { "type": "integer", "minimum": 1 },
         "apiQueueLimit": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "apiAcquireTimeoutMilliseconds": { "type": "integer", "minimum": 1, "maximum": 60000 },
+        "workerTenantPermitLimit": { "type": "integer", "minimum": 1 },
+        "workerBulkPermitLimit": { "type": "integer", "minimum": 1 },
         "workerPermitLimit": { "type": "integer", "minimum": 1 },
         "workerQueueLimit": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "workerAcquireTimeoutMilliseconds": { "type": "integer", "minimum": 1, "maximum": 60000 }

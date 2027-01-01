@@ -34,11 +34,11 @@ internal sealed class WorkflowManualReminderService(IQueryExecutor query, IComma
         foreach (var group in targets.GroupBy(x => x.StepId))
         {
             var first = group.First();
-            if (group.Count() > WorkflowManualReminderRules.MaximumRecipients || !Allows(asset, first)) continue;
+            if (group.Count() > WorkflowManualReminderRules.MaximumRecipients || !Allows(asset, first, out var label)) continue;
             parameters["StepId"] = first.StepId;
             var budget = await query.QuerySingleOrDefaultAsync<WorkflowManualReminderBudgetRecord>(WorkflowManualReminderSql.ReadBudget, parameters, token).ConfigureAwait(false);
             results.Add(new(first.StepId, first.NodeKey, first.NodeTypeKey, first.StepRevision, group.Count(), budget?.ManualCount ?? 0,
-                budget?.LastRequestedAtUtc, WorkflowManualReminderRules.CanRequest(budget?.ManualCount ?? 0, budget?.LastRequestedAtUtc, clock.UtcNow)));
+                budget?.LastRequestedAtUtc, WorkflowManualReminderRules.CanRequest(budget?.ManualCount ?? 0, budget?.LastRequestedAtUtc, clock.UtcNow)) { ActionLabel = label });
         }
         return Result<WorkflowManualReminderTargetsResponse>.Success(new(instance.Revision, results));
     }
@@ -84,7 +84,7 @@ internal sealed class WorkflowManualReminderService(IQueryExecutor query, IComma
                 .Where(x => x.StepId == request.StepId).ToArray();
             if (!actual.SequenceEqual(prepared) || actual.Any(x => x.StepRevision != request.ExpectedStepRevision)) return Conflict();
             var asset = await AssetAsync(current, scope, inner).ConfigureAwait(false);
-            if (!Allows(asset, actual[0])) return Fail<WorkflowManualReminderResponse>(WorkflowErrorCodes.TodoActionForbidden, ErrorType.Forbidden);
+            if (!Allows(asset, actual[0], out _)) return Fail<WorkflowManualReminderResponse>(WorkflowErrorCodes.TodoActionForbidden, ErrorType.Forbidden);
             parameters["StepId"] = request.StepId;
             var budget = await query.QuerySingleOrDefaultAsync<WorkflowManualReminderBudgetRecord>(WorkflowManualReminderSql.ReadBudget, parameters, inner).ConfigureAwait(false);
             // MySQL datetime(6) 固定到微秒；首次响应与持久回放必须保留完全相同的受理时间。
@@ -115,9 +115,14 @@ internal sealed class WorkflowManualReminderService(IQueryExecutor query, IComma
         }, token).ConfigureAwait(false);
     }
 
-    private static bool Allows(WorkflowRuntimeAssetRecord? asset, WorkflowManualReminderTargetRecord target) =>
-        WorkflowHumanActivityKinds.IsFormActivity(target.NodeTypeKey) && asset is not null &&
-        WorkflowHumanActionPolicy.TryResolve(asset.CanonicalJson, target.NodeKey, out var policy) && policy!.Actions.Contains("remind");
+    private static bool Allows(WorkflowRuntimeAssetRecord? asset, WorkflowManualReminderTargetRecord target, out string? label)
+    {
+        label = null;
+        if (!WorkflowHumanActivityKinds.IsFormActivity(target.NodeTypeKey) || asset is null ||
+            !WorkflowHumanActionPolicy.TryResolve(asset.CanonicalJson, target.NodeKey, out var policy) || !policy!.Actions.Contains("remind")) return false;
+        policy.ActionLabels.TryGetValue("remind", out label);
+        return true;
+    }
     private Task<WorkflowInstanceRecord?> InstanceAsync(Guid id, WorkflowManagementScope scope, CancellationToken token) =>
         query.QuerySingleOrDefaultAsync<WorkflowInstanceRecord>(WorkflowSql.FindInstanceById, WorkflowSqlParameters.Create(("Id", id), ("TenantScopeKey", scope.TenantScopeKey)), token);
     private Task<WorkflowRuntimeAssetRecord?> AssetAsync(WorkflowInstanceRecord instance, WorkflowManagementScope scope, CancellationToken token) =>
@@ -136,6 +141,10 @@ internal sealed class WorkflowManualReminderService(IQueryExecutor query, IComma
 internal sealed record RequestWorkflowManualReminder(Guid StepId, long ExpectedInstanceRevision, long ExpectedStepRevision, string IdempotencyKey);
 internal sealed record WorkflowManualReminderResponse(Guid RequestId, Guid StepId, long InstanceRevision, long StepRevision, int ManualSequence, int RecipientCount, DateTimeOffset AcceptedAtUtc);
 internal sealed record WorkflowManualReminderTargetResponse(Guid StepId, string NodeKey, string NodeTypeKey, long StepRevision, int ActiveTodoCount,
-    int ManualCount, DateTimeOffset? LastRequestedAtUtc, bool CanRemind);
+    int ManualCount, DateTimeOffset? LastRequestedAtUtc, bool CanRemind)
+{
+    /// <summary>取自该步骤固定定义中的催办名称，不参与催办资格判定。</summary>
+    public string? ActionLabel { get; init; }
+}
 internal sealed record WorkflowManualReminderTargetsResponse(long InstanceRevision, IReadOnlyList<WorkflowManualReminderTargetResponse> Items);
 internal sealed record WorkflowManualReminderAuditDetail(Guid RequestId, int ManualSequence, int RecipientCount);

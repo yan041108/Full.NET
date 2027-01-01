@@ -87,6 +87,96 @@ describe('Vue 通知模板页', () => {
     vi.mocked(publishNotificationTemplate).mockReset();
   });
 
+  it('逾期催办随渠道生成外发键和参数，保留标题正文并提交完整草稿', async () => {
+    typesMock.mockResolvedValue([{ adapterVersion: '1', nonSecretFields: [], providerTypeKey: 'email.smtp', receiptModeKey: 'none',
+      secretFieldKeys: [], supportedChannelKeys: ['email'], supportsNativeAot: true }]);
+    vi.mocked(createNotificationTemplate).mockResolvedValue(template);
+    const wrapper = mountWithPermissions(['notifications.templates.read', 'notifications.templates.create', 'notifications.provider_profiles.read']);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="notification-templates-subject"]').setValue('待办催办');
+      await wrapper.get('[data-testid="notification-templates-body"]').setValue('待办 {todoId} 第 {reminderSequence} 次催办');
+      const select = (name: string) => wrapper.getComponent('[data-testid="notification-templates-' + name + '"]');
+      await select('workflow').setValue('workflow.todo.reminder');
+      const key = wrapper.get<HTMLInputElement>('[data-testid="notification-templates-key"]');
+      expect(key.element.value).toBe('workflow.todo.reminder');
+      expect(key.element.disabled).toBe(true);
+      expect(wrapper.get('[data-testid="notification-templates-inbox-hint"]').text()).toContain('须发布首版');
+      expect(wrapper.find('[data-testid="notification-templates-parameter-add"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="notification-templates-parameter-remove"]').exists()).toBe(false);
+      await select('channel').setValue('email');
+      expect(key.element.value).toBe('workflow.todo.reminder.email');
+      expect(wrapper.find('[data-testid="notification-templates-inbox-hint"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="notification-templates-create"]').trigger('click');
+      await flushPromises();
+      expect(createNotificationTemplate).toHaveBeenCalledWith(expect.objectContaining({
+        templateKey: 'workflow.todo.reminder.email', channelKey: 'email', contentCategoryKey: 'transactional',
+        draftSubject: '待办催办', draftBody: { text: '待办 {todoId} 第 {reminderSequence} 次催办' },
+        parameterSchema: { schemaVersion: 1, parameters: [
+          { name: 'instanceId', typeKey: 'string', required: true, maxLength: 36 },
+          { name: 'businessType', typeKey: 'string', required: true, maxLength: 128 },
+          { name: 'businessId', typeKey: 'string', required: true, maxLength: 256 },
+          { name: 'todoId', typeKey: 'string', required: true, maxLength: 36 },
+          { name: 'reminderSequence', typeKey: 'integer', required: true, maxLength: null }
+        ] }
+      }), expect.any(AbortSignal));
+    } finally { wrapper.unmount(); }
+  });
+
+  it('切换场景清除原序号，退出预设保留正文，手工录入的键禁止被预设覆盖', async () => {
+    const wrapper = mountWithPermissions(['notifications.templates.read', 'notifications.templates.create']);
+    try {
+      await flushPromises();
+      const select = wrapper.get('[data-testid="notification-templates-workflow"]').findComponent({ name: 'ElSelect' });
+      const key = wrapper.get<HTMLInputElement>('[data-testid="notification-templates-key"]');
+      const body = wrapper.get<HTMLTextAreaElement>('[data-testid="notification-templates-body"]');
+      await body.setValue('业务 {businessId}');
+      await select.setValue('workflow.todo.manual_reminder');
+      expect(wrapper.text()).toContain('manualSequence');
+      expect(wrapper.text()).toContain('manualRequestId');
+      await select.setValue('workflow.todo.escalation');
+      expect(wrapper.text()).not.toContain('manualSequence');
+      expect(wrapper.text()).toContain('todoId');
+      await select.setValue('workflow.activity.assigned');
+      expect(wrapper.text()).not.toContain('todoId');
+      await select.setValue(undefined);
+      expect(key.element.value).toBe('');
+      expect(body.element.value).toBe('业务 {businessId}');
+      await key.setValue('custom.template');
+      expect(select.props()).toMatchObject({ disabled: true });
+      await select.setValue('workflow.cc.assigned');
+      expect(key.element.value).toBe('custom.template');
+      expect(typesMock).not.toHaveBeenCalled();
+      expect(createNotificationTemplate).not.toHaveBeenCalled();
+    } finally { wrapper.unmount(); }
+  });
+
+  it('编辑已有字符串上限会使草稿变脏，保存前不能发布，不改变整数参数', async () => {
+    const quantity = { name: 'quantity', typeKey: 'integer', required: true, maxLength: null };
+    const order = { name: 'orderNo', typeKey: 'string', required: false, maxLength: 128 };
+    listMock.mockResolvedValue({ items: [{ ...template, draftParameterSchemaJson: JSON.stringify({ schemaVersion: 1, parameters: [order, quantity] }) }],
+      page: 1, pageSize: 20, total: 1 });
+    vi.mocked(updateNotificationTemplate).mockResolvedValue(template);
+    const wrapper = mountWithPermissions(['notifications.templates.read', 'notifications.templates.update', 'notifications.templates.publish']);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="notification-templates-load"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('[data-testid="notification-templates-workflow"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="notification-templates-length-quantity"]').exists()).toBe(false);
+      const length = wrapper.getComponent('[data-testid="notification-templates-length-orderNo"]');
+      await length.setValue(513);
+      expect(wrapper.get('[data-testid="notification-templates-publish"]').attributes('disabled')).toBeUndefined();
+      await length.setValue(256);
+      expect(wrapper.get('[data-testid="notification-templates-publish"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('[data-testid="notification-templates-save"]').trigger('click');
+      await flushPromises();
+      expect(updateNotificationTemplate).toHaveBeenCalledWith(template.id, expect.objectContaining({
+        parameterSchema: { schemaVersion: 1, parameters: [{ ...order, maxLength: 256 }, quantity] }
+      }), expect.any(AbortSignal));
+    } finally { wrapper.unmount(); }
+  });
+
   it('仅有 read 时不显示创建、保存与发布', async () => {
     const wrapper = mountWithPermissions(['notifications.templates.read']);
     await flushPromises();

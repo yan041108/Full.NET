@@ -71,7 +71,7 @@ public sealed class JobExecutionHostedProcessorTests
         var runner = new JobExecutionRunner(
             queryExecutor,
             new EmptyQueueCommandExecutor(),
-            new UnexpectedTransaction(),
+            new PassThroughTransaction(),
             new JobHandlerKindRegistry([]),
             clock,
             new FixedIdGenerator(Guid.CreateVersion7()),
@@ -150,7 +150,7 @@ public sealed class JobExecutionHostedProcessorTests
         var runner = new JobExecutionRunner(
             queryExecutor,
             new EmptyQueueCommandExecutor(),
-            new UnexpectedTransaction(),
+            new PassThroughTransaction(),
             new JobHandlerKindRegistry([]),
             clock,
             new FixedIdGenerator(Guid.CreateVersion7()),
@@ -206,7 +206,7 @@ public sealed class JobExecutionHostedProcessorTests
         var runner = new JobExecutionRunner(
             queryExecutor,
             new EmptyQueueCommandExecutor(),
-            new UnexpectedTransaction(),
+            new PassThroughTransaction(),
             new JobHandlerKindRegistry([]),
             clock,
             new FixedIdGenerator(Guid.CreateVersion7()),
@@ -280,6 +280,9 @@ public sealed class JobExecutionHostedProcessorTests
             object? parameters = null,
             CancellationToken cancellationToken = default)
         {
+            if (statement == JobControlSql.LockSqlServer)
+                return Task.FromResult<T?>((T)(object)new JobControlRow { DispatchMode = "running" });
+
             if (statement != JobSql.ReadBacklogSqlServer)
             {
                 throw new InvalidOperationException(
@@ -354,15 +357,6 @@ public sealed class JobExecutionHostedProcessorTests
                 $"Unexpected heartbeat statement '{statement.Name}'.");
             return Task.FromResult(1);
         }
-    }
-
-    private sealed class UnexpectedTransaction : ICommandTransaction
-    {
-        public Task<T> ExecuteAsync<T>(
-            Func<CancellationToken, Task<T>> action,
-            CancellationToken cancellationToken) =>
-            throw new InvalidOperationException(
-                "SQL Server acquisition must not start a command transaction.");
     }
 
     private sealed class PassThroughTransaction : ICommandTransaction

@@ -1,0 +1,6 @@
+# 合并 values-role-migrator.yaml 后验证。按目标业务库修改租户名。
+database:
+  provider: OceanBase
+  oceanBaseTenant: fullnet
+migrator:
+  connectionSecretName: fullnet-oceanbase-migrator

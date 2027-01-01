@@ -4,6 +4,13 @@ Namespace: {{ .Release.Namespace }}
 Role(s): api={{ .Values.roles.api }} worker={{ .Values.roles.worker }} migrator={{ .Values.roles.migrator }}
 Capacity status: Capacity-not-verified
 
+{{- if include "fullnet.distributedDatabase" . }}
+
+Migration validation for {{ .Values.database.provider }} uses the dedicated Secret {{ .Values.migrator.connectionSecretName }}.
+Wait for the versioned Migrator Job to complete with --wait-for-jobs.
+Confirm the migration journal and schema before reissuing a failed Job.
+{{- else }}
+
 Production release order (Invoke-FullNetRelease.ps1):
   1) fullnet-migrator (versioned Job completes with --wait-for-jobs)
   2) fullnet-worker (consumer ready)
@@ -12,3 +19,4 @@ Production release order (Invoke-FullNetRelease.ps1):
 This Chart does NOT install databases, Redis, S3, Loki, Tempo, WAF, or distributed rate-limit services.
 Secrets expected: {{ .Values.database.connectionSecretName }}, {{ .Values.cache.redisSecretName }}, {{ .Values.realtime.redisSecretName }}, {{ .Values.files.s3SecretName }}
 Database connection budget need={{ include "fullnet.connectionBudgetNeeded" . }} / total={{ .Values.databaseConnectionBudget.total }}
+{{- end }}

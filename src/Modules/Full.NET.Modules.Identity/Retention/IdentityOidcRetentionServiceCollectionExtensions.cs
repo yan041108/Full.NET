@@ -11,8 +11,6 @@ namespace Full.NET.Modules.Identity.Retention;
 /// <summary>Identity OIDC 保留策略 DI 注册；过期令牌与授权清理作业。</summary>
 internal static class IdentityOidcRetentionServiceCollectionExtensions
 {
-    private const string ObservabilityAdminHostRoleKey = "FullNet:ObservabilityAdmin:HostRole";
-
     internal static IServiceCollection AddIdentityOidcRetention(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -33,12 +31,6 @@ internal static class IdentityOidcRetentionServiceCollectionExtensions
     {
         services.AddIdentityOidcRetention(configuration);
         services.TryAddSingleton<IClock, SystemClock>();
-
-        var hostRole = configuration[ObservabilityAdminHostRoleKey] ?? "Api";
-        if (string.Equals(hostRole, "Api", StringComparison.OrdinalIgnoreCase))
-        {
-            return services;
-        }
 
         services.AddHostedService<IdentityOidcRetentionHostedProcessor>();
         return services;

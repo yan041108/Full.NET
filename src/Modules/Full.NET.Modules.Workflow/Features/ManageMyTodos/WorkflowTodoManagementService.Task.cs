@@ -56,7 +56,9 @@ internal sealed partial class WorkflowTodoManagementService
         if (await RecordTodoOutputAsync(todo, scope, patchedSubmission, request.ExpectedFormRevision + 1, token).ConfigureAwait(false) != 1)
             return Failure(WorkflowErrorCodes.RevisionConflict, ErrorType.Conflict);
         runtimePlan.TryGetHumanTimeoutPolicy(todo.NodeKey, out var timeout);
-        var decision = await taskDecisions.ResolveAsync(task, todo, instance, scope, values, timeout, now, token).ConfigureAwait(false);
+        if (!runtimePlan.TryGetActivityListeners(todo.NodeKey, out var listeners))
+            return Failure(WorkflowErrorCodes.SchemaInvalid, ErrorType.BusinessRule);
+        var decision = await taskDecisions.ResolveAsync(task, todo, instance, scope, values, timeout, now, listeners, token).ConfigureAwait(false);
         if (!decision.IsSuccess) return Result<WorkflowInstanceResponse>.Failure(decision.Error!);
         var result = decision.Value!;
         var stepUpdated = result.CompletesActivity

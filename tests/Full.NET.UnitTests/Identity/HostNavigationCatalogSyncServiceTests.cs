@@ -1,4 +1,14 @@
+using Full.NET.Abstractions.Ids;
+using Full.NET.Abstractions.Time;
+using Full.NET.Data.Abstractions;
+using Full.NET.Modules.Auditing;
+using Full.NET.Modules.Identity;
+using Full.NET.Modules.Identity.Authorization;
+using Full.NET.Modules.Identity.Contracts;
+using Full.NET.Modules.Identity.Features.GetNavigation;
 using Full.NET.Modules.Identity.Features.ManageHostMenus;
+using Full.NET.Modules.Identity.Persistence;
+using NSubstitute;
 
 namespace Full.NET.UnitTests.Identity;
 
@@ -76,5 +86,49 @@ public sealed class HostNavigationCatalogSyncServiceTests
         Assert.AreEqual(
             HostNavigationDomainLayout.OtherDomainKey,
             HostNavigationDomainLayout.ResolveDomainKeyForModule("unknown-module"));
+    }
+
+    [TestMethod]
+    public async Task AuthenticationEventReaderCanOpenAuditDirectoryWithoutTimelinePermission()
+    {
+        var catalog = AuthorizationCatalog.Create([new IdentityAuthorizationContributor(), new AuditingAuthorizationContributor()]);
+        var query = Substitute.For<IQueryExecutor>();
+        var commands = Substitute.For<ICommandExecutor>();
+        var idGenerator = Substitute.For<IIdGenerator>();
+        idGenerator.NewId().Returns(_ => Guid.CreateVersion7());
+        var inserted = new List<InsertIdentityNavigation>();
+        commands.ExecuteAsync(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            if (call.ArgAt<object?>(1) is InsertIdentityNavigation menu)
+            {
+                inserted.Add(menu);
+            }
+
+            return 1;
+        });
+
+        var sync = new HostNavigationCatalogSyncService(query, commands, catalog, Substitute.For<IClock>(), idGenerator);
+        await sync.SyncMissingCatalogEntriesAsync();
+
+        var module = inserted.Single(item => item.RouteName == "module-auditing");
+        Assert.AreEqual(IdentityAuthorizationContributor.NavigationRead, module.RequiredPermission);
+        var definitions = inserted.Where(item => item.Id == module.Id || item.ParentId == module.Id)
+            .Where(item => item.MenuType != IdentityHostMenuTypes.Button)
+            .Select(item => new NavigationDefinition(item.RouteName, item.Id == module.Id ? null : module.RouteName,
+                item.RouteName, item.Path, item.ComponentKey, item.Title, item.Caption, item.Icon,
+                item.DisplayOrder, item.RequiredPermission, MenuType: item.MenuType))
+            .ToArray();
+        var projector = new NavigationProjector(catalog);
+        var navigation = projector.Project([IdentityAuthorizationContributor.NavigationRead, AuthenticationEventPermissions.Read],
+            isHostDataContext: true, additionalDefinitions: definitions);
+        CollectionAssert.AreEqual(new[] { "authentication-events" },
+            navigation.Single(item => item.Id == module.RouteName).Children.Select(item => item.Id).ToArray());
+        var noAuditPermission = projector.Project([IdentityAuthorizationContributor.NavigationRead],
+            isHostDataContext: true, additionalDefinitions: definitions);
+        Assert.IsFalse(noAuditPermission.Any(item => item.Id == module.RouteName));
+        await commands.Received(1).ExecuteAsync(HostNavigationCatalogSyncService.RepairAuditingDirectoryPermission,
+            Arg.Is<IReadOnlyDictionary<string, object?>>(arguments =>
+                arguments != null && Equals(arguments["RequiredPermission"], IdentityAuthorizationContributor.NavigationRead)),
+            Arg.Any<CancellationToken>());
     }
 }

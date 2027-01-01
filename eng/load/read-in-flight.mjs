@@ -105,14 +105,17 @@ export function checkReadInFlight(scope, targetInFlight, response) {
   // Remote Write 保留的时间戳用于对齐。不同采集时间的在途数不能当作同一时刻累加。
   let alignedPeak = null;
   let alignedSampleCount = 0;
+  let alignedTargetSamples = 0;
   for (const [timestamp, { count, total }] of byTimestamp) {
     if (count !== seen.size) continue;
     alignedSampleCount += 1;
+    if (total >= targetInFlight) alignedTargetSamples += 1;
     if (alignedPeak === null || total > alignedPeak.count) {
       alignedPeak = { timestampUtc: new Date(timestamp).toISOString(), count: total };
     }
   }
-  const measurement = { ...result, highestSingleInstanceSample, alignedPeak, alignedSampleCount };
+  // 采样间隔可能不均匀，只报告对齐样本分子和分母，不将比例解释为连续时长。
+  const measurement = { ...result, highestSingleInstanceSample, alignedPeak, alignedSampleCount, alignedTargetSamples };
   if (highestSingleInstanceSample.count >= targetInFlight || alignedPeak?.count >= targetInFlight) {
     return { ...measurement, inFlightEvidence: 'TargetObserved' };
   }

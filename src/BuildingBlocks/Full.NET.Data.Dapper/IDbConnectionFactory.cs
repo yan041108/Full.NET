@@ -12,4 +12,7 @@ internal interface IDbConnectionFactory
     /// </summary>
     /// <returns>返回未打开的 <see cref="DbConnection"/>，调用方负责后续打开、释放与异常路径清理。</returns>
     DbConnection Create();
+
+    /// <summary>在连接交给事务和执行器前校验本次租用的会话。</summary>
+    ValueTask VerifySessionAsync(DbConnection connection, CancellationToken token) => ValueTask.CompletedTask;
 }

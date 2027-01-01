@@ -29,19 +29,22 @@ internal sealed class TenantUserUnitListQueryService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var visibleIds = await scopeReader.ReadAsync(currentUserId, isSuperAdministrator, cancellationToken).ConfigureAwait(false);
-        // JSON 集合避免大范围授权触及 SQL Server 参数数量上限；租户条件仍由 SQL 独立落实。
+        var provider = databaseOptions.Value.Provider;
+        // 用单参数传递可见集合。分布式库按固定宽度二进制 UUID 的十六进制值匹配，空集合仍拒绝访问。
         var parameters = OrganizationSqlParameters.Create(
             ("UserId", userId), ("UnitId", unitId),
             ("UserSearch", AssignmentListSearch.Pattern(userSearch)), ("UnitSearch", AssignmentListSearch.Pattern(unitSearch)),
             ("IsActive", isActive), ("Offset", ((long)page - 1) * pageSize), ("PageSize", pageSize),
             ("Unrestricted", visibleIds is null),
-            ("VisibleUnitIds", JsonSerializer.Serialize(visibleIds ?? [], OrganizationJsonSerializerContext.Default.GuidArray)));
-        var (count, list) = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => (TenantUserUnitListSql.CountSqlServer, TenantUserUnitListSql.ListSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (TenantUserUnitListSql.CountMySql, TenantUserUnitListSql.ListMySql),
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+            ("VisibleUnitIds", provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase
+                ? string.Join(',', (visibleIds ?? []).Select(id => id.ToString("N").ToUpperInvariant()))
+                : JsonSerializer.Serialize(visibleIds ?? [], OrganizationJsonSerializerContext.Default.GuidArray)));
+        var count = SqlStatementSelector.SelectReference(provider,
+            TenantUserUnitListSql.CountSqlServer, TenantUserUnitListSql.CountMySql,
+            distributedReference: TenantUserUnitListSql.CountDistributed);
+        var list = SqlStatementSelector.SelectReference(provider,
+            TenantUserUnitListSql.ListSqlServer, TenantUserUnitListSql.ListMySql,
+            distributedReference: TenantUserUnitListSql.ListDistributed);
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(count, parameters, cancellationToken).ConfigureAwait(false);
         var items = await queryExecutor.QueryAsync<OrganizationUserUnitResponse>(list, parameters, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<OrganizationUserUnitResponse>>.Success(new(items, page, pageSize, total));

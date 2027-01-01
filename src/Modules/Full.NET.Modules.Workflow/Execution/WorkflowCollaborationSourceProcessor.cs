@@ -33,9 +33,14 @@ internal sealed partial class WorkflowCollaborationSourceProcessor(IQueryExecuto
         return changed;
     }
 
-    private async Task<SourceState?> ReadAsync(WorkflowCollaborationAdmissionRecord prepared, string kind, CancellationToken token)
+    /// <summary>调用方须在事务内先锁源实例，再联读步骤，避免与另一 Worker 完成步骤时形成反向等待。</summary>
+    private async Task<SourceState?> LockAndReadSourceAsync(WorkflowCollaborationAdmissionRecord prepared, string kind, CancellationToken token)
     {
         var scope = WorkflowManagementScope.Resolve(tenant);
+        if (prepared.SourceTenantScopeKey != scope.TenantScopeKey ||
+            !WorkflowCollaborationAdmissionProof.TryRead(prepared, out var binding) ||
+            await commands.ExecuteAsync(WorkflowSql.LockInstanceForTodoAction,
+                P(("Id", binding!.SourceInstanceId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false) != 1) return null;
         var parameters = P(("Id", prepared.Id), ("KindKey", kind), ("TenantScopeKey", scope.TenantScopeKey));
         var admission = await query.QuerySingleOrDefaultAsync<WorkflowCollaborationAdmissionRecord>(WorkflowCollaborationRelaySql.FindAdmission, parameters, token).ConfigureAwait(false);
         if (admission is null || admission.SourceTenantScopeKey != scope.TenantScopeKey || admission.BindingHash != prepared.BindingHash ||
@@ -56,11 +61,9 @@ internal sealed partial class WorkflowCollaborationSourceProcessor(IQueryExecuto
     private async Task<SourceState?> LockAsync(WorkflowCollaborationAdmissionRecord admission, string kind, string status, CancellationToken token)
     {
         var scope = WorkflowManagementScope.Resolve(tenant);
-        if (!WorkflowCollaborationAdmissionProof.TryRead(admission, out var proof) ||
-            await commands.ExecuteAsync(WorkflowSql.LockInstanceForTodoAction,
-                P(("Id", proof!.SourceInstanceId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false) != 1) return null;
-        var state = await ReadAsync(admission, kind, token).ConfigureAwait(false);
+        var state = await LockAndReadSourceAsync(admission, kind, token).ConfigureAwait(false);
         if (state is null || state.Admission.StatusKey != status) return null;
+        var proof = state.Binding;
         var parameters = Params(state, ("AdmissionStatus", status));
         WorkflowCollaborationAcceptancePolicy? accepted = null;
         if (kind != "cancelled")

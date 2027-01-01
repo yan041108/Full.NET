@@ -42,11 +42,8 @@ internal sealed class HostDocumentSearchService(IQueryExecutor queries, ICurrent
         var until = clock.UtcNow.UtcDateTime.Date.AddDays(1);
         var pattern = "%" + query.Replace("~", "~~", StringComparison.Ordinal).Replace("%", "~%", StringComparison.Ordinal)
             .Replace("_", "~_", StringComparison.Ordinal).Replace("[", "~[", StringComparison.Ordinal) + "%";
-        var statement = database.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => DocumentSearchSql.SqlServer, DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => DocumentSearchSql.MySql,
-            _ => throw new InvalidOperationException("文档搜索不支持当前数据库提供程序。"),
-        };
+        var statement = SqlStatementSelector.SelectReference(database.Value.Provider,
+            DocumentSearchSql.SqlServer, DocumentSearchSql.MySql, distributedReference: DocumentSearchSql.MySql);
         var rows = await queries.QueryAsync<HostDocumentSearchHit>(statement, DocumentSqlParameters.Create(("ActorUserId", actor.UserId),
             ("SinceUtc", until.AddDays(-90)), ("UntilUtc", until), ("Pattern", pattern), ("Offset", (page - 1) * 5)), token).ConfigureAwait(false);
         return Result<HostDocumentSearchPage>.Success(new(rows.Take(5).ToArray(), page, page < 20 && rows.Count > 5, page == 20 && rows.Count > 5, 90));

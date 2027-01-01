@@ -83,6 +83,6 @@ public sealed class WorkflowTaskDecisionCoordinatorTests
         WorkflowInstanceRecord Instance, WorkflowTodoRuntimeRecord Todo, WorkflowTaskContextRecord Task)
     {
         public Task<Full.NET.Abstractions.Results.Result<WorkflowTaskDecision>> Run() => Service.ResolveAsync(Task, Todo, Instance,
-            new WorkflowManagementScope(null, "host", "host"), new Dictionary<string, System.Text.Json.JsonElement>(), null, DateTimeOffset.UtcNow, default);
+            new WorkflowManagementScope(null, "host", "host"), new Dictionary<string, System.Text.Json.JsonElement>(), null, DateTimeOffset.UtcNow, [], default);
     }
 }

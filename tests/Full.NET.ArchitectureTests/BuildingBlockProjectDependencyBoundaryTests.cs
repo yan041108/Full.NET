@@ -10,7 +10,7 @@ public sealed class BuildingBlockProjectDependencyBoundaryTests
     public void Building_block_projects_must_not_reference_business_module_projects()
     {
         var offenders = BuildingBlockProjectDependencyGuard.FindModuleReferences(
-            Path.Combine(FindRepositoryRoot(), "src", "BuildingBlocks"));
+            Path.Combine(ArchitectureRepositoryRoot.Find(), "src", "BuildingBlocks"));
 
         Assert.HasCount(
             0,
@@ -25,22 +25,6 @@ public sealed class BuildingBlockProjectDependencyBoundaryTests
         Assert.IsTrue(
             BuildingBlockProjectDependencyGuard.IsModuleReference(
                 @"..\..\Modules\Full.NET.Modules.Settings.Contracts\Full.NET.Modules.Settings.Contracts.csproj"));
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Full.NET.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("无法定位仓库根目录。");
     }
 }
 

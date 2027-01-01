@@ -10,6 +10,7 @@ namespace Full.NET.Modules.Notifications.Providers.DingTalk;
 internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory) : IDingTalkTransport
 {
     public const string HttpClientName = "Notifications.DingTalk";
+    internal const string LookupHttpClientName = "Notifications.DingTalk.Lookup";
 
     private const string TokenEndpoint = "https://oapi.dingtalk.com/gettoken";
     private const string CreateAndDeliverEndpoint =
@@ -21,7 +22,7 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = httpClientFactory.CreateClient(LookupHttpClientName);
         var url =
             $"{TokenEndpoint}?appkey={Uri.EscapeDataString(appKey)}&appsecret={Uri.EscapeDataString(appSecret)}";
         HttpResponseMessage response;
@@ -96,7 +97,7 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                     "The DingTalk card endpoint returned an error response.");
             }
 
-            return ParseCreateAndDeliverResponse(body, command.OutTrackId);
+            return ParseCreateAndDeliverResponse(body, command);
         }
     }
 
@@ -125,6 +126,12 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                 ["name"] = "摘要",
                 ["value"] = command.Summary!,
             });
+        }
+
+        if (command.CorrelationFieldName is { } fieldName && command.CorrelationValue is { } fieldValue)
+        {
+            // 将镜像记录标识写入部署方指定的文本字段，后续详情查询可核验实例来源。
+            formValues.Add((JsonNode)new JsonObject { ["name"] = fieldName, ["value"] = fieldValue });
         }
 
         var payload = new JsonObject
@@ -179,10 +186,11 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
     public async ValueTask<DingTalkProcessInstanceSnapshot> GetProcessInstanceAsync(
         string accessToken,
         string processInstanceId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? correlationFieldName = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = httpClientFactory.CreateClient(LookupHttpClientName);
         var url =
             $"https://api.dingtalk.com/v1.0/workflow/processInstances?processInstanceId={Uri.EscapeDataString(processInstanceId)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -215,7 +223,7 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                     "The DingTalk workflow endpoint returned an error response.");
             }
 
-            return ParseProcessInstanceSnapshot(body, processInstanceId);
+            return ParseProcessInstanceSnapshot(body, processInstanceId, correlationFieldName);
         }
     }
 
@@ -300,28 +308,44 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
         }
     }
 
-    private static string ParseCreateAndDeliverResponse(string body, string fallbackOutTrackId)
+    private static string ParseCreateAndDeliverResponse(string body, DingTalkCreateAndDeliverCommand command)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            if (root.TryGetProperty("success", out var successElement)
-                && successElement.ValueKind == JsonValueKind.False)
-            {
+            if (HasProperty(root, "success", JsonValueKind.False, out _))
                 throw new DingTalkTransportException(
-                    DingTalkTransportFailureKind.Permanent,
-                    "The DingTalk card endpoint rejected the request.");
-            }
+                    DingTalkTransportFailureKind.Permanent, "The DingTalk card endpoint rejected the request.");
 
-            if (root.TryGetProperty("result", out var resultElement)
-                && resultElement.TryGetProperty("outTrackId", out var outTrackIdElement)
-                && outTrackIdElement.GetString() is { Length: > 0 } outTrackId)
-            {
-                return outTrackId;
-            }
+            // 卡片创建成功后，仍须确认唯一的机器人单聊目标实际受理了投放。
+            if (!HasProperty(root, "success", JsonValueKind.True, out _) ||
+                !HasProperty(root, "result", JsonValueKind.Object, out var result) ||
+                !HasProperty(result, "outTrackId", JsonValueKind.String, out var trackId) ||
+                !string.Equals(trackId.GetString(), command.OutTrackId, StringComparison.Ordinal) ||
+                !HasProperty(result, "deliverResults", JsonValueKind.Array, out var deliveries) ||
+                deliveries.GetArrayLength() != 1)
+                throw new DingTalkTransportException(
+                    DingTalkTransportFailureKind.Unknown, "The card response did not confirm acceptance.");
 
-            throw new DingTalkTransportException(DingTalkTransportFailureKind.Unknown, "The card response did not confirm acceptance.");
+            const string prefix = "dtv1.card//IM_ROBOT.";
+            var destination = deliveries[0];
+            if (!command.OpenSpaceId.StartsWith(prefix, StringComparison.Ordinal) ||
+                !HasProperty(destination, "spaceType", JsonValueKind.String, out var spaceType) ||
+                !string.Equals(spaceType.GetString(), "IM_ROBOT", StringComparison.Ordinal) ||
+                !HasProperty(destination, "spaceId", JsonValueKind.String, out var spaceId) ||
+                !string.Equals(spaceId.GetString(), command.OpenSpaceId[prefix.Length..], StringComparison.Ordinal))
+                throw new DingTalkTransportException(
+                    DingTalkTransportFailureKind.Unknown, "The card response did not identify the requested destination.");
+
+            if (HasProperty(destination, "success", JsonValueKind.False, out _))
+                throw new DingTalkTransportException(
+                    DingTalkTransportFailureKind.Permanent, "The DingTalk card endpoint rejected the destination.");
+            if (!HasProperty(destination, "success", JsonValueKind.True, out _))
+                throw new DingTalkTransportException(
+                    DingTalkTransportFailureKind.Unknown, "The card response did not confirm acceptance.");
+
+            return command.OutTrackId;
         }
         catch (JsonException)
         {
@@ -329,6 +353,12 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                 DingTalkTransportFailureKind.Unknown,
                 "The DingTalk card response was invalid.");
         }
+    }
+
+    private static bool HasProperty(JsonElement element, string name, JsonValueKind kind, out JsonElement value)
+    {
+        value = default;
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out value) && value.ValueKind == kind;
     }
 
     private static string ParseCreateProcessInstanceResponse(string body)
@@ -357,7 +387,8 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
 
     private static DingTalkProcessInstanceSnapshot ParseProcessInstanceSnapshot(
         string body,
-        string processInstanceId)
+        string processInstanceId,
+        string? correlationFieldName)
     {
         try
         {
@@ -390,7 +421,9 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                 processInstanceId,
                 status,
                 result,
-                businessId);
+                businessId,
+                HasProperty(resultElement, "originatorUserId", JsonValueKind.String, out var originator) ? originator.GetString() : null,
+                ReadUniqueCorrelation(resultElement, correlationFieldName));
         }
         catch (JsonException)
         {
@@ -398,6 +431,26 @@ internal sealed class HttpDingTalkTransport(IHttpClientFactory httpClientFactory
                 DingTalkTransportFailureKind.Transient,
                 "The DingTalk workflow response was invalid.");
         }
+    }
+
+    private static string? ReadUniqueCorrelation(JsonElement result, string? fieldName)
+    {
+        if (fieldName is null || !HasProperty(result, "formComponentValues", JsonValueKind.Array, out var fields))
+            return null;
+
+        string? value = null;
+        foreach (var field in fields.EnumerateArray())
+        {
+            if (!HasProperty(field, "name", JsonValueKind.String, out var name) || name.GetString() != fieldName)
+                continue;
+
+            // 有重复字段或值类型不匹配时不能仅挑选一个值作为对账证据。
+            if (value is not null || !HasProperty(field, "value", JsonValueKind.String, out var content))
+                return null;
+            value = content.GetString();
+        }
+
+        return value;
     }
 
     private static DingTalkTransportFailureKind ClassifyHttpStatus(System.Net.HttpStatusCode statusCode) =>

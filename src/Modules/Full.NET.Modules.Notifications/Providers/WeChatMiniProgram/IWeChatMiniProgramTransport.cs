@@ -44,6 +44,7 @@ internal enum WeChatMiniProgramTransportFailureKind
     Transient = 1,
     RateLimited = 2,
     Unknown = 3,
+    SubscriptionRejected = 4,
 }
 
 /// <summary>分类后的小程序传输异常。</summary>

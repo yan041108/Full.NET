@@ -32,6 +32,7 @@ import { useSessionStore } from '../auth/session';
 import { useAdminI18n } from '../i18n/adminI18n';
 import {
   createHostTenantPackage,
+  createPackageRequestIds,
   disableHostTenantPackage,
   listHostTenantPackages,
   updateHostTenantPackage
@@ -247,7 +248,10 @@ function resetSearch(): void {
   resetPage();
 }
 
+let requestIdFor = createPackageRequestIds();
+
 function openCreate(): void {
+  requestIdFor = createPackageRequestIds();
   editorMode.value = 'create';
   editingPackage.value = null;
   editorForm.code = '';
@@ -262,6 +266,7 @@ function openEdit(pkg: HostTenantPackage): void {
     return;
   }
   editorMode.value = 'edit';
+  requestIdFor = createPackageRequestIds();
   editingPackage.value = pkg;
   editorForm.code = pkg.code;
   editorForm.name = pkg.name;
@@ -307,7 +312,8 @@ async function create(): Promise<void> {
     await createHostTenantPackage(
       editorForm.code,
       editorForm.name,
-      editorForm.description || null
+      editorForm.description || null,
+      requestIdFor(editorForm.code, editorForm.name, editorForm.description, null)
     );
     editorOpen.value = false;
     ElMessage.success(t('tenantPackages.createSuccess'));
@@ -331,7 +337,8 @@ async function saveEdit(): Promise<void> {
       pkg.id,
       editorForm.name,
       editorForm.description || null,
-      pkg.version
+      pkg.version,
+      requestIdFor(editorForm.code, editorForm.name, editorForm.description, pkg)
     );
     editorOpen.value = false;
     ElMessage.success(t('tenantPackages.updateSuccess'));

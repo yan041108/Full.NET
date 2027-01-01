@@ -3,13 +3,17 @@ export type WorkflowBusinessDetailRoute = {
   idQueryKey: string;
 };
 
+const serialRuleApproval = {
+  routeName: 'data-approval-requests',
+  idQueryKey: 'requestId',
+  permissions: ['data_approvals.requests.read']
+} as const;
+
 /** 可信业务类型到后台路由的白名单映射；禁止接受任意 URL。 */
 const workflowBusinessDetailByType = new Map<string, WorkflowBusinessDetailRoute & { permissions: readonly string[] }>([
-  ['data_approval.serial_rule.update', {
-    routeName: 'data-approval-requests',
-    idQueryKey: 'requestId',
-    permissions: ['data_approvals.requests.read']
-  }],
+  ['data_approval.serial_rule.update', serialRuleApproval],
+  ['data_approval.serial_rule.enable', serialRuleApproval],
+  ['data_approval.serial_rule.disable', serialRuleApproval],
   ['demo.enterprise_request', {
     routeName: 'enterprise-requests',
     idQueryKey: 'requestId',

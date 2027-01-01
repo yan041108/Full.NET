@@ -79,7 +79,7 @@ internal sealed class HostAnnouncementReadStatsQueryService(
 
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 AnnouncementReadReceiptSql.CountReadsByAnnouncement,
                 new Dictionary<string, object?> { ["AnnouncementId"] = announcementId },
@@ -150,11 +150,7 @@ internal sealed class HostAnnouncementReadStatsQueryService(
         || string.Equals(status, AnnouncementStatuses.Retracted, StringComparison.Ordinal);
 
     private SqlStatement ResolveReceiptListStatement() =>
-        databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => AnnouncementReadReceiptSql.ListReceiptsByAnnouncementSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AnnouncementReadReceiptSql.ListReceiptsByAnnouncementMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            AnnouncementReadReceiptSql.ListReceiptsByAnnouncementSqlServer, AnnouncementReadReceiptSql.ListReceiptsByAnnouncementMySql,
+            distributedReference: AnnouncementReadReceiptSql.ListReceiptsByAnnouncementMySql);
 }

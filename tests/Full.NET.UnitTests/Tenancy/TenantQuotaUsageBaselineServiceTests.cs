@@ -7,6 +7,7 @@ using Full.NET.Modules.Identity.Contracts;
 using Full.NET.Modules.Tenancy.Contracts;
 using Full.NET.Modules.Tenancy.Features.ReconcileQuotaUsageBaseline;
 using Full.NET.Modules.Tenancy.Features.ReserveTenantQuota.Persistence;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace Full.NET.UnitTests.Tenancy;
@@ -15,6 +16,8 @@ namespace Full.NET.UnitTests.Tenancy;
 [TestClass]
 public sealed class TenantQuotaUsageBaselineServiceTests
 {
+    private static readonly IOptions<DatabaseOptions> Database = Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer });
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -32,7 +35,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
         members.CountActiveMembersByTenantsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, long> { [tenantId] = 0 });
         var service = new TenantQuotaUsageBaselineService(queries, commands, members,
-            Substitute.For<IClock>(), Substitute.For<IIdGenerator>());
+            Substitute.For<IClock>(), Substitute.For<IIdGenerator>(), Database);
         var result = await service.ReconcileAsync(new ReconcileTenantQuotaUsageBaselineRequest(DryRun: false));
         Assert.IsTrue(result.IsSuccess);
         Assert.AreEqual(0, result.Value!.CandidateCount);
@@ -77,7 +80,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
             });
         members.CountActiveMembersByTenantsAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids != null && ids.Contains(tenantId)), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid,long> { [tenantId] = 3 });
 
-        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), storage);
+        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), Database, storage);
         var result = await service.ReconcileAsync(
             new ReconcileTenantQuotaUsageBaselineRequest(DryRun: true));
 
@@ -137,7 +140,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
                 Arg.Any<CancellationToken>())
             .Returns(1);
 
-        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), storage);
+        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), Database, storage);
         var result = await service.ReconcileAsync(
             new ReconcileTenantQuotaUsageBaselineRequest(DryRun: false));
 
@@ -179,7 +182,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
                     1),
             });
 
-        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), storage);
+        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), Database, storage);
         var result = await service.ReconcileAsync(
             new ReconcileTenantQuotaUsageBaselineRequest(DryRun: true));
 
@@ -221,7 +224,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
             });
         storage.SumReadyStorageBytesByTenantsAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids != null && ids.Contains(tenantId)), Arg.Any<CancellationToken>()).Returns(new Dictionary<Guid,long> { [tenantId] = 4096 });
 
-        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), storage);
+        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, Substitute.For<IIdGenerator>(), Database, storage);
         var result = await service.ReconcileAsync(
             new ReconcileTenantQuotaUsageBaselineRequest(
                 DryRun: true,
@@ -244,6 +247,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
             Substitute.For<ITenantActiveMemberCountPort>(),
             Substitute.For<IClock>(),
             Substitute.For<IIdGenerator>(),
+            Database,
             Substitute.For<ITenantResourceFileStorageUsagePort>());
 
         var result = await service.ReconcileAsync(
@@ -288,7 +292,7 @@ public sealed class TenantQuotaUsageBaselineServiceTests
                 Arg.Any<CancellationToken>())
             .Returns(1);
 
-        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, ids, storage);
+        var service = new TenantQuotaUsageBaselineService(queries, commands, members, clock, ids, Database, storage);
         var result = await service.ReconcileAsync(
             new ReconcileTenantQuotaUsageBaselineRequest(
                 DryRun: false,

@@ -28,6 +28,10 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
             "禁用任务定义",
             AuthorizationScope.Host),
         new PermissionDefinition(
+            HostJobPermissions.DefinitionsEnable,
+            "启用任务定义",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
             HostJobPermissions.DefinitionsDelete,
             "删除任务定义",
             AuthorizationScope.Host),
@@ -46,6 +50,10 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
         new PermissionDefinition(
             HostJobPermissions.ExecutionsCancel,
             "取消任务执行",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            HostJobPermissions.HealthControl,
+            "控制全局任务调度",
             AuthorizationScope.Host),
         new PermissionDefinition(
             HostJobPermissions.HealthRead,
@@ -70,6 +78,10 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
         new PermissionDefinition(
             HostJobPermissions.SchedulesPause,
             "暂停任务计划",
+            AuthorizationScope.Host),
+        new PermissionDefinition(
+            HostJobPermissions.SchedulesReset,
+            "重置任务计划计数",
             AuthorizationScope.Host),
         new PermissionDefinition(
             HostJobPermissions.SchedulesResume,
@@ -128,6 +140,13 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
     public IReadOnlyCollection<AuthorizationActionDefinition> Actions { get; } =
     [
         new AuthorizationActionDefinition(
+            "jobs.health.control",
+            "host-job-health",
+            HostJobPermissions.HealthControl,
+            "控制全局任务调度",
+            "control",
+            10),
+        new AuthorizationActionDefinition(
             "jobs.definitions.create",
             "host-jobs",
             HostJobPermissions.DefinitionsCreate,
@@ -148,6 +167,13 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
             "禁用任务定义",
             "disable",
             30),
+        new AuthorizationActionDefinition(
+            "jobs.definitions.enable",
+            "host-jobs",
+            HostJobPermissions.DefinitionsEnable,
+            "启用任务定义",
+            "enable",
+            31),
         new AuthorizationActionDefinition(
             "jobs.definitions.delete",
             "host-jobs",
@@ -190,6 +216,13 @@ internal sealed class JobsAuthorizationContributor : IAuthorizationCatalogContri
             "暂停任务计划",
             "pause",
             30),
+        new AuthorizationActionDefinition(
+            "jobs.schedules.reset",
+            "host-job-schedules",
+            HostJobPermissions.SchedulesReset,
+            "重置任务计划计数",
+            "reset",
+            45),
         new AuthorizationActionDefinition(
             "jobs.schedules.resume",
             "host-job-schedules",

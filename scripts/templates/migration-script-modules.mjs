@@ -1,10 +1,10 @@
 /**
  * 迁移脚本与模块归属推断（F01 preset 闭包）。Shared 默认对所有预设执行，跨模块脚本还须满足声明的前置模块。
  */
-import { PRESET_MODULE_CLOSURE } from './preset-modules.mjs';
+import { officialModules } from './module-presets.mjs';
 
 /** 官方模块名，长名优先匹配脚本 stem。 */
-export const OFFICIAL_MODULE_NAMES = [...new Set(Object.values(PRESET_MODULE_CLOSURE).flat())]
+export const OFFICIAL_MODULE_NAMES = [...officialModules]
   .sort((left, right) => right.length - left.length);
 
 /** 不绑定单一业务模块、所有预设都必须执行的脚本 stem。 */
@@ -96,6 +96,7 @@ const STEM_MODULE_OVERRIDES = new Map([
   ['WebhookDeliveryRecovery', 'Webhooks'],
   ['DocumentAnonymousPreviewRequester', 'Platform'],
   ['SerialRuleApprovalCommands', 'Platform'],
+  ['SerialRuleEnableApproval', 'Platform'],
   ['DataApprovalCommandReceipts', 'Workflow'],
   ['PaymentPermissions', 'Payments'],
   ['PaymentNotifyRefund', 'Payments'],
@@ -160,27 +161,8 @@ export function inferMigrationModuleOwner(scriptName) {
       return module;
     }
   }
-  if (stem.startsWith('Identity')) return 'Identity';
-  if (stem.startsWith('Organization')) return 'Organization';
-  if (stem.startsWith('Tenancy')) return 'Tenancy';
-  if (stem.startsWith('Settings')) return 'Settings';
-  if (stem.startsWith('Workflow')) return 'Workflow';
-  if (stem.startsWith('Notifications')) return 'Notifications';
-  if (stem.startsWith('ImportExport')) return 'ImportExport';
-  if (stem.startsWith('Reporting')) return 'Reporting';
-  if (stem.startsWith('Printing')) return 'Printing';
+  // 历史脚本前缀与官方键不同，只有这些别名需要单独解释。
   if (stem.startsWith('Observability')) return 'ObservabilityAdmin';
-  if (stem.startsWith('Mqtt')) return 'Mqtt';
-  if (stem.startsWith('Cryptography')) return 'Cryptography';
-  if (stem.startsWith('Webhooks')) return 'Webhooks';
-  if (stem.startsWith('Jobs')) return 'Jobs';
-  if (stem.startsWith('Files')) return 'Files';
-  if (stem.startsWith('Auditing')) return 'Auditing';
-  if (stem.startsWith('Calendar')) return 'Calendar';
-  if (stem.startsWith('Regions')) return 'Regions';
-  if (stem.startsWith('Platform')) return 'Platform';
-  // Ai 尚未加入生成预设，仍须识别其后续迁移归属，再由预设过滤排除。
-  if (stem.startsWith('Ai')) return 'Ai';
   if (stem.startsWith('Host')) return 'Identity';
   throw new Error('Unable to infer migration module owner for script: ' + scriptName);
 }
@@ -191,7 +173,6 @@ export function buildPresetMigrationInventory(fullInventory, preset, modules) {
     const owner = inferMigrationModuleOwner(name);
     if (owner === 'Shared') return (SHARED_MODULE_REQUIREMENTS.get(migrationScriptStem(name)) ?? [])
       .every(module => moduleSet.has(module));
-    if (owner === 'Ai') return false;
     return moduleSet.has(owner);
   });
   if (selected.length === 0) {

@@ -164,6 +164,7 @@ public sealed class IdentityModuleRegistrationTests
             SnapshotIdentityOwnedRegistrations(moduleServices),
             SnapshotIdentityOwnedRegistrations(splitServices.Where(descriptor =>
                 descriptor.ImplementationType != typeof(AuthenticationEventRetentionHostedProcessor)
+                && descriptor.ImplementationType != typeof(IdentityOidcRetentionHostedProcessor)
                 && descriptor.ImplementationType != typeof(IdentityFeatures.TenantSeatOperations.TenantSeatRecoveryWorker)
                 && descriptor.ImplementationType != typeof(Full.NET.Modules.Identity.Retention.IdentityEphemeralStateRetentionHostedService)
                 && descriptor.ImplementationType != typeof(IdentityFeatures.AccountChallenges.AccountChallengeReconciliationHostedProcessor)
@@ -173,6 +174,31 @@ public sealed class IdentityModuleRegistrationTests
         CollectionAssert.AreEqual(
             ExpectedIdentityOwnedRegistrations(),
             SnapshotIdentityOwnedRegistrations(moduleServices));
+    }
+
+    /// <summary>清理循环只由 Worker 装配，不能依赖监控模块是否配置或配置了什么主机角色。</summary>
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("Api")]
+    [DataRow("Worker")]
+    public void Oidc_retention_runs_only_in_worker_regardless_of_monitoring_role(string? role)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["FullNet:ObservabilityAdmin:HostRole"] = role
+        }).Build();
+        var api = new ServiceCollection();
+        var worker = new ServiceCollection();
+        var module = new IdentityModule();
+        module.AddServices(api, configuration);
+        module.AddBackgroundServices(worker, configuration);
+        module.AddBackgroundServices(worker, configuration);
+
+        static int Count(IServiceCollection services) => services.Count(descriptor =>
+            descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType == typeof(IdentityOidcRetentionHostedProcessor));
+        Assert.AreEqual(0, Count(api));
+        Assert.AreEqual(1, Count(worker));
     }
 
     [TestMethod]
@@ -657,6 +683,8 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Type<
             ITenantMemberSelectionDirectory,
             TenantMemberSelectionDirectory>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Type<IInteractiveLoginEvidence, IdentityFeatures.Login.InteractiveLoginEvidence>(ServiceLifetime.Scoped),
+        RegistrationExpectation.Type<IProductParticipantDirectory, ProductParticipantDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<ITenantMemberBatchSelectionDirectory, TenantMemberSelectionDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<ITenantActiveMemberCountPort, TenantActiveMemberCountPort>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<HostTenantUserSelectionDirectory>(ServiceLifetime.Scoped),
@@ -683,8 +711,6 @@ public sealed class IdentityModuleRegistrationTests
         RegistrationExpectation.Type<
             ICommandHandler<LoginCommand, LoginSessionResult>,
             LoginHandler>(ServiceLifetime.Scoped),
-        RegistrationExpectation.Type<IInteractiveLoginEvidence, IdentityFeatures.Login.InteractiveLoginEvidence>(ServiceLifetime.Scoped),
-        RegistrationExpectation.Type<IProductParticipantDirectory, ProductParticipantDirectory>(ServiceLifetime.Scoped),
         RegistrationExpectation.Self<IdentityCookieWriter>(ServiceLifetime.Scoped),
         RegistrationExpectation.Type<
             ICommandHandler<

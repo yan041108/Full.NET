@@ -23,13 +23,14 @@ internal static class WorkflowDelaySql
            NULL, 'waiting', 1, @Now, NULL,@CalendarVersionId,@CalendarHash,@CalendarJson)
         """, SqlDataScope.Global);
 
-    private const string Projection = "delay.Id, delay.InstanceId, delay.TenantScopeKey, delay.NodeKey, delay.ContinuationNodeKey, delay.InputJson, delay.InputHash, delay.InputFormRevision, delay.ParallelJoinId, delay.ParallelBranchKey, delay.Revision";
+    private const string Projection = "delay.Id, delay.InstanceId, delay.TenantScopeKey, delay.NodeKey, delay.ContinuationNodeKey, delay.InputJson, delay.InputHash, delay.InputFormRevision, delay.ParallelJoinId, delay.ParallelBranchKey, delay.Revision, delay.DueAtUtc";
     private const string Due = """
         FROM fn_workflow_delay AS delay
         INNER JOIN fn_workflow_instance AS instance ON instance.Id=delay.InstanceId AND instance.TenantScopeKey=delay.TenantScopeKey
         INNER JOIN fn_workflow_step AS step ON step.Id=delay.Id AND step.InstanceId=delay.InstanceId
         WHERE instance.StatusKey='active' AND step.StatusKey='active' AND delay.StatusKey='waiting'
           AND delay.PausedAtUtc IS NULL AND delay.DueAtUtc<=@Now
+          AND (@HasAfter=0 OR delay.DueAtUtc>@AfterDueAtUtc OR (delay.DueAtUtc=@AfterDueAtUtc AND delay.Id>@AfterId))
         ORDER BY delay.DueAtUtc, delay.Id
         """;
     public static readonly SqlStatement ListDueSqlServer = new("workflow.delay.due.sqlserver", "SELECT TOP (@Take) " + Projection + " " + Due, SqlDataScope.Global);
@@ -87,4 +88,4 @@ internal static class WorkflowDelaySql
 /// <summary>唤醒只消费激活时固化的后继和输入，修订号防止暂停恢复或重复扫描接纳旧行。</summary>
 internal sealed record WorkflowDelayRecord(Guid Id, Guid InstanceId, string TenantScopeKey, string NodeKey,
     string ContinuationNodeKey, string InputJson, string InputHash, long InputFormRevision,
-    Guid? ParallelJoinId, string? ParallelBranchKey, long Revision);
+    Guid? ParallelJoinId, string? ParallelBranchKey, long Revision, DateTimeOffset DueAtUtc) : IWorkflowDeadlineRow;

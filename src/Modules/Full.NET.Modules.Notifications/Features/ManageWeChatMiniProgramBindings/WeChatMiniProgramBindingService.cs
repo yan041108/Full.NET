@@ -37,15 +37,15 @@ internal sealed class WeChatMiniProgramBindingService(
         var scope = NotificationInboxScope.Resolve(currentTenant);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 WeChatMiniProgramBindingSql.CountForScope,
                 NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey)),
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? WeChatMiniProgramBindingSql.ListForScopeMySql
-            : WeChatMiniProgramBindingSql.ListForScopeSqlServer;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            WeChatMiniProgramBindingSql.ListForScopeSqlServer, WeChatMiniProgramBindingSql.ListForScopeMySql,
+            distributedReference: WeChatMiniProgramBindingSql.ListForScopeMySql);
         var rows = await queryExecutor.QueryAsync<WeChatMiniProgramBindingRecord>(
                 statement,
                 NotificationPlatformSqlParameters.Create(
@@ -76,11 +76,21 @@ internal sealed class WeChatMiniProgramBindingService(
         return Result<IReadOnlyList<WeChatMiniProgramBindingResponse>>.Success(items);
     }
 
-    public Task<Result<WeChatMiniProgramBindingResponse>> ExchangeCodeAsync(
+    public async Task<Result<WeChatMiniProgramBindingResponse>> ExchangeCodeAsync(
         Guid userId,
         ExchangeWeChatMiniProgramBindingRequest request,
-        CancellationToken cancellationToken) =>
-        ExchangeCoreAsync(userId, request, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ExchangeCoreAsync(userId, request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DataCommandException error) when (error.Kind == DataCommandFailureKind.UniqueConstraint)
+        {
+            // 绑定和端点已一起回滚，不向调用者暴露目标 OpenId 的占用者。
+            return Result<WeChatMiniProgramBindingResponse>.Failure(ValidationFailed());
+        }
+    }
 
     public Task<Result<WeChatMiniProgramBindingResponse>> RecordSubscriptionAsync(
         Guid userId,
@@ -107,9 +117,7 @@ internal sealed class WeChatMiniProgramBindingService(
 
                 // 同一用户/应用的同意上报与发送预留串行，避免并发重复上报产生多份额度。
                 await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                    databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? NotificationSubscriptionGrantSql.LockBindingMySql
-                        : NotificationSubscriptionGrantSql.LockBindingSqlServer,
+                    NotificationSubscriptionGrantSql.SelectBindingLock(databaseOptions.Value.Provider),
                     NotificationPlatformSqlParameters.Create(
                         ("TenantScopeKey", scope.TenantScopeKey), ("UserId", userId), ("AppId", normalizedAppId)), token)
                     .ConfigureAwait(false);
@@ -145,9 +153,9 @@ internal sealed class WeChatMiniProgramBindingService(
                 if (await commandExecutor.ExecuteAsync(NotificationSubscriptionGrantSql.Insert, reportParameters, token).ConfigureAwait(false) == 0)
                     return Result<WeChatMiniProgramBindingResponse>.Failure(ValidationFailed());
 
-                var upsertStatement = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? WeChatMiniProgramBindingSql.UpsertSubscriptionMySql
-                    : WeChatMiniProgramBindingSql.UpsertSubscription;
+                var upsertStatement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                    WeChatMiniProgramBindingSql.UpsertSubscription, WeChatMiniProgramBindingSql.UpsertSubscriptionMySql,
+                    distributedReference: WeChatMiniProgramBindingSql.UpsertSubscriptionMySql);
                 await commandExecutor.ExecuteAsync(
                         upsertStatement,
                         NotificationPlatformSqlParameters.Create(
@@ -215,57 +223,6 @@ internal sealed class WeChatMiniProgramBindingService(
             return Result<WeChatMiniProgramBindingResponse>.Failure(ValidationFailed());
         }
 
-        var scope = NotificationInboxScope.Resolve(currentTenant);
-        var existingEndpointId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                NotificationRecipientEndpointSql.FindIdByUserProfileKind,
-                NotificationPlatformSqlParameters.Create(
-                    ("TenantScopeKey", scope.TenantScopeKey),
-                    ("UserId", userId),
-                    ("ProviderProfileVersionId", request.ProviderProfileVersionId),
-                    ("EndpointKindKey", "wechat_miniprogram")),
-                cancellationToken)
-            .ConfigureAwait(false);
-        Guid recipientEndpointId;
-        if (existingEndpointId != Guid.Empty)
-        {
-            var now = clock.UtcNow;
-            var affected = await commandExecutor.ExecuteAsync(
-                    NotificationRecipientEndpointSql.RebindVerifiedValue,
-                    NotificationPlatformSqlParameters.Create(
-                        ("Id", existingEndpointId),
-                        ("TenantScopeKey", scope.TenantScopeKey),
-                        ("UserId", userId),
-                        ("EndpointKindKey", "wechat_miniprogram"),
-                        ("ProtectedValue", protector.Protect(session.OpenId)),
-                        ("MaskedValue", NotificationRecipientEndpointMasker.Mask(session.OpenId, "wechat_miniprogram")),
-                        ("UpdatedAtUtc", now)),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            if (affected == 0)
-            {
-                return Result<WeChatMiniProgramBindingResponse>.Failure(ValidationFailed());
-            }
-
-            recipientEndpointId = existingEndpointId;
-        }
-        else
-        {
-            var endpointResult = await recipientEndpointStore.UpsertAsync(
-                    userId,
-                    request.ProviderProfileVersionId,
-                    "wechat_miniprogram",
-                    session.OpenId,
-                    NotificationRecipientEndpointStatuses.Verified,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            if (!endpointResult.IsSuccess)
-            {
-                return Result<WeChatMiniProgramBindingResponse>.Failure(endpointResult.Error!);
-            }
-
-            recipientEndpointId = endpointResult.Value!.Id;
-        }
-
         return await transaction.ExecuteResultAsync(
             async token =>
             {
@@ -273,9 +230,7 @@ internal sealed class WeChatMiniProgramBindingService(
                 var now = clock.UtcNow;
                 var fingerprint = WeChatMiniProgramOpenIdFingerprint.Compute(session.OpenId);
                 await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
-                    databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                        ? NotificationSubscriptionGrantSql.LockBindingMySql
-                        : NotificationSubscriptionGrantSql.LockBindingSqlServer,
+                    NotificationSubscriptionGrantSql.SelectBindingLock(databaseOptions.Value.Provider),
                     NotificationPlatformSqlParameters.Create(("TenantScopeKey", scope.TenantScopeKey),
                         ("UserId", userId), ("AppId", config.AppId)), token).ConfigureAwait(false);
                 var existing = await queryExecutor.QuerySingleOrDefaultAsync<WeChatMiniProgramBindingRecord>(
@@ -286,6 +241,11 @@ internal sealed class WeChatMiniProgramBindingService(
                             ("AppId", config.AppId)),
                         token)
                     .ConfigureAwait(false);
+
+                var saved = await SaveEndpointAsync(scope, userId, request.ProviderProfileVersionId, session.OpenId, token)
+                    .ConfigureAwait(false);
+                if (!saved.IsSuccess) return Result<WeChatMiniProgramBindingResponse>.Failure(saved.Error!);
+                var recipientEndpointId = saved.Value;
 
                 string? unionIdProtected = null;
                 string? unionIdMask = null;
@@ -370,6 +330,60 @@ internal sealed class WeChatMiniProgramBindingService(
         var parameters = NotificationPlatformSqlParameters.Create(("BindingId", bindingId));
         await commands.ExecuteAsync(NotificationSubscriptionGrantSql.RevokeBinding, parameters, cancellationToken).ConfigureAwait(false);
         await commands.ExecuteAsync(NotificationSubscriptionGrantSql.ResetBindingSubscriptions, parameters, cancellationToken).ConfigureAwait(false);
+    }
+
+    // 换码在事务外完成，端点密文和绑定指纹必须在同一事务中变更，绑定失败时一起回滚。
+    private async Task<Result<Guid>> SaveEndpointAsync(NotificationInboxScope scope, Guid userId,
+        Guid profileVersionId, string openId, CancellationToken cancellationToken)
+    {
+        var existingEndpointId = await queryExecutor.QuerySingleOrDefaultAsync<Guid>(
+                NotificationRecipientEndpointSql.FindIdByUserProfileKind,
+                NotificationPlatformSqlParameters.Create(
+                    ("TenantScopeKey", scope.TenantScopeKey),
+                    ("UserId", userId),
+                    ("ProviderProfileVersionId", profileVersionId),
+                    ("EndpointKindKey", "wechat_miniprogram")),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (existingEndpointId != Guid.Empty)
+        {
+            var now = clock.UtcNow;
+            var affected = await commandExecutor.ExecuteAsync(
+                    NotificationRecipientEndpointSql.RebindVerifiedValue,
+                    NotificationPlatformSqlParameters.Create(
+                        ("Id", existingEndpointId),
+                        ("TenantScopeKey", scope.TenantScopeKey),
+                        ("UserId", userId),
+                        ("EndpointKindKey", "wechat_miniprogram"),
+                        ("ProtectedValue", protector.Protect(openId)),
+                        ("MaskedValue", NotificationRecipientEndpointMasker.Mask(openId, "wechat_miniprogram")),
+                        ("UpdatedAtUtc", now)),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (affected == 0)
+            {
+                return Result<Guid>.Failure(ValidationFailed());
+            }
+
+            return Result<Guid>.Success(existingEndpointId);
+        }
+        else
+        {
+            var endpointResult = await recipientEndpointStore.UpsertAsync(
+                    userId,
+                    profileVersionId,
+                    "wechat_miniprogram",
+                    openId,
+                    NotificationRecipientEndpointStatuses.Verified,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!endpointResult.IsSuccess)
+            {
+                return Result<Guid>.Failure(endpointResult.Error!);
+            }
+
+            return Result<Guid>.Success(endpointResult.Value!.Id);
+        }
     }
 
     private async Task<Result<NotificationProviderProfileVersionRecord>> ResolvePublishedProfileAsync(

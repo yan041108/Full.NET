@@ -28,6 +28,10 @@ internal sealed class TenantUserPositionManagementService(
         CancellationToken cancellationToken = default)
     {
         EnsureTenantContext();
+        if (!ValidTitle(request.ProfessionalTitle)) return InvalidTitle();
+        if (!OrganizationPersonnelTag.IsValidSet(request.PersonnelTags))
+            return Result<OrganizationUserPositionResponse>.Failure(new Error(ValidationErrorCodes.Failed,
+                "Invalid personnel tags.", ErrorType.Validation));
         var tenantMember = await tenantMemberDirectory.FindActiveTenantMemberAsync(
                 request.UserId,
                 cancellationToken)
@@ -51,6 +55,10 @@ internal sealed class TenantUserPositionManagementService(
         CancellationToken cancellationToken = default)
     {
         EnsureTenantContext();
+        if (!ValidTitle(request.ProfessionalTitle)) return InvalidTitle();
+        if (!OrganizationPersonnelTag.IsValidSet(request.PersonnelTags))
+            return Result<OrganizationUserPositionResponse>.Failure(new Error(ValidationErrorCodes.Failed,
+                "Invalid personnel tags.", ErrorType.Validation));
         // 提前解析用户展示信息；目录失败时尚未开始写入，提交后也无需再调用 Identity。
         var current = await assignmentQueries.GetByIdAsync(assignmentId, cancellationToken).ConfigureAwait(false);
         if (!current.IsSuccess) return current;
@@ -126,6 +134,7 @@ internal sealed class TenantUserPositionManagementService(
                     ("Id", assignmentId),
                     ("UserId", request.UserId),
                     ("PositionId", request.PositionId),
+                    ("ProfessionalTitle", NormalizeTitle(request.ProfessionalTitle)),
                     ("IsPrimary", request.IsPrimary),
                     ("IsActive", true),
                     ("CreatedAtUtc", now),
@@ -137,6 +146,9 @@ internal sealed class TenantUserPositionManagementService(
             throw new InvalidOperationException(
                 $"Organization user position insert affected {affectedRows} rows instead of one.");
         }
+
+        if (request.PersonnelTags is { Length: > 0 } tags)
+            await InsertTagsAsync(assignmentId, tags, cancellationToken).ConfigureAwait(false);
 
         return await assignmentQueries.GetLocalByIdAsync(assignmentId, user, cancellationToken)
             .ConfigureAwait(false);
@@ -174,6 +186,7 @@ internal sealed class TenantUserPositionManagementService(
                 OrganizationSqlParameters.Create(
                     ("AssignmentId", assignmentId),
                     ("IsPrimary", request.IsPrimary),
+                    ("ProfessionalTitle", request.ProfessionalTitle is null ? current.Value!.ProfessionalTitle : NormalizeTitle(request.ProfessionalTitle)),
                     ("Version", request.Version),
                     ("UpdatedAtUtc", now)),
                 cancellationToken)
@@ -181,6 +194,14 @@ internal sealed class TenantUserPositionManagementService(
         if (affectedRows == 0)
         {
             return Conflict();
+        }
+
+        // 通过任职版本检查后，在同一事务内替换标签，冲突请求不能清空他人的更改。
+        if (request.PersonnelTags is { } tags)
+        {
+            await commandExecutor.ExecuteAsync(OrganizationPositionTagSql.Clear,
+                OrganizationSqlParameters.Create(("AssignmentId", assignmentId)), cancellationToken).ConfigureAwait(false);
+            await InsertTagsAsync(assignmentId, tags, cancellationToken).ConfigureAwait(false);
         }
 
         return await assignmentQueries.GetLocalByIdAsync(assignmentId, user, cancellationToken)
@@ -209,6 +230,25 @@ internal sealed class TenantUserPositionManagementService(
         return await assignmentQueries.GetLocalByIdAsync(assignmentId, user, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private async Task InsertTagsAsync(Guid assignmentId, string[] tags, CancellationToken token)
+    {
+        foreach (var tag in tags)
+        {
+            var inserted = await commandExecutor.ExecuteAsync(OrganizationPositionTagSql.Insert,
+                OrganizationSqlParameters.Create(("Id", idGenerator.NewId()), ("AssignmentId", assignmentId), ("TagName", tag)), token)
+                .ConfigureAwait(false);
+            if (inserted != 1) throw new InvalidOperationException("Expected one personnel tag assignment.");
+        }
+    }
+
+    private static bool ValidTitle(string? value) => string.IsNullOrEmpty(value) || OrganizationProfessionalTitle.IsValid(value);
+
+    private static string? NormalizeTitle(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    private static Result<OrganizationUserPositionResponse> InvalidTitle() =>
+        Result<OrganizationUserPositionResponse>.Failure(new Error(ValidationErrorCodes.Failed,
+            "Invalid professional title.", ErrorType.Validation));
 
     private void EnsureTenantContext()
     {

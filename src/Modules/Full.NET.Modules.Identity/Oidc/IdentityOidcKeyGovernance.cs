@@ -23,7 +23,6 @@ internal sealed class IdentityOidcKeyGovernance(IQueryExecutor queries, ICommand
     IOptions<IdentityOptions> identity, IOptions<DatabaseOptions> database, ICurrentTenantContextWriter tenant,
     IdentityOidcOpenIddictSigningCredentialSynchronizer? synchronizer = null)
 {
-    private bool MySql => database.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
     internal TimeSpan RetentionWindow => TimeSpan.FromDays(identity.Value.RefreshTokenDays)
         + TimeSpan.FromMinutes(Math.Max(5, identity.Value.AccessTokenMinutes));
 
@@ -85,9 +84,15 @@ internal sealed class IdentityOidcKeyGovernance(IQueryExecutor queries, ICommand
             ("PolicyVersion", version), ("Expires", clock.UtcNow.AddSeconds(90)), ("Now", clock.UtcNow));
         await transaction.ExecuteAsync(async ct =>
         {
-            await commands.ExecuteAsync(MySql ? IdentityOidcKeyGovernanceSql.InsertNodeMySql : IdentityOidcKeyGovernanceSql.InsertNodeSqlServer, parameters, ct).ConfigureAwait(false);
+            var insertNode = SqlStatementSelector.SelectReference(database.Value.Provider,
+                IdentityOidcKeyGovernanceSql.InsertNodeSqlServer, IdentityOidcKeyGovernanceSql.InsertNodeMySql,
+                distributedReference: IdentityOidcKeyGovernanceSql.InsertNodeMySql);
+            await commands.ExecuteAsync(insertNode, parameters, ct).ConfigureAwait(false);
             await commands.ExecuteAsync(IdentityOidcKeyGovernanceSql.UpdateNode, parameters, ct).ConfigureAwait(false);
-            await commands.ExecuteAsync(MySql ? IdentityOidcKeyGovernanceSql.PruneNodesMySql : IdentityOidcKeyGovernanceSql.PruneNodesSqlServer,
+            var pruneNodes = SqlStatementSelector.SelectReference(database.Value.Provider,
+                IdentityOidcKeyGovernanceSql.PruneNodesSqlServer, IdentityOidcKeyGovernanceSql.PruneNodesMySql,
+                distributedReference: IdentityOidcKeyGovernanceSql.PruneNodesMySql);
+            await commands.ExecuteAsync(pruneNodes,
                 IdentitySqlParameters.Create(("Before", clock.UtcNow.AddDays(-1))), ct).ConfigureAwait(false);
             return true;
         }, token).ConfigureAwait(false);
@@ -97,7 +102,10 @@ internal sealed class IdentityOidcKeyGovernance(IQueryExecutor queries, ICommand
     {
         if (keys.UsesEphemeralDevelopmentKey) return (0, new(StringComparer.Ordinal));
         var rows = await ReadKeysAsync(token).ConfigureAwait(false);
-        var nodes = await queries.QueryAsync<IdentityOidcSigningNodeRow>(MySql ? IdentityOidcKeyGovernanceSql.NodesMySql : IdentityOidcKeyGovernanceSql.NodesSqlServer,
+        var readNodes = SqlStatementSelector.SelectReference(database.Value.Provider,
+            IdentityOidcKeyGovernanceSql.NodesSqlServer, IdentityOidcKeyGovernanceSql.NodesMySql,
+            distributedReference: IdentityOidcKeyGovernanceSql.NodesMySql);
+        var nodes = await queries.QueryAsync<IdentityOidcSigningNodeRow>(readNodes,
             IdentitySqlParameters.Create(("Now", clock.UtcNow)), token).ConfigureAwait(false);
         var version = await queries.QuerySingleOrDefaultAsync<int>(IdentityOidcSigningPolicySql.FindVersion, cancellationToken: token).ConfigureAwait(false);
         var manifest = IdentityOidcKeyMaterial.Manifest(keys);
@@ -115,7 +123,8 @@ internal sealed class IdentityOidcKeyGovernance(IQueryExecutor queries, ICommand
         if (keys.UsesEphemeralDevelopmentKey || !keys.Entries.TryGetValue(keyId, out var key)) return false;
         var existing = (await ReadKeysAsync(token).ConfigureAwait(false)).SingleOrDefault(row => row.KeyId == keyId);
         if (existing is not null) return !existing.IsRetired && existing.PublicKeyHash == IdentityOidcKeyMaterial.Hash(key.SecurityKey);
-        await commands.ExecuteAsync(MySql ? IdentityOidcKeyGovernanceSql.InsertMySql : IdentityOidcKeyGovernanceSql.InsertSqlServer,
+        var insertKey = IdentityOidcKeyGovernanceSql.Insert(database.Value.Provider);
+        await commands.ExecuteAsync(insertKey,
             IdentitySqlParameters.Create(("Id", Guid.CreateVersion7()), ("KeyId", keyId), ("PublicKeyHash", IdentityOidcKeyMaterial.Hash(key.SecurityKey)),
                 ("Now", clock.UtcNow), ("LastActivated", null), ("RetireAfter", null)), token).ConfigureAwait(false);
         existing = (await ReadKeysAsync(token).ConfigureAwait(false)).Single(row => row.KeyId == keyId);

@@ -14,6 +14,53 @@ namespace Full.NET.UnitTests.Workflow;
 public sealed class WorkflowDynamicCcTests
 {
     [TestMethod]
+    public void Cc_fields_are_hidden_by_default_and_never_grant_writes_or_files()
+    {
+        var schema = new WorkflowFormSchema(1, 1, [new("section", [new("title", "text", true, new Dictionary<string, JsonElement>()),
+            new("file", "attachment", false, new Dictionary<string, JsonElement>())])]);
+        foreach (var key in new[] { "editable", "required", "invalid" })
+            Assert.IsFalse(WorkflowCcNodeConfiguration.TryReadPolicy(JsonSerializer.SerializeToElement(new {
+                recipientUserIds = new[] { Guid.CreateVersion7() }, fieldPolicies = new { title = key } }), out _));
+        foreach (var field in new[] { "file", "unknown" })
+            Assert.IsFalse(WorkflowCcVisibility.Validate(JsonSerializer.SerializeToElement(new {
+                fieldPolicies = new Dictionary<string, string> { [field] = "readOnly" } }), schema));
+        var config = JsonSerializer.SerializeToElement(new { fieldPolicies = new { title = "readOnly", file = "hidden" } });
+        var values = new Dictionary<string, JsonElement> { ["title"] = JsonSerializer.SerializeToElement("original"),
+            ["file"] = JsonSerializer.SerializeToElement(new[] { Guid.CreateVersion7() }) };
+        Assert.IsTrue(WorkflowCcVisibility.TryCapture(config, schema, values, out var view));
+        values["title"] = JsonSerializer.SerializeToElement("changed");
+        Assert.AreEqual("original", view!.Values.Single().Value.GetString());
+        Assert.IsTrue(WorkflowCcVisibility.TryCapture(JsonSerializer.SerializeToElement(new { }), schema, values, out view));
+        Assert.IsNull(view);
+    }
+
+    [TestMethod]
+    public void Cc_integers_retain_precision_including_detail_cells()
+    {
+        using var data = JsonDocument.Parse("""[{"a":9007199254740991,"b":9223372036854775807,"c":-9223372036854775808}]""");
+        var display = Full.NET.Modules.Workflow.Features.ManageMyCc.WorkflowCcDisplayValue.Format(data.RootElement)[0];
+        Assert.AreEqual(JsonValueKind.Number, display.GetProperty("a").ValueKind);
+        Assert.AreEqual("9223372036854775807", display.GetProperty("b").GetString());
+        Assert.AreEqual("-9223372036854775808", display.GetProperty("c").GetString());
+        Assert.AreEqual(JsonValueKind.Number, data.RootElement[0].GetProperty("b").ValueKind);
+    }
+
+    [TestMethod]
+    public void Cc_snapshot_rejects_damaged_and_rebound_receipts()
+    {
+        var member = Guid.CreateVersion7();
+        var receipt = new WorkflowCcDelivery(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), "cc",
+            new(new Dictionary<string, JsonElement> { ["title"] = JsonSerializer.SerializeToElement("first") }));
+        var original = new WorkflowAssigneeResolutionSnapshot(1, member, [member], []);
+        var json = JsonSerializer.Serialize(original, Full.NET.Modules.Workflow.Serialization.WorkflowJsonSerializerContext.Default.WorkflowAssigneeResolutionSnapshot);
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+        var bound = receipt.Bind(json, hash);
+        Assert.AreEqual("first", WorkflowCcDelivery.Read(bound.Json, bound.Hash)!.CcDelivery!.View.Values["title"].GetString());
+        Assert.IsNull(WorkflowCcDelivery.Read(bound.Json.Replace("first", "other", StringComparison.Ordinal), bound.Hash));
+        Assert.Throws<InvalidOperationException>(() => receipt.Bind(bound.Json, bound.Hash));
+    }
+
+    [TestMethod]
     public void Configuration_requires_one_recipient_mode_and_rejects_human_handling()
     {
         var user = Guid.CreateVersion7();

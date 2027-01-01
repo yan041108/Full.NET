@@ -29,11 +29,6 @@ export async function beginAdminOidcCenterLogin(destination?: unknown): Promise<
   window.location.assign('/api/v1/identity/browser/login');
 }
 
-export async function completeAdminOidcCallback(): Promise<void> {
-  requireSameOrigin();
-  if (!await adminBrowserSession.restore()) throw new Error('oidc_invalid_callback');
-}
-
 export const adminBrowserSession = {
   async restore(): Promise<boolean> {
     requireSameOrigin();
@@ -46,7 +41,12 @@ export const adminBrowserSession = {
       if (operation !== generation) return false;
       csrfToken = value.csrfToken;
       return true;
-    } catch { if (operation === generation) csrfToken = undefined; return false; }
+    } catch (error) {
+      if (operation !== generation) return false;
+      csrfToken = undefined;
+      // 由共享会话控制器区分服务暂不可用和票据已失效。
+      throw error;
+    }
   },
   getCsrfToken: readAdminBrowserCsrfToken,
   async switchTenant(tenantId: string | null): Promise<void> {

@@ -29,12 +29,8 @@ internal sealed class AiKnowledgeCleanupWorkerCoordinator(IQueryExecutor query, 
             Guard(token);
             var now = clock.UtcNow;
             var retiredBefore = configuration.RetiredGenerationCleanupEnabled ? now.AddHours(-configuration.RetiredGenerationRetentionHours) : now;
-            var sql = database.Value.Provider switch
-            {
-                DatabaseProvider.SqlServer => AiKnowledgeCleanupWorkerSql.ScanSqlServer,
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => AiKnowledgeCleanupWorkerSql.ScanMySql,
-                _ => throw new InvalidOperationException("Unsupported knowledge cleanup provider."),
-            };
+            var sql = SqlStatementSelector.SelectReference(database.Value.Provider,
+                AiKnowledgeCleanupWorkerSql.ScanSqlServer, AiKnowledgeCleanupWorkerSql.ScanMySql);
             var rows = await query.QueryAsync<AiKnowledgeCleanupRecord>(sql, new Dictionary<string, object?>
             {
                 ["BatchSize"] = configuration.BatchSize, ["Now"] = now, ["HasCursor"] = cursor.Id.HasValue ? 1 : 0,

@@ -28,7 +28,7 @@ internal sealed class TenantMembershipQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var parameters = Identity.Persistence.IdentitySqlParameters.Create(
             ("Status", NormalizeFilter(status)),
             ("Offset", offset),
@@ -38,12 +38,9 @@ internal sealed class TenantMembershipQueryService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantMembershipSql.ListMembersSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListMembersMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantMembershipSql.ListMembersSqlServer, TenantMembershipSql.ListMembersMySql,
+            distributedReference: TenantMembershipSql.ListMembersMySql);
         var rows = await queryExecutor.QueryAsync<TenantMemberListRow>(
                 statement,
                 parameters,
@@ -96,7 +93,7 @@ internal sealed class TenantMembershipQueryService(
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = ((long)page - 1) * pageSize;
         var parameters = Identity.Persistence.IdentitySqlParameters.Create(
             ("Status", NormalizeFilter(status)),
             ("Offset", offset),
@@ -106,12 +103,9 @@ internal sealed class TenantMembershipQueryService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => TenantMembershipSql.ListInvitationsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => TenantMembershipSql.ListInvitationsMySql,
-            _ => throw new InvalidOperationException("Unsupported database provider."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            TenantMembershipSql.ListInvitationsSqlServer, TenantMembershipSql.ListInvitationsMySql,
+            distributedReference: TenantMembershipSql.ListInvitationsMySql);
         var rows = await queryExecutor.QueryAsync<TenantInvitationRecord>(
                 statement,
                 parameters,

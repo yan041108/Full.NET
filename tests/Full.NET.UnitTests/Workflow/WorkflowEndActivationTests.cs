@@ -98,7 +98,7 @@ public sealed class WorkflowEndActivationTests
     {
         var query = Substitute.For<IQueryExecutor>(); var commands = Substitute.For<ICommandExecutor>(); var ids = Substitute.For<IIdGenerator>();
         commands.ExecuteAsync(Arg.Any<SqlStatement>(), Arg.Any<object?>(), Arg.Any<CancellationToken>()).Returns(1); ids.NewId().Returns(_ => Guid.CreateVersion7());
-        return (new(commands, ids, new(query, commands, ids)), commands, ids);
+        return (new(commands, ids, new(query, commands, ids, Substitute.For<IOutboxWriter>())), commands, ids);
     }
     private static RuntimeContext Runtime()
     {

@@ -48,6 +48,29 @@ Oracle 使用 Data Pump 的 schema 模式导出，用 `REMAP_SCHEMA` 导入恢�
 
 仓库的 `AdditionalDatabaseBackupRestoreTests` 在专用容器内生成归档并实际恢复，核对迁移摘要及 Outbox 数据。`PaymentRefundBackupRecoveryApiTests` 在四库的隔离恢复环境以归档中的本地文件、证书和 Data Protection Key Ring 启动 API，验证就绪、登录、文件字节、下载权限和商户凭据解密。模拟渠道用原退款编号完成对账，并验证只提交一次退款、恢复库仅落账一次。生产对象存储、OIDC 签名密钥、恢复点后的撤权、真实渠道回执和 RPO/RTO 仍按下文在目标环境验收。
 
+### Oracle Data Guard 角色切换取证
+
+在具备 Data Guard 能力的隔离测试主备演练。由数据库运维按现场批准的流程执行角色切换或故障转移。采集证据时分别使用两台数据库的直连管理入口，保持同一组 `DB_UNIQUE_NAME`，使用可读取动态性能视图的既有运维身份。数据库关闭到 MOUNTED 时使用现场已批准的管理连接方式。
+
+在切换前采集原主和原物理备库。在切换后采集新主和已恢复为物理备库的原主。两个阶段各留存一份主库快照和两份时间递进的备库快照。每次从对应数据库的 `CDB$ROOT` 执行只读 SQL，保留完整输出。使用多实例 Redo Apply 时，两次均直连运行 MRP0 的协调实例。这里以已经授权的本机 OS 认证为例。[拓扑采集 SQL](../../eng/deploy/oracle-data-guard/topology.sql)，[Oracle 恢复进度视图](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-RECOVERY_PROGRESS.html)
+
+```bash
+sqlplus -s -L '/ as sysdba' @eng/deploy/oracle-data-guard/topology.sql > before-primary.json
+```
+
+按真实角色保存六份记录，再校验角色互换、目标 PDB、库身份和两个方向的 redo 进度。两次备库采样之间应有演练负载提交，给备库接收并应用新 redo 的时间。下面的 `FULLNET` 是应用 PDB 名。[角色与 redo 核对工具](../../eng/deploy/oracle-data-guard/Verify-RoleTransition.mjs)
+
+```bash
+node eng/deploy/oracle-data-guard/Verify-RoleTransition.mjs FULLNET \
+  before-primary.json before-standby-first.json before-standby-last.json \
+  after-primary.json after-standby-first.json after-standby-last.json
+```
+
+- 工具核对 `transport lag` 和 `apply lag` 来自该阶段的主库，两项指标的 `DATUM_TIME` 均前进，同一介质恢复操作的最后 redo 应用时间也前进。若采样间隔内无新 redo 或恢复进程重启，重新采集该阶段的两份备库快照。记录保护模式、延迟值及现场 Broker 检查结果，按演练目标独立评估延迟和 RPO/RTO。[Oracle redo 传输诊断](https://docs.oracle.com/en/database/oracle/oracle-database/26/haovw/redo-transport-troubleshooting-and-tuning.html)，[Oracle redo 应用诊断](https://docs.oracle.com/en/database/oracle/oracle-database/26/haovw/redo-apply-troubleshooting-and-tuning.html)
+- 记录原主停止接受写入的时间、新主可写时间和原主重新加入时间。故障期间无法连接原主时保留隔离记录，等原主以物理备库身份重新加入后再采集最终拓扑。
+- 将故障前已确认的套餐标识、操作人和请求标识记入演练清单。切换后用新主直连对账 `fn_tenancy_package_receipt` 和对应的套餐版本，从应用入口验证原请求可重放且无额外写入，再验证新请求和 Worker 消费。
+- 将拓扑快照与应用、数据库回执及故障时间线一起归档。业务恢复验收和 RPO/RTO 仍按本文的联合恢复顺序与计时规则执行。
+
 ## 场景
 
 | 场景 | 首要动作 |
@@ -96,9 +119,20 @@ Oracle 使用 Data Pump 的 schema 模式导出，用 `REMAP_SCHEMA` 导入恢�
 | `access.json` | 隔离 API 的关键读取、登录及权限复核，撤销差异已核清 |
 | `dispatch.json` | 外发对账、发布者唯一性、Worker 受控处理与重复防护 |
 
-每份回执使用 `schemaVersion: 2`，包含 `drillId`、`candidateSha256`、`check`（不带扩展名的固定文件名）、`outcome` 和 `checkedAtUtc`。数据库和文件回执另含 `recoveredThroughUtc`，记录各自可证实的恢复上界。回执中仅保存脱敏结果及受控证据的引用。
+演练前独立冻结 `businessTier`，混合场景按最高业务等级执行。回执版本 4 直接替换版本 3，历史回执仅说明当时演练结果。表中为本基座验收上限，部署可采用更严格的目标。
 
-同目录的 `recovery.json` 使用相同的 `schemaVersion`、`drillId` 和 `candidateSha256`。`receipts` 按 `check` 保存各回执文件原始字节的 SHA-256。另记录 `rpoTargetSeconds`、`rtoTargetSeconds` 两个演练前冻结的整数秒目标，以及 `drillStartedAtUtc`、`faultAtUtc`、`isolatedAtUtc`、`lastTrustedCommitAtUtc`、`verifiedRecoveryPointAtUtc` 和 `businessRecoveredAtUtc`。所有时间使用 UTC `Z` 格式，支持毫秒。联合恢复点须已对账，且不晚于数据库或文件的已证实上界。
+| 业务等级 | 适用范围 | RPO | RTO |
+| --- | --- | --- | --- |
+| financial | 资金与核心交易 | 冻结实际秒数目标，交易不可有未对账损失 | 900 秒 |
+| core | 身份及核心业务 | 300 秒 | 1800 秒 |
+| ordinary | 普通业务 | 1800 秒 | 7200 秒 |
+| rebuildable | 可重建统计与日志 | 按数据价值冻结秒数目标 | 14400 秒 |
+
+`recovery.json` 的 `businessTier` 须匹配独立传入值。每个演练发布流在受控恢复后核实唯一所有者，`dispatch.json` 的 `activePublisherCount` 必须为 1，`duplicateEffects`、`unresolvedOutbox`、`unresolvedInbox` 均为 0。计数针对尚未对清的记录和重复业务效果，正常待处理的消息不算未对清。资金演练需有真实样例，按唯一交易号、币种和金额逐笔核对后记录正整数 `expectedTransactions` 和相等的 `reconciledTransactions`，`amountMismatches` 与 `unmatchedTransactions` 均为 0。保留受控明细，校验器只复核回执。
+
+每份回执使用 `schemaVersion: 4`，包含 `drillId`、`candidateSha256`、`databaseProvider`、`check`（不带扩展名的固定文件名）、`outcome` 和 `checkedAtUtc`。`databaseProvider` 取本次演练冻结的 `Database:Provider`，使用 `SqlServer`、`MySql`、`PostgreSql` 或 `Oracle`。数据库和文件回执另含 `recoveredThroughUtc`，记录各自可证实的恢复上界。回执中仅保存脱敏结果及受控证据的引用。
+
+同目录的 `recovery.json` 使用相同的 `schemaVersion`、`drillId`、`candidateSha256` 和 `databaseProvider`。`receipts` 按 `check` 保存各回执文件原始字节的 SHA-256。另记录 `rpoTargetSeconds`、`rtoTargetSeconds` 两个演练前冻结的整数秒目标，以及 `drillStartedAtUtc`、`faultAtUtc`、`isolatedAtUtc`、`lastTrustedCommitAtUtc`、`verifiedRecoveryPointAtUtc` 和 `businessRecoveredAtUtc`。所有时间使用 UTC `Z` 格式，支持毫秒。联合恢复点须已对账，且不晚于数据库或文件的已证实上界。
 
 `access.json` 另须记录 `revocationsComparedThroughUtc` 和 `unresolvedRevocations`。可信撤权来源至少覆盖到故障时刻，再按原用户、租户和资源身份通过正式管理入口重放所需撤销，并验证原凭据和资源访问被拒绝。核对上界不能晚于实际检查时间，未解决数量须为 0。`dispatch.json` 的 `unresolvedExternalOutcomes` 同样须为 0。缺少可信来源、未解决项尚存或只核对到旧备份时，不签发通过回执。
 
@@ -119,10 +153,10 @@ OIDC 恢复时，先核对可信记录中的活动 `kid`、各公钥摘要及已
 激活继续满足预发布时间、签发私钥及节点就绪要求。实际调用签发节点的 `/health/ready`，确认签名材料及策略校验通过、就绪租约已更新。曾使用的旧密钥继续满足保留窗口，窗口内退役被拒绝时保持相应公开材料。确认退役后，检查该 `kid` 已从 JWKS 移除、重新发布被拒绝，并核对配置中的旧材料未在重启后重新启用。缺少保留期公钥、材料摘要不符或可信治理记录不完整时继续隔离。
 
 ```powershell
-node eng/deploy/Verify-FullNetRecoveryEvidence.mjs $EvidenceDirectory $TrustedCandidateSha256
+node eng/deploy/Verify-FullNetRecoveryEvidence.mjs $EvidenceDirectory $TrustedCandidateSha256 $ExpectedDatabaseProvider $ExpectedBusinessTier
 ```
 
-候选摘要取自已冻结的发布记录。工具核对回执文件摘要、演练身份和事件顺序，报告以毫秒计的 RPO/RTO。回执缺失、校验失败或任一目标未达到时退出 1。结果仅用于复核已提交的回执。恢复执行、原始证据核验和放行仍由恢复负责人完成。
+候选摘要取自已冻结的发布记录，数据库提供程序取自本次演练冻结的部署配置。工具核对摘要、演练身份、数据库提供程序和事件顺序，结果同时列出数据库提供程序及以毫秒计的 RPO/RTO。回执缺失、校验失败或任一目标未达到时退出 1。历史版本回执按原记录和对应版本留存。恢复执行、原始证据核验和放行仍由恢复负责人完成。
 
 ### 通知队列外发隔离
 
@@ -133,6 +167,14 @@ node eng/deploy/Verify-FullNetRecoveryEvidence.mjs $EvidenceDirectory $TrustedCa
 如果恢复库的 SMTP 邮件仍为 `accepted`，且邮件中继的权威记录证实原邮件已经受理，保持外发暂停并提交同一对账入口。`outcomeKey` 填 `confirmed_smtp_accepted`，`revision` 填恢复库当前版本，`evidenceReference` 填中继记录的原始 Message-ID，去掉外围尖括号。保存可核验的中继记录和恢复操作关联。服务验证租户归属，并按原意图、收件人及 SMTP Profile 版本重算 Message-ID。证据、版本、状态或租约冲突返回 409。确认后原投递进入 `sent`，记录对账审计，尝试历史保持原样。缺少中继受理证据时继续隔离该记录。
 
 完成通知对账及放行复核后，恢复对应配置为 `true`，重启 Worker 并观察原队列接续。配置缺省为启用。
+
+#### TiDB 与 OceanBase 通知节点切换演练
+
+以下检查限于隔离测试宿主和本机 SMTP 收件箱。两库的业务宿主仍受[迁移验证范围](application-upgrade.md#tidb-与-oceanbase-迁移验证)限制。
+
+1. 记录投递 ID、原租约世代、截止时间和收件箱收到的 Message-ID。若收件箱已收到完整邮件，而投递结果提交时数据库连接中断，保留原投递和配额预留。禁止手工缩短租约或重新入队。
+2. TiDB 从另一个 SQL 节点核对同一逻辑库。OceanBase 先核对业务租户，再从两个存活节点确认 `fn_notifications_delivery` 的新主副本一致。由数据库 UTC 判定到期，租约有效期间接管方应领不到原投递。
+3. 到期重领后核对新世代、`unknown` 状态、空的下一次尝试时间，以及原世代四项 `pending_reconciliation` 配额。核对收件箱没有再次收到原邮件。证据不足时保持待对账，确认受理后按上文的 `confirmed_accepted` 流程处置。另用一条新投递验证渠道能外发且成功记录中的 Message-ID 与收件箱一致。
 
 ### 支付和退款对账
 

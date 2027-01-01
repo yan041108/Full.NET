@@ -59,7 +59,8 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
                     row.OldestExpiredAtUtc);
         }
 
-        if (_provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
+        if (_provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+            or DatabaseProvider.TiDb or DatabaseProvider.OceanBase)
         {
             var row = await queryExecutor.QuerySingleOrDefaultAsync<
                 AuditDetailsCleanupCheckpointMySqlRow>(
@@ -91,7 +92,8 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
                     AuditingSqlParameters.Create(("ObservedAtUtc", observedAtUtc)),
                     cancellationToken).ConfigureAwait(false);
                 break;
-            case DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle:
+            case DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
+                or DatabaseProvider.TiDb or DatabaseProvider.OceanBase:
                 var oldestMySql = await queryExecutor.QuerySingleOrDefaultAsync<DateTime?>(
                     AuditDetailsCleanupCheckpointSql.OldestExpiredMySql,
                     AuditingSqlParameters.Create(("ObservedAtUtc", observedAtUtc.UtcDateTime)),
@@ -104,13 +106,12 @@ internal sealed class AuditDetailsCleanupCheckpointStore(
                 throw new NotSupportedException($"Unsupported database provider '{_provider}'.");
         }
 
+        var sqlServer = _provider == DatabaseProvider.SqlServer;
         var parameters = AuditingSqlParameters.Create(
             ("Id", idGenerator.NewId()),
-            ("ObservedAtUtc", _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? observedAtUtc.UtcDateTime : observedAtUtc),
-            ("OldestExpiredAtUtc", _provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                ? oldestExpiredAtUtc?.UtcDateTime : oldestExpiredAtUtc));
-        if (_provider == DatabaseProvider.SqlServer)
+            ("ObservedAtUtc", sqlServer ? (object)observedAtUtc : observedAtUtc.UtcDateTime),
+            ("OldestExpiredAtUtc", sqlServer ? (object?)oldestExpiredAtUtc : oldestExpiredAtUtc?.UtcDateTime));
+        if (sqlServer)
         {
             await commandTransaction.ExecuteAsync(
                 token => commandExecutor.ExecuteAsync(

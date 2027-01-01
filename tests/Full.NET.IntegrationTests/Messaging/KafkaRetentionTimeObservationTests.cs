@@ -80,7 +80,9 @@ public sealed class KafkaRetentionTimeObservationTests
             consumer.Commit([new TopicPartitionOffset(partition, ends[partition])]);
             var drained = await observer.ObserveLagAsync(options, topic, group, default, probe, publishTelemetry: true);
             Assert.AreEqual(0L, drained!.TotalLagMessages); Assert.AreEqual(0d, drained.LagRetentionRatio);
-            await WaitAsync(async () => !await QueryAsync(firing), TimeSpan.FromSeconds(45));
+            // 同时验证抓取端已收到零积压，避免把指标缺失当成恢复。
+            await WaitAsync(async () => await QueryAsync("max(fullnet_messaging_kafka_observed_topics_lag_retention_ratio) == 0")
+                && !await QueryAsync(firing), TimeSpan.FromSeconds(45));
             await File.WriteAllTextAsync(Path.Combine(directory, "time-alert-resolved.json"), await http.GetStringAsync("/api/v1/alerts"));
             await File.WriteAllTextAsync(Path.Combine(directory, "time-alert-summary.json"), JsonSerializer.Serialize(new
             { ElapsedSeconds = timer.Elapsed.TotalSeconds, Committed = ends[partition], TopicRetentionMilliseconds = 30000,

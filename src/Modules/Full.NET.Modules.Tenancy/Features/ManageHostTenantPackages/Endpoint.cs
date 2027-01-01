@@ -5,6 +5,7 @@ using Full.NET.Modules.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Full.NET.Modules.Tenancy.Features.ManageHostTenantPackages;
 
@@ -67,7 +68,8 @@ internal static class Endpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var result = await service.CreateAsync(request, cancellationToken)
+            if (!TryGetActor(httpContext, out var actorId)) return Unauthorized(mapper, httpContext);
+            var result = await service.CreateAsync(actorId, request, cancellationToken)
                 .ConfigureAwait(false);
             if (!result.IsSuccess)
             {
@@ -95,7 +97,8 @@ internal static class Endpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var result = await service.UpdateAsync(packageId, request, cancellationToken)
+            if (!TryGetActor(httpContext, out var actorId)) return Unauthorized(mapper, httpContext);
+            var result = await service.UpdateAsync(actorId, packageId, request, cancellationToken)
                 .ConfigureAwait(false);
             return mapper.Map(result, httpContext);
         })
@@ -129,4 +132,15 @@ internal static class Endpoint
         .RequireAuthorization(FullNetPermissionPolicies.For(
             TenancyTenantPackagePermissions.Disable));
     }
+
+    private static bool TryGetActor(HttpContext context, out Guid actorId)
+    {
+        actorId = Guid.Empty;
+        var subjects = context.User.FindAll(JwtRegisteredClaimNames.Sub).ToArray();
+        return subjects.Length == 1 && Guid.TryParse(subjects[0].Value, out actorId) && actorId != Guid.Empty;
+    }
+
+    private static IResult Unauthorized(IApiResultMapper mapper, HttpContext context) =>
+        mapper.Map(Result<TenantPackageSummary>.Failure(new Error(IdentityErrorCodes.SessionNotActive,
+            "The current session is no longer active.", ErrorType.Unauthorized)), context);
 }

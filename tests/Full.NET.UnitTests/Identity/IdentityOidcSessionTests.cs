@@ -1,3 +1,4 @@
+using Full.NET.Abstractions.Results;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
 using Full.NET.Hosting.Security;
@@ -174,9 +175,8 @@ public sealed class IdentityOidcSessionTests
             issuer: "https://localhost/identity",
             audience: "Full.NET.Api");
 
-        var accepted = await fixture.Validator.IsValidAsync(principal, default);
-
-        Assert.IsFalse(accepted);
+        await Assert.ThrowsExactlyAsync<ServiceDependencyUnavailableException>(
+            () => fixture.Validator.IsValidAsync(principal, default));
     }
 
     [TestMethod]
@@ -216,6 +216,8 @@ public sealed class IdentityOidcSessionTests
     [DataRow("tenant", "success")]
     [DataRow("tenant", "missing")]
     [DataRow("tenant", "outage")]
+    [DataRow("host", "outage")]
+    [DataRow("unresolved", "outage")]
     [DataRow("tenant", "cancel")]
     [DataRow("tenant", "capacity-rejected")]
     [DataRow("tenant", "capacity-timeout")]
@@ -258,6 +260,9 @@ public sealed class IdentityOidcSessionTests
 
         if (outcome.StartsWith("capacity-", StringComparison.Ordinal))
             await Assert.ThrowsExactlyAsync<Full.NET.Abstractions.Results.ServiceCapacityExceededException>(() =>
+                fixture.Validator.IsValidAsync(principal));
+        else if (outcome == "outage")
+            await Assert.ThrowsExactlyAsync<Full.NET.Abstractions.Results.ServiceDependencyUnavailableException>(() =>
                 fixture.Validator.IsValidAsync(principal));
         else if (outcome == "cancel")
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>

@@ -620,7 +620,8 @@ internal sealed class WorkflowTodoCountersignService(
             WorkflowJsonSerializerContext.Default.WorkflowFormSchema);
         var values = JsonSerializer.Deserialize(patchedSubmission, WorkflowJsonSerializerContext.Default.DictionaryStringJsonElement);
         if (definition is null || schema is null || values is null ||
-            !WorkflowRuntimePlan.TryCreate(definition, schema, out var plan))
+            !WorkflowRuntimePlan.TryCreate(definition, schema, out var plan) ||
+            !await WorkflowInitiatorFacts.RestoreAsync(plan!, instance, queryExecutor, token).ConfigureAwait(false))
             return InstanceFailure(WorkflowErrorCodes.SchemaInvalid, ErrorType.BusinessRule);
         var origin = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowTodoRuntimeRecord>(WorkflowSql.FindTodoById,
             WorkflowSqlParameters.Create(("Id", originTodoId), ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
@@ -714,23 +715,10 @@ internal sealed class WorkflowTodoCountersignService(
         DateTimeOffset now,
         CancellationToken token)
     {
-        var asset = await queryExecutor.QuerySingleOrDefaultAsync<WorkflowRuntimeAssetRecord>(
-            WorkflowSql.FindRuntimeAsset,
-            WorkflowSqlParameters.Create(("DefinitionVersionId", instance.DefinitionVersionId),
-                ("TenantScopeKey", scope.TenantScopeKey)), token).ConfigureAwait(false);
-        WorkflowTodoTimeoutPolicy? timeoutPolicy = null;
-        if (asset is not null)
-        {
-            var definition = JsonSerializer.Deserialize(
-                asset.CanonicalJson, WorkflowJsonSerializerContext.Default.WorkflowDefinitionDraft);
-            var formSchema = JsonSerializer.Deserialize(
-                asset.FormSchemaJson, WorkflowJsonSerializerContext.Default.WorkflowFormSchema);
-            if (definition is not null && formSchema is not null &&
-                WorkflowRuntimePlan.TryCreate(definition, formSchema, out var plan))
-            {
-                plan!.TryGetHumanTimeoutPolicy(sourceTodo.NodeKey, out timeoutPolicy);
-            }
-        }
+        var node = await WorkflowActivityListenerPolicy.ReadPublishedNodeAsync(queryExecutor, instance, sourceTodo, token).ConfigureAwait(false);
+        if (!WorkflowActivityListenerPolicy.TryRead(node.NodeTypeKey, node.Config, out var listeners) ||
+            !WorkflowTodoTimeoutPolicy.TryRead(node.Config, out var timeoutPolicy))
+            throw new InvalidOperationException("workflow.countersign.invalid_node");
 
         var timeoutSchedule = WorkflowTodoTimeoutSchedule.Create(now, timeoutPolicy);
         await commandExecutor.ExecuteAsync(
@@ -751,19 +739,16 @@ internal sealed class WorkflowTodoCountersignService(
             WorkflowSqlParameters.Create(("Id", todoId), ("InstanceId", instance.Id), ("TenantScopeKey", scope.TenantScopeKey),
                 ("InputJson", submission.SubmissionJson)), token).ConfigureAwait(false) != 1)
             throw new InvalidOperationException("workflow.todo_view.input_missing");
+        await notificationPublisher.PublishAssignmentListenersAsync(instance, sourceTodo.StepId, sourceTodo.NodeKey,
+            todoId, listeners, now, token).ConfigureAwait(false);
     }
 
     private async Task<WorkflowCountersignItemRecord?> FindNextPendingItemAsync(
         Guid chainId,
         CancellationToken token)
     {
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => WorkflowSql.FindNextPendingCountersignItem,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => WorkflowSql.FindNextPendingCountersignItemMySql,
-            _ => throw new InvalidOperationException(
-                $"Unsupported database provider '{databaseOptions.Value.Provider}'."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowSql.FindNextPendingCountersignItem,
+            WorkflowSql.FindNextPendingCountersignItemMySql, distributedReference: WorkflowSql.FindNextPendingCountersignItemMySql);
         return await queryExecutor.QuerySingleOrDefaultAsync<WorkflowCountersignItemRecord>(
             statement, WorkflowSqlParameters.Create(("ChainId", chainId)), token).ConfigureAwait(false);
     }

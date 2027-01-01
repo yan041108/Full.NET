@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobHealth;
 
-/// <summary>注册 Host 作业健康只读入口，提供积压和 Worker 状态。</summary>
+/// <summary>注册 Host 作业健康与调度控制入口，提供积压和 Worker 状态。</summary>
 internal static class Endpoint
 {
     public static void Map(IEndpointRouteBuilder endpoints)
@@ -31,5 +31,24 @@ internal static class Endpoint
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .RequireAuthorization(
                 FullNetPermissionPolicies.For(HostJobPermissions.HealthRead));
+
+        endpoints.MapPut("/api/v1/jobs/host-health/control", async (
+            ChangeHostJobControlRequest request, HostJobHealthQueryService service, IApiResultMapper mapper,
+            HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            if (!Guid.TryParse(httpContext.User.FindFirst("sub")?.Value, out var actorId))
+                return Results.Unauthorized();
+            var result = await service.ChangeAsync(actorId, request, cancellationToken).ConfigureAwait(false);
+            return mapper.Map(result, httpContext);
+        })
+        .WithTags("JobsHostJobHealth")
+        .WithName("jobsChangeHostJobControl")
+        .Produces<HostJobControlResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(FullNetPermissionPolicies.For(HostJobPermissions.HealthRead),
+            FullNetPermissionPolicies.For(HostJobPermissions.HealthControl));
     }
 }

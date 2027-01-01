@@ -20,16 +20,18 @@ internal sealed partial class WorkflowConnectorProcessor(IQueryExecutor query, I
     ICommandTransaction transaction, IClock clock, IIdGenerator ids, ICurrentTenantContextWriter tenants,
     IOptions<DatabaseOptions> database, IOptions<WorkflowRecoveryWorkerOptions> options,
     WorkflowConnectorCatalog catalog, WorkflowConnectorHttpClient client, WorkflowAutomaticOutputCoordinator outputs,
-    WorkflowActivityScheduler scheduler, IActiveTenantContextResolver activeTenants)
+    WorkflowActivityScheduler scheduler, IActiveTenantContextResolver activeTenants, WorkflowNotificationOutboxPublisher notifications)
 {
     public async Task<int> ProcessPendingAsync(CancellationToken token)
     {
-        var applyStatement = database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowConnectorSql.ListApplySqlServer : WorkflowConnectorSql.ListApplyMySql;
+        var applyStatement = SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowConnectorSql.ListApplySqlServer,
+            WorkflowConnectorSql.ListApplyMySql, distributedReference: WorkflowConnectorSql.ListApplyMySql);
         var ready = await query.QueryAsync<WorkflowConnectorCallRecord>(applyStatement,
             Parameters(("Now", clock.UtcNow), ("Take", Math.Min(8, options.Value.BatchSize))), token).ConfigureAwait(false);
         var progressed = 0;
         foreach (var call in ready) if (await ApplyAsync(call, token).ConfigureAwait(false)) progressed++;
-        var dueStatement = database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowConnectorSql.ListDispatchSqlServer : WorkflowConnectorSql.ListDispatchMySql;
+        var dueStatement = SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowConnectorSql.ListDispatchSqlServer,
+            WorkflowConnectorSql.ListDispatchMySql, distributedReference: WorkflowConnectorSql.ListDispatchMySql);
         var due = await query.QueryAsync<WorkflowConnectorCallRecord>(dueStatement,
             Parameters(("Now", clock.UtcNow), ("Take", Math.Min(2, options.Value.BatchSize))), token).ConfigureAwait(false);
         foreach (var call in due)
@@ -99,7 +101,7 @@ internal sealed partial class WorkflowConnectorProcessor(IQueryExecutor query, I
         if (!claimed.IsSuccess) return false;
         if (claimed.Value is not { } dispatched) return true;
         WorkflowConnectorCallResult response;
-        try { response = await client.SendAsync(runtime.Connector, dispatched.Id, dispatched.RequestJson, token).ConfigureAwait(false); }
+        try { response = await client.SendAsync(runtime.Connector, dispatched.Id, dispatched.RequestJson, token, runtime.Policy).ConfigureAwait(false); }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         { response = new("retryable", null, null, "workflow.connector.cancelled_before_send"); }
         // 即使宿主取消，仍尝试保存本次响应；无法确认提交时保留原分发事实供租约恢复对账。

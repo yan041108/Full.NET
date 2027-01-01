@@ -29,6 +29,7 @@ internal sealed class JobDefinitionRecord
 
     /// <summary>是否允许同一作业定义在集群内重叠执行；对标 Admin.NET SysJobDetail.Concurrent。</summary>
     public bool AllowConcurrentExecutions { get; set; }
+    public int? MaxConcurrentExecutions { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 
@@ -39,6 +40,12 @@ internal sealed class JobDefinitionRecord
     public Guid? UpdatedByUserId { get; set; }
 
     public int Version { get; set; }
+
+    public int? RetryCount { get; set; }
+
+    public int? RetryDelaySeconds { get; set; }
+
+    public int? ExecutionTimeoutSeconds { get; set; }
 }
 
 /// <summary>
@@ -50,6 +57,12 @@ internal sealed class JobDefinitionRecord
 /// </summary>
 internal sealed class JobExecutionRecord
 {
+    /// <summary>本次手动串行计划的版本快照，独立执行和调度执行为空。</summary>
+    public string? ChainJson { get; set; }
+    public string? RunOptionsJson { get; set; }
+    public string? AttemptLogJson { get; set; }
+    public Guid? RestartExecutionId { get; set; }
+
     public Guid Id { get; set; }
 
     public Guid? TenantId { get; set; }
@@ -104,6 +117,12 @@ internal sealed class JobDefinitionOptionRecord
 /// </summary>
 internal class JobScheduleRecord
 {
+    /// <summary>只记录后继定义的顺序，每次触发再为整条链生成版本快照。</summary>
+    public string? SuccessorIdsJson { get; set; }
+    public string? SchedulePolicyJson { get; set; }
+    public int FailureStreak { get; set; }
+    public int? StartupGeneration { get; set; }
+
     public Guid Id { get; set; }
 
     public Guid? TenantId { get; set; }
@@ -112,6 +131,7 @@ internal class JobScheduleRecord
 
     /// <summary>来自关联定义；调度物化时用于禁止重叠 gate。</summary>
     public bool AllowConcurrentExecutions { get; set; }
+    public int? MaxConcurrentExecutions { get; set; }
 
     public string TriggerKind { get; set; } = string.Empty;
 
@@ -158,6 +178,8 @@ internal class JobScheduleRecord
 /// </summary>
 internal sealed class JobScheduleDetailRecord : JobScheduleRecord
 {
+    public string? Description { get; set; }
+
     public string JobDefinitionJobKey { get; set; } = string.Empty;
 
     public string JobDefinitionDisplayName { get; set; } = string.Empty;

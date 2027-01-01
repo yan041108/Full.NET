@@ -10,7 +10,7 @@ namespace Full.NET.Modules.Ai.Features.ManageAgentTools;
 
 /// <summary>Agent Tool 调用审计只读查询。</summary>
 internal sealed class AiAgentToolCallQueryService(
-    IQueryExecutor queryExecutor,
+    IMultiResultQueryExecutor pages,
     ICurrentTenant currentTenant,
     IOptions<DatabaseOptions> databaseOptions)
 {
@@ -22,36 +22,25 @@ internal sealed class AiAgentToolCallQueryService(
         var scope = AiChatScope.Resolve(currentTenant);
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
-        var offset = (page - 1) * pageSize;
+        var offset = (long)(page - 1) * pageSize;
         var filter = AiSqlParameters.Create(
         [
-            ("ScopeTenantId", scope.TenantId),
             ("FilterTenantId", query.TenantId),
             ("ToolName", string.IsNullOrWhiteSpace(query.ToolName) ? null : query.ToolName.Trim()),
             ("StatusKey", string.IsNullOrWhiteSpace(query.StatusKey) ? null : query.StatusKey.Trim()),
             ("Offset", offset),
             ("PageSize", pageSize),
         ]);
-        var (countStatement, listStatement) = databaseOptions.Value.Provider switch
+        var tenant = scope.TenantId.HasValue;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            tenant ? AiAgentToolCallSql.TenantSqlServer : AiAgentToolCallSql.HostSqlServer,
+            tenant ? AiAgentToolCallSql.TenantMySql : AiAgentToolCallSql.HostMySql);
+        var (total, rows) = await pages.QueryMultipleAsync(statement, filter, static async (reader, _) =>
         {
-            DatabaseProvider.SqlServer => (
-                AiAgentToolCallSql.CountCallsSqlServer,
-                AiAgentToolCallSql.ListCallsSqlServer),
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => (
-                AiAgentToolCallSql.CountCallsMySql,
-                AiAgentToolCallSql.ListCallsMySql),
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
-        var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
-                new SqlStatement("ai.count_agent_tool_calls", countStatement, SqlDataScope.Global),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
-        var rows = await queryExecutor.QueryAsync<AiAgentToolCallRecord>(
-                new SqlStatement("ai.list_agent_tool_calls", listStatement, SqlDataScope.Global),
-                filter,
-                cancellationToken)
-            .ConfigureAwait(false);
+            var count = await reader.ReadSingleOrDefaultAsync<long>().ConfigureAwait(false);
+            var items = await reader.ReadAsync<AiAgentToolCallRecord>().ConfigureAwait(false);
+            return (count, items);
+        }, cancellationToken).ConfigureAwait(false);
         return Result<PagedResult<AiAgentToolCallListItem>>.Success(
             new PagedResult<AiAgentToolCallListItem>(
                 rows.Select(Map).ToArray(),

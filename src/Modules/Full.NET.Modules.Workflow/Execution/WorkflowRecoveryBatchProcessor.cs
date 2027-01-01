@@ -2,6 +2,7 @@ using Full.NET.Abstractions.Ids;
 using Full.NET.Abstractions.Messaging;
 using Full.NET.Abstractions.Time;
 using Full.NET.Data.Abstractions;
+using Full.NET.Data.Dapper;
 using Full.NET.Modules.Workflow.Domain;
 using Full.NET.Modules.Workflow.Persistence;
 using Microsoft.Extensions.Logging;
@@ -34,8 +35,9 @@ internal sealed class WorkflowRecoveryBatchProcessor(
 
     /// <summary>领取到期任务并逐条处理；过期租约可被其他 Worker 重领。</summary>
     /// <param name="cancellationToken">取消当前批次的令牌。</param>
+    /// <param name="scanState">由轮询宿主持有的分布式队列续扫位置。</param>
     /// <returns>本批领取数量。</returns>
-    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken)
+    public async Task<int> ProcessPendingAsync(CancellationToken cancellationToken, DistributedQueueScanState? scanState = null)
     {
         var leaseOwner = idGenerator.NewId().ToString("N");
         var now = clock.UtcNow;
@@ -43,6 +45,7 @@ internal sealed class WorkflowRecoveryBatchProcessor(
                 leaseOwner,
                 now,
                 now.AddSeconds(_options.LeaseSeconds),
+                scanState,
                 cancellationToken)
             .ConfigureAwait(false);
         foreach (var task in claimed)
@@ -68,16 +71,19 @@ internal sealed class WorkflowRecoveryBatchProcessor(
     /// <param name="leaseOwner">本轮 Worker 租约持有者键。</param>
     /// <param name="now">当前 UTC 时间。</param>
     /// <param name="leaseExpiresAt">领取后的租约过期时间。</param>
+    /// <param name="scanState">当前轮询的分布式队列续扫位置。</param>
     /// <param name="cancellationToken">取消当前领取的令牌。</param>
     /// <returns>本批已领取任务。</returns>
     private async Task<IReadOnlyList<WorkflowRecoveryTaskRecord>> ClaimAsync(
         string leaseOwner,
         DateTimeOffset now,
         DateTimeOffset leaseExpiresAt,
+        DistributedQueueScanState? scanState,
         CancellationToken cancellationToken)
     {
         var batchSize = Math.Clamp(_options.BatchSize, 1, 50);
-        if (databaseOptions.Value.Provider == DatabaseProvider.SqlServer)
+        var provider = databaseOptions.Value.Provider;
+        if (provider == DatabaseProvider.SqlServer)
         {
             return await queryExecutor.QueryAsync<WorkflowRecoveryTaskRecord>(
                     WorkflowRecoverySql.ClaimTasksSqlServer,
@@ -90,36 +96,53 @@ internal sealed class WorkflowRecoveryBatchProcessor(
                 .ConfigureAwait(false);
         }
 
-        return await transaction.ExecuteAsync(
+        var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+        var position = scanState?.Position;
+        var claimed = await transaction.ExecuteAsync(
                 async token =>
                 {
-                    var ids = await queryExecutor.QueryAsync<Guid>(
+                    IReadOnlyList<Guid> ids;
+                    if (distributed)
+                    {
+                        (ids, position) = await DistributedQueueLocks.SelectAsync(provider, queryExecutor,
+                            WorkflowRecoverySql.SelectDistributedTaskCandidates, WorkflowRecoverySql.LockDistributedTaskCandidate,
+                            batchSize, scanState?.Position, token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        ids = await queryExecutor.QueryAsync<Guid>(
                             WorkflowRecoverySql.SelectClaimableTaskIdsMySql,
                             WorkflowSqlParameters.Create(("Now", now), ("BatchSize", batchSize)),
-                            token)
-                        .ConfigureAwait(false);
+                            token).ConfigureAwait(false);
+                    }
                     if (ids.Count == 0)
                     {
                         return Array.Empty<WorkflowRecoveryTaskRecord>();
                     }
 
-                    await commandExecutor.ExecuteAsync(
-                            WorkflowRecoverySql.ClaimTasksByIdsMySql,
-                            WorkflowSqlParameters.Create(
-                                ("LeaseOwnerKey", leaseOwner),
-                                ("LeaseExpiresAtUtc", leaseExpiresAt),
-                                ("Now", now),
-                                ("Ids", ids.ToArray())),
+                    var claimParameters = WorkflowSqlParameters.Create(("Ids", ids.ToArray()), ("LeaseOwnerKey", leaseOwner),
+                        ("LeaseExpiresAtUtc", leaseExpiresAt), ("Now", now));
+                    if (distributed) claimParameters["LeaseSeconds"] = _options.LeaseSeconds;
+                    var affected = await commandExecutor.ExecuteAsync(
+                            distributed ? WorkflowRecoverySql.ClaimDistributedTaskIds : WorkflowRecoverySql.ClaimTasksByIdsMySql,
+                            claimParameters,
                             token)
                         .ConfigureAwait(false);
-                    return await queryExecutor.QueryAsync<WorkflowRecoveryTaskRecord>(
+                    var rows = await queryExecutor.QueryAsync<WorkflowRecoveryTaskRecord>(
                             WorkflowRecoverySql.SelectTasksByLease,
                             WorkflowSqlParameters.Create(("LeaseOwnerKey", leaseOwner)),
                             token)
                         .ConfigureAwait(false);
+                    if (distributed && (affected != ids.Count || !ids.ToHashSet().SetEquals(rows.Select(row => row.Id))))
+                        throw new InvalidOperationException("分布式领取结果与已锁定的队列候选不一致。");
+                    return rows;
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+
+        // 事务回滚时保留上一轮提交的位置。
+        if (distributed && scanState is not null) scanState.Position = position;
+        return claimed;
     }
 
     /// <summary>在已领取租约内处理一条任务；丢失世代则放弃本轮提交。</summary>
@@ -133,7 +156,21 @@ internal sealed class WorkflowRecoveryBatchProcessor(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (task.LeaseExpiresAtUtc is { } expires
+        var distributed = databaseOptions.Value.Provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+        if (distributed)
+        {
+            // 先锁定当前任务，再用新的数据库时间续租。在整个业务事务中保留该行锁。
+            var ownership = WorkflowSqlParameters.Create(("Id", task.Id), ("LeaseOwnerKey", leaseOwner),
+                ("LeaseGeneration", task.LeaseGeneration), ("LeaseSeconds", _options.LeaseSeconds));
+            var held = await queryExecutor.QuerySingleOrDefaultAsync<Guid?>(WorkflowRecoverySql.LockHeldDistributedTask,
+                ownership, cancellationToken).ConfigureAwait(false);
+            if (held != task.Id || await commandExecutor.ExecuteAsync(WorkflowRecoverySql.RenewDistributedTaskLease,
+                    ownership, cancellationToken).ConfigureAwait(false) != 1)
+                return false;
+
+            task = task with { LeaseGeneration = task.LeaseGeneration + 1 };
+        }
+        else if (task.LeaseExpiresAtUtc is { } expires
             && expires - now <= TimeSpan.FromSeconds(_options.RenewWhenRemainingSeconds))
         {
             var renewed = await commandExecutor.ExecuteAsync(
@@ -164,8 +201,8 @@ internal sealed class WorkflowRecoveryBatchProcessor(
         var activeTodo = await FindActiveTodoAsync(task, cancellationToken).ConfigureAwait(false);
         var attemptNumber = task.AttemptCount + 1;
         var durableWait = task.KindKey == WorkflowRecoveryKinds.StuckInstance && instance?.StatusKey == "active" &&
-            await queryExecutor.QuerySingleOrDefaultAsync<int>(databaseOptions.Value.Provider == DatabaseProvider.SqlServer
-                    ? WorkflowRecoverySql.HasDurableWaitSqlServer : WorkflowRecoverySql.HasDurableWaitMySql,
+            await queryExecutor.QuerySingleOrDefaultAsync<int>(SqlStatementSelector.SelectReference(databaseOptions.Value.Provider, WorkflowRecoverySql.HasDurableWaitSqlServer,
+                WorkflowRecoverySql.HasDurableWaitMySql, distributedReference: WorkflowRecoverySql.HasDurableWaitMySql),
                 WorkflowSqlParameters.Create(("InstanceId", task.InstanceId), ("TenantScopeKey", task.TenantScopeKey)), cancellationToken).ConfigureAwait(false) == 1;
         var category = durableWait ? WorkflowRecoveryRetry.Succeeded : Classify(instance, activeTodo);
         var (status, nextAttempt, suspendInstance) = WorkflowRecoveryRetry.ResolveOutcome(
@@ -205,7 +242,7 @@ internal sealed class WorkflowRecoveryBatchProcessor(
         }
 
         var completed = await commandExecutor.ExecuteAsync(
-                WorkflowRecoverySql.CompleteTask,
+                distributed ? WorkflowRecoverySql.CompleteDistributedTask : WorkflowRecoverySql.CompleteTask,
                 WorkflowSqlParameters.Create(
                     ("Id", task.Id),
                     ("StatusKey", status),
@@ -219,6 +256,7 @@ internal sealed class WorkflowRecoveryBatchProcessor(
             .ConfigureAwait(false);
         if (completed != 1)
         {
+            if (distributed) throw new InvalidOperationException("工作流恢复租约已失效，回滚本次实例处理。");
             return false;
         }
 

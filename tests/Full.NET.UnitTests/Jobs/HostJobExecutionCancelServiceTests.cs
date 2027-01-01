@@ -47,6 +47,7 @@ public sealed class HostJobExecutionCancelServiceTests
                 query,
                 command,
                 new RecordingTransaction(),
+                new FixedClock(DateTimeOffset.UtcNow),
                 Microsoft.Extensions.Options.Options.Create(
                     new DatabaseOptions { Provider = DatabaseProvider.SqlServer })));
 
@@ -77,6 +78,7 @@ public sealed class HostJobExecutionCancelServiceTests
                 new RecordingJobsQueryExecutor(),
                 new RecordingJobsCommandExecutor(),
                 new RecordingTransaction(),
+                new FixedClock(DateTimeOffset.UtcNow),
                 Microsoft.Extensions.Options.Options.Create(
                     new DatabaseOptions { Provider = DatabaseProvider.SqlServer })));
 

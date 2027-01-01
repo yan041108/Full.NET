@@ -17,8 +17,17 @@ internal sealed class HostRoleDataScopeService(
     ICommandTransaction transaction,
     IOrganizationUnitProjectionDirectory organizationUnitProjection,
     IClock clock,
-    IOptions<DatabaseOptions>? databaseOptions = null)
+    IOptions<DatabaseOptions> databaseOptions)
 {
+    // 在写入时再次限定目标租户和活动状态，避免把预校验后已失效的组织单元加入角色范围。
+    internal static readonly SqlStatement InsertUnitsDistributed = new(
+        "identity.insert_role_data_scope_units.distributed",
+        """
+        INSERT INTO fn_identity_role_data_scope_unit (RoleId, UnitId)
+        SELECT @RoleId, UnitId FROM fn_identity_organization_unit_projection
+        WHERE TenantId = @TenantId AND IsActive = 1 AND UnitId IN @UnitIds
+        """, SqlDataScope.HostOnly);
+
     public async Task<Result<HostRoleDataScopeResponse>> GetAsync(
         Guid roleId,
         CancellationToken cancellationToken = default)
@@ -56,7 +65,7 @@ internal sealed class HostRoleDataScopeService(
             return validation;
         }
 
-        return await transaction.ExecuteAsync(
+        return await transaction.ExecuteResultAsync(
                 token => UpdateCoreAsync(roleId, request, token),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -145,12 +154,18 @@ internal sealed class HostRoleDataScopeService(
                 cancellationToken)
             .ConfigureAwait(false);
         if (unitIds.Length > 0)
-            await commandExecutor.ExecuteAsync(
-                databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-                    ? IdentitySql.InsertRoleDataScopeUnitsMySql : IdentitySql.InsertRoleDataScopeUnitsSqlServer,
-                IdentitySqlParameters.Create(("RoleId", roleId),
-                    ("UnitIdsJson", JsonSerializer.Serialize(unitIds, IdentityJsonSerializerContext.Default.GuidArray))),
-                cancellationToken).ConfigureAwait(false);
+        {
+            var provider = databaseOptions.Value.Provider;
+            var insert = SqlStatementSelector.SelectReference(provider, IdentitySql.InsertRoleDataScopeUnitsSqlServer,
+                IdentitySql.InsertRoleDataScopeUnitsMySql, distributedReference: InsertUnitsDistributed);
+            var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+            var parameters = distributed
+                ? IdentitySqlParameters.Create(("RoleId", roleId), ("TenantId", request.TenantId), ("UnitIds", unitIds))
+                : IdentitySqlParameters.Create(("RoleId", roleId),
+                    ("UnitIdsJson", JsonSerializer.Serialize(unitIds, IdentityJsonSerializerContext.Default.GuidArray)));
+            var inserted = await commandExecutor.ExecuteAsync(insert, parameters, cancellationToken).ConfigureAwait(false);
+            if (distributed && inserted != unitIds.Length) return UnitNotFound();
+        }
 
         return await GetAsync(roleId, cancellationToken).ConfigureAwait(false);
     }

@@ -19,12 +19,49 @@ internal sealed class WorkflowHumanActivityCompletionCoordinator(WorkflowResultC
         var result = await callbacks.ApplyAsync(instance, stepId, nodeKey, plan, expectedValues, accepted,
             attributionUserId, joinId, branchKey, now, token).ConfigureAwait(false);
         if (!result.IsSuccess) return result;
-        var phase = accepted ? "completed" : "rejected";
-        foreach (var listener in listeners.Where(item => item.EventKey == phase))
-            await outbox.AddAsync(WorkflowNotificationIntegrationEventTypes.ActivityListenerRequested, 1,
-                new WorkflowActivityListenerRequestedIntegrationEvent(instance.Id, stepId, nodeKey, listener.ListenerKey,
-                    phase, WorkflowActivityListenerPolicy.ActionKey, 1, instance.StartedById, instance.BusinessType, instance.BusinessId, now),
-                IntegrationEventMetadata.Create(instance.Id.ToString("D"), "fullnet.workflow"), token).ConfigureAwait(false);
+        await PublishListenersAsync(outbox, instance, stepId, nodeKey, listeners, accepted ? "completed" : "rejected", now, token)
+            .ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>真实活动创建一次，只有当前已实际生成的待办才产生指派事件。抢单候选人尚未领取。</summary>
+    internal async Task PublishActivationAsync(WorkflowInstanceRecord instance, WorkflowRuntimePlan plan, Guid stepId,
+        string nodeKey, IReadOnlyList<Guid> todoIds, DateTimeOffset now, CancellationToken token)
+    {
+        if (!plan.TryGetActivityListeners(nodeKey, out var listeners))
+            throw new InvalidOperationException("workflow.listeners.invalid");
+        if (listeners.Count == 0) return;
+        await PublishListenersAsync(outbox, instance, stepId, nodeKey, listeners, "created", now, token).ConfigureAwait(false);
+        foreach (var todoId in todoIds)
+            await PublishListenersAsync(outbox, instance, stepId, nodeKey, listeners, "assigned", now, token, todoId).ConfigureAwait(false);
+    }
+
+    /// <summary>步骤按监听器去重，实际分配另带待办或抄送标识，转办和再领取不会被原待办吞掉。</summary>
+    internal static async Task PublishListenersAsync(IOutboxWriter outbox, WorkflowInstanceRecord instance, Guid stepId,
+        string nodeKey, IReadOnlyList<WorkflowActivityListenerPolicy> listeners, string phase, DateTimeOffset now,
+        CancellationToken token, Guid? assignmentId = null)
+    {
+        if ((phase == "assigned") != assignmentId.HasValue || assignmentId == Guid.Empty)
+            throw new InvalidOperationException("workflow.listeners.invalid_assignment");
+        foreach (var listener in listeners.Where(item => item.EventKey == phase))
+        {
+            var metadata = IntegrationEventMetadata.Create(instance.Id.ToString("D"), "fullnet.workflow");
+            if (listener.Action == WorkflowActivityListenerPolicy.WebhookAction)
+            {
+                if (instance.TenantId is not { } tenantId || tenantId == Guid.Empty ||
+                    instance.TenantScopeKey != $"tenant:{tenantId:N}") throw new InvalidOperationException("workflow.listeners.tenant_required");
+                await outbox.AddAsync(WorkflowActivityWebhookRequestedIntegrationEvent.MessageType, 1,
+                    new WorkflowActivityWebhookRequestedIntegrationEvent(tenantId, instance.Id, stepId, assignmentId,
+                        nodeKey, listener.ListenerKey, phase, now), metadata, token).ConfigureAwait(false);
+                continue;
+            }
+            var value = new WorkflowActivityListenerRequestedIntegrationEvent(instance.Id, stepId, nodeKey, listener.ListenerKey,
+                phase, listener.Action, 1, instance.StartedById, instance.BusinessType, instance.BusinessId, now);
+            if (assignmentId is { } id)
+                await outbox.AddAsync(WorkflowNotificationIntegrationEventTypes.AssignmentListenerRequested, 1,
+                    new WorkflowAssignmentListenerRequestedIntegrationEvent(id, value), metadata, token).ConfigureAwait(false);
+            else
+                await outbox.AddAsync(WorkflowNotificationIntegrationEventTypes.ActivityListenerRequested, 1, value, metadata, token).ConfigureAwait(false);
+        }
     }
 }

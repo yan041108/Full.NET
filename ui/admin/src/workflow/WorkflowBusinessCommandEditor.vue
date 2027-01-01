@@ -13,6 +13,7 @@ let generation = 0; let controller: AbortController | undefined;
 const identity = (entry: WorkflowBusinessAction) => `${entry.actionKey}@${entry.actionVersion}`;
 const current = computed(() => items.value.find(item => identity(item) === selected.value));
 const label = (entry: WorkflowBusinessAction) => entry.actionKey === 'data_approval.apply_serial_rule_update' ? t('workflowDesigner.businessCommand.updateRule')
+  : entry.actionKey === 'data_approval.apply_serial_rule_enable' ? t('workflowDesigner.businessCommand.enableRule')
   : entry.actionKey === 'data_approval.apply_serial_rule_disable' ? t('workflowDesigner.businessCommand.disableRule') : entry.actionKey;
 watch(() => props.modelValue, value => {
   selected.value = ''; invalid.value = false;
@@ -43,9 +44,12 @@ function save(): void {
     <p>{{ t('workflowDesigner.businessCommand.placement') }}</p>
     <p v-if="failed || invalid" role="alert">{{ t('workflowDesigner.businessCommand.invalid') }}</p>
     <label for="workflow-business-action">{{ t('workflowDesigner.businessCommand.action') }}</label>
-    <ElSelect id="workflow-business-action" v-model="selected" :loading="loading" :disabled="disabled || loading" :aria-label="t('workflowDesigner.businessCommand.action')">
+    <ElSelect id="workflow-business-action" filterable v-model="selected" :loading="loading" :disabled="disabled || loading" :aria-label="t('workflowDesigner.businessCommand.action')">
       <ElOption v-for="entry in items" :key="identity(entry)" :value="identity(entry)" :label="`${label(entry)} · v${entry.actionVersion}`" />
     </ElSelect>
+    <p v-if="current"><code translate="no">{{ current.businessType }}</code> · {{ current.ownerKey }}</p>
+    <p v-else-if="selected && !loading && !failed" role="alert">{{ t('workflowDesigner.businessCommand.invalid') }}</p>
+    <div><ElButton :disabled="loading || session.switching" @click="load">{{ t('workflowDesigner.connector.refresh') }}</ElButton></div>
     <p v-if="!loading && !failed && items.length === 0" role="status">{{ t('workflowDesigner.businessCommand.empty') }}</p>
     <div class="actions"><ElButton @click="emit('cancel')">{{ t('common.cancel') }}</ElButton>
       <ElButton type="primary" data-testid="business-command-save" :disabled="disabled || loading || failed || !current || session.switching" @click="save">{{ t('workflowDesigner.businessCommand.save') }}</ElButton></div>

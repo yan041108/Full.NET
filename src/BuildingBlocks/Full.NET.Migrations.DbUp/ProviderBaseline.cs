@@ -122,10 +122,17 @@ internal static class ProviderBaseline
                 if (statement.StartsWith("ALTER TABLE ", StringComparison.Ordinal) && i == start)
                 {
                     var parts = statement.Split(' ');
-                    // Oracle 增列与写进度分两次提交。只跳过断点处同名且类型一致的可空标识列。
-                    var found = parts is ["ALTER", "TABLE", _, "ADD", _, "RAW(16)", "NULL"]
-                        ? await Scalar($"SELECT 1 FROM user_tab_columns WHERE table_name=UPPER('{parts[2]}') AND column_name=UPPER('{parts[4]}') AND data_type='RAW' AND data_length=16 AND nullable='Y'")
-                        : await Scalar($"SELECT 1 FROM user_constraints WHERE table_name=UPPER('{parts[2]}') AND constraint_name=UPPER('{parts[5]}') AND status='ENABLED'");
+                    // Oracle 增列与写进度分两次提交。只认可断点处同名、同类型且允许为空的列。
+                    var found = parts switch
+                    {
+                        ["ALTER", "TABLE", _, "ADD", _, "NUMBER(10)", "NULL"] =>
+                            await Scalar($"SELECT 1 FROM user_tab_columns WHERE table_name=UPPER('{parts[2]}') AND column_name=UPPER('{parts[4]}') AND data_type='NUMBER' AND data_precision=10 AND data_scale=0 AND nullable='Y'"),
+                        ["ALTER", "TABLE", _, "ADD", _, "VARCHAR2(2000)", "NULL"] =>
+                            await Scalar($"SELECT 1 FROM user_tab_columns WHERE table_name=UPPER('{parts[2]}') AND column_name=UPPER('{parts[4]}') AND data_type='VARCHAR2' AND char_length=2000 AND nullable='Y'"),
+                        ["ALTER", "TABLE", _, "ADD", _, "RAW(16)", "NULL"] =>
+                            await Scalar($"SELECT 1 FROM user_tab_columns WHERE table_name=UPPER('{parts[2]}') AND column_name=UPPER('{parts[4]}') AND data_type='RAW' AND data_length=16 AND nullable='Y'"),
+                        _ => await Scalar($"SELECT 1 FROM user_constraints WHERE table_name=UPPER('{parts[2]}') AND constraint_name=UPPER('{parts[5]}') AND status='ENABLED'")
+                    };
                     if ((parts[3] == "ADD" && found is not null) || (parts[3] == "DROP" && found is null))
                     {
                         await Execute($"UPDATE fn_platform_migration_step SET StepNumber={i + 1} WHERE Id=1");

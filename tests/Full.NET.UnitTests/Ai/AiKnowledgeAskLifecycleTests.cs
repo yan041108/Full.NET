@@ -84,12 +84,17 @@ public sealed class AiKnowledgeAskLifecycleTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void Failure_sql_cannot_overwrite_completed_answer_or_successor(bool tenant)
+    [DataRow(false, DatabaseProvider.SqlServer)]
+    [DataRow(true, DatabaseProvider.SqlServer)]
+    [DataRow(false, DatabaseProvider.Oracle)]
+    [DataRow(true, DatabaseProvider.Oracle)]
+    public void Failure_sql_cannot_overwrite_completed_answer_or_successor(bool tenant, DatabaseProvider provider)
     {
-        var statement = AiKnowledgeAnswerSql.FailFor(tenant);
+        var statement = AiKnowledgeAnswerSql.FailFor(tenant, provider);
         Assert.AreEqual(tenant ? SqlDataScope.TenantRequired : SqlDataScope.HostOnly, statement.Scope);
+        var empty = provider == DatabaseProvider.Oracle ? "EMPTY_CLOB()" : "''";
+        StringAssert.Contains(statement.Text, "SET Content=" + empty + ",StatusKey");
+        StringAssert.Contains(AiKnowledgeAnswerSql.InsertFor(tenant, provider).Text, "'assistant'," + empty + ",'streaming'");
         foreach (var clause in new[] { "StatusKey='streaming'", "KnowledgeLineage IS NULL", "IsKnowledgeAnswer=1", "session.OwnerUserId=@OwnerUserId", "session.GenerationId=@MessageId" })
             StringAssert.Contains(statement.Text, clause);
     }
@@ -154,9 +159,10 @@ public sealed class AiKnowledgeAskLifecycleTests
                 .AddScoped<ICommandExecutor>(s =>
                 { CleanupScopes.Add(s.GetRequiredService<CurrentTenantAccessor>().Id); Assert.IsFalse(Coordinator.HasTransaction); return commands; }).BuildServiceProvider();
             var scopes = services.GetRequiredService<IServiceScopeFactory>();
-            Service = new(Query, commands, new DapperCommandTransaction(Coordinator), Substitute.For<IDataTransactionState>(), new(Query, Tenant, Options.Create(new DatabaseOptions()), clock),
+            var database = Options.Create(new DatabaseOptions());
+            Service = new(Query, commands, new DapperCommandTransaction(Coordinator), Substitute.For<IDataTransactionState>(), new(Query, Tenant, database, clock),
                 null!, null!, null!, new(auth, new HttpContextAccessor(), Substitute.For<ICurrentApiKeyAuthorization>()), new(),
-                new(scopes, clock, NullLogger<AiChatGenerationLeaseMonitor>.Instance), new(scopes, NullLogger<AiChatCleanupScope>.Instance), Tenant, clock, ids);
+                new(scopes, clock, NullLogger<AiChatGenerationLeaseMonitor>.Instance), new(scopes, NullLogger<AiChatCleanupScope>.Instance), Tenant, clock, ids, database);
         }
         public ValueTask DisposeAsync() => services.DisposeAsync();
     }

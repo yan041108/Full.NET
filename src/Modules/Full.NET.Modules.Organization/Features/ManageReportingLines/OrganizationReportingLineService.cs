@@ -52,8 +52,14 @@ internal sealed class OrganizationReportingLineService(IQueryExecutor query, ICo
         return await transaction.ExecuteResultAsync(async inner =>
         {
             var guard = P(("GuardId", ids.NewId()));
-            await command.ExecuteAsync(database.Value.Provider == DatabaseProvider.SqlServer ? OrganizationReportingLineSql.EnsureGuardSqlServer : OrganizationReportingLineSql.EnsureGuardMySql, guard, inner).ConfigureAwait(false);
-            var locked = await query.QuerySingleOrDefaultAsync<Guid>(database.Value.Provider == DatabaseProvider.SqlServer ? OrganizationReportingLineSql.LockGuardSqlServer : OrganizationReportingLineSql.LockGuardMySql, guard, inner).ConfigureAwait(false);
+            var (ensureGuard, lockGuard) = database.Value.Provider switch
+            {
+                DatabaseProvider.SqlServer => (OrganizationReportingLineSql.EnsureGuardSqlServer, OrganizationReportingLineSql.LockGuardSqlServer),
+                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => (OrganizationReportingLineSql.EnsureGuardMySql, OrganizationReportingLineSql.LockGuardMySql),
+                _ => throw new NotSupportedException($"Unsupported database provider '{database.Value.Provider}'."),
+            };
+            await command.ExecuteAsync(ensureGuard, guard, inner).ConfigureAwait(false);
+            var locked = await query.QuerySingleOrDefaultAsync<Guid>(lockGuard, guard, inner).ConfigureAwait(false);
             if (locked == Guid.Empty) throw new InvalidOperationException("The reporting graph guard was not acquired.");
             var previous = await FindAsync(employee, inner).ConfigureAwait(false);
             if ((previous?.Revision ?? 0) != request.ExpectedRevision) return Result<OrganizationReportingLineResponse>.Failure(Conflict());

@@ -319,7 +319,7 @@ public sealed class PaymentExternalSideEffectTests
         var alipay = Substitute.For<IAlipayPagePayClient>();
         var options = Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer });
         var orderQueries = new PaymentOrderQueryService(store, Substitute.For<IMultiResultQueryExecutor>(), clock, options);
-        var refundQueries = new PaymentRefundQueryService(store, options);
+        var refundQueries = new PaymentRefundQueryService(store, Substitute.For<IMultiResultQueryExecutor>(), options);
         return new OrderFixture(
             tenantId,
             merchant,

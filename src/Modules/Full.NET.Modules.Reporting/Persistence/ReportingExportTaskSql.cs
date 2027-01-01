@@ -205,6 +205,28 @@ internal static class ReportingExportTaskSql
         """,
         SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
 
+    /// <summary>先按稳定顺序读取有限候选，锁竞争时可以从最后一次探测的位置续扫。</summary>
+    public static readonly SqlStatement SelectClaimableDistributed = new(
+        "reporting.export_task.select_claimable.distributed",
+        $"""
+        SELECT Id, LeaseExpiresAtUtc AS NextAttemptAtUtc, CreatedAtUtc
+        FROM fn_reporting_export_task
+        WHERE TenantId = @TenantId AND {ClaimablePredicate}
+          AND (@AfterId IS NULL OR CreatedAtUtc > @AfterCreatedAtUtc
+               OR (CreatedAtUtc = @AfterCreatedAtUtc AND Id > @AfterId))
+        ORDER BY CreatedAtUtc, Id
+        LIMIT @Limit
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
+    /// <summary>以主键尝试锁定并复核租户和可领取状态，防止等待首条任务或抢占活跃租约。</summary>
+    public static readonly SqlStatement LockClaimableDistributed = new(
+        "reporting.export_task.lock_claimable.distributed",
+        $"""
+        SELECT Id FROM fn_reporting_export_task
+        WHERE TenantId = @TenantId AND Id = @Id AND {ClaimablePredicate}
+        FOR UPDATE NOWAIT
+        """, SqlDataScope.TenantRequired, SqlTenantBinding.CurrentTenantId);
+
     public static readonly SqlStatement ClaimByIdsMySql = new(
         "reporting.export_task.claim_by_ids.mysql",
         $"""

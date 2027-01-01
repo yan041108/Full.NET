@@ -6,24 +6,15 @@ import {
 } from '@fullnet/client-contracts';
 
 import type { ConfigurableHttpClient } from '../../api/http';
+import { createTenantEntry } from './tenant-entry';
 
-export type H5IdentitySessionState = 'initializing' | 'authenticated' | 'anonymous';
+import type {
+  IdentitySessionController as H5IdentitySessionController,
+  IdentitySessionSnapshot as H5IdentitySessionSnapshot,
+  IdentitySessionState as H5IdentitySessionState
+} from './identity-session-types';
 
-export interface H5IdentitySessionSnapshot {
-  readonly state: H5IdentitySessionState;
-  readonly currentUser?: CurrentUserResponse;
-}
-
-export interface H5IdentitySessionController {
-  login(username: string, password: string): Promise<void>;
-  restore(): Promise<boolean>;
-  logout(): Promise<void>;
-  can(permission: string): boolean;
-  readAccessToken(): string | undefined;
-  snapshot(): H5IdentitySessionSnapshot;
-  subscribe(listener: (snapshot: H5IdentitySessionSnapshot) => void): () => void;
-  dispose(): void;
-}
+export type { H5IdentitySessionController, H5IdentitySessionSnapshot, H5IdentitySessionState };
 
 export interface H5IdentitySessionOptions {
   readonly http: ConfigurableHttpClient;
@@ -42,11 +33,14 @@ export function createH5IdentitySession(
   let currentUser: CurrentUserResponse | undefined;
   let generation = 0;
   let restoreInFlight: Promise<boolean> | undefined;
+  let changingTenant: number | undefined;
   const listeners = new Set<(snapshot: H5IdentitySessionSnapshot) => void>();
 
   http.configureAuthentication({
-    getAccessToken: () => token?.accessToken,
-    refresh: refreshAccessToken
+    getGeneration: () => generation,
+    getAccessToken: path => changingTenant !== generation || path === '/api/v1/tenancy/context' || path === '/api/v1/me'
+      ? token?.accessToken : undefined,
+    refresh: () => changingTenant === generation ? Promise.resolve(false) : refreshAccessToken()
   });
 
   async function login(username: string, password: string): Promise<void> {
@@ -67,11 +61,12 @@ export function createH5IdentitySession(
       }
 
       token = value;
-      currentUser = await loadCurrentUser(operationGeneration);
+      const profile = await loadCurrentUser(operationGeneration);
       if (operationGeneration !== generation) {
         return;
       }
 
+      currentUser = profile;
       state = 'authenticated';
       notify();
     } catch (error: unknown) {
@@ -83,6 +78,7 @@ export function createH5IdentitySession(
   }
 
   function restore(): Promise<boolean> {
+    if (changingTenant === generation) return Promise.resolve(false);
     if (restoreInFlight !== undefined) {
       return restoreInFlight;
     }
@@ -97,7 +93,7 @@ export function createH5IdentitySession(
   }
 
   async function performRestore(): Promise<boolean> {
-    const operationGeneration = generation;
+    const operationGeneration = ++generation;
     state = 'initializing';
     notify();
     if (!await refreshAccessToken(operationGeneration)) {
@@ -105,11 +101,12 @@ export function createH5IdentitySession(
     }
 
     try {
-      currentUser = await loadCurrentUser(operationGeneration);
+      const profile = await loadCurrentUser(operationGeneration);
       if (operationGeneration !== generation) {
         return false;
       }
 
+      currentUser = profile;
       state = 'authenticated';
       notify();
       return true;
@@ -155,7 +152,6 @@ export function createH5IdentitySession(
   }
 
   async function logout(): Promise<void> {
-    generation += 1;
     clearLocal();
     await http.request<void>({
       path: '/api/v1/auth/logout',
@@ -165,13 +161,41 @@ export function createH5IdentitySession(
     });
   }
 
+  const tenantEntry = createTenantEntry(http, snapshot, () => {
+    const version = ++generation;
+    changingTenant = version;
+    restoreInFlight = undefined;
+    state = 'initializing';
+    currentUser = undefined;
+    notify();
+    return {
+      stage(next) {
+        if (generation !== version) return false;
+        token = next;
+        return true;
+      },
+      commit(next) {
+        if (generation !== version) return false;
+        changingTenant = undefined;
+        generation++;
+        currentUser = next;
+        state = 'authenticated';
+        notify();
+        return true;
+      },
+      abort() {
+        if (generation === version) clearLocal();
+      }
+    };
+  });
+
   function can(permission: string): boolean {
     return state === 'authenticated'
       && currentUser?.permissions.includes(permission) === true;
   }
 
   function readAccessToken(): string | undefined {
-    return token?.accessToken;
+    return changingTenant === generation ? undefined : token?.accessToken;
   }
 
   function snapshot(): H5IdentitySessionSnapshot {
@@ -193,6 +217,9 @@ export function createH5IdentitySession(
   }
 
   function clearLocal(): void {
+    generation++;
+    tenantEntry.clearChoices();
+    changingTenant = undefined;
     token = undefined;
     currentUser = undefined;
     state = 'anonymous';
@@ -200,7 +227,6 @@ export function createH5IdentitySession(
   }
 
   function dispose(): void {
-    generation += 1;
     restoreInFlight = undefined;
     clearLocal();
     listeners.clear();
@@ -208,6 +234,8 @@ export function createH5IdentitySession(
   }
 
   return {
+    listAvailableTenants: tenantEntry.listAvailableTenants,
+    enterTenant: tenantEntry.enterTenant,
     login,
     restore,
     logout,

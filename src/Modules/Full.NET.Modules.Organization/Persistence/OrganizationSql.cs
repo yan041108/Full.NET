@@ -322,7 +322,7 @@ internal static class OrganizationSql
         SELECT assignment.Id, assignment.UserId,
                assignment.PositionId, positionObject.Code AS PositionCode, positionObject.Name AS PositionName,
                assignment.IsPrimary, assignment.IsActive,
-               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version
+               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version, assignment.ProfessionalTitle
         FROM fn_organization_user_position AS assignment
         INNER JOIN fn_organization_position AS positionObject
             ON positionObject.Id = assignment.PositionId
@@ -342,7 +342,7 @@ internal static class OrganizationSql
         SELECT assignment.Id, assignment.UserId,
                assignment.PositionId, positionObject.Code AS PositionCode, positionObject.Name AS PositionName,
                assignment.IsPrimary, assignment.IsActive,
-               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version
+               assignment.CreatedAtUtc, assignment.UpdatedAtUtc, assignment.Version, assignment.ProfessionalTitle
         FROM fn_organization_user_position AS assignment
         INNER JOIN fn_organization_position AS positionObject
             ON positionObject.Id = assignment.PositionId
@@ -371,10 +371,10 @@ internal static class OrganizationSql
         """
         INSERT INTO fn_organization_user_position
             (Id, TenantId, UserId, PositionId, IsPrimary, IsActive,
-             CreatedAtUtc, UpdatedAtUtc, Version)
+             CreatedAtUtc, UpdatedAtUtc, Version, ProfessionalTitle)
         VALUES
             (@Id, @TenantId, @UserId, @PositionId, @IsPrimary, @IsActive,
-             @CreatedAtUtc, NULL, @Version)
+             @CreatedAtUtc, NULL, @Version, @ProfessionalTitle)
         """,
         SqlDataScope.TenantRequired,
         SqlTenantBinding.CurrentTenantId);
@@ -400,6 +400,7 @@ internal static class OrganizationSql
         """
         UPDATE fn_organization_user_position
         SET IsPrimary = @IsPrimary,
+            ProfessionalTitle = @ProfessionalTitle,
             UpdatedAtUtc = @UpdatedAtUtc,
             Version = Version + 1
         WHERE Id = @AssignmentId

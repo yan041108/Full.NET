@@ -44,6 +44,16 @@ namespace Full.NET.Data.Dapper;
 /// </remarks>
 public static class ServiceCollectionExtensions
 {
+#if !FULLNET_AOT_COMPILE
+    static ServiceCollectionExtensions()
+    {
+        // 先安装处理器，再移除优先级更高的内置映射，避免并发参数绑定找不到 Guid 映射。
+        SqlMapper.AddTypeHandler(new AssignedGuidTypeHandler());
+        SqlMapper.RemoveTypeMap(typeof(Guid));
+        SqlMapper.AddTypeHandler(new UtcDateTimeOffsetTypeHandler());
+    }
+#endif
+
     /// <summary>
     /// 从宿主配置推断环境并注册 Full.NET Dapper 数据边界。
     /// </summary>
@@ -78,7 +88,19 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddFullNetDapper(
         this IServiceCollection services,
         IConfiguration configuration,
-        string environmentName)
+        string environmentName) => services.AddFullNetDapper(configuration, environmentName, false);
+
+    /// <summary>按宿主类型限制数据库提供程序。</summary>
+    /// <param name="services">宿主服务集合。</param>
+    /// <param name="configuration">宿主最终配置。</param>
+    /// <param name="environmentName">当前宿主环境名称。</param>
+    /// <param name="migrationHost">仅由一次性迁移宿主启用尚未开放业务运行的数据库。</param>
+    /// <returns>原服务集合，便于链式装配。</returns>
+    public static IServiceCollection AddFullNetDapper(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string environmentName,
+        bool migrationHost)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -86,12 +108,7 @@ public static class ServiceCollectionExtensions
         services.AddOptions<FrameworkManifestMigrationOptions>()
             .Bind(configuration.GetSection(FrameworkManifestMigrationOptions.SectionName));
 
-#if !FULLNET_AOT_COMPILE
-        // Dapper 内置 Guid 类型映射优先于 TypeHandler，必须先移除才会经过空值门禁。
-        SqlMapper.RemoveTypeMap(typeof(Guid));
-        SqlMapper.AddTypeHandler(new AssignedGuidTypeHandler());
-        SqlMapper.AddTypeHandler(new UtcDateTimeOffsetTypeHandler());
-#else
+#if FULLNET_AOT_COMPILE
         DapperAotInfrastructureRegistration.Register();
 #endif
         var databaseSection = configuration.GetSection(DatabaseOptions.SectionName);
@@ -120,7 +137,15 @@ public static class ServiceCollectionExtensions
                 options => options.CommandTimeoutSeconds > 0,
                 "CommandTimeoutSeconds must be greater than zero.")
             .Validate(
-                options => Enum.IsDefined(options.Provider),
+                options => options.Provider switch
+                {
+#if !FULLNET_AOT_COMPILE
+                    DatabaseProvider.TiDb or DatabaseProvider.OceanBase => migrationHost
+                        && options.MySqlGuidStorageMode == MySqlGuidStorageMode.Binary16,
+#endif
+                    DatabaseProvider.MySql or DatabaseProvider.SqlServer or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => true,
+                    _ => false,
+                },
                 "Provider must be a supported value.")
 #if FULLNET_AOT_COMPILE
             .Validate(options => options.Provider != DatabaseProvider.Oracle || Full.NET.Data.Providers.RelationalProvider.IncludesOracle,
@@ -165,7 +190,7 @@ public static class ServiceCollectionExtensions
                 "External database AdmissionTimeoutSeconds must be between 1 and 30.")
             .Validate(options => options.AllowedDestinations is not null
                 && options.AllowedDestinations.All(destination =>
-                    Enum.IsDefined(destination.Provider)
+                    (destination.Provider is DatabaseProvider.SqlServer or DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle)
                     && !string.IsNullOrWhiteSpace(destination.Host)
                     && destination.Port is >= 1 and <= 65535),
                 "External database destinations require a supported provider, host, and port.")
@@ -174,6 +199,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<DatabaseConnectionTelemetry>();
         services.AddSingleton<DatabaseAdmissionGate>();
         services.AddScoped<DatabaseAdmissionPriorityScope>();
+        services.AddScoped<IDatabaseBulkWorkload>(provider => provider.GetRequiredService<DatabaseAdmissionPriorityScope>());
         services.AddScoped<DatabaseAuthorizationReadScope>();
         services.AddScoped<IDatabaseAuthorizationReadScope>(provider => provider.GetRequiredService<DatabaseAuthorizationReadScope>());
         services.AddScoped<IDatabaseAdmissionPriorityScope>(provider =>
@@ -193,7 +219,11 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<DapperSqlExecutor>());
         services.AddOptions<MessagingOutboxOptions>()
             .BindConfiguration(MessagingOutboxOptions.SectionName);
-        services.AddOptions<ShadowCaptureOptions>().BindConfiguration(ShadowCaptureOptions.SectionName).ValidateOnStart();
+        services.AddOptions<ShadowCaptureOptions>().BindConfiguration(ShadowCaptureOptions.SectionName)
+            .Validate<IOptions<DatabaseOptions>>((capture, database) => !capture.Enabled
+                || database.Value.Provider is not (DatabaseProvider.TiDb or DatabaseProvider.OceanBase),
+                "Messaging:ShadowCapture:Enabled must be false for TiDB and OceanBase.")
+            .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ShadowCaptureOptions>, ShadowCaptureOptionsValidator>());
         services.AddScoped<DapperShadowCaptureWriter>();
         var outboxCommandPath = DapperOutboxCommandPathPolicy.Resolve(

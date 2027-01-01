@@ -220,6 +220,8 @@ internal sealed record WorkflowTodoDetailResponse(
     public IReadOnlyList<WorkflowApprovalGroupProgressResponse> ApprovalGroups { get; init; } = [];
     /// <summary>发布版本允许的资源动作；客户端仍须与平台精确权限取交集。</summary>
     public IReadOnlyList<string> AllowedActions { get; init; } = [];
+    /// <summary>仅返回当前待办可用动作的自定义名称，未设置时使用客户端本地化名称。</summary>
+    public IReadOnlyDictionary<string, string>? ActionLabels { get; init; }
     /// <summary>办理动作是否必须绑定签名文件证据。</summary>
     public bool SignRequired { get; init; }
     /// <summary>办理动作是否必须填写非空意见。</summary>
@@ -269,6 +271,8 @@ internal sealed record WorkflowTodoRuntimeResponse(
     public IReadOnlyList<WorkflowApprovalGroupProgressResponse> ApprovalGroups { get; init; } = [];
     /// <summary>发布版本允许的资源动作；不增加当前用户的平台权限。</summary>
     public IReadOnlyList<string> AllowedActions { get; init; } = [];
+    /// <summary>仅返回当前待办可用动作的自定义名称，未设置时使用客户端本地化名称。</summary>
+    public IReadOnlyDictionary<string, string>? ActionLabels { get; init; }
     /// <summary>办理动作是否必须绑定签名文件证据。</summary>
     public bool SignRequired { get; init; }
     /// <summary>办理动作是否必须填写非空意见。</summary>

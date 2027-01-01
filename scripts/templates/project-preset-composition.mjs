@@ -10,36 +10,42 @@ const COMPOSITION_ROOT = 'src/Composition/Full.NET.Composition';
 const CATALOG = `${COMPOSITION_ROOT}/FullNetModuleCatalog.cs`;
 const SELECTION = `${COMPOSITION_ROOT}/FullNetModuleSelection.cs`;
 const PROJECT = `${COMPOSITION_ROOT}/Full.NET.Composition.csproj`;
-// 这些命名空间仅服务于被整体裁剪的 AI Provider 方法，不能遗留到未安装 AI 的应用。
-const AI_ONLY_USINGS = new Set(['using Full.NET.Agents.Runtime;', 'using OpenTelemetry.Metrics;', 'using OpenTelemetry.Trace;']);
 
+// 联合注册必须声明所有实现依赖。整块裁剪避免依赖方法名、注释或 C# 语句布局。
 function projectCatalog(source, selected) {
-  const available = [...source.matchAll(/^\s*new ([A-Za-z0-9]+)Module\(\),\s*$/gm)]
-    .map((match) => match[1]);
+  const available = [...source.matchAll(/^\s*new ([A-Za-z0-9]+)Module\(\),\s*$/gm)].map(match => match[1]);
+  const official = new Set(available);
+  if (official.size !== available.length) throw new Error('Duplicate module registration in Composition');
   for (const module of selected) {
-    if (!available.includes(module)) throw new Error('Preset module is absent from Composition: ' + module);
+    if (!official.has(module)) throw new Error('Preset module is absent from Composition: ' + module);
   }
-  let result = source.split(/\r?\n/).filter((line) => {
+  const regions = [];
+  const result = source.split(/\r?\n/).filter(line => {
+    const region = /^\s*#region\s+FullNetModules\b(.*)$/.exec(line);
+    if (region) {
+      const names = region[1].trim().split(/\s+/);
+      if (names.some(name => !official.has(name)) || new Set(names).size !== names.length) {
+        throw new Error('Invalid Composition dependency: ' + region[1]);
+      }
+      regions.push(names.every(name => selected.has(name)));
+      return false;
+    }
+    if (/^\s*#region\b/.test(line)) regions.push(null);
+    if (/^\s*#endregion\b/.test(line)) {
+      if (!regions.length) throw new Error('Unexpected Composition endregion');
+      if (regions.pop() !== null) return false;
+    }
+    if (regions.includes(false)) return false;
     const using = /^using Full\.NET\.Modules\.([A-Za-z0-9]+);$/.exec(line);
-    if (using && !selected.has(using[1])) return false;
     const instance = /^\s*new ([A-Za-z0-9]+)Module\(\),\s*$/.exec(line);
-    if (instance && !selected.has(instance[1])) return false;
-    return true;
+    return !(using || instance) || selected.has((using ?? instance)[1]);
   }).join('\n');
-  if (!selected.has('Ai')) {
-    result = result.split('\n').filter((line) =>
-      !line.startsWith('using Full.NET.AI.')
-      && !AI_ONLY_USINGS.has(line)
-      && line !== 'using Microsoft.Extensions.DependencyInjection.Extensions;'
-      && !line.includes('// Provider 消费 Ai 的请求凭据作用域')).join('\n');
-    const registration = /\s*if \((?:apiModules|workerModules)\.Any\(module => module is AiModule\)\)\s*\{\s*AddAiProviderServices\(services, configuration\);\s*\}/g;
-    const matches = [...result.matchAll(registration)];
-    if (matches.length !== 2) throw new Error('Cannot locate both AI provider registrations');
-    result = result.replace(registration, '');
-    const start = result.indexOf('    /// <summary>\n    /// 仅在 AiModule');
-    const end = result.indexOf('    private static readonly string[] OfficialHostProfiles', start);
-    if (start < 0 || end < 0) throw new Error('Cannot locate AI provider service method');
-    result = result.slice(0, start) + result.slice(end);
+  if (regions.length) throw new Error('Unclosed Composition region');
+  // 新增工厂或模式匹配时，缺失依赖声明须在创建或升级写盘前失败。
+  for (const name of official) {
+    if (!selected.has(name) && new RegExp('\\b' + name + 'Module\\b').test(result)) {
+      throw new Error('Unselected implementation remains in Composition: ' + name);
+    }
   }
   return result.replace('Composition 项目引用全部实现', 'Composition 项目引用预设实现');
 }
@@ -47,7 +53,7 @@ function projectCatalog(source, selected) {
 function projectSelection(source, selected) {
   const marker = 'public static readonly IReadOnlyList<string> OfficialModuleNames =';
   const start = source.indexOf(marker);
-  const end = source.indexOf('    ];', start);
+  const end = source.indexOf('];', start);
   if (start < 0 || end < 0) throw new Error('Cannot locate official module name list');
   const listStart = start + marker.length;
   const original = source.slice(listStart, end);
@@ -55,15 +61,18 @@ function projectSelection(source, selected) {
   for (const module of selected) {
     if (!available.includes(module)) throw new Error('Preset module is absent from official names: ' + module);
   }
-  const projected = original.split(/\r?\n/).filter((line) => {
-    const name = /"([A-Za-z0-9]+)"/.exec(line)?.[1];
-    return !name || selected.has(name);
-  }).join('\n');
+  if (new Set(available).size !== available.length ||
+      !/^\s*\[\s*"[A-Za-z][A-Za-z0-9]*"(?:\s*,\s*"[A-Za-z][A-Za-z0-9]*")*\s*,?\s*$/u.test(original)) {
+    throw new Error('Invalid official Composition declaration');
+  }
+  // 同一行可有多个成员，按名称筛选后重新写出，不能让行首模块决定其他成员的去留。
+  const projected = '\n    [\n' + available.filter(name => selected.has(name))
+    .map(name => '        "' + name + '",\n').join('') + '    ';
   const contractMarker = 'private static readonly IReadOnlyList<string> ContractModuleNames = OfficialModuleNames;';
   if (source.split(contractMarker).length !== 2) throw new Error('Cannot locate official contract module names');
   // 可选契约生产者允许缺席，但可启用实现必须保持预设的静态闭包。
   const withContractNames = source.replace(contractMarker,
-    'private static readonly IReadOnlyList<string> ContractModuleNames =' + original + '    ];');
+    'private static readonly IReadOnlyList<string> ContractModuleNames =' + original + '];');
   return withContractNames.slice(0, listStart) + projected + withContractNames.slice(end);
 }
 

@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ElOption, ElSelect } from 'element-plus';
+import { ElOption, ElSelect, ElSwitch } from 'element-plus';
 import type { WorkflowFormField } from '@fullnet/client-contracts';
 import { getSubprocessAsset, listSubprocessDefinitions, listSubprocessVersions } from '../api/workflow-subprocesses';
 import { useSessionStore } from '../auth/session';
@@ -18,6 +18,120 @@ beforeEach(() => {
   vi.mocked(listSubprocessVersions).mockResolvedValue([{ id: version, versionNumber: 1 } as Awaited<ReturnType<typeof listSubprocessVersions>>[number]]);
 });
 describe('子流程配置抽屉', () => {
+  it('重开后独立单项附件映射和人员集合发起人仍保留读权限', async () => {
+    const docs: WorkflowFormField = { ...field('files'), fieldTypeKey: 'attachment', constraints: { maxCount: 2, maxSizeBytes: 1024, allowedExtensions: ['png'] } };
+    const people: WorkflowFormField = { ...field('people'), fieldTypeKey: 'checkbox', constraints: { options: [version, definition] } };
+    const modelValue = { ...config, fieldPolicies: { ...config.fieldPolicies, files: 'readOnly', people: 'readOnly' },
+      starterPolicy: { source: { kindKey: 'item_field_user', fieldKey: 'people' } },
+      multiInstancePolicy: { modeKey: 'serial', requiredPercentage: 100, emptyModeKey: 'reject', outputReducers: { result: 'first' },
+        source: { kindKey: 'fixed_count', count: 2, itemSourceFieldKey: 'files', itemFieldKey: 'picture' } } };
+    vi.mocked(getSubprocessAsset).mockResolvedValue({ ...child, fields: [...child.fields, { ...docs, fieldKey: 'picture', required: true }] });
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue, fields: [...fields, docs, people], disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      const save = wrapper.get('[data-testid="subprocess-save"]');
+      expect(save.attributes('disabled')).toBeUndefined();
+      await save.trigger('click');
+      expect(wrapper.emitted('save')?.[0]?.[0]).toEqual(modelValue);
+      await wrapper.setProps({ fields: [...fields, docs] });
+      await flushPromises();
+      expect(save.attributes('disabled')).toBeDefined();
+    } finally { wrapper.unmount(); }
+  });
+  it('当前流程禁选，旧草稿的自引用不能重新保存', async () => {
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: config, fields, parentDefinitionId: definition, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      const option = wrapper.findAllComponents(ElOption).find(item => item.props('value') === definition);
+      expect(option?.props('disabled')).toBe(true);
+      expect(listSubprocessVersions).not.toHaveBeenCalled();
+      expect(wrapper.get('[data-testid="subprocess-reference-issue"]').text()).toContain('循环引用');
+      expect(wrapper.get('[data-testid="subprocess-save"]').attributes('disabled')).toBeDefined();
+      expect(wrapper.emitted('save')).toBeUndefined();
+    } finally { wrapper.unmount(); }
+  });
+  it('需要选人时必须由用户关闭自动跳过发起节点，手动确认随配置保存', async () => {
+    vi.mocked(getSubprocessAsset).mockResolvedValue({ ...child, requiresManualStart: true });
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: config, fields, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      const save = wrapper.get('[data-testid="subprocess-save"]');
+      expect(save.attributes('disabled')).toBeDefined();
+      expect(wrapper.get('[data-testid="subprocess-confirmation-required"]').text()).toContain('发起人选人');
+      wrapper.findAllComponents(ElSwitch).find(item => item.attributes('data-testid') === 'workflow-subprocess-auto-start')!.vm.$emit('update:modelValue', false);
+      await flushPromises();
+      expect(wrapper.find('[data-testid="subprocess-confirmation-required"]').exists()).toBe(false);
+      expect(save.attributes('disabled')).toBeUndefined();
+      await save.trigger('click');
+      const saved = { ...config, subprocessPolicy: { ...config.subprocessPolicy, manualStart: true } };
+      expect(wrapper.emitted('save')?.[0]?.[0]).toEqual(saved);
+      await wrapper.setProps({ modelValue: saved });
+      await flushPromises();
+      expect(save.attributes('disabled')).toBeUndefined();
+    } finally { wrapper.unmount(); }
+  });
+  it.each(['cycle', 'limit', 'rootOnly'] as const)('被拦截的版本允许切换到同一定义的可用版本 %s', async referenceIssue => {
+    const parentDefinitionId = '33333333-3333-4333-8333-333333333333';
+    const other = '44444444-4444-4444-8444-444444444444';
+    vi.mocked(getSubprocessAsset).mockResolvedValueOnce({ ...child, fields: [], referenceIssue })
+      .mockResolvedValueOnce({ ...child, versionId: other });
+    vi.mocked(listSubprocessVersions).mockResolvedValueOnce([version, other].map((id, index) =>
+      ({ id, versionNumber: index + 1 } as Awaited<ReturnType<typeof listSubprocessVersions>>[number])));
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: config, fields, parentDefinitionId, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      expect(wrapper.get('[data-testid="subprocess-reference-issue"]').text()).toContain({ cycle: '循环引用', limit: '8 层', rootOnly: '主流程' }[referenceIssue]);
+      expect(wrapper.get('[data-testid="subprocess-save"]').attributes('disabled')).toBeDefined();
+      wrapper.findAllComponents(ElSelect).find(item => item.props('modelValue') === version)!.vm.$emit('update:modelValue', other);
+      await flushPromises();
+      expect(getSubprocessAsset).toHaveBeenLastCalledWith(other, expect.any(AbortSignal), parentDefinitionId);
+      expect(wrapper.find('[data-testid="subprocess-reference-issue"]').exists()).toBe(false);
+      const save = wrapper.get('[data-testid="subprocess-save"]');
+      expect(save.attributes('disabled')).toBeUndefined();
+      await save.trigger('click');
+      expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ subprocessPolicy: { definitionVersionId: other } });
+    } finally { wrapper.unmount(); }
+  });
+  it('父流程切换后取消旧引用校验，忽略迟到的合法结果', async () => {
+    let finish!: (asset: typeof child) => void;
+    vi.mocked(getSubprocessAsset).mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: config, fields, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      const signal = vi.mocked(getSubprocessAsset).mock.calls[0][1];
+      await wrapper.setProps({ parentDefinitionId: definition });
+      await flushPromises();
+      expect(signal?.aborted).toBe(true);
+      finish(child);
+      await flushPromises();
+      expect(wrapper.get('[data-testid="subprocess-save"]').attributes('disabled')).toBeDefined();
+      expect(wrapper.find('[data-testid="subprocess-reference-issue"]').exists()).toBe(true);
+    } finally { wrapper.unmount(); }
+  });
+  it('异名明细列必须映射到同类型来源，保存后回显双向配置', async () => {
+    const table = (fieldKey: string, columnKey: string): WorkflowFormField => ({ fieldKey, fieldTypeKey: 'subtable', required: false,
+      constraints: { maxRows: 4, columns: [{ columnKey, fieldTypeKey: 'text', required: true, constraints: {} }] } });
+    vi.mocked(getSubprocessAsset).mockResolvedValue({ ...child, fields: [table('details', 'subject')] });
+    const initial = { subprocessPolicy: { definitionVersionId: version, inputFields: { details: 'rows' }, outputFields: { rows: 'details' } },
+      fieldPolicies: { rows: 'editable' } };
+    const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: initial, fields: [table('rows', 'label')], disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises();
+      const save = wrapper.get('[data-testid="subprocess-save"]');
+      expect(save.attributes('disabled')).toBeDefined();
+      const select = (id: string) => wrapper.findAllComponents(ElSelect).find(item => item.attributes('data-testid') === id)!;
+      select('subprocess-input-column-details-subject').vm.$emit('update:modelValue', 'label');
+      select('subprocess-output-column-rows-label').vm.$emit('update:modelValue', 'subject');
+      await flushPromises();
+      await save.trigger('click');
+      const expected = { ...initial, subprocessPolicy: { ...initial.subprocessPolicy, inputColumns: { details: { subject: 'label' } }, outputColumns: { rows: { label: 'subject' } } } };
+      expect(wrapper.emitted('save')?.[0]?.[0]).toEqual(expected);
+      await wrapper.setProps({ modelValue: expected });
+      await flushPromises();
+      expect(select('subprocess-input-column-details-subject').props('modelValue')).toBe('label');
+      expect(select('subprocess-output-column-rows-label').props('modelValue')).toBe('subject');
+    } finally { wrapper.unmount(); }
+  });
   it('读取真实版本并保存明确映射，禁用时不可提交', async () => {
     const wrapper = mount(WorkflowSubprocessEditor, { props: { modelValue: config, fields, disabled: false }, global: { plugins: [createPinia()] } });
     try { await flushPromises(); await wrapper.get('[data-testid="subprocess-save"]').trigger('click'); expect(wrapper.emitted('save')?.[0]?.[0]).toEqual(config);
@@ -66,9 +180,11 @@ describe('子流程配置抽屉', () => {
   });
   it('真实子流程节点打开专用抽屉并保存回树', async () => {
     const tree = { id: 'start', type: 0, childNode: { id: 'child', type: 9, ...config, childNode: null } };
-    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue: tree, gatewayFields: fields, disabled: false, enabledNodeTypes: ['start', 'process.subprocess', 'end'] }, global: { plugins: [createPinia()] } });
+    const definitionId = '33333333-3333-4333-8333-333333333333';
+    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue: tree, definitionId, gatewayFields: fields, disabled: false, enabledNodeTypes: ['start', 'process.subprocess', 'end'] }, global: { plugins: [createPinia()] } });
     try { await flushPromises(); const node = wrapper.findAll('.node-wrap-box').find(item => item.text().includes(version)); expect(node).toBeDefined();
       await node!.trigger('click'); await flushPromises(); const editor = wrapper.findComponent(WorkflowSubprocessEditor); expect(editor.exists()).toBe(true);
+      expect(getSubprocessAsset).toHaveBeenCalledWith(version, expect.any(AbortSignal), definitionId);
       editor.findAllComponents(ElSelect).find(select => select.props('modelValue') === 'answer')!.vm.$emit('update:modelValue', 'subject'); await flushPromises();
       expect(editor.get('[data-testid="subprocess-save"]').attributes('disabled'), editor.text()).toBeUndefined();
       await editor.get('[data-testid="subprocess-save"]').trigger('click'); await flushPromises();

@@ -1,5 +1,13 @@
 # Full.NET 测试矩阵与本地门禁
 
+## 安全控制的候选回执
+
+[控制清单](security-controls.json)按 [OWASP ASVS 5.0.0](https://asvs.owasp.org/) 章节组织，列出实现、精确测试方法、适用提供程序和剩余工作。该映射仅用于核对选择范围，不能推断整章或合规等级。仅接受可信执行器为同一冻结候选生成的 JIT 测试回执，摘要用于比对输入，不能证明执行器身份。
+
+执行器将原始 TRX 与回执放在同一临时目录。回执包含 `schemaVersion=1`、`candidateSha256`、`runtime=Jit`、`client=DotNetTests`、`reports` 数组。每项含 `file` 文件名和 `sha256` 小写摘要。构建候选摘要必须从发布输入独立取得，不能读取报告再回填。执行 `pwsh -NoProfile -File eng/testing/Measure-CapabilityEvidence.ps1 -CandidateSha256 $candidate -Receipt $receipt` 获取按控制和提供程序划分的结果。发布核对十类控制时追加 `-RequireAll`。日常针对性测试只报告实际选择范围。缺失、跳过和参数不足分别为 NotRun、Skipped、Incomplete。生产客户端、原生、恢复和容量均需独立证据。
+
+聚焦执行使用 `node scripts/testing/run-capability-controls.mjs unit <隔离输出目录> --fingerprint`，在编译完成后冻结本次 Release 单测候选，再把末尾选项换成取得的摘要执行。选项 `controls` 需要三个测试程序集共用同一隔离输出，固定运行矩阵中的十个方法，含 SQL Server 与 MySQL 的集成场景。仅在授权范围覆盖这些控制时使用。切换范围须重新冻结并核对摘要。运行前后校验控制清单、验收脚本、对应实现和测试源文件、所选程序集同目录的 DLL、deps 与 runtimeconfig。此摘要只标识局部 JIT 验收输入，不能证明源代码与构建产物的对应关系，仍须核对原始构建记录。成功时输出可存档的结构化摘要并回收本地临时目录，失败时保留诊断。
+
 权威数字与分片定义只在 [`test-matrix.json`](test-matrix.json)。本文只描述**如何少误跑**。
 
 2026-09-30 起，全部项目验收采用[本地实际通过即可验收](../../rules/development-quality.md#11-测试与验证)的标准。CI 为可选自动回归；真实双库、浏览器、Kafka、Linux Native AOT 与容量测试均可在本地完成。失败、跳过与未测范围仍不得报告为通过。
@@ -64,7 +72,7 @@
 - `pnpm test:observability-alerts`：实际 promtool 校验规则、采集配置和 Fluent Bit/独立消费者的告警触发及恢复用例；不代替 kube-state-metrics 标签接线或通知送达验证。
 
 - `pnpm test:integration:durations`：分析 TRX，找 Top 慢测。
-- `pnpm test:integration:messaging-heavy`：Kafka/CDC/Capacity Docker 重测（51 项，与 infrastructure 分离）。
+- `pnpm test:integration:messaging-heavy` 运行完整 Kafka、CDC 与容量 Docker 用例。`main` CI 将同一集合分给 `messaging-core` 和 `messaging-recovery`，两组分别准备 Kafka 流过滤插件。
 - 新增 Integration 前先读 [`rules/development-quality.md`](../../rules/development-quality.md) §11.2。
 
 ## 推荐内循环

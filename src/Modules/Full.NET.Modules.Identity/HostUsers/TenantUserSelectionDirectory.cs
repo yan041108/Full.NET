@@ -32,20 +32,16 @@ internal sealed class TenantUserSelectionDirectory(
         var parameters = IdentitySqlParameters.Create(
             ("TenantId", scope.TenantId),
             ("TenantScopeKey", scope.TenantScopeKey),
-            ("Offset", (page - 1) * pageSize),
+            ("Offset", ((long)page - 1) * pageSize),
             ("PageSize", pageSize));
         var total = await queryExecutor.QuerySingleOrDefaultAsync<long>(
                 IdentitySql.CountActiveTenantUserSelections,
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => IdentitySql.ListActiveTenantUserSelectionsSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => IdentitySql.ListActiveTenantUserSelectionsMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            IdentitySql.ListActiveTenantUserSelectionsSqlServer, IdentitySql.ListActiveTenantUserSelectionsMySql,
+            distributedReference: IdentitySql.ListActiveTenantUserSelectionsMySql);
         var records = await queryExecutor.QueryAsync<HostUserDirectoryRecord>(
                 statement,
                 parameters,

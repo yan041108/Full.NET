@@ -65,7 +65,8 @@ public sealed class NotificationDeliveryLeaseTests
                 new NotificationRecipientEndpointProtector(new EphemeralDataProtectionProvider()),
                 null!,
                 NullLogger<NotificationDeliveryBatchProcessor>.Instance, sp.GetRequiredService<IServiceScopeFactory>(),
-                Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>());
+                Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>(),
+            Substitute.For<Microsoft.Extensions.Configuration.IConfiguration>());
         });
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -222,7 +223,8 @@ public sealed class NotificationDeliveryLeaseTests
             clock, ids, database, Options.Create(new NotificationDeliveryWorkerOptions()),
             new NotificationRecipientEndpointProtector(new EphemeralDataProtectionProvider()),
             new NotificationQuotaGovernor(queries, commands, transaction, clock, ids, database), logger, null!,
-            Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>());
+            Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>(),
+            Substitute.For<Microsoft.Extensions.Configuration.IConfiguration>());
     }
 
     /// <summary>运行事务委托并保留准入前取消语义，真实锁和提交由双库测试覆盖。</summary>
@@ -313,7 +315,8 @@ public sealed class NotificationDeliveryLeaseTests
             Options.Create(new NotificationDeliveryWorkerOptions()),
             new NotificationRecipientEndpointProtector(new EphemeralDataProtectionProvider()),
             null!,
-            NullLogger<NotificationDeliveryBatchProcessor>.Instance, null!, Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>());
+            NullLogger<NotificationDeliveryBatchProcessor>.Instance, null!, Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>(),
+            Substitute.For<Microsoft.Extensions.Configuration.IConfiguration>());
         var delivery = new NotificationDeliveryRecord(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             "email", Guid.NewGuid(), null, "accepted", 1, "worker", now.AddMinutes(1), 1, null, now, null, null, null, null, null);
 
@@ -347,7 +350,8 @@ public sealed class NotificationDeliveryLeaseTests
             Options.Create(new NotificationDeliveryWorkerOptions()),
             new NotificationRecipientEndpointProtector(new EphemeralDataProtectionProvider()),
             null!,
-            NullLogger<NotificationDeliveryBatchProcessor>.Instance, null!, Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>());
+            NullLogger<NotificationDeliveryBatchProcessor>.Instance, null!, Substitute.For<ITenantActivityReadPort>(), Substitute.For<IDatabaseAdmissionPriorityScope>(),
+            Substitute.For<Microsoft.Extensions.Configuration.IConfiguration>());
         var delivery = new NotificationDeliveryRecord(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "email", Guid.NewGuid(), null,
             "accepted", 1, "old-worker", now.AddSeconds(secondsUntilExpiry), 1, null, now, null, null, null, null, null);

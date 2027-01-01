@@ -39,6 +39,9 @@ public sealed class JobsModule : IFullNetModule
     /// <summary>获取 Jobs 模块所需依赖；Identity 提供授权目录，Settings Contract Port 解析敏感配置引用。</summary>
     public IReadOnlyCollection<string> Dependencies => ["Identity", "Settings"];
 
+    /// <summary>仅配置失败通知时使用可选的事务通知端口。</summary>
+    public IReadOnlyCollection<string> OptionalContractDependencies => ["Notifications"];
+
     /// <summary>
     /// 注册 Host 任务定义、调度计划、执行记录的查询与管理服务、Cron 计算分发器、按 HandlerKind 解析的内置执行器与手动触发服务；
     /// 仅装配查询与管理，不启动后台轮询。
@@ -111,6 +114,7 @@ public sealed class JobsModule : IFullNetModule
         services.AddHostedService<JobExecutionHostedProcessor>();
         services.AddHostedService<JobsControlPlaneHostedProcessor>();
         services.TryAddSingleton<JobWorkerHeartbeatService>();
+        services.TryAddScoped<JobHistoryCleaner>();
     }
 
     private static void RegisterExecutionCore(

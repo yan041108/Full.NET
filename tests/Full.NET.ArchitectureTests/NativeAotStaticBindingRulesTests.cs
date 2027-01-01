@@ -1451,6 +1451,13 @@ public sealed class NativeAotStaticBindingRulesTests
                      "OnlineSessionRevokeRow",
                      "ApiKeyListRow",
                      "ApiKeyAuthenticationRow",
+                     "LdapConnectionRow",
+                     "LdapConnectionRecord",
+                     "OAuthProviderRow",
+                     "OAuthProviderRecord",
+                     "IdentityOidcClientSummaryRow",
+                     "IdentityOidcAuthorizationDetailRow",
+                     "Features.ManageOidcLogoutDeliveries.IdentityOidcLogoutDeliveryResponse",
                      "IdentityUserTotpRecord",
                      "OrganizationUnitProjectionRecord",
                      "UserFieldProjectionGrantRow",
@@ -1629,7 +1636,8 @@ public sealed class NativeAotStaticBindingRulesTests
 
         const string definitionProjection =
             "Id, TenantId, JobKey, HandlerKind, ArgsJson, DisplayName, Description, GroupName, IsEnabled, "
-            + "AllowConcurrentExecutions, CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version";
+            + "AllowConcurrentExecutions, CreatedAtUtc, UpdatedAtUtc, CreatedByUserId, UpdatedByUserId, Version, "
+            + "RetryCount, RetryDelaySeconds, ExecutionTimeoutSeconds";
         foreach (var statement in new[]
                  {
                      "ListDefinitionsSqlServer",
@@ -1650,12 +1658,11 @@ public sealed class NativeAotStaticBindingRulesTests
             + "e.Status, e.TriggerKind, e.ScheduledForUtc, "
             + "e.ErrorMessage, e.StartedAtUtc, e.FinishedAtUtc, "
             + "e.LeaseId, e.LeaseExpiresAtUtc, e.NextAttemptAtUtc, "
-            + "e.AttemptCount, e.CreatedAtUtc, d.JobKey";
+            + "e.AttemptCount, e.CreatedAtUtc, d.JobKey, e.ChainJson, e.RunOptionsJson, e.AttemptLogJson, e.RestartExecutionId";
         foreach (var statement in new[]
                  {
                      "ListExecutionsSqlServer",
                      "ListExecutionsMySql",
-                     "FindExecutionById",
                      "SelectExecutionsByLeaseMySql",
                  })
         {
@@ -1665,19 +1672,40 @@ public sealed class NativeAotStaticBindingRulesTests
                 $"任务执行 SQL 投影顺序必须一致：{statement}");
         }
 
+        // 详情与任务链按 ID 查询拼接同一个 SELECT，不能跨过字段读取后面计划的投影。
+        var detailSql = ExtractRawStringConst(jobSql, "ExecutionDetailProjection");
+        var executionColumns = Regex.Match(detailSql, @"SELECT\s+(.*?)\s+FROM\s+", RegexOptions.Singleline);
+        Assert.IsTrue(executionColumns.Success);
+        Assert.AreEqual(executionProjection, Regex.Replace(executionColumns.Groups[1].Value, @"\s+", " "));
+        StringAssert.Contains(jobSql, "ExecutionDetailProjection + \" AND e.Id = @Id\"");
+        StringAssert.Contains(jobSql, "ExecutionDetailProjection + \" AND e.Id IN @Ids\"");
+
         StringAssert.Contains(
             jobSql,
             "inserted.JobScheduleId, inserted.Status, inserted.TriggerKind");
         StringAssert.Contains(jobSql, "inserted.ScheduledForUtc");
         StringAssert.Contains(jobSql, "CAST(NULL AS varchar(64)) AS JobKey");
 
-        const string scheduleProjection =
+        const string scheduleCore =
             "s.Id, s.TenantId, s.JobDefinitionId, s.TriggerKind, s.CronExpression, "
             + "s.TimeZoneId, s.OneTimeAtUtc, s.MisfirePolicy, s.IsEnabled, "
             + "s.NextExecutionAtUtc, s.LastExecutionAtUtc, s.CompletedAtUtc, "
             + "s.NumberOfRuns, s.NumberOfErrors, s.StartTime, s.EndTime, s.Args, "
             + "s.CreatedAtUtc, s.CreatedByUserId, s.UpdatedAtUtc, s.UpdatedByUserId, "
-            + "s.Version, d.AllowConcurrentExecutions";
+            + "s.Version, ";
+        const string schedulePolicy = "s.SuccessorIdsJson, s.SchedulePolicyJson, s.FailureStreak, s.StartupGeneration";
+        const string scheduleProjection = scheduleCore + "d.AllowConcurrentExecutions, " + schedulePolicy;
+        const string detailProjection = scheduleCore
+            + "d.JobKey AS JobDefinitionJobKey, d.DisplayName AS JobDefinitionDisplayName, "
+            + schedulePolicy + ", s.Description";
+        Assert.AreEqual(detailProjection,
+            Regex.Replace(ExtractRawStringConst(jobSql, "ScheduleDetailProjection"), @"\s+", " ").Trim());
+        StringAssert.Contains(contributorSource, "Description = AotDataReaderExtensions.ReadNullableString(reader, 28)");
+        foreach (var statement in new[] { "FindScheduleDetailById", "ListSchedulesSqlServer", "ListSchedulesMySql" })
+        {
+            Assert.AreEqual("{{ScheduleDetailProjection}}", ExtractSelectProjection(jobSql, statement),
+                $"计划列表和详情必须共用含说明的投影：{statement}");
+        }
         Assert.AreEqual(
             scheduleProjection,
             ExtractSelectProjection(jobSql, "FindScheduleById"),

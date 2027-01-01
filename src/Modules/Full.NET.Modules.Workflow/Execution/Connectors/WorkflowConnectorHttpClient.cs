@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -11,12 +12,18 @@ internal sealed class WorkflowConnectorHttpClient(Func<WorkflowBoundHttpConnecto
     Func<string, string?> resolveSecret)
 {
     public async Task<WorkflowConnectorCallResult> SendAsync(WorkflowBoundHttpConnector connector,
-        Guid activationId, string inputJson, CancellationToken token)
+        Guid activationId, string inputJson, CancellationToken token, WorkflowConnectorPolicy? policy = null)
     {
         token.ThrowIfCancellationRequested();
-        if (activationId == Guid.Empty || Encoding.UTF8.GetByteCount(inputJson) > 131072 ||
-            !ValidBody(inputJson, connector.Definition.RequestSchema, allowUnknown: false))
-            return Rejected("workflow.connector.input_invalid");
+        using var request = new HttpRequestMessage(HttpMethod.Post, connector.Definition.Target);
+        var timeout = policy?.TimeoutSeconds ?? connector.Definition.TimeoutSeconds;
+        try
+        {
+            if (activationId == Guid.Empty || timeout < 1 || timeout > connector.Definition.TimeoutSeconds ||
+                Encoding.UTF8.GetByteCount(inputJson) > 131072 || !TryCreateContent(request, inputJson, connector.Definition.RequestSchema))
+                return Rejected("workflow.connector.input_invalid");
+        }
+        catch (JsonException) { return Rejected("workflow.connector.input_invalid"); }
         string? secret = null;
         if (connector.Definition.BearerSecretReference is { } reference)
         {
@@ -24,17 +31,17 @@ internal sealed class WorkflowConnectorHttpClient(Func<WorkflowBoundHttpConnecto
             if (string.IsNullOrEmpty(secret) || secret.Length > 8192 || secret.Any(value => value <= 32 || value >= 127))
                 return Rejected("workflow.connector.secret_unavailable");
         }
-        using var request = new HttpRequestMessage(HttpMethod.Post, connector.Definition.Target);
         request.Headers.TryAddWithoutValidation("Idempotency-Key", activationId.ToString("D"));
         if (secret is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-        request.Content = new StringContent(inputJson, Encoding.UTF8, "application/json");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(connector.Definition.TimeoutSeconds));
+        deadline.CancelAfter(TimeSpan.FromSeconds(timeout));
+        int? receivedStatus = null;
         try
         {
             using var client = createClient(connector);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             var status = (int)response.StatusCode;
+            receivedStatus = status;
             if (status is >= 300 and < 400) return new("outcome_unknown", status, null, "workflow.connector.redirect_refused");
             if (status is 408 or 429 || status >= 500)
                 return new(connector.Definition.SupportsIdempotency ? "retryable" : "outcome_unknown", status, null, "workflow.connector.remote_failure");
@@ -52,19 +59,30 @@ internal sealed class WorkflowConnectorHttpClient(Func<WorkflowBoundHttpConnecto
             }
             if (length > WorkflowConnectorPolicy.MaximumResponseBytes) return new("failed", status, null, "workflow.connector.response_too_large");
             var json = length == 0 ? "{}" : new UTF8Encoding(false, true).GetString(buffer, 0, length);
-            if (!ValidBody(json, connector.Definition.ResponseSchema, allowUnknown: true)) return new("failed", status, null, "workflow.connector.response_invalid");
+            using var responseBody = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+            var root = responseBody.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                root.EnumerateObject().Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != root.EnumerateObject().Count())
+                return new("failed", status, null, "workflow.connector.response_invalid");
+            var action = policy?.ResponseAction(root) ?? WorkflowResponseAction.Apply;
+            if (action == WorkflowResponseAction.Reject) return new("rejected", status, null, "workflow.connector.business_rejected");
+            // 明确忽略或终止的返回不要求成功载荷。网络错误和不明确的业务码不能触发这些动作。
+            if (action == WorkflowResponseAction.Invalid ||
+                action == WorkflowResponseAction.Apply && !ValidResponse(root, connector.Definition.ResponseSchema))
+                return new("failed", status, null, "workflow.connector.response_invalid");
             return new("succeeded", status, json, null);
         }
         catch (HttpRequestException exception) when (BlockedDestination(exception))
         { return Rejected("workflow.connector.destination_denied"); }
         catch (WorkflowConnectorDestinationException)
         { return Rejected("workflow.connector.destination_denied"); }
-        catch (DecoderFallbackException)
-        { return new("failed", null, null, "workflow.connector.response_invalid"); }
+        catch (Exception exception) when (exception is DecoderFallbackException or JsonException)
+        { return new("failed", receivedStatus, null, "workflow.connector.response_invalid"); }
         catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException)
         {
+            // 已收到的状态码属于本次尝试，响应体中断也必须保留它供对账。
             // 发送后失联不能证明远端未生效；仅明确支持幂等的固定版本允许稳定键重试。
-            return new(connector.Definition.SupportsIdempotency ? "retryable" : "outcome_unknown", null, null,
+            return new(connector.Definition.SupportsIdempotency ? "retryable" : "outcome_unknown", receivedStatus, null,
                 "workflow.connector.result_unconfirmed");
         }
     }
@@ -95,24 +113,51 @@ internal sealed class WorkflowConnectorHttpClient(Func<WorkflowBoundHttpConnecto
     }
 
     private static WorkflowConnectorCallResult Rejected(string code) => new("rejected", null, null, code);
-    private static bool ValidBody(string json, WorkflowFormSchema schema, bool allowUnknown)
+    /// <summary>请求快照仍包含全部参数。每次发送从同一快照拆分请求头，禁止头参数重复进入正文。</summary>
+    private static bool TryCreateContent(HttpRequestMessage request, string json, WorkflowFormSchema schema)
     {
-        try
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+        if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var field in document.RootElement.EnumerateObject())
+            if (!values.TryAdd(field.Name, field.Value)) return false;
+        if (!WorkflowFormValueValidator.Validate(schema, values)) return false;
+        if (values.Keys.Any(WorkflowConnectorParameters.IsHeader))
         {
-            using var body = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
-            if (body.RootElement.ValueKind != JsonValueKind.Object) return false;
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            var known = schema.Sections.SelectMany(section => section.Fields).Select(field => field.FieldKey).ToHashSet(StringComparer.Ordinal);
-            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var field in body.RootElement.EnumerateObject())
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(buffer))
             {
-                if (!keys.Add(field.Name) || !allowUnknown && !known.Contains(field.Name)) return false;
-                if (known.Contains(field.Name)) values.Add(field.Name, field.Value.Clone());
+                writer.WriteStartObject();
+                foreach (var (key, value) in values)
+                {
+                    if (WorkflowConnectorParameters.IsHeader(key))
+                    {
+                        if (!WorkflowConnectorParameters.ValidHeader(key) || !WorkflowConnectorParameters.ValidHeaderValue(value)) return false;
+                        request.Headers.Add(key["header.".Length..], value.GetString());
+                        continue;
+                    }
+                    writer.WritePropertyName(key);
+                    value.WriteTo(writer);
+                }
+                writer.WriteEndObject();
             }
-            return WorkflowFormValueValidator.Validate(schema, values);
+            json = Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
-        catch (JsonException) { return false; }
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return true;
     }
+
+    private static bool ValidResponse(JsonElement body, WorkflowFormSchema schema)
+    {
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var field in schema.Sections.SelectMany(section => section.Fields))
+        {
+            if (!WorkflowConnectorParameters.TryReadPath(body, field.FieldKey, out var value)) return false;
+            if (value.ValueKind != JsonValueKind.Undefined) values.Add(field.FieldKey, value);
+        }
+        return WorkflowFormValueValidator.Validate(schema, values);
+    }
+
     private static bool BlockedDestination(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)

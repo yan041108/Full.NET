@@ -8,11 +8,13 @@ using Microsoft.Extensions.Options;
 
 namespace Full.NET.Modules.Jobs.Features.ManageHostJobHealth;
 
-/// <summary>聚合 Handler 注册表、积压快照与 Worker 心跳，供管理端只读观测。</summary>
+/// <summary>聚合 Handler 注册表、积压快照与 Worker 心跳，支持管理端观测和调度控制。</summary>
 internal sealed class HostJobHealthQueryService(
     IQueryExecutor queryExecutor,
     JobHandlerKindRegistry handlerKindRegistry,
     JobsBacklogReader backlogReader,
+    ICommandExecutor commands,
+    Full.NET.Abstractions.Messaging.ICommandTransaction transaction,
     IClock clock,
     IOptions<JobsWorkerOptions> workerOptions)
 {
@@ -32,6 +34,8 @@ internal sealed class HostJobHealthQueryService(
                 JobsSqlParameters.Create(("RecentSinceUtc", now.AddHours(-24))),
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+        var control = await queryExecutor.QuerySingleOrDefaultAsync<JobControlRow>(
+            JobControlSql.Current, JobsSqlParameters.Create(), cancellationToken).ConfigureAwait(false);
         var staleThreshold = TimeSpan.FromMilliseconds(
             workerOptions.Value.PollMilliseconds * 2);
         return Result<HostJobHealthResponse>.Success(
@@ -50,8 +54,26 @@ internal sealed class HostJobHealthQueryService(
                         worker.LastHeartbeatAtUtc,
                         worker.WorkerVersion,
                         now - worker.LastHeartbeatAtUtc > staleThreshold))
-                    .ToArray()));
+                    .ToArray(),
+                control is null ? null : new HostJobControlResponse(control.DispatchMode, control.Version)));
     }
+
+    /// <summary>只更新全局开关，不覆盖任何任务或计划本身的启停状态。</summary>
+    internal Task<Result<HostJobControlResponse>> ChangeAsync(
+        Guid actorId, ChangeHostJobControlRequest request, CancellationToken token) =>
+        transaction.ExecuteResultAsync<HostJobControlResponse>(async ct =>
+        {
+            if (request.DispatchMode is not ("running" or "paused" or "stopped") || request.Version < 1)
+                return Result<HostJobControlResponse>.Failure(new Error(JobsErrorCodes.ControlInvalid,
+                    "Invalid dispatch mode or version.", ErrorType.Validation));
+            var changed = await commands.ExecuteAsync(JobControlSql.Change, JobsSqlParameters.Create(
+                ("ActorId", actorId), ("Mode", request.DispatchMode), ("Now", clock.UtcNow), ("Version", request.Version)), ct)
+                .ConfigureAwait(false);
+            return changed == 1
+                ? Result<HostJobControlResponse>.Success(new(request.DispatchMode, request.Version + 1))
+                : Result<HostJobControlResponse>.Failure(new Error(JobsErrorCodes.ControlConflict,
+                    "Dispatch mode has changed.", ErrorType.Conflict));
+        }, token);
 }
 
 internal sealed class JobWorkerInstanceRecord

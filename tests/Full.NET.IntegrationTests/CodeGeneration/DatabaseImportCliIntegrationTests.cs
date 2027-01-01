@@ -92,7 +92,7 @@ public sealed class DatabaseImportCliIntegrationTests
             Assert.AreEqual(0, exitCode, error.ToString());
             StringAssert.Contains(
                 output.ToString(),
-                "Create backend/ProductContracts.g.cs");
+                "Create generated/acme/catalog/product/backend/ProductContracts.g.cs");
             Assert.AreEqual(string.Empty, error.ToString());
             Assert.AreEqual(
                 0,

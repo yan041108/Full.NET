@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 
@@ -63,6 +64,7 @@ public sealed class NotificationsModule : IFullNetModule
         Persistence.NotificationsLogTimelineSources.Register(services);
         RegisterRealtimeHandlers(services);
         RegisterWorkflowNotificationProjection(services);
+        RegisterJobAlerts(services, configuration);
         RegisterDeliveryCore(services, configuration);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IConfigureOptions<RateLimiterOptions>,
@@ -140,6 +142,7 @@ public sealed class NotificationsModule : IFullNetModule
 #endif
         RegisterRealtimeHandlers(services);
         RegisterWorkflowNotificationProjection(services);
+        RegisterJobAlerts(services, configuration);
         RegisterDeliveryCore(services, configuration);
         services.AddOptions<NotificationDeliveryWorkerOptions>()
             .Bind(configuration.GetSection(NotificationDeliveryWorkerOptions.SectionName))
@@ -208,8 +211,22 @@ public sealed class NotificationsModule : IFullNetModule
             InboxReadStateChangedRealtimeHandler>());
     }
 
+    /// <summary>始终保留历史消息处理器，仅在显式配置安全路由时启用生产端。</summary>
+    private static void RegisterJobAlerts(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IIntegrationEventHandler, Features.JobFailureHandler>());
+        var section = configuration.GetSection("Jobs:FailureNotifications");
+        if (!section.GetValue<bool>("Enabled")) return;
+        var ids = section.GetSection("RecipientUserIds").GetChildren().Select(item =>
+            Guid.TryParse(item.Value, out var id) ? id : Guid.Empty).Distinct().ToArray();
+        var channels = new[] { "inbox", "email" }.Where(key => section.GetValue<bool>(key)).ToArray();
+        if (ids.Length is 0 or > 10 || ids.Contains(Guid.Empty) || channels.Length == 0)
+            throw new InvalidOperationException("Jobs:FailureNotifications requires 1-10 Host user IDs and an inbox or email channel.");
+        services.TryAddSingleton(new Features.JobFailureRoute(ids, channels));
+        services.TryAddScoped<IJobFailureNotificationPublisher, Features.JobFailurePublisher>();
+    }
+
     /// <summary>注册 Workflow 可靠提醒事件的 Intent/Inbox 投影闭包。</summary>
-    /// <param name="services">应用依赖注入服务集合。</param>
     private static void RegisterWorkflowNotificationProjection(IServiceCollection services)
     {
         services.TryAddSingleton<Providers.INotificationProviderTypeCatalog, Providers.NotificationProviderTypeCatalog>();
@@ -228,6 +245,8 @@ public sealed class NotificationsModule : IFullNetModule
         services.TryAddScoped<Features.ProjectWorkflowNotifications.WorkflowNotificationProjectionService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IIntegrationEventHandler,
             Features.ProjectWorkflowNotifications.WorkflowActivityListenerIntegrationEventHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IIntegrationEventHandler,
+            Features.ProjectWorkflowNotifications.WorkflowAssignmentListenerIntegrationEventHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IIntegrationEventHandler,
             Features.ProjectWorkflowNotifications.WorkflowManualReminderIntegrationEventHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<
@@ -285,8 +304,7 @@ public sealed class NotificationsModule : IFullNetModule
         {
             services.TryAddSingleton<Providers.Smtp.INotificationSecretResolver,
                 Providers.Smtp.EnvironmentNotificationSecretResolver>();
-            services.AddHttpClient(Providers.AliyunSms.HttpAliyunSmsTransport.HttpClientName)
-                .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(30));
+            RegisterProviderHttpClients(services, Providers.AliyunSms.HttpAliyunSmsTransport.HttpClientName);
             services.TryAddSingleton<Providers.AliyunSms.IAliyunSmsTransport,
                 Providers.AliyunSms.HttpAliyunSmsTransport>();
             services.TryAddEnumerable(ServiceDescriptor.Singleton<
@@ -301,8 +319,9 @@ public sealed class NotificationsModule : IFullNetModule
         {
             services.TryAddSingleton<Providers.Smtp.INotificationSecretResolver,
                 Providers.Smtp.EnvironmentNotificationSecretResolver>();
-            services.AddHttpClient(Providers.DingTalk.HttpDingTalkTransport.HttpClientName)
-                .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(30));
+            RegisterProviderHttpClients(services,
+                Providers.DingTalk.HttpDingTalkTransport.HttpClientName,
+                Providers.DingTalk.HttpDingTalkTransport.LookupHttpClientName);
             services.TryAddSingleton<Providers.DingTalk.IDingTalkTransport,
                 Providers.DingTalk.HttpDingTalkTransport>();
             services.TryAddSingleton<Providers.DingTalk.DingTalkAccessTokenCache>();
@@ -330,8 +349,9 @@ public sealed class NotificationsModule : IFullNetModule
         {
             services.TryAddSingleton<Providers.Smtp.INotificationSecretResolver,
                 Providers.Smtp.EnvironmentNotificationSecretResolver>();
-            services.AddHttpClient(Providers.WeCom.HttpWeComTransport.HttpClientName)
-                .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(30));
+            RegisterProviderHttpClients(services,
+                Providers.WeCom.HttpWeComTransport.HttpClientName,
+                Providers.WeCom.HttpWeComTransport.LookupHttpClientName);
             services.TryAddSingleton<Providers.WeCom.IWeComTransport,
                 Providers.WeCom.HttpWeComTransport>();
             services.TryAddSingleton<Providers.WeCom.WeComAccessTokenCache>();
@@ -344,8 +364,9 @@ public sealed class NotificationsModule : IFullNetModule
         {
             services.TryAddSingleton<Providers.Smtp.INotificationSecretResolver,
                 Providers.Smtp.EnvironmentNotificationSecretResolver>();
-            services.AddHttpClient(Providers.WeChatMiniProgram.HttpWeChatMiniProgramTransport.HttpClientName)
-                .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(30));
+            RegisterProviderHttpClients(services,
+                Providers.WeChatMiniProgram.HttpWeChatMiniProgramTransport.HttpClientName,
+                Providers.WeChatMiniProgram.HttpWeChatMiniProgramTransport.LookupHttpClientName);
             services.TryAddSingleton<Providers.WeChatMiniProgram.IWeChatMiniProgramTransport,
                 Providers.WeChatMiniProgram.HttpWeChatMiniProgramTransport>();
             services.TryAddSingleton<Providers.WeChatMiniProgram.WeChatMiniProgramAccessTokenCache>();
@@ -354,5 +375,26 @@ public sealed class NotificationsModule : IFullNetModule
                 Providers.WeChatMiniProgram.WeChatMiniProgramNotificationProviderAdapter>());
             services.TryAddScoped<Features.ManageWeChatMiniProgramBindings.WeChatMiniProgramBindingService>();
         }
+    }
+
+    /// <summary>发送和一次性凭据交换不由宿主策略重发，令牌获取与状态查询保留原有韧性策略。</summary>
+    private static void RegisterProviderHttpClients(IServiceCollection services, string singleAttemptClient, string? lookupClient = null)
+    {
+        if (lookupClient is not null)
+            services.AddHttpClient(lookupClient, ConfigureTimeout);
+
+        services.AddHttpClient(singleAttemptClient, ConfigureTimeout)
+            .ConfigureAdditionalHttpMessageHandlers(static (handlers, _) =>
+            {
+                // 结果未知时由投递状态机决定后续动作，宿主策略不能先重放一次外部操作。
+                for (var index = handlers.Count - 1; index >= 0; index--)
+                {
+                    if (handlers[index] is not ResilienceHandler handler) continue;
+                    handlers.RemoveAt(index);
+                    handler.Dispose();
+                }
+            });
+
+        static void ConfigureTimeout(HttpClient client) => client.Timeout = TimeSpan.FromSeconds(30);
     }
 }

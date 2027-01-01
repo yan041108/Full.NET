@@ -21,7 +21,7 @@ internal static class WorkflowRoleSelectionSql
           AND EXISTS (SELECT 1 FROM fn_identity_user_role AS membership
             INNER JOIN fn_identity_role AS roleObject ON roleObject.Id=membership.RoleId
             WHERE membership.UserId=candidate.Id AND membership.RoleId IN @RoleIds
-              AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0)
+              AND roleObject.TenantId=@TenantId AND roleObject.ScopeKey=@TenantScopeKey AND roleObject.IsSystem=0 AND roleObject.IsActive=1 AND roleObject.IsSuperAdministrator=0)
         """;
     private const string Projection = "SELECT candidate.Id, candidate.Username, COALESCE(candidate.DisplayName,candidate.Username) AS DisplayName ";
     private const string SqlServerPage = " ORDER BY candidate.Username, candidate.Id OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";

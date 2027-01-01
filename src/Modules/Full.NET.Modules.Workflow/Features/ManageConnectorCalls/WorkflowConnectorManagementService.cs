@@ -26,7 +26,9 @@ internal sealed partial class WorkflowConnectorManagementService(IQueryExecutor 
         static WorkflowConnectorParameterResponse[] Parameters(WorkflowFormSchema schema) => schema.Sections.SelectMany(section => section.Fields)
             .Select(field => new WorkflowConnectorParameterResponse(field.FieldKey,field.FieldTypeKey,field.Required,field.Constraints)).ToArray();
         return new(catalog.ForScope(scope.TenantScopeKey).Select(item => new WorkflowConnectorCatalogItemResponse(item.Definition.ConnectorKey,
-            item.Definition.Version,item.Definition.SupportsIdempotency,Parameters(item.Definition.RequestSchema),Parameters(item.Definition.ResponseSchema))).ToArray());
+            item.Definition.Version, item.Definition.SupportsIdempotency, item.Definition.AllowNewBindings,
+            item.Definition.TimeoutSeconds, item.Definition.MaximumAttempts,
+            Parameters(item.Definition.RequestSchema), Parameters(item.Definition.ResponseSchema))).ToArray());
     }
 
     public async Task<Result<WorkflowConnectorCallPageResponse>> ListAsync(Guid instanceId,int page,int pageSize,CancellationToken token)
@@ -35,7 +37,8 @@ internal sealed partial class WorkflowConnectorManagementService(IQueryExecutor 
         var scope = WorkflowManagementScope.Resolve(tenant);
         if (await InstanceAsync(instanceId,scope.TenantScopeKey,token).ConfigureAwait(false) is null) return NotFound<WorkflowConnectorCallPageResponse>();
         var parameters = Params(("InstanceId",instanceId),("TenantScopeKey",scope.TenantScopeKey),("Offset",(page-1)*pageSize),("Take",pageSize));
-        var rows = await query.QueryAsync<WorkflowConnectorCallRecord>(database.Value.Provider == DatabaseProvider.SqlServer ? WorkflowConnectorSql.ListForInstanceSqlServer : WorkflowConnectorSql.ListForInstanceMySql,parameters,token).ConfigureAwait(false);
+        var rows = await query.QueryAsync<WorkflowConnectorCallRecord>(SqlStatementSelector.SelectReference(database.Value.Provider, WorkflowConnectorSql.ListForInstanceSqlServer,
+            WorkflowConnectorSql.ListForInstanceMySql, distributedReference: WorkflowConnectorSql.ListForInstanceMySql),parameters,token).ConfigureAwait(false);
         var total = await query.QuerySingleOrDefaultAsync<int>(WorkflowConnectorSql.CountForInstance,parameters,token).ConfigureAwait(false);
         if (rows.Count == 0) return Result<WorkflowConnectorCallPageResponse>.Success(new([],page,pageSize,total));
         var batch = Params(("CallIds",rows.Select(row => row.Id).ToArray()),("TenantScopeKey",scope.TenantScopeKey));

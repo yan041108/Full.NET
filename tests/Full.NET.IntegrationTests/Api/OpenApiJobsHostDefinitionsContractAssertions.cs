@@ -87,6 +87,14 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "application/json");
         OpenApiPilotContractAssertions.AssertOperation(
             document,
+            "/api/v1/jobs/host-definitions/{definitionId}",
+            HttpMethod.Get,
+            "jobsGetHostJobDefinition",
+            definitionsTag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
             "/api/v1/jobs/host-definitions/groups",
             HttpMethod.Get,
             "jobsListHostJobGroups",
@@ -119,12 +127,28 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "application/json");
         OpenApiPilotContractAssertions.AssertOperation(
             document,
+            "/api/v1/jobs/host-definitions/{definitionId}/enable",
+            HttpMethod.Post,
+            "jobsEnableHostJobDefinition",
+            definitionsTag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
             "/api/v1/jobs/host-definitions/{definitionId}/delete",
             HttpMethod.Post,
             "jobsDeleteHostJobDefinition",
             definitionsTag,
             204,
             null);
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
+            "/api/v1/jobs/host-definitions/{definitionId}/trigger-chain",
+            HttpMethod.Post,
+            "jobsTriggerHostJobChain",
+            definitionsTag,
+            201,
+            "application/json");
         OpenApiPilotContractAssertions.AssertOperation(
             document,
             "/api/v1/jobs/host-definitions/{definitionId}/trigger",
@@ -146,6 +170,14 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "/api/v1/jobs/host-executions/{executionId}",
             HttpMethod.Get,
             "jobsGetHostJobExecution",
+            executionsTag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
+            "/api/v1/jobs/host-executions/{executionId}/restart",
+            HttpMethod.Post,
+            "jobsRestartHostJobExecution",
             executionsTag,
             200,
             "application/json");
@@ -175,6 +207,14 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "/api/v1/jobs/host-schedules",
             HttpMethod.Get,
             "jobsListHostJobSchedules",
+            tag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
+            "/api/v1/jobs/host-schedules/{scheduleId}",
+            HttpMethod.Get,
+            "jobsGetHostJobSchedule",
             tag,
             200,
             "application/json");
@@ -244,6 +284,22 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "application/json");
         OpenApiPilotContractAssertions.AssertOperation(
             document,
+            "/api/v1/jobs/host-schedules/{scheduleId}/trigger",
+            HttpMethod.Post,
+            "jobsTriggerHostJobSchedule",
+            tag,
+            201,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
+            "/api/v1/jobs/host-schedules/{scheduleId}/reset-counters",
+            HttpMethod.Post,
+            "jobsResetHostJobScheduleCounters",
+            tag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
             "/api/v1/jobs/host-schedules/{scheduleId}/delete",
             HttpMethod.Post,
             "jobsDeleteHostJobSchedule",
@@ -260,6 +316,14 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
             "/api/v1/jobs/host-health",
             HttpMethod.Get,
             "jobsGetHostJobHealth",
+            tag,
+            200,
+            "application/json");
+        OpenApiPilotContractAssertions.AssertOperation(
+            document,
+            "/api/v1/jobs/host-health/control",
+            HttpMethod.Put,
+            "jobsChangeHostJobControl",
             tag,
             200,
             "application/json");
@@ -339,7 +403,7 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
     private static async Task<JsonDocument> LoadContractDocumentAsync(
         CancellationToken cancellationToken)
     {
-        var repositoryRoot = FindRepositoryRoot();
+        var repositoryRoot = FullNetApiFactory.FindRepositoryRoot();
         var contractPath = Path.Combine(
             repositoryRoot,
             "contracts",
@@ -349,19 +413,4 @@ internal static class OpenApiJobsHostDefinitionsContractAssertions
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     }
 
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Full.NET.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Repository root not found.");
-    }
 }

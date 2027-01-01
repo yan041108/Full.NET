@@ -52,13 +52,10 @@ internal sealed class HostRoleMembersService(
                 parameters,
                 cancellationToken)
             .ConfigureAwait(false);
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => userIds is null ? IdentitySql.ListHostRoleMembersSqlServer : FilteredListSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => userIds is null ? IdentitySql.ListHostRoleMembersMySql : FilteredListMySql,
-            _ => throw new InvalidOperationException(
-                "The configured database provider is not supported."),
-        };
+        var reference = userIds is null ? IdentitySql.ListHostRoleMembersMySql : FilteredListMySql;
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            userIds is null ? IdentitySql.ListHostRoleMembersSqlServer : FilteredListSqlServer,
+            reference, distributedReference: reference);
         var rows = await queryExecutor.QueryAsync<HostRoleMemberRow>(
                 statement,
                 parameters,
@@ -128,42 +125,56 @@ internal sealed class HostRoleMembersService(
             IdentitySqlParameters.Create(("RoleId", roleId), ("UpdatedAtUtc", now), ("Version", request.Version)),
             cancellationToken).ConfigureAwait(false);
         if (versionRows != 1) return VersionConflict();
-        var mysql = databaseOptions.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle;
+        var provider = databaseOptions.Value.Provider;
+        var distributed = provider is DatabaseProvider.TiDb or DatabaseProvider.OceanBase;
+        var validate = SqlStatementSelector.SelectReference(provider, HostRoleMembersSql.ValidateUsersSqlServer,
+            HostRoleMembersSql.ValidateUsersMySql, HostRoleMembersSql.ValidateUsersDistributed);
+        var insert = SqlStatementSelector.SelectReference(provider, HostRoleMembersSql.InsertMembersSqlServer,
+            HostRoleMembersSql.InsertMembersMySql, HostRoleMembersSql.InsertMembersDistributed);
+        var rotate = SqlStatementSelector.SelectReference(provider, HostRoleMembersSql.RotateStampsSqlServer,
+            HostRoleMembersSql.RotateStampsMySql, HostRoleMembersSql.RotateStampsDistributed);
+        var revokeSessions = SqlStatementSelector.SelectReference(provider, HostRoleMembersSql.RevokeSessionsSqlServer,
+            HostRoleMembersSql.RevokeSessionsMySql, HostRoleMembersSql.RevokeSessionsDistributed);
         var previousUserIds = await queryExecutor.QueryAsync<Guid>(IdentitySql.ListHostRoleMemberUserIds,
             IdentitySqlParameters.Create(("RoleId", roleId)), cancellationToken).ConfigureAwait(false);
         if (request.CandidateUserIds is { } candidateIds)
             userIds = previousUserIds.Except(candidateIds).Union(requestedUserIds).OrderBy(id => id).ToArray();
         if (userIds.Length > 10_000) return Result<HostRoleMembersAssignmentResponse>.Failure(new Error(
             ValidationErrorCodes.Failed, "Role members exceed the 10000 member budget.", ErrorType.Validation));
-        var parameters = IdentitySqlParameters.Create(("RoleId", roleId),
-            ("UserIdsJson", JsonSerializer.Serialize(userIds, IdentityJsonSerializerContext.Default.GuidArray)));
+        var parameters = distributed
+            ? IdentitySqlParameters.Create(("RoleId", roleId), ("UserIds", userIds))
+            : IdentitySqlParameters.Create(("RoleId", roleId),
+                ("UserIdsJson", JsonSerializer.Serialize(userIds, IdentityJsonSerializerContext.Default.GuidArray)));
         var affectedIds = previousUserIds.Union(userIds).ToArray();
         // 不同角色也可能共享用户：先按数据库一致顺序锁定完整新旧并集，禁止只锁新成员后反向补锁旧成员。
-        var locks = IdentitySqlParameters.Create(("UserIdsJson", JsonSerializer.Serialize(affectedIds,
-            IdentityJsonSerializerContext.Default.GuidArray)));
-        var users = await queryExecutor.QueryAsync<HostRoleMemberUserState>(mysql ? HostRoleMembersSql.ValidateUsersMySql : HostRoleMembersSql.ValidateUsersSqlServer,
+        var locks = distributed
+            ? IdentitySqlParameters.Create(("UserIds", affectedIds))
+            : IdentitySqlParameters.Create(("UserIdsJson", JsonSerializer.Serialize(affectedIds,
+                IdentityJsonSerializerContext.Default.GuidArray)));
+        var users = await queryExecutor.QueryAsync<HostRoleMemberUserState>(validate,
             locks, cancellationToken).ConfigureAwait(false);
         var activeIds = users.Where(user => user.IsActive).Select(user => user.Id).ToHashSet();
         if (requestedUserIds.Any(id => !activeIds.Contains(id)))
             return Result<HostRoleMembersAssignmentResponse>.Failure(new Error(IdentityErrorCodes.UserNotFound,
                 "One or more host users were not found.", ErrorType.NotFound));
-        await commandExecutor.ExecuteAsync(IdentitySql.DeleteHostRoleMemberAssignments, parameters, cancellationToken).ConfigureAwait(false);
-        await commandExecutor.ExecuteAsync(mysql ? HostRoleMembersSql.InsertMembersMySql : HostRoleMembersSql.InsertMembersSqlServer,
-            parameters, cancellationToken).ConfigureAwait(false);
+        await commandExecutor.ExecuteAsync(IdentitySql.DeleteHostRoleMemberAssignments,
+            IdentitySqlParameters.Create(("RoleId", roleId)), cancellationToken).ConfigureAwait(false);
+        var inserted = await commandExecutor.ExecuteAsync(insert, parameters, cancellationToken).ConfigureAwait(false);
+        if (distributed && inserted != userIds.Length) return VersionConflict();
         // 新旧并集全部撤销；即使成员没有变化，也不省略既有安全戳轮换或会话撤销语义。
         // 查询已按提供程序原生主键顺序锁定用户；沿用该顺序，不在业务模块引用 ADO.NET 排序类型。
         // 缺失的旧用户仍保留在撤销集合中，不能因验证投影未返回而缩小既有撤销范围。
         var lockedIds = users.Select(user => user.Id).ToArray();
-        foreach (var chunk in lockedIds.Concat(affectedIds.Except(lockedIds)).Chunk(1000))
+        foreach (var chunk in lockedIds.Concat(affectedIds.Except(lockedIds)).Chunk(HostRoleMembersSql.StampBatchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var stamps = chunk.Select(id => new HostRoleMemberStamp(id, idGenerator.NewId().ToString("N"))).ToArray();
             var revoke = IdentitySqlParameters.Create(("Now", now),
                 ("UserStampsJson", JsonSerializer.Serialize(stamps, IdentityJsonSerializerContext.Default.HostRoleMemberStampArray)));
-            await commandExecutor.ExecuteAsync(mysql ? HostRoleMembersSql.RotateStampsMySql : HostRoleMembersSql.RotateStampsSqlServer,
-                revoke, cancellationToken).ConfigureAwait(false);
-            await commandExecutor.ExecuteAsync(mysql ? HostRoleMembersSql.RevokeSessionsMySql : HostRoleMembersSql.RevokeSessionsSqlServer,
-                revoke, cancellationToken).ConfigureAwait(false);
+            var rotated = await commandExecutor.ExecuteAsync(rotate, revoke, cancellationToken).ConfigureAwait(false);
+            if (distributed && rotated != chunk.Length) return VersionConflict();
+            var sessions = distributed ? IdentitySqlParameters.Create(("Now", now), ("UserIds", chunk)) : revoke;
+            await commandExecutor.ExecuteAsync(revokeSessions, sessions, cancellationToken).ConfigureAwait(false);
         }
 
         var updatedRole = await FindHostRoleAsync(roleId, cancellationToken).ConfigureAwait(false);

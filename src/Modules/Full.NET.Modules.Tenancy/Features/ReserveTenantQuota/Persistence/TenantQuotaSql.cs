@@ -63,6 +63,24 @@ internal static class TenantQuotaSql
         LIMIT @Take
         """, SqlDataScope.HostOnly);
 
+    // 直接投影表上的 UUID 列，保留驱动读取 Binary16 所需的列元数据；缺失指标的 Id 仍为 NULL。
+    public static readonly SqlStatement ListBaselinePageDistributed = new(
+        "tenancy.quota.baseline_page.distributed",
+        """
+        SELECT metric.Id, tenant.Id AS TenantId, @MetricCode AS MetricCode, @PeriodKey AS PeriodKey,
+               COALESCE(metric.LimitValue, @DefaultLimit) AS LimitValue,
+               COALESCE(metric.UsedValue, 0) AS UsedValue,
+               COALESCE(metric.ReservedValue, 0) AS ReservedValue,
+               COALESCE(metric.Version, 0) AS Version
+        FROM fn_tenancy_tenant tenant
+        LEFT JOIN fn_tenancy_quota_metric metric
+          ON metric.TenantId = tenant.Id AND metric.MetricCode = @MetricCode AND metric.PeriodKey = @PeriodKey
+        WHERE (@AfterTenantId IS NULL OR tenant.Id > @AfterTenantId)
+          AND (metric.Id IS NOT NULL OR tenant.LifecycleStatus = @LifecycleStatus)
+        ORDER BY tenant.Id
+        LIMIT @Take
+        """, SqlDataScope.HostOnly);
+
     public static readonly SqlStatement FindMetric = new(
         "tenancy.quota.find_metric",
         """

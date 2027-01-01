@@ -8,7 +8,7 @@ import { validateSqlSafety } from '../../scripts/sql/validate-sql-safety.mjs';
 import { validateSqlComments } from '../../scripts/database/validate-sql-comments.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
-const files = ['SqlServer', 'MySql', 'PostgreSql', 'Oracle'].flatMap(provider =>
+const files = ['SqlServer', 'MySql', 'PostgreSql', 'Oracle', 'TiDb', 'OceanBase'].flatMap(provider =>
   ['400_PointsFoundation.sql', '412_PointsDailyTasks.sql', '414_PointsCampaignBudget.sql', '416_PointsRedemptions.sql', '422_PointsRecovery.sql', '426_PointsReferralBudgets.sql', '431_PointsReferralSettlements.sql', '433_PointsReferralAppeals.sql', '438_PointsReferralInstallments.sql'].map(file =>
   path.join(repositoryRoot, 'src/BuildingBlocks/Full.NET.Migrations.DbUp/Migrations', provider, file)));
 

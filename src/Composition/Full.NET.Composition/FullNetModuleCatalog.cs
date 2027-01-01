@@ -1,3 +1,4 @@
+#region FullNetModules Ai
 using Full.NET.AI.Abstractions.Credentials;
 using Full.NET.Agents.Runtime;
 using OpenTelemetry.Metrics;
@@ -9,6 +10,7 @@ using Full.NET.AI.Providers.OpenAI;
 using Full.NET.AI.Providers.Ollama;
 using Full.NET.AI.Providers.AzureOpenAI;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+#endregion
 using Full.NET.Modularity.Messaging;
 using Full.NET.Modularity.Modules;
 using Full.NET.Modules.Identity;
@@ -35,11 +37,11 @@ using Full.NET.Modules.Payments;
 using Full.NET.Modules.GoView;
 using Full.NET.Modules.K3Cloud;
 using Full.NET.Modules.Ocr;
-using Full.NET.Modules.ObservabilityAdmin;
-using Full.NET.Modules.Workflow;
 using Full.NET.Modules.Points;
 using Full.NET.Modules.Growth;
 using Full.NET.Modules.Mall;
+using Full.NET.Modules.ObservabilityAdmin;
+using Full.NET.Modules.Workflow;
 using Full.NET.Modules.Mqtt;
 using Full.NET.Modules.Webhooks;
 using Full.NET.Modules.Cryptography;
@@ -128,24 +130,26 @@ public static class FullNetModuleCatalog
         }
         var applications = applicationModules.ToArray();
         var hostModules = ResolveHostModules(configuration, applications);
-        var applicationNames = applications.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
-
         // 区块声明编译依赖，运行时仍须同时启用双方，迁移宿主不参与联合注册。
         #region FullNetModules Growth Points
         if (profile != FullNetHostProfile.Migrator && hostModules.Any(module => module is GrowthModule)
             && hostModules.Any(module => module is PointsModule))
             PointsModule.AddGrowthRouting(services, profile == FullNetHostProfile.Worker);
         #endregion
+        var applicationNames = applications.Select(module => module.Name).ToHashSet(StringComparer.Ordinal);
+
         switch (profile)
         {
             case FullNetHostProfile.Api:
                 services.AddFullNetModularity();
                 var apiModules = hostModules;
+                #region FullNetModules Ai
                 // Provider 消费 Ai 的请求凭据作用域；裁剪 Ai 模块时不能留下悬空依赖。
                 if (apiModules.Any(module => module is AiModule))
                 {
                     AddAiProviderServices(services, configuration);
                 }
+                #endregion
                 foreach (var module in apiModules)
                 {
                     services.AddFullNetModule(module, configuration);
@@ -172,10 +176,12 @@ public static class FullNetModuleCatalog
             {
                 // Worker 只装配各模块声明的后台能力，避免把 HTTP、认证和完整模块依赖图带入后台进程。
                 var workerModules = hostModules;
+                #region FullNetModules Ai
                 if (workerModules.Any(module => module is AiModule))
                 {
                     AddAiProviderServices(services, configuration);
                 }
+                #endregion
 
                 foreach (var module in workerModules)
                 {
@@ -259,15 +265,15 @@ public static class FullNetModuleCatalog
         new GoViewModule(),
         new K3CloudModule(),
         new OcrModule(),
+        new PointsModule(),
+        new GrowthModule(),
+        new MallModule(),
         new SettingsModule(),
         new CodeGenerationModule(),
         new SerialNumbersModule(),
         new ObservabilityAdminModule(),
         new WorkflowModule(),
         new DataApprovalModule(),
-        new PointsModule(),
-        new GrowthModule(),
-        new MallModule(),
         new MqttModule(),
         new WebhooksModule(),
         new CryptographyModule(),
@@ -276,8 +282,9 @@ public static class FullNetModuleCatalog
     private static IReadOnlyList<IFullNetModule> CreateModules(IConfiguration configuration) =>
         FullNetModuleSelection.ResolveEnabledModules(configuration, CreateAllModules());
 
+    #region FullNetModules Ai
     /// <summary>
-    /// 仅在 AiModule 启用时注册 AI Provider 基础设施：HTTP 客户端、网关策略、凭据保护器与各提供程序的连接探针/客户端工厂。
+    /// 仅在 AiModule 启用时注册 AI Provider 基础设施，包含 HTTP 客户端、网关策略、凭据保护器与各提供程序的连接探针和客户端工厂。
     /// </summary>
     /// <remarks>
     /// 必须在 AiModule 注册前调用，否则 Provider 无法解析 Ai 模块声明的请求凭据作用域；裁剪 Ai 模块时本方法不会执行，避免留下悬空依赖。
@@ -297,6 +304,7 @@ public static class FullNetModuleCatalog
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAiModelClientFactory, OllamaModelClientFactory>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAiModelClientFactory, AzureOpenAiModelClientFactory>());
     }
+    #endregion
 
     private static readonly string[] OfficialHostProfiles =
     [

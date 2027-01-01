@@ -14,10 +14,14 @@ let generation = 0; let controller: AbortController | undefined; let intent = ''
 const terminal = computed(() => ['completed', 'rejected', 'cancelled'].includes(props.statusKey));
 const eligible = computed(() => selected.value && ['outcome_unknown', 'failed', 'rejected', 'cancelled'].includes(selected.value.statusKey));
 const proofs = computed(() => selected.value?.attempts.filter(item => item.statusKey === 'received' && item.outcomeKey === 'succeeded') ?? []);
+const receivedSuccessStatus = computed(() => selected.value?.attempts.some(item =>
+  item.httpStatusCode !== null && item.httpStatusCode >= 200 && item.httpStatusCode < 300) ?? false);
+const canConfirmNoEffect = computed(() => terminal.value && (selected.value?.attemptCount ?? 0) > 0 &&
+  proofs.value.length === 0 && !receivedSuccessStatus.value);
 const canSubmit = computed(() => props.canReconcile && eligible.value && !pending.value && !loading.value && reason.value.trim().length > 0 &&
   reason.value.trim().length <= 512 && evidence.value.trim().length > 0 && evidence.value.trim().length <= 256 &&
   (action.value !== 'accept_result' || proofs.value.some(item => item.id === attempt.value)) &&
-  (action.value !== 'confirm_no_effect' || terminal.value && proofs.value.length === 0) &&
+  (action.value !== 'confirm_no_effect' || canConfirmNoEffect.value) &&
   (action.value !== 'retry' || !terminal.value && !selected.value?.cancellationRequested));
 async function load(): Promise<void> {
   controller?.abort(); controller = new AbortController(); const expected = ++generation; loading.value = true; failed.value = false;
@@ -52,17 +56,18 @@ async function submit(): Promise<void> {
     <p v-if="failed" role="alert">{{ t('workflowDesigner.connector.loadFailed') }}</p>
     <p v-else-if="!loading && items.length === 0">{{ t('workflowDesigner.connector.empty') }}</p>
     <div v-for="call in items" :key="call.id" class="connector-call">
-      <div><strong translate="no">{{ call.nodeKey }} · {{ call.connectorKey }}@{{ call.connectorVersion }}</strong><p>{{ statusLabel(call.statusKey) }}</p><p v-if="call.errorKey" translate="no">{{ call.errorKey }}</p>
+      <div><strong translate="no">{{ call.nodeKey }} · {{ call.connectorKey }}@{{ call.connectorVersion }}</strong><p>{{ statusLabel(call.statusKey) }}</p><p v-if="call.errorKey === 'workflow.connector.business_rejected'">{{ t('workflowDesigner.connector.businessRejected') }}</p><p v-else-if="call.errorKey" translate="no">{{ call.errorKey }}</p>
         <p v-if="call.requiresReconciliation" role="status">{{ t('workflowDesigner.connector.reconciliationRequired') }}</p></div>
       <ElButton v-if="canReconcile && ['outcome_unknown', 'failed', 'rejected', 'cancelled'].includes(call.statusKey)" :disabled="loading || pending" @click="select(call)">{{ t('workflowDesigner.connector.reconcile') }}</ElButton>
     </div>
     <div v-if="total > 20" class="connector-pagination"><ElButton :disabled="page <= 1 || loading || pending" @click="changePage(-1)">{{ t('workflowDesigner.connector.previous') }}</ElButton><span>{{ page }} / {{ Math.ceil(total / 20) }}</span><ElButton :disabled="page * 20 >= total || loading || pending" @click="changePage(1)">{{ t('workflowDesigner.connector.next') }}</ElButton></div>
     <form v-if="selected && canReconcile" class="connector-resolution" @submit.prevent="submit">
       <p>{{ t('workflowDesigner.connector.reconcileHelp') }}</p>
+      <p v-if="receivedSuccessStatus && proofs.length === 0" role="status">{{ t('workflowDesigner.connector.unusableSuccessfulResponse') }}</p>
       <ElSelect v-model="action" :disabled="pending" :aria-label="t('workflowDesigner.connector.action')">
         <ElOption value="accept_result" :disabled="proofs.length === 0" :label="t('workflowDesigner.connector.acceptResult')" />
         <ElOption value="retry" :disabled="terminal || selected.cancellationRequested" :label="t('workflowDesigner.connector.retry')" />
-        <ElOption value="confirm_no_effect" :disabled="!terminal || proofs.length > 0" :label="t('workflowDesigner.connector.confirmNoEffect')" />
+        <ElOption value="confirm_no_effect" :disabled="!canConfirmNoEffect" :label="t('workflowDesigner.connector.confirmNoEffect')" />
       </ElSelect>
       <ElSelect v-if="action === 'accept_result'" v-model="attempt" :disabled="pending" :aria-label="t('workflowDesigner.connector.attempt')"><ElOption v-for="proof in proofs" :key="proof.id" :value="proof.id" :label="`${proof.id} · ${proof.responseHash}`" /></ElSelect>
       <ElInput v-model="evidence" :disabled="pending" :maxlength="256" :aria-label="t('workflowDesigner.connector.evidence')" :placeholder="t('workflowDesigner.connector.evidence')" />

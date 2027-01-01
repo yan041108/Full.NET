@@ -30,12 +30,8 @@ internal sealed class ImportExportTaskQueryService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var offset = ((long)page - 1) * pageSize;
-        var statement = databaseOptions.Value.Provider switch
-        {
-            DatabaseProvider.SqlServer => ImportExportTaskSql.PageSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => ImportExportTaskSql.PageMySql,
-            _ => throw new InvalidOperationException("The configured database provider is not supported."),
-        };
+        var statement = SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+            ImportExportTaskSql.PageSqlServer, ImportExportTaskSql.PageMySql);
 
         var pageResult = await multiResultQueryExecutor
             .QueryMultipleAsync(
@@ -96,12 +92,10 @@ internal sealed class ImportExportTaskQueryService(
             before = position;
         }
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var rows = await queryExecutor.QueryAsync<ImportExportTaskListRecord>(databaseOptions.Value.Provider switch
-            {
-                DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => before is null ? ImportExportTaskSql.MineFirstMySql : ImportExportTaskSql.MineAfterMySql,
-                DatabaseProvider.SqlServer => before is null ? ImportExportTaskSql.MineFirstSqlServer : ImportExportTaskSql.MineAfterSqlServer,
-                _ => throw new InvalidOperationException("Unsupported database provider."),
-            },
+        var rows = await queryExecutor.QueryAsync<ImportExportTaskListRecord>(
+            SqlStatementSelector.SelectReference(databaseOptions.Value.Provider,
+                before is null ? ImportExportTaskSql.MineFirstSqlServer : ImportExportTaskSql.MineAfterSqlServer,
+                before is null ? ImportExportTaskSql.MineFirstMySql : ImportExportTaskSql.MineAfterMySql),
             ImportExportSqlParameters.Create(("RequestedByUserId", requestedByUserId), ("StatusKey", status), ("Take", pageSize + 1),
                 ("BeforeCreatedAtUtc", before?.CreatedAtUtc.UtcDateTime), ("BeforeId", before?.Id)), cancellationToken).ConfigureAwait(false);
         var hasMore = rows.Count > pageSize;

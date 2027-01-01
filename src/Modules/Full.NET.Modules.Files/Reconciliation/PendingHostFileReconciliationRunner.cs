@@ -224,7 +224,7 @@ internal sealed class PendingHostFileReconciliationRunner(
         _provider switch
         {
             DatabaseProvider.SqlServer => HostFileSql.SelectPendingHostFilesSqlServer,
-            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle => HostFileSql.SelectPendingHostFilesMySql,
+            DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle or DatabaseProvider.TiDb or DatabaseProvider.OceanBase => HostFileSql.SelectPendingHostFilesMySql,
             _ => throw new NotSupportedException(
                 $"Unsupported database provider '{_provider}'."),
         };

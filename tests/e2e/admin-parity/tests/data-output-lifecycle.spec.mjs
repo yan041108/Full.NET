@@ -199,10 +199,13 @@ for (const scenario of [
     await page.clock.install({time:new Date(0)});
     await page.clock.pauseAt(new Date(86_400_000));
     await boot(page, scenario.component, scenario.path, scenario.permission, [scenario.permission], scenario.name === '文档预览' ? 'host' : 'tenant');
+    const documentPreview = scenario.component === 'document-preview-tasks';
+    if (documentPreview) await page.route('**/api/v1/document/public/preview-capabilities', route => json(route, { enabled: false }));
     let reads = 0;
     await page.route(`**/api/v1${scenario.endpoint}?*`, route => {
       reads++;
-      return json(route, { items: [{ ...scenario.task, statusKey: reads === 1 ? scenario.pending : scenario.terminal }], page: 1, pageSize: 20, total: 1 });
+      const preview = !documentPreview ? {} : { version: reads === 1 ? 1 : 2, outputFileId: reads === 1 ? null : id };
+      return json(route, { items: [{ ...scenario.task, ...preview, statusKey: reads === 1 ? scenario.pending : scenario.terminal }], page: 1, pageSize: 20, total: 1 });
     });
     await page.goto(`/#${scenario.path}`);
     await expect.poll(() => reads).toBe(1);

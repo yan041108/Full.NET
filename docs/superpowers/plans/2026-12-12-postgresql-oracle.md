@@ -4,7 +4,61 @@
 
 ## 当前验收结论
 
-四库集中复验已通过，结果见[四库定向集成验收](#四库定向集成验收)。PostgreSQL 17 与 Oracle Free 23 系列均可使用 JIT 宿主，已分别通过隔离环境的真实 CDC 切流和回退验证。启用 Oracle 驱动的 Linux 原生宿主已通过两种新库的登录和业务写入测试，Oracle 正式原生发布仍受 ODP.NET 的未登记警告限制。下文各批次结果对应各自的验收范围。
+四库集中复验已通过，结果见[四库定向集成验收](#四库定向集成验收)。PostgreSQL 17 与 Oracle Free 23 系列均可使用 JIT 宿主，已分别通过隔离环境的真实 CDC 切流和回退验证。2026-12-14，Oracle 选装 Linux x64 Native AOT 产物通过独立发布门禁，两种新库均通过该产物的关系型主库冒烟。Oracle 生产部署基线为 JIT，选装边界见 [ADR-0016](../../architecture/adr/ADR-0016-oracle-native-aot-opt-in-boundary.md)。下文各批次结果对应各自的验收范围。
+
+2026-12-29 两库在本地通过 [Linux x64 Native AOT 客户端证书轮换](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-客户端证书轮换)。新旧客户端 CA 重叠期间，两种证书均可新建连接。移除旧 CA 后，旧证书新连接被拒绝。四段认证读取共 63 次全部成功，10 组租户套餐写入均已逐条对账。
+
+随后完成[客户端换证期间的持续写入与存量连接验证](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#native-aot-客户端换证期间的持续写入与存量连接)。首轮两库 178 组持续写入及 10 组对照均与数据库一致。旧 CA 退役后，PostgreSQL 和 Oracle 分别确认有 2 条和 7 条旧空闲连接仍存在。定向断开并确认清零后，旧实例均拒绝就绪，新实例保持就绪并继续写入。目标集群部署和容量仍待验证。
+
+2026-12-29 两库通过 [Native AOT 提交前断连与事务回滚复验](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#提交前断连与事务回滚)。修复了回滚异常覆盖原异常和失败结果重复调用回滚的问题。中断更新后均读回原版本，核对后重发只提交一次，旧版本再次写入返回 409。
+
+随后在 JIT 服务层验证了[提交应答丢失与业务对账](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#提交应答丢失与业务对账)。两库均可通过独立连接查到已提交的套餐。重发原创建请求被编码唯一性检查拒绝，重发原更新请求被版本检查拒绝。
+
+2026-12-30，PostgreSQL 和 Oracle 均通过 [Linux x64 Native AOT 提交应答丢失验证](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-提交应答丢失)。引入写入回执前，四次原请求返回 500 时数据库均已提交，等待应答期间和恢复后的八次重复请求均返回 409，每库只创建一条套餐并更新一次。
+
+迁移 397 为 Host 租户套餐创建和更新增加事务回执。两库已通过 [JIT 服务层自动核对](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#套餐写入回执与提交归属)和 [Linux x64 Native AOT HTTP 断连复验](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#native-aot-套餐回执断连复验)。提交应答丢失后，创建返回 201，更新返回 200。后续写入已推进到版本 3 时，原更新仍返回版本 2。全部数据库连接中断时，原请求返回 500，连接恢复后同一操作人携原请求标识重发取回版本 4，未重复写入。其他写入场景需要各自的业务去重依据。
+
+2026-12-30 两项[套餐回执的主备切换与备份恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#套餐回执的主备切换与备份恢复)测试均通过。PostgreSQL 在本机双容器中完成同步流复制、停主和手动提升，原服务沿用双主机配置恢复读写。Oracle Data Pump 恢复到同一 PDB 内的独立 Schema，未带入备份后的写入。两库均可重放恢复点内的原请求。
+
+随后通过[PostgreSQL 自动选主与旧主库重新加入](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-自动选主与旧主库重新加入)验证。三个本地 PostgreSQL 节点由 Patroni 与三个 etcd 成员协调。确认同步候选者后强制终止原主库，候选者自动接管。旧主库重新加入并追平后，三节点均读到四条相同回执。目标环境的网络分区、跨主机隔离、Oracle 主备切换、RPO/RTO 和容量仍待验收。
+
+2026-12-30 本地[主库与 etcd 网络分区](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-主库与-etcd-网络分区)及强制停主回归均通过。只断开旧主库的协调网络后，持锁会话被终止，旧主先停写，登记的同步备库随后接管。重新入网后三节点回执一致。
+
+随后完成本地 [etcd 失去多数派与恢复写入](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#etcd-失去多数派与恢复写入)验证。仅剩一个协调成员时，原写事务被终止，三台 PostgreSQL 均停写。恢复两个成员后确认唯一写端和同步复制，第三个成员恢复前后分别提交版本 3 和 4，三节点回执一致。
+
+2026-12-30 本地 [PostgreSQL 主库冻结与外部隔离](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-主库冻结与外部隔离)及强制停主回归均通过。旧主库冻结期间同步备库自动接管，旧提交仍在等待应答。测试控制器终止旧进程后才恢复应用写入，旧节点以备库身份追平，三节点业务行和回执一致。跨主机分区、生产自动隔离及入口切换仍待验证。
+
+2026-12-30 [PostgreSQL 切换期间的 API 与 Worker 恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-切换期间的-api-与-worker-恢复)通过本机 JIT 验证。强制停主后 API 暂时退出就绪状态，原会话在新主库继续读写。原 Outbox 后台循环处理了切换前积压和切换后新增的站内信事件。独立进程、生产入口与跨主机切换仍待验证。
+
+同日完成 [PostgreSQL 独立进程切换验证](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-独立进程切换验证)。本机 JIT API 和 Worker 均未重启。选主期间 8 次读和 8 次写因会话无法校验返回 401，恢复就绪后原令牌可读写。三个节点均有 5 条成功消息和对应的已处理事件，未发现被拒绝的写入落库。生产入口和跨主机切换仍待实测。
+
+2026-12-31 完成 PostgreSQL [Native AOT 双宿主切换](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-native-aot-双宿主切换)。Native Worker 与 JIT API 的对照先行通过。修正归档目录后，复用已发布的 Native API 与 Worker 通过双原生切换。原会话恢复读写，原 Worker 处理积压及新事件，三节点均有 6 条成功消息及对应的 Outbox 记录。
+
+2026-12-30 已修复 [Vue 临时认证故障恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#vue-临时认证故障恢复)。业务请求返回 401 后，若会话刷新因网络或服务故障失败，管理端关闭权限并提供重新连接入口。共享客户端与 Vue 定向单测 102 项、Edge 模拟接口测试 4 项及两端类型检查通过。
+
+同日完成 [Vue 与 PostgreSQL 真实切换](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#vue-与-postgresql-真实切换)。Edge 密码登录后停主，用户查询返回 401、刷新返回 500。恢复后点击重新连接，原用户和工作台恢复。独立 API 探针被拒绝的 10 次写入均未落库，三节点消息和 Outbox 对账通过。
+
+同日完成 [OIDC 与 PostgreSQL 真实切换](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-与-postgresql-真实切换)。首次演练发现，停主后用户查询返回 500，需要重新加载页面才能显示重连入口。
+
+随后完成 [OIDC 免刷新恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-免刷新恢复)。票据查询故障返回 503 和专用错误码，已打开的页面直接提示重新连接。选主后原用户和会话恢复，三个节点上的票据主键、版本一致且无残留刷新租约。客户端和 Vue 定向测试 93 项、PostgreSQL 三节点测试 1 项、SQL Server 和 MySQL 会话回归 8 项通过。
+
+同日完成 [OIDC 刷新令牌轮换中断](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-刷新令牌轮换中断)。令牌兑换成功、票据更新前停主，未重复兑换。原租约到期后重连被拒绝，旧票据及失效 Cookie 已清除，登录页品牌查询恢复。普通切换仍可恢复原会话。两个 PostgreSQL 场景与 SQL Server、MySQL 的 10 项回归均通过。
+
+随后完成 [OIDC 票据提交应答丢失](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oidc-票据提交应答丢失)。PostgreSQL 三节点停主后，清理未误删已提交的新版本，原浏览器重连恢复同一会话，未重放兑换。三次切换与四库 14 项会话回归均通过。四库均确认显式撤销应用会话后新凭据无法续期。
+
+同日完成[四库孤立刷新令牌清理](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#四库孤立刷新令牌清理)。修复监控角色缺省时 Worker 漏注册清理任务的问题。清理默认关闭，启用后按保留期清除过期记录。撤销目标会话后刷新被拒绝，另一次登录仍可续期。17 项单元测试和 12 项四库集成测试通过。
+
+独立发布的 OIDC API 在 PostgreSQL 无主时拒绝受保护读请求。接管后重启容器，浏览器凭原 Cookie 手动重连恢复同一会话，三节点票据版本和令牌记录保持一致。发布版两次实测及进程内对照回归均通过。详见[PostgreSQL 独立发布的 OIDC API 恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#postgresql-独立发布的-oidc-api-恢复)。
+
+Oracle Free 实测强停后用原数据卷在第二个监听地址启动，原 API 会话和已提交回执恢复，未提交更新回滚。该环境的 Oracle 版本缺少 Data Guard Redo Apply 能力，物理备库提升仍需具备该能力的测试主备。详见[Oracle 实例崩溃恢复与备用地址重连](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oracle-实例崩溃恢复与备用地址重连)。
+
+独立 Oracle Worker 的 Outbox 恢复已通过本机 JIT 验收。Oracle 领取事务会对最早候选行有限等锁，并在正常竞争时回退到跳锁领取。同卷重启后，原 Worker 补处理停机前积压及恢复后的新事件，三条站内信和 Outbox 对账一致。详见[独立 Worker 的 Outbox 恢复](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#独立-worker-的-outbox-恢复)。
+
+Oracle Data Guard 切换前后的拓扑采集和角色对账入口已就绪。Oracle Free 真库验证了读写、只读 PDB 及 MOUNTED 状态的采集，33 项取证与联合恢复证据测试通过。物理切换待目标测试主备。详见[Oracle Data Guard 角色证据准备](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oracle-data-guard-角色证据准备)。
+
+2026-12-31 补齐 [Oracle Data Guard 连续 redo 取证](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#oracle-data-guard-连续-redo-取证)。切换前后分别核对备库的 redo 指标接收时间与实际应用时间是否前进。37 项定向测试通过，Oracle Free 在读写和 MOUNTED 状态通过新版 SQL 采集。真实物理主备切换仍待目标测试环境。
+
+PostgreSQL 三节点上的 OIDC 发布版已补验票据更新前停主与提交应答丢失。更新未提交时，原租约超期后拒绝恢复。更新已提交时，新主库的失败清理删除零行，浏览器恢复同一会话。两种场景均未重放兑换。详见[发布版 OIDC 票据更新故障](../../verification/2026-12-28-postgresql-oracle-application-recovery.md#发布版-oidc-票据更新故障)。
 
 ## 交付顺序与验收
 
@@ -70,7 +124,9 @@
 
 ## 复验入口
 
-按变更范围选择下列命令。集成用例需要 Docker。PostgreSQL 使用独立库，Oracle 按程序集启动临时 PDB，每例使用独立用户。Oracle 实例启动与 AOT 大型编译应错峰执行。离线环境可以通过 FULLNET_TEST_ORACLE_FREE_IMAGE 指定本地同版本测试镜像，测试不读业务连接串。
+按变更范围选择下列命令。集成用例默认使用 Docker。PostgreSQL 使用独立库，也支持下文的本机隔离实例。Oracle 按程序集启动临时 PDB，每例使用独立用户。Oracle 实例启动与 AOT 大型编译应错峰执行。离线环境可以通过 FULLNET_TEST_ORACLE_FREE_IMAGE 指定本地同版本测试镜像，测试不读业务连接串。
+
+日常复验可在构建 Release 集成程序集后运行 `node scripts/testing/run-integration-shard.mjs postgresql-focused` 或 `node scripts/testing/run-integration-shard.mjs oracle-focused`。两条分片覆盖登录、权限迁移 386、认证事件、套餐提交应答丢失、工作流命令、知识文件版本、FAQ 生命周期与知识发布历史。基线和增量改动由 `test:integration:affected:plan` 生成按库候选。使用本机 PostgreSQL 夹具且场景需要 Redis 时，可将 `FULLNET_TEST_REDIS_PORT` 指向本轮单独启动的环回 Redis 实例。
 
 ~~~powershell
 dotnet test --project tests/Full.NET.IntegrationTests --filter "FullyQualifiedName~AdditionalDatabaseProviderTests|FullyQualifiedName~DatabaseSessionLockTests.Session_and_transaction_bound_locks_preserve_connection_ownership|FullyQualifiedName~ReportingTenantPublishedApiTests.Granted_version_executes_exports_and_revokes"
@@ -375,3 +431,58 @@ work 为本次独占的系统临时目录，完成验收后应清理该目录。
 生产集群 CDC 切流/回退、备份调度、对象桶与密钥恢复、外部回执对账、RPO/RTO 与容量压测；全量回归与本批次未提交变更的提交；SQL Server/MySQL 存量数据跨库搬迁。状态维持 Capacity-not-verified。
 
 回归中另发现一处与本轮无关的既有基线失败（`DiagnoseCommandTests` 401 例中 100 例，Production 诊断夹具缺 `Cache:RedisConnectionString` 与缓存静态校验冲突，专用 `DiagnoseCachingConfigurationTests` 34/34 通过佐证实现无病），需独立排期修复，详见验证文档第三章。
+
+## 2026-12-27 两库定向复验
+
+基线 `b4ed58bca`，任务快照 `postgresql-oracle-focused-20261227`。新增按库分片、迁移选择与发现校验，两个分片各自覆盖前述复验范围。版本来源、修订索引和已完成代次证明统一了十六进制文件摘要的比较方式。Workflow 续办与 AI 发布候选分别修正了可空分支键和可空发布 ID 的 PostgreSQL 参数推断。
+
+- PostgreSQL 17.12 在临时环回实例中定向复验登录、386 权限迁移、认证事件、工作流业务命令、知识文件版本和知识发布历史，均通过，零失败、零跳过，程序集清理通过。FAQ 的根锁观测通过，实际索引 Worker 返回失败。关闭诊断跟踪后单独续跑，知识搜索在现有预算内未完成，`ai.knowledge_search.combined_mysql_host` 被取消，接口返回 `409 ai.knowledge.search_unavailable`。FAQ 全链路仍待验收。早期运行曾发生数据库清理超时，后续六项复验未复现。
+- Oracle 的分片发现成功。登录与 386 运行在创建 Oracle 夹具前被 Docker Desktop 服务不可用阻断，各业务断言尚待真实 Oracle 执行。
+- SQL Server LocalDB 与 MySQL 8.0.46 的工作流业务命令、知识发布历史和 FAQ 生命周期对照均通过。知识发布与 FAQ 使用当前 Release 生产程序集，测试夹具接入专用本机库和独立 Redis。MySQL 另通过知识文件版本和认证事件对照。两库的对照测试均清理了各自的隔离数据库。
+- 选择器定向检查通过，Integration 分片的发现集合完整且互斥。另有一项既有选择器断言把挑战投递脚本 363 与迁移恢复用例编号 243 混用，仍待独立处理。
+
+PostgreSQL FAQ 的后续复验覆盖候选搜索、索引 Worker 与多级父来源，见 [PostgreSQL FAQ 查询规划与真实场景复验](../../verification/2026-12-27-postgresql-faq-planning.md)。
+
+Oracle Free 23.26.3 已完成真库兼容修复与分批复验。完整分片 5 项通过，人工发布与 v4 历史通过定向复验，FAQ 宿主及租户的根锁取消验证通过。FAQ 全链路单独通过一次，后续复跑仍出现索引 Worker 取消，完整分片待验收。[Oracle Free 独立虚拟机验收](../../verification/2026-12-27-oracle-hyperv-validation.md)
+
+后续在 Docker Desktop 的 Oracle Free 23.26.4 上复用 SQL 方言转换结果，并修复非 UTC 会话中的租约时间比较。`oracle-focused` 完整分片 7 项通过，两个会话时区回归通过，本地 JIT 定向验收完成。[Oracle FAQ 索引查询复验](../../verification/2026-12-27-oracle-faq-worker.md)
+
+2026-12-30 补齐 Oracle 多级父 FAQ 的真库覆盖，与 PostgreSQL 使用同一 Release 集成程序集分别通过。验证宿主与租户的索引、发布、搜索、问答历史、传输及父发布撤销后的来源失效。`ai-knowledge-faq-parents-http` 发现 8 项，本轮定向运行两项，零跳过。[多级父 FAQ 真库复验](../../verification/2026-12-27-oracle-faq-worker.md#多级父-faq-真库复验)
+
+2026-12-28 使用当前工作区完成 Linux Host.Api Oracle 选装发布，14 条告警通过现有门禁。PostgreSQL 与 Oracle 的原生登录写入、Oracle 人工发布与 v4 历史、Oracle FAQ 生命周期共 4 项通过，零失败、零跳过。[选装 Native AOT 定向验收](../../verification/2026-12-28-oracle-native-aot-local.md)
+
+2026-12-28 PostgreSQL `pgoutput` 和 Oracle `LogMiner` 的本地 CDC 切流与回退复验 2 项通过，原生数据库工具归档恢复复验 2 项通过，均零失败、零跳过。生产切流与联合恢复继续按目标环境验收。[本地 CDC 切流与恢复复验](../../verification/2026-12-28-postgresql-oracle-cdc-recovery.md)
+
+2026-12-28 PostgreSQL 与 Oracle 的应用联合恢复复验共 6 项通过，零失败、零跳过。覆盖 OIDC 签名和撤权重放、MinIO 对象与文件权限、本地文件和 Data Protection 密钥、模拟渠道退款对账。目标环境的备份调度、实际对象桶与密钥、真实回执及 RPO/RTO 待验收。[应用联合恢复复验](../../verification/2026-12-28-postgresql-oracle-application-recovery.md)
+
+2026-12-28 授权备份执行器在 SQL Server、MySQL、PostgreSQL 和 Oracle 上共 4 项通过，零失败、零跳过。验证任务目录、运行筛选、UTC 时间边界、大页码、下载授权和 HTTP Range。测试以独立数据库中的运行记录与临时产物目录生成证据。[备份执行器聚焦场景](../../../tests/Full.NET.IntegrationTests/Api/BackupExecutorApiTests.cs)
+
+2026-12-28 新增 PostgreSQL 与 Oracle 的专用 CDC 流离线生成入口，按同一流标识生成正式、影子连接器及控制面绑定。18 项 CDC 部署契约检查通过，两库生成的四份配置均通过运行时路由校验器。生成的配置仍按目标环境部署门禁验收。[离线生成专用流配置](../../../deploy/messaging/README.md#离线生成专用流配置)
+
+2026-12-28 两库的真实 Connect 用例直接注册生成器输出，完成正式与影子采集、切流、Inbox 投递、故障恢复和回退。PostgreSQL 与 Oracle 各 1 项通过，零失败、零跳过。[生成配置的联测](../../verification/2026-12-28-postgresql-oracle-cdc-recovery.md#生成配置的联测)
+
+2026-12-28 补齐 PostgreSQL 和 Oracle 的 OCI Testing 启动入口和回执校验。两库均在本地 Linux 容器完成空库 Baseline、零脚本重跑、Worker/API 健康与正常退出。正式候选导入和目标环境继续独立取证。[OCI 宿主启动验证](../../verification/2026-12-28-postgresql-oracle-oci-startup.md)
+
+2026-12-28 在隔离真库通过主库 JIT 连接入口验收 TLS。PostgreSQL `VerifyFull` 和 Oracle TCPS 均验证服务端证书身份，身份不匹配时均拒绝，PostgreSQL 夹具另外拒绝明文连接。目标集群三角色的实际证书挂载与轮换仍待验收。[主库 TLS 本地验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md)
+
+2026-12-28 两库的 Linux JIT 三角色通过主库 TLS 启动验收。只读挂载 CA 或 Oracle 钱包后，两套 Migrator 均完成 Baseline、零脚本重跑及错误身份拒绝。Worker 与 API 均通过三个健康检查并正常退出。Kubernetes Secret 实际挂载、证书轮换和 Native AOT 主库 TLS 仍待取证。[Linux 宿主验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-宿主的只读挂载与启动)
+
+2026-12-28 在本地 kind 集群验证 PostgreSQL 与 Oracle 的 Kubernetes Secret 只读挂载和信任轮换。两库的旧信任材料均被拒绝，新信任材料下的 Migrator 零脚本重跑，迁移 journal 一致，轮换后各两个 API 与 Worker Pod 均就绪。目标环境证书与 Native AOT 主库 TLS 待独立取证。[Kubernetes Secret 轮换验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#kubernetes-secret-挂载与信任轮换)
+
+2026-12-28 两库通过 Linux x64 Native AOT Host.Api 主库 TLS 定向验收。PostgreSQL 用 `VerifyFull` 验证主机名，Oracle 选装包以 `Wallet_Location=system` 验证证书 DN。两库的错误身份用例均拒绝就绪，正确配置均通过两次登录与当前用户读取。Oracle 显式信任钱包用例未通过，生产证书轮换期间的请求连续性仍待验收。[Native AOT 主库 TLS 验收](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库-tls)
+
+2026-12-29 两库在本地 kind 集群完成两轮主库 CA 重叠信任与证书轮换。PostgreSQL 和 Oracle 共 406 次认证读取成功，各轮保持原登录会话。旧 CA 的 Migrator 均被拒绝，新 CA 零脚本重跑且 journal 一致。生产证书、长请求、写流量及 Native AOT 轮换仍待验收。[换证期间的请求连续性](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#2026-12-29-证书轮换期间的请求连续性)
+
+2026-12-29 对两库补充本地 JIT 换证写入验收。PostgreSQL 完成 53 组、Oracle 完成 54 组租户套餐创建、更新和读回，数据库逐条对账无漏写、重复或额外记录。生产证书、长请求及 Native AOT 轮换继续取证。[换证期间的租户套餐写入与对账](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#换证期间的租户套餐写入与对账)
+
+2026-12-29 两库各验证一条正在等行锁的租户套餐更新。数据库确认服务端换证前后是同一等待会话，释放行锁后原请求返回 200，版本从 1 升至 2。并行的 230 次认证读取零失败。生产证书与 Native AOT 轮换待独立验收。[已进入数据库的更新跨越服务端换证](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#已进入数据库的更新跨越服务端换证)
+
+2026-12-29 以同一新发布的 Linux x64 Oracle 选装 ELF 完成两库的原生 Host.Api 主库换证验收。PostgreSQL 和 Oracle 各保留一条等待行锁的更新，换证后原请求均返回 200 并落库。并行的 210 次认证读取零失败，只信旧 CA 的原生 API 均返回就绪 503。生产证书与双向 TLS 待独立取证。[Native AOT 在服务端换证期间的连续性](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-在服务端换证期间的连续性)
+
+2026-12-29 补齐两库的 Linux JIT 主库双向 TLS 验收。可信客户端证书下，Migrator 完成迁移并零脚本重跑，Worker 与 API 就绪，每库完成两次登录与当前用户读取。Migrator 在两库均拒绝缺少客户端证书或配置外部 CA 签发证书的连接，PostgreSQL 另拒绝证书主题不匹配。已验证 PostgreSQL 加密 PEM 和 Oracle 自动登录钱包路径。客户端证书轮换、Native AOT 双向 TLS 与目标环境验收仍待取证。[Linux JIT 主库双向 TLS](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-jit-主库双向-tls)
+
+2026-12-29 完成两库 Linux JIT 主库客户端证书轮换。新旧客户端 CA 重叠时，两种证书均可建立新连接。退役旧 CA 后，旧证书的独立 Migrator 被拒绝，新证书零脚本重跑且迁移记录一致。每库 5 组租户套餐创建、更新和读回均通过数据库逐条对账。强制断开已建立的旧证书连接、切换瞬间的连续流量、Native AOT 双向 TLS 与目标环境验收仍待取证。[Linux JIT 主库客户端证书轮换](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-jit-主库客户端证书轮换)
+
+2026-12-29 完成 Linux x64 Native AOT 主库双向 TLS 定向实测。PostgreSQL 在同源发布的 Oracle 选装 ELF 和 JIT Migrator 下通过加密 PEM 客户端证书、认证读写对账及四类拒绝对照。Oracle 的 JIT 自动登录钱包迁移通过，原生 API 的自动登录钱包和 PKCS#12 探针仍停在 TCPS 连接失败。PostgreSQL 原生客户端证书轮换、Oracle 原生双向 TLS 和目标环境继续取证。[Native AOT 主库双向 TLS](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#linux-x64-native-aot-主库双向-tls)
+
+2026-12-29 定位并修复 Oracle 原生文件钱包读取故障。按 Oracle 选装条件精确保留 `X509KeyStorageFlags[]` 后，Linux x64 Native AOT Host.Api 的自动登录钱包与加进程级服务端 CA 的 PKCS#12 钱包均通过登录和租户套餐写入对账。两种配置均拒绝无客户端证书、外部 CA 和错误的服务端证书 DN。原生客户端证书轮换及目标环境部署继续取证。[Oracle 原生文件钱包修复回归](../../verification/2026-12-28-postgresql-oracle-primary-tls.md#oracle-native-aot-文件钱包修复)

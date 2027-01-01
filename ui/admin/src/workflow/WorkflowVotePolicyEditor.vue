@@ -20,6 +20,9 @@ function set(key: string, value: unknown): void {
   emit('update:modelValue', next);
 }
 async function selectForm(id: string): Promise<void> {
+  // 更换表单后旧版本立即失效，慢响应或加载失败都不能恢复旧选项。
+  versions.value = [];
+  set('ballotFormVersionId', undefined);
   const current = ++generation; loading.value = true; failed.value = false;
   try { const rows = await listWorkflowFormVersions(id, controller.signal); if (current === generation) versions.value = rows; }
   catch { if (!controller.signal.aborted && current === generation) { failed.value = true; versions.value = []; } }
@@ -43,7 +46,7 @@ onBeforeUnmount(() => { generation++; controller.abort(); });
       </ElSelect>
     </label>
     <label><span>{{ t('workflowDesigner.votes.version') }}</span>
-      <ElSelect :model-value="String(modelValue.ballotFormVersionId ?? '')" :loading="loading" data-testid="workflow-vote-version" @update:model-value="set('ballotFormVersionId', $event)">
+      <ElSelect :model-value="String(modelValue.ballotFormVersionId ?? '')" :loading="loading" :disabled="loading || failed" data-testid="workflow-vote-version" @update:model-value="set('ballotFormVersionId', $event)">
         <ElOption v-if="modelValue.ballotFormVersionId && !versions.some(version => version.id === modelValue.ballotFormVersionId)"
           :value="String(modelValue.ballotFormVersionId)" :label="t('workflowDesigner.votes.currentVersion', { id: String(modelValue.ballotFormVersionId) })" />
         <ElOption v-for="version in versions" :key="version.id" :value="version.id" :label="`v${version.versionNumber}`" />

@@ -109,8 +109,9 @@ internal sealed class WebhookSubscriptionManagementService(
 
         var budget = WebhookSqlParameters.Create(("TenantId", currentTenant.Id.Value),
             ("EventType", eventType), ("MaximumTargets", 500));
-        await commandExecutor.ExecuteAsync(databaseOptions?.Value.Provider is DatabaseProvider.MySql or DatabaseProvider.PostgreSql or DatabaseProvider.Oracle
-            ? WebhookSubscriptionSql.EnsureFanoutBudgetMySql : WebhookSubscriptionSql.EnsureFanoutBudgetSqlServer,
+        await commandExecutor.ExecuteAsync(SqlStatementSelector.SelectReference(
+            databaseOptions?.Value.Provider ?? DatabaseProvider.SqlServer, WebhookSubscriptionSql.EnsureFanoutBudgetSqlServer,
+            WebhookSubscriptionSql.EnsureFanoutBudgetMySql, WebhookSubscriptionSql.EnsureFanoutBudgetMySql),
             budget, cancellationToken).ConfigureAwait(false);
         if (await commandExecutor.ExecuteAsync(WebhookSubscriptionSql.ReserveFanoutSlot,
             budget, cancellationToken).ConfigureAwait(false) != 1)

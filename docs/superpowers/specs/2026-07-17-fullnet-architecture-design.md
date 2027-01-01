@@ -430,7 +430,7 @@ Full.NET.Data.Abstractions
 
 ### 7.3 数据库支持
 
-首版正式支持 SQL Server 和 MySQL 8。PostgreSQL 保留 Provider 接口，在后续里程碑补齐迁移脚本和完整测试矩阵。
+正式主库包括 SQL Server、MySQL 8、PostgreSQL 与 Oracle。TiDB 和 OceanBase 的 JIT 主库接入见[待批准的 ADR-0017](../../architecture/adr/ADR-0017-tidb-oceanbase-main-databases.md)，当前仅开放 JIT Migrator 的无播种验证路径。
 
 分页、标识符、批量操作和迁移 SQL 由小而稳定的 `ISqlDialect` 原语和数据库专用 Statement 处理，不追求一条复杂 SQL 在所有数据库无条件通用。Provider 专用 SQL 必须在同一语义名称下提供 SQL Server/MySQL 成对实现，明确输入、输出、并发与空值语义，并通过双库真实测试；业务 Handler 只选择语义，不得隐藏数据库函数分支。
 

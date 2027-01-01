@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { binaryIdentity, verifyDualWorkerSoakBaseline, verifyDualWorkerStageAdmission, resolveCapacityPartitionBuffer, runMessagingReliability, streamFilterIdentity, nativeMessagingSourceIdentity, focusedControllerSourceIdentity } from '../../scripts/testing/run-messaging-reliability.mjs';
+import { binaryIdentity, verifyDualWorkerSoakBaseline, verifyDualWorkerStageAdmission, resolveCapacityPartitionBuffer, resolveReliabilityAssembly, runMessagingReliability, streamFilterIdentity, nativeMessagingSourceIdentity, focusedControllerSourceIdentity } from '../../scripts/testing/run-messaging-reliability.mjs';
 
 test('聚焦控制器输入在等待和运行时变化必须拒绝', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'fullnet-controller-source-'));
@@ -97,6 +97,21 @@ test('自动TTL入口缺任一Native宿主根时先拒绝，不能退回JIT或�
   }
 });
 
+test('自动 TTL 采用当前标准隔离构建，仍支持已有的聚焦程序集布局', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'fullnet-messaging-assembly-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const selection = { assembly: 'Full.NET.IntegrationTests', project: 'MessagingProcessFocused' };
+  const focused = path.join(root, 'bin', selection.project, 'release', 'Full.NET.IntegrationTests.dll');
+  const standard = path.join(root, 'bin', selection.assembly, 'release', 'Full.NET.IntegrationTests.dll');
+  await mkdir(path.dirname(focused), { recursive: true });
+  await writeFile(focused, 'focused');
+  assert.equal(resolveReliabilityAssembly(root, selection, true), focused);
+  await mkdir(path.dirname(standard), { recursive: true });
+  await writeFile(standard, 'standard');
+  assert.equal(resolveReliabilityAssembly(root, selection, true), standard);
+  assert.equal(resolveReliabilityAssembly(root, selection, false), focused);
+});
+
 async function fixture(run) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'fullnet-dual-worker-admission-'));
   const baseline = path.join(root, 'component-dual-worker-smoke-fixture');
@@ -118,6 +133,9 @@ async function fixture(run) {
 
 test('双库实际闭包一致且短测通过才准入双 Worker 长跑', async () => fixture(async ({ root, baseline, identities }) => {
   assert.equal(await verifyDualWorkerSoakBaseline(root, 'test', identities), baseline);
+  assert.equal(await verifyDualWorkerStageAdmission('component-dual-worker-soak-30m', root, 'test', identities), baseline);
+  await assert.rejects(verifyDualWorkerStageAdmission('component-dual-worker-soak-30m', root, 'different-build', identities),
+    /相同实际闭包/);
 }));
 
 test('预取8长稳必须由相同8/0/1原生闭包的双库一请求每秒短测准入', async () => fixture(async ({ root, identities, result }) => {

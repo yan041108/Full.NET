@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,10 +7,19 @@ import { pathToFileURL } from 'node:url';
 import { loadTestMatrix } from './run-dotnet-test-suite.mjs';
 import { renderSummary, summarizeTrxOutcomes } from './summarize-trx-outcomes.mjs';
 import { prepareMessagingShardHosts } from './messaging-shard-hosts.mjs';
+import { testRunEnvironment, withTestRun } from './test-run-context.mjs';
 
 const matrix = loadTestMatrix();
 const assembly = matrix.integration.assembly;
-export const shards = matrix.integration.shards;
+const configuredShards = matrix.integration.shards;
+export const shards = Object.fromEntries(Object.entries(configuredShards).map(([name, shard]) => {
+  if (!shard.filterFrom) return [name, shard];
+  const base = configuredShards[shard.filterFrom];
+  if (!base?.filter || base.filterFrom || !shard.filter) {
+    throw new Error(`Integration 分片“${name}”必须引用带有独立筛选条件的分片。`);
+  }
+  return [name, { ...shard, filter: `(${base.filter})&(${shard.filter})` }];
+}));
 
 export function argumentsFor(shardName) {
   const shard = shards[shardName];
@@ -36,8 +46,8 @@ export function argumentsFor(shardName) {
   return args;
 }
 
-function reportTrxOutcomes(shardName) {
-  const trxFile = `Full.NET.IntegrationTests-${shardName}.trx`;
+function reportTrxOutcomes(shardName, cwd) {
+  const trxFile = path.join(cwd, `Full.NET.IntegrationTests-${shardName}.trx`);
   if (!existsSync(trxFile)) {
     return;
   }
@@ -53,36 +63,38 @@ function reportTrxOutcomes(shardName) {
   }
 }
 
-async function run(shardName) {
-  const hosts = ['messaging-heavy', 'full'].includes(shardName) ? await prepareMessagingShardHosts(process.cwd()) : null;
-  const child = spawn('dotnet', argumentsFor(shardName), {
-    cwd: process.cwd(),
-    stdio: 'inherit',
-    shell: false,
-    env: hosts?.env ?? process.env
-  });
-  child.on('error', error => {
-    process.stderr.write(`无法启动 dotnet：${error.message}\n`);
-    process.exitCode = 1;
-  });
-  child.on('exit', async (code, signal) => {
-    try { await hosts?.verify(); }
-    catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; return; }
+/** 独立分片从冻结宿主到验证结束都占用同机重型资源。 */
+export async function runIntegrationShard(shardName, options) {
+  return runIntegration(argumentsFor(shardName), { ...options, shardName });
+}
+
+/** 复用调用方已构建的程序集和筛选条件，并与同机重型验收互斥。 */
+export async function runFocusedIntegration([assemblyPath, ...testArgs], { cwd = process.cwd(), ...options } = {}) {
+  const filterIndex = testArgs.indexOf('--filter');
+  const filter = testArgs[filterIndex + 1];
+  if (!assemblyPath || path.basename(assemblyPath) !== path.basename(assembly) ||
+      filterIndex < 0 || !filter?.trim() || filter.startsWith('--')) {
+    throw new Error('用法：node scripts/testing/run-integration-shard.mjs --assembly Full.NET.IntegrationTests.dll --filter <筛选条件> [测试参数]');
+  }
+  return runIntegration([path.resolve(cwd, assemblyPath), ...testArgs], { ...options, cwd });
+}
+
+async function runIntegration(args, { cwd = process.cwd(), lockRoot, onWait, spawnDotnet = spawn, shardName }) {
+  return withTestRun({ cwd, heavy: true, lockRoot, onWait }, async () => {
+    const env = testRunEnvironment();
+    const hosts = ['messaging-heavy', 'full'].includes(shardName) ? await prepareMessagingShardHosts(cwd, env) : null;
+    const child = spawnDotnet('dotnet', args, { cwd, stdio: 'inherit', shell: false, env: hosts?.env ?? env });
+    const [code, signal] = await once(child, 'close').catch(error => {
+      throw new Error(`无法启动 dotnet：${error.message}`, { cause: error });
+    });
+    await hosts?.verify();
     if (signal) {
-      process.stderr.write(`Integration 分片被信号 ${signal} 终止。\n`);
-      process.exitCode = 1;
-      return;
+      throw new Error(`Integration 验证被信号 ${signal} 终止。`);
     }
-    if (code === 0) {
-      try {
-        reportTrxOutcomes(shardName);
-      } catch (error) {
-        process.stderr.write(`${error.message}\n`);
-        process.exitCode = 1;
-        return;
-      }
+    if (code !== 0) {
+      throw Object.assign(new Error(`Integration 验证退出：${code ?? 1}。`), { exitCode: code ?? 1 });
     }
-    process.exitCode = code ?? 1;
+    if (shardName) reportTrxOutcomes(shardName, cwd);
   });
 }
 
@@ -91,9 +103,11 @@ if (
   && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
 ) {
   try {
-    await run(process.argv[2] ?? '');
+    const [mode, ...args] = process.argv.slice(2);
+    if (mode === '--assembly') await runFocusedIntegration(args);
+    else await runIntegrationShard(mode ?? '');
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
-    process.exitCode = 1;
+    process.exitCode = error.exitCode ?? 1;
   }
 }

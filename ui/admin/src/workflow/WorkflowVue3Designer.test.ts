@@ -2,8 +2,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { previewWorkflowAssignees } from '../api/workflow-definitions';
+import { listWorkflowRecipientCandidates, previewWorkflowAssignees } from '../api/workflow-definitions';
 import WorkflowVue3Designer from './WorkflowVue3Designer.vue';
+import WorkflowGatewayConnector from './WorkflowGatewayConnector.vue';
 import WorkflowConditionEditor from './WorkflowConditionEditor.vue';
 import WorkflowAssigneeHandlingEditor from './WorkflowAssigneeHandlingEditor.vue';
 import WorkflowCollaborationEditor from './WorkflowCollaborationEditor.vue';
@@ -46,6 +47,7 @@ describe('活动截止设计配置', () => {
     const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false }, global: { plugins: [createPinia()] } });
     try {
       await flushPromises(); await wrapper.findAll('.node-wrap-box').at(1)!.trigger('click'); await flushPromises();
+      await vi.dynamicImportSettled();
       await wrapper.get('[data-testid="workflow-listener-add"]').trigger('click'); await nextTick();
       await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
       const saved = wrapper.emitted('update:modelValue')!.at(-1)![0] as { childNode: { listeners: unknown[] } };
@@ -94,8 +96,9 @@ describe('活动截止设计配置', () => {
     try {
       await flushPromises(); await wrapper.findAll('.node-wrap-box').at(1)!.trigger('click'); await flushPromises();
       const control = wrapper.findComponent('[data-testid="workflow-sla-due"]') as VueWrapper;
-      expect((control.props() as { modelValue: number }).modelValue).toBe(60);
-      control.vm.$emit('update:modelValue', 120); await nextTick();
+      expect((control.props() as { modelValue: number }).modelValue).toBe(1);
+      expect(wrapper.get('[data-testid="workflow-sla-due-unit"]').text()).toContain('小时');
+      control.vm.$emit('update:modelValue', 2); await nextTick();
       await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
       const saved = wrapper.emitted('update:modelValue')!.at(-1)![0] as typeof modelValue;
       expect(saved.childNode.slaPolicy).toEqual({ ...modelValue.childNode.slaPolicy, dueAfterMinutes: 120 });
@@ -134,21 +137,83 @@ vi.mock('../api/workflow-definitions', () => ({
 }));
 
 describe('WorkflowVue3Designer', () => {
+  it('发起人卡片打开范围配置，保存后写入开始节点', async () => {
+    const startAccess = { sources: [{ resolverKindKey: 'specified_users', userIds: ['019c1a90-8f9b-7b9c-9cf4-b2c7f5a1d001'] }] };
+    const modelValue = { id: 'start', type: 0, startAccess, childNode: { id: 'review', type: 1, childNode: null } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await wrapper.get('.node-wrap-box').trigger('click'); await flushPromises();
+      expect(useWorkflowDesignerStore().promoterDrawer).toBe(true);
+      await wrapper.get('[data-testid="workflow-cc-policy-save"]').trigger('click'); await flushPromises();
+      expect(useWorkflowDesignerStore().promoterDrawer).toBe(false);
+      expect(wrapper.vm.readDraft().nodes[0]?.config).toMatchObject({ startAccess });
+    } finally { wrapper.unmount(); }
+  });
+  it('全局与节点权限可分开重置，取消后不能把临时权限带到画布', async () => {
+    const wrapper = mount(WorkflowVue3Designer, { props: { disabled: false,
+      modelValue: { id: 'start', type: 0, childNode: { id: 'review', type: 1, childNode: null } },
+      gatewayFields: [{ fieldKey: 'amount', fieldTypeKey: 'decimal', required: false, constraints: {} }] }, global: { plugins: [createPinia()] } });
+    const open = async () => { await wrapper.findAll('.node-wrap-box').at(1)!.trigger('click'); await flushPromises(); };
+    const click = async (key: string) => { await wrapper.get('[data-testid="' + key + '"]').trigger('click'); await flushPromises(); };
+    const mode = () => {
+      const field = wrapper.findComponent('[data-testid="workflow-field-access-amount"]') as VueWrapper;
+      const props: { modelValue?: string } = field.props();
+      return props.modelValue;
+    };
+    try {
+      await open();
+      await click('field-scope-global'); await click('field-batch-hide');
+      expect(mode()).toBe('hidden');
+      useWorkflowDesignerStore().setApprover(false); await flushPromises();
+      expect(wrapper.vm.readDraft().nodes[0]?.config).not.toHaveProperty('humanFieldDefaults');
+      await open();
+      expect(mode()).toBe('editable');
+      await click('field-scope-global'); await click('field-batch-hide'); await click('field-scope-node');
+      expect(mode()).toBe('hidden');
+      await click('field-batch-reset'); expect(mode()).toBe('editable');
+      await click('workflow-timeout-save');
+      expect(wrapper.vm.readDraft().nodes[0]?.config).toMatchObject({ humanFieldDefaults: { amount: 'hidden' } });
+      expect(wrapper.vm.readDraft().nodes[1]?.config).toMatchObject({ fieldPolicies: { amount: 'editable' } });
+      await open();
+      await click('field-inherit-amount'); expect(mode()).toBe('hidden');
+      await click('workflow-timeout-save');
+      expect(wrapper.vm.readDraft().nodes[1]?.config).not.toHaveProperty('fieldPolicies');
+    } finally { wrapper.unmount(); }
+  });
+  it('审批候选可以加载第二页并持久化逐字段权限', async () => {
+    vi.mocked(listWorkflowRecipientCandidates).mockResolvedValueOnce({ page: 1, pageSize: 100, items: [], total: 101 })
+      .mockResolvedValueOnce({ page: 2, pageSize: 100, total: 101, items: [{ id: '019c1a90-8f9b-7b9c-9cf4-b2c7f5a1d001', username: 'late', displayName: '第二页' }] });
+    const modelValue = { id: 'start', type: 0, childNode: { id: 'review', type: 1, childNode: null } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false,
+      gatewayFields: [{ fieldKey: 'amount', fieldTypeKey: 'decimal', required: false, constraints: {} }] }, global: { plugins: [createPinia()] } });
+    try {
+      await wrapper.findAll('.node-wrap-box').at(1)!.trigger('click'); await flushPromises();
+      await wrapper.get('[data-testid="workflow-more-cc"]').trigger('click'); await flushPromises();
+      expect(listWorkflowRecipientCandidates).toHaveBeenCalledWith(2, 100, expect.any(AbortSignal));
+      (wrapper.findComponent('[data-testid="workflow-field-access-amount"]') as VueWrapper).vm.$emit('update:modelValue', 'readOnly'); await nextTick();
+      await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
+      expect(wrapper.vm.readDraft().nodes[1]?.config).toMatchObject({ fieldPolicies: { amount: 'readOnly' } });
+    } finally { wrapper.unmount(); }
+  });
   it('依赖编辑仅变更当前节点引用，切换外部模型关闭旧抽屉', async () => {
     const modelValue = { id: 'start', type: 0, childNode: { id: 'call', type: 11,
       fieldPolicies: { title: 'readOnly', count: 'editable' }, connectorPolicy: { connectorKey: 'credit.check', connectorVersion: 1, inputFields: { subject: 'title' }, outputFields: { count: 'score' } },
-      childNode: { id: 'consumer', type: 22, awaitActivityNodeKeys: ['call'], childNode: null } } };
+      childNode: { id: 'consumer', type: 22, awaitActivityNodeKeys: ['call', 'future'], childNode: { id: 'future', type: 11 } } } };
     const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false, enabledNodeTypes: ['start', 'control.empty', 'integration.async_trigger', 'end'] }, global: { plugins: [createPinia()] } });
     try {
-      await flushPromises(); await wrapper.findAll('[data-testid="workflow-edit-dependencies"]').at(-1)!.trigger('click'); await flushPromises();
+      const editConsumer = () => wrapper.get('[data-node-key="consumer"] + [data-testid="workflow-edit-dependencies"]').trigger('click');
+      await flushPromises(); await editConsumer(); await flushPromises();
       const selection = wrapper.findComponent('[data-testid="workflow-dependency-selection"]') as VueWrapper;
-      expect((selection.props() as { modelValue: unknown }).modelValue).toEqual(['call']);
+      expect((selection.props() as { modelValue: unknown }).modelValue).toEqual(['call', 'future']);
+      await wrapper.get('[data-testid="workflow-save-dependencies"]').trigger('click'); await flushPromises();
+      expect(wrapper.get('[role="alert"]').text()).toContain('不可用');
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
       selection.vm.$emit('update:modelValue', []); await nextTick();
       await wrapper.get('[data-testid="workflow-save-dependencies"]').trigger('click'); await flushPromises();
       const saved = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as typeof modelValue;
       expect(saved.childNode.childNode).not.toHaveProperty('awaitActivityNodeKeys');
       expect(saved.childNode.connectorPolicy).toEqual(modelValue.childNode.connectorPolicy);
-      await wrapper.findAll('[data-testid="workflow-edit-dependencies"]').at(-1)!.trigger('click'); await flushPromises();
+      await editConsumer(); await flushPromises();
       await wrapper.setProps({ modelValue: { id: 'start', type: 0, childNode: null } }); await flushPromises();
       expect(wrapper.findComponent('[data-testid="workflow-dependency-selection"]').exists()).toBe(false);
     } finally { wrapper.unmount(); }
@@ -216,6 +281,25 @@ describe('WorkflowVue3Designer', () => {
       expect(saved.withdrawalPolicy).toEqual({ modeKey: 'at_active_nodes', nodeKeys: ['review'] });
     } finally { wrapper.unmount(); }
   });
+  it('抢单催办和升级从入池开始计时，保存沿用整分钟策略', async () => {
+    const timeoutPolicy = { dueAfterMinutes: 60, reminderIntervalMinutes: 10, maxReminderCount: 1,
+      escalationAfterMinutes: 120, escalationRecipientUserId: '019c1a90-8f9b-7b9c-9cf4-b2c7f5a1d001' };
+    const modelValue = { id: 'start', type: 0, workflowKindKey: 'automation', childNode: { id: 'claim', type: 17,
+      childNode: null, timeoutPolicy, claimPolicy: { allowRelease: true }, assigneePolicy: { sources: [{ resolverKindKey: 'initiator' }] } } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false, enabledNodeTypes: ['start', 'human.claim', 'end'] }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises(); await wrapper.findAll('.node-wrap-box')[1].trigger('click'); await flushPromises();
+      expect(wrapper.text()).toContain('进入抢单池后多久逾期');
+      expect(wrapper.text()).toContain('进入抢单池后多久升级');
+      expect(wrapper.text()).toContain('无人领取时不发送催办或升级通知');
+      expect(wrapper.text()).not.toContain('待办到达后多久逾期');
+      (wrapper.findComponent('[data-testid="workflow-timeout-escalation"]') as VueWrapper).vm.$emit('update:modelValue', 3);
+      await nextTick(); await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
+      const saved = wrapper.emitted('update:modelValue')!.at(-1)![0] as typeof modelValue;
+      expect(saved.childNode.timeoutPolicy).toEqual({ ...timeoutPolicy, escalationAfterMinutes: 180 });
+    } finally { wrapper.unmount(); }
+  });
+
   it('领取单独编辑释放开关，不产生审批策略', async () => {
     const modelValue = { id: 'start', type: 0, workflowKindKey: 'automation', childNode: { id: 'claim', type: 17,
       childNode: null, claimPolicy: { allowRelease: true }, assigneePolicy: { sources: [{ resolverKindKey: 'initiator' }] } } };
@@ -459,6 +543,112 @@ describe('WorkflowVue3Designer', () => {
     wrapper.unmount();
   });
 
+  it.each([10, 13])('网关 %i 插入远程判断后保留兄弟和后继，复用时不重复插入', async type => {
+    const sibling = { id: 'fallback', type: 3, priorityLevel: 2, isDefault: true, childNode: { id: 'fallback-task', type: 22 } };
+    const common = { id: 'common', type: 22 };
+    const modelValue = { id: 'start', type: 0, childNode: {
+      id: 'gate', type, conditionNodes: [
+        { id: 'selected', type: 3, priorityLevel: 1, branchKey: 'selected', condition: { fieldKey: 'amount', operator: 'equals', value: 1 },
+          childNode: { id: 'yes-task', type: 22 } }, sibling
+      ], childNode: common
+    } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { disabled: false, modelValue, enabledNodeTypes: ['integration.trigger'],
+      gatewayFields: [{ fieldKey: 'allowed', fieldTypeKey: 'switch', required: false, constraints: {} }] }, global: { plugins: [createPinia()] } });
+    try {
+      await wrapper.get('.condition-node .content').trigger('click');
+      await flushPromises();
+      const settings = { fieldPolicies: { allowed: 'editable' }, connectorPolicy: { connectorKey: 'check', connectorVersion: 1,
+        inputFields: {}, outputFields: { allowed: 'data.allowed' } } };
+      wrapper.getComponent(WorkflowGatewayConnector).vm.$emit('apply', 'allowed', settings);
+      await flushPromises();
+      const first = wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+      expect(first).toMatchObject({ childNode: { type: 6, ...settings, childNode: { id: 'gate', type, childNode: common,
+        conditionNodes: [{ id: 'selected', fieldKey: 'allowed', operator: 'equals', value: true, childNode: { id: 'yes-task' } }, sibling] } } });
+      await wrapper.get('.condition-node .content').trigger('click');
+      await flushPromises();
+      await wrapper.getComponent(WorkflowGatewayConnector).get('[data-testid="reuse-result-allowed"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual(first);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('动态路由或子流程超时可绕过调用时禁止从网关插入远程判断', () => {
+    const gateway = { id: 'gate', type: 10 };
+    for (const node of [{ type: 14, routePolicy: { targets: [{ nodeKey: 'gate' }] } },
+      { type: 9, childTimeoutPolicy: { actionKey: 'route', nextNodeKey: 'gate' } }]) {
+      const wrapper = mount(WorkflowGatewayConnector, { props: { gateway, root: { id: 'start', type: 0,
+        childNode: { id: 'source', ...node, childNode: gateway } }, fields: [
+        { fieldKey: 'allowed', fieldTypeKey: 'switch', required: false, constraints: {} }], disabled: false } });
+      expect(wrapper.find('[data-testid="insert-decision"]').exists()).toBe(false);
+      wrapper.unmount();
+    }
+  });
+
+  it.each([10, 12, 13])('类型 %i 的分支可双向移动并保留条件与默认出口', async type => {
+    const branch = (id: string, name: string, value: number, priorityLevel: number) => ({
+      id, branchKey: id, nodeName: name, type: 3, priorityLevel,
+      condition: { fieldKey: 'amount', operator: 'greaterThan', value },
+      childNode: { id: id + '-task', type: 22 }
+    });
+    const conditionNodes = [
+      branch('first', '第一条', 1, 1),
+      branch('second', '第二条', 2, 2),
+      ...(type === 12 ? [] : [{ ...branch('fallback', '兜底', 0, 3), isDefault: true }])
+    ];
+    const wrapper = mount(WorkflowVue3Designer, {
+      props: { modelValue: { id: 'start', type: 0, workflowKindKey: 'automation',
+        childNode: { id: 'route', type, conditionNodes } }, disabled: false },
+      global: { plugins: [createPinia()] }
+    });
+    try {
+      const cards = () => wrapper.findAll('.condition-node');
+      expect(cards()[0]!.get('.priority-title').text()).toBe(type === 10 ? '优先级 1' : '分支 1');
+      expect(cards()[0]!.find('.sort-left').exists()).toBe(false);
+      expect(cards()[1]!.find('.sort-right').exists()).toBe(false);
+      if (type !== 12) {
+        expect(cards()[2]!.get('.priority-title').text()).toBe('默认');
+        expect(cards()[2]!.find('.sort-left, .sort-right').exists()).toBe(false);
+      }
+
+      await cards()[0]!.get('button.sort-right').trigger('click');
+      const moved = wrapper.vm.readDraft().nodes.find(node => node.nodeKey === 'route')!.config;
+      expect(moved).toMatchObject({ branches: [
+        { branchKey: 'second', branchName: '第二条', nextNodeKey: 'second-task',
+          ...(type === 12 ? {} : { condition: { value: 2 } }) },
+        { branchKey: 'first', branchName: '第一条', nextNodeKey: 'first-task',
+          ...(type === 12 ? {} : { condition: { value: 1 } }) }
+      ] });
+      if (type !== 12) expect(moved).toMatchObject({ defaultNextNodeKey: 'fallback-task' });
+      expect(cards()[0]!.get('.editable-title').text()).toBe('第二条');
+      expect(cards()[1]!.get('.priority-title').text()).toBe(type === 10 ? '优先级 2' : '分支 2');
+      await cards()[1]!.get('button.sort-left').trigger('click');
+      expect(cards()[0]!.get('.editable-title').text()).toBe('第一条');
+
+      await wrapper.setProps({ disabled: true });
+      expect(wrapper.find('.sort-left, .sort-right').exists()).toBe(false);
+    } finally { wrapper.unmount(); }
+  });
+
+  it('复制嵌套并行分支应重新生成副本汇合点，原分支保留导入标识', async () => {
+    const branch = (id: string) => ({
+      id, branchKey: id, type: 3, nodeName: id, childNode: { id: id + '-task', type: 22 }
+    });
+    const inner = { id: 'inner', type: 12, joinNodeKey: 'imported-join',
+      conditionNodes: [branch('a'), branch('b')] };
+    const modelValue = { id: 'start', type: 0, childNode: { id: 'outer', type: 12,
+      conditionNodes: [{ ...branch('first'), childNode: inner }, branch('second')] } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { modelValue, disabled: false }, global: { plugins: [createPinia()] } });
+    try {
+      await wrapper.get('.copy-branch').trigger('click');
+      await flushPromises();
+      const nodes = wrapper.vm.readDraft().nodes;
+      const joins = nodes.filter(node => (node.config as { gatewayRoleKey?: string }).gatewayRoleKey === 'join');
+      expect(joins).toHaveLength(3);
+      expect(joins.map(node => node.nodeKey)).toContain('imported-join');
+      expect(new Set(nodes.map(node => node.nodeKey)).size).toBe(nodes.length);
+    } finally { wrapper.unmount(); }
+  });
+
   it.each([[10, 15], [12, 8], [13, 8]])('类型 %i 达到 %i 条分支后禁止继续添加和复制', async (type, maximum) => {
     const conditionNodes = Array.from({ length: maximum - 1 }, (_, index) => ({
       id: `condition-${index}`, type: 3, nodeName: `条件${index}`, branchKey: `branch-${index}`,
@@ -625,6 +815,61 @@ describe('WorkflowVue3Designer', () => {
 
     expect(wrapper.find('.branch-wrap').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it.each(['once', 'repeat', 'escalation'] as const)('提醒方式 %s 重开后按整分钟保存，升级与催办分开处理', async mode => {
+    const recipient = '019c1a90-8f9b-7b9c-9cf4-b2c7f5a1d001';
+    const policy = { dueAfterMinutes: 1440, reminderIntervalMinutes: 90,
+      maxReminderCount: mode === 'once' ? 1 : mode === 'repeat' ? 4 : 0,
+      escalationAfterMinutes: 2880, escalationRecipientUserId: recipient };
+    const modelValue = { id: 'start', type: 0, childNode: { id: 'review', type: 1, timeoutPolicy: policy, childNode: null } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { disabled: false, modelValue }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises(); await wrapper.findAll('.node-wrap-box')[1].trigger('click'); await flushPromises();
+      const component = (name: string) => wrapper.findComponent('[data-testid="workflow-timeout-' + name + '"]') as VueWrapper;
+      expect(component('mode').props()).toMatchObject({ modelValue: mode });
+      expect(component('due-unit').props()).toMatchObject({ modelValue: 'day' });
+      expect(component('interval').exists()).toBe(mode === 'repeat');
+      expect(component('escalation-enabled').exists()).toBe(mode !== 'escalation');
+      expect(wrapper.find('[data-testid="workflow-reminder-route"]').exists()).toBe(mode !== 'escalation');
+      expect(wrapper.get('[data-testid="workflow-escalation-route"]').text()).toContain('workflow.todo.escalation');
+      if (mode === 'repeat') expect(component('interval-unit').props()).toMatchObject({ modelValue: 'minute' });
+      component('escalation').vm.$emit('update:modelValue', 3); await nextTick();
+      await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
+      const saved = wrapper.emitted('update:modelValue')!.at(-1)![0] as typeof modelValue;
+      expect(saved.childNode.timeoutPolicy).toEqual({ ...policy, escalationAfterMinutes: 4320 });
+    } finally { wrapper.unmount(); }
+  });
+
+  it('催办与升级单位换算校验上下限，同期到达时提示只升级，单次提醒忽略未完成的间隔输入', async () => {
+    const policy = { dueAfterMinutes: 120, reminderIntervalMinutes: 60, maxReminderCount: 4 };
+    const modelValue = { id: 'start', type: 0, childNode: { id: 'review', type: 1, timeoutPolicy: policy, childNode: null } };
+    const wrapper = mount(WorkflowVue3Designer, { props: { disabled: false, modelValue }, global: { plugins: [createPinia()] } });
+    try {
+      await flushPromises(); await wrapper.findAll('.node-wrap-box')[1].trigger('click'); await flushPromises();
+      const set = async (name: string, value: unknown) => {
+        const component = wrapper.findComponent('[data-testid="workflow-timeout-' + name + '"]') as VueWrapper;
+        component.vm.$emit('update:modelValue', value); await nextTick();
+      };
+      const blocked = () => wrapper.get('[data-testid="workflow-timeout-save"]').attributes('disabled') !== undefined;
+      await set('due-unit', 'day');
+      for (const invalid of [366, 0, 1.5, undefined]) { await set('due', invalid); expect(blocked()).toBe(true); }
+      await set('due', 2);
+      await set('interval-unit', 'day');
+      await set('interval', 30); expect(blocked()).toBe(false);
+      await set('interval', 31); expect(blocked()).toBe(true);
+      await set('mode', 'escalation'); expect(blocked()).toBe(true);
+      const recipient = '019c1a90-8f9b-7b9c-9cf4-b2c7f5a1d001';
+      await set('escalation-recipient', recipient); expect(blocked()).toBe(false);
+      await set('escalation', 1); expect(blocked()).toBe(true);
+      await set('escalation', 2); await set('mode', 'once'); await set('escalation-enabled', true);
+      expect(wrapper.text()).toContain('只会发送升级通知');
+      await set('escalation', 3); expect(blocked()).toBe(false);
+      await wrapper.get('[data-testid="workflow-timeout-save"]').trigger('click'); await flushPromises();
+      const saved = wrapper.emitted('update:modelValue')!.at(-1)![0] as typeof modelValue;
+      expect(saved.childNode.timeoutPolicy).toEqual({ dueAfterMinutes: 2880, reminderIntervalMinutes: 60, maxReminderCount: 1,
+        escalationAfterMinutes: 4320, escalationRecipientUserId: recipient });
+    } finally { wrapper.unmount(); }
   });
 
   it('审批节点提供闭合的超时、催办与升级配置抽屉', async () => {

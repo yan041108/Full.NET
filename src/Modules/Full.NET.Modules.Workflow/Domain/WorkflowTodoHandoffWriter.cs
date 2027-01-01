@@ -168,6 +168,10 @@ internal sealed class WorkflowTodoHandoffWriter(IQueryExecutor query, ICommandEx
                 ("FromAssigneeUserId", plan.FromUserId), ("ToAssigneeUserId", plan.ToUserId), ("ActorUserId", plan.ActorUserId),
                 ("Depth", plan.Depth), ("AuthorizationKey", AuthorizationKey(plan.Authority)), ("FormRevision", formRevision), ("Now", now)), token).ConfigureAwait(false) != 1) return WriteConflict();
         await notifications.PublishTodoAssignedAsync(instance.Id, next, plan.ToUserId, instance.BusinessType, instance.BusinessId, now, token).ConfigureAwait(false);
+        var node = await WorkflowActivityListenerPolicy.ReadPublishedNodeAsync(query, instance, todo, token).ConfigureAwait(false);
+        if (!WorkflowActivityListenerPolicy.TryRead(node.NodeTypeKey, node.Config, out var listeners))
+            throw new InvalidOperationException("workflow.listeners.invalid");
+        await notifications.PublishAssignmentListenersAsync(instance, todo.StepId, todo.NodeKey, next, listeners, now, token).ConfigureAwait(false);
         return Result<Guid>.Success(next);
     }
     private static object P(params (string Name, object? Value)[] values) => WorkflowSqlParameters.Create(values);

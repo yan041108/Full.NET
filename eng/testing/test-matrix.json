@@ -4,12 +4,25 @@
     "unit": {
       "project": "tests/Full.NET.UnitTests/Full.NET.UnitTests.csproj",
       "assembly": "tests/Full.NET.UnitTests/bin/Release/net11.0/Full.NET.UnitTests.dll",
-      "minimum": 9796,
+      "minimum": 9809,
       "timeout": "10m",
       "selections": {
+        "dingtalk-approval-correlation": {
+          "filter": "FullyQualifiedName~DingTalkApprovalCorrelationTransportTests",
+          "minimum": 1
+        },
+        "notification-http-delivery-retry-boundary": {
+          "filter": "FullyQualifiedName~Full.NET.UnitTests.Notifications.NotificationLifecycleTests",
+          "minimum": 6
+        },
         "otlp-signal-host": {
           "filter": "FullyQualifiedName~Full.NET.UnitTests.Hosting.ServiceDefaultsMetricsTests.",
           "minimum": 23,
+          "timeout": "3m"
+        },
+        "jobs-telemetry": {
+          "filter": "FullyQualifiedName~Full.NET.UnitTests.Jobs.JobsTelemetryRegistrationTests.",
+          "minimum": 1,
           "timeout": "3m"
         },
         "ai-document-tenant-file-recovery": {
@@ -1163,8 +1176,36 @@
           "minimum": 2
         },
         "dynamic-cc": {
-          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests",
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Dynamic_cc_with_",
           "minimum": 2
+        },
+        "workflow-miniprogram-delivery": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Cc_mini_program_honors_single_use_grants_and_provider_rejection",
+          "minimum": 4
+        },
+        "workflow-sms-delivery": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Cc_delivers_verified_sms_and_applies_explicit_receipts",
+          "minimum": 4
+        },
+        "dingtalk-approval-outbound-reconciliation": {
+          "filter": "FullyQualifiedName~DingTalkApprovalSyncRecoveryTests",
+          "minimum": 4
+        },
+        "workflow-dingtalk-delivery": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Rejected_approval_tracks_dingtalk_destination_and_receipts",
+          "minimum": 2
+        },
+        "workflow-wecom-delivery": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Rejected_approval_delivers_wecom_only_for_an_authorized_recipient",
+          "minimum": 2
+        },
+        "workflow-task-notification-delivery": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Completed_task_projects_cc_and_retries_only_the_requested_mail",
+          "minimum": 2
+        },
+        "cc-projection": {
+          "filter": "FullyQualifiedName~WorkflowDynamicCcApiTests.Cc_projection_uses_authorized_channels_once",
+          "minimum": 4
         },
         "human-return": {
           "filter": "FullyQualifiedName~WorkflowHumanReturnApiTests",
@@ -1232,6 +1273,14 @@
         },
         "async-connectors": {
           "filter": "FullyQualifiedName~WorkflowAsyncConnectorApiTests",
+          "minimum": 2
+        },
+        "async-connector-worker-recovery": {
+          "filter": "FullyQualifiedName~WorkflowConnectorWorkerRecoveryTests.Crashed_worker_reuses_saved_results_and_retries_only_idempotent_calls",
+          "minimum": 4
+        },
+        "async-connector-retry-exhaustion": {
+          "filter": "FullyQualifiedName~WorkflowConnectorWorkerRecoveryTests.Idempotent_connector_stops_after_budget_is_exhausted",
           "minimum": 2
         },
         "http-connectors": {
@@ -1497,6 +1546,14 @@
         },
         "workflow-collaboration-public-node-deep-my-sql": {
           "filter": "FullyQualifiedName~WorkflowCollaborationRequestApiTests.Collaboration_public_node_deep_with_mysql",
+          "minimum": 1
+        },
+        "workflow-designer-nodes-browser": {
+          "filter": "FullyQualifiedName~WorkflowDesignerBrowserTests.Author_and_publish_host_nodes_in_real_browser",
+          "minimum": 1
+        },
+        "workflow-subprocess-references-browser": {
+          "filter": "FullyQualifiedName~WorkflowDesignerBrowserTests.Validate_subprocess_references_in_real_browser",
           "minimum": 1
         },
         "workflow-collaboration-public-node-browser": {
@@ -1786,8 +1843,8 @@
         },
         "refund-recovery-match": {
           "filter": "FullyQualifiedName~PaymentRefundRecoveryMatchApiTests",
-          "minimum": 2,
-          "timeout": "6m"
+          "minimum": 4,
+          "timeout": "10m"
         },
         "refund-channel-boundary": {
           "filter": "FullyQualifiedName~PaymentRefundChannelBoundaryApiTests",
@@ -1904,6 +1961,27 @@
     "minimum": 60,
     "timeout": "90m"
   },
+  "nativeApiProductReferralIntegration": {
+    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
+    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeApiProductReferralFeedE2ETests",
+    "requiredTestTypes": ["NativeApiProductReferralFeedE2ETests"],
+    "minimum": 2,
+    "timeout": "15m"
+  },
+  "nativeWorkerReferralIntegration": {
+    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
+    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeWorkerReferralInstallmentE2ETests",
+    "requiredTestTypes": ["NativeWorkerReferralInstallmentE2ETests"],
+    "minimum": 2,
+    "timeout": "15m"
+  },
+  "nativeApiPhysicalMallIntegration": {
+    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
+    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeApiPhysicalMallE2ETests",
+    "requiredTestTypes": ["NativeApiPhysicalMallE2ETests"],
+    "minimum": 2,
+    "timeout": "18m"
+  },
   "nativeChatRuntimeIntegration": {
     "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
     "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeChatCrossInstanceCancellationTests",
@@ -1960,27 +2038,6 @@
     "requiredTestTypes": ["NativeHumanKnowledgePublicationE2ETests", "NativeKnowledgeSearchRelationsE2ETests"],
     "minimum": 6,
     "timeout": "30m"
-  },
-  "nativeApiProductReferralIntegration": {
-    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
-    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeApiProductReferralFeedE2ETests",
-    "requiredTestTypes": ["NativeApiProductReferralFeedE2ETests"],
-    "minimum": 2,
-    "timeout": "15m"
-  },
-  "nativeWorkerReferralIntegration": {
-    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
-    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeWorkerReferralInstallmentE2ETests",
-    "requiredTestTypes": ["NativeWorkerReferralInstallmentE2ETests"],
-    "minimum": 2,
-    "timeout": "15m"
-  },
-  "nativeApiPhysicalMallIntegration": {
-    "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
-    "filter": "FullyQualifiedName~Full.NET.IntegrationTests.NativeAot.NativeApiPhysicalMallE2ETests",
-    "requiredTestTypes": ["NativeApiPhysicalMallE2ETests"],
-    "minimum": 2,
-    "timeout": "18m"
   },
   "nativeKnowledgeGenerationIntegration": {
     "project": "tests/Full.NET.IntegrationTests/Full.NET.IntegrationTests.csproj",
@@ -2052,126 +2109,6 @@
       }
     },
     "migrationSelections": {
-      "400": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests"
-      },
-      "401": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "402": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "403": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "404": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "405": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "406": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "407": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "408": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "409": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "410": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "411": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "412": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "413": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "414": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "415": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "416": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
-      },
-      "418": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
-      },
-      "419": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
-      },
-      "420": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
-      },
-      "421": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
-      },
-      "422": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.|FullyQualifiedName~Full.NET.IntegrationTests.Mall.MallFlowTests"
-      },
-      "423": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "424": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "425": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "426": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "427": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "428": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "429": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once"
-      },
-      "430": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "431": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "432": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "433": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "434": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "436": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "437": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "438": {
-        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
-      },
-      "439": {
-        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Mall.PhysicalMallFlowTests.Checkout_protects_address_and_replays_paid_partial_shipments"
-      },
-      "440": {
-        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Mall.PhysicalMallFlowTests.Checkout_protects_address_and_replays_paid_partial_shipments"
-      },
-      "442": {
-        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Growth.AdvancedIncentiveTests.Makeup_and_contribution_award_once_and_consumption_never_reduces_growth"
-      },
       "101": {
         "filter": "FullyQualifiedName~Migration101IdentityHostUserProfileAuthorityRecoveryTests.MySql_|FullyQualifiedName~Migration101IdentityHostUserProfileAuthorityRecoveryTests.SqlServer_"
       },
@@ -2820,10 +2757,141 @@
       "098": {
         "filter": "FullyQualifiedName~Migration098JobsDefinitionHandlerKindAndArgsRecoveryTests.MySql_|FullyQualifiedName~Migration098JobsDefinitionHandlerKindAndArgsRecoveryTests.SqlServer_"
       },
+      "426": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "438": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "439": {
+        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Mall.PhysicalMallFlowTests.Checkout_protects_address_and_replays_paid_partial_shipments"
+      },
+      "440": {
+        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Mall.PhysicalMallFlowTests.Checkout_protects_address_and_replays_paid_partial_shipments"
+      },
+      "442": {
+        "filter": "FullyQualifiedName=Full.NET.IntegrationTests.Growth.AdvancedIncentiveTests.Makeup_and_contribution_award_once_and_consumption_never_reduces_growth"
+      },
+      "437": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "436": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.ReferralInstallmentTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "434": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "433": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "432": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "431": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "430": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "429": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once"
+      },
+      "428": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "427": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests.Checkin_reserves_once|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "425": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "424": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "423": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests|FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsApiTests.Points_operations_have_stable_contracts"
+      },
+      "422": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.|FullyQualifiedName~Full.NET.IntegrationTests.Mall.MallFlowTests"
+      },
+      "421": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
+      },
+      "420": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
+      },
+      "419": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
+      },
+      "418": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Mall."
+      },
+      "416": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "415": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "414": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "413": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "412": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests|FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "411": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "410": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "409": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "408": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "407": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "406": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "405": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "404": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "403": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "402": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "401": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Growth.CheckinFlowTests"
+      },
+      "400": {
+        "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Points.PointsLedgerTests"
+      },
+      "387": {
+        "filter": "FullyQualifiedName~WorkflowBusinessCommandApiTests",
+        "minimum": 4
+      },
       "386": {
         "filter": "FullyQualifiedName~Migration386CoarseActionPermissionSplitRecoveryTests",
         "minimum": 6
       }
+    },
+    "additionalMigrationSelections": {
+      "baseline": "FullyQualifiedName~Full.NET.IntegrationTests.Data.AdditionalDatabaseProviderTests",
+      "385": "FullyQualifiedName~Migration385RegionsTreeRevisionTests",
+      "Oracle/001": "FullyQualifiedName~AdditionalDatabaseKeyTests|FullyQualifiedName~AdditionalDatabaseNotificationTests|FullyQualifiedName~AdditionalDatabaseProviderTests",
+      "Oracle/002": "FullyQualifiedName~AdditionalDatabaseActiveNameTests|FullyQualifiedName~AdditionalDatabaseProviderTests",
+      "PostgreSql/002": "FullyQualifiedName~AdditionalDatabaseActiveNameTests|FullyQualifiedName~AdditionalDatabaseProviderTests"
     },
     "mainPartitions": [
       "api-sqlserver",
@@ -2843,6 +2911,11 @@
         "minimum": 22,
         "timeout": "120m"
       },
+      "import-browser": {
+        "filter": "FullyQualifiedName~ImportProfilesBrowserUiTests|FullyQualifiedName~ImportTaskCancellationBrowserUiTests",
+        "minimum": 2,
+        "timeout": "20m"
+      },
       "smoke": {
         "filter": "FullyQualifiedName~SqlServer_migration_is_idempotent_and_creates_binary_outbox_schema|FullyQualifiedName~MySql_migration_is_idempotent_and_creates_binary_outbox_schema|FullyQualifiedName~Login_and_current_user_follow_secure_http_contract|FullyQualifiedName~Anonymous_current_tenant_endpoint_returns_minimal_standard_http_contract|FullyQualifiedName~SqlServer_provisioning_is_atomic_without_cache_outbox|FullyQualifiedName~MySql_provisioning_is_atomic_without_cache_outbox",
         "minimum": 8,
@@ -2860,17 +2933,17 @@
       },
       "migrations": {
         "filter": "FullyQualifiedName~Full.NET.IntegrationTests.Migrations",
-        "minimum": 648,
+        "minimum": 750,
         "timeout": "120m"
       },
       "infrastructure": {
-        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
-        "minimum": 1104,
+        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&TestCategory!=WorkflowPhysicalKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~ApiSqlServerTests&FullyQualifiedName!~ApiMySqlTests&FullyQualifiedName!~Full.NET.IntegrationTests.Migrations&FullyQualifiedName!~KafkaCapacityRunnerTests&FullyQualifiedName!~KafkaOutboxCdcCapacityRunnerTests&FullyQualifiedName!~KafkaLogDeliveryTests&FullyQualifiedName!~KafkaLogRequestLatencyTests&FullyQualifiedName!~KafkaCollectorRequestReplayTests&FullyQualifiedName!~KafkaLogRouteComparisonTests&FullyQualifiedName!~KafkaLogConsumerDeliveryTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchReplayTests&FullyQualifiedName!~KafkaLogConsumerElasticsearchTlsTests&FullyQualifiedName!~MySqlCdcDebeziumInboxE2ETests&FullyQualifiedName!~SqlServerCdcDebeziumInboxE2ETests&FullyQualifiedName!~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests&FullyQualifiedName!~OrganizationUnitCdcKafkaEndToEndTests&FullyQualifiedName!~OrganizationUnitCdcKafkaFaultMatrixTests&FullyQualifiedName!~EventDeliveryCutoverTests&FullyQualifiedName!~EventDeliveryRollbackTests&FullyQualifiedName!~CdcCrashPointTests&FullyQualifiedName!~KafkaFailureRecoveryTests&FullyQualifiedName!~MessagingBatchOneTests&FullyQualifiedName!~KafkaReplayTests&FullyQualifiedName!~KafkaSubscriptionTests&FullyQualifiedName!~MySqlBinlogShadowTests&FullyQualifiedName!~SqlServerCdcShadowTests&FullyQualifiedName!~KafkaLogSecretBoundaryTests&FullyQualifiedName!~MessagingDeliveryControlTests&FullyQualifiedName!~MessagingShadowCaptureTests&FullyQualifiedName!~MessagingDeliveryOverviewTests&FullyQualifiedName!~MessagingShadowCaptureDebeziumTests&FullyQualifiedName!~MessagingCutoverRollbackDebeziumTests&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiAgentReconciliationBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&FullyQualifiedName!~MessagingCdcHealthCollectionTests&FullyQualifiedName!~MessagingMultiProcessRecoveryTests&FullyQualifiedName!~MessagingCdcAlertLoopTests&FullyQualifiedName!~MessagingKafkaQuorumRecoveryTests&FullyQualifiedName!~MessagingCdcSourceAlertLoopTests&FullyQualifiedName!~MessagingCdcControlAlertLoopTests&FullyQualifiedName!~KafkaRetentionTimeObservationTests&FullyQualifiedName!~KafkaRollbackTopologyTests&TestCategory!=IntegrationSdkPackage",
+        "minimum": 1369,
         "timeout": "60m"
       },
       "messaging-heavy": {
-        "filter": "FullyQualifiedName~KafkaCapacityRunnerTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests|FullyQualifiedName~KafkaLogDeliveryTests|FullyQualifiedName~KafkaLogRequestLatencyTests|FullyQualifiedName~KafkaCollectorRequestReplayTests|FullyQualifiedName~KafkaLogConsumerDeliveryTests|FullyQualifiedName~KafkaLogConsumerElasticsearchReplayTests|FullyQualifiedName~KafkaLogConsumerElasticsearchTlsTests|FullyQualifiedName~MySqlCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests|FullyQualifiedName~EventDeliveryCutoverTests|FullyQualifiedName~EventDeliveryRollbackTests|FullyQualifiedName~CdcCrashPointTests|FullyQualifiedName~KafkaFailureRecoveryTests|FullyQualifiedName~MessagingBatchOneTests|FullyQualifiedName~KafkaReplayTests|FullyQualifiedName~KafkaSubscriptionTests|FullyQualifiedName~MySqlBinlogShadowTests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaLogRouteComparisonTests|FullyQualifiedName~KafkaLogSecretBoundaryTests|FullyQualifiedName~MessagingDeliveryControlTests|FullyQualifiedName~MessagingShadowCaptureTests|FullyQualifiedName~MessagingDeliveryOverviewTests|FullyQualifiedName~MessagingShadowCaptureDebeziumTests|FullyQualifiedName~MessagingCutoverRollbackDebeziumTests|FullyQualifiedName~MessagingCdcHealthCollectionTests|FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingCdcAlertLoopTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|FullyQualifiedName~KafkaRetentionTimeObservationTests|FullyQualifiedName~KafkaRollbackTopologyTests|TestCategory=WorkflowPhysicalKafka",
-        "minimum": 130,
+        "filter": "FullyQualifiedName~KafkaCapacityRunnerTests|FullyQualifiedName~KafkaOutboxCdcCapacityRunnerTests|FullyQualifiedName~KafkaLogDeliveryTests|FullyQualifiedName~KafkaLogRequestLatencyTests|FullyQualifiedName~KafkaCollectorRequestReplayTests|FullyQualifiedName~KafkaLogConsumerDeliveryTests|FullyQualifiedName~KafkaLogConsumerElasticsearchReplayTests|FullyQualifiedName~KafkaLogConsumerElasticsearchTlsTests|FullyQualifiedName~MySqlCdcDebeziumInboxE2ETests|FullyQualifiedName~SqlServerCdcDebeziumInboxE2ETests|FullyQualifiedName~OrganizationCdcKafkaIdentityProjectionMySqlE2ETests|FullyQualifiedName~OrganizationUnitCdcKafkaEndToEndTests|FullyQualifiedName~OrganizationUnitCdcKafkaFaultMatrixTests|FullyQualifiedName~EventDeliveryCutoverTests|FullyQualifiedName~EventDeliveryRollbackTests|FullyQualifiedName~CdcCrashPointTests|FullyQualifiedName~KafkaFailureRecoveryTests|FullyQualifiedName~MessagingBatchOneTests|FullyQualifiedName~KafkaReplayTests|FullyQualifiedName~KafkaSubscriptionTests|FullyQualifiedName~MySqlBinlogShadowTests|FullyQualifiedName~SqlServerCdcShadowTests|FullyQualifiedName~KafkaLogRouteComparisonTests|FullyQualifiedName~KafkaLogSecretBoundaryTests|FullyQualifiedName~MessagingDeliveryControlTests|FullyQualifiedName~MessagingShadowCaptureTests|FullyQualifiedName~MessagingDeliveryOverviewTests|FullyQualifiedName~MessagingShadowCaptureDebeziumTests|FullyQualifiedName~MessagingCutoverRollbackDebeziumTests|FullyQualifiedName~MessagingCdcHealthCollectionTests|FullyQualifiedName~MessagingMultiProcessRecoveryTests|FullyQualifiedName~MessagingCdcAlertLoopTests|FullyQualifiedName~MessagingKafkaQuorumRecoveryTests|FullyQualifiedName~MessagingCdcSourceAlertLoopTests|FullyQualifiedName~MessagingCdcControlAlertLoopTests|FullyQualifiedName~KafkaRetentionTimeObservationTests|FullyQualifiedName~KafkaRollbackTopologyTests|TestCategory=WorkflowPhysicalKafka",
+        "minimum": 132,
         "minimumPassedOnTestcontainers": 105,
         "timeout": "150m"
       },
@@ -2892,9 +2965,19 @@
         "timeout": "15m"
       },
       "full": {
-        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
-        "minimum": 2340,
+        "filter": "TestCategory!=ExternalSmtp&TestCategory!=ExternalAliyunSms&TestCategory!=NativeWorkflowApi&TestCategory!=NativeWorkflow&TestCategory!=NativeWorkflowWindows&TestCategory!=WorkflowLinuxDesktop&TestCategory!=WorkflowNativeKafka&FullyQualifiedName!~Full.NET.IntegrationTests.NativeAot&FullyQualifiedName!~IdentityBrowserUiTests&FullyQualifiedName!~WorkflowCollaborationGrantBrowserUiTests&FullyQualifiedName!~AiAgentReconciliationBrowserUiTests&FullyQualifiedName!~AiKnowledgeCorrectionBrowserUiTests&FullyQualifiedName!~IdentityOidcNetworkInteropTests&TestCategory!=IntegrationSdkPackage",
+        "minimum": 2709,
         "timeout": "90m"
+      },
+      "postgresql-focused": {
+        "filter": "((FullyQualifiedName~AdditionalDatabaseProviderTests.Bootstrap_and_execute_application_commands&Name~PostgreSql,False,False)|((FullyQualifiedName~Migration386CoarseActionPermissionSplitRecoveryTests.Additional_provider_expands_legacy_role_and_api_key_grants|FullyQualifiedName~AdditionalDatabaseBusinessScenarioTests|FullyQualifiedName~AdditionalDatabaseCommitReplyTests|FullyQualifiedName~WorkflowBusinessCommandApiTests.Business_commands_with_additional_provider|FullyQualifiedName~AiKnowledgeHumanPublicationApiTests|FullyQualifiedName~AiKnowledgeFaqLifecycleApiTests|FullyQualifiedName~AiKnowledgeFaqParentApiTests)&Name~PostgreSql))",
+        "minimum": 17,
+        "timeout": "10m"
+      },
+      "oracle-focused": {
+        "filter": "((FullyQualifiedName~AdditionalDatabaseProviderTests.Bootstrap_and_execute_application_commands&Name~Oracle,False,False)|((FullyQualifiedName~Migration386CoarseActionPermissionSplitRecoveryTests.Additional_provider_expands_legacy_role_and_api_key_grants|FullyQualifiedName~AdditionalDatabaseBusinessScenarioTests|FullyQualifiedName~AdditionalDatabaseCommitReplyTests|FullyQualifiedName~WorkflowBusinessCommandApiTests.Business_commands_with_additional_provider|FullyQualifiedName~AiKnowledgeHumanPublicationApiTests|FullyQualifiedName~AiKnowledgeFaqLifecycleApiTests)&Name~Oracle))",
+        "minimum": 10,
+        "timeout": "10m"
       },
       "logging-metrics": {
         "filter": "FullyQualifiedName~HostLoggingMetricsPipelineTests",
@@ -3060,6 +3143,12 @@
         "filter": "FullyQualifiedName~WorkflowCollaborationGrantBrowserUiTests",
         "minimum": 1,
         "minimumPassedOnTestcontainers": 1,
+        "timeout": "10m"
+      },
+      "ai-agent-reconciliation-browser": {
+        "filter": "FullyQualifiedName~AiAgentReconciliationBrowserUiTests",
+        "minimum": 2,
+        "minimumPassedOnTestcontainers": 2,
         "timeout": "10m"
       },
       "subscription-billing-browser": {
@@ -3242,6 +3331,12 @@
         "minimumPassedOnTestcontainers": 1,
         "timeout": "18m"
       },
+      "messaging-control-alerts": {
+        "filter": "FullyQualifiedName~MessagingCdcControlAlertLoopTests",
+        "minimum": 2,
+        "minimumPassedOnTestcontainers": 2,
+        "timeout": "25m"
+      },
       "messaging-source-window-alerts": {
         "filter": "FullyQualifiedName~MessagingCdcSourceAlertLoopTests",
         "minimum": 2,
@@ -3372,7 +3467,7 @@
       },
       "ai-knowledge-faq-parents-http": {
         "filter": "FullyQualifiedName~AiKnowledgeFaqParentApiTests|FullyQualifiedName~Migration345AiKnowledgeFaqParentTests|FullyQualifiedName~AiKnowledgeFaqTransferApiTests",
-        "minimum": 6,
+        "minimum": 8,
         "timeout": "35m"
       },
       "ai-knowledge-faq-parents-native": {
@@ -3455,6 +3550,12 @@
         "minimum": 2,
         "minimumPassedOnTestcontainers": 2,
         "timeout": "14m"
+      },
+      "messaging-dual-worker-soak-30m": {
+        "filter": "FullyQualifiedName~MessagingMultiProcessRecoveryTests&FullyQualifiedName~two_real_workers_bounded_soak",
+        "minimum": 2,
+        "minimumPassedOnTestcontainers": 2,
+        "timeout": "75m"
       },
       "messaging-dual-worker-soak": {
         "filter": "FullyQualifiedName~MessagingMultiProcessRecoveryTests&FullyQualifiedName~two_real_workers_bounded_soak",

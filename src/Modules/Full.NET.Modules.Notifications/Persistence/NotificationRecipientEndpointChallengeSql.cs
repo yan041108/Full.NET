@@ -5,6 +5,17 @@ namespace Full.NET.Modules.Notifications.Persistence;
 /// <summary>收件端点验证码挑战 SQL；挑战行只保存哈希，不保存验证码原文。</summary>
 internal static class NotificationRecipientEndpointChallengeSql
 {
+    /// <summary>在同一事务中清除已锁定端点的全部验证挑战，包括已消费的记录。</summary>
+    public static readonly SqlStatement DeleteOwnedByEndpoint = new(
+        "notifications.recipient_endpoint_challenge.delete_owned_by_endpoint",
+        """
+        DELETE FROM fn_notifications_recipient_endpoint_challenge
+        WHERE RecipientEndpointId = @RecipientEndpointId
+          AND TenantScopeKey = @TenantScopeKey
+          AND UserId = @UserId
+        """,
+        SqlDataScope.Global);
+
     /// <summary>使同一端点下未消费的旧挑战失效，避免并行验证码并存。</summary>
     public static readonly SqlStatement InvalidateActiveByEndpoint = new(
         "notifications.recipient_endpoint_challenge.invalidate_active",

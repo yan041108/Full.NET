@@ -142,7 +142,50 @@ Profile 管理遵守以下不变量：
 
 回执先验签、校验时间窗和去重，再更新 Delivery；状态只能按允许的单调图推进，乱序回执不能把终态回退。外部回调不得直接调用业务模块或 Workflow 动作。
 
+### 工作流通知的启用与重投
+
+新建交易类通知模板时，先在“工作流场景”选择预设，再选择已有渠道。预设保留语言、标题和正文，自动生成模板键及必填参数。站内信以场景键命名，外发追加渠道键。切换场景会替换预设生成的参数，清除选择后恢复手动填写。已有模板键或参数的手工草稿不能被预设覆盖。若同一语言已有内建模板，请编辑该模板。新建默认语言的站内信模板后须发布首版，否则该场景的通知会进入重试。手工配置时可调整字符串最大长度（1 至 512），修改后的草稿须重新保存才能发布。
+
+| 预设 | 场景键 | 除通用参数外的必填项 |
+| --- | --- | --- |
+| 抄送 | `workflow.cc.assigned` | 无 |
+| 活动创建、指派、完成、驳回 | `workflow.activity.created`、`workflow.activity.assigned`、`workflow.activity.completed`、`workflow.activity.rejected` | 无 |
+| 流程完成、驳回、取消 | `workflow.instance.completed`、`workflow.instance.rejected`、`workflow.instance.cancelled` | 无 |
+| 待办分配、超时升级 | `workflow.todo.assigned`、`workflow.todo.escalation` | `todoId` |
+| 逾期催办 | `workflow.todo.reminder` | `todoId`、整数 `reminderSequence` |
+| 手动催办 | `workflow.todo.manual_reminder` | `todoId`、`manualRequestId`、整数 `manualSequence` |
+
+通用参数为字符串 `instanceId`、`businessType`、`businessId`，长度上限依次为 36、128、256。待办和手动请求标识均为最长 36 的字符串。站内信和外发模板使用相同参数，即使正文没有引用某个参数也应声明。例如逾期催办邮件使用 `workflow.todo.reminder.email`，正文可写“待办 {todoId} 第 {reminderSequence} 次催办”。预设只生成模板配置，渠道启用、绑定和收件人端点仍须分别配置。
+
+工作流内建场景默认仅启用站内信。要为抄送增加邮件提醒，先发布邮件渠道配置及场景绑定，发布符合该场景参数约束的 `workflow.cc.assigned.email` 模板，再将生产者 `workflow` 的场景 `workflow.cc.assigned` 配置为允许 `inbox`、`email`。外发模板键统一为“场景键.渠道键”。收件人须有该配置版本下的有效端点。外发沿用现有偏好与投递控制，站内信保留深链。
+
+流程节点监听通知发给发起人。创建使用 `workflow.activity.created`，指派使用 `workflow.activity.assigned`。办理人的待办到达提醒和抄送人的收件提醒仍按原场景独立发送。创建、完成和驳回按步骤、监听器键和事件去重。指派消息 `fullnet.workflow.activity.assignment_listener_requested`（v1）额外绑定本次待办或抄送记录标识，换消息标识重投也不会重复通知，不向发起人展示他人的待办入口。
+
+首次受理站内通知时固定允许外发的渠道集合。人工活动监听器还会与节点选择取交集。每个渠道独立去重，新增渠道不会触发旧事件补发。重试仍需符合当前场景与绑定约束。
+
+在流程设计器的活动监听器中选择外发渠道后，可以查看对应的场景键和模板键。例如，办理完成时通知发起人并发送邮件，使用场景 `workflow.activity.completed` 和模板 `workflow.activity.completed.email`。具备 `notifications.producer_scenes.read` 权限时可点击“检查场景渠道”，核对当前作用域内生产者 `workflow` 的场景是否启用，且是否同时允许站内信和所选渠道。此检查不发送消息，也不会改变草稿或场景。场景允许外发后，还需核对模板版本、渠道绑定、收件端点与个人偏好。
+
+定向用例 `Hosted_timeout_sends_reminder_then_escalation_to_distinct_inboxes` 已在 SQL Server 和 MySQL 上通过。测试启动超时扫描、Outbox 转发和通知投递三个后台服务，按真实时间等待第 1 分钟催办和第 2 分钟升级。办理人和升级接收人各收到对应的站内信与本机测试邮件，站内信指向同一待办。升级与第二次催办同时到期时只发升级，催办次数保持为 1。SQL Server 用例使用隐式 TLS，MySQL 用例使用 STARTTLS。浏览器用例另行验证设计器查看逾期催办的默认渠道，以及按预设创建、发布站内信模板。
+
+定向测试 `workflow-task-notification-delivery` 在 SQL Server 和 MySQL 上用不同用户发起及办理任务，经真实 Outbox 处理器生成活动通知与抄送。测试使用本机 TLS 邮箱模拟 SMTP 451 临时拒收和后续受理，核对重投去重、消息已读与流程抄送已读相互独立，以及原投递重试时的邮件标识。SMTP 受理不代表外部邮箱最终送达。
+
+企业微信应用消息逐个投递。厂商返回收件人不可见错误 `81013`，或把该收件人列入 `invaliduser`、`unlicenseduser` 时，投递直接标记为失败。发送响应格式异常时保留未知状态，等待对账。Worker 在外发前复核企业账号归属，排队期间被撤销的账号不会触发厂商调用。站内信沿用原场景。双库用例 `workflow-wecom-delivery` 通过审批驳回触发站内信及企微 Worker，并在本地 HTTP 夹具验证这些结果。
+
+钉钉互动卡片投递核对本次卡片标识和唯一单聊目标的投放结果。目标明确拒绝时终止投递，响应无法确认本次目标时保留未知状态并等待对账。双库用例 `workflow-dingtalk-delivery` 通过审批驳回生成站内信和卡片，在本地 HTTP 夹具覆盖回执先于发送记录到达、重复回执及送达后收到旧失败回执。回执只更新消息投递状态，流程实例仍保持原业务状态。
+
+工作流抄送的短信场景可启用 `inbox` 和 `sms`。短信模板 `workflow.cc.assigned.sms` 的主题填阿里云已发布的模板编码，正文文本填与厂商模板匹配的 JSON 参数对象，例如 `{"instance":"{instanceId}"}`。收件人在相同 Profile 版本下用验证码确认手机号。解绑会在同一事务清理验证记录和端点，之后可重新登记。Worker 在读取待发送记录时只使用已验证端点。
+
+短信网关明确拒绝时按厂商错误码分类。响应缺少发送状态或受理编号时保留未知状态，等待对账。阿里云推送采用批量状态报告，当前 Full.NET 回执入口消费经可信转发的单条、已签名报告，按 `BizId` 关联投递。报告必须带有布尔送达结果。定向用例 `workflow-sms-delivery` 使用本地 HTTP 夹具覆盖验证、解绑、短信受理和回执去重。
+
+微信小程序订阅消息按用户、App 和模板预留一次性许可。微信明确受理后核销许可。微信返回 `43101` 时撤销本次预留，后续通知须使用另一份有效许可。响应缺少有效结果码时，投递和许可保留待对账状态。定向用例 `workflow-miniprogram-delivery` 使用本地微信 HTTP 夹具，覆盖登录码绑定、授权上报防重、抄送投递及消费和撤回行为。uni-app 微信端已接入站内信内的绑定和原生订阅弹窗。H5 与支付宝构建不包含此入口。
+
+微信端构建时以 `VITE_WECHAT_SUBSCRIPTION_PROFILE_KEY` 指定已启用的 `im.wechat_miniprogram` Profile 键，以 `VITE_WECHAT_SUBSCRIPTION_TEMPLATE_ID` 指定该 App 中已发布并供工作流通知使用的微信模板 Id。两项都为公开标识，AppSecret 继续由服务端管理。工作流外发模板的主题须使用同一微信模板 Id。当 Profile 发布新版本时，用户使用当前版本重新绑定。入口依赖站内信读取、个人登记目录读取和本人小程序绑定权限。调用订阅弹窗还需要 `notifications.wechat_miniprogram_bindings.record_subscription` 权限。
+
+用户先绑定微信，再点“申请微信提醒”。只有微信明确返回同意或拒绝时才上报。在同一登录会话中离开或重新进入收件箱，尚未确认的上报仍可用同一授权 Id 重试。重试前核对当前发布的 Profile 版本及本人绑定。版本或绑定变化时清理旧上报，并显示当前配置供用户重新绑定或申请。退出会话后清除该状态。当前验收覆盖三端构建、H5 收件箱和微信回调的定向测试。使用真实小程序 AppId、模板和用户账号的真机验收仍待完成。
+
 ## 9. 偏好、合规与深链
+
+拥有 `notifications.preferences.read` 的用户可通过 `GET /api/v1/notifications/my/registration-profiles` 分页读取已启用且已发布的个人登记目录。邮箱、短信需验证，小程序使用认证码交换。钉钉和企业微信自助登记须精确匹配服务端预先核实的账号。配置键为 `Notifications:VerifiedAccounts:{scope}:{providerProfileVersionId:N}:{userId:N}`，其中 `scope` 为 `host` 或 `tenant:{tenantId:N}`，GUID 使用无连字符的小写格式。API 登记和 Worker 发送前都要复核，未配置或已撤销时拒绝登记与投递。请通过受控配置源提供映射，渠道版本变更时更新映射。
 
 - Producer/Scene Catalog 声明 `Mandatory / Transactional / Informational / Marketing` 类别、允许渠道和降级策略。
 - 安全/合规强制消息可绕过普通关闭偏好，但仍受合法渠道、费用和内容政策限制；营销消息必须有明确同意，路由不能强行开启。
@@ -155,6 +198,14 @@ Profile 管理遵守以下不变量：
 - SQL Server 采用等价非阻塞领取语义，MySQL 8 在短事务内使用 `FOR UPDATE SKIP LOCKED`；领取、续租、成功/失败终态保持一致锁顺序。
 - Attempt 先取得租约再在事务外调用 Provider，调用结果用 ExpectedLeaseGeneration/Revision 提交；崩溃可导致至少一次调用，Adapter 必须使用业务幂等键或回执对账。
 - 失败分类为瞬时、频控、认证/配置、内容永久、收件人永久、未知。只有瞬时和明确频控错误进入有界指数退避；永久错误直接终止或死信。
+- 阿里云短信、钉钉卡片、企业微信与微信小程序订阅消息的发送重试由投递 Worker 控制。HTTP 5xx 或响应丢失时，发送客户端将本次结果交给适配器分类，宿主 HTTP 策略不自动重发。微信小程序的单次登录码交换和钉钉审批创建也使用单次调用客户端。令牌获取与审批状态查询保留有界 HTTP 重试。
+- 登记钉钉审批镜像需要 `notifications.dingtalk_approval_sync.create` 和 `workflow.instances.read`。工作流按当前宿主或租户作用域核验实例，复用实例详情的发起人、参与人和协作准入规则。空实例标识返回 400，实例不在当前作用域或不存在返回 404，无实例读取权限返回 403；请求通过校验后才写入待同步记录。
+- 具备镜像查看、登记与工作流实例读取权限的操作者可从工作流实例详情打开登记。登记页重新读取实例后带入实例标识和业务标题，操作者填写钉钉发起人和部门后确认提交。切换账号或租户会丢弃原草稿。
+- 同一作用域内，一个工作流实例只登记一条钉钉审批镜像。并发提交或回执丢失后重提时，发起人、部门、标题和摘要一致则返回已保存记录。文本首尾空白忽略，空白摘要按未填写处理。内容不同返回 `409` 与 `notifications.dingtalk_approval_sync.registration_conflict`，并保留首次登记内容。
+- 钉钉审批镜像在事务外调用创建接口前，以租户作用域和记录当前状态原子占用出站。获得有效的钉钉实例标识后完成绑定。创建结果不明或调用中断时保留占用，API 与管理端显示 `outbound_unknown` 待对账，轮询和人工重试均不能再次创建。凭据缺失或令牌获取失败等尚未调用创建接口的错误仍可人工重试。
+- 回填功能启用前，在钉钉审批模板中准备由应用写入、审批参与者不可编辑的文本字段，并将名称填入 `Notifications:Providers:DingTalk:Workflow:ReconciliationFieldName`。新审批写入镜像记录标识。回填只使用已配置字段的唯一值和远端发起人核验来源，已绑定到其他镜像的实例不能回填。本地未留下关联证据的历史记录继续挂起。 [钉钉发起审批](https://open.dingtalk.com/document/development/create-an-approval-instance) · [钉钉实例详情](https://open.dingtalk.com/document/development/get-details-single-approval-instance)
+- 回填单独授权 `notifications.dingtalk_approval_sync.reconcile`。在同一事务内按租户与当前待对账状态绑定实例，更新外部镜像状态，并记录操作人和证据引用。回执丢失后使用同一实例号重提时复用已保存结果。当远端详情无法核验时维持待对账状态。
+- 已绑定的审批镜像只从进行中推进到完成或终止。回调与轮询都按租户作用域、已绑定实例号和当前状态更新，首个提交的终态保留审批结果及成功同步时间。重复或迟到回调确认当前已保存状态。轮询失败只写进行中镜像的诊断，不改动成功同步时间。
 - Provider、租户、Producer 和 Scene 均可配置有界配额；未知或缺失配置失败关闭，不允许无界并发。
 - 重放、强制重试、切换 Profile、排空和死信解除均需独立权限、理由和 B0 审计。
 

@@ -58,7 +58,7 @@ public static class WorkflowPermissions
     /// <summary>删除未被运行实例引用的工作流表单版本。</summary>
     public const string FormsDeleteVersion = "workflow.forms.delete_version";
     /// <summary>查询工作流实例与轨迹。</summary>
-    public const string InstancesRead = "workflow.instances.read";
+    public const string InstancesRead = WorkflowInstancePermissions.Read;
     /// <summary>分页查询当前作用域内全部工作流实例。</summary>
     public const string InstancesList = "workflow.instances.list";
     /// <summary>启动工作流实例。</summary>

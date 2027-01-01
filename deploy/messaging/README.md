@@ -81,8 +81,9 @@ Compose and connector templates use placeholder environment variables. Inject se
 SQL Server CDC is an **explicit privileged DBA operation**:
 
 1. Database-level CDC and SQL Server Agent must be enabled by operations - **not** by DbUp migrations, API startup, or Worker bootstrap.
-2. Shadow CDC for `dbo.fn_messaging_shadow_event` uses stable capture instance `fullnet_fn_messaging_shadow_event`. Formal capacity profiles separately capture `fn_messaging_outbox_event`.
-3. To disable: run `sqlserver/disable-shadow-cdc.sql` during approved maintenance.
+2. 影子源执行 [enable-shadow-cdc.sql](sqlserver/enable-shadow-cdc.sql)，正式源执行 [enable-outbox-cdc.sql](sqlserver/enable-outbox-cdc.sql)。核对返回的架构、源表和捕获实例。重复执行应保持同一绑定。遇到错误 51001 时，先核对目标库及原绑定，禁止自动删除同名实例。
+3. 业务静默时也需推进源位点。注册 Connector 前按下文执行 [enable-heartbeat-cdc.sql](sqlserver/enable-heartbeat-cdc.sql)，确认捕获到新的心跳事务。心跳表不加入业务流的捕获清单。
+4. 只有在已批准的维护窗口内，确认停止采集并完成对账后，才能按范围执行 [disable-shadow-cdc.sql](sqlserver/disable-shadow-cdc.sql) 或 [disable-outbox-cdc.sql](sqlserver/disable-outbox-cdc.sql)。停用会移除对应捕获历史，无法替代受控回退。两份脚本均保留独立心跳。
 
 ## MySQL Binlog prerequisites
 
@@ -90,7 +91,16 @@ SQL Server CDC is an **explicit privileged DBA operation**:
 - `binlog_format=ROW`
 - `binlog_row_image=FULL`
 
-Use `mysql/verify-binlog.sql` to inspect current settings.
+在目标库用实际监控身份运行 [verify-binlog.sql](mysql/verify-binlog.sql)。它只读取全局设置与 Performance Schema，末行分别报告以下条件。查询出错或权限不足时停止核验，不能把缺失结果当成健康。
+
+| 字段 | 判断与后续动作 |
+| --- | --- |
+| `RowCapture` | `configured` 表示上述三项捕获条件满足且服务器 ID 大于零。另行核对各实例和两个 Connector 客户端 ID 互不冲突。 |
+| `RetentionPolicy` | `below_24h` 触发停止条件。设为 0 返回 `manual_review`，需复核手工清理、可用空间和实际日志窗口。`at_least_24h` 仍须覆盖最长中断及恢复时间。 |
+| `GtidCheckpoint` | 检查 GTID 模式、按序提交与当前服务器从 1 起的连续事务前缀。`unknown` 不能证明源端时间延迟。 |
+| `TransactionTiming` | 检查计时、事务历史消费器、环容量与运行时长。配置满足时仍须验证监控身份能读取所需历史记录，核对真实 Connector 检查点和延迟。 |
+
+本地可用 `node scripts/testing/run-messaging-deployment-sql.mjs` 验证上述脚本。可选参数 `sqlserver` 或 `mysql` 只验证对应提供程序。入口在共享重型测试资源池中串行创建无宿主端口的独享容器，仅在这些容器内构造异常条件。执行结果不授权目标环境切流。
 
 MySQL 的 Shadow 与 Capacity 模板将 schema history 限制在配置的目标数据库及
 对应的单表：Shadow 为 `fn_messaging_shadow_event`，Capacity 为 `fn_messaging_outbox_event`。两项 `schema.history.internal.store.only.captured.*.ddl`
@@ -172,6 +182,68 @@ Connect REST 不接受数据库 fencing token，客户端取消也不能撤销�
 - Oracle 受控流也须在 `table.include.list` 按顺序写入事件表和同一所有者的 `FN_MESSAGING_CDC_HEARTBEAT`，并将 `transforms.fullnet_filter.heartbeat.source.topic` 设为 `<topic.prefix>.<OWNER>.FN_MESSAGING_CDC_HEARTBEAT`。心跳表启用补充日志，并向捕获账号授予读取该表及更新 `UpdatedAtUtc` 的权限。从受控 PDB 固定更新迁移提供的心跳行，语句为 `UPDATE <OWNER>.FN_MESSAGING_CDC_HEARTBEAT SET UpdatedAtUtc = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE Id = HEXTORAW('01941f297c0070008000000000000001')`。[Debezium Oracle 空闲位点管理](https://debezium.io/documentation/reference/3.4/connectors/oracle.html#oracle-low-change-frequency-offset-management)
 - 监控需能读取 PostgreSQL 的 WAL 状态或 Oracle 的 DBMS_FLASHBACK 和 V_$LOG、V_$DATABASE、V_$ARCHIVED_LOG。按职责最小授权。切流前必须完成真实捕获、位点推进、二进制消息和回退演练，遵循 ADR-0006。
 - Oracle 监控按同一 PDB 的已捕获 SCN 与当前 SCN 估算延迟。时间映射已过期或位点无法核实时，延迟显示为未知，日志可恢复性仍独立检查。[Oracle SCN_TO_TIMESTAMP](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SCN_TO_TIMESTAMP.html)
+
+### 离线生成专用流配置
+
+在仓库根执行 `node eng/deploy/Render-FullNetCdcStream.mjs stream.json`。生成器支持 SQL Server、MySQL、PostgreSQL 和 Oracle。输入只记录已登记试点的资源身份。下例使用 PostgreSQL，正式与影子连接器各自使用独立的 slot 和 publication。
+
+```json
+{
+  "databaseProvider": "PostgreSql",
+  "sourceDatabaseName": "fullnet_dev",
+  "sourceSchemaName": "public",
+  "eventType": "fullnet.organization.unit.changed",
+  "schemaVersion": 1,
+  "formal": {
+    "connectorName": "organization-unit-formal",
+    "topicPrefix": "fullnet.organization.formal.source",
+    "topicName": "organization.unit-changed.v1",
+    "slotName": "organization_unit_formal",
+    "publicationName": "organization_unit_formal"
+  },
+  "shadow": {
+    "connectorName": "organization-unit-shadow",
+    "topicPrefix": "fullnet.organization.shadow.source",
+    "topicName": "organization.unit-changed.shadow.v1",
+    "slotName": "organization_unit_shadow",
+    "publicationName": "organization_unit_shadow"
+  }
+}
+```
+
+- SQL Server 使用 `databaseProvider: "SqlServer"` 和实际源库名，捕获固定的 `dbo` 表。
+- MySQL 使用 `databaseProvider: "MySql"` 和实际源库名。为 `formal.serverId` 和 `shadow.serverId` 分配各自的 1～4294967295 整数，与接入同一源库的其他复制客户端保持唯一。
+- Oracle 使用 `databaseProvider: "Oracle"`、实际 PDB 名和大写表所有者。
+
+SQL Server 和 MySQL 可省略 `sourceSchemaName`。SQL Server、MySQL 和 Oracle 可省略 slot 和 publication 字段，其两个历史 Topic 从各自的 `topicPrefix` 加 `.schema-history` 生成，由部署方按生产策略预先创建。
+
+输出中的 `formal` 和 `shadow` 为两份连接器配置草案，`streamBinding` 用于核对 Full.NET 控制面的流绑定。连接地址、捕获凭据及 Oracle CDB 和 Kafka 地址仍保留占位符，由部署侧注入。生成后按目标环境补齐 TLS、ACL、保留策略和消费者绑定，再走既有注册、影子证明及切流门禁。生成器只写标准输出。
+
+### 单次切流 Pod
+
+应用 Chart 向常驻 API、Worker 和 Migrator 显式注入 `Messaging__DeliveryCutover__Enabled=false`。共享运行配置只提供 Kafka、Connect 和专用流绑定等配置。移除外部配置中同义或大小写不同的开关键，按实例复核实际状态。
+
+在启动 HybridKafka Worker 前，按该版本的[业务订阅](../../src/BuildingBlocks/Full.NET.Messaging.Kafka/KafkaConsumerWorker.cs)和[死信投影订阅](../../src/BuildingBlocks/Full.NET.Messaging.Kafka/KafkaDeadLetterProjectionWorker.cs)核对 Topic、权限和分区。每个已登记的业务流都需要正式 Topic、各重试阶段的 Topic 和 DLQ。即使只切换组织单元流，完整 Worker 也会订阅[Workflow 四条协作流](../../src/Modules/Full.NET.Modules.Workflow/Execution/WorkflowCollaborationKafkaSubscriptions.cs)。仅为试点流配置影子采集和 Connector，预建其余 Topic 不改变发布权。遇到消费或投影重试告警时，先比对 Broker 上的实际订阅、分区分配和授权，再核对失败记录。数据库准入拒绝另查 Worker 的连接池、并发许可和等待队列。
+
+[离线生成器](../../eng/deploy/Render-FullNetCdcWindow.mjs)使用本机 Helm，参数依次为已部署的 API Release 名、命名空间和按部署顺序排列的本地 values 文件。使用相同版本的 Chart 与已批准的 API 镜像摘要。values 只填写配置对象和 Secret 的引用。以下命令仅生成供审查的 JSON 草案。
+
+```powershell
+node eng/deploy/Render-FullNetCdcWindow.mjs $apiRelease $namespace $roleValues $providerValues $environmentValues
+```
+
+- 只允许 API 单角色、固定镜像摘要、已启用网络策略且不共享本地日志卷的配置。核对外部配置在目标命名空间内存在，常驻 API 已装配控制适配器，证书、密钥环和专用流绑定与受理实例一致。
+- 为额外一个 API 预留连接与入口限流预算。按当前默认值，常驻实例与迁移保留需要 580 个连接，临时 API 再需 40 个，合计 620，超过默认总额 600。先核实数据库实际可用额度及同机其他连接占用。禁止只改渲染输入放宽预算。
+- 生成器仅输出一个固定名称的 Pod，`component=cdc-cutover` 不匹配业务 Service 或 Deployment。它仍是完整 API，沿用发布实例的 NetworkPolicy。现场须核对其他 Service、入口、Pod 直连权限和对数据库、Kafka、Connect、观测端的网络访问。仅允许经批准的管理通道访问，不能将它挂到业务入口。
+- [Chart 的出站策略](../helm/fullnet/templates/networkpolicy.yaml)排除了 IPv4 私网段。数据库、Redis、Kafka 或 Connect 使用私网地址时，先核对平台补充策略是否覆盖实际工作负载标签、目标地址和端口。按角色检查策略生效后的新建连接。迁移成功不能证明播种、API 或临时 Pod 能新建连接。平台策略若只匹配 `component=api`，还需单独核对 `component=cdc-cutover`。
+- 临时 Pod 不进入常规 Helm 发布历史。按[切流手册](../../docs/runbooks/cdc-kafka-cutover-rollback.md#1-切流legacy--cdckafka)在审批窗口内取得有效证明后才可创建。若同名资源存在，停止并核对归属。仅向该实例提交切流，完成后立即撤销访问并删除本次 Pod，核实退出。它设置了 `restartPolicy=Never` 与 `activeDeadlineSeconds=300`。调度延迟和终止宽限期会影响实际时间，证明有效期始终以服务端为准。
+
+在创建前、临时 Pod 就绪后和删除后，分别核对业务 Service 的 EndpointSlice。以下只读命令中的上下文、命名空间和 Service 名均取自已核准的部署。
+
+```powershell
+kubectl --context $context -n $namespace get endpointslices -l "kubernetes.io/service-name=$apiService" -o 'jsonpath={range .items[*].endpoints[*]}{.targetRef.name}{"\t"}{.targetRef.uid}{"\t"}{.conditions.ready}{"\n"}{end}'
+```
+
+逐个比对 Pod UID，临时 Pod 不得出现在任何业务端点中。若常驻实例有变更，先核实扩缩容或发布记录。通过管理通道逐实例读取 `GET /api/v1/messaging/delivery-status`，确认仅临时实例的 `cutoverEnabled` 为 true，删除后常驻实例仍为 false。该字段只说明入口状态，投递所有权以目标流的 `deliveryOwner` 及持久记录为准。
 
 ### PostgreSQL 源端延迟监控
 

@@ -1,0 +1,49 @@
+rule_files:
+  - ../../deploy/observability/prometheus-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: independent-clusters-and-overlapping-budget-windows
+    interval: 1m
+    input_series:
+      - series: 'fullnet_api_slo_requests_total{cluster="fast",outcome="good"}'
+        values: '0+980x10 9800+1000x10'
+      - series: 'fullnet_api_slo_requests_total{cluster="fast",outcome="server_error"}'
+        values: '0+20x10 200+0x10'
+      - series: 'fullnet_api_slo_requests_total{cluster="slow",outcome="good"}'
+        values: '0+990x20'
+      - series: 'fullnet_api_slo_requests_total{cluster="slow",outcome="slow"}'
+        values: '0+10x20'
+      - series: 'fullnet_api_slo_requests_total{cluster="few",outcome="timeout"}'
+        values: '0+1x20'
+      - series: 'fullnet_api_slo_requests_total{cluster="idle",outcome="good"}'
+        values: '0+0x20'
+      - series: 'http_server_request_duration_seconds_count{job="Full.NET.Host.Api",cluster="missing",http_route="/api/v1/me",http_response_status_code="200"}'
+        values: '0+100x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FullNetApiFastBudgetBurn
+        exp_alerts:
+          - exp_labels: {cluster: fast, severity: critical}
+            exp_annotations: {summary: API availability burns more than 14.4 times the error budget}
+      - eval_time: 16m
+        alertname: FullNetApiFastBudgetBurn
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: FullNetApiSlowBudgetBurn
+        exp_alerts:
+          - exp_labels: {cluster: fast, severity: warning}
+            exp_annotations: {summary: API availability burns more than 6 times the error budget}
+          - exp_labels: {cluster: slow, severity: warning}
+            exp_annotations: {summary: API availability burns more than 6 times the error budget}
+      - eval_time: 10m
+        alertname: FullNetApiAvailabilityMissing
+        exp_alerts:
+          - exp_labels: {cluster: missing, severity: warning}
+            exp_annotations: {summary: API requests are present without availability observations}
+    promql_expr_test:
+      - expr: fullnet:api_error_budget_remaining:30d
+        eval_time: 20m
+        exp_samples: []
+      - expr: fullnet:api_bad_ratio:5m{cluster="idle"}
+        eval_time: 10m
+        exp_samples: []

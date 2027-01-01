@@ -92,6 +92,18 @@ public sealed class DocumentTaxonomyConsistencyTests
     }
 
     [TestMethod]
+    [DataRow(DatabaseProvider.SqlServer)]
+    [DataRow(DatabaseProvider.MySql)]
+    public async Task Category_deletion_locks_the_parent_before_counting_references(DatabaseProvider provider)
+    {
+        var fixture = new Fixture();
+        Assert.IsNull(await fixture.ExecuteAsync("category-delete", provider));
+        CollectionAssert.AreEqual(new[] { DocumentCategorySql.LockTree,
+            provider == DatabaseProvider.SqlServer ? DocumentCategorySql.LockActiveByIdSqlServer : DocumentCategorySql.LockActiveByIdMySql,
+            DocumentCategorySql.CountActiveChildren, DocumentCategorySql.CountActiveItems }, fixture.Statements.Take(4).ToArray());
+    }
+
+    [TestMethod]
     public async Task Tag_reference_validation_holds_same_gate_as_tag_deletion()
     {
         var fixture = new Fixture();
@@ -150,9 +162,10 @@ public sealed class DocumentTaxonomyConsistencyTests
         internal DocumentTaxonomyWriteGuard Guard() => new(this, Options.Create(new DatabaseOptions { Provider = DatabaseProvider.SqlServer }));
         internal DocumentCategoryGuard CategoryGuard() => new(Commands);
 
-        internal async Task<Error?> ExecuteAsync(string operation)
+        internal async Task<Error?> ExecuteAsync(string operation, DatabaseProvider provider = DatabaseProvider.SqlServer)
         {
-            var categories = new HostDocumentCategoryManagementService(this, Commands, Transaction, new(this), clock, ids, CategoryGuard());
+            var references = new DocumentItemCategoryReferenceService(this, Options.Create(new DatabaseOptions { Provider = provider }));
+            var categories = new HostDocumentCategoryManagementService(this, Commands, Transaction, new(this), clock, ids, CategoryGuard(), references);
             var tags = new HostDocumentTagManagementService(this, Commands, Transaction, new(this), clock, ids, Guard());
             return operation switch
             {

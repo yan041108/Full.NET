@@ -103,6 +103,15 @@ internal static class NotificationLifecycleSql
         WHERE Id = @Id AND TenantScopeKey = @TenantScopeKey AND StatusKey <> 'revoked' FOR UPDATE
         """, SqlDataScope.Global);
 
+    public static readonly SqlStatement LockIntentOceanBase = new("notifications.lifecycle.lock_intent.oceanbase",
+        "CALL fn_notifications_lock_send_intent(@Id, @TenantScopeKey)", SqlDataScope.Global);
+
+    internal static SqlStatement SelectWorkerIntentLock(DatabaseProvider provider) =>
+        provider == DatabaseProvider.OceanBase
+            ? LockIntentOceanBase
+            : SqlStatementSelector.SelectReference(provider, LockIntentSqlServer, LockIntentMySql,
+                distributedReference: LockIntentMySql);
+
     public static readonly SqlStatement EnterSendBoundary = new("notifications.lifecycle.enter_send_boundary", """
         UPDATE fn_notifications_delivery SET DispatchLeaseGeneration = @LeaseGeneration
         WHERE Id = @Id AND IntentId = @IntentId AND Revision = @Revision
