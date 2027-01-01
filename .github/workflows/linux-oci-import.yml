@@ -50,6 +50,12 @@ on:
         description: Successful focused API Oracle Native AOT run for same-source PostgreSQL and Oracle session verification
         required: false
         type: string
+      current_user_2k_provider:
+        description: Optional 2K read gate after both candidate session checks pass
+        required: false
+        default: None
+        type: choice
+        options: [None, PostgreSql, Oracle]
       keyring_mode:
         description: Exact independent-process key-ring scenario
         required: true
@@ -69,7 +75,7 @@ jobs:
   verification:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.verify_relational_upgrade && 55 || (inputs.host_provider == 'PostgreSqlAndOracle' || inputs.current_user_native_run_id != '') && 35 || 20 }}
+    timeout-minutes: ${{ inputs.current_user_2k_provider != 'None' && 75 || inputs.verify_relational_upgrade && 55 || (inputs.host_provider == 'PostgreSqlAndOracle' || inputs.current_user_native_run_id != '') && 35 || 20 }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       VERIFY_HOSTS: ${{ inputs.verify_hosts }}
@@ -78,6 +84,7 @@ jobs:
       VERIFY_RELATIONAL_UPGRADE: ${{ inputs.verify_relational_upgrade }}
       PREVIOUS_OCI_RUN_ID: ${{ inputs.previous_oci_run_id }}
       CURRENT_USER_NATIVE_RUN_ID: ${{ inputs.current_user_native_run_id }}
+      CURRENT_USER_2K_PROVIDER: ${{ inputs.current_user_2k_provider }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the upstream OCI run
@@ -115,6 +122,10 @@ jobs:
       - name: Prepare owned staging
         run: |
           set -euo pipefail
+          if [[ "$CURRENT_USER_2K_PROVIDER" != None && -z "$CURRENT_USER_NATIVE_RUN_ID" ]]; then
+            echo 'current_user_2k_requires_candidate_session_verification' >&2
+            exit 1
+          fi
           if [[ "$HOST_PROVIDER" == PostgreSqlAndOracle && ( "$VERIFY_HOSTS" != true || "$HOST_ENVIRONMENT" != Production ) ]]; then
             echo 'combined_relational_gate_requires_production_host_verification' >&2
             exit 1
@@ -428,6 +439,30 @@ jobs:
             --import-receipt "$FULLNET_OCI_IMPORT/candidate-import.json" \
             --native "$FULLNET_OCI_IMPORT/native" \
             --output "$FULLNET_OCI_IMPORT/receipts"
+      - uses: actions/setup-node@v4
+        if: inputs.current_user_2k_provider != 'None'
+        with:
+          node-version: 24
+      - name: Run the formal 2K read gate with the verified candidate
+        if: inputs.current_user_2k_provider != 'None'
+        env:
+          OCI_SOURCE: ${{ steps.upstream.outputs.source }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$OCI_SOURCE"
+          git diff --exit-code "$OCI_SOURCE" HEAD -- eng/load
+          docker pull grafana/k6:1.8.3
+          image_container="$(docker create --name "fullnet-current-user-k6-$GITHUB_RUN_ID" grafana/k6:1.8.3)"
+          trap 'docker rm "$image_container"' EXIT
+          docker cp "$image_container:/usr/bin/k6" "$FULLNET_OCI_IMPORT/k6"
+          chmod 0700 "$FULLNET_OCI_IMPORT/k6"
+          "$FULLNET_OCI_IMPORT/k6" version
+          python3 tests/deployment/oci_current_user_2k.py \
+            --candidate "$FULLNET_OCI_IMPORT/input/candidate.json" \
+            --import-receipt "$FULLNET_OCI_IMPORT/candidate-import.json" \
+            --output "$FULLNET_OCI_IMPORT/receipts" \
+            --provider "$CURRENT_USER_2K_PROVIDER" \
+            --k6 "$FULLNET_OCI_IMPORT/k6"
       - name: Clean owned engine resources
         id: cleanup
         if: always()
